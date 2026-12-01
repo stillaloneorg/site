@@ -8,7 +8,7 @@ Writer: the executor the integrator names at build time (decision P7; P52 until 
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-12, nine Open Questions) and the `job-desk` delta
 - [x] 1.3 `openspec validate add-job-desk --strict` green (2026-12-01)
 - [x] 1.4 One cross-review round in parallel: Astra high (Codex account C) "rejected", 19 findings; Grok high "approved with changes", 7 answers. 14 accepted, 5 in part, 2 rejected; matrix in `review-20261201.md`; validation green again (2026-12-01)
-- [ ] 1.5 Pull request `feat/add-job-desk--proposal` → `feat/add-job-desk`; board updated
+- [x] 1.5 Pull request `feat/add-job-desk--proposal` → `feat/add-job-desk` (PR #19); board updated
 
 ## 2. Gate: Fred approves the proposal
 
