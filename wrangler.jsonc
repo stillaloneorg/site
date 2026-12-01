@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "stillalone-site",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-08-15",
+
+  // row 02: design system
+  // end row 02
+
+  // row 03: event log and records
+  // end row 03
+
+  "env": {
+    "staging": {
+      "name": "stillalone-site-staging",
+      "vars": { "ENVIRONMENT": "staging" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "stillalone-staging",
+          // Fill in the database ID when this resource is created.
+          "database_id": "00000000-0000-0000-0000-000000000000"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "SCANS", "bucket_name": "stillalone-scans-staging" }
+      ]
+    },
+    "production": {
+      "name": "stillalone-site-production",
+      "vars": { "ENVIRONMENT": "production" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "stillalone-production",
+          // Fill in the database ID when this resource is created.
+          "database_id": "00000000-0000-0000-0000-000000000000"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "SCANS", "bucket_name": "stillalone-scans-production" }
+      ]
+    }
+  }
+}
