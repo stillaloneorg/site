@@ -47,8 +47,13 @@ export function Readout({ label, value, detail, live }: { label: string; value: 
   );
 }
 
-export function Notice({ kind, title, children }: { kind: "tinted" | "quiet" | "error"; title?: string; children: Child }) {
-  if (kind === "quiet") return <p class="note">{title && <strong>{title} </strong>}{children}</p>;
+type NoticeProps = { children: Child } & (
+  | { kind: "quiet"; title?: never }
+  | { kind: "tinted" | "error"; title?: string }
+);
+
+export function Notice({ kind, title, children }: NoticeProps) {
+  if (kind === "quiet") return <p class="note">{children}</p>;
   return (
     <div class={kind === "error" ? "tnote notice-error" : "tnote"}>
       {title && <h3>{title}</h3>}

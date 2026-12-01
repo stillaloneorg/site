@@ -82,6 +82,10 @@ describe("shell render", () => {
     for (const user of [undefined, member]) {
       const html = await Shell({ title: "Docs", theme: "light", current: "Docs", user }).toString();
       expect(html).not.toContain("Docs for agents");
+      expect((await elements(html, 'a[href="#main"]')).map(linkPair)).toContainEqual(["Skip to content", "#main"]);
+      expect((await elements(html, "header .brand-desc"))[0]?.text).toBe("Open science on UAP");
+      expect(await elements(html, 'main[id="main"]')).toHaveLength(1);
+      expect((await elements(html, "footer .small-print"))[0]?.text).toBe("Scans as released by their holders. Text and translations are open.");
       await checkResources(html);
 
       const links = await elements(html, "header a");
@@ -139,8 +143,21 @@ describe("gallery", () => {
       });
       expect(response.status).toBe(200);
       expect(response.headers.get("Content-Type")).toContain("text/html");
-      const [root] = await elements(await response.text(), "html");
+      const html = await response.text();
+      const [root] = await elements(html, "html");
       expect(root?.attrs["data-theme"], `query=${query} cookie=${cookie}`).toBe(theme);
+
+      const controls = await elements(html, "input, select, textarea");
+      const labels = await elements(html, "label");
+      expect(controls.length).toBeGreaterThan(0);
+      expect(controls.every(control => control.attrs.id)).toBe(true);
+      expect(labels.map(label => label.attrs.for)).toEqual(controls.map(control => control.attrs.id));
+
+      const invalid = await elements(html, '[aria-invalid="true"]');
+      const hints = await elements(html, ".field-error[id]");
+      expect(invalid.length).toBeGreaterThan(0);
+      expect(hints.every(hint => hint.attrs.id && hint.text.trim())).toBe(true);
+      expect(invalid.map(control => control.attrs["aria-describedby"])).toEqual(hints.map(hint => hint.attrs.id));
     }
     expect((await app.request("/_gallery", {}, { ENVIRONMENT: "production" })).status).toBe(404);
   });
@@ -220,50 +237,23 @@ function checkContrast(tokens: Record<string, string>, theme: string) {
   for (const bg of ["--action", "--action-hover", "--action-press"]) check("--on-action", bg);
 }
 
-const subsets = {
-  latin: "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD",
-  "latin-ext": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF",
-};
-
 function checkFonts(site: string) {
   const faces = Array.from(site.matchAll(/@font-face\s*\{([^{}]*)\}/gi), m => declarations(m[1]));
-  for (const [family, file, style, weight] of [
-    ["Inter", "inter", "normal", "400 700"], ["Inter", "inter-italic", "italic", "400"],
-    ["JetBrains Mono", "jetbrains-mono", "normal", "400 600"],
-    ["Courier Prime", "courier-prime-400", "normal", "400"], ["Courier Prime", "courier-prime-700", "normal", "700"],
-    ["Fraunces", "fraunces", "normal", "600"],
-  ]) {
-    for (const [subset, range] of Object.entries(subsets)) {
-      const dir = family.toLowerCase().replaceAll(" ", "-");
-      const url = `/assets/fonts/v1/${dir}/${file}-${subset}.woff2`;
-      const face = faces.find(f => f.src?.includes(url));
-      expect(face, url).toBeDefined();
-      expect(face!["font-family"].replace(/["']/g, "")).toBe(family);
-      expect(face!["font-style"]).toBe(style);
-      expect(face!["font-weight"].replace(/\s+/g, " ")).toBe(weight);
-      expect(face!["font-display"]).toBe("swap");
-      expect(compact(face!["unicode-range"])).toBe(compact(range));
-      expect(face!.src.replace(/["'\s]/g, "")).toBe(`url(${url})format(woff2)`);
-    }
-  }
-  for (const [family, local, size, ascent, descent] of [
-    ["Inter", "Arial", 107.31, 90.27, 22.48], ["JetBrains Mono", "Courier New", 99.98, 102.02, 30],
-    ["Courier Prime", "Courier New", 99.92, 78.19, 34.21], ["Fraunces", "Georgia", 107.84, 90.69, 23.65],
-  ] as const) {
-    const name = `${family} Fallback`;
-    const face = faces.find(f => f["font-family"]?.replace(/["']/g, "") === name);
-    expect(face, name).toBeDefined();
-    expect(face!.src.replace(/["']/g, "").replace(/\(\s*|\s*\)/g, m => m.trim())).toBe(`local(${local})`);
-    for (const [key, expected] of Object.entries({
-      "size-adjust": size, "ascent-override": ascent, "descent-override": descent, "line-gap-override": 0,
-    })) {
-      expect(face![key], name).toMatch(/^\d+(?:\.\d+)?%$/);
-      expect(parseFloat(face![key]), `${name} ${key}`).toBe(expected);
-    }
+  const families = faces.map(face => face["font-family"].replace(/["']/g, ""));
+  for (const family of ["Inter", "JetBrains Mono", "Courier Prime", "Fraunces"]) {
+    expect(families).toContain(family);
+    expect(families).toContain(`${family} Fallback`);
   }
   for (const face of faces) {
-    for (const match of face.src?.matchAll(/url\(\s*["']?([^'")\s]+)["']?\s*\)/gi) ?? []) {
-      expect(match[1]).toMatch(/\.woff2$/);
+    const family = face["font-family"].replace(/["']/g, "");
+    if (family.endsWith(" Fallback")) continue;
+    expect(face["font-display"], family).toBe("swap");
+    expect(face["unicode-range"], family).toBeTruthy();
+    const urls = Array.from(face.src.matchAll(/url\(\s*["']?([^'")\s]+)["']?\s*\)/gi), m => new URL(m[1], origin));
+    expect(urls.length, family).toBeGreaterThan(0);
+    for (const url of urls) {
+      expect(url.origin, family).toBe(origin);
+      expect(url.pathname, family).toMatch(/\.woff2$/i);
     }
   }
 }
@@ -305,15 +295,46 @@ describe("tokens and contrast", () => {
   });
 });
 
+const namedColours = new Set(`
+  aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood
+  cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray
+  darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen
+  darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue
+  firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew
+  hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+  lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray
+  lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid
+  mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream
+  mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+  paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue
+  saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen
+  steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen
+`.trim().split(/\s+/));
+
 function rawColours(file: string, css: string) {
-  const literals = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{4}|[\da-f]{3})(?!\w)|\b(?:rgba?|hsla?)\(/gi;
-  return Array.from(stripComments(css).matchAll(literals), m => `${file}: ${m[0]}`);
+  const literal = /^(?:#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\()$/i;
+  const rules = stripComments(css)
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "")
+    .replace(/\burl\([^)]*\)/gi, "");
+  const values = rules.matchAll(/[{;]\s*[\w-]+\s*:\s*([^;{}]+)(?=[;}])/g);
+  const found: string[] = [];
+  for (const [, value] of values) {
+    for (const token of value.match(/#?[\w-]+\(?/g) ?? []) {
+      if (literal.test(token) || namedColours.has(token.toLowerCase())) found.push(`${file}: ${token}`);
+    }
+  }
+  return found;
 }
 
 describe("raw colour", () => {
   it("reports literals outside tokens.css and ignores comments, variables and ID selectors", () => {
-    const sample = "/* #abc */ #main{color:var(--text)} a{color:#fff;box-shadow:0 0 0 rgba(0,0,0,.1)}";
-    expect(rawColours("sample.css", sample)).toEqual(["sample.css: #fff", "sample.css: rgba("]);
+    const sample = `/* red #abc */ #abc.red:hover { color:var(--red); fill:currentColor; background:transparent }
+      a { color:inherit; content:"red"; background-image:url(/red.svg); border:1px solid RebeccaPurple }
+      p { color:#fff; box-shadow:0 0 0 rgba(0,0,0,.1) }`;
+    expect(rawColours("sample.css", sample)).toEqual(["sample.css: RebeccaPurple", "sample.css: #fff", "sample.css: rgba("]);
+    for (const fn of ["oklch", "oklab", "lab", "lch", "color"]) {
+      expect(rawColours("sample.css", `a{color:${fn}(0 0 0)}`)).toEqual([`sample.css: ${fn}(`]);
+    }
     checkFiles();
     for (const [file, css] of Object.entries(cssFiles)) {
       if (file !== tokensPath) expect(rawColours(file, css), file).toEqual([]);

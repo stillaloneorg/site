@@ -5,24 +5,6 @@ base=${1:-http://localhost:8787}
 base=${base%/}
 out=${2:-${TMPDIR:-/tmp}/stillalone-gallery}
 
-script_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-repo=$(git -C "$script_dir" rev-parse --show-toplevel)
-# Resolve existing symlinks before creating even the first missing directory.
-out=$(node -e '
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const target = process.argv[1];
-  let dir = path.isAbsolute(target) ? "/" : process.cwd();
-  for (const part of target.split("/")) {
-    dir = path.resolve(dir, part);
-    if (fs.existsSync(dir)) dir = fs.realpathSync(dir);
-  }
-  console.log(dir);
-' -- "$out")
-case "$out/" in
-  "$repo/"*) echo "Choose an output directory outside the repository." >&2; exit 1 ;;
-esac
-
 if ! status=$(curl -fsS -o /dev/null "$base/_gallery" -w '%{http_code}') || [[ $status != 200 ]]; then
   echo "Gallery unavailable at $base/_gallery. Check the base URL and staging environment." >&2
   exit 1

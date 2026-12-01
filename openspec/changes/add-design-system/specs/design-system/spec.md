@@ -192,7 +192,7 @@ No egg SHALL appear in page text, alt text, ARIA labels, URLs, cookie names or c
 - **WHEN** the text and the attribute values of the rendered gallery are searched for each egg name, excluding `class` attributes
 - **THEN** none is found
 
-#### Scenario: Eggs live only in CSS and component source
+#### Scenario: Eggs live only in CSS, component source and the design test
 - **WHEN** the repository is searched for the ten names, outside `openspec/` and the knowledge-layer documents
-- **THEN** they appear only in `public/assets/**/*.css` and `src/design/`
+- **THEN** they appear only in `public/assets/**/*.css`, class names in `src/design/` and the checks in `test/design.test.ts`
 - **AND** the footer's `.foot-grid` carries `setka` and the layout container keeps `.wrap`

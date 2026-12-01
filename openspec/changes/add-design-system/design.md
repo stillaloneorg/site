@@ -191,11 +191,11 @@ None appears in page text, alt text, ARIA labels, URLs, cookie names or values, 
     - 6,311 lines waiting for a person;
     - two collection rows, Brazil (Fundo OVNI, Arquivo Nacional, 3,500 pages, 1,204 lines waiting) and Spain (Expedientes OVNI, Ministerio de Defensa, 2,000 pages, 388 lines waiting).
   - One deliberately long handle and one long identifier, which are text and not figures, show wrapping.
-- **Theme.** `?theme=light|dark` overrides the cookie on this route only, because headless Chrome cannot set a cookie from the command line.
-- **Script.** `scripts/gallery-screenshots.sh [base-url] [out-dir]` runs Chrome's own `--headless=new --hide-scrollbars --screenshot` six times (1440, 1024 and 390 px; light and dark).
-  - Each window is as tall as the gallery at that width, measured when the script is written and kept as three constants.
+- **Theme.** `?theme=light|dark` overrides the cookie on this route only so the script can select either theme by URL.
+- **Script.** `scripts/gallery-screenshots.sh [base-url] [out-dir]` uses Node's built-in `fetch` and `WebSocket` to drive headless Chrome through the Chrome DevTools Protocol. Chrome's command line lays out a requested 390 px window at 500 px and crops the screenshot.
+  - For each width (1440, 1024 and 390 px) and theme, the script sets the viewport width, waits for the fonts, measures the page height and captures the full page at those dimensions.
   - Before capturing, the script checks with `curl -f` that the gallery answers 200, and stops if it does not.
-  - The defaults are `http://localhost:8787` and `${TMPDIR:-/tmp}/stillalone-gallery`. Pass `https://staging.stillalone.org` explicitly for staging. The output is always outside the repository.
+  - The defaults are `http://localhost:8787` and `${TMPDIR:-/tmp}/stillalone-gallery`. Pass `https://staging.stillalone.org` explicitly for staging. Choose a folder outside the repository for review images.
   - The Fred review of the six images checks that each one shows the footer.
   - `CHROME` overrides the browser path.
 - **No browser-automation dependency.** Puppeteer or Playwright would add a large download and a dependency for six still pictures that Chrome makes alone.
@@ -207,7 +207,7 @@ None appears in page text, alt text, ARIA labels, URLs, cookie names or values, 
 3. **Token values and contrast.** Check the values specified in `docs/mockups/spec-screens-shared.md` and the copied colours in both themes against `home.html` (D-3 names) and the exact P20 error values. Check the D-15 font declarations and their local sources. For each theme, every text token (`--text`, `--text-2`, `--action`, `--action-hover`, `--error`) on `--page`, `--surface`, `--band` and `--tint` (blended over `--page`), plus `--on-action` on the three action fills, is at least 4.5:1.
 4. **Raw colour.** The D-4 rule over the files it names.
 
-The CSS files are read through Vite's `import.meta.glob(…, { query: "?raw", import: "default", eager: true })`, with Vite's client types referenced in the test file only. The test first asserts that the glob found `tokens.css` and `site.css`. If the pinned Workers pool rejects the raw glob, record the failure and propose a fallback then. No snapshot tests.
+The CSS files are read through Vite's `import.meta.glob(…, { query: "?raw", import: "default", eager: true })`, with Vite's client types referenced in the test file only. `vitest.config.ts` includes the asset stylesheets in `test.css.include` because Vitest otherwise returns empty strings for `?raw` CSS in the Workers pool. Before scanning, `checkFiles()` checks both paths and requires `:root` in `tokens.css` and `@font-face` in `site.css` so an empty file fails. No snapshot tests.
 
 **D-15 Self-hosted fonts (P21).** The roles come from `docs/mockups/spec-screens-shared.md` and the faces from the font request in `docs/mockups/home.html`. Ship only these faces:
 

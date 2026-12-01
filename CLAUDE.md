@@ -11,6 +11,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 - Follow these merge rules while private. GitHub's free plan may not enforce them on private repositories. Enable the rules in settings when the repository becomes public.
 - Pull requests on this repository are limited to collaborators for now.
 - Performance is a rule: every page stays within the budget in `openspec/specs/site-shell/spec.md`; a change that breaks it is not done.
+- Give each changed file under `public/assets/` a new versioned path in the same change. The version is the `v1` directory in `assets/v1/` or `assets/fonts/v1/`. Editing in place serves stale copies for a year.
 
 ## Where things live
 
@@ -44,7 +45,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 8. Easter eggs only where `list.md` allows: never in a document, a legal text, an error a person must act on, or a figure.
 9. Staging and production never share a database, a bucket or a repository.
 10. All colours come from design tokens. `tokens.css` is the only stylesheet with colour literals.
-11. Easter-egg names appear only in CSS and in class names in `src/design/`, never in visible text, alt text, ARIA text, URLs or cookies.
+11. Easter-egg names appear only in CSS, in class names in `src/design/` and in the checks in `test/design.test.ts`, never in visible text, alt text, ARIA text, URLs or cookies.
 
 ## Voice of the copy
 

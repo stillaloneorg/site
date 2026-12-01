@@ -40,7 +40,7 @@ export function Header({ theme, current, user }: HeaderProps) {
     <>
       <header class={user ? "site-header is-signed-in" : "site-header"}>
         <div class="wrap hdr">
-          <a class="brand" href={paths.get("Home")} aria-label="Still Alone, home">
+          <a class="brand" href={paths.get("Home")}>
             <Logo />
             <span class="brand-desc">Open science on UAP</span>
           </a>
