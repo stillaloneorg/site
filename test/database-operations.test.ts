@@ -43,7 +43,7 @@ it("The export can be read back into an empty database", async () => {
     outcome: "ok", items_changed: Object.values(tableCounts).reduce((sum, n) => sum + n, 0),
   }]);
 
-  for (const table of [...tables].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor"].reverse()) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
   await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
   for (const table of tables) {
@@ -64,7 +64,7 @@ it("The export can be read back into an empty database", async () => {
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 1, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 2, totals: 1, // The registry job records its own run.
   });
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0,

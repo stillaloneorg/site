@@ -45,7 +45,8 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
     case "* * * * *":
       ctx.waitUntil(runJob(env.DB, "totals", at, () => publishTotals(env.DB, at)));
       // row 05: registry sync
-      ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)));
+      // R8 records the failure, and the registry must not fail the minute tick.
+      ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch(() => undefined));
       // end row 05
       break;
     case "0 2 * * *":
