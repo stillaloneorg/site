@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
 
 import { exports } from "cloudflare:workers";
+import { jsx } from "hono/jsx";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
+import { Field } from "../src/design/components";
 import { Shell } from "../src/design/shell";
 
 const origin = "https://site.test";
@@ -75,6 +77,29 @@ async function checkResources(html: string) {
     }
   }
 }
+
+it("renders the Field email type, the handle attributes and prefix, and the default text input", async () => {
+  const email = await jsx(Field, { id: "email", label: "Email", type: "email", hint: "Email hint" }).toString();
+  const handle = await jsx(Field, {
+    id: "handle", label: "Handle", prefix: "@", value: "marta_r", pattern: "[a-z0-9_]{3,20}",
+    minlength: 3, maxlength: 20, autocapitalize: "none", error: "Handle error",
+  }).toString();
+  const plain = await jsx(Field, { id: "name", label: "Name" }).toString();
+  for (const [id, html, type] of [["email", email, "email"], ["handle", handle, "text"], ["name", plain, "text"]]) {
+    expect((await elements(html, "label"))[0].attrs.for).toBe(id);
+    expect((await elements(html, "input"))[0].attrs).toMatchObject({ id, name: id, type });
+  }
+  expect((await elements(handle, "input"))[0].attrs).toMatchObject({
+    pattern: "[a-z0-9_]{3,20}", minlength: "3", maxlength: "20", autocapitalize: "none",
+    value: "marta_r", "aria-invalid": "true",
+  });
+  expect(handle.slice(0, handle.indexOf("<input"))).toMatch(/>\s*@\s*(?:<|$)/);
+  for (const [html, message] of [[email, "Email hint"], [handle, "Handle error"]]) {
+    const id = (await elements(html, "input"))[0].attrs["aria-describedby"];
+    expect(id).toBeTruthy();
+    expect((await elements(html, `[id="${id}"]`))[0].text).toBe(message);
+  }
+});
 
 describe("shell render", () => {
   it("renders both menus, account state, final link targets and the shell resource budget", async () => {

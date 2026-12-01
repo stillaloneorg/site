@@ -18,6 +18,7 @@ async function tick(cron: string) {
 
 it("The export can be read back into an empty database", async () => {
   await db.exec("INSERT INTO teams (id, name) VALUES ('old', 'Old')");
+  await db.exec("INSERT INTO handles (handle) VALUES ('retired_handle')");
   await firstReader("old");
   await secondReader();
   const a = await first();
@@ -26,7 +27,7 @@ it("The export can be read back into an empty database", async () => {
   await decide("l1", "d1", "settler");
   await tick("* * * * *");
 
-  const tables = ["teams", "people", "agents", "events", "units", "lines", "ledger", "job_runs", "totals"];
+  const tables = ["teams", "people", "handles", "agents", "events", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -44,6 +45,8 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   for (const table of [...tables, "projects", "registry_files", "registry_cursor"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  // Drop the temporary sign-in tables too so the migrations can run again.
+  for (const table of ["sessions", "sign_in_links", "pending_sign_ups"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
   await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
   for (const table of tables) {

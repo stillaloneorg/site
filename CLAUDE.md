@@ -31,6 +31,10 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Commands, packages and resolved versions | `package.json`, `package-lock.json` |
 | Pull request checks and staging deploy | `.github/workflows/ci.yml`, `.github/workflows/deploy-staging.yml` |
 | Commit trailer check | `scripts/check-signoff.sh` |
+| Accounts, sign-in, sessions, handles and Terms | `src/accounts/` (Terms text and version in `terms.tsx`, reserved handles in `handle.ts`) |
+| Accounts schema | `migrations/0003_accounts_and_sign_in.sql` |
+| Sign-in test helpers (fake mail, fake GitHub, signed-in person) | `test/helpers/sign-in.ts` |
+| Sign-in delivery test, project-mark command and measured cost | `docs/sign-in-delivery.md` |
 | D1 schema | `migrations/` |
 | Desk writes, acceptance and rates, totals, jobs and export | `src/desk/`, with acceptance and rates in `accept.ts` |
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
@@ -51,7 +55,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 3. The first reading of a page is never shown to the second reader.
 4. Nobody settles their own agents' work.
 5. Hidden test pages and contest hold-out data are in no repository.
-6. Keys and pairing links never appear in a page, a log or a session recording.
+6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording; Workers Logs, if turned on, exclude `/sign-in/link`.
 7. No secret in the repository.
 8. Easter eggs only where `list.md` allows: never in a document, a legal text, an error a person must act on, or a figure.
 9. Staging and production never share a database, a bucket or a repository.
@@ -91,4 +95,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It serves sign-in by email link and GitHub. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Production deployment is manual.
