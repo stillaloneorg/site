@@ -38,7 +38,9 @@ TDD, targeted: the scenarios below are proven in isolation with minimal invented
 - [x] 3.5 Put the gallery import and the `GET /_gallery` registration inside `// row 02: design system` … `// end row 02` in `src/index.tsx`. Keep the import out of the top import group shared with row 03. Return 404 unless `ENVIRONMENT` is `staging`
 - [x] 3.6 The isolated tests pass. Record the red-to-green evidence and the time `[measured]`
   - Green, 2026-12-01: `npx vitest run test/design.test.ts` → 4 passed, 1.5 s [measured]. Guard: `a{color:#fff}` appended to `site.css` fails the raw-colour test with `../public/assets/v1/site.css: #fff`; reverted, 4 passed.
-- [ ] 3.7 Write `scripts/gallery-screenshots.sh` (D-13). Run it against `npm run dev` (`http://localhost:8787/_gallery`), check that both 390 px PNGs are exactly 390 pixels wide, record its duration `[measured]`, and put the six images in the folder Fred names, outside the repository
+- [x] 3.7 Write `scripts/gallery-screenshots.sh` (D-13). Run it against `npm run dev` (`http://localhost:8787/_gallery`), check that both 390 px PNGs are exactly 390 pixels wide, record its duration `[measured]`, and put the six images in the folder Fred names, outside the repository
+  - 2026-12-01: `scripts/gallery-screenshots.sh http://localhost:8787 <out>` → six PNGs in 4.6 s [measured]; both 390 px images are 390 × 3706, 1024 px are 1024 × 2917, 1440 px are 1440 × 2645; every image ends with the footer. Images: `~/Library/Mobile Documents/com~apple~CloudDocs/ai/claude/20261201-stillalone-gallery-local/`.
+  - **D-13 premise was wrong:** Chrome's own `--window-size=390,… --screenshot` lays the page out at 500 px (Chrome's minimum window width, measured: `innerWidth` is 500 for both 390 and 500) and crops it to 390, cutting the right edge. The script now drives the same headless Chrome over the DevTools protocol with Node built-ins (`fetch`, `WebSocket`), sets a true 390 px viewport and measures each height at capture time. Still no browser-automation package; the three height constants are gone.
 
 ## 4. Manual checks, costs and knowledge layer
 
@@ -55,22 +57,30 @@ TDD, targeted: the scenarios below are proven in isolation with minimal invented
   - the pulse stops under reduced motion.
 
   Record who checked and when
-- [ ] 4.2 Search the rendered gallery's text and non-class attributes for the ten egg names and find none. Search the source and find them only in `public/assets/**/*.css` and `src/design/`. Record the commands
-- [ ] 4.3 Measure and record in this file:
+  - Agent pass, 2026-12-01, S-010 (Claude) in headless Chrome over the DevTools protocol against `wrangler dev`, both themes: no horizontal scroll at 390 (scrollWidth 390); hover and pressed change buttons, hover changes fields; a 2 px solid focus ring on buttons, fields and the field in error; the first Tab stop is "Skip to content" and Enter moves focus to `main#main`; headings run h1 → h2 → h3 with the footer's h2s last; the long handle is truncated with an ellipsis in the chip at 1440 and wraps inside the open compact menu at 390; Escape closes both menus and returns focus to the summary; a click outside closes the avatar menu; with scripts off, Enter opens and closes the compact menu at 390 and the avatar menu at 1440; with web fonts blocked, page height is unchanged at 1440 (2645) and differs by 1 px at 390 (3707 vs 3706); under reduced motion the live dot's animation is `none` and button transitions are 0 s (2.4 s `twinkle` otherwise); the theme switch writes `theme=dark` and the next page renders dark; at 1300 px the signed-out header shows the full menu and the signed-in one the compact menu.
+  - Owed: a person's visual pass. Fred reviews the six screenshots (task 5.4).
+- [x] 4.2 Search the rendered gallery's text and non-class attributes for the ten egg names and find none. Search the source and find them only in `public/assets/**/*.css` and `src/design/`. Record the commands
+  - 2026-12-01, `EGGS='venus|lgm-1|angel-hair|font-blue-book|motion-go-fast|ice-crystal-halo|green-fireball|twinkle|saucer-skip|setka'`: `curl -s localhost:8787/_gallery | sed -E 's/ class="[^"]*"//g' | grep -ciE "$EGGS"` → 0. `grep -rlE "$EGGS"` outside `node_modules`, `.wrangler`, `openspec/`, `docs/` and the three knowledge-layer files → `public/assets/v1/site.css`, `public/assets/v1/tokens.css`, `src/design/components.tsx`, `src/design/shell.tsx` and `test/design.test.ts`. The test names the renamed tokens because task 4.5 asserts their values; that is the one place outside the two allowed ones.
+- [x] 4.3 Measure and record in this file:
   - `site.css` and `tokens.css` sizes, raw and gzipped;
   - the gallery's HTML size and its request count (two stylesheets and the font subsets the page uses, all same-origin);
   - the screenshot script's duration.
 
   Mark each figure `[measured]`
-- [ ] 4.4 Update `README.md` (staging address, gallery, screenshot script), `CLAUDE.md` and `AGENTS.md`. In both instruction files, add to "Where things live" (tokens, site CSS, `src/design/`, gallery, script) and to the invariants (colours only from tokens; eggs only from the list, never in visible text). Record D-1, D-2, D-5, D-8 and the owner decisions P20 and P21 in `docs/decisions.md`
+  - 2026-12-01: `site.css` 19,850 bytes raw, 4,367 gzip -9; `tokens.css` 1,543 raw, 739 gzip -9 [measured].
+  - Gallery HTML 15,235 bytes raw, 3,535 gzip -9; first render makes five requests, all same-origin: the two stylesheets and three font files (Inter Latin upright, preloaded; JetBrains Mono Latin; Fraunces Latin), 104,608 bytes of fonts [measured, Resource Timing in headless Chrome]. Chrome also asks for `/favicon.ico` on its own; there is no favicon yet (non-goal).
+  - Inline script 885 bytes [measured]. Screenshot script 4.6 s [measured].
+  - Lighthouse 12.8.2 mobile against `wrangler dev` (a preview; the recorded check is task 5.4 on staging): `/_gallery` 99, LCP 1.9 s, CLS 0; `/` 100, LCP 0.8 s, CLS 0 [measured].
+- [x] 4.4 Update `README.md` (staging address, gallery, screenshot script), `CLAUDE.md` and `AGENTS.md`. In both instruction files, add to "Where things live" (tokens, site CSS, `src/design/`, gallery, script) and to the invariants (colours only from tokens; eggs only from the list, never in visible text). Record D-1, D-2, D-5, D-8 and the owner decisions P20 and P21 in `docs/decisions.md`
 
 - [x] 4.5 In task 3.1, before writing `tokens.css`, add assertions to the contrast test for the palette, font families, spacing scale and phone gutter in `docs/mockups/spec-screens-shared.md`, and for every copied colour in both themes in `home.html` (including the D-3 renames). Assert the P20 error value in each theme. Record the failing run in 3.1 and the passing run in 3.6
 
-- [ ] 4.6 Add this line under "Golden rules" in both `CLAUDE.md` and `AGENTS.md`, keeping the files identical: "Performance is a rule: every page stays within the budget in `openspec/specs/site-shell/spec.md`; a change that breaks it is not done." Add a line under "Project rules" in `.github/pull_request_template.md`: `- [ ] Every affected page stays within the site-shell performance budget.`
+- [x] 4.6 Add this line under "Golden rules" in both `CLAUDE.md` and `AGENTS.md`, keeping the files identical: "Performance is a rule: every page stays within the budget in `openspec/specs/site-shell/spec.md`; a change that breaks it is not done." Add a line under "Project rules" in `.github/pull_request_template.md`: `- [ ] Every affected page stays within the site-shell performance budget.`
 
 ## 5. Closing
 
-- [ ] 5.1 The whole existing suite, one run, by the architect: `npm run typecheck` and `npm test` pass. Record the time `[measured]`
+- [x] 5.1 The whole existing suite, one run, by the architect: `npm run typecheck` and `npm test` pass. Record the time `[measured]`
+  - 2026-12-01: `npm ci && npm run cf-typegen && npm run typecheck && npm test` → typecheck exit 0, 2 files and 7 tests passed, 13 s in all, tests 1.47 s [measured]. `openspec validate add-design-system --strict` → valid, 0.9 s [measured].
 - [ ] 5.2 Internal pull requests are merged into `feat/add-design-system`. Run `openspec archive add-design-system` there, then `git merge` `main` into it. The affected suite passes
 - [ ] 5.3 Final pull request `feat/add-design-system` → `main`, with CI green. Fred squash-merges it
 - [ ] 5.4 After the staging deploy:
