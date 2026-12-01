@@ -12,12 +12,13 @@ const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
 
 async function tick(cron: string) {
   const ctx = createExecutionContext();
-  worker.scheduled(createScheduledController({ cron, scheduledTime }), bindings, ctx);
+  worker.scheduled(createScheduledController({ cron, scheduledTime }), { ...bindings, GITHUB_APP_KEY: "" }, ctx);
   await waitOnExecutionContext(ctx);
 }
 
 it("The export can be read back into an empty database", async () => {
   await db.exec("INSERT INTO teams (id, name) VALUES ('old', 'Old')");
+  await db.exec("INSERT INTO handles (handle) VALUES ('retired_handle')");
   await firstReader("old");
   await secondReader();
   const a = await first();
@@ -26,7 +27,7 @@ it("The export can be read back into an empty database", async () => {
   await decide("l1", "d1", "settler");
   await tick("* * * * *");
 
-  const tables = ["teams", "people", "agents", "events", "units", "lines", "ledger", "job_runs", "totals"];
+  const tables = ["teams", "people", "handles", "agents", "events", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -43,7 +44,9 @@ it("The export can be read back into an empty database", async () => {
     outcome: "ok", items_changed: Object.values(tableCounts).reduce((sum, n) => sum + n, 0),
   }]);
 
-  for (const table of [...tables].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  // Drop the temporary sign-in tables too so the migrations can run again.
+  for (const table of ["sessions", "sign_in_links", "pending_sign_ups"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
   await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
   for (const table of tables) {
@@ -64,8 +67,9 @@ it("The export can be read back into an empty database", async () => {
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 1, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 2, totals: 1, // The registry job records its own run.
   });
+  expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0,
     documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null,

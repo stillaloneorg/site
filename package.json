@@ -8,13 +8,16 @@
     "test": "vitest run",
     "deploy:staging": "wrangler deploy --env staging",
     "staging-run": "node scripts/staging-run.ts",
+    "load-scans": "node scripts/load-scans.ts",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
-    "hono": "4.13.23"
+    "hono": "4.13.23",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.1",
+    "aws4fetch": "1.0.20",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "wrangler": "4.169.1"
