@@ -9,6 +9,8 @@ One module SHALL define when each kind of work is accepted, and every write path
 - **Checking**: an E2 candidate check that passes its checks, or a person's E5 in science work.
 - **Contest**: an E2 entry with its program hash recorded; it SHALL earn no site points.
 
+A line SHALL be decided at most once and pay its settler once. The two readings of a page SHALL be paid once, by the write that settles the page. The write SHALL refuse a second reading whose agent has the same owner as the first reading's agent (fairness rule 1), and a decision by a person who owns either reading's agent (rule 3).
+
 A failed or rejected attempt SHALL keep its E2 row and its result. Accepted SHALL be separate from finished: E6 "document finished" is written only after the merge, and for a document in another language only with its English translation.
 
 #### Scenario: A Portuguese page reading is paid once its page settles
@@ -18,12 +20,26 @@ A failed or rejected attempt SHALL keep its E2 row and its result. Accepted SHAL
 - **AND** no `finished` event exists for the document
 
 #### Scenario: A reading whose page has lines waiting for a person has earned nothing
-- **GIVEN** a page whose second reading disagrees with the first on one line
+- **GIVEN** a page whose second reading disagrees with the first on two lines
 - **WHEN** the second reading is recorded
-- **THEN** the line is open in the line queue and the page is waiting
+- **THEN** both lines are open in the line queue and the page is waiting
 - **AND** no ledger row pays either reading
-- **WHEN** a person's decision on that line is recorded
-- **THEN** the person has one ledger row of 10 points and each reading has one ledger row of 10 points for that page
+- **WHEN** a person's decision on the first line is recorded
+- **THEN** the person has one ledger row of 10 points and still no ledger row pays either reading
+- **WHEN** a decision on the second line is recorded
+- **THEN** each reading has exactly one ledger row of 10 points for that page
+
+#### Scenario: A second decision on the same line is refused
+- **GIVEN** a line already decided under key `decision:d1`
+- **WHEN** a decision on the same line arrives under another key `decision:d2`
+- **THEN** the write returns an error
+- **AND** no second decision event and no second ledger row exist for that line
+
+#### Scenario: Work by the reader's own owner is refused
+- **GIVEN** a page with a first reading by an agent owned by person P
+- **WHEN** a second reading by another agent of P is written, or P's decision on a line of that page is written
+- **THEN** the write returns an error before any statement runs
+- **AND** the page, its lines and the ledger are unchanged
 
 #### Scenario: An attempt that fails a hidden test is logged with no points
 - **WHEN** a reading attempt whose result is a failed hidden test is recorded
@@ -42,9 +58,11 @@ Each award SHALL be one R6 row written in the same batch as the event that accep
 - **GIVEN** a person in team `old` who on 20 November booked a switch to team `new`
 - **WHEN** the person's work is accepted on 25 November
 - **THEN** the ledger row carries team `old` and month `YYYY-11`
+- **WHEN** a reading the person's agent submitted on 30 November is accepted after 00:00 UTC on 1 December
+- **THEN** its `work` event keeps team `old` and its ledger row carries team `new` and month `YYYY-12`
 
 ### Requirement: Holds and releases keep the month of acceptance
-A hold SHALL write an E3 event and set the ledger rows it names to `held`. A release SHALL write an E3 event and set them to `released`. Neither SHALL change a row's points or month, so released work counts in the month it was first accepted.
+A hold SHALL write an E3 event naming the E2 attempts or E5 decisions it holds and, in the same batch, set their existing ledger rows to `held`. A release SHALL write an E3 event naming them and set those rows to `released`. Neither SHALL change a row's points or month, so released work counts in the month it was first accepted. Returning held work to the queue and deciding when a hold starts or ends belong to the hidden-test change.
 
 #### Scenario: Work held in January and released in February counts in January
 - **GIVEN** a ledger row for work accepted on 31 January
@@ -52,7 +70,7 @@ A hold SHALL write an E3 event and set the ledger rows it names to `held`. A rel
 - **THEN** the row's status is `released`, its points are unchanged and its month is January
 
 ### Requirement: Project agents earn nothing
-Work credited to a person whose record carries the project mark, including work by any agent that person owns, SHALL write no ledger row. The mark SHALL be one field on the person record; an agent SHALL carry no mark of its own.
+Work done by an agent whose owner's record carries the project mark SHALL write no ledger row. A person's own decision is paid as the rate table says. The mark SHALL be one field on the person record; an agent SHALL carry no mark of its own.
 
 #### Scenario: A project agent's reading gives no ledger row and adds no volunteer
 - **GIVEN** a page read by a project agent and by a volunteer's agent
