@@ -9,12 +9,12 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.3 `openspec validate add-document-cutting --strict` green (2026-12-01)
 - [x] 1.4 One cross-review round in parallel: Astra high (Codex account C) "rejected", 18 findings; Grok high "approved with changes", 7 answers. 25 rows: 16 accepted, 1 accepted with a smaller fix, 2 in part, 1 overtaken, 5 agreed answers needing no change; matrix in `review-20261201.md`; validation green again (2026-12-01)
 - [x] 1.5 Second review: Fable (read-only), "approve with fixes", 14 findings, all accepted (finding 2 with a reset or the integrator's word instead of a stop; finding 5 as Open Question 5); matrix in `review-20261201.md`, section "Fable review, 2026-12-01"; validation green again (2026-12-01)
-- [ ] 1.6 Pull request `feat/add-document-cutting--proposal` → `feat/add-document-cutting`; board updated
+- [x] 1.6 Pull request `feat/add-document-cutting--proposal` → `feat/add-document-cutting`; board updated
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 5; record the answers in `design.md`
-- [ ] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
+- [x] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 5; record the answers in `design.md` (1a to 5a, P66 and P67; `design.md` → Answers)
+- [x] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this (PR 25; base 2dda293 holds `main` at 3482478)
 
 ## 3. Schema, sync and the uncut state
 
