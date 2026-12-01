@@ -96,6 +96,8 @@ it("A bad declaration is refused", async () => {
   const response = await post("/agents/pair", { ...declaration, family: "vendorx" });
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ version: expect.any(Number), status: "bad_declaration", field: "family" });
+  const badTool = await post("/agents/pair", { ...declaration, tool: "lo\u0000cal" });
+  expect(await badTool.json()).toEqual({ version: expect.any(Number), status: "bad_declaration", field: "tool" });
   expect(await DB.prepare("SELECT count(*) AS n FROM pairings").first("n")).toBe(0);
 });
 
@@ -127,6 +129,29 @@ it("An owner deleted before collection leaves the agent keyless", async () => {
   const { id, owner, claim } = await approvedPairing();
   await deleteAccount(DB, { person: owner });
   await expectExpired(claim, id);
+});
+
+it("A removed agent's pairing gives no key", async () => {
+  const { browser } = await owner();
+  const { link, claim } = await startPairing();
+  const id = hidden(await openScreen(browser, link), "agent");
+  await decide(browser, id);
+  await DB.prepare("UPDATE agents SET state = 'removed' WHERE id = ?").bind(id).run();
+  await allowPoll(claim);
+  await expectExpired(claim, id);
+});
+
+it("A poll with an unknown claim gets expired", async () => {
+  const response = await poll("sc_" + randomId(32));
+  expect(response.status).toBe(410);
+  expect(await response.json()).toEqual({ version: expect.any(Number), status: "expired" });
+});
+
+it("The first poll sent too early gets retry-after", async () => {
+  const { claim } = await startPairing();
+  const response = await poll(claim);
+  expect(response.status).toBe(429);
+  expect(response.headers.get("Retry-After")).toMatch(/^[1-5]$/);
 });
 
 it("A poll sent too early gets retry-after", async () => {
@@ -259,6 +284,15 @@ it("The person edits the name", async () => {
   expect((await (await browser.get("/agent-setup")).text()).includes(">desk-2<")).toBe(true);
 });
 
+it("Signing out clears the pairing cookie", async () => {
+  for (const [path, handle] of [["/sign-out", "reader_a"], ["/sign-out-everywhere", "reader_b"]]) {
+    const { browser } = await owner(handle);
+    await openScreen(browser, (await startPairing()).link);
+    const response = await browser.post(path);
+    expect(response.headers.getSetCookie().some(line => line.startsWith("__Host-sa_pair=;") && line.includes("Max-Age=0"))).toBe(true);
+  }
+});
+
 it("A form decides only the agent it shows", async () => {
   const { browser } = await owner();
   const first = hidden(await openScreen(browser, (await startPairing()).link), "agent");
@@ -295,6 +329,20 @@ it("A second person cannot claim another owner's approval receipt", async () => 
   expectError(await (await decide(second.browser, agent)).text(), expired);
   expect(await DB.prepare("SELECT owner FROM agents WHERE id = ?").bind(agent).first("owner")).toBe(first.person);
   expect(await pairedEvents(agent)).toBe(1);
+});
+
+it("Deny after another approval changes nothing", async () => {
+  const first = await owner();
+  const second = await owner("reader_b");
+  const { link } = await startPairing();
+  const agent = hidden(await openScreen(second.browser, link), "agent");
+  await openScreen(first.browser, link);
+  await decide(first.browser, agent);
+  expectError(await (await decide(second.browser, agent, "deny")).text(), expired);
+  expect(await DB.prepare("SELECT person, status FROM pairings WHERE agent = ?").bind(agent).first())
+    .toEqual({ person: first.person, status: "approved" });
+  expect(await DB.prepare("SELECT owner, state FROM agents WHERE id = ?").bind(agent).first())
+    .toEqual({ owner: first.person, state: "active" });
 });
 
 it("An unmeasured family pairs", async () => {

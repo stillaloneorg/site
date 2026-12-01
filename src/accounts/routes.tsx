@@ -319,6 +319,7 @@ accounts.post("/sign-out", ...postGuards, async c => {
   const token = readCookie(c, "sa_session");
   if (token) await c.env.DB.prepare("DELETE FROM sessions WHERE id_hash = ?").bind(await hash(token)).run();
   writeCookie(c, "sa_session", "");
+  writeCookie(c, "sa_pair", "");
   return c.redirect("/", 303);
 });
 
@@ -337,5 +338,6 @@ accounts.post("/sign-out-everywhere", ...postGuards, requirePerson, async c => {
     db.prepare("DELETE FROM pending_sign_ups WHERE person = ?").bind(person),
   ]);
   writeCookie(c, "sa_session", "");
+  writeCookie(c, "sa_pair", "");
   return c.redirect("/sign-in?signed_out=everywhere", 303);
 });

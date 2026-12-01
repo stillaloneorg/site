@@ -69,7 +69,10 @@ it("One shell command pairs without exposing the claim or key", async () => {
   const handoff = '.link, ("Check word: " + .check_word)';
   expect(command.split(handoff)).toHaveLength(2);
   expect(command.indexOf(handoff)).toBeLessThan(command.indexOf("while :; do"));
-  expect(command.match(/printf [^;\n]+/g)?.map(line => line.trimEnd())).toEqual(Array(5).fill('printf \'%s\\n\' "$status"'));
+  const printStatus = 'printf \'%s\\n\' "$status"';
+  expect(command.match(/printf [^;\n]+/g)?.map(line => line.trimEnd())).toEqual([
+    printStatus, 'printf \'%s\\n\' "$field"', printStatus, printStatus, printStatus, printStatus,
+  ]);
   expect(command).not.toMatch(/^\s*(?:echo|cat|tee)\b/m);
   for (const statuses of ["400:bad_declaration", "200:waiting|429:too_early", "410:expired|410:used|403:denied",
     "200:approved", "200:active|200:paused|200:held|401:unknown_key|403:removed"]) expect(command).toContain(statuses + ")");

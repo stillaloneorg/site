@@ -35,7 +35,8 @@ async function pending(family = "claude") {
 
 async function pair(request: Awaited<ReturnType<typeof pending>>) {
   const approval = await browser.post("/pair/approve", { agent: request.id, name: "desk", act: "approve" });
-  expect((await approval.text()).includes("<h1>Approved</h1>")).toBe(true);
+  const approved = await approval.text();
+  expect(approved.includes("<h1>Approved</h1>")).toBe(true);
   await env.DB.prepare("UPDATE pairings SET polled_at = unixepoch() - 5 WHERE claim_hash = ?")
     .bind(await hash(request.claim)).run();
   const response = await json("/agents/pair/claim", { claim: request.claim });
@@ -43,7 +44,7 @@ async function pair(request: Awaited<ReturnType<typeof pending>>) {
   const reply = await response.json<{ status: string; key: string }>();
   expect(reply.status).toBe("approved");
   expect(/^sa_[A-Za-z0-9_-]{43}$/.test(reply.key)).toBe(true);
-  return { key: reply.key, id: request.id };
+  return { key: reply.key, id: request.id, approved };
 }
 
 async function expectStatus(key: string, http: number, status: string, fields?: object) {
@@ -122,6 +123,29 @@ it("A resumed agent is active again", async () => {
   await act(id, "pause");
   await act(id, "resume");
   await expectStatus(key, 200, "active");
+});
+
+it("Acts follow the agent's state", async () => {
+  const { id } = await pair(await pending());
+  const hold = (held: number) => env.DB.prepare("UPDATE agents SET held = ? WHERE id = ?").bind(held, id).run();
+  async function refused(act: string, state: string) {
+    const before = await stateEvents(id);
+    redirect(await browser.post("/agent-setup", { agent: id, act, op: randomId(16) }), "/agent-setup");
+    expect(await env.DB.prepare("SELECT state FROM agents WHERE id = ?").bind(id).first("state")).toBe(state);
+    expect(await stateEvents(id)).toEqual(before);
+  }
+  await refused("resume", "active");
+  await hold(1);
+  await refused("pause", "active");
+  await hold(0);
+  await act(id, "pause");
+  await hold(1);
+  await refused("resume", "paused");
+  await hold(0);
+  await act(id, "resume");
+  await act(id, "remove");
+  await refused("remove", "removed");
+  expect(await stateEvents(id)).toEqual([{ act: "paused" }, { act: "resumed" }, { act: "removed" }]);
 });
 
 it("A removed key gets removed", async () => {
@@ -222,13 +246,17 @@ it("A project agent pairs with the mark", async () => {
 
 it("Pages render no key, claim or token", async () => {
   const request = await pending();
-  const { key } = await pair(request);
+  const { key, approved } = await pair(request);
+  const other = await pending();
+  const denied = await (await browser.post("/pair/approve", { agent: other.id, act: "deny" })).text();
+  expect(denied.includes("<h1>Denied</h1>")).toBe(true);
   const list = await (await browser.get("/agent-setup")).text();
   const scripts = (html: string) => html.match(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi) ?? [];
   const shell = scripts(await (await browser.get("/sign-in")).text());
   expect(shell.length).toBe(1);
-  for (const [html, selector] of [[request.screen, 'form[action="/pair/approve"]'], [list, "table.ktbl"]]) {
-    for (const secret of [key, request.claim, new URL(request.link).searchParams.get("t")!]) {
+  const secrets = [key, ...[request, other].flatMap(r => [r.claim, new URL(r.link).searchParams.get("t")!])];
+  for (const [html, selector] of [[request.screen, 'form[action="/pair/approve"]'], [list, "table.ktbl"], [approved, "h1"], [denied, "h1"]]) {
+    for (const secret of secrets) {
       expect(html.includes(secret)).toBe(false);
     }
     let masked = 0;

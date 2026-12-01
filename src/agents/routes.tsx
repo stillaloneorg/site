@@ -7,7 +7,7 @@ import { effectiveTeam } from "../desk/people";
 import { write } from "../desk/write";
 import { agentByKey } from "./keys";
 import { instructions, version } from "./instructions";
-import { badDeclaration, pollPairing, requestPairing, validModel, validName, validText } from "./pairing";
+import { badDeclaration, pollPairing, requestPairing, trimmedText, validModel, validName, validText } from "./pairing";
 
 export const agents = new Hono<AccountEnv>();
 
@@ -48,8 +48,9 @@ agents.on(["GET", "POST"], "/agents/me", async c => {
 
   const fields = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (fields?.family !== undefined && fields.family !== agent.family) return c.json({ version, status: "family_fixed" }, 409);
-  const { model, effort } = fields ?? {};
+  const model = trimmedText(fields?.model);
   if (!validModel(model)) return badDeclaration(c, "model");
+  const effort = trimmedText(fields?.effort);
   if (!validText(effort, 20)) return badDeclaration(c, "effort");
   const updated = await c.env.DB.prepare(`UPDATE agents SET model = ?, effort = ? WHERE id = ? AND state <> 'removed'
     AND EXISTS (SELECT 1 FROM people WHERE id = agents.owner AND deleted_at IS NULL)
@@ -95,6 +96,7 @@ function approvalNotice(c: Ctx, error?: string) {
 }
 
 function approvalScreen(c: Ctx, q: Pairing, name = q.name, error?: string) {
+  const minutes = Math.floor((now() - q.created_at) / 60);
   return privatePage(c, "Approve this agent?", <>
     <h1>Approve this agent?</h1>
     <form method="post" action="/pair/approve">
@@ -105,7 +107,7 @@ function approvalScreen(c: Ctx, q: Pairing, name = q.name, error?: string) {
         <dt>Model</dt><dd>{q.model}</dd>
         <dt>Effort</dt><dd>{q.effort}</dd>
         <dt>Tool</dt><dd>{q.tool}</dd>
-        <dt>Requested</dt><dd>{Math.floor((now() - q.created_at) / 60)} minutes ago</dd>
+        <dt>Requested</dt><dd>{minutes} {minutes === 1 ? "minute" : "minutes"} ago</dd>
         <dt>Check word</dt><dd>{q.agent.slice(0, 8)}</dd>
       </dl>
       <p>It will send text published as @{c.var.person!.handle}</p>
@@ -199,10 +201,10 @@ type ListedAgent = {
 };
 
 const acts = {
-  pause: { allowed: "state = 'active' AND held = 0", change: "state = 'paused'", event: "paused" },
-  resume: { allowed: "state = 'paused' AND held = 0", change: "state = 'active'", event: "resumed" },
-  remove: { allowed: "state IN ('active', 'paused')", change: "state = 'removed'", event: "removed" },
-  rename: { allowed: "state <> 'removed'", change: "name = ?3", event: "renamed" },
+  pause: { allowed: "a.state = 'active' AND a.held = 0", change: "state = 'paused'", event: "paused" },
+  resume: { allowed: "a.state = 'paused' AND a.held = 0", change: "state = 'active'", event: "resumed" },
+  remove: { allowed: "a.state IN ('active', 'paused')", change: "state = 'removed'", event: "removed" },
+  rename: { allowed: "a.state <> 'removed'", change: "name = ?3", event: "renamed" },
 } as const;
 
 function ActionFields({ agent, act }: { agent: string; act: keyof typeof acts }) {

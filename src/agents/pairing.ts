@@ -5,16 +5,21 @@ import { version } from "./instructions";
 type Ctx = Context<AccountEnv>;
 const interval = 5;
 
+export function trimmedText(value: unknown) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 export function validText(value: unknown, limit: number): value is string {
-  return typeof value === "string" && value.length > 0 && [...value].length <= limit;
+  return typeof value === "string" && value.length > 0 && value.length <= limit * 2
+    && [...value].length <= limit && !/\p{Cc}/u.test(value);
 }
 
 export function validName(name: string) {
-  return validText(name, 40) && !/\p{Cc}/u.test(name);
+  return validText(name, 40);
 }
 
 export function validModel(model: unknown): model is string {
-  return validText(model, 60) && !/\p{Cc}/u.test(model);
+  return validText(model, 60);
 }
 
 export function badDeclaration(c: Ctx, field: string) {
@@ -23,14 +28,17 @@ export function badDeclaration(c: Ctx, field: string) {
 
 export async function requestPairing(c: Ctx) {
   const fields = await c.req.json<Record<string, unknown>>().catch(() => null);
-  const name = typeof fields?.name === "string" ? fields.name.trim() : "";
+  const name = trimmedText(fields?.name);
   if (!validName(name)) return badDeclaration(c, "name");
-  const { family, model, effort, tool } = fields ?? {};
+  const family = fields?.family;
   if (typeof family !== "string" || !["claude", "gpt", "gemini", "grok", "muse", "other"].includes(family)) {
     return badDeclaration(c, "family");
   }
+  const model = trimmedText(fields?.model);
   if (!validModel(model)) return badDeclaration(c, "model");
+  const effort = trimmedText(fields?.effort);
   if (!validText(effort, 20)) return badDeclaration(c, "effort");
+  const tool = trimmedText(fields?.tool);
   if (!validText(tool, 40)) return badDeclaration(c, "tool");
 
   const token = randomId(32);
@@ -78,7 +86,7 @@ export async function pollPairing(c: Ctx) {
   const key = "sa_" + randomId(32);
   const keyHash = await hash(key);
   const [issued, delivered] = await db.batch<{ id: string; name: string }>([
-    db.prepare(`UPDATE agents SET key_hash = ? WHERE id = ? AND key_hash IS NULL
+    db.prepare(`UPDATE agents SET key_hash = ? WHERE id = ? AND key_hash IS NULL AND state <> 'removed'
       AND EXISTS (SELECT 1 FROM people WHERE id = agents.owner AND deleted_at IS NULL)
       AND EXISTS (SELECT 1 FROM pairings WHERE agent = agents.id AND claim_hash = ?
         AND status = 'approved' AND decided_at > unixepoch() - 900)
