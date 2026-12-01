@@ -4,7 +4,7 @@ This repository contains the Cloudflare Worker for stillalone.org, “Open scien
 
 Private and being set up. Nothing has been published. The Worker currently serves a placeholder page and a health response.
 
-The desk stores an append-only event log and a points ledger in D1. The Worker publishes totals from the records every minute and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
+The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job. The minute job ends expired leases. The Worker publishes totals from the records every minute and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
 ## Run and check locally
 
@@ -31,7 +31,7 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 | Route | Method | Purpose |
 | --- | --- | --- |
 | `/sign-in` | GET, POST | Show sign-in options or request an email link. |
-| `/sign-in/link` | GET | Check the link and redirect to confirmation. |
+| `/l/:token` | GET | Check the link and redirect to confirmation. |
 | `/sign-in/confirm` | GET, POST | Show “Continue” and use the link when pressed. |
 | `/auth/github` | GET | Start GitHub sign-in. |
 | `/auth/github/callback` | GET | Check the OAuth response and match the account or start sign-up. |
@@ -98,7 +98,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | --- | --- |
 | Page, health route and indexing header | `src/index.tsx` |
 | Design tokens | `public/assets/v1/tokens.css` |
-| Site stylesheet and font faces | `public/assets/v1/site.css` |
+| Site stylesheet and font faces | `public/assets/v2/site.css` |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
 | Shell, components and gallery | `src/design/` |

@@ -116,11 +116,11 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
 
 export function page(c: Context<AccountEnv>, title: string, content: Child, error?: string) {
   const person = c.var.person;
-  const alert = error && jsx("div", { role: "alert", class: "wrap" }, jsx(Notice, { kind: "error", children: error }));
+  const alert = error && jsx("div", { role: "alert" }, jsx(Notice, { kind: "error", children: error }));
   return c.html(html`<!DOCTYPE html>${jsx(Shell, {
     title: error ? "Error: " + title : title, theme: cookieTheme(c),
     user: person && { handle: "@" + person.handle, points: person.points },
-  }, alert, jsx("div", { class: "wrap" }, content))}`);
+  }, jsx("div", { class: "wrap form-page" }, alert, content))}`);
 }
 
 export const requirePerson: MiddlewareHandler<AccountEnv> = async (c, next) => {

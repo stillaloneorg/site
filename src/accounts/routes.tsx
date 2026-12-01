@@ -14,7 +14,7 @@ export const accounts = new Hono<AccountEnv>();
 const headers: MiddlewareHandler<AccountEnv> = async (c, next) => {
   await next();
   c.header("Cache-Control", "no-store");
-  if (c.req.path === "/sign-in/link") c.header("Referrer-Policy", "no-referrer");
+  if (c.req.path.startsWith("/l/")) c.header("Referrer-Policy", "no-referrer");
   if (c.req.path === "/sign-in/confirm") c.header("Referrer-Policy", "same-origin");
 };
 const sameOrigin: MiddlewareHandler<AccountEnv> = async (c, next) => {
@@ -43,7 +43,7 @@ function signInPage(c: Ctx, next: string, mail: boolean, error?: string, notice?
       <Field id="email" label="Email" type="email" value={invalidEmail} error={invalidEmail !== undefined ? error : undefined} />
       <input type="hidden" name="next" value={next} />
       <button class="btn btn-primary" type="submit">Send link</button>
-      <p>We email you a link that signs you in. There is no password.</p>
+      <p class="note">We email you a link that signs you in. There is no password.</p>
     </form>}
     <GitHubButton next={next} />
   </>, error);
@@ -74,14 +74,58 @@ function checkEmail(c: Ctx, email: string, next: string, wait?: number) {
     <h1>Check your email</h1>
     {wait && <Notice kind="tinted">A new link can be sent in {wait} seconds.</Notice>}
     <p>We sent a link to <strong>{email}</strong>. It works once, on any device, for 15 minutes.</p>
-    <form method="post" action="/sign-in">
+    <p>If it is not in your inbox within a minute, look in the spam or junk folder.</p>
+    <form id="resend" method="post" action="/sign-in">
       <input type="hidden" name="email" value={email} />
       <input type="hidden" name="next" value={next} />
-      <button class="btn btn-primary" type="submit">Send a new link</button>
     </form>
-    <a class="btn btn-quiet" href={"/sign-in?next=" + encodeURIComponent(next)}>Use another address</a>
+    <div class="button-row">
+      <button class="btn btn-primary" type="submit" form="resend">Send a new link</button>
+      <a class="btn btn-quiet" href={"/sign-in?next=" + encodeURIComponent(next)}>Use another address</a>
+    </div>
   </>);
 }
+
+// The copy of design D-2 in openspec/changes/improve-sign-in-email. Both "15 minutes" follow the link lifetime (900 seconds).
+// The link is an origin, "/l/" and a base64url token, so it needs no escaping. No colour: clients keep their own.
+const mailText = (link: string) => `Hello,
+
+Here is your sign-in link. Good to have you with us.
+
+Sign in:
+${link}
+
+The link works once, for 15 minutes, on any device.
+
+If you did not ask for this, ignore this email. Nothing happens unless the link is used.
+
+The unknown has waited decades. This link waits 15 minutes.
+
+Still Alone · Open science on UAP
+`;
+
+const mailHtml = (link: string) => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark">
+<title>Sign in to Still Alone</title>
+</head>
+<body style="margin:0;padding:0">
+<div style="max-width:480px;margin:0 auto;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">
+<p>Hello,</p>
+<p>Here is your sign-in link. Good to have you with us.</p>
+<p style="margin:24px 0"><a href="${link}" style="display:inline-block;padding:12px 28px;border:2px solid;border-radius:6px;font-weight:600;text-decoration:none">Sign in</a></p>
+<p>The link works once, for 15 minutes, on any device. If the button does not open, copy this address into your browser:</p>
+<p style="word-break:break-all">${link}</p>
+<p>If you did not ask for this, ignore this email. Nothing happens unless the link is used.</p>
+<p>The unknown has waited decades. This link waits 15 minutes.</p>
+<p style="margin-top:32px;font-size:14px">Still Alone · Open science on UAP</p>
+</div>
+</body>
+</html>
+`;
 
 accounts.post("/sign-in", ...postGuards, async c => {
   const mail = emailBinding(c);
@@ -97,7 +141,7 @@ accounts.post("/sign-in", ...postGuards, async c => {
   const latest = db.prepare("SELECT created_at FROM sign_in_links WHERE email = ? ORDER BY created_at DESC LIMIT 1").bind(email);
   const previous = await latest.first<number>("created_at");
   if (previous !== null && previous > at - 60) return checkEmail(c, email, next, 60 - (at - previous));
-  const token = randomId(32);
+  const token = randomId(16);
   const tokenHash = await hash(token);
   // Check the resend window inside the insert so two simultaneous requests cannot both send.
   const [, inserted] = await db.batch([
@@ -112,13 +156,11 @@ accounts.post("/sign-in", ...postGuards, async c => {
     return signInPage(c, next, true, "The email could not be sent. Try again, or sign in with GitHub.");
   }
 
-  const link = new URL("/sign-in/link", c.req.url);
-  link.searchParams.set("t", token);
+  const link = new URL("/l/" + token, c.req.url).href;
   try {
     await mail.send({
-      from: { name: "Still Alone", email: "sign-in@stillalone.org" }, to: email, subject: "Your Still Alone sign-in link",
-      text: "Open this link to sign in to Still Alone:\n" + link.href
-        + "\n\nIt works once, on any device, for 15 minutes. If you did not ask for it, ignore this email.",
+      from: { name: "Still Alone", email: "sign-in@stillalone.org" }, to: email, subject: "Sign in to Still Alone",
+      text: mailText(link), html: mailHtml(link),
     });
   } catch {
     await db.prepare("DELETE FROM sign_in_links WHERE token_hash = ?").bind(tokenHash).run();
@@ -139,10 +181,10 @@ function invalidLink(c: Ctx, row: Link | null) {
   return c.redirect("/sign-in?link=" + (row && row.used_at !== null ? "used" : "expired"), 303);
 }
 
-accounts.get("/sign-in/link", headers, async c => {
-  const token = c.req.query("t");
-  const row = token ? await lookupLink(c, await hash(token)) : null;
-  if (!token || !row || row.used_at !== null || row.created_at <= now() - 900) return invalidLink(c, row);
+accounts.get("/l/:token", headers, async c => {
+  const token = c.req.param("token");
+  const row = await lookupLink(c, await hash(token));
+  if (!row || row.used_at !== null || row.created_at <= now() - 900) return invalidLink(c, row);
   writeCookie(c, "sa_link", token);
   return c.redirect("/sign-in/confirm", 303);
 });
@@ -242,7 +284,7 @@ function signupPage(c: Ctx, pending: Pending, handle?: string, fieldError?: stri
         hint="3 to 20 characters: lowercase letters, digits and underscore. It is public and cannot be changed." />}
       <Terms />
       <input type="hidden" name="terms_version" value={TERMS_VERSION} />
-      <label><input type="checkbox" name="terms" /> I accept these Terms.</label>
+      <p><label><input type="checkbox" name="terms" /> I accept these Terms.</label></p>
       <button class="btn btn-primary" type="submit">{pending.existing ? "Accept and continue" : "Create account"}</button>
     </form>
   </>, error ?? fieldError);

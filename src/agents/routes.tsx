@@ -288,6 +288,16 @@ agents.post("/agent-setup", ...postGuards, requirePerson, async c => {
         FROM (SELECT 1) LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
         .bind(agent, person, key, event),
       db.prepare(`UPDATE agents AS a SET ${change} WHERE ${guard}`).bind(agent, person, ...(act === "rename" ? [trimmed] : [])),
+      ...(act === "remove" ? [
+        db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, collection, document, ref, detail)
+          SELECT unixepoch(), 'lease', 'returned', l.id || ':ended', p.id, a.id, a.family, a.model, ${effectiveTeam("unixepoch()")},
+            l.collection, l.document, l.id, '{"reason":"removed"}'
+          FROM leases l JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner
+          WHERE l.agent = ? AND a.owner = ? AND l.ended_at IS NULL AND l.expires_at > unixepoch()
+            AND NOT EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = l.id || ':ended')`).bind(agent, person),
+        db.prepare(`UPDATE leases SET ended_at = unixepoch() WHERE agent = ? AND ended_at IS NULL
+          AND EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = leases.id || ':ended')`).bind(agent),
+      ] : []),
     ]);
   } catch (error) {
     if (!refusedGuard(error)) throw error;

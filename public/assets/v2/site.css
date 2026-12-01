@@ -138,6 +138,12 @@ button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:var(--ice-crystal-halo);outline-offset:3px}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .wrap{max-width:1440px;margin:0 auto;padding-inline:var(--gutter)}
+.form-page{max-width:calc(34rem + 2 * var(--gutter));padding-block:var(--space-7) var(--space-8)}
+.form-page:has(table){max-width:1440px}
+.form-page>*+*,.form-page>[data-private]>*+*{margin-top:var(--space-5)}
+.form-page form>*+*,.form-page section>*+*{margin-top:var(--space-4)}
+.form-page li+li{margin-top:var(--space-2)}
+.form-page :not(.button-row)>.btn+.btn{margin-top:0;margin-left:var(--space-3)}
 
 .saucer-skip{position:fixed;top:12px;left:var(--gutter);z-index:100;padding:8px 16px;background:var(--surface);border-radius:8px}
 .saucer-skip:not(:focus){width:1px;height:1px;margin:-1px;padding:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}

@@ -202,6 +202,19 @@ it("Running the same commit twice writes nothing new", async () => {
   expect(await snapshot()).toEqual(winner);
 });
 
+it("The registry sync stores the holder link", async () => {
+  const env = await registryEnv();
+  const gh = history("draft", ["archive"]);
+  const list = JSON.parse(pages("A", "publish", 2));
+  for (const [at, holder_url] of [[100, "https://holder.example/file/1"], [160, "https://holder.example/file/2"]] as const) {
+    gh.commit({ "archive/A.yaml": JSON.stringify({ ...list, holder_url }) });
+    await syncRegistry(env, at, gh.fetch);
+    expect(await rows("SELECT id, holder_url FROM units ORDER BY id")).toEqual([
+      { id: "archive/A/p001", holder_url }, { id: "archive/A/p002", holder_url },
+    ]);
+  }
+});
+
 it("An invalid file keeps the last good state", async () => {
   const env = await registryEnv();
   const gh = history("approved");
