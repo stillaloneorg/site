@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { publishTotals, readTotals } from "../src/desk/totals";
 import { recordReading } from "../src/desk/reading";
 import { setHold } from "../src/desk/holds";
 import {
@@ -170,4 +171,15 @@ it("Work held in January and released in February counts in January", async () =
     const event = await db.prepare("SELECT detail FROM events WHERE kind = 'hold' AND action = ?").bind(action).first<string>("detail");
     expect(JSON.parse(event!)).toEqual({ sources: [a.id] });
   }
+});
+
+it("A project agent's reading gives no ledger row and adds no volunteer", async () => {
+  await firstReader();
+  await secondReader();
+  await db.exec("UPDATE people SET project = 1 WHERE id = 'reader-a'");
+  const a = await first(10);
+  const b = await second(a.id, [], 20);
+  expect(await rows("SELECT source, person FROM ledger")).toEqual([{ source: b.id, person: "reader-b" }]);
+  await publishTotals(db, 100);
+  expect((await readTotals(db, ["volunteers"])).values).toEqual({ volunteers: 1 });
 });

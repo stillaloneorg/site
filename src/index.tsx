@@ -30,6 +30,8 @@ app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
 // end row 02
 
 // row 03: event log and records
+import { scheduled } from "./desk/jobs";
 // end row 03
 
-export default app;
+export { app };
+export default { fetch: app.fetch, scheduled };

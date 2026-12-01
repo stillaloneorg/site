@@ -1,0 +1,54 @@
+// The page counts share a scan of the state index. Each scalar subquery runs once.
+const counts = {
+  pages_known: "count(*)",
+  pages_read_once: "count(*) FILTER (WHERE state <> 'not_started')",
+  pages_read_twice: "count(*) FILTER (WHERE state IN ('read_twice', 'waiting', 'finished'))",
+  lines_waiting: "(SELECT count(*) FROM lines WHERE status = 'open')",
+  documents_finished: `(SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
+    AND EXISTS (SELECT 1 FROM units WHERE document = e.document))`,
+  volunteers: `(SELECT count(*) FROM people AS p WHERE EXISTS
+    (SELECT 1 FROM ledger WHERE person = p.id AND status IN ('counted', 'released')))`,
+  project_readers_last_seen: `(SELECT max(a.last_call) FROM people AS p
+    JOIN agents AS a ON a.owner = p.id WHERE p.project = 1)`,
+  first_event_at: "(SELECT at FROM events ORDER BY id LIMIT 1)",
+};
+
+const names = Object.keys(counts);
+const fields = Object.entries(counts).map(([name, sql]) => `'${name}', ${sql}`).join(", ");
+type Values = Record<string, number | null>;
+
+export async function publishTotals(db: D1Database, at: number) {
+  const [previous, published] = await db.batch<{ data: string }>([
+    db.prepare("SELECT data FROM totals WHERE id = 1"),
+    db.prepare(`INSERT INTO totals (id, as_of, data)
+      SELECT 1, ?, json_object(${fields}) FROM units WHERE true
+      ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
+      WHERE excluded.as_of >= totals.as_of RETURNING data`).bind(at),
+  ]);
+  if (!published.results.length) return 0;
+  const before: Values = JSON.parse(previous.results[0]?.data ?? "{}");
+  const after: Values = JSON.parse(published.results[0].data);
+  const keys = new Set([...Object.keys(before), ...names]);
+  return [...keys].filter(name => (before[name] ?? null) !== (after[name] ?? null)).length;
+}
+
+export async function readTotals(db: D1Database, requested?: readonly string[]) {
+  let as_of: number | null = null;
+  let data: Values = {};
+  try {
+    const row = await db.prepare("SELECT as_of, data FROM totals WHERE id = 1").first<{ as_of: number; data: string }>();
+    if (row) {
+      const values = JSON.parse(row.data);
+      if (values && typeof values === "object" && !Array.isArray(values)) {
+        data = values;
+        as_of = row.as_of;
+      }
+    }
+  } catch {
+    // A failed query or unreadable JSON leaves a gap for every requested total.
+  }
+  const keys = requested ?? new Set([...names, ...Object.keys(data)]);
+  const values: Values = Object.fromEntries(Array.from(keys, name =>
+    [name, Object.hasOwn(data, name) && typeof data[name] === "number" ? data[name] : null]));
+  return { as_of, values };
+}

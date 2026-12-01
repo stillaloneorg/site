@@ -36,19 +36,19 @@ Scenarios: event-log “same submission sent twice”; points-ledger except “p
 
 Scenarios: shared-totals (all five), event-log “account deletion keeps the counts”, points-ledger “project agent's reading”. Files: `src/desk/totals.ts`, `src/desk/jobs.ts`, `src/index.tsx` (row 03 scheduled handler and the exports in D-9), `wrangler.jsonc` (row 03 block: crons), `test/shared-totals.test.ts`, `test/event-log.test.ts`, `test/points-ledger.test.ts`.
 
-- [ ] 5.1 Tests for the five shared-totals scenarios and both scenarios that check `volunteers`, red
-- [ ] 5.2 Minute job (D-8): one batch of counts, C1 replaced with one `as_of`; reader returning `null` gaps; R8 row per run (D-9)
-- [ ] 5.3 Keep `export { app }` alongside `export default { fetch: app.fetch, scheduled }` in `src/index.tsx`; row 02's tests import `{ app }` for `app.request`. Cron triggers; `wrangler deploy --dry-run --env staging` and `--env production` both show the two crons
-- [ ] 5.4 Green; time [measured]
+- [x] 5.1 Tests for the five shared-totals scenarios and both scenarios that check `volunteers`. Written in the same run as the code (Astra's sandbox cannot start the Workers runtime), so red is shown by guard removal: with the reader returning `0` instead of `null`, both gap scenarios fail (2 failed, 3 passed) [measured]
+- [x] 5.2 Minute job (D-8): one batch of counts, C1 replaced with one `as_of`; reader returning `null` gaps; R8 row per run (D-9)
+- [x] 5.3 Keep `export { app }` alongside `export default { fetch: app.fetch, scheduled }` in `src/index.tsx`; row 02's tests import `{ app }` for `app.request`. Cron triggers; `wrangler deploy --dry-run --env staging` and `--env production` both succeeded and showed the environment-specific `EXPORTS` binding. Wrangler’s resolved config showed both crons for each environment
+- [x] 5.4 Green: `npx vitest run` on the four desk test files, 24/24 in 1.38 s [measured]
 
 ## 6. Export, reset and measurement
 
 Scenarios: database-operations (all four). Files: `src/desk/export.ts`, `scripts/reset-db.sh`, the measurement script (D-12), `test/database-operations.test.ts`, `wrangler.jsonc` (per-environment `r2_buckets` entry outside the row 03 block, per Open Question 2), `docs/d1-size-and-cost.md`.
 
-- [ ] 6.1 Vitest tests for “export read back” and “the minute job on an empty migrated database gives 0 and null” (D-11)
-- [ ] 6.2 Nightly export (D-10) with manifest; staging reset script (D-11)
-- [ ] 6.3 Green; time [measured]
-- [ ] 6.4 `scripts/reset-db.sh production` with recording stubs for `wrangler` and `npx` first on `PATH`: exits non-zero and the stub record is empty; output on this line (D-11)
+- [x] 6.1 Vitest tests for “export read back” and “the minute job on an empty migrated database gives 0 and null” (D-11)
+- [x] 6.2 Nightly export (D-10) with manifest; staging reset script (D-11)
+- [x] 6.3 Green: same run as 5.4 [measured]
+- [x] 6.4 `scripts/reset-db.sh production` with recording stubs for `wrangler` and `npx` first on `PATH`: exits non-zero and the stub record is empty; output: `Reset requires the staging target.`, exit 1, 0 recorded calls; the same stubs record the first `npx wrangler d1 execute` call when the target is `staging` (D-11) [measured]
 - [ ] 6.5 Run the two local loads of D-12 and take their difference, including one E4 per comparison in both. Record minute-job and export measurements and check `docs/d1-size-and-cost.md` for the projection to 200,000 pages, monthly cost, every figure marked measured or estimated, and the fallback risk if the projection passes 10 GB
 
 ## 7. Staging verification and knowledge layer

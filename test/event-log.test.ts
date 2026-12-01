@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { deleteAccount } from "../src/desk/people";
+import { publishTotals, readTotals } from "../src/desk/totals";
 import { counts, db, first, firstReader, rows, second, secondReader } from "./desk-fixtures";
 
 it("A reading attempt is logged with family, model and team", async () => {
@@ -59,4 +61,26 @@ it("The same submission sent twice gives one event", async () => {
   await second(a.id, []);
   expect(await rows("SELECT id FROM events WHERE kind = 'work' AND idem_key = 'attempt:a1'")).toEqual([{ id: a.id }]);
   expect(await rows("SELECT unit FROM ledger WHERE work = 'reading' AND source = ?", a.id)).toEqual([{ unit: "p1" }]);
+});
+
+it("An account deletion keeps the counts under the contributor id", async () => {
+  await firstReader();
+  await secondReader();
+  await db.exec("UPDATE people SET handle = 'reader', email = 'reader@example.test', display_name = 'Reader' WHERE id = 'reader-a'");
+  const a = await first(10);
+  await second(a.id, [], 20);
+  await publishTotals(db, 100);
+  const before = await readTotals(db, ["volunteers"]);
+  expect(before.values.volunteers).toBe(2);
+  const ledger = "SELECT * FROM ledger WHERE person = 'reader-a'";
+  const paid = await rows(ledger);
+  expect(paid).toHaveLength(1);
+  const deleted = await deleteAccount(db, { person: "reader-a", at: 160 });
+  await publishTotals(db, 160);
+  expect(await rows("SELECT handle, email, display_name, deleted_at FROM people WHERE id = 'reader-a'"))
+    .toEqual([{ handle: null, email: null, display_name: null, deleted_at: 160 }]);
+  expect(await rows("SELECT id, kind FROM events WHERE person = 'reader-a' ORDER BY id"))
+    .toEqual([{ id: a.id, kind: "work" }, { id: deleted.id, kind: "account" }]);
+  expect(await rows(ledger)).toEqual(paid);
+  expect((await readTotals(db, ["volunteers"])).values).toEqual(before.values);
 });
