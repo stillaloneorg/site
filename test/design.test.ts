@@ -57,7 +57,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v1/tokens.css", "/assets/v1/site.css",
+    "/assets/v1/tokens.css", "/assets/v2/site.css",
   ]));
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
   expect(preloads.length).toBeLessThanOrEqual(1);
@@ -192,7 +192,7 @@ const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
 const tokensPath = "../public/assets/v1/tokens.css";
-const sitePath = "../public/assets/v1/site.css";
+const sitePath = "../public/assets/v2/site.css";
 
 function checkFiles() {
   expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining([tokensPath, sitePath]));
