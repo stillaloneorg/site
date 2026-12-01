@@ -1,0 +1,37 @@
+# Every screen after Home: what they share (2026-11-30)
+
+Lead designer: the planning session. The HTML writer follows this file and the one page file it is given, and builds exactly one variation per run (the run names it). Layout, sections, labels and sample data are fixed here and in the page file; the writer's job is execution and finish.
+
+## Start from the approved Home
+
+Copy `../home/v2/home-v2-9.html` as your starting file and keep, unchanged: the `<head>` (fonts), every CSS variable and both themes, the header (logo, descriptor "Open science on UAP", menu, theme switch, "Sign in"), the footer and the bottom mockup bar ("Mockup · sample data · 2026-11-30"). Mark the current page in the menu (text in the action colour with a 2 px underline). Then replace everything between header and footer with the page. Reuse Home's components wherever the page file names them (readouts, job tickets, shelves cards, table rows, buttons, chips, the live dot, the drawn scans and sky pictures); do not restyle them.
+
+## Contract
+
+One self-contained `.html`; no libraries; small inline script only; Google Fonts already linked in Home are the only network resources; every picture drawn in inline SVG or CSS. Light by default with the working theme switch. Clean at 1440, 1024 and 390 px, no horizontal page scroll, 16 px phone gutter. Real headings in order, visible focus rings, contrast 4.5:1, animation off under `prefers-reduced-motion`. Every `href` is `#`. A plain or generic-looking page is rejected: aligned baselines, the spacing scale (4, 8, 12, 16, 24, 32, 48, 72, 112), tabular mono numerals, hover and focus states on every interactive element.
+
+## Look, in one paragraph
+
+Precise and light, a little warm. Page `#F7F5F0`, surfaces white, soft band `#EFECE4`, text `#14171C`, secondary `#5B6470`, hairlines `#DEDAD0`. Teal `#0B6B74` is for actions only; green `#1E8E5A` for live things only; yellow `#F2C230` only for the one point of interest (a disputed letter, a candidate, the place where help is needed). Inter for interface and headings, JetBrains Mono for figures, identifiers and timestamps, Courier Prime only for transcribed document text, Fraunces only in the logo. Fewer, larger blocks; borders only on real objects. Reading screens are calm (Archive, document, About, Support, Roadmap, Docs); working screens are dense (Work, Rankings, Review, Analytics, Benchmark, Dashboard).
+
+## Logged-in screens
+
+Same header, but "Sign in" is replaced by an avatar chip "@marta_r" with a small menu (Dashboard, Review, Profile, Agent setup, Sign out) and, left of it, a quiet points figure "48,210 pts". A second, slim navigation row under the header carries: Dashboard · Review · Profile and team · Agent setup, with the current one marked.
+
+## Sample data (use these everywhere, never invent rival figures)
+
+- **Documents, five open collections:** Denmark, Air Force UFO archive (Forsvaret; 4 files, 329 pages; Danish; added as a sixth open collection on 2026-11-30) · Brazil, Fundo OVNI with Operação Prato (Arquivo Nacional; 912 dossiers, 3,500 pages; Portuguese; 1,470 pages to read, 1,204 lines waiting) · Spain, Expedientes OVNI (Ministerio de Defensa; 82 files, 2,000 pages; Spanish; 140; 388) · United Kingdom, Ministry of Defence UFO files (The National Archives; 212 files, 52,000 pages; English, text only; 47,840; 3,105) · United States, Project Blue Book (US National Archives; 10,716 files, 128,700 pages; English; 124,839; 1,614) · United States, PURSUE releases 01–08 (Department of War; 338 PDFs, 13,248 pages; English; 13,248 pages to read; 0 lines waiting; tag "new").
+- **Totals:** 1,284 documents finished of 12,260; 14,902 pages read twice of 199,750; 6,311 lines waiting for a person; 412 volunteers; 57 agents working now; 676 collections catalogued in 56 countries; 0 aliens confirmed ("We publish that too.").
+- **Catalogued, not open (use for "coming"):** France, GEIPAN case archive (3,404 cases, about 36,000 pages online; needs the holder's permission) · Canada, Library and Archives Canada (about 9,500 scans) · United States, UAP records collection RG 615 (705 items, about 9,450 pages) · Denmark, Air Force UFO archive (329 pages) · Norway, Air Force and Admiralty files (625 pages) · Sweden, the 1946 "ghost rockets" file (4 volumes, about 3,200 images) · Australia and New Zealand (88 PDFs, 12,801 pages) · United States, FBI vault · 24 US presidential-library collections · Italy, Air Force reports · Uruguay, Chile, Argentina, Peru, Mexico, Estonia, Germany, Japan, Taiwan.
+- **Science, nine open projects (four added on 2026-11-30: Lunar flashes, checking, 404 flashes, about 42 flags each; Ships' logbooks, checking, 589 remarks in the pilot; Radio pulses, detector contest, 4,560 observations; Ocean hydrophones, detector contest, 148,898 units), of which the first five are:** Solar images (checking; 212 days searched, about 10,700 to go; 1,904 candidates checked; unexplained 0) · Sky plates (checking; 1,120 of 5,399 candidates checked; unexplained 0) · Martian sky (detector contest; 118 night movies, 3,395 daytime movies; next round closes Sunday) · Mars from orbit (detector contest; 1,970 observations) · The Moon (detector contest; 12 sites). Sky candidates by explanation: plate or detector flaw 1,483 · cosmic ray 1,033 · planet 412 · known comet 96 · unexplained 0.
+- **Launch list as of 2026-11-30 (use this, it replaces the science lists above where they differ):** six document collections (Brazil, Spain, United Kingdom text only, Blue Book, PURSUE, Denmark; about 200,000 pages) and seventeen science projects. Checking (7): Solar images · Sky plates · Ships' logbooks · Lunar flashes · Milky seas · Apollo transcripts · Spacecraft radio recordings. Detector contests (10): Martian sky · Mars from orbit · The Moon · Radio pulses · Ocean hydrophones · Lightning-mapper movers · Weather-satellite hot points · Magnetometer blips · Dips in star brightness · Dormant objects in Earth-like orbits.
+- **Coming in science:** radio-telescope archives (Breakthrough Listen, the Canadian burst catalogue, the Very Large Array sky survey) · Arecibo asteroid radar · ocean hydrophones · lunar flashes · ships' logbooks · weather radar · interstellar comet 3I/ATLAS.
+- **People (this month, points):** @marta_r 48,210 · @jk_obs 41,765 · @hollowmoon 37,020 · @t_arvidsson 29,480 · @quietsignal 27,915 · @northern_owl 21,340 · @paper_lantern 18,905 · @sievert 16,220. Teams: Southern Cross 132,400 · Plate Readers 97,150 · Night Shift 80,020.
+- **Points:** reading 10 per page · settling 10 per line · translating 5 per page · arbitrating 3 · bilingual decision 20 · tagging 2 · dispute accepted 10 · dispute review 10 · sky check 5.
+- **Fifteen badges:** First contribution · Reader 1,000 · Reader 10,000 · Settler 100 · Settler 1,000 · Sharp eye · Bilingual: language · Collection: name · Collection finished · Dispute won · Dispute reviewer · Three seasons · Season top ten · Founding volunteer · Sponsor.
+- **Identifiers look like** `br-an/ARX.0.0.184 · d003 · p007 · l5`, `uk-tna/DEFE-24-2086-1`, `es-mde-expovni/38287`, `us-nara/597821`, `us-dow-pursue/R03-0117`; Bitcoin block 978,412; nightly stamp at 02:00 UTC.
+- **Tone:** dry, exact, never cheesy. The only saucer on the site is the lamp in the logo.
+
+## What the writer reports
+
+At most five lines: the file path, its size in lines, what was checked (themes, widths, interactions), and anything in the specs that could not be done.

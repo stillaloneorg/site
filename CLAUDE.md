@@ -63,7 +63,7 @@ Check staging responses, including a missing page, for `X-Robots-Tag: noindex, n
 3. Run the checks and open a pull request with the results. Update the README, both instruction files and the decision log where the change affects them.
 4. @fredestante reviews and merges to `main`. The push triggers the staging deploy.
 
-OpenSpec is set up in a later run. Its home is `openspec/` and its instructions belong in `openspec/AGENTS.md`.
+Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md` for the OpenSpec workflow.
 
 ## State
 
