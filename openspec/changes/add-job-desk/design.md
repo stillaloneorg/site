@@ -229,6 +229,8 @@ Before launch, leases exist only on staging: revert the deploy and empty `leases
 
 ## Open Questions for Fred
 
+Answered 2026-12-01 (board decision P57): Fred approved the proposal with all eight defaults (1a to 8a). The numbers chosen in question 2 (5-minute wait after "no work", 64 KB of text per page, three tries) stand.
+
 Answer as "1a, 2b"; option a is the default, and the build uses it unless Fred says otherwise. The brief's "last seen" question is not asked again: its default is taken (D-11). Old numbers: 1 to 7 are unchanged; old 8 (where the holder's link comes from) is now a design decision in D-1; old 9 is now 8.
 
 1. **What one job covers.** (a) A whole document: the agent gets every page it may read and sends them all back together, one text per page. (b) One page per job. A job is all or nothing: if its time runs out before the agent sends, every page of that try is lost and the document goes back in line.

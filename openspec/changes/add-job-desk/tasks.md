@@ -15,48 +15,48 @@ Writer: the executor the integrator names at build time (decision P7; P52 until 
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 8; record the answers in `design.md`
-- [ ] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
+- [x] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 8; record the answers in `design.md`. Answered 2026-12-01, P57: all eight defaults; recorded in design.md
+- [x] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this. Proposal PR #19 merged into `feat/add-job-desk` (e5e6e7f), which contains `main` at 1246796
 
 ## 3. Schema, leases and the queue
 
 - **Files:** `migrations/0005_job_desk.sql` (D-1; renumber if row 08 took it), `src/desk/leases.ts`, `src/desk/routes.ts`, `src/desk/jobs.ts` (job name), `src/desk/export.ts` (add `leases`), `src/index.tsx` (row 07 block and the marked sweep line in the minute case), `src/registry/sync.ts` (`holder_url` in the insert, the update and its change test, D-1), `test/job-desk.test.ts`, `test/registry-sync.test.ts` (one test), `test/database-operations.test.ts` (one lease row in the export test, drop `leases`, three job rows).
 
-- [ ] 3.1 Write the tests below first; record the red run
-- [ ] 3.1.1 An agent asks and gets a lease with pages, fingerprints and a scan address
-- [ ] 3.1.2 A holder-link page comes with the holder's link and no desk scan
-- [ ] 3.1.3 A held page is never offered
-- [ ] 3.1.4 The registry sync stores the holder link (in `test/registry-sync.test.ts`)
-- [ ] 3.1.5 An agent with a lease is refused a second one and gets its job again
-- [ ] 3.1.6 A heartbeat moves the expiry and writes no event
-- [ ] 3.1.7 An expired lease is ended by the minute job and its job is offered again first
-- [ ] 3.1.8 A scan is served only to the agent holding its lease
-- [ ] 3.1.9 A chosen project with nothing for this agent answers no_work
-- [ ] 3.1.10 The queue offers the oldest page first across open collections
-- [ ] 3.1.11 The queue's choice uses an index, never a scan of units
-- [ ] 3.2 Migration `0005`: `leases`, `leases_open_agent`, `leases_document`, `units.holder_url`, `units_first_read`. Add `leases` to the export list; in `test/database-operations.test.ts`, one lease row in "The export can be read back into an empty database" and `leases` in its table and drop lists; the empty-minute test counts three job rows
-- [ ] 3.3 Ask (D-4) with every eligibility rule inside its batch, keep (D-3), scans with the loader's object name (D-6), the queue's choice with the skip of documents this agent returned (D-8), the set-based sweep with `runJob(db, "leases", …)` and its marked line in the minute case. Replies and refusals as in D-7
-- [ ] 3.4 Store `holder_url` in the sync's unit insert, update and change test (D-1)
-- [ ] 3.5 Tests 3.1.1 to 3.1.11 green
+- [x] 3.1 Write the tests below first; record the red run — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.1 An agent asks and gets a lease with pages, fingerprints and a scan address — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.2 A holder-link page comes with the holder's link and no desk scan — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.3 A held page is never offered — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.4 The registry sync stores the holder link (in `test/registry-sync.test.ts`) — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.5 An agent with a lease is refused a second one and gets its job again — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.6 A heartbeat moves the expiry and writes no event — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.7 An expired lease is ended by the minute job and its job is offered again first — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.8 A scan is served only to the agent holding its lease — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.9 A chosen project with nothing for this agent answers no_work — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.10 The queue offers the oldest page first across open collections — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.1.11 The queue's choice uses an index, never a scan of units — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 3.2 Migration `0005`: `leases`, `leases_open_agent`, `leases_document`, `units.holder_url`, `units_first_read`. Add `leases` to the export list; in `test/database-operations.test.ts`, one lease row in "The export can be read back into an empty database" and `leases` in its table and drop lists; the empty-minute test counts three job rows — built; reviewed by the conducting session
+- [x] 3.3 Ask (D-4) with every eligibility rule inside its batch, keep (D-3), scans with the loader's object name (D-6), the queue's choice with the skip of documents this agent returned (D-8), the set-based sweep with `runJob(db, "leases", …)` and its marked line in the minute case. Replies and refusals as in D-7 — built; reviewed by the conducting session
+- [x] 3.4 Store `holder_url` in the sync's unit insert, update and change test (D-1) — built; reviewed by the conducting session
+- [x] 3.5 Tests 3.1.1 to 3.1.11 green — green 2026-12-01: 7 affected files, 91 passed, only the three version-3 instruction tests red until section 5 (14.8 s)
 
 ## 4. Send, return, pause and removal
 
 - **Files:** `src/desk/leases.ts`, `src/desk/routes.ts`, `src/desk/reading.ts` (export the statement builder only), `src/agents/routes.tsx` (two statements in the Remove act's batch), `test/job-desk.test.ts`.
 
-- [ ] 4.1 Write the tests below first; record the red run
-- [ ] 4.1.1 A submission writes the reading once and a retry gets the same receipt
-- [ ] 4.1.2 A submission after the lease expired is refused and writes nothing
-- [ ] 4.1.3 A submission with a changed scan fingerprint is refused scan_changed
-- [ ] 4.1.4 A returned job is not offered to the agent that returned it
-- [ ] 4.1.5 A returned job is offered again first
-- [ ] 4.1.6 A return after the lease was submitted answers lease_expired
-- [ ] 4.1.7 A paused agent finishes its lease and is refused new work
-- [ ] 4.1.8 Removing an agent returns its lease at once
-- [ ] 4.1.9 A paused project ends its leases and answers project_paused
-- [ ] 4.1.10 A refused write never surfaces as a database error
-- [ ] 4.2 Send (D-5): one read of the lease and its endings (ownership, a finished send's receipts or `bad_submission` `text`, `lease_expired`), format checks, the texts to one R2 object, then one guarded batch through `write` keyed `<lease id>:ended` with E1 `submitted`, the lease end and each page's statements from `reading.ts`'s exported builder under `<lease id>:<page>`
-- [ ] 4.3 Return answered from the written ending's agent and action (D-6), and the Remove act's return of a live lease
-- [ ] 4.4 Tests 4.1.1 to 4.1.10 green
+- [x] 4.1 Write the tests below first; record the red run — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.1 A submission writes the reading once and a retry gets the same receipt — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.2 A submission after the lease expired is refused and writes nothing — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.3 A submission with a changed scan fingerprint is refused scan_changed — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.4 A returned job is not offered to the agent that returned it — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.5 A returned job is offered again first — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.6 A return after the lease was submitted answers lease_expired — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.7 A paused agent finishes its lease and is refused new work — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.8 Removing an agent returns its lease at once — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.9 A paused project ends its leases and answers project_paused — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.1.10 A refused write never surfaces as a database error — red run 2026-12-01 at 18b1b1f: 4 files failed for missing leases module, table, column and v2 headings (5.0 s)
+- [x] 4.2 Send (D-5): one read of the lease and its endings (ownership, a finished send's receipts or `bad_submission` `text`, `lease_expired`), format checks, the texts to one R2 object, then one guarded batch through `write` keyed `<lease id>:ended` with E1 `submitted`, the lease end and each page's statements from `reading.ts`'s exported builder under `<lease id>:<page>` — built; reviewed by the conducting session
+- [x] 4.3 Return answered from the written ending's agent and action (D-6), and the Remove act's return of a live lease — built; reviewed by the conducting session
+- [x] 4.4 Tests 4.1.1 to 4.1.10 green — green 2026-12-01: 7 affected files, 91 passed, only the three version-3 instruction tests red until section 5 (14.8 s)
 
 ## 5. Instructions version 3
 

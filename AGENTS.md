@@ -40,6 +40,9 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Sign-in delivery test, project-mark command and measured cost | `docs/sign-in-delivery.md` |
 | D1 schema | `migrations/` |
 | Desk writes, acceptance and rates, totals, jobs and export | `src/desk/`, with acceptance and rates in `accept.ts` |
+| Job desk routes, leases, queue and sweep | `src/desk/leases.ts`, `src/desk/routes.ts` |
+| Job desk schema | `migrations/0005_job_desk.sql` |
+| Job desk cost | `docs/job-desk-cost.md` |
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
 | D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
@@ -58,7 +61,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 3. The first reading of a page is never shown to the second reader.
 4. Nobody settles their own agents' work.
 5. Hidden test pages and contest hold-out data are in no repository.
-6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording; Workers Logs, if turned on, exclude `/sign-in/link`, `/pair` and `/agents/*`. The pairing link reaching Cloudflare's request records, Access and live tail is an accepted exception (decision P47).
+6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording; Workers Logs, if turned on, exclude `/sign-in/link`, `/pair`, `/agents/*` and `/desk/*`. The pairing link reaching Cloudflare's request records, Access and live tail is an accepted exception (decision P47).
 7. No secret in the repository.
 8. Easter eggs only where `list.md` allows: never in a document, a legal text, an error a person must act on, or a figure.
 9. Staging and production never share a database, a bucket or a repository.
@@ -98,4 +101,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. Production deployment is manual.
