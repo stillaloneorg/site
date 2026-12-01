@@ -26,8 +26,9 @@ it("The export can be read back into an empty database", async () => {
   await person("settler");
   await decide("l1", "d1", "settler");
   await tick("* * * * *");
+  await db.exec("INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at) VALUES ('lease-a', 'agent-a', 'archive', 'portuguese-file/d001', 10, 1210, 30)");
 
-  const tables = ["teams", "people", "handles", "agents", "events", "units", "lines", "ledger", "job_runs", "totals"];
+  const tables = ["teams", "people", "handles", "agents", "leases", "events", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -67,7 +68,7 @@ it("The export can be read back into an empty database", async () => {
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 2, totals: 1, // The registry job records its own run.
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 3, totals: 1,
   });
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {

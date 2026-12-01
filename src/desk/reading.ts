@@ -31,7 +31,7 @@ type Reading = {
   at?: number;
 };
 
-export function recordReading(db: D1Database, { page, attempt, agent, result, comparison, at = Math.floor(Date.now() / 1000) }: Reading) {
+export function readingStatements(db: D1Database, { page, attempt, agent, result, comparison, at = Math.floor(Date.now() / 1000) }: Reading) {
   const key = `attempt:${attempt}`;
   const event = { kind: "work", action: "reading", result } as const;
   const passing = acceptance("reading", event) === "on_settlement";
@@ -54,7 +54,7 @@ export function recordReading(db: D1Database, { page, attempt, agent, result, co
     LEFT JOIN people AS p ON p.id = a.owner
     RETURNING id, at`).bind(at, event.kind, event.action, ...(passing ? slotArgs : []), key, at, JSON.stringify({ result }), page, agent);
 
-  if (!passing) return write(db, event.kind, key, [insert]);
+  if (!passing) return { kind: event.kind, key, statements: [insert] };
 
   const statements = [
     insert,
@@ -75,7 +75,12 @@ export function recordReading(db: D1Database, { page, attempt, agent, result, co
       ...settlePage(db, event.kind, key, page, at),
     );
   }
-  return write(db, event.kind, key, statements);
+  return { kind: event.kind, key, statements };
+}
+
+export function recordReading(db: D1Database, reading: Reading) {
+  const { kind, key, statements } = readingStatements(db, reading);
+  return write(db, kind, key, statements);
 }
 
 type Decision = {
