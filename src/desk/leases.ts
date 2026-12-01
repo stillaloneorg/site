@@ -96,7 +96,7 @@ export async function ask(db: D1Database, agent: string, origin: string, project
       ]);
     } catch (error) {
       if (!refusedGuard(error)) throw error;
-      const refusal = await currentJob(db, agent, origin, choice.collection);
+      const refusal = await currentJob(db, agent, origin, project ?? null);
       if (refusal) return refusal;
       continue;
     }
@@ -132,29 +132,27 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
   if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
     return { status: "bad_submission", field: "reason" } as const;
   }
-  // A hold can be lifted between the refused batch and the read that explains it.
-  for (;;) {
-    let receipt;
-    try {
-      receipt = await write(db, "lease", lease + ":ended", [
-        db.prepare(`INSERT INTO events ${eventColumns}
-          SELECT unixepoch(), 'lease', 'returned', CASE WHEN ${leaseFailure} IS NULL THEN ?1 || ':ended' END,
-            p.id, ${actor}, l.collection, l.document, l.id, json_object('reason', ?3)
-          ${leaseFrom} RETURNING id, at`).bind(lease, agent, reason),
-        db.prepare(endLease).bind(lease),
-      ]);
-    } catch (error) {
-      if (!refusedGuard(error)) throw error;
-    }
-    const row = await db.prepare(`SELECT ${leaseFailure} AS refusal, e.agent, e.action ${leaseFrom}
-      LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = ?1 || ':ended' AND (?3 IS NULL OR e.id = ?3)`)
-      .bind(lease, agent, receipt?.id ?? null).first<{ refusal: LeaseFailure | null; agent: string; action: string }>();
-    if (row!.action) {
-      if (row!.agent !== agent) return { status: "not_your_lease" } as const;
-      return { status: row!.action === "returned" ? "returned" : "lease_expired" } as const;
-    }
-    if (row!.refusal) return { status: row!.refusal };
+  let receipt;
+  try {
+    receipt = await write(db, "lease", lease + ":ended", [
+      db.prepare(`INSERT INTO events ${eventColumns}
+        SELECT unixepoch(), 'lease', 'returned', CASE WHEN ${leaseFailure} IS NULL THEN ?1 || ':ended' END,
+          p.id, ${actor}, l.collection, l.document, l.id, json_object('reason', ?3)
+        ${leaseFrom} RETURNING id, at`).bind(lease, agent, reason),
+      db.prepare(endLease).bind(lease),
+    ]);
+  } catch (error) {
+    if (!refusedGuard(error)) throw error;
   }
+  const row = await db.prepare(`SELECT ${leaseFailure} AS refusal, e.agent, e.action ${leaseFrom}
+    LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = ?1 || ':ended' AND (?3 IS NULL OR e.id = ?3)`)
+    .bind(lease, agent, receipt?.id ?? null).first<{ refusal: LeaseFailure | null; agent: string; action: string }>();
+  if (row!.action) {
+    if (row!.agent !== agent) return { status: "not_your_lease" } as const;
+    return { status: row!.action === "returned" ? "returned" : "lease_expired" } as const;
+  }
+  if (row!.refusal) return { status: row!.refusal };
+  throw new Error("Refused desk write without a named reason");
 }
 
 export async function scan(db: D1Database, agent: string, page: string) {
@@ -264,14 +262,13 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
       page, attempt: lease + ":" + page, agent, result: "passed_checks",
     }).statements),
   ];
-  for (;;) {
-    let receipt;
-    try {
-      receipt = await write(db, "lease", lease + ":ended", statements);
-    } catch (error) {
-      if (!refusedGuard(error)) throw error;
-    }
-    const outcome = await sendOutcome(db, lease, agent, checked, receipt?.id ?? null, hashes);
-    if (outcome) return outcome;
+  let receipt;
+  try {
+    receipt = await write(db, "lease", lease + ":ended", statements);
+  } catch (error) {
+    if (!refusedGuard(error)) throw error;
   }
+  const outcome = await sendOutcome(db, lease, agent, checked, receipt?.id ?? null, hashes);
+  if (outcome) return outcome;
+  throw new Error("Refused desk write without a named reason");
 }
