@@ -8,6 +8,7 @@ A person SHALL be able to enter an email address and receive a link that signs t
 - **WHEN** the address is entered on the sign-in page, the emailed link is opened and "Continue" is pressed
 - **THEN** one message to `new@example.org` was sent, containing the link
 - **AND** opening the link redirects to a page whose address does not contain the token
+- **AND** opening the link a second time before "Continue" still reaches the confirm page, so a mail scanner that opens it first does not use it up
 - **AND** the person reaches the sign-up page
 - **AND** the database holds the token's hash and not the token
 
@@ -31,7 +32,7 @@ A person SHALL be able to enter an email address and receive a link that signs t
 - **AND** the page says a new link can be sent in 40 seconds
 
 ### Requirement: GitHub sign-in
-"Sign in with GitHub" SHALL use the OAuth app of the environment, request only the `user:email` scope and no repository access, and read its client id and secret from Worker secrets. The callback SHALL refuse a missing or different `state`. GitHub sign-in SHALL find the account by stored GitHub user id first, then by a verified GitHub email equal to an account's email, and then store the GitHub user id on that account. An unverified GitHub email SHALL never match an account. If nothing matches, sign-up SHALL start with a verified GitHub email. The GitHub access token SHALL NOT be stored.
+"Sign in with GitHub" SHALL use the OAuth app of the environment, request only the `user:email` scope and no repository access, and read its client id and secret from Worker secrets. The callback SHALL check `state` before anything else and SHALL refuse a missing or different one without calling GitHub. GitHub sign-in SHALL find the account by stored GitHub user id first, then by a verified GitHub email equal to an account's email, and then store the GitHub user id on that account. An email match SHALL NOT sign in to an account already linked to a different GitHub user. An unverified GitHub email SHALL never match an account. If nothing matches, sign-up SHALL start, with a verified GitHub email if there is one and with no email otherwise. A deleted account SHALL never be matched. The GitHub access token SHALL NOT be stored.
 
 #### Scenario: An email account signs in with GitHub and lands in the same account
 - **GIVEN** an account with handle `marta_r` and email `marta@example.org`, created by email link
@@ -46,13 +47,25 @@ A person SHALL be able to enter an email address and receive a link that signs t
 - **THEN** no session is created for the `marta@example.org` account
 - **AND** sign-up starts for `other@example.org`
 
+#### Scenario: An account linked to another GitHub user is not taken over
+- **GIVEN** an account with email `marta@example.org`, already linked to GitHub user id 1
+- **WHEN** GitHub user id 2, whose verified email is `marta@example.org`, signs in
+- **THEN** no session is created and the account stays linked to id 1
+- **AND** the sign-in page says the address belongs to an account linked to another GitHub account
+
+#### Scenario: A callback with a wrong state signs nobody in
+- **GIVEN** a GitHub sign-in started in this browser
+- **WHEN** the callback arrives with a `state` different from the one stored in the cookie
+- **THEN** no request is made to GitHub, nothing is written and no session is created
+- **AND** the person lands on the sign-in page with "GitHub sign-in did not finish. Try again."
+
 #### Scenario: A cancelled GitHub screen returns to the sign-in page
 - **WHEN** the person cancels on GitHub's screen and GitHub calls back with `error=access_denied`
 - **THEN** the person lands on the sign-in page with "GitHub sign-in was cancelled."
 - **AND** no session is created
 
 ### Requirement: Sessions and signing out
-A session SHALL be an HTTP-only, secure cookie holding a random id. The database SHALL store the id's hash, the person, a coarse device label and the last-seen time. A session SHALL stop working 30 days after it was last used. "Sign out" SHALL end the current session. "Sign out everywhere" SHALL end every session of the person, including the current one, and SHALL say "Your agents are not affected."
+A session SHALL be an HTTP-only, secure cookie holding a random id. The database SHALL store the id's hash, the person, a coarse device label and the last-seen time. A session SHALL stop working 30 days after it was last used. "Sign out" SHALL end the current session. "Sign out everywhere" SHALL end every session of the person, including the current one, and SHALL say "Your agents are not affected." Deleting an account SHALL end its sessions and remove its GitHub link. Sessions SHALL feed no public figure: "people online" is counted from recorded work (decision 174). Every POST of the sign-in and account routes SHALL be refused unless its `Origin` is the site's own.
 
 #### Scenario: Sign out everywhere ends the sessions on both devices
 - **GIVEN** a person signed in on two devices, each with its own session cookie
@@ -66,13 +79,25 @@ A session SHALL be an HTTP-only, secure cookie holding a random id. The database
 - **THEN** that device's cookie is refused
 - **AND** the other device is still signed in
 
+#### Scenario: A post from another origin is refused
+- **GIVEN** a signed-in person
+- **WHEN** a POST to `/sign-out-everywhere` arrives with an `Origin` other than the site's own, for example from `https://staging.stillalone.org` to `https://stillalone.org`
+- **THEN** it is refused with status 403
+- **AND** the person's sessions are unchanged
+
+#### Scenario: A deleted account cannot sign in
+- **GIVEN** a person signed in with a session and linked to GitHub user id 1
+- **WHEN** the account is deleted through row 03's deletion write
+- **THEN** the session cookie is refused
+- **AND** a GitHub sign-in by user id 1 matches no account and starts a new sign-up
+
 #### Scenario: A session unused for 30 days is refused
 - **GIVEN** a session last used 31 days ago
 - **WHEN** its cookie is sent with a request
 - **THEN** the request is treated as signed out
 
 ### Requirement: Signed-out card and return to the starting page
-One check SHALL protect every signed-in route. A visitor who is signed out SHALL see one shared card, "Sign in to continue", with a "Sign in" button. After signing in, the person SHALL return to the page they started from, including its query string. A return address SHALL be used only if it is a path on this site; any other SHALL be replaced by `/`.
+One check SHALL protect every signed-in route. A visitor who is signed out SHALL see one shared card, "Sign in to continue", with a "Sign in" button. After signing in, the person SHALL return to the page they started from, including its query string. A return address, whether given as `next` or taken from a same-origin `Referer`, SHALL be used only if it is a path on this site; any other SHALL be replaced by `/`. A route whose address carries a secret SHALL be able to give the check a return path without it.
 
 #### Scenario: A signed-out visitor signs in and lands back on the protected page
 - **GIVEN** a visitor with no session
@@ -80,16 +105,18 @@ One check SHALL protect every signed-in route. A visitor who is signed out SHALL
 - **THEN** they land on `/sign-out-everywhere`, signed in
 
 #### Scenario: A return address to another site is ignored
-- **WHEN** a person completes sign-in that started with `next=//evil.example/x` or `next=https://evil.example/x`
+- **WHEN** a person completes sign-in that started with `next=//evil.example/x`, with `next=https://evil.example/x`, or with no `next` and `Referer: https://evil.example/x`
 - **THEN** they land on `/`
 
 ### Requirement: Header shows the session on every page
-Every page built with the shared shell SHALL show "Sign in" to a visitor who is signed out and the avatar chip with the handle and points to a person who is signed in. A request without a session cookie SHALL make no database query for this.
+Every page built with the shared shell, except the staging gallery's fixed specimen, SHALL show "Sign in" to a visitor who is signed out and the avatar chip with the handle and points to a person who is signed in. A request without a session cookie SHALL make no database query for this; a request with one SHALL make one. A page shown to a signed-in person SHALL be sent with `Cache-Control: private, no-store`.
 
 #### Scenario: A signed-in person sees the avatar chip on a public page
 - **GIVEN** a person signed in as `marta_r`
-- **WHEN** they open a public page built with the shell
+- **WHEN** they open `/sign-in` or another public page built with the shell
 - **THEN** the header shows the avatar chip "@marta_r" and not "Sign in"
+- **AND** the page was built with one database query and is sent with `Cache-Control: private, no-store`
+- **AND** the same page opened without a cookie makes no database query
 
 ### Requirement: Email sign-in can be switched off
 The email option SHALL be offered only where the environment binds the email service. Without the binding, the sign-in page SHALL show GitHub sign-in only, and the email request SHALL not be served.

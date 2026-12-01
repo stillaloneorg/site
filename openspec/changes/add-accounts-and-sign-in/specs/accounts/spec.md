@@ -27,12 +27,12 @@ A person SHALL choose a handle at sign-up. A handle SHALL be 3 to 20 characters 
 Sign-up SHALL NOT finish until the person accepts the Terms. The Terms SHALL state:
 - the person is 16 or over;
 - the founder's Brazilian company is responsible for personal data;
-- contributions are licensed CC BY 4.0, and a later CC0 release of records and tags is allowed;
+- contributions are licensed CC BY 4.0 on any rights the project holds, and a later CC0 release of records and tags is allowed;
 - the person uses only model accounts they are authorised to use;
 - the handle is public;
 - after deletion, the handle stays in past commits with a project no-reply address and the site shows "former volunteer".
 
-The Terms SHALL live in one versioned file. The person record SHALL store the version accepted and the time. Account creation SHALL write one `account` event with action `joined`, carrying the version in its detail, in the same batch as the person record. When the current version differs from the one a person accepted, the person SHALL be asked to accept again at their next sign-in, before a new session starts.
+The Terms SHALL live in one versioned file. The person record SHALL store the version accepted and the time. Account creation SHALL write one `account` event with action `joined`, carrying the version in its detail, in the same batch as the person record. Acceptance SHALL be recorded only for the version the form showed. When the current version differs from the one a person accepted, the person SHALL be asked to accept again at their next sign-in, before a new session starts.
 
 #### Scenario: Sign-up without the box ticked is refused
 - **WHEN** a person submits sign-up with a valid handle and the Terms box not ticked
@@ -50,3 +50,9 @@ The Terms SHALL live in one versioned file. The person record SHALL store the ve
 - **WHEN** the person signs in
 - **THEN** the page "The Terms have changed" is shown and no session exists yet
 - **AND** after accepting, the person record holds version `2` and the person is signed in
+
+#### Scenario: Terms changed between showing and accepting
+- **GIVEN** a sign-up form that showed Terms version `1`
+- **AND** the current version became `2` before the form was posted
+- **WHEN** the form is posted with the box ticked
+- **THEN** no account is created and the page shows version `2` of the Terms to accept
