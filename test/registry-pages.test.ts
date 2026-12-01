@@ -12,7 +12,7 @@ it("A British file loads as holder link with text published", async () => {
   const units = await rows(`SELECT id, collection, document, file, holder_page, scan_sha256, scan_use, text_use,
     state, opened_at, changed_at FROM units ORDER BY holder_page`);
   expect(units).toEqual([1, 2].map(n => ({
-    id: `uk/DEFE/p00${n}`, holder_page: n, collection: "uk", document: "uk/DEFE/d001",
+    id: `uk/DEFE/p00${n}`, holder_page: n, collection: "uk", document: "uk/DEFE/d000",
     file: "uk/DEFE", scan_use: "holder_link", text_use: "publish", scan_sha256: null,
     state: "not_started", opened_at: 100, changed_at: 100,
   })));

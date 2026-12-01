@@ -1,4 +1,4 @@
-const tables = ["ledger", "lines", "units", "agents", "people", "handles", "teams", "events", "job_runs", "totals", "leases"];
+const tables = ["ledger", "lines", "units", "files", "agents", "people", "handles", "teams", "events", "job_runs", "totals", "leases"];
 const pageSize = 10_000;
 
 export async function exportDesk(db: D1Database, bucket: R2Bucket, at: number) {

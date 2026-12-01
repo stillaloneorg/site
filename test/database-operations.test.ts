@@ -5,7 +5,7 @@ import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import worker from "../src/index";
 import { readTotals } from "../src/desk/totals";
-import { counts, db, decide, first, firstReader, person, rows, second, secondReader } from "./desk-fixtures";
+import { counts, db, decide, fileRow, first, firstReader, person, rows, second, secondReader } from "./desk-fixtures";
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
 const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
@@ -28,7 +28,9 @@ it("The export can be read back into an empty database", async () => {
   await tick("* * * * *");
   await db.exec("INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at) VALUES ('lease-a', 'agent-a', 'archive', 'portuguese-file/d001', 10, 1210, 30)");
 
-  const tables = ["teams", "people", "handles", "agents", "leases", "events", "units", "lines", "ledger", "job_runs", "totals"];
+  // Seed a cut file so the export must restore both timestamps.
+  await fileRow("portuguese-file", "archive", { opened: 5, cut: 10 });
+  const tables = ["teams", "people", "handles", "agents", "leases", "events", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.

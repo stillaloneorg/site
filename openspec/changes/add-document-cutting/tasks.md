@@ -20,39 +20,39 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `migrations/0006_document_cutting.sql` (D-1), `src/registry/sync.ts` (D-8), `src/desk/export.ts` (`files`), `src/desk/leases.ts` (first-read skip of uncut files and `boundary` returns, D-3), `test/registry-sync.test.ts`, `test/registry-pages.test.ts` (`d000`), `test/database-operations.test.ts` (one `files` row, drop `files`), `test/desk-fixtures.ts` (a `files` helper), `test/job-desk.test.ts` (its `page` helper writes a cut `files` row), `test/document-cutting.test.ts`.
 
-- [ ] 3.1 Write the tests below first; record the red run
-- [ ] 3.1.1 Synced pages wait in d000 until a cut (in `test/registry-sync.test.ts`)
-- [ ] 3.1.2 A page list that adds pages makes its file uncut again (in `test/registry-sync.test.ts`)
-- [ ] 3.1.3 First reads skip the pages of an uncut file
-- [ ] 3.2 Migration `0006`, the sync changes, the export list and the first-read skip; record the green run and that the existing `job-desk`, `registry-sync`, `registry-pages` and `database-operations` tests still pass
+- [x] 3.1 Write the tests below first; record the red run (red 2026-12-01: 44 failing in the five affected files, 64.8 s [measured]; written by Astra high on Codex)
+- [x] 3.1.1 Synced pages wait in d000 until a cut (in `test/registry-sync.test.ts`)
+- [x] 3.1.2 A page list that adds pages makes its file uncut again (in `test/registry-sync.test.ts`)
+- [x] 3.1.3 First reads skip the pages of an uncut file
+- [x] 3.2 Migration `0006`, the sync changes, the export list and the first-read skip; record the green run and that the existing `job-desk`, `registry-sync`, `registry-pages` and `database-operations` tests still pass (green 2026-12-01: full suite 192/192 in 6.4 s [measured], typecheck clean; the existing job-desk, registry-sync, registry-pages and database-operations tests pass)
 
 ## 4. Cutting jobs
 
 - **Files:** `src/desk/cutting.ts` (cutting choice and `taken` statements), `src/desk/leases.ts` (lease kind in `currentJob`; the cutting choice on every ask, before first reads; `flagged` in the cutting reply; `scan` by the agent's live lease), `test/document-cutting.test.ts`.
 
-- [ ] 4.1 Write the tests below first; record the red run
-- [ ] 4.1.1 A project agent gets a cutting job on a whole uncut file
-- [ ] 4.1.2 A volunteer's agent is never offered a cutting job
-- [ ] 4.1.3 A cutting reply carries no reading and a repeat keeps every page
-- [ ] 4.1.4 A cutting lease is served the scans of its file
-- [ ] 4.1.5 The cutting and first-read choices use an index
-- [ ] 4.2 Implement D-4; record the green run
+- [x] 4.1 Write the tests below first; record the red run (red in the same run as 3.1)
+- [x] 4.1.1 A project agent gets a cutting job on a whole uncut file
+- [x] 4.1.2 A volunteer's agent is never offered a cutting job
+- [x] 4.1.3 A cutting reply carries no reading and a repeat keeps every page
+- [x] 4.1.4 A cutting lease is served the scans of its file
+- [x] 4.1.5 The cutting and first-read choices use an index
+- [x] 4.2 Implement D-4; record the green run (green in the same run as 3.2; the index test checks both plans)
 
 ## 5. Cuts, recuts and the boundary return
 
 - **Files:** `src/desk/cutting.ts` (cut send and recut statements, D-5, D-6), `src/desk/leases.ts` (`send` hands a cutting lease over; `returnLease` accepts `boundary` on reading leases and refuses it on cutting leases, D-7), `src/desk/routes.ts` (`page_settled`; `send` passes `documents`), `test/document-cutting.test.ts`.
 
-- [ ] 5.1 Write the tests below first; record the red run
-- [ ] 5.1.1 A cut covering every page once sets the documents and opens first reads
-- [ ] 5.1.2 A cut that misses or repeats a page is refused bad_submission documents
-- [ ] 5.1.3 A repeated cut send returns the first receipt and writes no points
-- [ ] 5.1.4 A cut sent after the lease expired or after the file grew is refused and writes nothing
-- [ ] 5.1.5 A reader returns a job with boundary and the file is offered for a recut
-- [ ] 5.1.6 A recut retires only the changed ids and never reuses a number (the test also recuts a file whose documents are `d998` and `d999`, so new numbers pass `d1000` and are compared as integers)
-- [ ] 5.1.7 A recut keeps page ids, readings and lines on their pages
-- [ ] 5.1.8 A recut ends open leases on changed documents with reason recut
-- [ ] 5.1.9 A recut of a settled page is refused
-- [ ] 5.2 Implement D-5 to D-7; record the green run
+- [x] 5.1 Write the tests below first; record the red run (red in the same run as 3.1)
+- [x] 5.1.1 A cut covering every page once sets the documents and opens first reads
+- [x] 5.1.2 A cut that misses or repeats a page is refused bad_submission documents
+- [x] 5.1.3 A repeated cut send returns the first receipt and writes no points
+- [x] 5.1.4 A cut sent after the lease expired or after the file grew is refused and writes nothing
+- [x] 5.1.5 A reader returns a job with boundary and the file is offered for a recut
+- [x] 5.1.6 A recut retires only the changed ids and never reuses a number (the test also recuts a file whose documents are `d998` and `d999`, so new numbers pass `d1000` and are compared as integers)
+- [x] 5.1.7 A recut keeps page ids, readings and lines on their pages
+- [x] 5.1.8 A recut ends open leases on changed documents with reason recut
+- [x] 5.1.9 A recut of a settled page is refused
+- [x] 5.2 Implement D-5 to D-7; record the green run (green in the same run as 3.2. Review found two unbounded retry loops, in `returnLease` and `sendCut`, where row 07 throws: fix owed, see the handoff. Mutation: removing the uncut-file test from `queueChoiceSql` turns 3.1.3 red)
 
 ## 6. Instructions, knowledge layer and cost
 
