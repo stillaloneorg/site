@@ -19,18 +19,18 @@ Writer: Astra high through `codex-run` (decision P7); the Claude session reviews
 
 Scenarios: event-log except “same submission sent twice” (section 4) and “account deletion keeps the counts” (section 5). Files: `migrations/0001_*.sql`, `src/desk/write.ts`, `src/desk/people.ts`, `test/event-log.test.ts`. Outside the marked blocks, `vitest.config.ts` reads the D1 migrations, supplies them through the test binding for the `DB` database and registers a setup file that applies them to `DB`. Check the accumulator first.
 
-- [ ] 3.1 Tests for the four event-log scenarios assigned here, red; the update test also tries `INSERT OR REPLACE` by existing id and by existing `(kind, idem_key)`; command and summary on this line
-- [ ] 3.2 Migration: `events` with the kind check, `UNIQUE (kind, idem_key)` and the three refusing triggers of D-2; `units`, `lines`, `people`, `agents`, `teams`, `ledger`, `job_runs`, `totals` with the columns and indexes of D-5
-- [ ] 3.3 Write function (D-3) and account deletion (D-4)
-- [ ] 3.4 Green; time [measured]
+- [x] 3.1 Tests for the four event-log scenarios assigned here, red; the update test also tries `INSERT OR REPLACE` by existing id and by existing `(kind, idem_key)`; `npx vitest run test/event-log.test.ts test/points-ledger.test.ts` → 2 files failed, `Cannot find module '../src/desk/reading'` (2026-12-01). Guard removal: without trigger `events_no_replace`, “An update to an event row fails” fails [measured]
+- [x] 3.2 Migration (`migrations/0001_desk.sql`): `events` with the kind check, `UNIQUE (kind, idem_key)` and the three refusing triggers of D-2; `units`, `lines`, `people`, `agents`, `teams`, `ledger`, `job_runs`, `totals` with the columns and indexes of D-5
+- [x] 3.3 Write function (D-3, `src/desk/write.ts`) and account deletion (D-4, `src/desk/people.ts`)
+- [x] 3.4 Green: event-log 5/5 with section 4, 1.79 s for both files [measured]
 
 ## 4. Acceptance and points ledger
 
 Scenarios: event-log “same submission sent twice”; points-ledger except “project agent's reading” (section 5). Files: `src/desk/accept.ts` (acceptance and rates), `src/desk/reading.ts` (record a reading, record a line decision, settle a page), `src/desk/holds.ts`, `test/event-log.test.ts`, `test/points-ledger.test.ts`.
 
-- [ ] 4.1 Tests for the repeated submission and the ten points-ledger scenarios assigned here, red. Start decisions on the last two open lines together and check each reading and decision is paid once. Return a line with “neither”, decide the fresh row and check the original decision and award remain.
-- [ ] 4.2 Export `acceptance` and `pointsPerUnit` from `accept.ts` (D-6); effective team (D-7). Claim the reading slot, check ownership, settle the page and pay both readings with SQL predicates inside the write batch (D-6). Write one E4 with `n` per comparison and one R4 row per disagreement. Keep the one-decision-per-line index and reopen a returned line with a fresh id. Hold and release named attempts or decisions; no ledger row for project agents' work.
-- [ ] 4.3 Green; time [measured]
+- [x] 4.1 Tests for the repeated submission and the ten points-ledger scenarios assigned here, red (same run as 3.1). Guard removal: without the open-line predicate in the settlement SQL, “Two people settle the last two open lines at the same moment” fails [measured]. Start decisions on the last two open lines together and check each reading and decision is paid once. Return a line with “neither”, decide the fresh row and check the original decision and award remain.
+- [x] 4.2 Export `acceptance` and `pointsPerUnit` from `accept.ts` (D-6); effective team (D-7). Claim the reading slot, check ownership, settle the page and pay both readings with SQL predicates inside the write batch (D-6). Write one E4 with `n` per comparison and one R4 row per disagreement. Keep the one-decision-per-line index and reopen a returned line with a fresh id. Hold and release named attempts or decisions; no ledger row for project agents' work.
+- [x] 4.3 Green: `npx vitest run test/event-log.test.ts test/points-ledger.test.ts` 15/15 in 1.79 s [measured]
 
 ## 5. Totals and jobs
 
