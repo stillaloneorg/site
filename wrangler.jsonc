@@ -14,6 +14,8 @@
     "staging": {
       "name": "stillalone-site-staging",
       "vars": { "ENVIRONMENT": "staging" },
+      "routes": [{ "pattern": "staging.stillalone.org", "custom_domain": true }],
+      "send_email": [{ "name": "EMAIL" }],
       "d1_databases": [
         {
           "binding": "DB",
