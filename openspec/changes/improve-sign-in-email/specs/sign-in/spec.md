@@ -6,7 +6,7 @@ The sign-in mail SHALL have the subject "Sign in to Still Alone" and SHALL carry
 #### Scenario: The sign-in mail has two parts with the same link
 - **WHEN** a link is requested for `new@example.org`
 - **THEN** the one message sent has the subject "Sign in to Still Alone", a plain-text part and an HTML part
-- **AND** both parts contain "You asked to sign in to Still Alone with this address." and the same `/l/` link
+- **AND** both parts contain "Hello,", "Here is your sign-in link. Good to have you with us.", "The unknown has waited decades. This link waits 15 minutes." and the same `/l/` link
 - **AND** the plain-text part contains the link once, and the HTML part contains it as the target of the "Sign in" button and once as text
 
 #### Scenario: The HTML part loads nothing and holds no colour

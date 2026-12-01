@@ -30,7 +30,7 @@ Non-goals: sender reputation work (warm-up, a dedicated subdomain, BIMI), a mail
 - **MIME structure.** The docs do not say what the binding builds when both fields are given. The staging run (D-6) reads the raw source in Gmail ("Show original") and records whether the message is `multipart/alternative` with both parts. If it is not, the build stops and the integrator brings it to Fred. Sending raw MIME through `EmailMessage` from `cloudflare:email` is the fallback, and it is not built in advance.
 - **Rejected:** a JSX or template library for one mail (no gain); a logo (an image, an external or embedded resource); a hidden preheader (a hidden-text trick that filters dislike; the first sentence already serves as the preview).
 
-### D-2. The exact copy (Open Question 2, for Fred's approval)
+### D-2. The exact copy (Open Question 2, answered: P60)
 
 Subject: `Sign in to Still Alone`
 
@@ -49,11 +49,13 @@ HTML part, in full (`{link}` is the sign-in link):
 </head>
 <body style="margin:0;padding:0">
 <div style="max-width:480px;margin:0 auto;padding:32px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5">
-<p>You asked to sign in to Still Alone with this address.</p>
+<p>Hello,</p>
+<p>Here is your sign-in link. Good to have you with us.</p>
 <p style="margin:24px 0"><a href="{link}" style="display:inline-block;padding:12px 28px;border:2px solid;border-radius:6px;font-weight:600;text-decoration:none">Sign in</a></p>
 <p>The link works once, for 15 minutes, on any device. If the button does not open, copy this address into your browser:</p>
 <p style="word-break:break-all">{link}</p>
 <p>If you did not ask for this, ignore this email. Nothing happens unless the link is used.</p>
+<p>The unknown has waited decades. This link waits 15 minutes.</p>
 <p style="margin-top:32px;font-size:14px">Still Alone · Open science on UAP</p>
 </div>
 </body>
@@ -63,7 +65,9 @@ HTML part, in full (`{link}` is the sign-in link):
 Plain-text part, in full. It uses the same words, with two differences: the button becomes "Sign in:" with the link on the next line, and the fallback sentence ("If the button does not open, copy this address into your browser:") is left out because the link is already shown:
 
 ```text
-You asked to sign in to Still Alone with this address.
+Hello,
+
+Here is your sign-in link. Good to have you with us.
 
 Sign in:
 {link}
@@ -72,15 +76,22 @@ The link works once, for 15 minutes, on any device.
 
 If you did not ask for this, ignore this email. Nothing happens unless the link is used.
 
+The unknown has waited decades. This link waits 15 minutes.
+
 Still Alone · Open science on UAP
 ```
+
+Fred's decision P60 ("a bit more warm and a quick nudge to the unknown") added the greeting, replaced the first line "You asked to sign in to Still Alone with this address." with "Here is your sign-in link. Good to have you with us.", and added the closing line. The rest is the draft below as edited.
+
+- **The two 15s.** Both "for 15 minutes" and "This link waits 15 minutes" state the link's lifetime, which the "Email link" requirement sets and the code holds as 900 seconds (`sa_link` in `src/accounts/session.ts` and the expiry checks in `src/accounts/routes.tsx`); if the lifetime changes, both sentences change with it.
+- **Voice.** The closing line is plain visitor copy approved by the owner, not an easter egg: it is visible text with no easter-egg name, class or hidden meaning, so invariants 8 and 11 and the voice rule of `CLAUDE.md` are unaffected.
 
 Two edits to the draft in the prompt, for exactness:
 
 - "The button works once" becomes "The link works once". The button press does not use the link (the Continue step does), and the fallback address is the same link.
 - "Nobody can sign in without it" becomes "Nothing happens unless the link is used". The account can also be reached by GitHub sign-in with the same verified address, so "nobody" would overstate it.
 
-### D-3. A shorter link (Open Question 1)
+### D-3. A shorter link (Open Question 1, answered: (a), P58)
 
 - **Default (a):** `GET /l/:token` with a 22-character token from `randomId(16)`. The full link is 47 characters at `https://stillalone.org`, against 81 today.
 - The handler is today's `GET /sign-in/link` with the token read from the path in place of `?t=`. It checks the hash, writes the link cookie and redirects with 303 to `/sign-in/confirm`. The token leaves the address bar before any page renders. Only `POST /sign-in/confirm` uses it (row 04 D-2). The `headers` middleware already sends `Cache-Control: no-store` on every response it wraps. Its `Referrer-Policy: no-referrer` check changes from the exact path `/sign-in/link` to paths that start with `/l/`.
@@ -165,5 +176,5 @@ Pages that change, all through `page()`: `/sign-in`, "Check your email" (`POST /
 
 ## Open Questions
 
-1. **Link length.** Default **(a)** `/l/<token>` with a 22-character token (16 random bytes); (b) `/l/<token>` with the current 43 characters; (c) no change. Security cost of each in D-3.
-2. **The copy** in D-2, including the two edits to the draft. Default: as written.
+1. **Link length.** Default **(a)** `/l/<token>` with a 22-character token (16 random bytes); (b) `/l/<token>` with the current 43 characters; (c) no change. Security cost of each in D-3. **Answered:** Fred, 2026-12-01, decision P58: the default (a); he did not object.
+2. **The copy** in D-2, including the two edits to the draft. Default: as written. **Answered:** Fred, 2026-12-01, decision P60: greeting, warmer first line and the closing line as written in D-2.

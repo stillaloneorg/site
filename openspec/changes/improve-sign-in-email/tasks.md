@@ -12,7 +12,7 @@ Writer: whoever the board's rule names at build time (decision P7, or P52 while 
 
 ## 2. Gate: Fred approves
 
-- [ ] 2.1 Fred approves the copy (Open Question 2) and the link length (Open Question 1). Record the answers in `design.md`, and adjust D-2, D-3 and the delta if an answer differs from its default
+- [x] 2.1 Fred approves the copy (Open Question 2) and the link length (Open Question 1). Record the answers in `design.md`, and adjust D-2, D-3 and the delta if an answer differs from its default. Done 2026-12-01: link length (a) as default (P58); copy changed by P60 (greeting, warmer first line, closing line), written into D-2, the proposal and the delta
 - [ ] 2.2 Proposal merged into `feat/improve-sign-in-email`. Build starts after this
 
 ## 3. Build
