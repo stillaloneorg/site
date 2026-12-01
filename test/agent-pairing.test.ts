@@ -1,11 +1,12 @@
 import { env as bindings } from "cloudflare:test";
 import { expect, it } from "vitest";
+import { postGuards } from "../src/accounts/routes";
 import { hash, randomId } from "../src/accounts/session";
 import { deleteAccount } from "../src/desk/people";
 import { app } from "../src/index";
 import { person } from "./desk-fixtures";
 import {
-  acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, signedInPerson, testEnv, type Device,
+  acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
 
 const env = bindings as Cloudflare.StagingEnv;
@@ -400,4 +401,60 @@ it("A denied link", async () => {
   expect((await response.json<{ status: string }>()).status).toBe("denied");
   expect(await DB.prepare("SELECT id FROM agents WHERE id = ?").bind(agent).first()).toBeNull();
   expect(await pairedEvents(agent)).toBe(0);
+});
+
+it("The approval screen sends same-origin and the link keeps no-referrer", async () => {
+  const { browser } = await owner();
+  const { link } = await startPairing();
+  const opened = await browser.get(link);
+  expect(opened.headers.get("Referrer-Policy")).toBe("no-referrer");
+  const screen = await browser.get(redirect(opened, "/pair/approve"));
+  expect(screen.headers.get("Referrer-Policy")).toBe("same-origin");
+  const invalid = await decide(browser, hidden(await screen.text(), "agent"), "approve", " ");
+  expect(invalid.headers.get("Referrer-Policy")).toBe("same-origin");
+});
+
+it("An approval posted with Origin null is refused", async () => {
+  // Under the Fetch standard a page sent with Referrer-Policy: no-referrer posts its forms with `Origin: null`.
+  // The guard refuses that, so the approval screen must send same-origin; the guard itself stays strict.
+  const { browser } = await owner();
+  const agent = hidden(await openScreen(browser, (await startPairing()).link), "agent");
+  const response = await app.request(origin + "/pair/approve", {
+    method: "POST", headers: {
+      Origin: "null", "Content-Type": "application/x-www-form-urlencoded",
+      Cookie: browser.cookie("__Host-sa_session") + "; " + browser.cookie("__Host-sa_pair"),
+    }, body: new URLSearchParams({ agent, act: "approve", name: "desk" }),
+  }, env);
+  expect(response.status).toBe(403);
+  expect(await DB.prepare("SELECT status FROM pairings WHERE agent = ?").bind(agent).first("status")).toBe("waiting");
+});
+
+it("No page holding a guarded form sends no-referrer", async () => {
+  // Every POST route behind postGuards, found in the route table by its origin guard.
+  const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
+  const mail = testEnv();
+  const browser = device(mail);
+  const pages: [string, Response][] = [];
+  const keep = (label: string, response: Response) => {
+    pages.push([label, response.clone()]);
+    return response;
+  };
+  keep("/sign-in", await browser.get("/sign-in"));
+  keep("POST /sign-in", await sendLink(browser, "walker@example.org"));
+  keep("/sign-in/confirm", await browser.get(redirect(await browser.get(mail.EMAIL.lastLink()), "/sign-in/confirm")));
+  const signUp = keep("/sign-up", await browser.get(redirect(await browser.post("/sign-in/confirm"), "/sign-up")));
+  redirect(await acceptTerms(browser, await signUp.text(), { handle: "walker" }), "/");
+  keep("/sign-out-everywhere", await browser.get("/sign-out-everywhere"));
+  const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
+  keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
+  keep("/agent-setup", await browser.get("/agent-setup"));
+  const reached = new Set<string>();
+  for (const [label, response] of pages) {
+    const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])
+      .filter(action => guarded.has(action));
+    if (!actions.length) continue;
+    expect(response.headers.get("Referrer-Policy"), label).not.toBe("no-referrer");
+    for (const action of actions) reached.add(action);
+  }
+  expect([...guarded].filter(path => !reached.has(path))).toEqual([]);
 });
