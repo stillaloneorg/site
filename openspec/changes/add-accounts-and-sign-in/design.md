@@ -295,7 +295,7 @@ Times are UTC seconds, as in row 03. **Cleanup without a job.** The batch that c
 
 ### D-15. Staging run: delivery, the three accounts, the project mark, cost
 
-- **Delivery test** (decision 213, prompt R7). Request a link from the staging sign-in page to one inbox at each of Gmail, Outlook, iCloud and one Brazilian provider (Open Question 8 names the inboxes). For each, record inbox or spam and seconds from the request to arrival, in `docs/sign-in-delivery.md`.
+- **Delivery test** (decision 213, prompt R7). Request a link from the staging sign-in page to one inbox at Gmail and one at Outlook (owner decision P37). For each, record inbox or spam and seconds from the request to arrival, in `docs/sign-in-delivery.md`.
   - **Pass rule** (Open Question 8): every provider gets the link in the inbox within two minutes.
   - **Failure:** the production `EMAIL` binding is not added at launch (D-3), and the decision log records it.
 - **Three slice accounts** (216). They are the only people the staging run creates.
@@ -340,6 +340,8 @@ The prompt asked for a configured list of addresses that may sign up on staging.
 
 ## Open Questions
 
+Answered by Fred on 2026-12-01 (P36): the defaults of 1–5, 7 and 9 stand; the company name (6) is known and is written only into the launch Terms; the delivery test (8) uses Gmail and Outlook (P37).
+
 The proposal uses the following defaults pending Fred's confirmation (1–5, 7 and 9). Questions 6 and 8 need Fred's own answers.
 
 1. **Link lifetime.** Default **15 minutes**.
@@ -349,5 +351,5 @@ The proposal uses the following defaults pending Fred's confirmation (1–5, 7 a
 5. **Session lifetime.** Default **30 days from last use**.
 6. **Company legal name** for the Terms (208). There is no default: Fred supplies the legal name. This blocks production only; staging uses the placeholder.
 7. **Final Terms wording.** Default: the D-8 draft on staging. The lawyer's wording replaces it before launch (208) and raises the version.
-8. **Delivery test.** The proposed pass rule is **inbox within two minutes at every provider**. Only the delivery test is blocked until Fred names one inbox he can read at each of Gmail, Outlook, iCloud and one Brazilian provider (for example UOL, BOL or Terra).
+8. **Delivery test.** The proposed pass rule is **inbox within two minutes at every provider**. Test one inbox at Gmail and one at Outlook (owner decision P37).
 9. **Staging sign-up list.** Default **(a) cut**, because Cloudflare Access already limits staging to Fred's addresses (P27). The alternative is (b): build it as the prompt asked, as a list of addresses in a staging variable.
