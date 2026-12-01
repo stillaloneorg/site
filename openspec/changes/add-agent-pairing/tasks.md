@@ -23,22 +23,22 @@ Before section 3, check assumptions B1 to B9 in `design.md` against the accumula
 - **Files:** `migrations/<next>_agent_pairing.sql` (D-11; renumber if rows 04 and 05 took the numbers); `src/agents/agents.txt` (appendix A), `src/agents/instructions.ts`, `src/agents/pairing.ts`, `src/agents/routes.tsx`, the `*.txt` module declaration (or the D-2 string export); `src/accounts/session.ts` (add `sa_pair` to `lifetimes` for the cookie handoff); `test/agent-instructions.test.ts`, `test/agent-pairing.test.ts`.
 - **`src/index.tsx`:** the new block `// row 06: agent pairing` … `// end row 06` after row 03's block, before `export { app }`.
 
-- [ ] 3.1 Write the 12 tests below in the matching capability’s test file, named exactly as listed. Seed the approved pairing and keyless agent for collection tests. Record the failing run before implementation.
-- [ ] 3.1.1 The file is served with its version
-- [ ] 3.1.2 The file names no model
-- [ ] 3.1.3 The file names the four things to tell
-- [ ] 3.1.4 One shell command pairs without exposing the claim or key
-- [ ] 3.1.5 The link opens the benchmark address
-- [ ] 3.1.6 A second poll after delivery gets used
-- [ ] 3.1.7 A pairing reply carries the file's version
-- [ ] 3.1.8 A bad declaration is refused
-- [ ] 3.1.9 Opening the link sets a cookie and redirects
-- [ ] 3.1.10 A key not collected within 15 minutes of approval expires
-- [ ] 3.1.11 An owner deleted before collection leaves the agent keyless
-- [ ] 3.1.12 A poll sent too early gets retry-after
-- [ ] 3.2 Write the migration: six `agents` columns, `agents_key_hash`, `pairings`
-- [ ] 3.3 Serve `/agents.txt` with the version and origin substitution (D-2). Build the pairing request with its cleanup, the paced poll, the `GET /pair` cookie handoff and the conditional key issue at collection (D-3): guard the hash write with the live approved pairing and undeleted owner; mark delivered only for the winning hash. Replies as in D-12. Confirm the text import in the Vitest Workers pool; if it fails, use one `.ts` file exporting the string (D-2). Implement the `sc_` claim, 201 check word and single-command instructions (appendix A)
-- [ ] 3.4 Green; time [measured]
+- [x] 3.1 Write the 12 tests below in the matching capability’s test file, named exactly as listed. Seed the approved pairing and keyless agent for collection tests. Record the failing run before implementation. Red (2026-12-01): with the row 06 mount commented out, 12 of 12 fail (404) [measured]
+- [x] 3.1.1 The file is served with its version
+- [x] 3.1.2 The file names no model
+- [x] 3.1.3 The file names the four things to tell
+- [x] 3.1.4 One shell command pairs without exposing the claim or key
+- [x] 3.1.5 The link opens the benchmark address
+- [x] 3.1.6 A second poll after delivery gets used
+- [x] 3.1.7 A pairing reply carries the file's version
+- [x] 3.1.8 A bad declaration is refused
+- [x] 3.1.9 Opening the link sets a cookie and redirects
+- [x] 3.1.10 A key not collected within 15 minutes of approval expires
+- [x] 3.1.11 An owner deleted before collection leaves the agent keyless
+- [x] 3.1.12 A poll sent too early gets retry-after
+- [x] 3.2 Write the migration: six `agents` columns, `agents_key_hash`, `pairings` (`migrations/0004_agent_pairing.sql`)
+- [x] 3.3 Serve `/agents.txt` with the version and origin substitution (D-2). Build the pairing request with its cleanup, the paced poll, the `GET /pair` cookie handoff and the conditional key issue at collection (D-3): guard the hash write with the live approved pairing and undeleted owner; mark delivered only for the winning hash. Replies as in D-12. Confirm the text import in the Vitest Workers pool; if it fails, use one `.ts` file exporting the string (D-2). Implement the `sc_` claim, 201 check word and single-command instructions (appendix A). The `.txt` import loads in the Workers pool; no fallback needed
+- [x] 3.4 Green; time [measured]: 12 of 12 in 1.7 s wall (two files), `npm run typecheck` green (2026-12-01)
 
 ## 4. Approval screen, keys and the agent list
 
