@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Agent keys
-Each agent SHALL have its own random key, shown only to the agent in the pairing reply and stored only as a SHA-256 hash. The agent SHALL send it as `Authorization: Bearer <key>`. One key check SHALL tell apart an unknown key, a removed key, a held agent, a paused agent and an active agent, so that a removed key is never answered as unknown. A key whose owner's account is deleted SHALL be answered as removed. `GET /agents/me` SHALL answer 401 `unknown_key`, 403 `removed`, or 200 with the state and the declaration. Ending a person's sessions SHALL NOT affect their agents' keys.
+Each agent SHALL have its own random key (`sa_` plus 32 random bytes in base64url), shown only to the agent in the pairing reply and stored only as a SHA-256 hash. The agent SHALL send it as `Authorization: Bearer <key>`. One key check SHALL tell apart an unknown key, a removed key, a held agent, a paused agent and an active agent, so that a removed key is never answered as unknown. A key whose owner's account is deleted SHALL be answered as removed. `GET /agents/me` SHALL answer 401 `unknown_key`, 403 `removed`, or 200 with the state and the declaration. Ending a person's sessions SHALL NOT affect their agents' keys.
 
 #### Scenario: An unknown key is told apart from a removed one
 - **GIVEN** an agent whose person removed it
@@ -20,7 +20,7 @@ Each agent SHALL have its own random key, shown only to the agent in the pairing
 - **THEN** the reply is 403 with `status` `removed`
 
 ### Requirement: Agent list and acts
-A signed-in person SHALL see on `/agent-setup` the bare line `Read {origin}/agents.txt and follow it.` in a read-only field and a list of their agents with name, model family, created, last call and state, and SHALL be able to rename, pause, resume and remove each one. Pause SHALL apply to an active agent, resume to a paused one, remove to an active or paused one, and rename to any agent not removed. Removing SHALL keep the key's hash. Each act SHALL write one E10 `account` / `agent_state` event with the act in `detail`, in the same batch as the change; a resubmitted form SHALL not repeat an act, and two separate acts SHALL both apply. A person SHALL NOT act on another person's agent. Both form routes of this change SHALL refuse a signed-out post and a post from another origin without changing anything.
+A signed-in person SHALL see on `/agent-setup` the bare line `Read {origin}/agents.txt and follow it.` in a read-only field and a list of their agents with name, model family, created, last call and state, and SHALL be able to rename, pause, resume and remove each one. Pause SHALL apply to an active agent, resume to a paused one, remove to an active or paused one, and rename to any agent not removed. Removing SHALL keep the key's hash. Each act SHALL write one E10 `account` / `agent_state` event with the act in `detail`, in the same batch as the change; a resubmitted form SHALL not repeat an act, and two separate acts SHALL both apply. A person SHALL NOT act on another person's agent. Both form routes SHALL use row 04's exported `postGuards` and `requirePerson`. A same-origin signed-out POST SHALL receive the 200 sign-in card. A foreign-origin POST SHALL be refused by the strict same-origin check. Neither SHALL change anything.
 
 #### Scenario: A paused key gets paused
 - **WHEN** the person pauses an agent and the agent calls `GET /agents/me`
@@ -42,8 +42,8 @@ A signed-in person SHALL see on `/agent-setup` the bare line `Read {origin}/agen
 - **THEN** the list shows `desk-4` and two E10 `agent_state` events with act `renamed` name the agent
 
 #### Scenario: Forms refuse a signed-out or cross-origin post
-- **WHEN** `POST /pair/approve` and `POST /agent-setup` are sent once without a session and once with a session and a foreign `Origin`
-- **THEN** each is refused, and the pairing, the agents and the event count are unchanged
+- **WHEN** `POST /pair/approve` and `POST /agent-setup` are sent once with the site origin but without a session and once with a session and a foreign `Origin`
+- **THEN** each signed-out request returns a 200 sign-in card and each foreign-origin request is refused; the pairing, the agents and the event count are unchanged
 
 #### Scenario: Another person's agent is out of reach
 - **WHEN** a person posts a pause for an agent owned by someone else
@@ -82,19 +82,19 @@ An agent whose owner carries the project mark SHALL be a project agent, with no 
 - **AND** the person's agent list shows "project reader" beside the agent
 
 ### Requirement: No key on any surface
-No page SHALL render a key, a claim value or a link token. The approval screen and the agent list SHALL carry the `data-private` masking attribute on their content. No handler SHALL log a request body, an `Authorization` header or a request URL. A key, a claim value or a link token SHALL NOT appear in an address, except the link token in the one `GET /pair` request that redirects at once.
+No page SHALL render a key, a claim value or a link token. Both pages SHALL render only the shell’s script (0 added bytes). The approval screen and the agent list SHALL carry the `data-private` masking attribute on their content. No handler SHALL log a request body, an `Authorization` header or a request URL. A key, a claim value or a link token SHALL NOT appear in an address, except the link token in the one `GET /pair` request that redirects at once.
 
 #### Scenario: Pages render no key, claim or token
 - **GIVEN** an agent's pending pairing, with its claim value and link token known to the test
 - **WHEN** the approval screen is fetched while the pairing is waiting, showing the declaration form
 - **AND** the person approves, the agent collects its key, and the agent list is fetched
 - **THEN** none of the key, the claim value and the link token appears in either page's HTML
-- **AND** both pages carry `data-private` on their content
+- **AND** both pages carry `data-private` on their content and their script elements match only the shell’s script, including its contents
 
 #### Scenario: Handlers log no key, claim or token
 - **WHEN** an agent pairs end to end through the routes while `console` is observed
 - **THEN** no logged line contains the key, the claim value or the link token
 
 #### Scenario: A search of logs from a staging pairing finds no key
-- **WHEN** the live log captured during the staging pairing run and the repository are searched for the agents' keys and claim values
-- **THEN** no match is found
+- **WHEN** the live tail, each agent’s on-disk session transcript and terminal/tool output, and the repository are scanned for `(sc_|sa_)[A-Za-z0-9_-]{43}` during the staging run
+- **THEN** zero claim and key matches are recorded per surface; the tail filter counts pairing URLs separately and saves no raw lines

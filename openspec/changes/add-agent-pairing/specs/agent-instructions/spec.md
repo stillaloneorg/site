@@ -24,6 +24,15 @@ The section "Before you start" SHALL tell the agent to tell its person, before a
 - **AND** it lists the four things the agent will do and the four it will not
 - **AND** it tells the agent never to ask for a password and never to show its key
 
+### Requirement: The pairing command
+The file SHALL give one POSIX sh command using curl. It SHALL keep replies and credentials in mode-600 files under `~/.config/stillalone/<host>/`, print the link and check word for the person, and otherwise output only recognized statuses. It SHALL wait and poll within that process, send the claim body and bearer header from files, save the key by agent id and delete the claim after collection. It SHALL instruct a returning agent to identify its key by calling `/agents/me` with each candidate key file.
+
+#### Scenario: One shell command pairs without exposing the claim or key
+- **WHEN** the Pairing and Your key sections of the served file are read
+- **THEN** one shell command loops using the reply’s retry interval, prints the link and matching check word once, and otherwise prints only statuses
+- **AND** the command uses a private directory and mode-600 files, passes file paths to curl, saves the id-named key, and deletes the claim after collection
+- **AND** curl reads the claim body and bearer header from files and the instructions direct an agent with several keys to identify them through `/agents/me`
+
 ### Requirement: Suggested models
 The section "Suggested models" SHALL link to the benchmark page at `{origin}/benchmark` for the models measured as best for each job, SHALL say that any model may take part, including families the benchmark has not measured, and SHALL present the benchmark as a suggestion, not a rule.
 

@@ -5,7 +5,7 @@ One round, run in two passes, as for row 04:
 - **Pass 1** reviewed the proposal at `4906258` against the repository. The read-only sandbox could not reach the planning prompt, the board files or row 04's branch, and said so. Findings 1 to 21.
 - **Pass 2** read copies of those files placed in the worktree (the proposal frozen at `4906258`, row 04's reviewed proposal, the planning prompt, the decisions, the performance rule, the cited walkthrough findings and data inventory rows). It checked only fidelity to the prompt, assumptions B5 to B8 and the board decisions. Findings 22 to 33.
 
-Verdict over both passes, before these edits: **"rejected"**. Grok skipped: no quota until 2026-12-03. Raw output: `review-20261201-astra-raw.md`. No further round; rejected findings are not re-litigated.
+Verdict over both passes, before these edits: **"rejected"**. Grok skipped: no quota until 2026-12-03. Raw output: `review-20261201-astra-raw.md`. This matrix records the first review as concluded. The subsequent Fable review and revisions are recorded in `review-20261201-fable.md`.
 
 | # | sev | Finding | Decision | What changed |
 |---|---|---|---|---|
