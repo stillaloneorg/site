@@ -45,6 +45,8 @@ export function safeNext(value: string | null | undefined, requestUrl: string, r
     if (parts && URL.canParse(parts[1]) && new URL(parts[1]).origin === new URL(requestUrl).origin) value = parts[2];
   }
   switch (value) {
+    case "/pair/approve":
+    case "/agent-setup":
     case "/sign-out-everywhere":
     case "/_gallery":
     case "/_gallery?theme=light":

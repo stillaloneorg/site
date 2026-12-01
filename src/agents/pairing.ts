@@ -5,23 +5,31 @@ import { version } from "./instructions";
 type Ctx = Context<AccountEnv>;
 const interval = 5;
 
-function validText(value: unknown, limit: number): value is string {
+export function validText(value: unknown, limit: number): value is string {
   return typeof value === "string" && value.length > 0 && [...value].length <= limit;
 }
 
-function badDeclaration(c: Ctx, field: string) {
+export function validName(name: string) {
+  return validText(name, 40) && !/\p{Cc}/u.test(name);
+}
+
+export function validModel(model: unknown): model is string {
+  return validText(model, 60) && !/\p{Cc}/u.test(model);
+}
+
+export function badDeclaration(c: Ctx, field: string) {
   return c.json({ version, status: "bad_declaration", field }, 400);
 }
 
 export async function requestPairing(c: Ctx) {
   const fields = await c.req.json<Record<string, unknown>>().catch(() => null);
   const name = typeof fields?.name === "string" ? fields.name.trim() : "";
-  if (!validText(name, 40) || /\p{Cc}/u.test(name)) return badDeclaration(c, "name");
+  if (!validName(name)) return badDeclaration(c, "name");
   const { family, model, effort, tool } = fields ?? {};
   if (typeof family !== "string" || !["claude", "gpt", "gemini", "grok", "muse", "other"].includes(family)) {
     return badDeclaration(c, "family");
   }
-  if (!validText(model, 60) || /\p{Cc}/u.test(model)) return badDeclaration(c, "model");
+  if (!validModel(model)) return badDeclaration(c, "model");
   if (!validText(effort, 20)) return badDeclaration(c, "effort");
   if (!validText(tool, 40)) return badDeclaration(c, "tool");
 

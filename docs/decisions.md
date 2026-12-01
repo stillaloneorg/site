@@ -49,3 +49,9 @@ The build session checked the staging test dossier on 2026-12-01. The holder PDF
 - **Names.** All 20 pages were checked by eye. Observers' names appear on pages 6, 7, 8, 9, 10 and 12. Pages 11, 16, 17 and 19 name other private persons, including correspondents, a farm owner and a foreign letter writer whose street address is given. Pages 1 and 15 name only public officials or public figures. Pages 2, 3, 4, 5, 13, 14, 18 and 20 contain no names.
 - **OCR.** The holder PDF exposes text on all 20 pages, with at least 50 words on pages 1, 2, 5–12, 14–17 and 19.
 - **Extraction.** A visual comparison of images from pages 1, 10 and 20 with `pdftoppm` renderings found no missing stamp, annotation or mark.
+
+## Agent pairing (row 06)
+
+Decision 183 gives the person a bare line to paste. The agent reads the instructions, tells the person what it will do and proceeds. The person opens the agent’s link, compares the check word and approves. Approval creates the agent. Collection issues its key once. There is no hand-made key. A separate `held` flag preserves an owner and family’s hold through removal and pairing again.
+
+Fred approved 15 minutes to decide, another 15 minutes to collect and five seconds between polls. On staging, Fred enables one creation rate rule first (five requests per IP per ten seconds on `POST /agents/pair`), then opens the Access bypass for `/agents.txt`, `/agents/pair`, `/agents/pair/claim` and `/agents/me`. The initial `/pair?t=` in Cloudflare request records, Access and live tail is an accepted exception to invariant 6. Row 06 has no kill switch. `/benchmark` answers 404 until row 26. [Fred’s answers (P47)](../openspec/changes/add-agent-pairing/design.md#freds-answers-decision-p47-2026-12-01)

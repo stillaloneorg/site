@@ -4,7 +4,9 @@ import { hash, randomId } from "../src/accounts/session";
 import { deleteAccount } from "../src/desk/people";
 import { app } from "../src/index";
 import { person } from "./desk-fixtures";
-import { origin } from "./helpers/sign-in";
+import {
+  acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, signedInPerson, testEnv, type Device,
+} from "./helpers/sign-in";
 
 const env = bindings as Cloudflare.StagingEnv;
 const { DB } = env;
@@ -142,4 +144,212 @@ it("A poll sent too early gets retry-after", async () => {
   expect(reply.retry_after).toBeGreaterThanOrEqual(1);
   expect(reply.retry_after).toBeLessThanOrEqual(5);
   expect(early.headers.get("Retry-After")).toBe(String(reply.retry_after));
+});
+
+async function startPairing() {
+  const response = await post("/agents/pair", declaration);
+  expect(response.status).toBe(201);
+  return response.json<{ link: string; claim: string; check_word: string }>();
+}
+
+async function openScreen(browser: Device, link: string) {
+  const location = redirect(await browser.get(link), "/pair/approve");
+  return (await browser.get(location)).text();
+}
+
+async function owner(handle = "marta_r") {
+  const mail = testEnv();
+  const browser = device(mail);
+  const { person, cookie } = await signedInPerson(mail, { handle, email: handle + "@example.org" }, browser);
+  return { browser, person, cookie };
+}
+
+function decide(browser: Device, agent: string, act = "approve", name = declaration.name) {
+  return browser.post("/pair/approve", { agent, act, name });
+}
+
+async function collect(claim: string) {
+  await allowPoll(claim);
+  const response = await poll(claim);
+  expect(response.status).toBe(200);
+  return response.json<{ status: string; key: string; agent: { id: string; name: string } }>();
+}
+
+function pairedEvents(agent: string) {
+  return DB.prepare("SELECT count(*) AS n FROM events WHERE kind = 'account' AND action = 'paired' AND agent = ?")
+    .bind(agent).first<number>("n");
+}
+
+const expired = "This link has expired. Ask your agent for a new one.";
+
+it("An agent pairs end to end and gets its key once", async () => {
+  const { browser, person } = await owner();
+  const { link, claim } = await startPairing();
+  const agent = hidden(await openScreen(browser, link), "agent");
+  const approval = await decide(browser, agent);
+  expect((await approval.text()).includes("<h1>Approved</h1>")).toBe(true);
+  expect(await DB.prepare("SELECT key_hash IS NULL AS keyless FROM agents WHERE id = ?").bind(agent).first("keyless")).toBe(1);
+  const reply = await collect(claim);
+  expect(reply.status).toBe("approved");
+  expect(reply.agent).toEqual({ id: agent, name: declaration.name });
+  expect(/^sa_[A-Za-z0-9_-]{43}$/.test(reply.key)).toBe(true);
+  const agents = await DB.prepare("SELECT id, key_hash FROM agents WHERE owner = ? AND family = ?")
+    .bind(person, declaration.family).all<{ id: string; key_hash: string }>();
+  expect(agents.results.length).toBe(1);
+  expect(agents.results[0].id).toBe(agent);
+  expect(agents.results[0].key_hash === await hash(reply.key)).toBe(true);
+  expect(await pairedEvents(agent)).toBe(1);
+  const token = new URL(link).searchParams.get("t")!;
+  const row = await DB.prepare("SELECT * FROM pairings WHERE agent = ?").bind(agent).first();
+  expect(row?.link_hash === await hash(token)).toBe(true);
+  expect(row?.claim_hash === await hash(claim)).toBe(true);
+  for (const value of [token, claim, reply.key]) expect(JSON.stringify(row).includes(value)).toBe(false);
+  await allowPoll(claim);
+  const second = await poll(claim);
+  expect(second.status).toBe(410);
+  const used = await second.json<{ status: string; key?: string }>();
+  expect(used.status).toBe("used");
+  expect("key" in used).toBe(false);
+});
+
+it("The person compares the check word before approving", async () => {
+  const mail = testEnv();
+  const browser = device(mail);
+  const first = await startPairing();
+  const second = await startPairing();
+  redirect(await browser.get(first.link), "/pair/approve");
+  expect((await (await browser.get("/pair/approve")).text()).includes("Sign in to continue")).toBe(true);
+  await signedInPerson(mail, {}, browser);
+  const screen = await openScreen(browser, second.link);
+  expect(hidden(screen, "agent").slice(0, 8)).toBe(second.check_word);
+  expect(second.check_word).not.toBe(first.check_word);
+  expect(screen.includes(">" + second.check_word + "<")).toBe(true);
+  expect(screen.includes(first.check_word)).toBe(false);
+  expect(screen.includes("Compare this with the word from your own agent. Approve only an agent you started just now.")).toBe(true);
+  expect(screen.includes("It will send text published as @marta_r")).toBe(true);
+  const list = await (await browser.get("/agent-setup")).text();
+  const line = list.match(/<input\b[^>]*\breadonly\b[^>]*>/i)?.[0];
+  expect(line?.includes('value="Read ' + origin + '/agents.txt and follow it."')).toBe(true);
+  expect(await DB.prepare("SELECT count(*) AS n FROM pairings WHERE status = 'waiting'").first("n")).toBe(2);
+});
+
+it("A signed-out person signs up and lands back on the screen", async () => {
+  const mail = testEnv();
+  const browser = device(mail);
+  const { link } = await startPairing();
+  const card = await openScreen(browser, link);
+  const signIn = card.match(/href="(\/sign-in\?next=[^"]+)"/)?.[1];
+  expect(signIn).toBe("/sign-in?next=%2Fpair%2Fapprove");
+  const form = await pendingForm(mail, browser, "reader@example.org", await (await browser.get(signIn!)).text());
+  const location = redirect(await acceptTerms(browser, form, { handle: "new_hand" }), "/pair/approve");
+  const screen = await (await browser.get(location)).text();
+  for (const text of ['value="desk"', ">Other<", ">reader<", ">default<", ">local<", "Approve only an agent you started just now."]) {
+    expect(screen.includes(text)).toBe(true);
+  }
+});
+
+it("The person edits the name", async () => {
+  const { browser } = await owner();
+  const { link, claim } = await startPairing();
+  const agent = hidden(await openScreen(browser, link), "agent");
+  const invalid = await decide(browser, agent, "approve", " ");
+  expectError(await invalid.text(), "Use 1 to 40 characters.");
+  await decide(browser, agent, "approve", "desk-2");
+  expect((await collect(claim)).agent.name).toBe("desk-2");
+  expect((await (await browser.get("/agent-setup")).text()).includes(">desk-2<")).toBe(true);
+});
+
+it("A form decides only the agent it shows", async () => {
+  const { browser } = await owner();
+  const first = hidden(await openScreen(browser, (await startPairing()).link), "agent");
+  await openScreen(browser, (await startPairing()).link);
+  const response = await decide(browser, first);
+  expectError((await response.text()).replaceAll("&#39;", "'"), "Another agent's link was opened since this page loaded. Open your agent's link again.");
+  expect(await DB.prepare("SELECT count(*) AS n FROM pairings WHERE status = 'waiting'").first("n")).toBe(2);
+  expect(await DB.prepare("SELECT count(*) AS n FROM agents").first("n")).toBe(0);
+});
+
+it("A resubmitted approval form produces one approval", async () => {
+  const { browser, person, cookie } = await owner();
+  const { link } = await startPairing();
+  const agent = hidden(await openScreen(browser, link), "agent");
+  const replay = device(testEnv(), cookie);
+  redirect(await replay.get(link), "/pair/approve");
+  for (const tab of [browser, replay]) {
+    expect((await (await decide(tab, agent)).text()).includes("<h1>Approved</h1>")).toBe(true);
+  }
+  const cleared = await decide(browser, agent, "deny");
+  expect((await cleared.text()).includes("in this browser.")).toBe(true);
+  expect(await DB.prepare("SELECT owner FROM agents").all().then(r => r.results)).toEqual([{ owner: person }]);
+  expect(await pairedEvents(agent)).toBe(1);
+  expect(await DB.prepare("SELECT status FROM pairings WHERE agent = ?").bind(agent).first("status")).toBe("approved");
+});
+
+it("A second person cannot claim another owner's approval receipt", async () => {
+  const first = await owner();
+  const second = await owner("reader_b");
+  const { link } = await startPairing();
+  const agent = hidden(await openScreen(first.browser, link), "agent");
+  expect(hidden(await openScreen(second.browser, link), "agent")).toBe(agent);
+  await decide(first.browser, agent);
+  expectError(await (await decide(second.browser, agent)).text(), expired);
+  expect(await DB.prepare("SELECT owner FROM agents WHERE id = ?").bind(agent).first("owner")).toBe(first.person);
+  expect(await pairedEvents(agent)).toBe(1);
+});
+
+it("An unmeasured family pairs", async () => {
+  const { browser } = await owner();
+  const { link, claim } = await startPairing();
+  const agent = hidden(await openScreen(browser, link), "agent");
+  await decide(browser, agent);
+  expect(/^sa_[A-Za-z0-9_-]{43}$/.test((await collect(claim)).key)).toBe(true);
+  expect(await DB.prepare("SELECT family FROM agents WHERE id = ?").bind(agent).first("family")).toBe("other");
+});
+
+it("An expired link", async () => {
+  const browser = device(testEnv());
+  const { link, claim } = await startPairing();
+  await DB.prepare("UPDATE pairings SET created_at = unixepoch() - 901 WHERE claim_hash = ?").bind(await hash(claim)).run();
+  const location = redirect(await browser.get(link), "/pair/approve?link=expired");
+  const page = await (await browser.get(location)).text();
+  expectError(page, expired);
+  expect(page.includes("Sign in to continue")).toBe(false);
+  await allowPoll(claim);
+  const response = await poll(claim);
+  expect(response.status).toBe(410);
+  expect((await response.json<{ status: string }>()).status).toBe("expired");
+});
+
+it("A used link shows the expired message", async () => {
+  const { browser } = await owner();
+  for (const act of ["approve", "deny"]) {
+    const { link } = await startPairing();
+    const agent = hidden(await openScreen(browser, link), "agent");
+    const visitor = device(testEnv());
+    redirect(await visitor.get(link), "/pair/approve");
+    await decide(browser, agent, act);
+    for (const path of ["/pair/approve", redirect(await device(testEnv()).get(link), "/pair/approve?link=expired")]) {
+      const page = await (await visitor.get(path)).text();
+      expectError(page, expired);
+      expect(page.includes("Sign in to continue")).toBe(false);
+      expect(page.includes('action="/pair/approve"')).toBe(false);
+    }
+    expect(await DB.prepare("SELECT status FROM pairings WHERE agent = ?").bind(agent).first("status"))
+      .toBe(act === "approve" ? "approved" : "denied");
+  }
+});
+
+it("A denied link", async () => {
+  const { browser } = await owner();
+  const { link, claim } = await startPairing();
+  const agent = hidden(await openScreen(browser, link), "agent");
+  const denied = await decide(browser, agent, "deny");
+  expect((await denied.text()).includes("<h1>Denied</h1>")).toBe(true);
+  expect(denied.headers.getSetCookie().some(line => line.startsWith("__Host-sa_pair=;") && line.includes("Max-Age=0"))).toBe(true);
+  await allowPoll(claim);
+  const response = await poll(claim);
+  expect(response.status).toBe(403);
+  expect((await response.json<{ status: string }>()).status).toBe("denied");
+  expect(await DB.prepare("SELECT id FROM agents WHERE id = ?").bind(agent).first()).toBeNull();
+  expect(await pairedEvents(agent)).toBe(0);
 });

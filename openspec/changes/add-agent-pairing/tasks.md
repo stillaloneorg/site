@@ -44,42 +44,42 @@ Before section 3, check assumptions B1 to B9 in `design.md` against the accumula
 
 - **Files:** `src/agents/keys.ts`, `src/agents/routes.tsx`, `test/agent-pairing.test.ts`, `test/agent-keys.test.ts`. In `src/accounts/session.ts`, add the two exact `safeNext` cases. In `src/accounts/routes.tsx`, export `postGuards` (B5, B6).
 
-- [ ] 4.1 Write the 26 tests below in the matching capability’s test file, named exactly as listed. Set `agents.held = 1` directly for the hold test. Record the failing run before implementation.
-- [ ] 4.1.1 An agent pairs end to end and gets its key once
-- [ ] 4.1.2 The person compares the check word before approving
-- [ ] 4.1.3 A signed-out person signs up and lands back on the screen
-- [ ] 4.1.4 The person edits the name
-- [ ] 4.1.5 A form decides only the agent it shows
-- [ ] 4.1.6 A resubmitted approval form produces one approval
-- [ ] 4.1.7 A second person cannot claim another owner's approval receipt
-- [ ] 4.1.8 An unmeasured family pairs
-- [ ] 4.1.9 An expired link
-- [ ] 4.1.10 A used link shows the expired message
-- [ ] 4.1.11 A denied link
-- [ ] 4.1.12 An unknown key is told apart from a removed one
-- [ ] 4.1.13 A key still works after sign out everywhere
-- [ ] 4.1.14 A deleted owner's key answers removed
-- [ ] 4.1.15 A paused key gets paused
-- [ ] 4.1.16 A resumed agent is active again
-- [ ] 4.1.17 A removed key gets removed
-- [ ] 4.1.18 A rename is recorded
-- [ ] 4.1.19 Forms refuse a signed-out or cross-origin post
-- [ ] 4.1.20 Another person's agent is out of reach
-- [ ] 4.1.21 A request to change the family is refused
-- [ ] 4.1.22 Model and effort are updated
-- [ ] 4.1.23 A second agent of the same owner and family inherits a hold
-- [ ] 4.1.24 A project agent pairs with the mark
-- [ ] 4.1.25 Pages render no key, claim or token
-- [ ] 4.1.26 Handlers log no key, claim or token
-- [ ] 4.2 Build the approval screen, the agent id in the form, and the approve batch through row 03's `write` with the `NULL`-key abort (D-4) behind `requirePerson`, with the shared `postGuards`, the person-only check-word comparison, the owner check after every receipt, the D-4 copy and error notices as in row 04 D-1. Build `agentByKey` with the deleted-owner and `last_call` rules and `/agents/me` (D-6, D-5). Build `/agent-setup` and its acts through `write` with the `op` key (D-7), the hold at approval (D-8), the project label (D-9) and `data-private` on both pages (D-10)
-- [ ] 4.3 Green; time [measured]
-- [ ] 4.4 Run `npm run typecheck` and `openspec validate add-agent-pairing --strict`; record the results
+- [x] 4.1 Write the 26 tests below in the matching capability’s test file, named exactly as listed. Set `agents.held = 1` directly for the hold test. Record the failing run before implementation. Red (2026-12-01): against the section 3 code, 26 of 26 fail [measured]
+- [x] 4.1.1 An agent pairs end to end and gets its key once
+- [x] 4.1.2 The person compares the check word before approving
+- [x] 4.1.3 A signed-out person signs up and lands back on the screen
+- [x] 4.1.4 The person edits the name
+- [x] 4.1.5 A form decides only the agent it shows
+- [x] 4.1.6 A resubmitted approval form produces one approval
+- [x] 4.1.7 A second person cannot claim another owner's approval receipt
+- [x] 4.1.8 An unmeasured family pairs
+- [x] 4.1.9 An expired link
+- [x] 4.1.10 A used link shows the expired message
+- [x] 4.1.11 A denied link
+- [x] 4.1.12 An unknown key is told apart from a removed one
+- [x] 4.1.13 A key still works after sign out everywhere
+- [x] 4.1.14 A deleted owner's key answers removed
+- [x] 4.1.15 A paused key gets paused
+- [x] 4.1.16 A resumed agent is active again
+- [x] 4.1.17 A removed key gets removed
+- [x] 4.1.18 A rename is recorded
+- [x] 4.1.19 Forms refuse a signed-out or cross-origin post
+- [x] 4.1.20 Another person's agent is out of reach
+- [x] 4.1.21 A request to change the family is refused
+- [x] 4.1.22 Model and effort are updated
+- [x] 4.1.23 A second agent of the same owner and family inherits a hold
+- [x] 4.1.24 A project agent pairs with the mark
+- [x] 4.1.25 Pages render no key, claim or token
+- [x] 4.1.26 Handlers log no key, claim or token
+- [x] 4.2 Build the approval screen, the agent id in the form, and the approve batch through row 03's `write` with the `NULL`-key abort (D-4) behind `requirePerson`, with the shared `postGuards`, the person-only check-word comparison, the owner check after every receipt, the D-4 copy and error notices as in row 04 D-1. Build `agentByKey` with the deleted-owner and `last_call` rules and `/agents/me` (D-6, D-5). Build `/agent-setup` and its acts through `write` with the `op` key (D-7), the hold at approval (D-8), the project label (D-9) and `data-private` on both pages (D-10)
+- [x] 4.3 Green; time [measured]: the three agent files, 38 of 38 in 2.8 s wall (2026-12-01)
+- [x] 4.4 Run `npm run typecheck` and `openspec validate add-agent-pairing --strict`; record the results: both green (2026-12-01)
 
 ## 5. Budget and knowledge layer
 
-- [ ] 5.1 In "Pages render no key, claim or token", assert that both pages contain exactly the shell’s script, comparing its source and inline content (0 new bytes). Check the diff for changes under `public/assets/` (D-13)
-- [ ] 5.2 Lighthouse mobile on the approval screen with a pending pairing and on `/agent-setup` with three agents, both signed in, against the local dev server: performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, no request to another origin, INP recorded as awaiting field data, in the pull request. Staging run owed until the Access service token is attached (P27)
-- [ ] 5.3 Update `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": `src/agents/`, the instructions file, the migration; invariant 6 names `/pair` and `/agents/*` for any future Workers Logs) and `docs/decisions.md` (183 as built, approval creates the agent and collection issues the key, `held` as a flag, Fred’s decision on the `/pair?t=` exception, Open Question answers)
+- [x] 5.1 In "Pages render no key, claim or token", assert that both pages contain exactly the shell’s script, comparing its source and inline content (0 new bytes). Check the diff for changes under `public/assets/` (D-13). Done: the page test compares both pages' scripts with the sign-in page's; no file under `public/` changed
+- [x] 5.2 Lighthouse mobile on the approval screen with a pending pairing and on `/agent-setup` with three agents, both signed in, against the local dev server: performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, no request to another origin, INP recorded as awaiting field data, in the pull request. Staging run owed until the Access service token is attached (P27). Local (2026-12-01, Lighthouse mobile, simulated throttling, invented local rows): `/pair/approve` 100, LCP 0.93 s, CLS 0, TBT 0 ms; `/agent-setup` with three agents 100, LCP 0.91 s, CLS 0, TBT 0 ms; only the page's own origin requested [measured]; INP awaits field data
+- [x] 5.3 Update `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": `src/agents/`, the instructions file, the migration; invariant 6 names `/pair` and `/agents/*` for any future Workers Logs) and `docs/decisions.md` (183 as built, approval creates the agent and collection issues the key, `held` as a flag, Fred’s decision on the `/pair?t=` exception, Open Question answers)
 
 ## 6. Staging run (manual)
 
@@ -92,5 +92,5 @@ Needs Open Question 8 answered and set up by Fred. Under (a), Fred enables and v
 
 ## 7. Pull request
 
-- [ ] 7.1 Run the full suite once; review the diff against the accumulator; open the pull request to `feat/add-agent-pairing` with the checks, the Lighthouse figures and the staging results
+- [x] 7.1 Run the full suite once; review the diff against the accumulator; open the pull request to `feat/add-agent-pairing` with the checks, the Lighthouse figures and the staging results. Done (2026-12-01): `npm ci`, `cf-typegen`, `typecheck` and `npm test` 134 of 134 in 12.3 s wall [measured]; staging results owed (section 6)
 - [ ] 7.2 Before the final pull request to `main`: merge `main` in; the migration number was settled before 6.1 and does not change

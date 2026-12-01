@@ -21,7 +21,7 @@ const sameOrigin: MiddlewareHandler<AccountEnv> = async (c, next) => {
   if (c.req.header("Origin") !== new URL(c.req.url).origin) return c.text("Forbidden", 403);
   await next();
 };
-const postGuards = [headers, sameOrigin] as const;
+export const postGuards = [headers, sameOrigin] as const;
 
 function emailBinding(c: Ctx): SendEmail | undefined {
   return "EMAIL" in c.env ? c.env.EMAIL : undefined;
