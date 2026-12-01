@@ -15,7 +15,7 @@ Checked on 2026-12-01:
 
 ## Goals / Non-Goals
 
-Goals: a short, plain mail with one button; a shorter link; a spam hint on the page; the delivery rule of P55 written down.
+Goals: a short, plain mail with one button; a shorter link; a spam hint on the page; the delivery rule of P55 written down; spacing and a narrow column on the sign-in pages (P56).
 
 Non-goals: sender reputation work (warm-up, a dedicated subdomain, BIMI), a mail template system, any image or logo, localisation, `List-Unsubscribe` (a transactional mail the person asked for), and changes to the confirm step, the lifetime or the resend wait.
 
@@ -23,8 +23,8 @@ Non-goals: sender reputation work (warm-up, a dedicated subdomain, BIMI), a mail
 
 ### D-1. The message: one builder call with both parts
 
-- `src/accounts/mail.ts` exports `signInMail(link: string)` and returns `{ subject, text, html }`. The route spreads it into the existing `mail.send({ from, to, ... })` call. The send failure path is unchanged: the link row is deleted and the page shows the existing error.
-- The HTML is a fixed template string with the link inserted twice. The link is the request origin plus `/l/` plus a base64url token, so it has no character that needs escaping. `signInMail` still HTML-escapes `&`, `<`, `>` and `"` in the link, so a later change to the link cannot break out of the attribute.
+- The existing `mail.send({ from, to, subject, text })` call in `src/accounts/routes.tsx` gains `html` and the new subject and text. There is no new module. The send failure path is unchanged: the link row is deleted and the page shows the existing error.
+- The HTML is a fixed template string with the link inserted twice. The link is the request origin plus `/l/` plus a base64url token, so it has no character that needs escaping, and none is done.
 - **Styling.** Inline `style` attributes only, because several clients drop `<style>` blocks. The styles are a system font stack, a column of at most 480 px, and one button: an `<a>` with padding, `border: 2px solid` and rounded corners. There is no `color`, `background`, hex, `rgb()` or `hsl()`. Text uses the client's default colour on the client's default background. The button uses the client's link colour, and its border takes that colour through `currentColor`. A `<meta name="color-scheme" content="light dark">` lets dark-mode clients keep their own colours. Invariant 10 holds without an exception.
 - **Nothing external.** No `<img>`, `<link>`, `<script>`, `src=`, `url(`, `@import` or web font. The only URL in the HTML is the sign-in link: once as the button's `href` and once as text. Size: about 1.3 KB of HTML [estimated: the template below].
 - **MIME structure.** The docs do not say what the binding builds when both fields are given. The staging run (D-6) reads the raw source in Gmail ("Show original") and records whether the message is `multipart/alternative` with both parts. If it is not, the build stops and the integrator brings it to Fred. Sending raw MIME through `EmailMessage` from `cloudflare:email` is the fallback, and it is not built in advance.
@@ -60,7 +60,7 @@ HTML part, in full (`{link}` is the sign-in link):
 </html>
 ```
 
-Plain-text part, in full. It uses the same words. The button becomes "Sign in:" with the link on the next line, so the fallback sentence is not needed:
+Plain-text part, in full. It uses the same words, with two differences: the button becomes "Sign in:" with the link on the next line, and the fallback sentence ("If the button does not open, copy this address into your browser:") is left out because the link is already shown:
 
 ```text
 You asked to sign in to Still Alone with this address.
@@ -83,7 +83,7 @@ Two edits to the draft in the prompt, for exactness:
 ### D-3. A shorter link (Open Question 1)
 
 - **Default (a):** `GET /l/:token` with a 22-character token from `randomId(16)`. The full link is 47 characters at `https://stillalone.org`, against 81 today.
-- The handler is today's `GET /sign-in/link` with the token read from the path in place of `?t=`. It checks the hash, writes the link cookie and redirects with 303 to `/sign-in/confirm`. The token leaves the address bar before any page renders. Only `POST /sign-in/confirm` uses it (row 04 D-2). The `headers` middleware sends `Referrer-Policy: no-referrer` and `Cache-Control: no-store` for paths that start with `/l/`.
+- The handler is today's `GET /sign-in/link` with the token read from the path in place of `?t=`. It checks the hash, writes the link cookie and redirects with 303 to `/sign-in/confirm`. The token leaves the address bar before any page renders. Only `POST /sign-in/confirm` uses it (row 04 D-2). The `headers` middleware already sends `Cache-Control: no-store` on every response it wraps. Its `Referrer-Policy: no-referrer` check changes from the exact path `/sign-in/link` to paths that start with `/l/`.
 - The table and the hash are unchanged: the lookup is by the SHA-256 of whatever token the path carries, so no migration is needed.
 - Security cost, one line each:
   - (a) 22 characters, 128 bits: guessing a link means 2^128 candidates against a link that lives 15 minutes and works once, and the stored SHA-256 of a 128-bit random value cannot be reversed. The extra 128 bits of (b) were margin nothing needed.
@@ -129,8 +129,33 @@ These run in the Workers pool with the existing fake mail, which keeps the whole
 | "A new address gets a link and reaches sign-up" (modified) | The path is `/l/` with a 22-character token. The existing check-only GET, the redirect and the single use by Continue stay as they are. |
 | "The old link path is not served" | `GET /sign-in/link?t=<valid token>` returns 404 and leaves the link unused. |
 | "Check your email names the spam folder" | The receipt page contains the D-5 sentence. |
+| "Pages built with page() use the form column" | `/sign-in` renders its content inside `class="wrap form-page"` and link `/assets/v2/site.css`, and `site.css` holds the `.form-page` rules. The look itself is checked by the screenshots, not by a test. |
 
 The used, expired and resend tests read the link through `lastLink()`, which reads the text part, so they move to `/l/` without edits. The helper gains no logic beyond keeping `html`.
+
+### D-8. Layout of the pages built with `page()` (P56)
+
+Fred's screenshots of staging `/sign-in` and "Check your email" show the defect: the email field spans the whole 1440 px column, and the heading, field, buttons and sentences touch each other. The cause is shared. `page()` in `src/accounts/session.ts` puts every page's content in a bare `.wrap`, and `site.css` resets the margins of `h1`, `p`, `ul` and the others to 0 with no rhythm put back. The approved mockups have no sign-in screen, so this layout is the architect's choice (UI left open by the spec).
+
+Pages that change, all through `page()`: `/sign-in`, "Check your email" (`POST /sign-in`), `/sign-in/confirm`, `/sign-up` (handle and Terms), `/sign-out-everywhere`, the "Sign in to continue" card, and row 06's `/pair/approve` and `/agent-setup`. Row 06's pages share the defect because they use the same `page()`, so the same rule fixes them. `/agent-setup` keeps the full width for its table.
+
+- **Markup.** `page()` gives the content wrapper the class `form-page` (`<div class="wrap form-page">`), and moves the error alert inside it so the alert sits in the same column. "Check your email" puts "Send a new link" and "Use another address" in the existing `.button-row`. The sign-in help sentence gets the existing `.note` class. No new component.
+- **Styles.** These rules are added to `site.css`, using only existing spacing tokens:
+
+  ```css
+  .form-page{max-width:calc(34rem + 2 * var(--gutter));padding-block:var(--space-7) var(--space-8)}
+  .form-page:has(table){max-width:1440px}
+  .form-page>*+*,.form-page>[data-private]>*+*{margin-top:var(--space-5)}
+  .form-page form>*+*,.form-page section>*+*{margin-top:var(--space-4)}
+  .form-page li+li{margin-top:var(--space-2)}
+  .form-page .btn+.btn{margin-top:0;margin-left:var(--space-3)}
+  ```
+
+  The column is 34rem (544 px) of content, centred like the rest of the site. The field fills it, so it is 544 px wide on a desktop and the full width less the 16 px gutters at 390 px. The primary and secondary buttons keep their existing classes. They sit side by side with a 12 px gap and wrap on a narrow screen. The build may adjust a value after the screenshots, but not add a rule of another kind.
+- **Asset rule.** `site.css` changes, so it moves to `public/assets/v2/site.css` (`git mv`, then the edit) in the same change. `src/design/shell.tsx`, `test/design.test.ts` and the "Where things live" rows of `README.md`, `CLAUDE.md` and `AGENTS.md` point to the new path. `tokens.css` is unchanged and stays at `v1`. The old `v1/site.css` URL stops being served. Only staging has served it, and pages are sent with `no-store`.
+- **Performance (P21).** The stylesheet gains about 400 bytes [estimated: the rules above] and is still one render-blocking file. No new request, font or script, and no layout shift: everything is static CSS.
+- **Evidence owed by the build:** before and after screenshots of `/sign-in`, "Check your email", `/sign-in/confirm`, `/sign-up`, `/pair/approve` and `/agent-setup` at 390 px and at desktop width, light and dark, taken on the local dev server (staging sits behind Access, P27). They go into the pull request, not the repository.
+- **Rejected:** a card around the form (the `.fig` card is for the signed-out prompt; a second container adds nothing a column does not); a new layout component (one class on the existing wrapper does it).
 
 ## Risks / Trade-offs
 

@@ -5,9 +5,9 @@ Writer: whoever the board's rule names at build time (decision P7, or P52 while 
 ## 1. Proposal
 
 - [x] 1.1 Read row 04's design (D-2, D-3, D-15), its `sign-in` spec, `src/accounts/routes.tsx`, `src/accounts/session.ts`, `test/sign-in.test.ts`, `docs/sign-in-delivery.md` and the generated `SendEmail` types (Wrangler 4.169.1). Recorded in `design.md` → Context
-- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-7, Open Questions 1 and 2) and the `sign-in` delta
+- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-8, Open Questions 1 and 2) and the `sign-in` delta. P55 (delivery rule) and P56 (layout) came from Fred during the proposal and are written in as decided
 - [x] 1.3 `openspec validate improve-sign-in-email --strict` green (2026-12-01)
-- [ ] 1.4 One review by Grok high. Astra was skipped (P52). Matrix in `review-20261201-grok.md`
+- [x] 1.4 One review by Grok high: "approve with fixes", 6 findings, 5 accepted and 1 rejected. Matrix in `review-20261201-grok.md`. Astra was skipped (P52). The D-8 layout was added after the review, on Fred's P56, and was not reviewed by Grok; the integrator reviews it
 - [ ] 1.5 Pull request `feat/improve-sign-in-email--proposal` → `feat/improve-sign-in-email`
 
 ## 2. Gate: Fred approves
@@ -23,23 +23,24 @@ Writer: whoever the board's rule names at build time (decision P7, or P52 while 
   - "Check your email names the spam folder";
   - "A new address gets a link and reaches sign-up" (path and length);
   - "The old link path is not served";
-  - "The referrer returns only to a safe page" (the `/l/secret` example).
+  - "The referrer returns only to a safe page" (the `/l/secret` example);
+  - "Pages built with page() use the form column".
 - **Files:**
-  - `src/accounts/mail.ts` (new);
-  - `src/accounts/routes.tsx`;
-  - `test/sign-in.test.ts`;
-  - `test/helpers/sign-in.ts`.
+  - `src/accounts/routes.tsx`, `src/accounts/session.ts`, `src/design/shell.tsx`;
+  - `public/assets/v1/site.css` → `public/assets/v2/site.css` (`git mv`, then the D-8 rules);
+  - `test/sign-in.test.ts`, `test/helpers/sign-in.ts`, `test/design.test.ts`.
 
 - [ ] 3.1 Tests first, from the scenarios above. The fake mail keeps `html` beside `text`. Red before 3.2
-- [ ] 3.2 `signInMail(link)` returns the subject, text and HTML of D-2 word for word, and HTML-escapes the link
-- [ ] 3.3 `routes.tsx`: send with `...signInMail(link)`; token `randomId(16)`; route `GET /l/:token` replaces `GET /sign-in/link`; the `headers` middleware matches paths starting with `/l/`; the D-5 sentence on "Check your email"
+- [ ] 3.2 `routes.tsx`: the existing `mail.send` carries the subject, text and HTML of D-2 word for word; token `randomId(16)`; route `GET /l/:token` replaces `GET /sign-in/link`; the `headers` middleware's Referrer-Policy check matches paths starting with `/l/`; the D-5 sentence on "Check your email"
+- [ ] 3.3 Layout (D-8): `page()` adds `form-page` and puts the alert inside the column; "Check your email" uses `.button-row`; the help sentence uses `.note`; `site.css` moves to `v2` with the `.form-page` rules; `shell.tsx` and `test/design.test.ts` point to `v2`
 - [ ] 3.4 `npm run typecheck` and `npm test` green [measured time]; `openspec validate improve-sign-in-email --strict` green
+- [ ] 3.5 Before and after screenshots on the local dev server of `/sign-in`, "Check your email", `/sign-in/confirm`, `/sign-up`, `/pair/approve` and `/agent-setup`, at 390 px and desktop width, light and dark, attached to the pull request (not committed). Lighthouse mobile on `/sign-in`: performance 95 or more (P21)
 
 ## 4. Knowledge layer
 
-- [ ] 4.1 `README.md`: the route table names `/l/:token`
-- [ ] 4.2 `CLAUDE.md` and `AGENTS.md`, kept identical: invariant 6 excludes `/l/` in place of `/sign-in/link`
-- [ ] 4.3 `docs/decisions.md`: a new row for P55 (the delivery rule, replacing row 19's "only if the delivery test passes" condition as reworded), the HTML mail and the link length as Fred answered
+- [ ] 4.1 `README.md`: the route table names `/l/:token`; the stylesheet row names `public/assets/v2/site.css`
+- [ ] 4.2 `CLAUDE.md` and `AGENTS.md`, kept identical: invariant 6 excludes `/l/` in place of `/sign-in/link`; the stylesheet row names `public/assets/v2/site.css`
+- [ ] 4.3 `docs/decisions.md`: a new row for P55 (the delivery rule; row 19's condition now reads "only if the delivery test passes under the P55 rule"), the HTML mail, the link length as Fred answered, and P56 (the page column)
 - [ ] 4.4 `docs/sign-in-delivery.md`: the P55 pass rule; the table gains SPF, DKIM and DMARC columns; the 2026-12-01 Hotmail result (spam, old plain-text mail) stays as its own row
 
 ## 5. Staging run (after the deploy; manual)
