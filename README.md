@@ -30,6 +30,8 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 
 Pushes to `main` automatically run `npm run deploy:staging`. Before the first deploy, create the staging database and the scans and exports buckets (`stillalone-scans-staging`, `stillalone-exports-staging`), fill in the staging database ID in `wrangler.jsonc`, and set the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Production deploys stay manual until the launch rehearsal.
 
+To verify the staging desk, run `STAGING_RUN_CONFIRM=14883929-76ee-4f1b-a630-149078c55652 npm run staging-run` with Node.js 24. The confirmation must match the staging database ID. The script creates marked fixtures, retries one reading, submits another and settles their one disputed line. It checks the remote events, points, page and next minute’s totals, printing each result as JSON. Staging is behind Cloudflare Access. The script connects directly to D1 through your Wrangler login.
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
