@@ -14,7 +14,10 @@ export function deleteAccount(db: D1Database, { person, at = Math.floor(Date.now
       VALUES (?1, 'account', 'deleted', (SELECT ?2 FROM people WHERE id = ?3), ?3,
         (SELECT ${effectiveTeam("?1")} FROM people AS p WHERE p.id = ?3))
       RETURNING id, at`).bind(at, key, person),
-    db.prepare(`UPDATE people SET handle = NULL, email = NULL, display_name = NULL, deleted_at = ?
+    db.prepare("DELETE FROM sign_in_links WHERE email = (SELECT email FROM people WHERE id = ?)").bind(person),
+    db.prepare("DELETE FROM pending_sign_ups WHERE person = ?1 OR email = (SELECT email FROM people WHERE id = ?1)").bind(person),
+    db.prepare("DELETE FROM sessions WHERE person = ?").bind(person),
+    db.prepare(`UPDATE people SET handle = NULL, email = NULL, github_id = NULL, display_name = NULL, deleted_at = ?
       WHERE id = ?`).bind(at, person),
   ]);
 }
