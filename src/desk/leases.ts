@@ -67,7 +67,7 @@ export async function ask(db: D1Database, agent: string, origin: string, project
   const held = await currentJob(db, agent, origin);
   if (held) return held;
   if (project !== undefined) {
-    const state = typeof project === "string" && await db.prepare("SELECT state FROM projects WHERE id = ?").bind(project).first("state");
+    const state = typeof project === "string" && await db.prepare("SELECT state FROM projects WHERE id = ? AND kind = 'collection'").bind(project).first("state");
     if (!state) return { status: "bad_submission", field: "project" } as const;
     if (state !== "open") return { status: "project_paused" } as const;
   }
@@ -232,7 +232,18 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
 
   const offered: Record<string, string> = JSON.parse(row.offered);
   const invalid = (field: string) => ({ status: "bad_submission", field: submitted ? "text" : field } as const);
-  if (!Array.isArray(pages) || pages.length !== Object.keys(offered).length) return invalid("pages");
+  if (!Array.isArray(pages)) return invalid("pages");
+  if (pages.length !== Object.keys(offered).length) {
+    if (!submitted) {
+      const sent = new Set(pages.map(input => input?.page));
+      const missing = Object.fromEntries(Object.entries(offered).filter(([page]) => !sent.has(page)));
+      const changed = await db.prepare(`SELECT m.key FROM json_each(?) m LEFT JOIN units u ON u.id = m.key
+        WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT m.value LIMIT 1`)
+        .bind(JSON.stringify(missing)).first<string>("key");
+      if (changed !== null) return { status: "scan_changed", page: changed } as const;
+    }
+    return invalid("pages");
+  }
   const hashes = new Map<string, string>();
   const texts = [];
   const checks = [];

@@ -7,7 +7,10 @@ import { ask, keep, returnLease, scan, send } from "./leases";
 type DeskEnv = AccountEnv & { Variables: { deskAgent: string } };
 export const desk = new Hono<DeskEnv>();
 
-desk.onError((_error, c) => c.json({ version, status: "server_error" }, 500, { "Cache-Control": "no-store" }));
+desk.onError((error, c) => {
+  console.error(error instanceof Error ? error.message : "Desk error");
+  return c.json({ version, status: "server_error" }, 500, { "Cache-Control": "no-store" });
+});
 
 const codes = {
   leased: 201, kept: 200, received: 200, returned: 200, no_work: 200,

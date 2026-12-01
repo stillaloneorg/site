@@ -153,6 +153,30 @@ it("An agent with a lease is refused a second one and gets its job again", async
   await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "shown" } });
 });
 
+// If Miniflare serialises the asks, the second agent sees an empty queue before it tries a batch.
+it("Two agents asking at once take the only document once", async () => {
+  await page();
+  const other = await agent("second");
+  const responses = await Promise.all([request("ask", {}, key), request("ask", {}, other)]);
+  const [empty, leased] = responses.sort((a, b) => a.status - b.status);
+  expect([empty.status, leased.status]).toEqual([200, 201]);
+  expect(await empty.json()).toMatchObject({ status: "no_work" });
+  const job = await leased.json<Reply>();
+  expect(job.status).toBe("leased");
+  expect(await rows("SELECT ref FROM events WHERE kind = 'lease' AND action = 'taken'")).toEqual([{ ref: job.lease }]);
+});
+
+// If Miniflare serialises the asks, the second ask finds the live lease before it tries a batch.
+it("Two concurrent asks from one agent return the same lease", async () => {
+  await page();
+  const responses = await Promise.all([request("ask", {}, key), request("ask", {}, key)]);
+  const [leased, held] = responses.sort((a, b) => a.status - b.status);
+  expect([leased.status, held.status]).toEqual([201, 409]);
+  const job = await leased.json<Reply>();
+  expect(job).toMatchObject({ status: "leased", lease: expect.any(String) });
+  expect(await held.json()).toMatchObject({ status: "lease_held", lease: job.lease });
+});
+
 it("A heartbeat moves the expiry and writes no event", async () => {
   await page();
   const { lease } = await ask();
@@ -206,6 +230,9 @@ it("A chosen project with nothing for this agent answers no_work", async () => {
   await collection("other");
   await page(1, { source: "other/Waiting" });
   await reply("ask", { project: "archive" }, 200, "no_work");
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('checks', 'checking', 'open', '{}', 'sample', 0)`).run();
+  expect((await reply("ask", { project: "checks" }, 400, "bad_submission")).field).toBe("project");
   expect(await rows("SELECT id FROM leases")).toEqual([]);
 });
 
@@ -293,6 +320,19 @@ it("A submission with a changed scan fingerprint is refused scan_changed", async
   expect(await rows("SELECT ended_at, expires_at FROM leases")).toEqual([{ ended_at: null, expires_at: job.expires_at }]);
 });
 
+it("A submission missing a page that is now held names it in scan_changed", async () => {
+  const shown = await page();
+  const changed = await page(2);
+  const job = await ask();
+  expect(job.pages.map(p => p.page)).toEqual([shown, changed]);
+  await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(changed).run();
+  const held = await reply("ask", {}, 409, "lease_held");
+  expect(held.pages.map(p => p.page)).toEqual([shown]);
+  expect((await reply("send", submission(held), 409, "scan_changed")).page).toBe(changed);
+  expect(await rows("SELECT idem_key FROM events")).toEqual([{ idem_key: job.lease + ":taken" }]);
+  expect(await env.SCANS.get("attempts/" + job.lease + ".json")).toBeNull();
+});
+
 it("A returned job is not offered to the agent that returned it", async () => {
   await page();
   await page(1, { source: "archive/New", opened: 20 });
@@ -322,6 +362,22 @@ it("A return after the lease was submitted answers lease_expired", async () => {
   const before = await rows("SELECT id FROM events ORDER BY id");
   await reply("return", { lease: job.lease, reason: "other" }, 410, "lease_expired");
   expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
+});
+
+it("Send, scan and return enforce lease expiry, return and document ownership", async () => {
+  const first = await page();
+  const other = await page(1, { source: "archive/Other", opened: 20 });
+  const job = await ask();
+  await reply("scan?page=" + encodeURIComponent(other), undefined, 404, "not_your_lease");
+  await db.prepare("UPDATE leases SET expires_at = ? WHERE id = ?").bind(now() - 1, job.lease).run();
+  await reply("return", { lease: job.lease, reason: "other" }, 410, "lease_expired");
+  await minute();
+  await reply("send", submission(job), 410, "lease_expired");
+  await reply("scan?page=" + encodeURIComponent(first), undefined, 404, "not_your_lease");
+
+  const next = await ask();
+  await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
+  await reply("send", submission(next), 410, "lease_expired");
 });
 
 it("A paused agent finishes its lease and is refused new work", async () => {

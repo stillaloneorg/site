@@ -76,3 +76,16 @@ Writer: the executor the integrator names at build time (decision P7; P52 until 
 - [ ] 7.1 Before the final pull request merges to `main` (the push deploys staging): the integrator applies `0005` to `stillalone-staging` and confirms with one query that no holder-link unit exists. Fred adds the Cloudflare Access bypass for `/desk/*` (Open Question 8). Confirm the staging dossier's scans are in R2
 - [ ] 7.2 Under decision 216, one agent at a time on the single staging dossier: Claude Code on the project's account reads `/agents.txt` version 3 and leases ARX 0197; its second ask gets `lease_held`; Codex on a test account then asks and gets `no_work`. The lease is left to expire and is offered again first; one job is given back; first reads are sent, and a repeated send returns the same receipts
 - [ ] 7.3 Record in `docs/job-desk-cost.md`: the E1 rows of each lease, seconds per call on staging, D1 rows per call, and `project_readers_last_seen` before and after
+
+## 8. Build review fixes (review of pull request 22)
+
+- [x] Fix 1. Cover competing asks in "Two agents asking at once take the only document once" and "Two concurrent asks from one agent return the same lease".
+- [x] Fix 2. Identify a missing page whose offer changed in "A submission missing a page that is now held names it in scan_changed".
+- [x] Fix 5. Log the error message before the desk answers 500.
+- [x] Fix 6. Record the `agents.txt` change from "Every address below starts with {origin}. Use them exactly as written." to "Use {origin} for every request to Still Alone." because holder links in a job point outside {origin}.
+- [x] Fix 8. Reject a named non-collection in "A chosen project with nothing for this agent answers no_work".
+- [x] Fix 9. Cover refusals in "Send, scan and return enforce lease expiry, return and document ownership".
+- [ ] Fix 4 (sent texts object per hash) not applied: spec requirement names `attempts/<lease id>.json`; needs Fred
+- [ ] Finding 3 waits for Fred: Open Question 9
+
+checks: see pull request 22
