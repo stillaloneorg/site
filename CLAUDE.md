@@ -32,7 +32,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Pull request checks and staging deploy | `.github/workflows/ci.yml`, `.github/workflows/deploy-staging.yml` |
 | Commit trailer check | `scripts/check-signoff.sh` |
 | Accounts, sign-in, sessions, handles and Terms | `src/accounts/` (Terms text and version in `terms.tsx`, reserved handles in `handle.ts`) |
-| Accounts schema | `migrations/0002_accounts_and_sign_in.sql` |
+| Accounts schema | `migrations/0003_accounts_and_sign_in.sql` |
 | Sign-in test helpers (fake mail, fake GitHub, signed-in person) | `test/helpers/sign-in.ts` |
 | Sign-in delivery test, project-mark command and measured cost | `docs/sign-in-delivery.md` |
 | D1 schema | `migrations/` |

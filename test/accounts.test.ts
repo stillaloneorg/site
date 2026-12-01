@@ -21,17 +21,10 @@ function accountCounts() {
 
 async function expectSession(cookie: string, person: string) {
   const sessions = await env.DB.prepare("SELECT person, id_hash FROM sessions").all();
-  expect(sessions.results).toEqual([{ person, id_hash: expect.any(String) }]);
   const token = cookie.slice("__Host-sa_session=".length);
-  const binary = atob(token.replaceAll("-", "+").replaceAll("_", "/"));
-  const digests = [];
-  // Either the cookie text or its decoded random bytes can be the SHA-256 input.
-  for (const input of [new TextEncoder().encode(token), Uint8Array.from(binary, c => c.charCodeAt(0))]) {
-    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
-    digests.push(Array.from(hash, b => b.toString(16).padStart(2, "0")).join(""),
-      btoa(String.fromCharCode(...hash)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, ""));
-  }
-  expect(digests).toContain(String(sessions.results[0].id_hash).replace(/=+$/, ""));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  expect(sessions.results).toEqual([{ person, id_hash: hex }]);
 }
 
 describe("Handle", () => {
@@ -86,8 +79,8 @@ describe("Handle", () => {
         const page = await browser.get(redirect(result, "/sign-in?signup=expired"));
         expectError(await page.text(), "Sign-up could not finish. Sign in again to continue.");
       } else {
-        const page = result.headers.has("Location") ? await browser.get(redirect(result)) : result;
-        expectError(await page.text(), "GitHub sign-up could not finish. Sign in with GitHub again.");
+        expect(result.status).toBe(200);
+        expectError(await result.text(), "GitHub sign-up could not finish. Sign in with GitHub again.");
       }
       expect(await accountCounts()).toEqual(before);
     }
@@ -144,8 +137,8 @@ describe("Terms at sign-up", () => {
     const form = await pendingForm(env, browser, email);
     // Posted version 0 versus current version 1 stands in for version 1 versus 2.
     const response = await acceptTerms(browser, form, { terms_version: "0", handle: "marta_r" });
-    const page = response.headers.has("Location") ? await browser.get(redirect(response)) : response;
-    const current = await page.text();
+    expect(response.status).toBe(200);
+    const current = await response.text();
     expect(current).toContain("Terms, version 1");
     expect(hidden(current, "terms_version")).toBe("1");
     expect(await accountCounts()).toEqual({ people: 0, handles: 0, events: 0, sessions: 0 });

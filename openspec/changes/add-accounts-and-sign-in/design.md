@@ -28,7 +28,7 @@ Premises of the prompt checked against the disk and the board:
 | A4 | `0001_desk.sql` defines the person record. `deleteAccount` in `src/desk/people.ts` nulls the handle, email and display name and keeps the row. | Extend the same deletion batch (D-12). |
 | A5 | `src/desk/write.ts`: `write(db, kind, key, statements)` looks up the receipt, batches the caller's prepared statements and returns the first receipt on retry. | Prepare the event insert first with `RETURNING id, at`, then the related writes (D-5). |
 | A6 | The named `app` export accepts `app.request(req, undefined, env)`. Vitest loads the migrations with `readD1Migrations` and its setup file applies them. That request supplies no execution context and reading `c.executionCtx` throws. | Pass test bindings through `env` and await the hourly session update (D-9). |
-| A7 | `migrations/0001_desk.sql` is the only merged migration. | Use `0002_accounts_and_sign_in.sql`. If row 05 also takes 0002, whichever merges second renumbers before merging. |
+| A7 | `migrations/0001_desk.sql` is the only merged migration. | Use `0003_accounts_and_sign_in.sql`. If row 05 also takes 0002, whichever merges second renumbers before merging. |
 | A8 | `ledger.month` is text in `0001_desk.sql`. Desk writes use the UTC year and month (`YYYY-MM`). | Sum this person's points where `ledger.month` equals the current UTC month and status is `counted` or `released`. An empty sum is zero. |
 
 ## Goals / Non-Goals
@@ -69,7 +69,7 @@ All routes live in `src/accounts/routes.tsx` as one Hono sub-app, mounted from t
 | `POST /sign-out` | Ends this session and redirects (303) to `/`. |
 | `GET /sign-out-everywhere`, `POST /sign-out-everywhere` | A protected page with the confirm text. The POST deletes the person's pending rows, ends all their sessions and redirects to `/sign-in?signed_out=everywhere`. Row 21 links its Account-tab button here. |
 
-Signed-out responses from these routes carry `Cache-Control: no-store`. Signed-in pages carry `Cache-Control: private, no-store` (D-14). The link routes also carry `Referrer-Policy: no-referrer`. Every POST in the sub-app goes through Hono's built-in `csrf()` middleware, which refuses a request whose `Origin` is not the site's own. `SameSite=Lax` alone would still let a sibling host such as `staging.stillalone.org` post to `stillalone.org`, because the two are the same site.
+Signed-out responses from these routes carry `Cache-Control: no-store`. Signed-in pages carry `Cache-Control: private, no-store` (D-14). Only `/sign-in/link`, whose URL carries the token, sends `Referrer-Policy: no-referrer`. The token-free `/sign-in/confirm` sends `Referrer-Policy: same-origin` so the browser includes the site's origin on the Continue POST. Every POST in the sub-app passes through the `sameOrigin` guard, which requires an `Origin` equal to the request URL's origin. `SameSite=Lax` alone would still let a sibling host such as `staging.stillalone.org` post to `stillalone.org`, because the two are the same site.
 
 **Shared field edit.** Extend only `Field` in `src/design/components.tsx` with optional `type` (text or email, default text), `pattern`, `minlength`, `maxlength`, `autocapitalize` and `prefix`. Use `id="email"` and `type="email"` for the address. For `id="handle"`, render the prefix beside the input, outside its submitted value. Keep `name = id`, the select branch and the hint/error associations. A rendering test in `test/design.test.ts` covers both account fields and the existing default used by the gallery.
 
@@ -224,7 +224,7 @@ The placeholder `[Company legal name]` stays until Fred gives the name (Open Que
 - **Lifetime.** A session ends 30 days after `last_seen` (Open Question 5). Each request carrying a session cookie reads the session. When `last_seen` is more than an hour old, await the update in the request before re-sending the cookie with a fresh `Max-Age`. A person who uses the site daily therefore costs one row write an hour, not one a request.
 - **Sign out.** `POST /sign-out` deletes this session's row and clears the cookie.
 - **Sign out everywhere.** One batch deletes all `sessions` and `pending_sign_ups` for this `person`, including a Terms acceptance in progress on another device. Agents' keys are not sessions and are not touched (R008; row 06 proves the keys keep working).
-- **CSRF.** As in D-1, every form POST passes through Hono's `csrf()` and must have the site's own Origin, including both sign-out actions. The OAuth callback checks `state` (D-4).
+- **CSRF.** As in D-1, the `sameOrigin` guard requires the site's own Origin on every form POST, including both sign-out actions. The OAuth callback checks `state` (D-4).
 - **Rejected: a signed stateless token (JWT).** "Sign out everywhere" could not end it without a server-side list, which is what this is.
 
 ### D-10. Cookies (for row 33's list)

@@ -54,7 +54,9 @@ describe("Email link", () => {
       expect(opened.headers.get("Referrer-Policy")).toBe("no-referrer");
       const confirm = redirect(opened, "/sign-in/confirm");
       opener.cookie("__Host-sa_link");
-      const page = await (await opener.get(confirm)).text();
+      const response = await opener.get(confirm);
+      expect(response.headers.get("Referrer-Policy")).toBe("same-origin");
+      const page = await response.text();
       for (const copy of ["Sign in as " + address, "This device will be signed in.", "Continue"]) expect(page).toContain(copy);
       expect(page).not.toContain(token);
     }
@@ -64,8 +66,13 @@ describe("Email link", () => {
 
   it("A used link shows that it was used and offers a new one", async () => {
     await signedInPerson(env);
-    await signInAgain(env, email);
+    await ageLinks(env.DB, email);
+    await sendLink(browser, email);
+    redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in/confirm");
+    const retained = browser.cookie("__Host-sa_link");
+    redirect(await browser.post("/sign-in/confirm"), "/");
     const before = await rows("SELECT id_hash FROM sessions ORDER BY id_hash");
+    redirect(await device(env, retained).post("/sign-in/confirm"), "/sign-in?link=used");
     const page = await browser.get(redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in?link=used"));
     const html = await page.text();
     expectError(html, "This link was already used. Send a new one below.");
@@ -97,6 +104,34 @@ describe("Email link", () => {
     const resend = await sendLink(browser, email);
     expect(await resend.text()).toContain("A new link can be sent in 40 seconds.");
     expect(env.EMAIL.messages).toHaveLength(1);
+  });
+
+  it("A resend reports a delivery failure if the competing send removes its link", async () => {
+    const error = "The email could not be sent. Try again, or sign in with GitHub.";
+    const batch = env.DB.batch.bind(env.DB);
+    vi.spyOn(env.DB, "batch").mockImplementationOnce(async <T>(statements: D1PreparedStatement[]) => {
+      // Both requests passed the first read. Run this insert while the winner is sending.
+      let suppressed: D1Result<T>[] = [];
+      vi.spyOn(env.EMAIL, "send").mockImplementationOnce(async () => {
+        suppressed = await batch<T>(statements);
+        throw new Error("Delivery failed");
+      });
+      expectError(await (await sendLink(device(env), email)).text(), error);
+      expect(suppressed[1].meta.changes).toBe(0);
+      return suppressed;
+    });
+    expectError(await (await sendLink(browser, email)).text(), error);
+    expect(await rows("SELECT * FROM sign_in_links")).toEqual([]);
+  });
+
+  it("Recipient delimiters are refused on either side of the at sign", async () => {
+    for (const delimiter of '<>,;"') {
+      for (const address of [`mar${delimiter}ta@example.org`, `marta@exa${delimiter}mple.org`]) {
+        expectError(await (await browser.post("/sign-in", { email: address })).text(), "Enter a valid email address.");
+      }
+    }
+    expect(env.EMAIL.messages).toHaveLength(0);
+    expect(await rows("SELECT * FROM sign_in_links")).toEqual([]);
   });
 });
 
@@ -166,9 +201,8 @@ describe("GitHub sign-in", () => {
       const client = device({ ...env, EMAIL: binding });
       const page = await client.get(redirect(await githubSignIn(client), "/sign-in?github=no_email"));
       const html = await page.text();
-      expect(html).toContain(binding ? "GitHub did not provide a verified email address. Use an email sign-in link."
-        : "Verify an email address on GitHub and try again.");
-      if (html.includes("notice-error")) expectError(html, "GitHub");
+      expectError(html, "GitHub did not provide a verified email address. " + (binding
+        ? "Use an email sign-in link." : "Verify an email address on GitHub and try again."));
       expect(await rows("SELECT id FROM people")).toEqual([]);
       expect(await rows("SELECT person FROM pending_sign_ups")).toEqual([]);
       expect(await rows("SELECT person FROM sessions")).toEqual([]);
@@ -270,15 +304,28 @@ describe("Sessions and signing out", () => {
     expect(await protectedPage(second)).toContain("@marta_r");
   });
 
-  it("A post from another origin is refused", async () => {
+  it("Signing in again replaces this browser's session", async () => {
+    const { cookie } = await signedInPerson(env, {}, browser);
+    const second = await signInAgain(env, email);
+    await ageLinks(env.DB, email);
+    redirect(await confirmEmail(env, browser, email), "/");
+    const replacement = browser.cookie("__Host-sa_session");
+    expect(replacement).not.toBe(cookie);
+    expect(await protectedPage(cookie)).toContain(signedOut);
+    for (const active of [replacement, second]) expect(await protectedPage(active)).toContain("@marta_r");
+  });
+
+  it("All account posts require the site's own origin", async () => {
     const { cookie } = await signedInPerson(env);
     const before = await rows("SELECT * FROM sessions");
-    const response = await app.request("https://stillalone.org/sign-out-everywhere", {
-      method: "POST",
-      headers: { Cookie: cookie, Origin: "https://staging.stillalone.org", "Content-Type": "application/x-www-form-urlencoded" },
-      body: "",
-    }, env);
-    expect(response.status).toBe(403);
+    for (const path of ["/sign-in", "/sign-in/confirm", "/sign-up", "/sign-out", "/sign-out-everywhere"]) {
+      for (const source of ["https://staging.stillalone.org", "null", undefined]) {
+        const headers = new Headers({ Cookie: cookie, "Content-Type": "application/x-www-form-urlencoded" });
+        if (source !== undefined) headers.set("Origin", source);
+        const response = await app.request("https://stillalone.org" + path, { method: "POST", headers, body: "" }, env);
+        expect(response.status, `${path} with Origin ${source}`).toBe(403);
+      }
+    }
     expect(await rows("SELECT * FROM sessions")).toEqual(before);
     expect(await protectedPage(cookie)).toContain("@marta_r");
   });
@@ -383,6 +430,11 @@ describe("Signed-out card and return to the starting page", () => {
       const page = await client.get("/sign-in", { Referer: new URL(referrer, origin).href });
       await returnAfterEmail(client, await page.text(), referrer === gallery ? gallery : "/", i === 0);
     }
+  });
+
+  it("The referrer path must match before URL normalization", async () => {
+    const page = await browser.get("/sign-in", { Referer: origin + "/unknown/../_gallery" });
+    expect(hidden(await page.text(), "next")).toBe("/");
   });
 });
 

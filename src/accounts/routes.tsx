@@ -1,5 +1,4 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
-import { csrf } from "hono/csrf";
 import { Field, Notice } from "../design/components";
 import { write } from "../desk/write";
 import { authorizeUrl, matchGitHub, type Account } from "./github";
@@ -15,14 +14,14 @@ export const accounts = new Hono<AccountEnv>();
 const headers: MiddlewareHandler<AccountEnv> = async (c, next) => {
   await next();
   c.header("Cache-Control", "no-store");
-  if (c.req.path === "/sign-in/link" || c.req.path === "/sign-in/confirm") c.header("Referrer-Policy", "no-referrer");
+  if (c.req.path === "/sign-in/link") c.header("Referrer-Policy", "no-referrer");
+  if (c.req.path === "/sign-in/confirm") c.header("Referrer-Policy", "same-origin");
 };
 const sameOrigin: MiddlewareHandler<AccountEnv> = async (c, next) => {
-  // csrf() also permits non-form content types and trusts Sec-Fetch-Site. Every account POST requires Origin.
   if (c.req.header("Origin") !== new URL(c.req.url).origin) return c.text("Forbidden", 403);
   await next();
 };
-const postGuards = [headers, csrf(), sameOrigin] as const;
+const postGuards = [headers, sameOrigin] as const;
 
 function emailBinding(c: Ctx): SendEmail | undefined {
   return "EMAIL" in c.env ? c.env.EMAIL : undefined;
@@ -90,7 +89,7 @@ accounts.post("/sign-in", ...postGuards, async c => {
   const fields = await c.req.parseBody();
   const email = typeof fields.email === "string" ? fields.email.trim().toLowerCase() : "";
   const next = safeNext(typeof fields.next === "string" ? fields.next : undefined, c.req.url, c.req.header("Referer"));
-  if (email.length > 254 || !/^[^@\s]+@[^@\s]+$/.test(email)) {
+  if (email.length > 254 || !/^[^@\s<>,;"]+@[^@\s<>,;"]+$/.test(email)) {
     return signInPage(c, next, true, "Enter a valid email address.", undefined, email);
   }
   const at = now();

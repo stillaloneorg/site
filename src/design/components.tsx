@@ -35,6 +35,7 @@ export function Field({ id, label, value, options, hint, error, disabled, type =
           </select>
         </div>
       ) : prefix ? (
+        // TODO(row 25 or the next asset version): move this inline style to a class in a new versioned stylesheet
         <div style="display:flex;align-items:center;gap:8px"><span aria-hidden="true">{prefix}</span>{input}</div>
       ) : input}
       {message && <p id={hintId} class={error ? "note field-error" : "note"}>{message}</p>}

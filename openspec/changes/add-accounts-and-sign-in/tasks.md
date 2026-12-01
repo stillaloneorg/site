@@ -26,7 +26,7 @@ Before section 3, check assumptions A1 to A8 in `design.md` against the accumula
   - `sign-in` "Email link" (four) and "Email sign-in can be switched off";
   - `accounts` "Handle" (five) and "Terms at sign-up" (four).
 - **Files:**
-  - `migrations/0002_accounts_and_sign_in.sql` (A7);
+  - `migrations/0003_accounts_and_sign_in.sql` (A7);
   - `src/accounts/routes.tsx`, `src/accounts/handle.ts`, `src/accounts/terms.tsx`, `src/accounts/session.ts`;
   - `test/sign-in.test.ts`, `test/accounts.test.ts`, `test/helpers/sign-in.ts` (`fakeMail`).
 - **`src/index.tsx`:** the new block `// row 04: accounts and sign-in` … `// end row 04`, placed directly after the `X-Robots-Tag` middleware (`proposal.md` → Impact). The app declaration stays as built.
@@ -35,8 +35,8 @@ Before section 3, check assumptions A1 to A8 in `design.md` against the accumula
 - [x] 3.1 Write the tests for these 14 scenarios and the shared Field test (email type, handle attributes and visible prefix, default text input and existing label/error associations). Seed pending rows to exercise the email and GitHub id constraint failures through the sign-up POST without a GitHub callback. For success, check the committed session and response cookie directly. Run the tests and see them fail. Record the command and the summary on this line
   - **Done:** Written for all 31 automated scenarios plus the Field test in one run (Astra high), commit de6d6a1. `npx vitest run test/sign-in.test.ts test/accounts.test.ts test/design.test.ts` → 32 failed, 4 passed, 1.33 s [measured]. Terms versions are not mocked: a stored or posted `0` against the current `1` stands in for "1 against 2".
 - [x] 3.2 Write the migration (D-12): the three `people` columns, the two partial unique indexes, `handles`, `sessions`, `sign_in_links` and `pending_sign_ups`
-  - **Done:** `migrations/0002_accounts_and_sign_in.sql` (a593366); applied locally with `wrangler d1 migrations apply DB --env staging --local`.
-- [x] 3.3 Build the email link (D-2, D-3), with GET only checking the token, the link cookie, Continue using the token, the resend wait and the switch on `c.env.EMAIL`. Then build sign-up through the pending row (D-5), with the Terms version carried in the form, the handle rules and reserved list (D-6), the Terms file (D-8) and the caller-prepared E10 `INSERT INTO events … RETURNING id, at` first in row 03's `write(db, kind, key, statements)` batch. Distinguish handle, email and GitHub id conflicts as in D-5. Build session creation here for existing email sign-in, sign-up and Terms acceptance: generate the id, insert its hash, person, device label and timestamps (in the sign-up or acceptance batch where applicable), and set the D-9 cookie after success. Use the D-1 copy and wrap error notices in `<div role="alert">`. Add the optional `Field` props in D-1 for the email and handle fields. Apply Hono's `csrf()` to the sub-app (D-1)
+  - **Done:** `migrations/0003_accounts_and_sign_in.sql` (a593366); applied locally with `wrangler d1 migrations apply DB --env staging --local`.
+- [x] 3.3 Build the email link (D-2, D-3), with GET only checking the token, the link cookie, Continue using the token, the resend wait and the switch on `c.env.EMAIL`. Then build sign-up through the pending row (D-5), with the Terms version carried in the form, the handle rules and reserved list (D-6), the Terms file (D-8) and the caller-prepared E10 `INSERT INTO events … RETURNING id, at` first in row 03's `write(db, kind, key, statements)` batch. Distinguish handle, email and GitHub id conflicts as in D-5. Build session creation here for existing email sign-in, sign-up and Terms acceptance: generate the id, insert its hash, person, device label and timestamps (in the sign-up or acceptance batch where applicable), and set the D-9 cookie after success. Use the D-1 copy and wrap error notices in `<div role="alert">`. Add the optional `Field` props in D-1 for the email and handle fields. Apply the `sameOrigin` guard to every account POST (D-1)
   - **Done:** a593366. Copy for a malformed address (my decision): "Enter a valid email address."
 - [x] 3.4 Green; time [measured]
   - **Done:** Sections 3 to 5 were built in one run. Whole suite 66/66 green, 3.8 to 9.0 s [measured].
@@ -51,7 +51,7 @@ Before section 3, check assumptions A1 to A8 in `design.md` against the accumula
 - [x] 4.2 Read and expire sessions after 30 days of inactivity (D-9). Await the hourly `last_seen` update before re-sending the cookie. Build `POST /sign-out` and `GET`/`POST /sign-out-everywhere`. The latter POST deletes all sessions and pending rows for the person in one batch. Check the D-1 Origin rule on sign-out
   - **Done:** a593366.
 - [x] 4.3 Session middleware and `requirePerson` (D-11): one query when the cookie is present, none without it; the shared card; the credential-free return rule for explicit `next` and same-origin `Referer`, including the rejected paths and queries in D-11; `private, no-store` for signed-in responses; type optional `c.var.person` via Hono’s `ContextVariableMap` in `src/accounts/`; pass `user` with the @-prefixed handle and monthly points to the shell, except on `/_gallery`; `deleted_at IS NULL` in the session read; the three deletion statements (D-12)
-  - **Done:** a593366. One edit outside the listed files: row 03's export round-trip test (`test/database-operations.test.ts`) also drops the four row 04 tables before it reapplies the migrations; they are not in the nightly export.
+  - **Done:** a593366 added the row 04 tables to the export round-trip test's migration reset. The test now restores `handles` from the nightly export.
 - [x] 4.4 Green; time [measured]
   - **Done:** See 3.4.
 
@@ -73,8 +73,9 @@ Before section 3, check assumptions A1 to A8 in `design.md` against the accumula
   - **Done:** `npm ci && npm run cf-typegen && npm run typecheck && npm test`: 66/66, typecheck clean, 33.5 s wall [measured].
 - [x] 6.2 Search the repository for secrets and tokens and find none: the client secret, any `gho_` or `ghu_` value, any 40-character hex string outside `package-lock.json`. Record the command on this line
   - **Done:** `git grep -nE 'gh[ou]_[A-Za-z0-9]' -- . ':!package-lock.json'` and `git grep -nE '\b[0-9a-f]{40}\b' -- . ':!package-lock.json'`: no match. Both client secrets were read from the keychain into a variable and searched with `grep -rqF` over the tree: 0 found.
-- [x] 6.3 Signed-out sign-in pages carry `Cache-Control: no-store`, signed-in pages carry `Cache-Control: private, no-store`, and the link routes carry `Referrer-Policy: no-referrer`. Check with `curl -sI` against `npm run dev` and record the output
-  - **Done:** `curl -sI` against `wrangler dev`: signed out, `/sign-in` and the card at `/sign-out-everywhere` → `no-store`; `/sign-in/link?t=unknown` and `/sign-in/confirm` → 303, `no-store`, `Referrer-Policy: no-referrer`; with a seeded local session, `/sign-in` and `/sign-out-everywhere` → `private, no-store`.
+- [ ] 6.3 Signed-out sign-in pages carry `Cache-Control: no-store`, signed-in pages carry `Cache-Control: private, no-store`, `/sign-in/link` carries `Referrer-Policy: no-referrer`, and `/sign-in/confirm` carries `Referrer-Policy: same-origin`. Check with `curl -sI` against `npm run dev` and record the output
+  - **Before this fix:** `curl -sI` against `wrangler dev`: signed out, `/sign-in` and the card at `/sign-out-everywhere` → `no-store`; `/sign-in/link?t=unknown` and `/sign-in/confirm` → 303, `no-store`, `Referrer-Policy: no-referrer`; with a seeded local session, `/sign-in` and `/sign-out-everywhere` → `private, no-store`.
+  - After the fix, a local Hono request with a stubbed link row returned 303 with `no-referrer`, then 200 with `same-origin` and the Continue form. The updated headers still need the curl check.
 - [x] 6.4 Each new page adds 0 bytes of script: its rendered `<script>` elements, contents included, equal the shell's one. Run Lighthouse mobile locally on `/sign-in` and on the signed-out card at `/sign-out-everywhere` (the sign-up page needs a pending-row cookie that Lighthouse cannot hold, and uses the same shell and field): performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1. Record the command and the three values per page for the pull request (D-14)
   - **Done:** `/sign-in`, `/sign-in?link=used`, `/sign-out-everywhere` and `/_gallery` each carry one `<script>` of 885 bytes, the shell's. `npx -y lighthouse@12.8.2 <url> --only-categories=performance --output=json --chrome-flags="--headless=new"` (mobile) on `wrangler dev`: `/sign-in` 98, LCP 1.2 s, CLS 0; `/sign-out-everywhere` (card) 100, LCP 1.5 s, CLS 0 [measured].
 
@@ -96,6 +97,7 @@ Checks by `curl` send the Access service token (P27) and never print it.
 - [ ] 7.6 Costs (D-15): emails sent [measured], D1 rows written per email sign-up, email sign-in and GitHub sign-in [measured, local run], projected monthly emails against 3,000 [estimated, assumptions stated], in `docs/sign-in-delivery.md`
   - Partly done: rows written per flow (18, 8 and 3) [measured locally] and the projection [estimated] are in `docs/sign-in-delivery.md`. Emails sent are owed to the staging run.
 - [ ] 7.7 Lighthouse mobile on staging `/sign-in` with the Access headers, if the service token is attached by then. Otherwise record it as owed (P27)
+- [ ] 7.8 Confirm the Continue button in a real browser on staging before the final merge.
 
 ## 8. Knowledge layer
 
@@ -111,5 +113,5 @@ Checks by `curl` send the Access service token (P27) and never print it.
 ## 9. Close
 
 - [ ] 9.1 Run the whole suite once (by the architect), `npm run typecheck` and `openspec validate add-accounts-and-sign-in --strict`; times [measured]
-- [ ] 9.2 If row 05 also chose 0002, whichever change merges second renumbers (A7). Merge `main` into the accumulator. Affected suite green
+- [ ] 9.2 Row 05 keeps `0002_registry.sql`; this change was renumbered to `0003_accounts_and_sign_in.sql` on 2026-12-01 by the integrator (A7), before either was applied on staging. Merge `main` into the accumulator. Affected suite green
 - [ ] 9.3 Internal pull requests merged into the accumulator. Run `openspec archive add-accounts-and-sign-in` on it. Final pull request `feat/add-accounts-and-sign-in` → `main` with the Lighthouse values; Fred merges

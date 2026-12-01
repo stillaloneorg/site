@@ -69,6 +69,7 @@ export async function prepareSession(c: Context<AccountEnv>, person: string, at:
   const token = randomId(32);
   const idHash = await hash(token);
   const db = c.env.DB;
+  const previous = readCookie(c, "sa_session");
   return {
     token, idHash,
     statements: [
@@ -76,7 +77,9 @@ export async function prepareSession(c: Context<AccountEnv>, person: string, at:
         SELECT ?1, id, ?3, ?4, ?4 FROM people WHERE id = ?2 AND deleted_at IS NULL
         ${afterPendingDelete ? "AND changes() = 1" : ""}`)
         .bind(idHash, person, deviceLabel(c.req.header("User-Agent") ?? ""), at),
-      db.prepare("DELETE FROM sessions WHERE person = ? AND last_seen <= ?").bind(person, at - lifetimes.sa_session),
+      db.prepare(`DELETE FROM sessions WHERE (person = ? AND last_seen <= ?)
+        OR (id_hash = ? AND EXISTS (SELECT 1 FROM sessions WHERE id_hash = ?))`)
+        .bind(person, at - lifetimes.sa_session, previous ? await hash(previous) : null, idHash),
     ],
   };
 }
@@ -102,7 +105,6 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   await next();
   c.header("Cache-Control", "private, no-store");
   if (at - person.last_seen > 3600 && c.res.status < 400
-    && !c.res.headers.get("Location")?.startsWith("/sign-in?github=")
     && !c.res.headers.getSetCookie().some(line => line.startsWith("__Host-sa_session="))) {
     const updated = await db.prepare("UPDATE sessions SET last_seen = ? WHERE id_hash = ? AND last_seen = ?")
       .bind(at, idHash, person.last_seen).run();
