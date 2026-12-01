@@ -3,7 +3,7 @@ const counts = {
   pages_known: "count(*)",
   pages_read_once: "count(*) FILTER (WHERE state <> 'not_started')",
   pages_read_twice: "count(*) FILTER (WHERE state IN ('read_twice', 'waiting', 'finished'))",
-  lines_waiting: "(SELECT count(*) FROM lines WHERE status = 'open')",
+  lines_waiting: "(SELECT count(*) FROM lines JOIN units ON units.id = lines.unit WHERE status = 'open' AND text_use <> 'held')",
   documents_finished: `(SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
     AND EXISTS (SELECT 1 FROM units WHERE document = e.document))`,
   volunteers: `(SELECT count(*) FROM people AS p WHERE EXISTS
@@ -21,7 +21,7 @@ export async function publishTotals(db: D1Database, at: number) {
   const [previous, published] = await db.batch<{ data: string }>([
     db.prepare("SELECT data FROM totals WHERE id = 1"),
     db.prepare(`INSERT INTO totals (id, as_of, data)
-      SELECT 1, ?, json_object(${fields}) FROM units WHERE true
+      SELECT 1, ?, json_object(${fields}) FROM units WHERE text_use <> 'held'
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
       RETURNING data`).bind(at),
   ]);

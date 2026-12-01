@@ -1,0 +1,148 @@
+import { parse } from "yaml";
+import { registryClient } from "./github";
+import { effectivePage, validatePageList, validateProject, type PageList, type ProjectFile } from "./validate";
+
+type Client = Awaited<ReturnType<typeof registryClient>>;
+type SyncEnv = { DB: D1Database; ENVIRONMENT: string; GITHUB_APP_KEY: string };
+const cursorGuard = '(SELECT "commit" FROM registry_cursor WHERE id = 1) IS ?';
+const projectPath = /^projects\/([a-z0-9-]+)\.yaml$/;
+const listPath = /^projects\/([a-z0-9-]+)\/([^/]+)\.yaml$/;
+
+export async function projectOpen(db: D1Database, id: string): Promise<boolean> {
+  return await db.prepare("SELECT state FROM projects WHERE id = ?").bind(id).first("state") === "open";
+}
+
+async function firstParents(client: Client, base: string | null, head: string) {
+  const history = await client.history(base, head);
+  const parents = new Map(history.map(c => [c.sha, c.parents[0]?.sha ?? null]));
+  const chain: string[] = [];
+  let sha: string | null = head;
+  while (sha !== base) {
+    if (sha === null || !parents.has(sha)) throw new Error("Incomplete history or cursor outside first-parent chain");
+    chain.push(sha);
+    const parent: string | null = parents.get(sha) ?? null;
+    parents.delete(sha);
+    sha = parent;
+  }
+  return chain.reverse().slice(0, 25);
+}
+
+async function applyCommit(db: D1Database, client: Client, commit: string, parent: string | null, at: number,
+  before: Map<string, string>, after: Map<string, string>) {
+  const fields: D1PreparedStatement[] = [];
+  const states: D1PreparedStatement[] = [];
+  const refusals: D1PreparedStatement[] = [];
+  const accepted: D1PreparedStatement[] = [];
+  const projects = new Set<string>();
+  const paths = [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path));
+  // A page list can belong to a project first accepted in this commit.
+  paths.sort((a, b) => Number(projectPath.test(b)) - Number(projectPath.test(a)));
+  const approval = paths.length ? await client.approval(commit) : null;
+
+  function event(action: string, id: string | null, key: string, detail: object) {
+    return db.prepare(`INSERT INTO events (at, kind, action, collection, ref, idem_key, detail)
+      SELECT ?, 'registry', ?, ?, ?, ?, ? WHERE ${cursorGuard}
+      AND NOT EXISTS (SELECT 1 FROM events WHERE kind = 'registry' AND idem_key = ?)`)
+      .bind(at, action, id, commit, key, JSON.stringify(detail), parent, key);
+  }
+
+  for (const path of paths) {
+    const project = projectPath.exec(path);
+    const list = listPath.exec(path);
+    const id = project?.[1] ?? list?.[1] ?? /^projects\/([a-z0-9-]+)\//.exec(path)?.[1] ?? null;
+    const refuse = (reason: "not_approver" | "base_changed" | "invalid") =>
+      refusals.push(event("refused", id, commit + ":" + path + ":refused", { path, reason }));
+
+    if (!approval) {
+      refuse("not_approver");
+      continue;
+    }
+    const blob = after.get(path) ?? null;
+    const last = await db.prepare("SELECT blob FROM registry_files WHERE path = ?").bind(path).first<string>("blob");
+    if (blob === last) continue;
+    if ((before.get(path) ?? null) !== last) {
+      refuse("base_changed");
+      continue;
+    }
+    if ((!project && !list) || id === null) {
+      refuse("invalid");
+      continue;
+    }
+    const content = blob === null ? null : await client.blob(blob);
+    if (project) {
+      const data = await db.prepare("SELECT data FROM projects WHERE id = ?").bind(id).first<string>("data");
+      const previous: ProjectFile | null = data === null ? null : JSON.parse(data);
+      const result = validateProject(path, content, previous);
+      if (!result.ok) {
+        refuse("invalid");
+        continue;
+      }
+      const value = result.value;
+      projects.add(id);
+      const upsert = db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+        SELECT ?, ?, ?, ?, ?, ? WHERE ${cursorGuard}
+        ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, state = excluded.state, data = excluded.data,
+          "commit" = excluded."commit", changed_at = excluded.changed_at`)
+        .bind(id, value.kind, value.state, JSON.stringify(value), commit, at, parent);
+      if (previous?.state === value.state) fields.push(upsert);
+      else states.push(event(value.state, id, commit + ":" + id, {
+        from: previous?.state ?? null, to: value.state, ...approval,
+      }), upsert);
+    } else {
+      const projectAccepted = projects.has(id) ||
+        await db.prepare("SELECT id FROM projects WHERE id = ?").bind(id).first("id") !== null;
+      const previous: PageList | null = last === null ? null : parse(await client.blob(last));
+      const result = validatePageList(path, content, previous, projectAccepted, { repository: client.repository });
+      if (!result.ok) {
+        refuse("invalid");
+        continue;
+      }
+      const file = id + "/" + result.value.file;
+      for (const entry of result.value.pages) {
+        const { scan, text } = effectivePage(result.value, entry);
+        fields.push(db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, scan_sha256,
+          scan_use, text_use, state, opened_at, changed_at)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'not_started', ?, ? WHERE ${cursorGuard}
+          ON CONFLICT(id) DO UPDATE SET scan_use = excluded.scan_use, text_use = excluded.text_use,
+            scan_sha256 = excluded.scan_sha256, changed_at = excluded.changed_at`)
+          .bind(file + "/p" + String(entry.page).padStart(3, "0"), id, file + "/d001", file, entry.page,
+            scan === "shown" ? entry.sha256! : null, scan, text, at, at, parent));
+      }
+    }
+    accepted.push(db.prepare(`INSERT INTO registry_files (path, blob, "commit") SELECT ?, ?, ? WHERE ${cursorGuard}
+      ON CONFLICT(path) DO UPDATE SET blob = excluded.blob, "commit" = excluded."commit"`)
+      .bind(path, blob, commit, parent));
+  }
+
+  const cursor = db.prepare(`INSERT INTO registry_cursor (id, "commit", synced_at) SELECT 1, ?, ? WHERE ${cursorGuard}
+    ON CONFLICT(id) DO UPDATE SET "commit" = excluded."commit", synced_at = excluded.synced_at`).bind(commit, at, parent);
+  const results = await db.batch([...fields, ...states, ...refusals, ...accepted, cursor]);
+  return results[results.length - 1].meta.changes ? accepted.length : null;
+}
+
+export async function syncRegistry(env: SyncEnv, at: number, fetchFn = fetch): Promise<number> {
+  const client = await registryClient(env, fetchFn);
+  const head = await client.head();
+  let parent = await env.DB.prepare('SELECT "commit" FROM registry_cursor WHERE id = 1').first<string>("commit");
+  if (parent === head) return 0;
+  const chain = await firstParents(client, parent, head);
+  let parentTree = parent === null ? null : await client.projectsTree(parent);
+  let files: Map<string, string> | undefined;
+  let count = 0;
+  for (const commit of chain) {
+    const tree = await client.projectsTree(commit);
+    let before = new Map<string, string>();
+    let after = before;
+    if (tree !== parentTree) {
+      before = files ?? await client.files(parentTree);
+      after = await client.files(tree);
+      files = after;
+    }
+    const applied = await applyCommit(env.DB, client, commit, parent, at, before, after);
+    if (applied === null) break;
+    count += applied;
+    parent = commit;
+    parentTree = tree;
+  }
+  return count;
+}
