@@ -63,6 +63,8 @@ All in `src/agents/routes.tsx`, one Hono sub-app mounted from the row 06 block w
 
 `GET /pair` and `/pair/approve` send `Referrer-Policy: no-referrer` and `Cache-Control: no-store`; signed-in pages already get `private, no-store` from row 04. Agent replies send `Cache-Control: no-store`.
 
+_Correction, 2026-12-01: `/pair/approve` sends `Referrer-Policy: same-origin`, not `no-referrer`. With `no-referrer` a browser posts the approval form with `Origin: null` and the origin guard refuses it ([decision 44](../../../docs/decisions.md)). `GET /pair` keeps `no-referrer`._
+
 ### D-2. The instructions file
 
 - **Source.** Wrangler bundles `src/agents/agents.txt` as a text module with a local `declare module "*.txt"`. Exercise that import in the Vitest Workers pool as well. If the pool cannot load it, use one `.ts` file exporting the same string for both runtimes. In either case the Worker serves one source with the staging header and origin substitution.
