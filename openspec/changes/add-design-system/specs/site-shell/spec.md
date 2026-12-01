@@ -16,12 +16,12 @@ The menu item SHALL read "Docs", never "Docs for agents". The logo's name SHALL 
 - **AND** the menu contains "Docs" and does not contain "Docs for agents"
 
 ### Requirement: Current page marking
-The header SHALL mark the item of the current page with `aria-current="page"`, the action colour and a 2 px underline. It SHALL mark no item when the current page is not in the menu.
+The main navigation and the compact panel SHALL each render the nine items. When one is current, both copies SHALL carry `aria-current="page"`, the action colour and a 2 px underline. No other link SHALL carry `aria-current` on that page. If the current page is outside the nine items, neither menu SHALL mark one.
 
 #### Scenario: The current page is marked
 - **WHEN** a page is rendered with Docs as the current page
-- **THEN** the Docs link has `aria-current="page"` and is drawn in the action colour with a 2 px underline
-- **AND** no other main menu link has `aria-current`
+- **THEN** the Docs link in each menu has `aria-current="page"` and is drawn in the action colour with a 2 px underline
+- **AND** no other link has `aria-current`
 
 ### Requirement: Signed-in header
 For a signed-in person, the header SHALL replace "Sign in" with two things:

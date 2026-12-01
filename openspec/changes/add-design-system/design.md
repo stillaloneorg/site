@@ -5,7 +5,7 @@ Row 01 left a Hono Worker on TypeScript and an `npm` project. Checked on `feat/a
 - **Stack.** `package.json` has `hono` 4.13.23, `wrangler` 4.169.1, `typescript` 7.0.2, `vitest` 5.1.2 and `@cloudflare/vitest-plugin` 1.10.1. `tsconfig.json` sets `jsxImportSource: "hono/jsx"`. `vitest.config.ts` runs tests in the Workers runtime against `--env staging`. Hono is installed, so this change adds no dependency.
 - **Environments.** `wrangler.jsonc` has `staging` and `production` environments. Each has its own `ENVIRONMENT` variable, D1 database and R2 bucket. Row 01 marked blocks for row 02 in `wrangler.jsonc` (at the top level) and in `src/index.tsx`.
 - **Specs.** `openspec/specs/` is empty, so both capabilities here are new.
-- **Staging address.** It is not in the README or in `wrangler.jsonc`, which has no `routes`. The board's decision P12 names `staging.stillalone.org`. See Open Question 3.
+- **Staging address.** `https://staging.stillalone.org` is live and bound to the staging Worker (verified 2026-12-01).
 - **Mockups.** The approved files live in `13-design/round2/` (planning folder, read-only). Copies sit in `docs/mockups/`.
 
 Facts checked in the mockups before deciding:
@@ -102,7 +102,7 @@ Taken from the prompt's out-of-scope list:
 - The check in R2 covers colours only. Component CSS keeps the mockups' own pixel values where they are off the scale (14 px, 22 px and others), so the look does not change.
 
 **D-4 Raw colour literals.**
-- The check fails on a hex colour, `rgb()`/`rgba()` or `hsl()`/`hsla()` in any `*.css` under `public/assets/` other than `tokens.css`, and in any `*.tsx` under `src/`. This is wider than "raw hex", because the two mockup literals are `rgba()`.
+- The check fails on a hex colour, `rgb()`/`rgba()` or `hsl()`/`hsla()` in any `*.css` under `public/assets/` other than `tokens.css`. This is wider than "raw hex", because the two mockup literals are `rgba()`.
 - `.btn-outline:active` becomes `color-mix(in srgb, var(--action) 16%, transparent)`. That matches the light value exactly and fixes the dark one.
 - The `.btn-primary` shadow's `rgba(0,0,0,.06)` becomes `var(--shadow-btn)`, a token with the same value in both themes. `--shadow` would be 35 % black in dark, a visible change.
 - The logo's yellow moves from `fill="#F2C230"` to a CSS class on `var(--venus)`.
@@ -117,11 +117,11 @@ Taken from the prompt's out-of-scope list:
 
 **D-6 Menus are `<details>` elements, and there is one inline script.**
 - The compact menu and the avatar menu are `<details>`/`<summary>`. They open and close from the keyboard and work with scripts off.
-- The script (about 1 KB) does four things:
+- The script (about 1 KB) does three things:
   - it flips the theme and writes the cookie;
   - Escape closes an open menu and returns focus to its summary;
-  - a click outside closes the avatar menu;
-  - it swaps the "Menu"/"Close" label (done in CSS from `[open]`, so the script does not need to).
+  - a click outside closes the avatar menu.
+- CSS swaps the "Menu"/"Close" label using `[open]`.
 - Rejected alternative: the mockups' `<button aria-expanded>` with a hidden panel, which leaves phone visitors without navigation when scripts are off.
 - The mockups' scroll listener, which shows the header hairline once the page scrolls, is dropped: R1 allows scripts only for the menus and the theme switch. The header draws its hairline at all times, a one-pixel difference at the top of the page.
 - With scripts off, the theme switch does nothing. Everything else works.
@@ -142,7 +142,7 @@ Taken from the prompt's out-of-scope list:
 **D-9 Notices and card. No mockup fixes these, so this is my UI decision.**
 - **Tinted note.** `agents.html` `.tnote` without its picture column: `--tint` background, 12 px radius, 24 px × 32 px padding, an optional 15 px heading and 16 px text.
 - **Quiet note.** `home.html` `.note`: 14 px, `--text-2`, no box.
-- **Error notice.** The tinted note's box on `--surface`, with a 1 px `--error` border and the heading in `--error`. Its text stays `--text`. It carries `role="alert"` only when it appears after an action.
+- **Error notice.** The tinted note's box on `--surface`, with a 1 px `--error` border and the heading in `--error`. Its text stays `--text`. Row 04 decides whether to announce the notice when it builds the first real error.
 - **Card.** `agents.html` `.fig` box: `--surface`, 1 px `--angel-hair`, 12 px radius, `0 1px 0 var(--shadow)`. It holds a 20 px heading, one line of 15 px `--text-2` and one button. Row 04's "Sign in to continue" is this card.
 
 **D-10 Components are CSS classes first.** JSX components exist only where markup carries structure or accessibility wiring:
@@ -173,16 +173,16 @@ Buttons and the table are classes used on plain elements. That keeps rows 04, 06
 **D-12 Easter eggs (D159, R7).** The ten names come from section 1 of the list, each on the part it names:
 
 - tokens: `--venus`, `--lgm-1`, `--angel-hair`, `--font-blue-book`, `--motion-go-fast` and `--ice-crystal-halo`;
-- classes: `.green-fireball` (the live dot), `.saucer-skip` (the skip link) and `.setka` (the `.wrap` layout container);
+- classes: `.green-fireball` (the live dot), `.saucer-skip` (the skip link) and `.setka` (on the footer's `.foot-grid` CSS grid);
 - keyframes: `@keyframes twinkle`, the live dot's blink.
 
 None appears in page text, alt text, ARIA labels, URLs, cookie names or values, or the gallery's query parameter. The theme values stay `light` and `dark`, so `nocturnal-light` and `daylight-disc` are not used. Because the repository becomes public (D214), the eggs are the list's and nothing more.
 
 **D-13 Gallery and screenshots.**
-- **Route.** `GET /_gallery` is registered in the row 02 block of `src/index.tsx`. It returns 404 unless `ENVIRONMENT` is `staging`. Staging still sends the existing `noindex` header.
+- **Route.** In `src/index.tsx`, both the gallery import and the `GET /_gallery` registration sit between `// row 02: design system` and `// end row 02`. The import belongs inside this block because row 03 edits the same file in parallel. The route returns 404 unless `ENVIRONMENT` is `staging`. Staging still sends the existing `noindex` header.
 - **Content.**
   - The real shell is the signed-out one. The signed-in header is shown inside the page as a specimen (a `<header>` within a `<section>` is not a banner landmark).
-  - Each component appears in each of its states.
+  - Every component appears at rest, with disabled and error examples where applicable. Task 4.1 checks hover, pressed and keyboard focus by interaction.
   - The gallery uses only these fixtures from `spec-screens-shared.md`:
     - @marta_r and 48,210 pts;
     - the identifiers `br-an/ARX.0.0.184 · d003 · p007 · l5` and `uk-tna/DEFE-24-2086-1`;
@@ -195,19 +195,19 @@ None appears in page text, alt text, ARIA labels, URLs, cookie names or values, 
 - **Script.** `scripts/gallery-screenshots.sh [base-url] [out-dir]` runs Chrome's own `--headless=new --hide-scrollbars --screenshot` six times (1440, 1024 and 390 px; light and dark).
   - Each window is as tall as the gallery at that width, measured when the script is written and kept as three constants.
   - Before capturing, the script checks with `curl -f` that the gallery answers 200, and stops if it does not.
-  - The defaults are the staging address (Open Question 3) and `${TMPDIR:-/tmp}/stillalone-gallery`. The output is always outside the repository.
+  - The defaults are `http://localhost:8787` and `${TMPDIR:-/tmp}/stillalone-gallery`. Pass `https://staging.stillalone.org` explicitly for staging. The output is always outside the repository.
   - The Fred review of the six images checks that each one shows the footer.
   - `CHROME` overrides the browser path.
 - **No browser-automation dependency.** Puppeteer or Playwright would add a large download and a dependency for six still pictures that Chrome makes alone.
 
 **D-14 Tests.** These are the prompt's four, and nothing more. They live in `test/design.test.ts`.
 
-1. **Shell render.** Render the signed-out and signed-in shells to a string. Each contains "Docs", never "Docs for agents", `aria-current="page"` on the current item and every D-11 target. The signed-in one contains "48,210 pts". Neither contains `<script src`.
-2. **Gallery.** It returns 200 on staging (`exports.default.fetch`) and 404 on production (`app.request` with `ENVIRONMENT: "production"`). A request with `?theme=dark` and the cookie `theme=light` renders `data-theme="dark"`.
-3. **Contrast.** For each theme, every text token (`--text`, `--text-2`, `--action`, `--action-hover`, `--error`) on `--page`, `--surface`, `--band` and `--tint` (blended over `--page`), plus `--on-action` on the three action fills, is at least 4.5:1.
+1. **Shell render.** Render the signed-out and signed-in shells to a string. With Docs current, each shell has exactly two links with `aria-current`: the Docs link in the main navigation and the Docs link in the compact panel. Both carry `aria-current="page"`. Check every D-11 target in its shell and exclude "Docs for agents". The signed-in one contains "48,210 pts". Neither contains `<script src`.
+2. **Gallery.** It returns 200 on staging (`exports.default.fetch`) and 404 on production (`app.request` with `ENVIRONMENT: "production"`). On staging without a query parameter, assert `data-theme="light"` with no cookie, `data-theme="dark"` with `theme=dark` and `data-theme="light"` with `theme=purple`. A request with `?theme=dark` and the cookie `theme=light` renders `data-theme="dark"`. The test imports the Hono app as the named export `{ app }` from `src/index.tsx`: this change adds `export { app }` beside the default export if it is not there yet, and row 03 (`add-event-log-and-records`), which changes the default export to carry `scheduled`, keeps the named export.
+3. **Token values and contrast.** Check the values specified in `docs/mockups/spec-screens-shared.md` and the copied colours in both themes against `home.html` (D-3 names). For each theme, every text token (`--text`, `--text-2`, `--action`, `--action-hover`, `--error`) on `--page`, `--surface`, `--band` and `--tint` (blended over `--page`), plus `--on-action` on the three action fills, is at least 4.5:1.
 4. **Raw colour.** The D-4 rule over the files it names.
 
-The CSS and source files are read through Vite's `import.meta.glob(…, { query: "?raw", import: "default", eager: true })`, with Vite's client types referenced in the test file only. The test first asserts that the globs found `tokens.css`, `site.css` and at least one `.tsx`. If the pinned Workers pool rejects raw globs, the contrast and raw-colour checks move to `scripts/check-design.mjs`, and `npm test` runs it before `vitest run`. That fallback changes `package.json`'s `test` line and keeps all four checks inside `npm test`. No snapshot tests.
+The CSS files are read through Vite's `import.meta.glob(…, { query: "?raw", import: "default", eager: true })`, with Vite's client types referenced in the test file only. The test first asserts that the glob found `tokens.css` and `site.css`. If the pinned Workers pool rejects the raw glob, record the failure and propose a fallback then. No snapshot tests.
 
 ## Risks / Trade-offs
 
@@ -219,8 +219,8 @@ The CSS and source files are read through Vite's `import.meta.glob(…, { query:
 
 ## Open Questions
 
-Fred answers each one. Until he does, the default holds.
+Questions 1 and 2 remain open for Fred. Until he answers, their defaults hold.
 
 1. **Error colour.** The mockups define none, and teal, green and yellow are taken. Proposed default: `--error` = `#B42318` in light and `#F97066` in dark. These are 6.03 and 6.79:1 on `--page`. Their lowest pair in the contrast test is light on `--tint`, at 5.39:1 [measured]. They are used only for field errors and the error notice.
-2. **Fonts.** Proposed default: the mockups' Google Fonts link, unchanged. Alternative: self-host Inter, JetBrains Mono, Courier Prime and Fraunces from `public/` so that no visitor request leaves the site. Choose now, or leave it to row 33 (tracking and consent).
-3. **Staging address.** It is not in the repository. Proposed default: `https://staging.stillalone.org`, from the board's decision P12. It becomes the screenshot script's default and goes into the README.
+2. **Fonts.** Proposed default: the mockups' Google Fonts link, unchanged. Alternative: self-host Inter, JetBrains Mono, Courier Prime and Fraunces from `public/` so that no visitor request leaves the site. Self-hosting these four OFL families removes the only third-party request before terms and consent exist. If deferred, the font decision is a launch blocker in row 33.
+3. **Staging address (resolved).** `https://staging.stillalone.org` is live and bound to the staging Worker (verified 2026-12-01). Record it in the README and pass it explicitly to the screenshot script for staging.

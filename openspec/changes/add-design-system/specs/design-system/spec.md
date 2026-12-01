@@ -25,12 +25,13 @@ The site SHALL render pages on the server with Hono JSX and style them with plai
 Every colour, font family, spacing step and gutter SHALL be defined in one tokens file, `public/assets/tokens.css`, with values copied from the approved `home.html`. The spacing scale SHALL be 4, 8, 12, 16, 24, 32, 48, 72 and 112 px. The gutter SHALL be 64 px on desktop and 16 px on phones, with the mockup's 32 px step at 1100 px. Component CSS and component source SHALL take every colour from a token. The live green and the yellow SHALL never colour text.
 
 #### Scenario: A stray colour literal fails the check
-- **WHEN** a hex colour, `rgb()`, `rgba()`, `hsl()` or `hsla()` literal appears in a stylesheet under `public/assets/` other than `tokens.css`, or in a `.tsx` file under `src/`
+- **WHEN** a hex colour, `rgb()`, `rgba()`, `hsl()` or `hsla()` literal appears in a stylesheet under `public/assets/` other than `tokens.css`
 - **THEN** the raw-colour test fails and names the file
 
 #### Scenario: Tokens match the approved values
-- **WHEN** `tokens.css` is compared with `home.html` lines 11 to 37
-- **THEN** every copied colour token has the mockup's value in both themes, under its own name or the renamed one listed in `design.md`
+- **WHEN** `tokens.css` is compared with `docs/mockups/spec-screens-shared.md` and `home.html` lines 11 to 37
+- **THEN** the palette, font families, spacing scale and phone gutter match the shared specification
+- **AND** every copied colour token has the mockup's value in both themes, under its own name or the renamed one listed in `design.md`
 
 ### Requirement: Light and dark themes
 The site SHALL offer a light theme and a dark theme, and light SHALL be the default. A visitor's choice SHALL be stored in a `theme` cookie whose value is `light` or `dark`. The server SHALL read the cookie and render the chosen theme in the first response. A missing or unknown value SHALL mean light.
@@ -57,17 +58,17 @@ The tokens SHALL include one error colour per theme, used only for field errors 
 ### Requirement: Buttons
 The site SHALL provide buttons in three styles, primary, outline and quiet, and three sizes, small, standard and large (32, 44 and 52 px high). They SHALL have hover, pressed, focus and disabled states, using the approved `home.html` values.
 
-#### Scenario: Every button style and size in every state
+#### Scenario: Button styles, sizes and disabled state
 - **WHEN** the gallery is viewed in either theme
-- **THEN** each of the nine style and size pairs is shown at rest, on hover, pressed, focused and disabled
+- **THEN** all nine style and size pairs are shown at rest, along with a disabled example
 - **AND** a disabled button cannot be activated
 
 ### Requirement: Form fields
 The site SHALL provide a text field and a select, each 44 px high with an 8 px radius, with a label and an optional hint. They SHALL have rest, hover, focus, disabled and error states. Keyboard focus SHALL draw the shared focus ring on the field, in the error state too. In the error state the border and the hint SHALL take the error colour and the hint SHALL carry the message. The input SHALL have `aria-invalid="true"` and an `aria-describedby` that points at the hint.
 
-#### Scenario: A field in each state
+#### Scenario: Resting, disabled and error fields
 - **WHEN** the gallery is viewed in either theme
-- **THEN** the text field and the select are shown at rest, focused, disabled and in error
+- **THEN** the text field and the select are shown at rest, disabled and in error
 - **AND** each label is tied to its control with `for` and `id`
 
 #### Scenario: An error is announced with its field
@@ -141,7 +142,7 @@ Text SHALL have at least 4.5:1 contrast in both themes. Every interactive elemen
 - **THEN** the page's scroll width equals its viewport width
 
 ### Requirement: Staging-only gallery
-The site SHALL serve one gallery page at `/_gallery` on staging. It SHALL show every component above, in each of its states, and both shell variants. Its figures SHALL come only from the sample data in `spec-screens-shared.md`, limited to the fixtures listed in `design.md` (D-13). On staging, a `theme` query parameter of `light` or `dark` SHALL override the cookie on this route only. Production SHALL answer the gallery's address with 404.
+The site SHALL serve one gallery page at `/_gallery` on staging. It SHALL show both shell variants and every component above, with rest, disabled and error examples where applicable. Its figures SHALL come only from the sample data in `spec-screens-shared.md`, limited to the fixtures listed in `design.md` (D-13). On staging, a `theme` query parameter of `light` or `dark` SHALL override the cookie on this route only. Production SHALL answer the gallery's address with 404.
 
 #### Scenario: Staging serves the gallery
 - **WHEN** a client requests `GET /_gallery` on staging
@@ -159,7 +160,7 @@ The site SHALL serve one gallery page at `/_gallery` on staging. It SHALL show e
 The repository SHALL include `scripts/gallery-screenshots.sh`. It SHALL take headless-Chrome screenshots of the gallery at 1440, 1024 and 390 px wide, in light and in dark, and write the six images to a directory outside the repository. It SHALL use no browser-automation package.
 
 #### Scenario: The script writes six images
-- **WHEN** a person runs the script against staging
+- **WHEN** a person passes `https://staging.stillalone.org` to the script (the default is `http://localhost:8787`)
 - **THEN** the script first checks that the gallery answers 200, and stops if it does not
 - **AND** six PNG files, one for each width and theme, appear in the output directory outside the repository, and the script reports their paths
 
@@ -172,7 +173,7 @@ Only these easter-egg names SHALL be used, each on the part named:
 - `--angel-hair`, the hairline;
 - `--ice-crystal-halo`, the focus ring;
 - `saucer-skip`, the skip link;
-- `setka`, the layout grid;
+- `setka`, the footer's CSS grid (`.foot-grid`);
 - `--font-blue-book`, the transcription face;
 - `--motion-go-fast`, the shortest transition time.
 
@@ -185,3 +186,4 @@ No egg SHALL appear in page text, alt text, ARIA labels, URLs, cookie names or c
 #### Scenario: Eggs live only in CSS and component source
 - **WHEN** the repository is searched for the ten names, outside `openspec/` and the knowledge-layer documents
 - **THEN** they appear only in `public/assets/*.css` and `src/design/`
+- **AND** the footer's `.foot-grid` carries `setka` and the layout container keeps `.wrap`

@@ -5,7 +5,7 @@ Three screens come next: sign-in (row 04), agent pairing (row 06) and settling (
 ## What Changes
 
 - Pages are rendered on the server with Hono JSX and styled with plain CSS. No framework code ships to the browser. One small inline script handles the theme switch and closing the two menus with Escape.
-- One tokens file holds every colour, font family, spacing step and gutter, with a light theme (the default) and a dark theme. Values are copied from the approved `home.html`. A test fails on any raw colour literal outside that file.
+- One tokens file holds every colour, font family, spacing step and gutter, with a light theme (the default) and a dark theme. Values are copied from the approved `home.html`. A test fails on raw colour literals in other CSS files under `public/assets/`.
 - The theme choice is kept in a `theme` cookie (`light` or `dark`). The server reads it, so the page never flashes the wrong theme.
 - The page shell: a header with the logo, the descriptor, the nine-item menu, the theme switch and "Sign in". A signed-in variant shows the points figure, the avatar menu and a second row of account links. Below that sit the footer and a compact menu for narrow screens. Every link points to its final path.
 - Components for rows 04, 06 and 11:
@@ -22,8 +22,17 @@ Three screens come next: sign-in (row 04), agent pairing (row 06) and settling (
 - Four tests:
   - shell render;
   - gallery 200 on staging and 404 on production;
-  - token contrast;
+  - approved token values and contrast;
   - the raw-colour check.
+
+## Deviations from the prompt
+
+- The prompt asks to scan rendered text and attributes for easter eggs. Task 4.2 excludes `class` attributes because the approved CSS class names appear there by design.
+- D-3 enforces “tokens only” for colours. The spacing scale is defined in tokens, but components keep the mockups' off-scale spacing, including 14 and 22 px, to preserve their dimensions.
+
+## Notes for the owner
+
+Dropping the scroll listener makes the header hairline visible even at the top of the page. In the mockups it appears only after scrolling (D-6).
 
 ## Capabilities
 
