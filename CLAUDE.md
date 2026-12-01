@@ -40,6 +40,12 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
 | D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
+| Project registry validator, GitHub reader and sync | `src/registry/` (`validate.ts`, `github.ts`, `sync.ts`) |
+| `GITHUB_APP_KEY` type declaration | `src/registry/env.d.ts` |
+| Registry migration | `migrations/0002_registry.sql` |
+| Scan loader and Node tests | `scripts/load-scans.ts`, `scripts/load-scans-test.ts` (run `node --test scripts/load-scans-test.ts`) |
+| GitHub response fixtures | `test/fixtures/github/` |
+| Scan and sync measurements | `docs/scans-and-sync-cost.md` |
 | Accepted decisions | `docs/decisions.md` |
 
 ## Invariants
@@ -89,4 +95,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It serves sign-in by email link and GitHub. It runs the minute totals job and the nightly desk export. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It serves sign-in by email link and GitHub. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Production deployment is manual.

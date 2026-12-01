@@ -1,0 +1,60 @@
+{
+  "sha": "95693c0ec9c5c202ab94bc6c8bfe98385b39dbbb",
+  "truncated": false,
+  "tree": [
+    {
+      "path": ".github",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "89d279ae5de5cdd2d5d4ec81c8d3bb45b93fe866"
+    },
+    {
+      "path": "AGENTS.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c576417e716fe704ff1eda1aeaf4d36ad149b970",
+      "size": 2012
+    },
+    {
+      "path": "CLAUDE.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c576417e716fe704ff1eda1aeaf4d36ad149b970",
+      "size": 2012
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "54a92b31191f9a83087044364e9d58ff3d6ad42a",
+      "size": 373
+    },
+    {
+      "path": "LICENSE-CONTENT.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a9ae9a5e827d62a52e683effe6105ede9b46a133",
+      "size": 466
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "162741f68b6232ca7bbb60a9d215253d59f05fca",
+      "size": 1204
+    },
+    {
+      "path": "TRADEMARK.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "47faeb4607de35379f8222cc21d5ffa941b4e2fc",
+      "size": 269
+    },
+    {
+      "path": "docs",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "c599e9bb99e25462521e2bdb20c11beb596154ef"
+    }
+  ]
+}

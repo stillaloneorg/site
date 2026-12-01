@@ -1,0 +1,18 @@
+{
+  "token": "ghs_invented0000000000000000000000000000",
+  "expires_at": "2026-12-01T15:30:00Z",
+  "permissions": {
+    "contents": "read",
+    "metadata": "read",
+    "pull_requests": "read"
+  },
+  "repository_selection": "selected",
+  "repositories": [
+    {
+      "id": 1,
+      "name": "index-staging",
+      "full_name": "stillaloneorg/index-staging",
+      "private": true
+    }
+  ]
+}

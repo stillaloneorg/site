@@ -59,6 +59,28 @@ Pushes to `main` automatically run `npm run deploy:staging`. Before the first de
 
 To verify the staging desk, run `STAGING_RUN_CONFIRM=14883929-76ee-4f1b-a630-149078c55652 npm run staging-run` with Node.js 24. The confirmation must match the staging database ID. The script creates marked fixtures, retries one reading, submits another and settles their one disputed line. It checks the remote events, points, page and next minute’s totals, printing each result as JSON. Staging is behind Cloudflare Access. The script connects directly to D1 through your Wrangler login.
 
+## Project registry
+
+The minute job reads project files and page lists from `index-staging` on staging and `index` in production. The repository names are fixed in code.
+Only a pull request into `main` merged by Fred's account (id `2853530`) can change the mirror.
+The sync records each refusal in an E11 event with action `refused` and reason `not_approver`, `base_changed` or `invalid`.
+Fred sets the GitHub App private key in PKCS #8 format with `wrangler secret put GITHUB_APP_KEY --env staging`.
+If `main` is rewritten or the gap exceeds 250 commits, Fred resets the cursor by hand. On staging, replace `<sha>` with the commit from which the sync should resume.
+
+```sh
+npx wrangler d1 execute DB --env staging --remote --command "UPDATE registry_cursor SET \"commit\" = '<sha>' WHERE id = 1"
+```
+
+## Loading scans
+
+The loader needs `poppler` and the Keychain entry `stillalone/cloudflare-r2/staging/site`. Supply the holder's PDF URL and the path to a clean checkout of `index-staging`.
+
+```sh
+npm run load-scans -- --env staging --project br-an --file ARX.0.0.197 --url <holder PDF URL> --index <clean checkout of index-staging>
+```
+
+The loader refuses `--env production`, a dirty checkout or one whose HEAD differs from the fetched `origin/main`, a holder file whose fingerprint has changed, and a stored scan with a different fingerprint. The operator opens a pull request with the page list. Fred merges it.
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -82,4 +104,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Local commands and dependencies | `package.json`, `package-lock.json` |
 | CI and the commit sign-off check | `.github/workflows/ci.yml`, `scripts/check-signoff.sh` |
 | Staging deployment | `.github/workflows/deploy-staging.yml` |
+| Project registry validator, GitHub reader and sync | `src/registry/` (`validate.ts`, `github.ts`, `sync.ts`) |
+| `GITHUB_APP_KEY` type declaration | `src/registry/env.d.ts` |
+| Registry migration | `migrations/0002_registry.sql` |
+| Scan loader and Node tests | `scripts/load-scans.ts`, `scripts/load-scans-test.ts` (run `node --test scripts/load-scans-test.ts`) |
+| GitHub response fixtures | `test/fixtures/github/` |
+| Scan and sync measurements | `docs/scans-and-sync-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |

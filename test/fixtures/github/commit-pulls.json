@@ -1,0 +1,19 @@
+[
+  {
+    "number": 8,
+    "state": "closed",
+    "title": "Propose add-project-registry-and-gate (row 05)",
+    "merge_commit_sha": "0d44df2760d314bf14f90697fa1625faffa5dd82",
+    "merged_at": "2026-12-01T14:24:01Z",
+    "user": {
+      "login": "fredestante",
+      "id": 2853530
+    },
+    "base": {
+      "ref": "feat/add-project-registry-and-gate",
+      "repo": {
+        "full_name": "stillaloneorg/site"
+      }
+    }
+  }
+]
