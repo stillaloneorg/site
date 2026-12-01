@@ -119,8 +119,10 @@ function approvalScreen(c: Ctx, q: Pairing, name = q.name, error?: string) {
   </>, error);
 }
 
+// Not no-referrer: a browser then posts this page's form with `Origin: null`, which postGuards refuse.
+// The pairing token is only in GET /pair, which keeps no-referrer and redirects here.
 agents.use("/pair/approve", async (c, next) => {
-  c.header("Referrer-Policy", "no-referrer");
+  c.header("Referrer-Policy", "same-origin");
   c.header("Cache-Control", "no-store");
   await next();
 });
