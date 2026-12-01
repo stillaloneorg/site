@@ -53,9 +53,9 @@ Files in `index` and `index-staging` (pull requests that Fred merges): `scripts/
 
 ### Build the scan loader
 
-- [ ] 6.4 Write the local loader tests first, red. “The production bucket stays empty during the slice”: invoke the CLI with `--env production`, require a non-zero exit, no credential read and no network request. “A scan altered at the holder stops the run”: serve changed PDF bytes from a local fixture with the original hash in a clean fixture checkout at its fetched `origin/main` (fixture Git transport); require both hashes in the error and zero uploads. Cover extraction, upload/skip and refusal to overwrite with a fixture PDF and local object store
-- [ ] 6.5 Write `scripts/load-scans.ts` for D-7 and the `load-scans` script in `package.json` (`node scripts/load-scans.ts`). Implement only the access method established in 2.3. If it requires S3 signing, add `aws4fetch` as a dev dependency and update `package-lock.json`
-- [ ] 6.6 Green, isolated, through the package script; command and summary on this line
+- [x] 6.4 Write the local loader tests first, red. “The production bucket stays empty during the slice”: invoke the CLI with `--env production`, require a non-zero exit, no credential read and no network request. “A scan altered at the holder stops the run”: serve changed PDF bytes from a local fixture with the original hash in a clean fixture checkout at its fetched `origin/main` (fixture Git transport); require both hashes in the error and zero uploads. Cover extraction, upload/skip and refusal to overwrite with a fixture PDF and local object store. `test/load-scans-node.ts` (Node test runner, not Vitest): a 2-page PDF built in the test, a local server playing holder, token verify and S3, a bare `index-staging.git` fixture; red before the script existed (Astra, 2026-12-01)
+- [x] 6.5 Write `scripts/load-scans.ts` for D-7 and the `load-scans` script in `package.json` (`node scripts/load-scans.ts`). Implement only the access method established in 2.3. If it requires S3 signing, add `aws4fetch` as a dev dependency and update `package-lock.json`. Signed S3 (2.3); `aws4fetch` 1.0.20; CCITT accepted as lossless (D-7 step 5, for Fred to confirm)
+- [x] 6.6 Green, isolated, through the package script; command and summary on this line: `node --test test/load-scans-node.ts` (each test runs `npm run --silent load-scans`): 5 passed, 0 failed, 12.5 s [measured]
 
 ## 7. Staging run
 

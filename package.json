@@ -8,6 +8,7 @@
     "test": "vitest run",
     "deploy:staging": "wrangler deploy --env staging",
     "staging-run": "node scripts/staging-run.ts",
+    "load-scans": "node scripts/load-scans.ts",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
