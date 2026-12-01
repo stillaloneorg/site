@@ -20,8 +20,7 @@
         {
           "binding": "DB",
           "database_name": "stillalone-staging",
-          // Fill in the database ID when this resource is created.
-          "database_id": "00000000-0000-0000-0000-000000000000"
+          "database_id": "14883929-76ee-4f1b-a630-149078c55652"
         }
       ],
       "r2_buckets": [
