@@ -101,7 +101,7 @@ CREATE TABLE ledger (
   month TEXT NOT NULL,
   at INTEGER NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('counted', 'held', 'released')),
-  UNIQUE (work, source, unit)
+  UNIQUE (source, work, unit)
 );
 CREATE UNIQUE INDEX ledger_settling_line ON ledger(unit) WHERE work = 'settling';
 CREATE INDEX ledger_person_status ON ledger(person, status);

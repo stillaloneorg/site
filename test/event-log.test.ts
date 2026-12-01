@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { deleteAccount } from "../src/desk/people";
+import { recordReading } from "../src/desk/reading";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import { counts, db, first, firstReader, rows, second, secondReader } from "./desk-fixtures";
 
@@ -37,6 +38,26 @@ it("A reply lost after commit returns the same receipt on retry", async () => {
   expect(committed).toMatchObject({ at: 101 });
   expect(await first(202)).toEqual(committed);
   expect(await counts()).toEqual(before);
+});
+
+it("Concurrent writes with the same key return the same committed event", async () => {
+  await firstReader();
+  // Both initial lookups must miss before either batch can claim the key.
+  let ready!: () => void;
+  const bothBatches = new Promise<void>(resolve => { ready = resolve; });
+  let arrivals = 0;
+  const racingDb = {
+    prepare: db.prepare.bind(db),
+    async batch<T>(statements: D1PreparedStatement[]) {
+      if (++arrivals === 2) ready();
+      await bothBatches;
+      return db.batch<T>(statements);
+    },
+  } as D1Database;
+  const submit = () => recordReading(racingDb, { page: "p1", attempt: "a1", agent: "agent-a", result: "passed_checks", at: 101 });
+  const [first, retry] = await Promise.all([submit(), submit()]);
+  expect(retry).toEqual(first);
+  expect(await rows("SELECT id, at FROM events")).toEqual([first]);
 });
 
 it("A batch that fails halfway leaves nothing behind", async () => {

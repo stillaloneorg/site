@@ -26,7 +26,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Desk writes, acceptance and rates, totals, jobs and export | `src/desk/`, with acceptance and rates in `accept.ts` |
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
-| D1 measurement and cost projection | `npm run measure`, `docs/d1-size-and-cost.md` |
+| D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
 | Accepted decisions | `docs/decisions.md` |
 
 ## Invariants
@@ -60,7 +60,6 @@ npm test
 npm run dev
 ```
 
-Run `npm run measure` for local D1 size, row counts and job timings.
 Check `GET /` for the placeholder and `GET /health` for the local staging environment.
 Check staging responses, including a missing page, for `X-Robots-Tag: noindex, nofollow`.
 

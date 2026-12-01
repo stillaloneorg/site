@@ -4,7 +4,7 @@
 
 ## Local loads
 
-The architect ran `npm run measure` on 2026-12-01 in the local Workers runtime with `@cloudflare/vitest-plugin` 1.10.1 [measured]. Both loads started from the same empty schema and recorded two passing readings and one comparison per page [measured]. In A the readings agreed. In B a third person settled every disagreement. Ingestion includes setup, records and indexes. Jobs were measured separately, including their job-run writes.
+The architect ran `npm run measure` on 2026-12-01 in the local Workers runtime with `@cloudflare/vitest-plugin` 1.10.1 [measured]. Commit `5995c6e1a926e3f55b6a38be87c5e8bc9631e254` contains the script at `scripts/measure-d1.ts`. Both loads started from the same empty schema and recorded two passing readings and one comparison per page [measured]. In A the readings agreed. In B a third person settled every disagreement. Ingestion includes setup, records and indexes. Jobs were measured separately, including their job-run writes.
 
 | Metric | A [measured] | B [measured] |
 | --- | ---: | ---: |
@@ -38,7 +38,8 @@ D1's `size_after` moves in 4,096-byte database pages, giving about ±82 bytes pe
 
 - Settled lines = 200,000 × 8.7 = 1,740,000 [estimated: design workload].
 - Size = 122,880 + 200,000 × 737.28 + 1,740,000 × (233,472 / 435) = 1,081,466,880 bytes, leaving 8,918,533,120 bytes under the 10 GB cap [estimated: indexed growth from both loads, decimal GB].
-- At 200,000 pages the nightly export issues about 653 queries against the 1,000-query limit per invocation and reaches it at roughly 300,000 pages, or sooner with more events per page [estimated: 651 table reads in batches of 10,000 rows plus two job-run writes]. Splitting the export across invocations would address this risk and has not been implemented.
+- At 200,000 pages, the nightly export uses about 653 of the 1,000 queries allowed per invocation for this change’s tables alone [estimated from 651 table reads at 10,000 rows per query and two job-run writes]. Later tables, including leases and votes, add queries. The launch rehearsal (row 34) must measure the export at full size and decide whether to increase the page size.
+- At the query limit, D1 can also refuse the update that records the failure. An empty `outcome` on a started run means failed. No alert monitors that condition.
 
 ## Monthly D1 cost in USD
 

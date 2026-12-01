@@ -3,10 +3,16 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig(async () => ({
   plugins: [
-    cloudflareTest({
+    cloudflareTest(({ inject }) => ({
       wrangler: { configPath: "./wrangler.jsonc", environment: "staging" },
-      miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations("./migrations") } },
-    }),
+      miniflare: { bindings: inject("deskBindings") },
+    })),
   ],
-  test: { setupFiles: ["./test/apply-migrations.ts"] },
+  test: {
+    // row 02: read CSS with ?raw in the Workers pool
+
+    // row 03: migrations and setup
+    provide: { deskBindings: { TEST_MIGRATIONS: await readD1Migrations("./migrations") } },
+    setupFiles: ["./test/apply-migrations.ts"],
+  },
 }));

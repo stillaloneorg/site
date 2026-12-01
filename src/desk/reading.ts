@@ -89,6 +89,7 @@ type Decision = {
 export function decideLine(db: D1Database, { line, decision, person, answer, at = Math.floor(Date.now() / 1000) }: Decision) {
   const key = `decision:${decision}`;
   const event = { kind: "decision", action: "line_settled" } as const;
+  const replacement = answer === "neither" ? crypto.randomUUID() : undefined;
   const statements = [
     db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, team, collection, document, item, detail)
       SELECT ?, ?, ?, CASE WHEN l.status = 'open' AND p.id IS NOT NULL AND NOT EXISTS (
@@ -99,7 +100,7 @@ export function decideLine(db: D1Database, { line, decision, person, answer, at 
       LEFT JOIN lines AS l ON l.id = ?
       LEFT JOIN units AS u ON u.id = l.unit
       LEFT JOIN people AS p ON p.id = ?
-      RETURNING id, at`).bind(at, event.kind, event.action, key, at, JSON.stringify({ answer }), line, person),
+      RETURNING id, at`).bind(at, event.kind, event.action, key, at, JSON.stringify({ answer, replacement_line: replacement }), line, person),
   ];
   if (acceptance("settling", event) === "now") {
     statements.push(db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
@@ -109,9 +110,9 @@ export function decideLine(db: D1Database, { line, decision, person, answer, at 
 
   statements.push(db.prepare("UPDATE lines SET status = ?, closed_at = ? WHERE id = ?")
     .bind(answer === "neither" ? "returned" : "decided", at, line));
-  if (answer === "neither") {
+  if (replacement) {
     statements.push(db.prepare(`INSERT INTO lines (id, unit, status, opened_at)
-      SELECT ?, unit, 'open', ? FROM lines WHERE id = ?`).bind(crypto.randomUUID(), at, line));
+      SELECT ?, unit, 'open', ? FROM lines WHERE id = ?`).bind(replacement, at, line));
   }
   statements.push(...settlePage(db, event.kind, key, line, at));
   return write(db, event.kind, key, statements);

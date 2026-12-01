@@ -23,9 +23,8 @@ export async function publishTotals(db: D1Database, at: number) {
     db.prepare(`INSERT INTO totals (id, as_of, data)
       SELECT 1, ?, json_object(${fields}) FROM units WHERE true
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
-      WHERE excluded.as_of >= totals.as_of RETURNING data`).bind(at),
+      RETURNING data`).bind(at),
   ]);
-  if (!published.results.length) return 0;
   const before: Values = JSON.parse(previous.results[0]?.data ?? "{}");
   const after: Values = JSON.parse(published.results[0].data);
   const keys = new Set([...Object.keys(before), ...names]);

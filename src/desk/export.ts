@@ -4,17 +4,16 @@ const pageSize = 10_000;
 export async function exportDesk(db: D1Database, bucket: R2Bucket, at: number) {
   const prefix = `exports/${new Date(at * 1000).toISOString().slice(0, 10)}/`;
   const manifest = prefix + "manifest.json";
-  if (await bucket.head(manifest)) return 0;
 
   const counts: Record<string, number> = {};
   let exported = 0;
   for (const table of tables) {
     counts[table] = 0;
-    let cursor: string | undefined;
+    let cursor: number | undefined;
     for (let part = 1; ; part++) {
-      const query = db.prepare(`SELECT CAST(rowid AS TEXT) AS export_rowid, * FROM ${table}
+      const query = db.prepare(`SELECT rowid AS export_rowid, * FROM ${table}
         ${cursor === undefined ? "" : "WHERE rowid > ?"} ORDER BY rowid LIMIT ${pageSize}`);
-      const { results } = await (cursor === undefined ? query : query.bind(cursor)).all<{ export_rowid: string }>();
+      const { results } = await (cursor === undefined ? query : query.bind(cursor)).all<{ export_rowid: number }>();
       if (results.length === 0) break;
       cursor = results[results.length - 1].export_rowid;
 
