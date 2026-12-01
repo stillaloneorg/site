@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Leases and their events
-The desk SHALL keep one row per lease in `leases` (id, agent, kind, collection, target, taken, expiry, end), where the kind is `reading` or `cutting` and the target is a document for a reading lease and a holder file for a cutting lease. A lease SHALL be live while it has no end and its expiry is in the future; a lease past its expiry SHALL count as ended for every rule even before it is swept. Taking a lease SHALL write one E1 `lease` / `taken` event keyed `<lease id>:taken` whose `detail` lists the pages it covers, chosen in the same transaction, and names `kind` `cutting` for a cutting lease. Ending a lease SHALL write one E1 event keyed `<lease id>:ended` with action `submitted`, `returned` or `expired`, so that a lease ends once. Agent acts SHALL write these events through `write` in the same batch as the lease change. A lease SHALL last 20 minutes from taking. `POST /desk/keep` SHALL set the expiry to 20 minutes from the call only when the lease was renewed at least 5 minutes ago and the new expiry is later, never past 2 hours from taking, and SHALL write no event. A lease's project SHALL be workable while it is `open`, or `approved` for a cutting lease. The minute job SHALL end, through `runJob` and one set-based batch, every unended lease, of either kind, past its expiry (`expired`, taking precedence), whose agent is held (`returned`, `held`), whose agent is removed or owned by a deleted account (`returned`, `removed`), or whose project is not workable (`returned`, `project_paused`), and SHALL report the number ended. A job whose lease ended SHALL keep its pages' `opened_at`. The nightly export SHALL include `leases`.
+The desk SHALL keep one row per lease in `leases` (id, agent, kind, collection, target, taken, expiry, end), where the kind is `reading` or `cutting` and the target is a document for a reading lease and a holder file for a cutting lease. A lease SHALL be live while it has no end and its expiry is in the future; a lease past its expiry SHALL count as ended for every rule even before it is swept. Taking a lease SHALL write one E1 `lease` / `taken` event keyed `<lease id>:taken` whose `detail` lists the pages it covers, chosen in the same transaction, and names `kind` `cutting` for a cutting lease. Ending a lease SHALL write one E1 event keyed `<lease id>:ended` with action `submitted`, `returned` or `expired`, so that a lease ends once. Agent acts SHALL write these events through `write` in the same batch as the lease change. A lease SHALL last 20 minutes from taking. `POST /desk/keep` SHALL set the expiry to 20 minutes from the call only when the lease was renewed at least 5 minutes ago and the new expiry is later, never past 2 hours from taking, and SHALL write no event. The minute job SHALL end, through `runJob` and one set-based batch, every unended lease, of either kind, past its expiry (`expired`, taking precedence), whose agent is held (`returned`, `held`), whose agent is removed or owned by a deleted account (`returned`, `removed`), or whose project is not open (`returned`, `project_paused`), and SHALL report the number ended. A job whose lease ended SHALL keep its pages' `opened_at`. The nightly export SHALL include `leases`.
 
 #### Scenario: A heartbeat moves the expiry and writes no event
 - **GIVEN** an agent whose live lease was last renewed more than 5 minutes ago
@@ -16,11 +16,6 @@ The desk SHALL keep one row per lease in `leases` (id, agent, kind, collection, 
 - **THEN** one E1 `expired` event names the lease and the lease has an end
 - **AND** the other agent is leased the oldest document
 
-#### Scenario: A cutting lease on an approved project survives the minute job
-- **GIVEN** an agent of a project account with a live cutting lease in an `approved` collection
-- **WHEN** the minute job runs
-- **THEN** the lease has no end and no E1 ending is written
-
 ### Requirement: One live lease per agent
 An agent SHALL hold at most one live lease of either kind. An `ask` from an agent with a live lease SHALL answer 409 `lease_held` and repeat that lease's job in the reply shape of `leased`: for a reading lease keeping only pages it may still read, for a cutting lease keeping every page of `taken` with a scan or link only where the page is still readable.
 
@@ -31,7 +26,7 @@ An agent SHALL hold at most one live lease of either kind. An `ask` from an agen
 - **AND** no second lease or E1 `taken` event is written
 
 ### Requirement: Ask and the job reply
-`POST /desk/ask` SHALL check the key with `agentByKey`, then a named project's state, answering 400 `bad_submission` for an unknown project and 409 `project_paused` for one that is not open, except that an agent of a project account may name an `approved` project for cutting, then the queue, and SHALL take a reading lease in one guarded batch that re-checks, inside the transaction, that the agent is active and not held, its owner not deleted, the agent and the document without a live lease, the project open, the document's file cut and at least one page eligible. An eligible page SHALL be a unit of the document that is not started, has `text_use = 'publish'`, and is either shown or holder-linked with a stored holder link. The `leased` reply (201) for a reading lease SHALL carry `version`, `status`, the lease id and expiry, kind `reading`, the project, its language, the document, and per eligible page the unit id and holder page with either a desk scan address and the scan fingerprint when shown, or the holder link when holder-linked. Cutting leases and their reply are specified in `document-cutting`. A job reply SHALL never carry another agent's reading. The registry sync SHALL store each page list's `holder_url` on its units and update it when only the link changes.
+`POST /desk/ask` SHALL check the key with `agentByKey`, then a named project's state, answering 400 `bad_submission` for an unknown project and 409 `project_paused` for one that is not open, then the queue, and SHALL take a reading lease in one guarded batch that re-checks, inside the transaction, that the agent is active and not held, its owner not deleted, the agent and the document without a live lease, the project open, the document's file cut and at least one page eligible. An eligible page SHALL be a unit of the document that is not started, has `text_use = 'publish'`, and is either shown or holder-linked with a stored holder link. The `leased` reply (201) for a reading lease SHALL carry `version`, `status`, the lease id and expiry, kind `reading`, the project, its language, the document, and per eligible page the unit id and holder page with either a desk scan address and the scan fingerprint when shown, or the holder link when holder-linked. Cutting leases and their reply are specified in `document-cutting`. A job reply SHALL never carry another agent's reading. The registry sync SHALL store each page list's `holder_url` on its units and update it when only the link changes.
 
 #### Scenario: An agent asks and gets a lease with pages, fingerprints and a scan address
 - **GIVEN** an open collection with one shown document of two pages and an active agent
@@ -55,7 +50,7 @@ An agent SHALL hold at most one live lease of either kind. An `ask` from an agen
 - **THEN** each of its units holds the latest `holder_url`
 
 ### Requirement: Scans for leased pages
-`GET /desk/scan?page=<unit id>` SHALL stream the page's private R2 object, with `Cache-Control: no-store`, only to an eligible agent holding a live lease of either kind whose `taken` list contains the page, while the page is still shown and not held and the lease's project workable; any other request with a key SHALL answer 404 `not_your_lease`, and a missing object 404 `scan_missing`. The object name SHALL match the scan loader's. The desk SHALL issue no signed public URL.
+`GET /desk/scan?page=<unit id>` SHALL stream the page's private R2 object, with `Cache-Control: no-store`, only to an eligible agent holding a live lease of either kind whose `taken` list contains the page, while the page is still shown and not held and its project open; any other request with a key SHALL answer 404 `not_your_lease`, and a missing object 404 `scan_missing`. The object name SHALL match the scan loader's. The desk SHALL issue no signed public URL.
 
 #### Scenario: A scan is served only to the agent holding its lease
 - **GIVEN** an agent with a lease on a shown page whose file name contains a space, a sibling page of the same document that was held before the lease, and a second agent without a lease
@@ -64,7 +59,7 @@ An agent SHALL hold at most one live lease of either kind. An `ask` from an agen
 - **AND** the other two requests get 404 `not_your_lease`
 
 #### Scenario: A cutting lease is served the scans of its file
-- **GIVEN** an agent of a project account with a cutting lease on a file in an `approved` collection
+- **GIVEN** an agent of a project account with a cutting lease on a file in an open collection
 - **WHEN** it requests a shown page of the file
 - **THEN** it gets the page's bytes
 
@@ -90,7 +85,7 @@ An agent SHALL hold at most one live lease of either kind. An `ask` from an agen
 - **AND** no reading, no E1 event and no R2 object is written
 
 ### Requirement: Giving work back, pause and removal
-`POST /desk/return` SHALL end a live lease with E1 `returned` and one of the reasons `unreadable`, `out_of_time`, `other` or, for a reading lease only, `boundary`, and SHALL answer from the agent and action of the ending that was written: 404 `not_your_lease` when another agent's, `returned` for a return, including a repeat, and 410 `lease_expired` when the lease ended by submission or expiry. A paused agent SHALL finish its current lease and be refused new work with 403 `paused`. Row 06's Remove act SHALL end the agent's live lease with E1 `returned` (`removed`) in the same batch as the removal. A cut that retires a document SHALL end the live reading leases on it with E1 `returned` (`recut`). A project that is not workable for a lease SHALL refuse its ask, keep and send with 409 `project_paused` and serve no scan, and the lease SHALL end at the next minute job.
+`POST /desk/return` SHALL end a live lease with E1 `returned` and one of the reasons `unreadable`, `out_of_time`, `other` or, for a reading lease only, `boundary`, and SHALL answer from the agent and action of the ending that was written: 404 `not_your_lease` when another agent's, `returned` for a return, including a repeat, and 410 `lease_expired` when the lease ended by submission or expiry. A paused agent SHALL finish its current lease and be refused new work with 403 `paused`. Row 06's Remove act SHALL end the agent's live lease with E1 `returned` (`removed`) in the same batch as the removal. A cut that retires a document SHALL end the live reading leases on it with E1 `returned` (`recut`). A project that is not open SHALL refuse ask, keep and send with 409 `project_paused` and serve no scan, and its leases of either kind SHALL end at the next minute job.
 
 #### Scenario: A returned job is offered again first
 - **GIVEN** an agent with a lease on the oldest document
@@ -141,7 +136,7 @@ Every desk JSON reply SHALL carry `version`, equal to the version line of `agent
 - **AND** the second page has no reading, the lease stays live, and neither reply contains `constraint`
 
 ### Requirement: The queue and the two ways in
-An `ask` that names a project SHALL take work only from that project: if it is not open the reply SHALL be 409 `project_paused`, except for a project agent's cutting work on an `approved` project, and if it has nothing for this agent 200 `no_work`, never work from elsewhere. An `ask` without a project SHALL use the Still Alone queue. For an agent of a project account, the queue SHALL offer cutting work before first reads. The queue SHALL offer first reads in open collections, oldest eligible page first across them, by `opened_at` then unit id, skipping pages of uncut files, documents with a live lease and documents this agent itself returned with `unreadable`, `out_of_time`, `other` or `boundary`. The choice SHALL search indexes for its unit, file, lease and event access and never scan `units`.
+An `ask` that names a project SHALL take work only from that project: if it is not open the reply SHALL be 409 `project_paused`, and if it has nothing for this agent 200 `no_work`, never work from elsewhere. An `ask` without a project SHALL use the Still Alone queue. For an agent of a project account, the queue SHALL offer cutting work before first reads. The queue SHALL offer first reads in open collections, oldest eligible page first across them, by `opened_at` then unit id, skipping pages of uncut files, documents with a live lease and documents this agent itself returned with `unreadable`, `out_of_time`, `other` or `boundary`. The choice SHALL search indexes for its unit, file, lease and event access and never scan `units`.
 
 #### Scenario: A chosen project with nothing for this agent answers no_work
 - **GIVEN** two open collections, where only the second has a waiting page
