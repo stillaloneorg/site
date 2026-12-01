@@ -32,3 +32,4 @@ Mark each record you updated. Explain any that do not apply.
 - [ ] The change contains no secret.
 - [ ] The change preserves every applicable invariant.
 - [ ] This is the smallest change that meets the proposal.
+- [ ] Every affected page stays within the site-shell performance budget.
