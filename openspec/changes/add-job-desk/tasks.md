@@ -64,7 +64,7 @@ Writer: the executor the integrator names at build time (decision P7; P52 until 
 
 - [x] 5.1 Write the tests first: "Every desk reply carries the version in agents.txt" and "The file describes getting, keeping, sending and giving back a job"; record the red run. red run 2026-12-01 at 18b1b1f (both tests failed on version 2).
 - [x] 5.2 Sections 7 to 10, section 6 rows and the scan-bytes line (D-7, D-10); both section 1 sentences; `Version: 3` and `select(.version == 3)` in the same commit; update `test/agent-instructions.test.ts`. done at 40e9990.
-- [x] 5.3 Both tests green; `npm run typecheck` and `npm test` green once [measured]. green 2026-12-01: typecheck and 164 tests in 16 files, 55 s [measured].
+- [x] 5.3 Both tests green; `npm run typecheck` and `npm test` green once [measured]. green 2026-12-01: typecheck and 172 tests in 15 files, 9.6 s (vitest 8.1 s) [measured] after merging main at 0a71520.
 
 ## 6. Knowledge layer and cost
 
