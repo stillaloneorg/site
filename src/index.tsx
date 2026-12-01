@@ -58,6 +58,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
         console.error(error instanceof Error ? error.message : "Registry sync failed");
       }));
       // end row 05
+      // row 07: lease sweep
+      ctx.waitUntil(runJob(env.DB, "leases", at, () => sweepLeases(env.DB, at)));
+      // end row 07
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
@@ -75,6 +78,13 @@ import { agents } from "./agents/routes";
 
 app.route("/", agents);
 // end row 06
+
+// row 07: job desk
+import { desk } from "./desk/routes";
+import { sweepLeases } from "./desk/leases";
+
+app.route("/desk", desk);
+// end row 07
 
 export { app };
 export default { fetch: app.fetch, scheduled };

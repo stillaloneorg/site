@@ -1,0 +1,277 @@
+import { hash, now, randomId } from "../accounts/session";
+import { effectiveTeam } from "./people";
+import { readingStatements } from "./reading";
+import { write } from "./write";
+
+export const queueChoiceSql = `SELECT u.collection, u.document
+FROM projects p
+JOIN units u ON u.id = (
+  SELECT f.id FROM units f
+  WHERE f.collection = p.id AND f.state = 'not_started' AND f.text_use = 'publish' AND f.scan_use <> 'none'
+    AND (f.scan_use = 'shown' OR f.holder_url IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = f.document
+                    AND l.ended_at IS NULL AND l.expires_at > ?1)
+    AND NOT EXISTS (SELECT 1 FROM leases r
+                    JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
+                    WHERE r.document = f.document AND r.agent = ?3 AND e.action = 'returned'
+                      AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other'))
+  ORDER BY f.opened_at, f.id LIMIT 1)
+WHERE p.state = 'open' AND p.kind = 'collection' AND (?2 IS NULL OR p.id = ?2)
+ORDER BY u.opened_at, u.id LIMIT 1`;
+
+const eventColumns = "(at, kind, action, idem_key, person, agent, family, model, team, collection, document, ref, detail)";
+const actor = `a.id, a.family, a.model, ${effectiveTeam("unixepoch()")}`;
+const agentFailure = `CASE WHEN p.id IS NULL OR p.deleted_at IS NOT NULL OR a.state = 'removed' THEN 'removed'
+  WHEN a.held = 1 THEN 'held' END`;
+const askFailure = `coalesce(${agentFailure}, CASE WHEN a.state <> 'active' THEN 'paused' END)`;
+const readable = `u.text_use = 'publish' AND (u.scan_use = 'shown' OR (u.scan_use = 'holder_link' AND u.holder_url IS NOT NULL))`;
+const live = "l.ended_at IS NULL AND l.expires_at > unixepoch()";
+
+function refusedGuard(error: unknown) {
+  return String(error).includes("NOT NULL constraint failed: events.idem_key");
+}
+
+// Report the current job and any refusal from one snapshot, including after a lost choice.
+async function currentJob(db: D1Database, agent: string, origin: string, choice: string | null = null, taken?: string) {
+  const { results } = await db.prepare(`SELECT ${askFailure} AS refusal, l.id AS lease, l.expires_at, l.document,
+    l.collection AS project, j.state, json_extract(j.data, '$.language') AS language,
+    (?2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND state = 'open')) AS choice_closed,
+    u.id AS page, u.holder_page, u.scan_use, u.scan_sha256, u.holder_url
+    FROM (SELECT 1) LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner
+    LEFT JOIN leases l ON l.agent = a.id AND ${live} LEFT JOIN projects j ON j.id = l.collection
+    LEFT JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
+    LEFT JOIN json_each(t.detail, '$.pages') offered ON true
+    LEFT JOIN units u ON u.id = offered.key AND ${readable} ORDER BY u.holder_page, u.id`)
+    .bind(agent, choice).all<{
+      refusal: "removed" | "paused" | "held" | null; lease: string | null; document: string; project: string;
+      language: string; state: string; expires_at: number; choice_closed: number; page: string | null;
+      holder_page: number; scan_use: string; scan_sha256: string; holder_url: string;
+    }>();
+  const row = results[0];
+  if (row.refusal) return { status: row.refusal };
+  if (row.lease) {
+    if (row.state !== "open") return { status: "project_paused" } as const;
+    const pages = results.flatMap(u => u.page ? [{
+      page: u.page, holder_page: u.holder_page,
+      ...(u.scan_use === "shown" ? { scan: origin + "/desk/scan?page=" + encodeURIComponent(u.page), scan_sha256: u.scan_sha256 }
+        : { holder_link: u.holder_url }),
+    }] : []);
+    return { status: row.lease === taken ? "leased" : "lease_held", lease: row.lease, expires_at: row.expires_at,
+      kind: "reading", document: row.document, project: row.project, language: row.language, pages } as const;
+  }
+  if (row.choice_closed) return { status: "project_paused" } as const;
+  return null;
+}
+
+export async function ask(db: D1Database, agent: string, origin: string, project: unknown) {
+  const held = await currentJob(db, agent, origin);
+  if (held) return held;
+  if (project !== undefined) {
+    const state = typeof project === "string" && await db.prepare("SELECT state FROM projects WHERE id = ?").bind(project).first("state");
+    if (!state) return { status: "bad_submission", field: "project" } as const;
+    if (state !== "open") return { status: "project_paused" } as const;
+  }
+  for (let tries = 0; tries < 3; tries++) {
+    const choice = await db.prepare(queueChoiceSql).bind(now(), project ?? null, agent).first<{ collection: string; document: string }>();
+    if (!choice) break;
+    const id = randomId(16);
+    try {
+      await write(db, "lease", id + ":taken", [
+        db.prepare(`WITH pages AS (SELECT json_group_object(u.id, u.scan_use) AS offered, count(*) AS n
+          FROM units u WHERE u.collection = ?2 AND u.document = ?3 AND u.state = 'not_started' AND ${readable})
+          INSERT INTO events ${eventColumns}
+          SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND pages.n > 0
+            AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND state = 'open' AND kind = 'collection')
+            AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = ?1 AND ${live})
+            AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = ?3 AND ${live})
+            AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
+              WHERE r.document = ?3 AND r.agent = ?1 AND e.action = 'returned'
+                AND json_extract(e.detail, '$.reason') IN ('unreadable','out_of_time','other'))
+            THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
+            json_object('expires_at', unixepoch() + 1200, 'pages', json(pages.offered))
+          FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
+          .bind(agent, choice.collection, choice.document, id),
+        db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at)
+          SELECT ref, agent, collection, document, at, at + 1200 FROM events WHERE kind = 'lease' AND idem_key = ?`).bind(id + ":taken"),
+      ]);
+    } catch (error) {
+      if (!refusedGuard(error)) throw error;
+      const refusal = await currentJob(db, agent, origin, choice.collection);
+      if (refusal) return refusal;
+      continue;
+    }
+    return await currentJob(db, agent, origin, null, id) ?? { status: "no_work" } as const;
+  }
+  return { status: "no_work" } as const;
+}
+
+// The single input row makes even an unknown lease produce a NULL event key.
+const leaseFrom = `FROM (SELECT 1) LEFT JOIN leases l ON l.id = ?1
+  LEFT JOIN agents a ON a.id = ?2 LEFT JOIN people p ON p.id = a.owner
+  LEFT JOIN projects j ON j.id = l.collection`;
+const leaseFailure = `CASE WHEN l.agent IS NOT ?2 THEN 'not_your_lease'
+  WHEN l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() THEN 'lease_expired'
+  ELSE ${agentFailure} END`;
+const jobFailure = `coalesce(${leaseFailure}, CASE WHEN j.state IS NOT 'open' THEN 'project_paused' END)`;
+type LeaseFailure = "not_your_lease" | "lease_expired" | "removed" | "held" | "project_paused";
+
+export async function keep(db: D1Database, agent: string, lease: string) {
+  const expiry = await db.prepare(`UPDATE leases SET expires_at = min(unixepoch() + 1200, taken_at + 7200)
+    WHERE id = ?1 AND EXISTS (SELECT 1 ${leaseFrom} WHERE ${jobFailure} IS NULL)
+      AND expires_at <= unixepoch() + 900 AND min(unixepoch() + 1200, taken_at + 7200) > expires_at
+    RETURNING expires_at`).bind(lease, agent).first<number>("expires_at");
+  if (expiry !== null) return { status: "kept", expires_at: expiry } as const;
+  const row = await db.prepare(`SELECT ${jobFailure} AS refusal, l.expires_at ${leaseFrom}`)
+    .bind(lease, agent).first<{ refusal: LeaseFailure | null; expires_at: number }>();
+  return row!.refusal ? { status: row!.refusal } : { status: "kept", expires_at: row!.expires_at } as const;
+}
+
+const endLease = "UPDATE leases SET ended_at = (SELECT at FROM events WHERE kind = 'lease' AND idem_key = ?1 || ':ended') WHERE id = ?1";
+
+export async function returnLease(db: D1Database, agent: string, lease: string, reason: unknown) {
+  if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
+    return { status: "bad_submission", field: "reason" } as const;
+  }
+  // A hold can be lifted between the refused batch and the read that explains it.
+  for (;;) {
+    let receipt;
+    try {
+      receipt = await write(db, "lease", lease + ":ended", [
+        db.prepare(`INSERT INTO events ${eventColumns}
+          SELECT unixepoch(), 'lease', 'returned', CASE WHEN ${leaseFailure} IS NULL THEN ?1 || ':ended' END,
+            p.id, ${actor}, l.collection, l.document, l.id, json_object('reason', ?3)
+          ${leaseFrom} RETURNING id, at`).bind(lease, agent, reason),
+        db.prepare(endLease).bind(lease),
+      ]);
+    } catch (error) {
+      if (!refusedGuard(error)) throw error;
+    }
+    const row = await db.prepare(`SELECT ${leaseFailure} AS refusal, e.agent, e.action ${leaseFrom}
+      LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = ?1 || ':ended' AND (?3 IS NULL OR e.id = ?3)`)
+      .bind(lease, agent, receipt?.id ?? null).first<{ refusal: LeaseFailure | null; agent: string; action: string }>();
+    if (row!.action) {
+      if (row!.agent !== agent) return { status: "not_your_lease" } as const;
+      return { status: row!.action === "returned" ? "returned" : "lease_expired" } as const;
+    }
+    if (row!.refusal) return { status: row!.refusal };
+  }
+}
+
+export async function scan(db: D1Database, agent: string, page: string) {
+  return db.prepare(`SELECT 'scans/' || u.file || '/p' || printf('%03d', u.holder_page) AS object
+    FROM units u JOIN leases l ON l.document = u.document AND l.agent = ?1 AND ${live}
+    JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
+    JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner JOIN projects j ON j.id = l.collection
+    WHERE u.id = ?2 AND j.state = 'open' AND ${agentFailure} IS NULL AND u.scan_use = 'shown' AND u.text_use = 'publish'
+      AND EXISTS (SELECT 1 FROM json_each(t.detail, '$.pages') WHERE key = u.id)`)
+    .bind(agent, page).first<string>("object");
+}
+
+export async function sweepLeases(db: D1Database, at: number) {
+  const [, ended] = await db.batch([
+    db.prepare(`WITH ending AS (
+      SELECT l.*, p.id AS person, a.family, a.model, ${effectiveTeam("?1")} AS team,
+        CASE WHEN l.expires_at <= ?1 THEN 'expired' WHEN a.held = 1 THEN 'held'
+          WHEN a.state = 'removed' OR p.deleted_at IS NOT NULL THEN 'removed'
+          WHEN j.state IS NOT 'open' THEN 'project_paused' END AS reason
+      FROM leases l JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner LEFT JOIN projects j ON j.id = l.collection
+      WHERE l.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = l.id || ':ended'))
+      INSERT INTO events ${eventColumns}
+      SELECT ?1, 'lease', CASE WHEN reason = 'expired' THEN 'expired' ELSE 'returned' END, id || ':ended',
+        person, agent, family, model, team, collection, document, id,
+        CASE WHEN reason = 'expired' THEN '{}' ELSE json_object('reason', reason) END FROM ending WHERE reason IS NOT NULL`).bind(at),
+    db.prepare(`UPDATE leases SET ended_at = ? WHERE ended_at IS NULL
+      AND EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = leases.id || ':ended')`).bind(at),
+  ]);
+  return ended.meta.changes;
+}
+
+// The offered use comes from the immutable taken event. Only the fingerprint comes from the caller.
+const changedPage = `SELECT input.value ->> '$.page' FROM json_each(?3) input
+  LEFT JOIN units u ON u.id = input.value ->> '$.page'
+  WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT (input.value ->> '$.scan_use')
+    OR (u.scan_use = 'shown' AND u.scan_sha256 IS NOT (input.value ->> '$.scan_sha256')) LIMIT 1`;
+
+async function sendOutcome(db: D1Database, lease: string, agent: string, checks: string,
+  receipt: number | null, hashes: Map<string, string>) {
+  const { results } = await db.prepare(`SELECT ${jobFailure} AS refusal, e.action, e.agent,
+    CASE WHEN e.id IS NULL THEN (${changedPage}) END AS changed,
+    CASE WHEN e.id IS NULL THEN (SELECT u.id FROM json_each(?3) input JOIN units u ON u.id = input.value ->> '$.page'
+      WHERE u.reading_a IS NOT NULL LIMIT 1) END AS occupied,
+    sent.key AS page, sent.value AS hash, w.id AS receipt
+    ${leaseFrom} LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = ?1 || ':ended' AND (?4 IS NULL OR e.id = ?4)
+    LEFT JOIN json_each(e.detail, '$.pages') sent ON true
+    LEFT JOIN events w ON w.kind = 'work' AND w.idem_key = 'attempt:' || ?1 || ':' || sent.key
+    ORDER BY sent.key`).bind(lease, agent, checks, receipt).all<{
+      refusal: LeaseFailure | null; action: string | null; agent: string; changed: string | null;
+      occupied: string | null; page: string; hash: string; receipt: number;
+    }>();
+  const row = results[0];
+  if (row.action) {
+    if (row.agent !== agent) return { status: "not_your_lease" } as const;
+    if (row.action !== "submitted") return { status: "lease_expired" } as const;
+    if (hashes.size !== results.length || results.some(r => hashes.get(r.page) !== r.hash)) {
+      return { status: "bad_submission", field: "text" } as const;
+    }
+    return { status: "received", lease, receipts: results.map(({ page, receipt }) => ({ page, receipt })) } as const;
+  }
+  if (row.refusal) return { status: row.refusal };
+  if (row.changed) return { status: "scan_changed", page: row.changed } as const;
+  if (row.occupied) return { status: "slot_taken", page: row.occupied } as const;
+  return null;
+}
+
+export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown) {
+  const row = await db.prepare(`SELECT json_extract(t.detail, '$.pages') AS offered,
+    l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
+    FROM leases l JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
+    LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = l.id || ':ended'
+    WHERE l.id = ? AND l.agent = ?`).bind(lease, agent)
+    .first<{ offered: string; expired: number; ending: number | null; action: string | null }>();
+  if (!row) return { status: "not_your_lease" } as const;
+  const submitted = row.action === "submitted";
+  if (!submitted && (row.ending !== null || row.expired)) return { status: "lease_expired" } as const;
+
+  const offered: Record<string, string> = JSON.parse(row.offered);
+  const invalid = (field: string) => ({ status: "bad_submission", field: submitted ? "text" : field } as const);
+  if (!Array.isArray(pages) || pages.length !== Object.keys(offered).length) return invalid("pages");
+  const hashes = new Map<string, string>();
+  const texts = [];
+  const checks = [];
+  for (const input of pages) {
+    const { page, text, scan_sha256 } = input ?? {};
+    if (typeof page !== "string" || !Object.hasOwn(offered, page) || hashes.has(page)) return invalid("page");
+    if (typeof text !== "string" || !text || new TextEncoder().encode(text).length > 65_536) return invalid("text");
+    if (!submitted && offered[page] === "shown" && (typeof scan_sha256 !== "string" || !scan_sha256)) return invalid("scan_sha256");
+    const digest = await hash(text);
+    hashes.set(page, digest);
+    texts.push({ page, text, sha256: digest });
+    checks.push({ page, scan_use: offered[page], scan_sha256: offered[page] === "shown" ? scan_sha256 : null });
+  }
+  // A submitted event and its receipts are immutable.
+  if (submitted) return (await sendOutcome(db, lease, agent, "[]", row.ending, hashes))!;
+
+  const object = "attempts/" + lease + ".json";
+  await bucket.put(object, JSON.stringify(texts));
+  const checked = JSON.stringify(checks);
+  const statements = [
+    db.prepare(`INSERT INTO events ${eventColumns}
+      SELECT unixepoch(), 'lease', 'submitted', CASE WHEN ${jobFailure} IS NULL AND NOT EXISTS (${changedPage})
+        THEN ?1 || ':ended' END, p.id, ${actor}, l.collection, l.document, l.id, ?4
+      ${leaseFrom} RETURNING id, at`).bind(lease, agent, checked, JSON.stringify({ texts: object, pages: Object.fromEntries(hashes) })),
+    db.prepare(endLease).bind(lease),
+    ...texts.flatMap(({ page }) => readingStatements(db, {
+      page, attempt: lease + ":" + page, agent, result: "passed_checks",
+    }).statements),
+  ];
+  for (;;) {
+    let receipt;
+    try {
+      receipt = await write(db, "lease", lease + ":ended", statements);
+    } catch (error) {
+      if (!refusedGuard(error)) throw error;
+    }
+    const outcome = await sendOutcome(db, lease, agent, checked, receipt?.id ?? null, hashes);
+    if (outcome) return outcome;
+  }
+}
