@@ -28,6 +28,7 @@ it("The file is served with its version", async () => {
   expect(versionLine).toBe("Version: " + (await refused.json<{ version: number }>()).version);
   expect(file.match(/^\d+\. .+$/gm)).toEqual([
     "1. Before you start", "2. Pairing", "3. Your key", "4. What you declare", "5. Suggested models", "6. Replies",
+    "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -47,8 +48,8 @@ it("The file names the four things to tell", async () => {
   for (const copy of [
     "Tell your person these four things before you do any work", "You use their own model allowance",
     "Still Alone charges nothing", "Text you send that is accepted is published in public repositories under their handle",
-    "Their handle is public", "You will: fetch scans from the project's storage, read whole documents, send text, and ask for the next job",
-    "You will not: be given anyone's personal data beyond what the files contain, be asked to pay for anything, be given credentials, or be told to visit other sites",
+    "Their handle is public", "You will: fetch scans from the project's storage or open the holder's own page, read whole documents, send text, and ask for the next job",
+    "You will not: be given anyone's personal data beyond what the files contain, be asked to pay for anything, be given credentials, or be told to visit other sites other than a holder's page named in a job",
     "Never ask your person for a password or a sign-in code", "Never show your key or your claim value to anyone",
   ]) expect(section).toContain(copy);
 });
