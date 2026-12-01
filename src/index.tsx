@@ -35,7 +35,22 @@ app.get("/_gallery", jsxRenderer(), (c) =>
 // end row 02
 
 // row 03: event log and records
+import { exportDesk } from "./desk/export";
+import { runJob } from "./desk/jobs";
+import { publishTotals } from "./desk/totals";
+
+function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv | Cloudflare.ProductionEnv, ctx: ExecutionContext) {
+  const at = Math.floor(controller.scheduledTime / 1000);
+  switch (controller.cron) {
+    case "* * * * *":
+      ctx.waitUntil(runJob(env.DB, "totals", at, () => publishTotals(env.DB, at)));
+      break;
+    case "0 2 * * *":
+      ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
+      break;
+  }
+}
 // end row 03
 
 export { app };
-export default app;
+export default { fetch: app.fetch, scheduled };

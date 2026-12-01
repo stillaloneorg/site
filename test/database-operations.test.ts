@@ -1,0 +1,73 @@
+import {
+  applyD1Migrations, createExecutionContext, createScheduledController, waitOnExecutionContext, type D1Migration,
+} from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { expect, it } from "vitest";
+import worker from "../src/index";
+import { readTotals } from "../src/desk/totals";
+import { counts, db, decide, first, firstReader, person, rows, second, secondReader } from "./desk-fixtures";
+
+const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
+const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
+
+async function tick(cron: string) {
+  const ctx = createExecutionContext();
+  worker.scheduled(createScheduledController({ cron, scheduledTime }), bindings, ctx);
+  await waitOnExecutionContext(ctx);
+}
+
+it("The export can be read back into an empty database", async () => {
+  await db.exec("INSERT INTO teams (id, name) VALUES ('old', 'Old')");
+  await firstReader("old");
+  await secondReader();
+  const a = await first();
+  await second(a.id, ["l1"]);
+  await person("settler");
+  await decide("l1", "d1", "settler");
+  await tick("* * * * *");
+
+  const tables = ["teams", "people", "agents", "events", "units", "lines", "ledger", "job_runs", "totals"];
+  const original: Record<string, Record<string, unknown>[]> = {};
+  for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
+  // R8 records the export attempt before it reads job_runs and success after the manifest.
+  original.job_runs.unshift({
+    job: "export", last_attempt: scheduledTime / 1000, last_success: null,
+    outcome: null, items_changed: null, note: null,
+  });
+  await tick("0 2 * * *");
+  const prefix = "exports/2026-12-01/";
+  const manifest = await bindings.EXPORTS.get(prefix + "manifest.json");
+  const tableCounts = Object.fromEntries(tables.map(t => [t, original[t].length]));
+  expect(await manifest?.json()).toEqual({ tables: tableCounts });
+  expect(await rows("SELECT outcome, items_changed FROM job_runs WHERE job = 'export'")).toEqual([{
+    outcome: "ok", items_changed: Object.values(tableCounts).reduce((sum, n) => sum + n, 0),
+  }]);
+
+  for (const table of [...tables].reverse()) await db.exec(`DROP TABLE ${table}`);
+  await db.exec("DROP TABLE d1_migrations");
+  await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+  for (const table of tables) {
+    expect(await rows(`SELECT * FROM ${table}`)).toEqual([]);
+    const object = await bindings.EXPORTS.get(prefix + table + "-0001.ndjson.gz");
+    expect(object).toBeTruthy();
+    const ndjson = await new Response(object!.body.pipeThrough(new DecompressionStream("gzip"))).text();
+    for (const line of ndjson.trimEnd().split("\n")) {
+      const row = JSON.parse(line);
+      const columns = Object.keys(row);
+      await db.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?")})`)
+        .bind(...Object.values(row)).run();
+    }
+    expect(await rows(`SELECT * FROM ${table} ORDER BY 1`)).toEqual(original[table]);
+  }
+});
+
+it("The minute job on an empty migrated database gives 0 and null", async () => {
+  await tick("* * * * *");
+  expect(await counts()).toEqual({
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 1, totals: 1,
+  });
+  expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
+    pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0,
+    documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null,
+  } });
+});

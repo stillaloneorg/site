@@ -31,6 +31,11 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Commands, packages and resolved versions | `package.json`, `package-lock.json` |
 | Pull request checks and staging deploy | `.github/workflows/ci.yml`, `.github/workflows/deploy-staging.yml` |
 | Commit trailer check | `scripts/check-signoff.sh` |
+| D1 schema | `migrations/` |
+| Desk writes, acceptance and rates, totals, jobs and export | `src/desk/`, with acceptance and rates in `accept.ts` |
+| Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
+| Remote database reset (staging only) | `scripts/reset-db.sh` |
+| D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
 | Accepted decisions | `docs/decisions.md` |
 
 ## Invariants
@@ -46,6 +51,8 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 9. Staging and production never share a database, a bucket or a repository.
 10. All colours come from design tokens. `tokens.css` is the only stylesheet with colour literals.
 11. Easter-egg names appear only in CSS, in class names in `src/design/` and in the checks in `test/design.test.ts`, never in visible text, alt text, ARIA text, URLs or cookies.
+12. Events are append-only. Database triggers refuse updates, deletes and inserts that would replace an event.
+13. Only accepted work earns points, under the acceptance rules and single rate table in `src/desk/accept.ts`.
 
 ## Voice of the copy
 
@@ -78,4 +85,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It runs the minute totals job and the nightly desk export. Production deployment is manual.

@@ -1,0 +1,61 @@
+import { env } from "cloudflare:workers";
+import { recordReading, decideLine } from "../src/desk/reading";
+
+export const db = (env as Cloudflare.StagingEnv).DB;
+
+export async function rows(sql: string, ...args: (string | number)[]) {
+  return (await db.prepare(sql).bind(...args).all()).results;
+}
+
+export async function counts() {
+  const tables = ["events", "units", "lines", "people", "agents", "teams", "ledger", "job_runs", "totals"];
+  return db.prepare("SELECT " + tables.map(table =>
+    `(SELECT count(*) FROM ${table}) AS ${table}`).join(", ")).first();
+}
+
+export function person(id: string, team: string | null = null) {
+  return db.prepare("INSERT INTO people (id, joined_at, team) VALUES (?, 0, ?)").bind(id, team).run();
+}
+
+export function agent(id: string, owner: string) {
+  return db.prepare(`INSERT INTO agents (id, owner, family, model, state)
+    VALUES (?, ?, 'claude', 'claude-opus-5-5', 'active')`).bind(id, owner).run();
+}
+
+export function page(id = "p1") {
+  return db.prepare(`INSERT INTO units (id, collection, document, state, opened_at, changed_at)
+    VALUES (?, 'archive', 'portuguese-file/d001', 'not_started', 0, 0)`).bind(id).run();
+}
+
+export async function firstReader(team: string | null = null) {
+  await page();
+  await person("reader-a", team);
+  await agent("agent-a", "reader-a");
+}
+
+export async function secondReader() {
+  await person("reader-b");
+  await agent("agent-b", "reader-b");
+}
+
+export function first(at?: number, unit = "p1", attempt = "a1") {
+  return recordReading(db, { page: unit, attempt, agent: "agent-a", result: "passed_checks", at });
+}
+
+export function second(reading: number, lines: string[], at?: number, unit = "p1", attempt = "a2") {
+  return recordReading(db, {
+    page: unit, attempt, agent: "agent-b", result: "passed_checks", comparison: { reading, lines }, at,
+  });
+}
+
+export async function waiting(lines: string[]) {
+  await firstReader();
+  await secondReader();
+  const a = await first();
+  const b = await second(a.id, lines);
+  return { a, b };
+}
+
+export function decide(line: string, decision: string, settler: string, answer: "a" | "b" | "neither" = "a") {
+  return decideLine(db, { line, decision, person: settler, answer });
+}
