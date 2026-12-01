@@ -17,7 +17,7 @@ One round, read-only, on a bundle of the change, row 03's design and implementat
 | 11 | medium | the recovery PR fails its own check | accepted | D-4 documents it: the check fails, Fred merges, the sync sees no change |
 | 12 | medium | the walk reads the whole gap before the 25-commit cap | accepted | one `compare` call lists the gap; over 250 commits the run fails with a note; two-minute target stated as "when runs succeed" and measured |
 | 13 | medium | `lines_waiting` and `documents_finished` still count held pages | accepted in part | `lines_waiting` leaves out held units; `documents_finished` left alone (a hold after publication is row 13's removal), risk line |
-| 14 | medium | migration grants `publish` to pre-existing units | rejected | the only such rows are row 03's test and measurement data (production empty, staging reset before the slice); a `held` default would break row 03's totals tests |
+| 14 | medium | migration grants `publish` to pre-existing units | rejected | the default also applies to future inserts that omit the column. Row 03's fixtures insert units without permissions and expect them to count in the totals; registry imports explicitly set each page's permissions |
 | 15 | medium | incomplete inventory accepted; widening padding renames ids | accepted | exactly pages 1..`page_count`; padding to at least three digits per page, independent of file size |
 | 16 | medium | `file` not bound to path; case-only aliases; slash-bearing ids | accepted in part | `file` equals file name; case-only collisions refused; ids are one segment, slash ids left to the first such collection (non-goal) |
 | 17 | medium | `holder_link` ↔ `shown` needs the fingerprint to change | accepted | permission update also sets `scan_sha256` |
@@ -33,5 +33,7 @@ One round, read-only, on a bundle of the change, row 03's design and implementat
 | 27 | low | unlabelled figures; cold-isolate token mint; task 6.4 missing | accepted | labels and sources added; 60–120 calls/hour; references fixed |
 | 28 | low | approver per environment; fifth-state question; empty marker blocks | accepted in part | approver, App and installation ids are code constants (no vars edit at all); no row 05 block; the "finished" question stays because the prompt requires it as an Open Question |
 | 29 | low | separate production rights document and PR | accepted | the three findings go to `site` `docs/decisions.md`; `index/docs/rights/br-an.md` and its PR cut |
+
+This table records the first review. The final review revises its outcomes on case-only paths, the staging merge exercise, token access and cost, and row 05 blocks in `review-20261201-fable.md`.
 
 Totals: 20 accepted, 6 accepted in part, 3 rejected (14, 18, 25).
