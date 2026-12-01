@@ -1,0 +1,68 @@
+import type { Child } from "hono/jsx";
+
+type FieldProps = {
+  id: string;
+  label: string;
+  value?: string;
+  options?: string[];
+  hint?: string;
+  error?: string;
+  disabled?: boolean;
+};
+
+export function Field({ id, label, value, options, hint, error, disabled }: FieldProps) {
+  const message = error || hint;
+  const hintId = message ? `${id}-hint` : undefined;
+  const attrs = {
+    id, name: id, class: "fi", disabled,
+    "aria-invalid": error ? "true" as const : undefined,
+    "aria-describedby": hintId,
+  };
+  return (
+    <div>
+      <label class="fi-l" for={id}>{label}</label>
+      {options ? (
+        <div class="selw">
+          <select {...attrs}>
+            {options.map(option => <option value={option} selected={option === value}>{option}</option>)}
+          </select>
+        </div>
+      ) : <input type="text" {...attrs} value={value} />}
+      {message && <p id={hintId} class={error ? "note field-error" : "note"}>{message}</p>}
+    </div>
+  );
+}
+
+export function LiveDot() {
+  return <span class="green-fireball" aria-hidden="true" />;
+}
+
+export function Readout({ label, value, detail, live }: { label: string; value: string; detail: Child; live?: boolean }) {
+  return (
+    <div class="ro">
+      <div class="ro-l">{live && <LiveDot />}{label}</div>
+      <div class="ro-v">{value}</div>
+      <div class="ro-m">{detail}</div>
+    </div>
+  );
+}
+
+export function Notice({ kind, title, children }: { kind: "tinted" | "quiet" | "error"; title?: string; children: Child }) {
+  if (kind === "quiet") return <p class="note">{title && <strong>{title} </strong>}{children}</p>;
+  return (
+    <div class={kind === "error" ? "tnote notice-error" : "tnote"}>
+      {title && <h3>{title}</h3>}
+      <p>{children}</p>
+    </div>
+  );
+}
+
+export function Card({ title, text, href, action }: { title: string; text: string; href: string; action: string }) {
+  return (
+    <div class="fig">
+      <h3>{title}</h3>
+      <p>{text}</p>
+      <a href={href} class="btn btn-primary">{action}</a>
+    </div>
+  );
+}
