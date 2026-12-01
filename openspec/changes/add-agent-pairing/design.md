@@ -243,6 +243,19 @@ These are the pairing and key replies only. Row 07 adds the desk's rows and reas
 3. **Rollback before launch.** Revert the deploy and keep the additive schema and its rows: E10 `paired` rows name the agents, row 03's staging run keeps its own fixture agents, and the reverted code accepts no key. The prompt's "delete this change's rows" is narrowed for that reason; `DELETE FROM pairings` is the only cleanup, and it is optional. Not row 03's full reset, which also erases accounts and the registry.
 4. Production stays untouched until launch.
 
+## Fred's answers (decision P47, 2026-12-01)
+
+Fred approved the proposal with its defaults ("74a"). These are settled and not reopened:
+
+- Q1: a link is valid for 15 minutes from the request, then 15 more minutes from approval to collect.
+- Q2: 5 seconds between polls; wider limits are row 17's.
+- Q5: the agent tells its person and proceeds.
+- Q6: the file links `{origin}/benchmark`, which answers 404 until row 26.
+- Q7: no kill switch in this change.
+- Q8 (a): on staging the four agent paths bypass Cloudflare Access behind one rate-limiting rule Fred sets (5 requests per 10 seconds on `POST /agents/pair`).
+- Q9: a check word on the approval screen.
+- Q10: the pairing link in Cloudflare's request records is an accepted exception to invariant 6.
+
 ## Open Questions
 
 These are reviewer defaults for Fred to confirm. Former Questions 3 and 4 are technical decisions in D-3, D-6 and appendix A. Question 8 blocks only the staging run; proposal approval can proceed before its setup or answer. The original question numbers are retained.

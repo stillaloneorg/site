@@ -10,13 +10,13 @@ Before section 3, check assumptions B1 to B9 in `design.md` against the accumula
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-15, the owner questions, the draft file in appendix A) and the deltas for `agent-instructions`, `agent-pairing` and `agent-keys`
 - [x] 1.3 `openspec validate add-agent-pairing --strict` green (2026-12-01)
 - [x] 1.4 One cross-review by Astra high (Codex account C), in two passes because the first sandbox could not read the planning files. Verdict before the edits: "rejected". 33 findings (10 high): 27 accepted, 5 accepted in part, 1 rejected; matrix in `review-20261201-astra.md`; validation green again after the edits (2026-12-01). Grok skipped (no quota until 2026-12-03)
-- [ ] 1.5 Pull request `feat/add-agent-pairing--proposal` → `feat/add-agent-pairing`; board updated
+- [x] 1.5 Pull request `feat/add-agent-pairing--proposal` → `feat/add-agent-pairing`; board updated (PR #12, merged)
 - [x] 1.6 Apply Fable’s final review (2026-12-01), including the built row 04 contracts; point-by-point record in `review-20261201-fable.md`
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approved the proposal and confirmed or revised the defaults for Q1, Q2, Q5 to Q7, Q9 and Q10. Q8 may be settled separately before the staging run. Record the answers in `design.md`
-- [ ] 2.2 Proposal merged into the accumulator; row 04 merged into `main` and `main` merged into the accumulator. Implementation starts after this
+- [x] 2.1 Fred approved the proposal and confirmed or revised the defaults for Q1, Q2, Q5 to Q7, Q9 and Q10. Q8 may be settled separately before the staging run. Record the answers in `design.md`. Done: decision P47 (2026-12-01), recorded in `design.md` → Fred's answers
+- [x] 2.2 Proposal merged into the accumulator; row 04 merged into `main` and `main` merged into the accumulator. Implementation starts after this. Done: base `a1c196f`; B1 to B9 checked against it, no difference
 
 ## 3. Schema, instructions file and pairing
 
