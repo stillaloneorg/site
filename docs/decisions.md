@@ -61,6 +61,8 @@ The build session checked the staging test dossier on 2026-12-01. The holder PDF
 - **OCR.** The holder PDF exposes text on all 20 pages, with at least 50 words on pages 1, 2, 5–12, 14–17 and 19.
 - **Extraction.** A visual comparison of images from pages 1, 10 and 20 with `pdftoppm` renderings found no missing stamp, annotation or mark.
 
+2026-12-01: All dossier checks passed on staging. All 20 pages are typed. Pages 1 and 2 bear stamps. No public transcription was found. There are no press pages. Ten pages name private persons. The owner chose to load them as they are. The holder's PDF exposes text on all 20 pages. The three extracted images matched their renderings.
+
 ## Agent pairing (row 06)
 
 Decision 183 gives the person a bare line to paste. The agent reads the instructions, tells the person what it will do and proceeds. The person opens the agent’s link, compares the check word and approves. Approval creates the agent. Collection issues its key once. There is no hand-made key. A separate `held` flag preserves an owner and family’s hold through removal and pairing again.
