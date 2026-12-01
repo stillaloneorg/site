@@ -1,0 +1,69 @@
+TDD: the executor writes the tests first, and a green suite ends the phase. Mark a box `[x]` only with proof on its line: date, SHA, command and time `[measured]`.
+
+## 1. Proposal
+
+- [x] 1.1 Check the premises against the disk (row 01's stack, mockup tokens, collapse points, fields, traps, contrast) and record them in `design.md` → Context
+- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-14, three Open Questions with proposed defaults) and the deltas for `design-system` and `site-shell`
+- [x] 1.3 `openspec validate add-design-system --strict` passes (2026-12-01, before and after the review edits)
+- [x] 1.4 One review by Astra high (account C, 2026-12-01; Grok skipped, no quota): 15 findings, 2 high, 12 accepted, 1 accepted in part, 2 rejected; matrix in `review-20261201-astra.md`
+- [ ] 1.5 Pull request `feat/add-design-system--proposal` → `feat/add-design-system`; board updated
+
+## 2. Gate: Fred approves the proposal
+
+- [ ] 2.1 Fred approved the proposal. His answers to Open Questions 1–3, or the defaults where he left one open, are recorded in `design.md` and are not re-argued
+- [ ] 2.2 The proposal pull request is merged into `feat/add-design-system` with the approval recorded. Implementation starts only after this
+
+## 3. Tokens, shell, components and gallery
+
+TDD, targeted: the scenarios below are proven in isolation with minimal invented data, in seconds. The existing suite runs once, at the end.
+
+- [ ] 3.1 Write `test/design.test.ts` first, with the four tests of D-14:
+  - shell render (signed out and signed in: "Docs", no "Docs for agents", `aria-current`, "48,210 pts", no `<script src`);
+  - gallery 200 on staging, 404 on production, and query parameter over cookie;
+  - token contrast in both themes;
+  - the raw-colour check.
+
+  Run only this file and record the red run (command and summary). If `import.meta.glob` with `?raw` fails in the Workers pool, move the contrast and raw-colour checks to `scripts/check-design.mjs`, run before `vitest run` (D-14), and record that on this line
+- [ ] 3.2 Write `public/assets/tokens.css` (D-3, with Open Question 1's answer or the default) and `public/_headers` (D-2). Add `"assets": { "directory": "./public" }` inside the row 02 block of `wrangler.jsonc`
+- [ ] 3.3 Write `public/assets/site.css`. It holds the base, `.setka`, `.saucer-skip`, the focus ring, reduced motion, the shell (header, compact menu, avatar menu, second row, footer; collapse at 1240 and 1340 px), buttons, fields, notices, the readout, the table with phone cards, the live dot (`.green-fireball`, `@keyframes twinkle`) and the card. Copy values from the mockup classes named in `design.md` and change only what D-4 and D-6 say
+- [ ] 3.4 Write `src/design/`:
+  - the logo, the shell (signed out and signed in, current-page marking, D-11 paths and the `theme` cookie read);
+  - the inline script (D-6);
+  - `Field`, `Readout`, `Notice`, `Card` and `LiveDot`;
+  - the gallery page (D-13), using only the sample data in `spec-screens-shared.md`
+- [ ] 3.5 Register `GET /_gallery` inside the row 02 block of `src/index.tsx`, with 404 unless `ENVIRONMENT` is `staging`
+- [ ] 3.6 The isolated tests pass. Record the red-to-green evidence and the time `[measured]`
+- [ ] 3.7 Write `scripts/gallery-screenshots.sh` (D-13). Run it against `npm run dev` (`http://localhost:8787/_gallery`), record its duration `[measured]`, and put the six images in the folder Fred names, outside the repository
+
+## 4. Manual checks, costs and knowledge layer
+
+- [ ] 4.1 At 390 px in both themes, a person confirms:
+  - there is no horizontal scroll;
+  - the keyboard focus is visible;
+  - the skip link moves focus to `main`;
+  - headings, the footer's included, run in order;
+  - a long handle is truncated in the chip at 1440 px and wraps in the open compact menu at 390 px;
+  - Escape closes both menus with scripts on;
+  - the menus open and close with Enter with scripts off;
+  - the pulse stops under reduced motion.
+
+  Record who checked and when
+- [ ] 4.2 Search the rendered gallery's text and non-class attributes for the ten egg names and find none. Search the source and find them only in `public/assets/*.css` and `src/design/`. Record the commands
+- [ ] 4.3 Measure and record in this file:
+  - `site.css` and `tokens.css` sizes, raw and gzipped;
+  - the gallery's HTML size and its request count (two stylesheets, plus Google Fonts and its font files);
+  - the screenshot script's duration.
+
+  Mark each figure `[measured]`
+- [ ] 4.4 Update `README.md` (staging address, gallery, screenshot script), `CLAUDE.md` and `AGENTS.md`. In both instruction files, add to "Where things live" (tokens, site CSS, `src/design/`, gallery, script) and to the invariants (colours only from tokens; eggs only from the list, never in visible text). Record D-1, D-2, D-5, D-8 and the Open Question answers in `docs/decisions.md`
+
+## 5. Closing
+
+- [ ] 5.1 The whole existing suite, one run, by the architect: `npm run typecheck` and `npm test` pass. Record the time `[measured]`
+- [ ] 5.2 Internal pull requests are merged into `feat/add-design-system`. Run `openspec archive add-design-system` there, then `git merge` `main` into it. The affected suite passes
+- [ ] 5.3 Final pull request `feat/add-design-system` → `main`, with CI green. Fred squash-merges it
+- [ ] 5.4 After the staging deploy:
+  - `https://staging.stillalone.org/_gallery` shows every component in both themes;
+  - the production gallery returns 404 once production exists;
+  - Fred has reviewed the six screenshots, and each one shows the footer;
+  - `curl -sI https://staging.stillalone.org/assets/site.css` shows `X-Robots-Tag: noindex, nofollow`.
