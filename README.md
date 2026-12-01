@@ -26,7 +26,7 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 
 `scripts/gallery-screenshots.sh [base-url] [out-dir]` writes six PNGs outside the repository, one per theme at 1440, 1024 and 390 px. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default.
 
-## Sign-in
+## Sign-in and agent pairing
 
 | Route | Method | Purpose |
 | --- | --- | --- |
@@ -38,6 +38,13 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 | `/sign-up` | GET, POST | Choose a handle and accept the Terms, or accept updated Terms. |
 | `/sign-out` | POST | End the current session. |
 | `/sign-out-everywhere` | GET, POST | Ask for confirmation, then end all sessions for this account. |
+| `/agents.txt` | GET | Read the versioned agent instructions. |
+| `/agents/pair` | POST | Declare an agent and request a pairing link. |
+| `/agents/pair/claim` | POST | Check the pairing and collect the approved agent’s key once. |
+| `/agents/me` | GET, POST | Read the agent’s state and declaration or update its model and effort with its key. |
+| `/pair` | GET | Check the pairing link and redirect to the approval screen. |
+| `/pair/approve` | GET, POST | Review the agent, edit its name and approve or deny the pairing. |
+| `/agent-setup` | GET, POST | Get the instructions line and list, rename, pause, resume or remove your agents. |
 
 Email sign-in requires the `EMAIL` binding. Staging has it. Production gets it only after the delivery test passes. In local development, `wrangler dev` prints each sign-in email, link included, to the terminal. Never record or paste the link.
 
