@@ -25,12 +25,13 @@ function checkCheckout(index: string) {
   }
   if (git("rev-parse", "--show-prefix")) throw new Error("--index must be the checkout root");
   if (git("status", "--porcelain")) throw new Error("index checkout is not clean");
-  if (!/(?:^|[/:])index-staging(?:\.git)?$/.test(git("remote", "get-url", "origin"))) {
-    throw new Error("origin must name the index-staging repository");
+  const origin = git("remote", "get-url", "origin");
+  if (!/^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)stillaloneorg\/index-staging(?:\.git)?$/.test(origin)) {
+    throw new Error("origin must name the stillaloneorg/index-staging repository");
   }
-  git("fetch", "origin", "main");
+  git("fetch", "origin", "refs/heads/main:refs/remotes/origin/main");
   const head = git("rev-parse", "HEAD");
-  if (head !== git("rev-parse", "origin/main") || head !== git("rev-parse", "FETCH_HEAD")) {
+  if (head !== git("rev-parse", "origin/main")) {
     throw new Error("index checkout HEAD differs from the fetched origin/main");
   }
 }
@@ -72,7 +73,17 @@ function inspectImages(pdf: string, previous: PageList | null) {
   });
 }
 
-async function stagingClient() {
+function endpointOverride(name: string, fallback: string) {
+  const value = process.env[name];
+  if (value === undefined) return fallback;
+  const url = new URL(value);
+  if (!["http:", "https:"].includes(url.protocol) || !["127.0.0.1", "localhost"].includes(url.hostname)) {
+    throw new Error(`${name} must use localhost or 127.0.0.1 over HTTP(S)`);
+  }
+  return value;
+}
+
+async function stagingClient(api: string) {
   const { AwsClient } = await import("aws4fetch");
   let token: string;
   try {
@@ -81,7 +92,6 @@ async function stagingClient() {
     throw new Error("Could not read the staging R2 credential");
   }
   if (!token) throw new Error("Empty staging R2 credential");
-  const api = process.env.LOAD_SCANS_CLOUDFLARE_API ?? "https://api.cloudflare.com/client/v4";
   const response = await fetch(`${api}/accounts/${ACCOUNT_ID}/tokens/verify`, {
     headers: { Authorization: `Bearer ${token}` }, redirect: "error",
   });
@@ -106,6 +116,8 @@ async function run() {
   if (!file || file.includes("/") || file === "." || file === "..") throw new Error("--file must be a single file reference");
   if (!url || !["http:", "https:"].includes(new URL(url).protocol)) throw new Error("--url must be an HTTP(S) holder URL");
   if (!index) throw new Error("--index is required");
+  const api = endpointOverride("LOAD_SCANS_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4");
+  const endpoint = endpointOverride("LOAD_SCANS_R2_ENDPOINT", `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`);
   const checkout = resolve(index);
   checkCheckout(checkout);
   const path = `projects/${project}/${file}.yaml`;
@@ -123,7 +135,7 @@ async function run() {
     if (!result.ok) throw new Error(result.error);
     previous = result.value;
   }
-  const client = await stagingClient();
+  const client = await stagingClient(api);
   const response = await fetch(url, { redirect: "error" });
   if (!response.ok) throw new Error(`Holder returned HTTP ${response.status}`);
   const pdf = Buffer.from(await response.arrayBuffer());
@@ -141,7 +153,6 @@ async function run() {
     const list: PageList = { file, holder_url: url, file_sha256: hash, page_count: names.length,
       scan: previous?.scan ?? "shown", text: previous?.text ?? "publish", pages: [] };
     const entries = new Map(previous?.pages.map(entry => [entry.page, entry]));
-    const endpoint = process.env.LOAD_SCANS_R2_ENDPOINT ?? `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`;
     const uploads = [];
     for (const [i, name] of names.entries()) {
       const page = i + 1;
@@ -186,7 +197,7 @@ async function run() {
     } finally {
       rmSync(pending, { force: true });
     }
-    console.log(`pages=${names.length} bytes=${bytes} uploaded=${uploaded} skipped=${names.length - uploaded} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
+    console.log(`pages=${names.length} bytes=${bytes} uploaded=${uploaded} skipped=${uploads.length - uploaded} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

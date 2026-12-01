@@ -46,7 +46,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       ctx.waitUntil(runJob(env.DB, "totals", at, () => publishTotals(env.DB, at)));
       // row 05: registry sync
       // R8 records the failure, and the registry must not fail the minute tick.
-      ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch(() => undefined));
+      ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch((error: unknown) => {
+        console.error(error instanceof Error ? error.message : "Registry sync failed");
+      }));
       // end row 05
       break;
     case "0 2 * * *":

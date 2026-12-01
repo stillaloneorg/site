@@ -2,7 +2,7 @@
 
 ## Scans
 
-The build session measured the staging test dossier locally on 2026-12-01. MB are decimal. R2 `scans/` holds the extracted page images.
+The build session measured the staging test dossier locally on 2026-12-01. On the same date, `pdfimages -v` on the extraction host reported Poppler 26.06.0. The original timing record omitted the version. MB are decimal. R2 `scans/` holds the extracted page images.
 
 | Metric | Result |
 | --- | --- |
@@ -12,6 +12,8 @@ The build session measured the staging test dossier locally on 2026-12-01. MB ar
 | Local extraction time | 2.4 s [measured] |
 | Upload to the staging bucket and total loading time | **owed (staging)** |
 | Time from merge to mirror update | **owed (staging)** |
+
+The stored fingerprint covers the PNG bytes Poppler writes for each CCITT page. Another Poppler or zlib version may produce different bytes for the same pixels. A reload then stops and reports both the stored and extracted hashes. Design D-7 reports 13 CCITT pages, while the page ranges in the [dossier checks](decisions.md#staging-test-dossier-checks) account for 12.
 
 ## GitHub API calls
 
@@ -45,4 +47,4 @@ The change adds no page, route, style or browser script. Page JavaScript added i
 
 ## D1 batch risk
 
-A page list of several hundred pages adds a D1 statement per page to one batch [estimated: `src/registry/sync.ts`]. The first large collection (row 29) must check D1's per-invocation limits.
+A large page list adds one D1 statement per page to a single commit batch. If D1 refuses the batch, the cursor stays at the previous commit and later merges wait behind it on every retry. Revisit the batch size at row 29 (`add-collection-onboarding`).

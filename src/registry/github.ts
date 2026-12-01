@@ -55,7 +55,10 @@ export async function registryClient(env: GitHubEnv, fetchFn = fetch) {
       "Content-Type": "application/json" },
     body: JSON.stringify({ repositories: [repository.split("/")[1]], permissions: { contents: "read", pull_requests: "read" } }),
   }));
-  const { token } = await minted.json<{ token: string }>();
+  // A JSON parse error can quote the token response in the scheduled job's log.
+  const { token } = await minted.json<{ token: string }>().catch(() => {
+    throw new Error("Invalid installation token response");
+  });
   if (!nonempty(token)) throw new Error("Missing installation token");
 
   const prefix = `/repos/${repository}/`;
@@ -72,10 +75,15 @@ export async function registryClient(env: GitHubEnv, fetchFn = fetch) {
     return data.tree;
   }
 
-  // Keep fetch outside the JSON fallback. No response at all fails the job.
+  // Read the whole body before treating malformed JSON as missing approval evidence.
   async function lookup<T>(path: string) {
-    const response = await get(path);
-    return response.ok ? response.json<T>().catch(() => null) : null;
+    const response = await read(path);
+    const body = await response.text();
+    try {
+      return JSON.parse(body) as T;
+    } catch {
+      return null;
+    }
   }
 
   return {
@@ -127,8 +135,7 @@ export async function registryClient(env: GitHubEnv, fetchFn = fetch) {
     async blob(sha: string) {
       const data = await (await read("git/blobs/" + encodeURIComponent(sha))).json<{ encoding: string; content: string }>();
       if (data.encoding !== "base64" || typeof data.content !== "string") throw new Error("Invalid GitHub blob");
-      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false })
-        .decode(Uint8Array.from(atob(data.content), c => c.charCodeAt(0)));
+      return Uint8Array.from(atob(data.content), c => c.charCodeAt(0));
     },
     async approval(sha: string) {
       const pulls = await lookup<{ merge_commit_sha: string | null; number: number }[]>(`commits/${encodeURIComponent(sha)}/pulls`);

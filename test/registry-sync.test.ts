@@ -20,6 +20,11 @@ function mirror(id = "br-an") {
   return db.prepare("SELECT * FROM projects WHERE id = ?").bind(id).first();
 }
 
+function snapshot() {
+  return Promise.all(["projects", "registry_files", "events", "units", "registry_cursor"]
+    .map(table => rows("SELECT * FROM " + table + " ORDER BY 1")));
+}
+
 async function refusal(commit: string, reason: string, id = "br-an") {
   const path = `projects/${id}.yaml`;
   const events = await rows("SELECT * FROM events WHERE kind = 'registry' AND ref = ? AND collection = ?", commit, id);
@@ -40,11 +45,11 @@ it("Fred's merge changes the state", async () => {
 
 it("A change by another account is ignored and recorded", async () => {
   const env = await registryEnv();
-  const ids = ["direct", "other", "branch"];
+  const ids = ["direct", "other", "branch", "associated"];
   const gh = history("approved", ids);
-  const cases = [null, { by: 17 }, { branch: "review" }];
+  const cases = [null, { by: 17 }, { branch: "review" }, { mergeSha: gh.head }];
   const commits = ids.map((id, i) => gh.commit({ [id + ".yaml"]: project("open", id) }, cases[i]));
-  expect(await syncRegistry(env, 100, gh.fetch)).toBe(6);
+  expect(await syncRegistry(env, 100, gh.fetch)).toBe(2 * ids.length);
   for (const [i, id] of ids.entries()) {
     expect(await mirror(id)).toMatchObject({ state: "approved" });
     await refusal(commits[i], "not_approver", id);
@@ -60,7 +65,7 @@ it("An unverifiable merge does not block a later pause", async () => {
   const pause = gh.commit({ [file]: project("paused") });
   const fetchFn: typeof fetch = async (input, init) => {
     if (new Request(input, init).url.endsWith(`/commits/${unavailable}/pulls`)) {
-      return new Response(null, { status: 500 });
+      return new Response("invalid JSON");
     }
     return gh.fetch(input, init);
   };
@@ -72,6 +77,53 @@ it("An unverifiable merge does not block a later pause", async () => {
   expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: pause }]);
   expect(await rows("SELECT job, outcome, items_changed FROM job_runs"))
     .toEqual([{ job: "registry", outcome: "ok", items_changed: 1 }]);
+});
+
+it.each([
+  { status: 500, lookup: "association" },
+  { status: 429, lookup: "detail" },
+  { status: 403, lookup: "detail" },
+])("An HTTP $status on the $lookup lookup retries the same merge", async ({ status, lookup }) => {
+  const env = await registryEnv();
+  const gh = history("draft");
+  await syncRegistry(env, 100, gh.fetch);
+  const merge = gh.commit({ [file]: project("approved") });
+  const before = await snapshot();
+  const fetchFn: typeof fetch = async (input, init) => {
+    const path = new URL(new Request(input, init).url).pathname;
+    if (lookup === "association" ? path.endsWith(`/commits/${merge}/pulls`) : /\/pulls\/\d+$/.test(path)) {
+      return new Response(null, { status, headers: status === 403 ? { "X-RateLimit-Remaining": "0" } : {} });
+    }
+    return gh.fetch(input, init);
+  };
+  await expect(runJob(db, "registry", 160, () => syncRegistry(env, 160, fetchFn)))
+    .rejects.toThrow(`Registry GitHub HTTP ${status}`);
+  expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
+  expect(await snapshot()).toEqual(before);
+  await runJob(db, "registry", 220, () => syncRegistry(env, 220, gh.fetch));
+  expect(await mirror()).toMatchObject({ state: "approved", commit: merge });
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: merge }]);
+});
+
+it("A Latin-1 project file is refused and a later pause applies", async () => {
+  const env = await registryEnv();
+  const gh = history("open");
+  await syncRegistry(env, 100, gh.fetch);
+  const content = project("draft", "other", "Café");
+  const bad = gh.commit({ "other.yaml": content });
+  const latin1: typeof fetch = async (input, init) => {
+    if (new Request(input, init).url.includes("/git/blobs/")) {
+      return Response.json({ encoding: "base64", content: btoa(content) });
+    }
+    return gh.fetch(input, init);
+  };
+  expect(await syncRegistry(env, 160, latin1)).toBe(0);
+  await refusal(bad, "invalid", "other");
+  expect(await mirror("other")).toBeNull();
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: bad }]);
+  const pause = gh.commit({ [file]: project("paused") });
+  expect(await syncRegistry(env, 220, gh.fetch)).toBe(1);
+  expect(await mirror()).toMatchObject({ state: "paused", commit: pause });
 });
 
 it("A later merge by Fred does not carry an earlier unapproved change", async () => {
@@ -134,8 +186,6 @@ it("Running the same commit twice writes nothing new", async () => {
   const gh = history("draft");
   await syncRegistry(env, 10, gh.fetch);
   gh.commit({ [file]: project("approved"), "br-an/A.yaml": pages("A", "publish") });
-  const snapshot = () => Promise.all(["projects", "registry_files", "events", "units", "registry_cursor"]
-    .map(table => rows("SELECT * FROM " + table + " ORDER BY 1")));
   let winner: Awaited<ReturnType<typeof snapshot>> | undefined;
   const overlap: typeof fetch = async (input, init) => {
     const response = await gh.fetch(input, init);
@@ -199,6 +249,44 @@ it("first run walks a paginated history with a side branch", async () => {
   ]);
   expect(await mirror("side")).toBeNull();
   expect(await mirror()).toMatchObject({ state: "approved", commit: head });
+});
+
+it("A 26-commit gap finishes in two runs", async () => {
+  const env = await registryEnv();
+  const gh = history("draft");
+  await syncRegistry(env, 100, gh.fetch);
+  for (let i = 0; i < 24; i++) gh.commit();
+  const approved = gh.commit({ [file]: project("approved") });
+  const open = gh.commit({ [file]: project("open") });
+  expect(await syncRegistry(env, 160, gh.fetch)).toBe(1);
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: approved }]);
+  expect(await mirror()).toMatchObject({ state: "approved", commit: approved });
+  expect(await syncRegistry(env, 220, gh.fetch)).toBe(1);
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit: open }]);
+  expect(await mirror()).toMatchObject({ state: "open", commit: open });
+});
+
+it("A gap over 250 commits fails before applying any commit", async () => {
+  const env = await registryEnv();
+  const gh = history("draft");
+  await syncRegistry(env, 100, gh.fetch);
+  const before = await snapshot();
+  gh.commit({ [file]: project("approved") });
+  for (let i = 0; i < 250; i++) gh.commit();
+  await expect(syncRegistry(env, 160, gh.fetch)).rejects.toThrow("Registry gap exceeds 250 commits");
+  expect(await snapshot()).toEqual(before);
+});
+
+it("A cursor reachable only through a second parent fails the walk", async () => {
+  const env = await registryEnv();
+  const gh = history("draft");
+  const root = gh.head;
+  const cursor = gh.commit();
+  await syncRegistry(env, 100, gh.fetch);
+  const before = await snapshot();
+  gh.commit({ [file]: project("approved") }, {}, [root, cursor]);
+  await expect(syncRegistry(env, 160, gh.fetch)).rejects.toThrow("Incomplete history or cursor outside first-parent chain");
+  expect(await snapshot()).toEqual(before);
 });
 
 it('ENVIRONMENT = "preview" fails before any request', async () => {

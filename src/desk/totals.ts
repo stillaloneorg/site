@@ -1,4 +1,4 @@
-// The page counts share a scan of the state index. Each scalar subquery runs once.
+// The page counts share one scan of units filtered by text permission. Each scalar subquery runs once.
 const counts = {
   pages_known: "count(*)",
   pages_read_once: "count(*) FILTER (WHERE state <> 'not_started')",

@@ -45,3 +45,18 @@ it("A held PURSUE item adds nothing to pages known", async () => {
   ]);
   expect(await rows("SELECT status FROM lines WHERE unit = ?", id)).toEqual([{ status: "open" }]);
 });
+
+it("Editing one page keeps unchanged pages' timestamps", async () => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const list = JSON.parse(pages("A", "publish", 2));
+  gh.commit({ "uk.yaml": project("draft", "uk"), "uk/A.yaml": JSON.stringify(list) });
+  await syncRegistry(env, 100, gh.fetch);
+  list.pages[1].text = "held";
+  gh.commit({ "uk/A.yaml": JSON.stringify(list) });
+  expect(await syncRegistry(env, 160, gh.fetch)).toBe(1);
+  expect(await rows("SELECT holder_page, text_use, changed_at FROM units ORDER BY holder_page")).toEqual([
+    { holder_page: 1, text_use: "publish", changed_at: 100 },
+    { holder_page: 2, text_use: "held", changed_at: 160 },
+  ]);
+});

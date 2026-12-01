@@ -12,7 +12,7 @@ const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
 
 async function tick(cron: string) {
   const ctx = createExecutionContext();
-  worker.scheduled(createScheduledController({ cron, scheduledTime }), bindings, ctx);
+  worker.scheduled(createScheduledController({ cron, scheduledTime }), { ...bindings, GITHUB_APP_KEY: "" }, ctx);
   await waitOnExecutionContext(ctx);
 }
 
@@ -66,6 +66,7 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
   expect(await counts()).toEqual({
     events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 2, totals: 1, // The registry job records its own run.
   });
+  expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0,
     documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null,

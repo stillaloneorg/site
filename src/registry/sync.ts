@@ -5,6 +5,7 @@ import { effectivePage, validatePageList, validateProject, type PageList, type P
 type Client = Awaited<ReturnType<typeof registryClient>>;
 type SyncEnv = { DB: D1Database; ENVIRONMENT: string; GITHUB_APP_KEY: string };
 const cursorGuard = '(SELECT "commit" FROM registry_cursor WHERE id = 1) IS ?';
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 const projectPath = /^projects\/([a-z0-9-]+)\.yaml$/;
 const listPath = /^projects\/([a-z0-9-]+)\/([^/]+)\.yaml$/;
 
@@ -68,7 +69,16 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
       refuse("invalid");
       continue;
     }
-    const content = blob === null ? null : await client.blob(blob);
+    let content: string | null = null;
+    if (blob !== null) {
+      const bytes = await client.blob(blob);
+      try {
+        content = utf8.decode(bytes);
+      } catch {
+        refuse("invalid");
+        continue;
+      }
+    }
     if (project) {
       const data = await db.prepare("SELECT data FROM projects WHERE id = ?").bind(id).first<string>("data");
       const previous: ProjectFile | null = data === null ? null : JSON.parse(data);
@@ -91,7 +101,7 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
     } else {
       const projectAccepted = projects.has(id) ||
         await db.prepare("SELECT id FROM projects WHERE id = ?").bind(id).first("id") !== null;
-      const previous: PageList | null = last === null ? null : parse(await client.blob(last));
+      const previous: PageList | null = last === null ? null : parse(utf8.decode(await client.blob(last)));
       const result = validatePageList(path, content, previous, projectAccepted, { repository: client.repository });
       if (!result.ok) {
         refuse("invalid");
@@ -104,7 +114,9 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
           scan_use, text_use, state, opened_at, changed_at)
           SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'not_started', ?, ? WHERE ${cursorGuard}
           ON CONFLICT(id) DO UPDATE SET scan_use = excluded.scan_use, text_use = excluded.text_use,
-            scan_sha256 = excluded.scan_sha256, changed_at = excluded.changed_at`)
+            scan_sha256 = excluded.scan_sha256, changed_at = excluded.changed_at
+          WHERE units.scan_use IS NOT excluded.scan_use OR units.text_use IS NOT excluded.text_use
+            OR units.scan_sha256 IS NOT excluded.scan_sha256`)
           .bind(file + "/p" + String(entry.page).padStart(3, "0"), id, file + "/d001", file, entry.page,
             scan === "shown" ? entry.sha256! : null, scan, text, at, at, parent));
       }

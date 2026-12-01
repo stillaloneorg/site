@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -98,7 +98,10 @@ async function fixture(t: TestContext) {
   const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const url = endpoint + "/holder.pdf";
   const marker = join(dir, "cred-ran");
-  const env = { ...process.env, TMPDIR: dir, npm_config_cache: join(dir, "npm-cache"), PATH: dir + ":" + process.env.PATH,
+  // The staging SSH URL reads the local bare repository throughout the test.
+  const ssh = join(dir, "fixture-ssh");
+  writeFileSync(ssh, '#!/bin/sh\nexec git-upload-pack "$TMPDIR/index-staging.git"\n', { mode: 0o755 });
+  const env = { ...process.env, GIT_SSH_COMMAND: undefined, GIT_SSH: ssh, GIT_SSH_VARIANT: "simple", TMPDIR: dir, npm_config_cache: join(dir, "npm-cache"), PATH: dir + ":" + process.env.PATH,
     GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", LOAD_SCANS_CLOUDFLARE_API: endpoint, LOAD_SCANS_R2_ENDPOINT: endpoint };
   writeFileSync(join(dir, "cred"), `#!/bin/sh\ntouch "$TMPDIR/cred-ran"\n[ "$*" = "get stillalone/cloudflare-r2/staging/site" ] || exit 1\necho ${token}\n`, { mode: 0o755 });
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "user.name=Fixture",
@@ -108,6 +111,8 @@ async function fixture(t: TestContext) {
   git(seed, "commit", "--allow-empty", "-m", "Initial fixture");
   git(dir, "clone", "--bare", seed, bare);
   git(dir, "clone", bare, checkout);
+  git(checkout, "remote", "set-url", "origin", "git@github.com:stillaloneorg/index-staging.git");
+  git(checkout, "remote", "set-url", "--push", "origin", bare);
   function publishList() {
     git(checkout, "add", listPath);
     git(checkout, "commit", "-m", "Record fixture page list");
@@ -135,6 +140,22 @@ test("The production bucket stays empty during the slice", async t => {
   assert.deepEqual(f.requests, []);
 });
 
+test("Endpoint overrides outside loopback stop before checkout or credential access", t => {
+  const dir = mkdtempSync(join(root, ".load-scans-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, "cred-ran");
+  writeFileSync(join(dir, "cred"), '#!/bin/sh\ntouch "$TMPDIR/cred-ran"\nexit 1\n', { mode: 0o755 });
+  for (const key of ["LOAD_SCANS_CLOUDFLARE_API", "LOAD_SCANS_R2_ENDPOINT"]) {
+    const result = spawnSync(process.execPath, ["scripts/load-scans.ts", "--env", "staging", "--project", "br-an",
+      "--file", file, "--url", "http://localhost/holder.pdf", "--index", dir], { cwd: root, encoding: "utf8",
+      env: { ...process.env, TMPDIR: dir, PATH: dir + ":" + process.env.PATH, LOAD_SCANS_CLOUDFLARE_API: "http://localhost",
+        LOAD_SCANS_R2_ENDPOINT: "http://127.0.0.1", [key]: "https://localhost.example.invalid" } });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, new RegExp(key + " must use localhost or 127\\.0\\.0\\.1"));
+    assert.equal(existsSync(marker), false);
+  }
+});
+
 test("A scan altered at the holder stops the run", async t => {
   const f = await fixture(t);
   const original = stringify({ file, holder_url: f.url, file_sha256: sha256(f.pdf), page_count: 2,
@@ -148,6 +169,17 @@ test("A scan altered at the holder stops the run", async t => {
   assert.equal(result.stderr.trim(), `holder file changed: list ${sha256(f.pdf)}, downloaded ${sha256(f.holder.bytes)}`);
   assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
   assert.equal(readFileSync(f.list, "utf8"), original);
+});
+
+test("A holder-link page does not count as a skipped upload", async t => {
+  const f = await fixture(t);
+  mkdirSync(dirname(f.list), { recursive: true });
+  writeFileSync(f.list, stringify({ file, holder_url: f.url, file_sha256: sha256(f.pdf), page_count: 2,
+    scan: "holder_link", text: "publish", pages: [{ page: 1, scan: "shown", sha256: sha256(jpeg) }, { page: 2 }] }));
+  f.publishList();
+  const result = await f.run();
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /pages=2 .*uploaded=1 skipped=0/);
 });
 
 test("A reload uploads nothing", async t => {

@@ -32,7 +32,7 @@ export function pages(file: string, text: "publish" | "held", count = 1) {
 }
 
 type Files = Record<string, string>;
-type Merge = { by?: number | null; branch?: string; title?: string };
+type Merge = { by?: number | null; branch?: string; mergeSha?: string; title?: string };
 type Commit = { sha: string; parents: string[]; files: Files; tree: string; merge: Merge | null; number: number };
 
 function sha(prefix: string, number: number) {
@@ -139,13 +139,13 @@ export class FakeGitHub {
     }
     if (route.startsWith("commits/") && route.endsWith("/pulls")) {
       const c = this.commits.get(route.split("/")[1])!;
-      return Response.json(c.merge ? [{ ...associated[0], number: c.number, merge_commit_sha: c.sha,
+      return Response.json(c.merge ? [{ ...associated[0], number: c.number, merge_commit_sha: c.merge.mergeSha ?? c.sha,
         title: c.merge.title ?? "Update project", base: { ref: c.merge.branch ?? "main", repo: { full_name: repository } } }] : []);
     }
     if (route.startsWith("pulls/")) {
       const c = [...this.commits.values()].find(c => c.number === Number(route.slice(6)))!;
       const merge = c.merge!;
-      return Response.json({ ...pull, number: c.number, merge_commit_sha: c.sha,
+      return Response.json({ ...pull, number: c.number, merge_commit_sha: merge.mergeSha ?? c.sha,
         merged_at: mergedAt, title: merge.title ?? "Update project",
         merged_by: merge.by === null ? null : { ...pull.merged_by, id: merge.by ?? 2853530 },
         base: { ref: merge.branch ?? "main", repo: { full_name: repository } } });
