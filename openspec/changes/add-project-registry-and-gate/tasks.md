@@ -8,13 +8,13 @@ Writer: Astra high through `codex-run` (decision P7); the Claude session reviews
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-10, Open Questions 1 and 2 with defaults) and the two spec deltas
 - [x] 1.3 `openspec validate add-project-registry-and-gate --strict` green (2026-12-01, before and after the review edits)
 - [x] 1.4 One cross-review by Astra high (Codex account C): verdict rejected, 29 findings: 20 accepted, 6 in part, 3 rejected; matrix in `review-20261201-astra.md`. Grok skipped, no quota until 2026-12-03. Final review: 19 findings accepted and applied; matrix in `review-20261201-fable.md`
-- [ ] 1.5 Pull request `feat/add-project-registry-and-gate--proposal` → `feat/add-project-registry-and-gate`; board updated
+- [x] 1.5 Pull request `feat/add-project-registry-and-gate--proposal` → `feat/add-project-registry-and-gate`; board updated (PR 8, merged as 0d44df2)
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approved the proposal, the derived dates of D-2, and confirmed or changed the defaults for Open Questions 1 and 2; answers recorded in `design.md`. Fred owns Open Question 3 before launch
-- [ ] 2.2 Proposal merged into the accumulator with the merged rows 02 and 03 from `main` as its base
-- [ ] 2.3 First implementation task, five minutes: with P26's one stored staging token string, check a write and read-back of a staging test object via the Cloudflare object API. If that does not work, check signed S3 access using the key id and secret derived from that same string. Record only the working method in D-7 step 3 and remove the test object. If neither works, stop before building the loader. Never print credentials
+- [x] 2.1 Fred approved the proposal, the derived dates of D-2, and confirmed or changed the defaults for Open Questions 1 and 2; answers recorded in `design.md`. Fred owns Open Question 3 before launch. Done 2026-12-01 (decision P36): approved with Open Questions 1 (a) and 2 (a); Open Question 3 at the launch rehearsal (row 34)
+- [x] 2.2 Proposal merged into the accumulator with the merged rows 02 and 03 from `main` as its base (f34c69b merges `main` at 7d9ef1b)
+- [x] 2.3 First implementation task, five minutes: with P26's one stored staging token string, check a write and read-back of a staging test object via the Cloudflare object API. If that does not work, check signed S3 access using the key id and secret derived from that same string. Record only the working method in D-7 step 3 and remove the test object. If neither works, stop before building the loader. Never print credentials. Done 2026-12-01: object API 403; signed S3 with the derived key id and secret: put, read back, delete and a 404 after delete. Recorded in D-7 step 3
 
 ## 3. Registry tables and validator
 
