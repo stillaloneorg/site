@@ -19,7 +19,7 @@ Each collection or science project SHALL have one file `projects/<id>.yaml` in t
 - **THEN** it refuses the file and names the unknown field
 
 ### Requirement: Only Fred's merge changes the registry
-The site SHALL apply a change under `projects/` only from a first-parent commit on `main` that is the merge commit of a pull request into `main` of that same repository, merged by the GitHub account whose numeric id is `2853530` (Fred's account). After verifying the merge, the site SHALL first skip a file whose blob at the commit equals the last accepted blob (including absence), without a mirror write or registry event. For each other changed file, the site SHALL require that the file's content before that merge equals the content the site last accepted, so a later merge by Fred never applies an earlier change made by anyone else. A null `merged_by` or any unexpected GitHub response when verifying a merge SHALL be recorded as a refusal for each affected path. The sync SHALL advance the cursor with the refusals and continue. A commit pushed without a pull request, a merge by any other account, and a file that fails either rule SHALL change nothing in the mirror and SHALL be recorded as one registry event with action `refused`, the path and the reason. A check SHALL run the validator on every pull request to `main` in both `index` repositories.
+The site SHALL apply a change under `projects/` only from a first-parent commit on `main` that is the merge commit of a pull request into `main` of that same repository, merged by the GitHub account whose numeric id is `2853530` (Fred's account). After verifying the merge, the site SHALL first skip a file whose blob at the commit equals the last accepted blob (including absence), without a mirror write or registry event. For each other changed file, the site SHALL require that the file's content before that merge equals the content the site last accepted, so a later merge by Fred never applies an earlier change made by anyone else. A successful approval lookup with no matching pull request, a null `merged_by` or a malformed body SHALL be recorded as a refusal for each affected path. A transport failure or non-2xx approval response SHALL fail the run and leave the cursor at the preceding commit for retry. The sync SHALL advance the cursor with any recorded refusals and continue. A commit pushed without a pull request, a merge by any other account, and a file that fails either rule SHALL change nothing in the mirror and SHALL be recorded as one registry event with action `refused`, the path and the reason. A check SHALL run the validator on every pull request to `main` in both `index` repositories.
 
 #### Scenario: Fred's merge changes the state
 - **GIVEN** the mirror holds `br-an` as `draft`
@@ -48,7 +48,7 @@ The site SHALL apply a change under `projects/` only from a first-parent commit 
 - **THEN** the sync applies the pause and records one state change
 
 #### Scenario: An unverifiable merge does not block a later pause
-- **GIVEN** GitHub returns a null `merged_by` or an unexpected response to an approval lookup for a changed project file
+- **GIVEN** GitHub returns a null `merged_by` or malformed approval data in a 2xx response for a changed project file
 - **WHEN** the sync processes that commit and then Fred's valid pause of another open project
 - **THEN** one E11 `refused` with reason `not_approver` names the first commit and path, and its mirror row stays unchanged
 - **AND** the second project is paused, the cursor reaches the pause and R8 records success

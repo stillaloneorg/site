@@ -44,6 +44,12 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
   switch (controller.cron) {
     case "* * * * *":
       ctx.waitUntil(runJob(env.DB, "totals", at, () => publishTotals(env.DB, at)));
+      // row 05: registry sync
+      // R8 records the failure, and the registry must not fail the minute tick.
+      ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch((error: unknown) => {
+        console.error(error instanceof Error ? error.message : "Registry sync failed");
+      }));
+      // end row 05
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
@@ -51,6 +57,10 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
   }
 }
 // end row 03
+
+// row 05: project registry
+import { syncRegistry } from "./registry/sync";
+// end row 05
 
 export { app };
 export default { fetch: app.fetch, scheduled };
