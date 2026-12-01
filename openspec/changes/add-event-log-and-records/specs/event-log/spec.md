@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Append-only event log
-The desk SHALL record every event in one `events` table with the common fields `id`, `at` (UTC, to the second), `kind`, `action`, `idem_key`, `person`, `agent`, `family`, `model`, `team`, `collection`, `document`, `item`, `n`, `ref` and `detail`. `kind` SHALL be one of the 13 kinds E1 to E13: `lease`, `work`, `hold`, `items`, `decision`, `finished`, `dispute`, `round`, `stamp`, `account`, `registry`, `gift`, `note`. Each row SHALL store the agent's `family` and `model` and the person's effective `team` as they are at write time. The database SHALL refuse any update or delete of an event row. An event row SHALL NOT carry a handle, an email or a display name.
+The desk SHALL record every event in one `events` table with the common fields `id`, `at` (UTC, to the second), `kind`, `action`, `idem_key`, `person`, `agent`, `family`, `model`, `team`, `collection`, `document`, `item`, `n`, `ref` and `detail`. `kind` SHALL be one of the 13 kinds E1 to E13: `lease`, `work`, `hold`, `items`, `decision`, `finished`, `dispute`, `round`, `stamp`, `account`, `registry`, `gift`, `note`. Each row SHALL store the agent's `family` and `model` and the person's effective `team` as they are at write time. The database SHALL refuse updates, deletes and inserts that would replace a row by id or by `(kind, idem_key)`. Contributor handles, emails and account display names SHALL stay on the person record. E12 SHALL store the gift's display name in `detail.display_name`.
 
 #### Scenario: A reading attempt is logged with family, model and team
 - **GIVEN** a person in team `t1` whose agent is recorded with family `claude` and model `claude-opus-5-5`
@@ -11,9 +11,9 @@ The desk SHALL record every event in one `events` table with the common fields `
 
 #### Scenario: An update to an event row fails
 - **GIVEN** an event row
-- **WHEN** any statement tries to update or delete it
+- **WHEN** a statement tries to update or delete it, or uses `INSERT OR REPLACE` with its id and a new key or with a new id and its existing `(kind, idem_key)`
 - **THEN** the database returns an error
-- **AND** the row is unchanged
+- **AND** the original row is unchanged and no replacement exists
 
 ### Requirement: Account deletion keeps the counts
 Deleting an account SHALL write an `account` event with action `deleted` and SHALL blank the handle, email and display name on the person record while keeping the record and its opaque id. Events and ledger rows SHALL keep that id, so counts, points and team credit earned before the deletion stay as they were.
