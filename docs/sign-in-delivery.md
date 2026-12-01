@@ -2,14 +2,20 @@
 
 ## Delivery test
 
-Request a staging sign-in link for one inbox at Gmail and one at Outlook (P37). The test passes if every tested provider delivers the link to the inbox within two minutes of the request.
+Request a staging sign-in link for one inbox at Gmail and one at Outlook (P37). Nobody opens the link: arrival is the test. The test passes when every tested provider delivers the mail within two minutes of the request, to the inbox or to the spam folder (P55). The "Check your email" page tells people to look in the spam or junk folder. For each provider, record inbox or spam, the seconds from request to arrival, and SPF, DKIM and DMARC as the provider reports them (Gmail: "Show original"; Outlook: `Authentication-Results` in the message source).
 
-| Provider | Inbox or spam | Seconds to arrive |
-| --- | --- | --- |
-| Gmail | owed | owed |
-| Outlook | owed | owed |
+| Date | Mail | Provider | Inbox or spam | Seconds to arrive | SPF | DKIM | DMARC |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-01 | Plain text, before `improve-sign-in-email` | Gmail | Inbox | 7 | pass | pass | pass |
+| 2026-12-01 | Plain text, before `improve-sign-in-email` | Outlook (Hotmail) | Spam | not recorded | not recorded | not recorded | not recorded |
+| owed | Text and HTML | Gmail | owed | owed | owed | owed | owed |
+| owed | Text and HTML | Outlook | owed | owed | owed | owed | owed |
 
-Result: owed. Until it passes, production launches without the `EMAIL` binding.
+The 2026-12-01 run took place between 17:06 and 17:15 Brasília time, through a browser helper in Fred's Chrome. In the same run, the Continue button worked in a real browser, and three staging accounts were created: the project's, Fred's by GitHub and one test account.
+
+Gmail message structure: owed. The run after the deploy records whether Gmail's "Show original" shows `multipart/alternative` with a text part and an HTML part.
+
+Result: not yet met. Gmail passes under P55. The Outlook result is unproven because its arrival time was not recorded. The run after the `improve-sign-in-email` deploy settles it. Until both providers pass, production launches without the `EMAIL` binding.
 
 ## Project mark
 

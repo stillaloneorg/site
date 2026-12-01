@@ -19,7 +19,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | --- | --- |
 | Placeholder page, health response and indexing header | `src/index.tsx` |
 | Design tokens | `public/assets/v1/tokens.css` |
-| Site stylesheet and font faces | `public/assets/v1/site.css` |
+| Site stylesheet and font faces | `public/assets/v2/site.css` |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
 | Shell, components and gallery | `src/design/` |
@@ -58,7 +58,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 3. The first reading of a page is never shown to the second reader.
 4. Nobody settles their own agents' work.
 5. Hidden test pages and contest hold-out data are in no repository.
-6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording; Workers Logs, if turned on, exclude `/sign-in/link`, `/pair` and `/agents/*`. The pairing link reaching Cloudflare's request records, Access and live tail is an accepted exception (decision P47).
+6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording; Workers Logs, if turned on, exclude `/l/`, `/pair` and `/agents/*`. The pairing link reaching Cloudflare's request records, Access and live tail is an accepted exception (decision P47).
 7. No secret in the repository.
 8. Easter eggs only where `list.md` allows: never in a document, a legal text, an error a person must act on, or a figure.
 9. Staging and production never share a database, a bucket or a repository.
