@@ -4,6 +4,8 @@ This repository contains the Cloudflare Worker for stillalone.org, “Open scien
 
 Private and being set up. Nothing has been published. The Worker currently serves a placeholder page and a health response.
 
+The desk stores an append-only event log and a points ledger in D1. The Worker publishes totals from the records every minute and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
+
 ## Run and check locally
 
 With Node.js 24 and npm installed, run:
@@ -20,7 +22,7 @@ Open `http://localhost:8787/` for the placeholder. `GET /health` returns `{"ok":
 
 ## Deploy
 
-Pushes to `main` automatically run `npm run deploy:staging`. Before the first deploy, create the staging database and bucket, fill in the staging database ID in `wrangler.jsonc`, and set the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Production deploys stay manual until the launch rehearsal.
+Pushes to `main` automatically run `npm run deploy:staging`. Before the first deploy, create the staging database and the scans and exports buckets (`stillalone-scans-staging`, `stillalone-exports-staging`), fill in the staging database ID in `wrangler.jsonc`, and set the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Production deploys stay manual until the launch rehearsal.
 
 ## Parallel rows
 

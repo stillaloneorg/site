@@ -8,6 +8,7 @@
   // end row 02
 
   // row 03: event log and records
+  "triggers": { "crons": ["* * * * *", "0 2 * * *"] },
   // end row 03
 
   "env": {
@@ -24,7 +25,8 @@
         }
       ],
       "r2_buckets": [
-        { "binding": "SCANS", "bucket_name": "stillalone-scans-staging" }
+        { "binding": "SCANS", "bucket_name": "stillalone-scans-staging" },
+        { "binding": "EXPORTS", "bucket_name": "stillalone-exports-staging" }
       ]
     },
     "production": {
@@ -39,7 +41,8 @@
         }
       ],
       "r2_buckets": [
-        { "binding": "SCANS", "bucket_name": "stillalone-scans-production" }
+        { "binding": "SCANS", "bucket_name": "stillalone-scans-production" },
+        { "binding": "EXPORTS", "bucket_name": "stillalone-exports-production" }
       ]
     }
   }
