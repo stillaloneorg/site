@@ -62,14 +62,14 @@ Writer: the executor the integrator names at build time (decision P7; P52 until 
 
 - **Files:** `src/agents/agents.txt`, `test/agent-instructions.test.ts` (the two section 1 sentences and the heading list), `test/job-desk.test.ts`.
 
-- [ ] 5.1 Write the tests first: "Every desk reply carries the version in agents.txt" and "The file describes getting, keeping, sending and giving back a job"; record the red run
-- [ ] 5.2 Sections 7 to 10, section 6 rows and the scan-bytes line (D-7, D-10); both section 1 sentences; `Version: 3` and `select(.version == 3)` in the same commit; update `test/agent-instructions.test.ts`
-- [ ] 5.3 Both tests green; `npm run typecheck` and `npm test` green once [measured]
+- [x] 5.1 Write the tests first: "Every desk reply carries the version in agents.txt" and "The file describes getting, keeping, sending and giving back a job"; record the red run. red run 2026-12-01 at 18b1b1f (both tests failed on version 2).
+- [x] 5.2 Sections 7 to 10, section 6 rows and the scan-bytes line (D-7, D-10); both section 1 sentences; `Version: 3` and `select(.version == 3)` in the same commit; update `test/agent-instructions.test.ts`. done at 40e9990.
+- [x] 5.3 Both tests green; `npm run typecheck` and `npm test` green once [measured]. green 2026-12-01: typecheck and 164 tests in 16 files, 55 s [measured].
 
 ## 6. Knowledge layer and cost
 
-- [ ] 6.1 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": desk routes and leases in `src/desk/`, migration `0005`; invariant 6 names `/desk/*`); `docs/decisions.md` (D-1, D-5, D-7, D-8 and Fred's answers)
-- [ ] 6.2 `docs/job-desk-cost.md`: per ask, keep, send, return and scan, the D1 binding calls, statements, rows read and written (from each result's `meta`) and R2 operations; the `EXPLAIN QUERY PLAN` of the queue's choice with the oldest documents leased
+- [x] 6.1 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": desk routes and leases in `src/desk/`, migration `0005`; invariant 6 names `/desk/*`); `docs/decisions.md` (D-1, D-5, D-7, D-8 and Fred's answers). done at 40e9990.
+- [x] 6.2 `docs/job-desk-cost.md`: per ask, keep, send, return and scan, the D1 binding calls, statements, rows read and written (from each result's `meta`) and R2 operations; the `EXPLAIN QUERY PLAN` of the queue's choice with the oldest documents leased. `docs/job-desk-cost.md`, measured 2026-12-01 in the local Workers pool.
 
 ## 7. Staging run (owed; needs Fred)
 
