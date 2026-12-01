@@ -152,7 +152,7 @@ The email option SHALL be offered only where the environment binds the email ser
 - **AND** a POST to the email request returns 404
 
 ### Requirement: Delivery test and slice accounts
-Before this change is done, sign-in links SHALL be sent from staging to one inbox at each of Gmail, Outlook, iCloud and one Brazilian provider. For each, the result SHALL record inbox or spam and the seconds to arrive, in `docs/`. If any provider misses the pass rule, production SHALL launch without the email binding. The project's account, a test account and Fred's account SHALL sign up on staging through the normal pages. One documented operator command SHALL assign the reserved handle `stillalone` and the project mark to the active project account identified by its id and verified email.
+Before this change is done, sign-in links SHALL be sent from staging to one inbox at Gmail and one at Outlook (owner decision P37). For each, the result SHALL record inbox or spam and the seconds to arrive, in `docs/`. If any provider misses the pass rule, production SHALL launch without the email binding. The project's account, a test account and Fred's account SHALL sign up on staging through the normal pages. One documented operator command SHALL assign the reserved handle `stillalone` and the project mark to the active project account identified by its id and verified email.
 
 #### Scenario: A link reaches each test inbox
 - **WHEN** a link is requested from staging for each test inbox

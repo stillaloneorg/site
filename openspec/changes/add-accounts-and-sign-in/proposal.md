@@ -37,13 +37,15 @@ None. This change uses the merged `site-shell` and `event-log` contracts.
 ## Impact
 
 - **New files:**
-  - one D1 migration, `0002_accounts_and_sign_in.sql` (if row 05 also uses 0002, the second to merge renumbers);
+  - one D1 migration, `0003_accounts_and_sign_in.sql` (if row 05 also uses 0002, the second to merge renumbers);
   - `src/accounts/` (routes, session, GitHub, handle rules, Terms);
   - `test/sign-in.test.ts`, `test/accounts.test.ts` and `test/helpers/sign-in.ts`;
   - `docs/sign-in-delivery.md`.
 - **`src/index.tsx`:** a new marked block, `// row 04: accounts and sign-in` … `// end row 04`. It holds the import, the session middleware and the routes, and sits directly after the existing `X-Robots-Tag` middleware and before `app.get("/")`. The home and health routes follow it, then row 02's gallery, row 03's scheduled jobs, `export { app }` and `export default { fetch: app.fetch, scheduled }`. A Hono `ContextVariableMap` augmentation in `src/accounts/` types the person without changing the app declaration.
 - **`src/design/components.tsx` (row 02):** one edit to `Field` adds optional `type`, `pattern`, `minlength`, `maxlength`, `autocapitalize` and `prefix`. Its rendering test extends `test/design.test.ts`. Account pages wrap the error notice in `<div role="alert">` (D-1).
 - **`src/desk/people.ts` (row 03):** add three deletes to `deleteAccount` for sign-in links by email, pending rows by person or email, and sessions by person. Extend the existing update to clear `github_id` after those deletes (D-12).
+- `src/desk/export.ts` includes permanent handle claims in the nightly export so a restore preserves them.
+- `test/database-operations.test.ts` restores a claimed handle and checks it against the original registry.
 - **Unchanged:** `wrangler.jsonc` and `package.json`. Staging already binds `EMAIL` (`send_email`) and `DB`. The GitHub client id and secret are Worker secrets set with `wrangler secret put` (names in `design.md` D-7). No new dependency.
 - **Database:** new columns on `people` (`github_id`, `terms_version`, `terms_accepted_at`), unique indexes on email and GitHub id, and four small tables (`handles`, `sessions`, `sign_in_links`, `pending_sign_ups`).
 - **Cookies** for row 33's list: the session cookie and three short-lived cookies used during sign-in (D-10).
