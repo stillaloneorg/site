@@ -1,0 +1,427 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { app } from "../src/index";
+import { deleteAccount } from "../src/desk/people";
+import {
+  acceptTerms, ageLinks, confirmEmail, countingDb, device, expectError, fakeGitHub, githubCallbackUrl, hidden,
+  origin, pendingForm, redirect, sendLink, signedInPerson, signInAgain, testEnv, type Device,
+} from "./helpers/sign-in";
+
+const email = "marta@example.org";
+const other = "other@example.org";
+let env: ReturnType<typeof testEnv>;
+let browser: Device;
+
+beforeEach(() => {
+  env = testEnv();
+  browser = device(env);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+async function rows(sql: string, ...args: (string | number)[]) {
+  return (await env.DB.prepare(sql).bind(...args).all()).results;
+}
+
+describe("Email link", () => {
+  it("A new address gets a link and reaches sign-up", async () => {
+    const address = "new@example.org";
+    const signIn = await browser.get("/sign-in");
+    expect(signIn.headers.get("Cache-Control")).toBe("no-store");
+    const start = await signIn.text();
+    expect(start).toContain("We email you a link that signs you in. There is no password.");
+    const sent = await sendLink(browser, address, start);
+    const receipt = (await sent.text()).replace(/<[^>]+>/g, "");
+    for (const copy of ["Check your email", "We sent a link to " + address + ". It works once, on any device, for 15 minutes.",
+      "Send a new link", "Use another address"]) expect(receipt).toContain(copy);
+    expect(env.EMAIL.messages).toHaveLength(1);
+    const recipients = [env.EMAIL.messages[0].to].flat();
+    expect(recipients.map(to => typeof to === "string" ? to : to?.email)).toEqual([address]);
+    const link = env.EMAIL.lastLink();
+    const url = new URL(link);
+    expect(url.origin + url.pathname).toBe(origin + "/sign-in/link");
+    const token = url.searchParams.get("t");
+    expect(token).toBeTruthy();
+    const links = await rows("SELECT * FROM sign_in_links");
+    expect(links).toHaveLength(1);
+    expect(links[0].token_hash).toEqual(expect.any(String));
+    expect(Object.values(links[0])).not.toContain(token);
+
+    const reader = device(env);
+    for (const opener of [device(env), reader]) {
+      const opened = await opener.get(link);
+      expect(opened.headers.get("Referrer-Policy")).toBe("no-referrer");
+      const confirm = redirect(opened, "/sign-in/confirm");
+      opener.cookie("__Host-sa_link");
+      const page = await (await opener.get(confirm)).text();
+      for (const copy of ["Sign in as " + address, "This device will be signed in.", "Continue"]) expect(page).toContain(copy);
+      expect(page).not.toContain(token);
+    }
+    const signup = redirect(await reader.post("/sign-in/confirm"), "/sign-up");
+    expect(await (await reader.get(signup)).text()).toContain("Choose your handle");
+  });
+
+  it("A used link shows that it was used and offers a new one", async () => {
+    await signedInPerson(env);
+    await signInAgain(env, email);
+    const before = await rows("SELECT id_hash FROM sessions ORDER BY id_hash");
+    const page = await browser.get(redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in?link=used"));
+    const html = await page.text();
+    expectError(html, "This link was already used. Send a new one below.");
+    expect(html).toMatch(/<input\b[^>]*\bname="email"/);
+    expect(html).toContain("Send link");
+    expect(await rows("SELECT id_hash FROM sessions ORDER BY id_hash")).toEqual(before);
+  });
+
+  it("An expired link does not sign anyone in", async () => {
+    await sendLink(browser, email);
+    const link = env.EMAIL.lastLink();
+    // Keep a valid confirm cookie across expiry to check the POST independently of the GET.
+    redirect(await browser.get(link), "/sign-in/confirm");
+    await env.DB.prepare("UPDATE sign_in_links SET created_at = created_at - 960 WHERE email = ?").bind(email).run();
+    for (const response of [await device(env).get(link), await browser.post("/sign-in/confirm")]) {
+      const page = await browser.get(redirect(response, "/sign-in?link=expired"));
+      expectError(await page.text(), "This link has expired. Send a new one below.");
+    }
+    expect(await rows("SELECT person FROM sessions")).toEqual([]);
+    expect(await rows("SELECT person FROM pending_sign_ups")).toEqual([]);
+  });
+
+  it("A resend inside the wait sends nothing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+    await sendLink(browser, email);
+    expect(env.EMAIL.messages).toHaveLength(1);
+    await env.DB.prepare("UPDATE sign_in_links SET created_at = ? WHERE email = ?").bind(Date.now() / 1000 - 20, email).run();
+    const resend = await sendLink(browser, email);
+    expect(await resend.text()).toContain("A new link can be sent in 40 seconds.");
+    expect(env.EMAIL.messages).toHaveLength(1);
+  });
+});
+
+function verified(address: string) {
+  return { email: address, verified: true, primary: true, visibility: null };
+}
+
+async function githubState(client: Device) {
+  const url = new URL(redirect(await client.get("/auth/github")));
+  expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
+  expect(url.searchParams.get("client_id")).toBe("test-client-id");
+  expect(url.searchParams.get("scope")).toBe("user:email");
+  expect(url.searchParams.get("redirect_uri")).toBe(origin + "/auth/github/callback");
+  client.cookie("__Host-sa_oauth");
+  const state = url.searchParams.get("state");
+  if (!state) throw new Error("Authorize redirect has no state");
+  return state;
+}
+
+async function githubSignIn(client: Device) {
+  return client.get(githubCallbackUrl({ state: await githubState(client), code: "test-code" }));
+}
+
+async function signedOutMember() {
+  const { person, cookie } = await signedInPerson(env);
+  redirect(await device(env, cookie).post("/sign-out"), "/");
+  return person;
+}
+
+describe("GitHub sign-in", () => {
+  it("An email account signs in with GitHub and lands in the same account", async () => {
+    const person = await signedOutMember();
+    // Stored version 0 versus current version 1 stands in for version 1 versus 2.
+    await env.DB.prepare("UPDATE people SET terms_version = '0' WHERE id = ?").bind(person).run();
+    const emails = [verified(email)];
+    fakeGitHub({ id: 1, emails });
+    const callback = await githubSignIn(browser);
+    const signup = redirect(callback, "/sign-up");
+    expect(callback.headers.getSetCookie().some(line => /^__Host-sa_session=[^;]/.test(line))).toBe(false);
+    expect(await rows("SELECT id, github_id FROM people")).toEqual([{ id: person, github_id: 1 }]);
+    expect(await rows("SELECT person, github_id FROM pending_sign_ups")).toEqual([{ person, github_id: null }]);
+    expect(await rows("SELECT person FROM sessions")).toEqual([]);
+    const form = await (await browser.get(signup)).text();
+    expect(form).toContain("The Terms have changed");
+    redirect(await acceptTerms(browser, form), "/");
+    expect(await rows("SELECT person FROM sessions")).toEqual([{ person }]);
+    expect(await rows("SELECT id, handle FROM people")).toEqual([{ id: person, handle: "marta_r" }]);
+    redirect(await browser.post("/sign-out"), "/");
+    emails[0] = verified(other);
+    redirect(await githubSignIn(browser), "/");
+    expect(await rows("SELECT person FROM sessions")).toEqual([{ person }]);
+    expect(await (await browser.get("/sign-out-everywhere")).text()).toContain("@marta_r");
+  });
+
+  it("An unverified GitHub email creates no match", async () => {
+    await signedOutMember();
+    fakeGitHub({ id: 1, emails: [{ ...verified(email), primary: false, verified: false }, verified(other)] });
+    redirect(await githubSignIn(browser), "/sign-up");
+    expect(await rows("SELECT person FROM sessions")).toEqual([]);
+    expect(await rows("SELECT email, github_id FROM people")).toEqual([{ email, github_id: null }]);
+    expect(await rows("SELECT email, github_id FROM pending_sign_ups")).toEqual([{ email: other, github_id: 1 }]);
+  });
+
+  it("GitHub sign-up needs a verified email", async () => {
+    fakeGitHub({ id: 1, emails: [{ ...verified(email), verified: false }] });
+    for (const binding of [env.EMAIL, undefined]) {
+      const client = device({ ...env, EMAIL: binding });
+      const page = await client.get(redirect(await githubSignIn(client), "/sign-in?github=no_email"));
+      const html = await page.text();
+      expect(html).toContain(binding ? "GitHub did not provide a verified email address. Use an email sign-in link."
+        : "Verify an email address on GitHub and try again.");
+      if (html.includes("notice-error")) expectError(html, "GitHub");
+      expect(await rows("SELECT id FROM people")).toEqual([]);
+      expect(await rows("SELECT person FROM pending_sign_ups")).toEqual([]);
+      expect(await rows("SELECT person FROM sessions")).toEqual([]);
+    }
+  });
+
+  it("A deleted account is not matched by GitHub", async () => {
+    const { person } = await signedInPerson(env);
+    await env.DB.prepare("UPDATE people SET github_id = 1 WHERE id = ?").bind(person).run();
+    await deleteAccount(env.DB, { person });
+    expect(await rows("SELECT github_id FROM people WHERE id = ?", person)).toEqual([{ github_id: null }]);
+    fakeGitHub({ id: 1, emails: [verified(email)] });
+    redirect(await githubSignIn(browser), "/sign-up");
+    const pending = await rows("SELECT person, email, github_id FROM pending_sign_ups");
+    expect(pending).toEqual([{ person: expect.any(String), email, github_id: 1 }]);
+    expect(pending[0].person).not.toBe(person);
+    expect(await rows("SELECT person FROM sessions")).toEqual([]);
+  });
+
+  it("An account linked to another GitHub user is not taken over", async () => {
+    const person = await signedOutMember();
+    await env.DB.prepare("UPDATE people SET github_id = 1 WHERE id = ?").bind(person).run();
+    fakeGitHub({ id: 2, emails: [verified(email)] });
+    const page = await browser.get(redirect(await githubSignIn(browser), "/sign-in?github=linked_elsewhere"));
+    const html = await page.text();
+    expectError(html, "This email address belongs to an account linked to another GitHub account.");
+    expect(html).toContain("Sign in by email.");
+    expect(await rows("SELECT github_id FROM people WHERE id = ?", person)).toEqual([{ github_id: 1 }]);
+    expect(await rows("SELECT person FROM sessions")).toEqual([]);
+  });
+
+  it("A callback with a wrong state signs nobody in", async () => {
+    const fetch = fakeGitHub({ id: 1, emails: [verified(email)] });
+    for (const missing of [false, true]) {
+      const state = await githubState(browser);
+      const callback = missing ? origin + "/auth/github/callback?error=access_denied"
+        : githubCallbackUrl({ state: state + "x", code: "test-code" });
+      const page = await browser.get(redirect(await browser.get(callback), "/sign-in?github=failed"));
+      expectError(await page.text(), "GitHub sign-in did not finish. Try again.");
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    for (const table of ["people", "events", "handles", "pending_sign_ups", "sign_in_links", "sessions"]) {
+      expect(await rows("SELECT * FROM " + table), table).toEqual([]);
+    }
+  });
+
+  it("A cancelled GitHub screen returns to the sign-in page", async () => {
+    const fetch = fakeGitHub({ id: 1, emails: [] });
+    const callback = githubCallbackUrl({ state: await githubState(browser), error: "access_denied" });
+    const page = await browser.get(redirect(await browser.get(callback), "/sign-in?github=cancelled"));
+    expect(await page.text()).toContain("GitHub sign-in was cancelled.");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await rows("SELECT person FROM sessions")).toEqual([]);
+  });
+});
+
+const protectedPath = "/sign-out-everywhere";
+const signedOut = "Sign in to continue";
+
+async function protectedPage(cookie: string) {
+  const page = await device(env, cookie).get(protectedPath);
+  expect(page.status).toBe(200);
+  return page.text();
+}
+
+async function olderTermsForm(person: string, client: Device, address: string) {
+  await env.DB.prepare("UPDATE people SET terms_version = '0' WHERE id = ?").bind(person).run();
+  await ageLinks(env.DB, address);
+  const form = await pendingForm(env, client, address);
+  expect(form).toContain("The Terms have changed");
+  client.cookie("__Host-sa_signup");
+  return form;
+}
+
+describe("Sessions and signing out", () => {
+  it("Sign out everywhere ends the sessions on both devices", async () => {
+    const { person, cookie } = await signedInPerson(env);
+    const second = await signInAgain(env, email);
+    expect(second).not.toBe(cookie);
+    expect(await protectedPage(second)).toContain("@marta_r");
+    const form = await olderTermsForm(person, browser, email);
+    expect(await rows("SELECT person FROM pending_sign_ups")).toEqual([{ person }]);
+    const first = device(env, cookie);
+    expect(await (await first.get(protectedPath)).text())
+      .toContain("This ends every session, including this one. Your agents are not affected. You will need to sign in again.");
+    const result = redirect(await first.post(protectedPath), "/sign-in?signed_out=everywhere");
+    expect(await (await first.get(result)).text()).toContain("You are signed out everywhere. Your agents are not affected.");
+    for (const stale of [cookie, second]) expect(await protectedPage(stale)).toContain(signedOut);
+    expect(await rows("SELECT person FROM pending_sign_ups")).toEqual([]);
+    redirect(await acceptTerms(browser, form), "/sign-in?signup=expired");
+    expect(await rows("SELECT person FROM sessions")).toEqual([]);
+  });
+
+  it("Sign out ends only this session", async () => {
+    const { cookie } = await signedInPerson(env);
+    const second = await signInAgain(env, email);
+    redirect(await device(env, cookie).post("/sign-out"), "/");
+    expect(await protectedPage(cookie)).toContain(signedOut);
+    expect(await protectedPage(second)).toContain("@marta_r");
+  });
+
+  it("A post from another origin is refused", async () => {
+    const { cookie } = await signedInPerson(env);
+    const before = await rows("SELECT * FROM sessions");
+    const response = await app.request("https://stillalone.org/sign-out-everywhere", {
+      method: "POST",
+      headers: { Cookie: cookie, Origin: "https://staging.stillalone.org", "Content-Type": "application/x-www-form-urlencoded" },
+      body: "",
+    }, env);
+    expect(response.status).toBe(403);
+    expect(await rows("SELECT * FROM sessions")).toEqual(before);
+    expect(await protectedPage(cookie)).toContain("@marta_r");
+  });
+
+  it("A deleted account cannot sign in with its session", async () => {
+    const { cookie, person } = await signedInPerson(env);
+    await deleteAccount(env.DB, { person });
+    expect(await protectedPage(cookie)).toContain(signedOut);
+    expect(await rows("SELECT person FROM sessions WHERE person = ?", person)).toEqual([]);
+  });
+
+  it("Deletion removes outstanding sign-in links and pending rows", async () => {
+    // Leave a new sign-up unfinished, then create an account for the same address on a second device.
+    const newForm = await pendingForm(env, browser, email);
+    await ageLinks(env.DB, email);
+    const { person } = await signedInPerson(env);
+    const termsDevice = device(env);
+    const terms = await olderTermsForm(person, termsDevice, email);
+    const linkDevice = device(env);
+    await ageLinks(env.DB, email);
+    await sendLink(linkDevice, email);
+    redirect(await linkDevice.get(env.EMAIL.lastLink()), "/sign-in/confirm");
+    linkDevice.cookie("__Host-sa_link");
+
+    const pending = await rows("SELECT person FROM pending_sign_ups WHERE email = ?", email);
+    expect(pending).toHaveLength(2);
+    expect(pending).toContainEqual({ person });
+    expect(pending.some(row => row.person !== person)).toBe(true);
+    const links = await rows("SELECT DISTINCT used_at IS NULL AS unused FROM sign_in_links WHERE email = ? ORDER BY unused", email);
+    expect(links).toEqual([{ unused: 0 }, { unused: 1 }]);
+
+    const unrelated = await signedInPerson(env, { email: other, handle: "other" });
+    await olderTermsForm(unrelated.person, device(env), other);
+    const unrelatedLinks = await rows("SELECT * FROM sign_in_links WHERE email = ? ORDER BY token_hash", other);
+    const unrelatedPending = await rows("SELECT * FROM pending_sign_ups WHERE person = ?", unrelated.person);
+    expect(unrelatedLinks.length).toBeGreaterThan(0);
+    expect(unrelatedPending).toHaveLength(1);
+
+    await deleteAccount(env.DB, { person });
+    expect(await rows("SELECT * FROM sign_in_links ORDER BY token_hash")).toEqual(unrelatedLinks);
+    expect(await rows("SELECT * FROM pending_sign_ups")).toEqual(unrelatedPending);
+    expect(await rows("SELECT person FROM sessions")).toEqual([{ person: unrelated.person }]);
+    redirect(await linkDevice.post("/sign-in/confirm"), "/sign-in?link=expired");
+    redirect(await acceptTerms(browser, newForm, { handle: "another" }), "/sign-in?signup=expired");
+    redirect(await acceptTerms(termsDevice, terms), "/sign-in?signup=expired");
+    expect(await rows("SELECT person FROM sessions")).toEqual([{ person: unrelated.person }]);
+  });
+
+  it("A session unused for 30 days is refused", async () => {
+    const { person, cookie } = await signedInPerson(env);
+    await env.DB.prepare("UPDATE sessions SET last_seen = last_seen - 31 * 86400 WHERE person = ?").bind(person).run();
+    expect(await protectedPage(cookie)).toContain(signedOut);
+  });
+});
+
+async function returnAfterEmail(client: Device, page: string, destination: string, newAccount: boolean) {
+  expect(hidden(page, "next")).toBe(destination);
+  if (!newAccount) await ageLinks(env.DB, email);
+  const result = await confirmEmail(env, client, email, page);
+  expect(await rows("SELECT next FROM sign_in_links WHERE email = ? ORDER BY created_at DESC LIMIT 1", email))
+    .toEqual([{ next: destination }]);
+  let last = result;
+  if (newAccount) {
+    const form = await (await client.get(redirect(result, "/sign-up"))).text();
+    last = await acceptTerms(client, form, { handle: "marta_r" });
+  }
+  const location = redirect(last);
+  expect(location).toBe(destination);
+  return location;
+}
+
+describe("Signed-out card and return to the starting page", () => {
+  it("A signed-out visitor signs in and lands back on the protected page", async () => {
+    const card = await browser.get(protectedPath);
+    expect(card.status).toBe(200);
+    const html = await card.text();
+    expect(html).toContain(signedOut);
+    expect(html).toContain("This page needs an account.");
+    const href = html.match(/<a\b[^>]*\bhref="([^"]*\/sign-in\?next=[^"]+)"[^>]*>Sign in<\/a>/)?.[1];
+    if (!href) throw new Error("Missing sign-in link on the card");
+    const page = await (await browser.get(href)).text();
+    const result = await returnAfterEmail(browser, page, protectedPath, true);
+    expect(await (await browser.get(result)).text()).toContain("@marta_r");
+  });
+
+  it("A return address to another site is ignored", async () => {
+    const foreign = "https://evil.example/x";
+    for (const [i, next] of ["//evil.example/x", foreign, undefined].entries()) {
+      const client = device(env);
+      const page = next === undefined ? await client.get("/sign-in", { Referer: foreign })
+        : await client.get("/sign-in?" + new URLSearchParams({ next }), { Referer: origin + protectedPath });
+      await returnAfterEmail(client, await page.text(), "/", i === 0);
+    }
+  });
+
+  it("The referrer returns only to a safe page", async () => {
+    const gallery = "/_gallery?theme=dark";
+    const referrers = [gallery, "/sign-in?link=used", "/sign-in/link?t=secret", "/sign-up",
+      "/auth/github/callback?code=secret", "/pair/secret-token", "/_gallery?theme=dark&x=1", "https://evil.example/x"];
+    for (const [i, referrer] of referrers.entries()) {
+      const client = device(env);
+      const page = await client.get("/sign-in", { Referer: new URL(referrer, origin).href });
+      await returnAfterEmail(client, await page.text(), referrer === gallery ? gallery : "/", i === 0);
+    }
+  });
+});
+
+describe("Header shows the session on every page", () => {
+  it("A signed-in person sees the avatar chip on a public page", async () => {
+    const { person, cookie } = await signedInPerson(env);
+    const now = new Date();
+    const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    for (const [points, status, date] of [[10, "counted", now], [5, "released", now],
+      [3, "held", now], [20, "counted", previous]] as const) {
+      const at = Math.floor(date.getTime() / 1000);
+      const source = await env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person)
+        VALUES (?, 'work', 'reading', ?, ?) RETURNING id`).bind(at, "reading:" + points, person).first<number>("id");
+      await env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+        VALUES (?1, ?1, ?2, 'reading', 'archive', ?3, ?4, ?5, ?6, ?7)`)
+        .bind(source, person, "page" + points, points, date.toISOString().slice(0, 7), at, status).run();
+    }
+    const counted = countingDb(env.DB);
+    const bindings = { ...env, DB: counted.db };
+    const guest = await device(bindings).get("/sign-in");
+    expect((await guest.text()).match(/<header\b[^]*?<\/header>/)?.[0]).toContain("Sign in");
+    expect(counted.count()).toBe(0);
+    const member = await device(bindings, cookie).get("/sign-in");
+    const header = (await member.text()).match(/<header\b[^]*?<\/header>/)?.[0];
+    expect(header).toContain("@marta_r");
+    expect(header).toMatch(/title="Points this month"[^>]*><b>15<\/b> pts/);
+    expect(member.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(counted.count()).toBe(1);
+  });
+});
+
+describe("Email sign-in can be switched off", () => {
+  it("With email switched off, the sign-in page shows GitHub only", async () => {
+    const client = device({ ...env, EMAIL: undefined });
+    const page = await client.get("/sign-in");
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain("Sign in with GitHub");
+    expect(html).not.toMatch(/<input\b[^>]*(?:type|name)="email"/i);
+    expect((await client.post("/sign-in", { email })).status).toBe(404);
+  });
+});
