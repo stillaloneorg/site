@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check commit sign-offs
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/check-signoff.sh "$BASE_SHA" "$HEAD_SHA"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run cf-typegen
+      - run: npm run typecheck
+      - run: npm test
+      - name: Validate OpenSpec
+        if: hashFiles('openspec/specs/*/spec.md', 'openspec/changes/*/**', '!openspec/changes/archive/**', '!**/.gitkeep') != ''
+        run: npm exec --yes --package=@fission-ai/openspec@1.3.1 -- openspec validate --all --strict
