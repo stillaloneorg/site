@@ -49,7 +49,7 @@ Scenarios: database-operations (all four). Files: `src/desk/export.ts`, `scripts
 - [x] 6.2 Nightly export (D-10) with manifest; staging reset script (D-11)
 - [x] 6.3 Green: same run as 5.4 [measured]
 - [x] 6.4 `scripts/reset-db.sh production` with recording stubs for `wrangler` and `npx` first on `PATH`: exits non-zero and the stub record is empty; output: `Reset requires the staging target.`, exit 1, 0 recorded calls; the same stubs record the first `npx wrangler d1 execute` call when the target is `staging` (D-11) [measured]
-- [ ] 6.5 Run the two local loads of D-12 and take their difference, including one E4 per comparison in both. Record minute-job and export measurements and check `docs/d1-size-and-cost.md` for the projection to 200,000 pages, monthly cost, every figure marked measured or estimated, and the fallback risk if the projection passes 10 GB
+- [x] 6.5 Run the two local loads of D-12 and take their difference, including one E4 per comparison in both. Record minute-job and export measurements and check `docs/d1-size-and-cost.md` for the projection to 200,000 pages, monthly cost, every figure marked measured or estimated, and the fallback risk if the projection passes 10 GB. Architect’s local `npm run measure` (2026-12-01) gave 50 pages per load and 0/435 settled lines [measured]. The report projects 1,081,466,880 bytes and $0/month [estimated: local loads and full D1 allowances].
 
 ## 7. Staging verification and knowledge layer
 
@@ -59,10 +59,10 @@ Needs: row 01's staging database id in `wrangler.jsonc`; the integrator's go for
 - [ ] 7.2 Deploy to staging; scripted run (D-13): a first reading submitted twice, a second reading from another owner and another family, the one line in disagreement settled. One event per action; no R6 row for either reading before the line is settled, the expected R6 rows after; C1 updated within one minute. Every figure is confirmed with `wrangler d1 execute DB --env staging --remote` (D-13)
 - [ ] 7.3 R8 shows a recent success for the minute job and, after 02:00 UTC, for the export; one export listed in the staging bucket. Set the R2 lifecycle rule for `exports/` and verify by reading the bucket rules back that objects expire after 30 days
 - [ ] 7.4 Run `scripts/reset-db.sh staging`; confirm the migrations reapplied and desk tables are empty except C1 and the minute job's R8 row after the next run. Counts read `0` and “since launch” reads `null` on the remote database
-- [ ] 7.5 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": migrations, `src/desk/`, jobs, reset; invariants: events are append-only, points only for accepted work) and `docs/decisions.md` (D-2, D-3, D-8 and the answered Open Questions)
+- [x] 7.5 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": migrations, `src/desk/`, jobs, reset; invariants: events are append-only, points only for accepted work) and `docs/decisions.md` (D-2, D-3, D-8 and the answered Open Questions). README documents both commands, the instruction files match byte for byte, and decision log entries 1–5 cite PR #4.
 
 ## 8. Close
 
-- [ ] 8.1 Whole suite once, by the architect; `npm run typecheck`; `openspec validate add-event-log-and-records --strict`; times [measured]
+- [x] 8.1 Whole suite once, by the architect: `npm ci && npm run cf-typegen && npm run typecheck && npm test` 27/27 (5 files), 12 s in all, tests 1.50 s; `openspec validate add-event-log-and-records --strict` valid in 2 s (2026-12-01) [measured]
 - [ ] 8.2 Internal pull requests merged into the accumulator; `openspec archive add-event-log-and-records` on it; merge of `main`; affected suite green
 - [ ] 8.3 Final pull request `feat/add-event-log-and-records` → `main`; Fred merges

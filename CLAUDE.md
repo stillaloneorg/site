@@ -22,6 +22,11 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Commands, packages and resolved versions | `package.json`, `package-lock.json` |
 | Pull request checks and staging deploy | `.github/workflows/ci.yml`, `.github/workflows/deploy-staging.yml` |
 | Commit trailer check | `scripts/check-signoff.sh` |
+| D1 schema | `migrations/` |
+| Desk writes, acceptance and rates, totals, jobs and export | `src/desk/`, with acceptance and rates in `accept.ts` |
+| Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
+| Remote database reset (staging only) | `scripts/reset-db.sh` |
+| D1 measurement and cost projection | `npm run measure`, `docs/d1-size-and-cost.md` |
 | Accepted decisions | `docs/decisions.md` |
 
 ## Invariants
@@ -35,6 +40,8 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 7. No secret in the repository.
 8. Easter eggs only where `list.md` allows: never in a document, a legal text, an error a person must act on, or a figure.
 9. Staging and production never share a database, a bucket or a repository.
+10. Events are append-only. Database triggers refuse updates, deletes and inserts that would replace an event.
+11. Only accepted work earns points, under the acceptance rules and single rate table in `src/desk/accept.ts`.
 
 ## Voice of the copy
 
@@ -53,6 +60,7 @@ npm test
 npm run dev
 ```
 
+Run `npm run measure` for local D1 size, row counts and job timings.
 Check `GET /` for the placeholder and `GET /health` for the local staging environment.
 Check staging responses, including a missing page, for `X-Robots-Tag: noindex, nofollow`.
 
@@ -67,4 +75,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It runs the minute totals job and the nightly desk export. Production deployment is manual.
