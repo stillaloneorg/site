@@ -1,0 +1,52 @@
+## ADDED Requirements
+
+### Requirement: Handle
+A person SHALL choose a handle at sign-up. A handle SHALL be 3 to 20 characters of lowercase letters, digits and underscore. It SHALL be unique and SHALL never change. A handle once taken SHALL never be taken again, even after its account is deleted. Words that clash with the site's routes or roles SHALL be reserved. A refused handle SHALL show why: the rule when the characters or length are wrong, and "That handle is not available." when it is taken, once used or reserved. The sign-up form SHALL NOT ask for a display name.
+
+#### Scenario: A valid handle is accepted
+- **WHEN** a person signing up chooses `marta_r` and accepts the Terms
+- **THEN** the account is created with handle `marta_r`
+
+#### Scenario: A handle with capitals or a hyphen is refused with the rule shown
+- **WHEN** a person signing up chooses `Marta-R`
+- **THEN** no account is created
+- **AND** the field shows "Use 3 to 20 characters: lowercase letters, digits and underscore."
+
+#### Scenario: A reserved word is refused
+- **WHEN** a person signing up chooses `admin`
+- **THEN** no account is created
+- **AND** the field shows "That handle is not available."
+
+#### Scenario: A handle held by a deleted account is refused
+- **GIVEN** an account with handle `old_hand` that was later deleted, its handle blanked on the person record
+- **WHEN** a new person signing up chooses `old_hand`
+- **THEN** no account is created
+- **AND** the field shows "That handle is not available."
+
+### Requirement: Terms at sign-up
+Sign-up SHALL NOT finish until the person accepts the Terms. The Terms SHALL state:
+- the person is 16 or over;
+- the founder's Brazilian company is responsible for personal data;
+- contributions are licensed CC BY 4.0, and a later CC0 release of records and tags is allowed;
+- the person uses only model accounts they are authorised to use;
+- the handle is public;
+- after deletion, the handle stays in past commits with a project no-reply address and the site shows "former volunteer".
+
+The Terms SHALL live in one versioned file. The person record SHALL store the version accepted and the time. Account creation SHALL write one `account` event with action `joined`, carrying the version in its detail, in the same batch as the person record. When the current version differs from the one a person accepted, the person SHALL be asked to accept again at their next sign-in, before a new session starts.
+
+#### Scenario: Sign-up without the box ticked is refused
+- **WHEN** a person submits sign-up with a valid handle and the Terms box not ticked
+- **THEN** no account, event or session is created
+- **AND** the page shows "Accept the Terms to create your account."
+
+#### Scenario: An accepted sign-up writes the joined event with the Terms version
+- **WHEN** a person signs up with handle `marta_r` and accepts Terms version `1`
+- **THEN** exactly one `account` event with action `joined` exists for that person, with `terms_version` `1` in its detail
+- **AND** the person record holds `terms_version` `1` and the acceptance time
+
+#### Scenario: A new Terms version is asked for at the next sign-in
+- **GIVEN** a person who accepted version `1`
+- **AND** the current version is `2`
+- **WHEN** the person signs in
+- **THEN** the page "The Terms have changed" is shown and no session exists yet
+- **AND** after accepting, the person record holds version `2` and the person is signed in

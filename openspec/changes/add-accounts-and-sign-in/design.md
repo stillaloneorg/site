@@ -1,0 +1,340 @@
+## Context
+
+Checked on the accumulator `feat/add-accounts-and-sign-in` at `aac3c2f` (= `main` after row 01), 2026-12-01:
+
+- **Worker.** Hono 4.13.23 on Workers, with JSX rendered on the server. `src/index.tsx` has marked blocks for rows 02 and 03 near the end, and no block for row 04. `wrangler.jsonc` has row 02 and 03 blocks at the top level. `package.json` has no marked blocks.
+- **Staging bindings.** `send_email` is bound as `EMAIL`, D1 `stillalone-staging` as `DB` and R2 as `SCANS`, with the custom domain `staging.stillalone.org`. Production binds `DB` and `SCANS` only, has no `EMAIL` and no route, and its database id is still zeros.
+- **Specs.** `openspec/specs/` is empty. Rows 02 and 03 are approved (P23) but not built or archived. Their approved designs were read from `origin/feat/add-design-system` and `origin/feat/add-event-log-and-records`.
+
+Premises of the prompt checked against the disk and the board:
+
+| Premise | What was found |
+| --- | --- |
+| `send_email` binding on staging | Present (`EMAIL`, staging only). |
+| Sending domain onboarded | Yes: `stillalone.org` itself, decision P9. Not re-checked from here: the delivery test (D-15) is the proof. |
+| Two GitHub OAuth apps | Registered. Staging client id `Ov23lixKywopNrcUmmvo` (P22) and production `Ov23liF4wMoGKwC9x4pA` (P25). Both callbacks are `https://<host>/auth/github/callback` (owner steps S-004, E1). The secrets are in the Keychain as `stillalone/github-oauth/staging/site` and `…/prod/site` (P18). Whether the staging secret is already a Worker secret is **not verified**; task 8.1 checks it with `wrangler secret list`. |
+| Row 02 has the header with "Sign in" and the avatar chip, buttons, a text field and a card | Yes, so there is no Open Question. See `site-shell` "Signed-in header" and design D-9, D-10 and D-11 (the card is "Row 04's 'Sign in to continue'"). |
+| Row 03 has `events`, the R5 person record and one write function | Yes. `people` (D-5), kind `account` = E10 (D-1), and the write function in `src/desk/write.ts` (D-3, tasks 3.3). Row 03 says "sign-in sessions on R5 [come] with row 04" by migration. |
+| Staging sign-up limited to a list of addresses | Since P27, staging sits behind Cloudflare Access for Fred's four addresses. Nobody else reaches the sign-in page. See Open Question 9. |
+| Planning files give no company name, handle length, link or session lifetime | Confirmed. Each is an Open Question with the prompt's default. |
+
+## Assumptions on rows 02 and 03
+
+These come from approved designs whose code does not exist yet. The implementation checks each against the accumulator and adapts the call, not the behaviour.
+
+| # | Relied on | Source | If the built code differs |
+|---|---|---|---|
+| A1 | The shell renders signed-out or signed-in from its inputs. Signed in, it takes the handle and a points figure and fetches nothing. | row 02 `specs/site-shell` "Signed-in header" | Pass what it takes. The session middleware (D-11) supplies both. |
+| A2 | `Field` wires the label, hint and error with `aria-invalid` and `aria-describedby`. `Notice` has an error variant. `Card` holds a heading, one line and one button. Buttons are classes. | row 02 design D-8, D-9, D-10 | Use the built names. Do not add a component set. |
+| A3 | "Sign in" links to `/sign-in`. "Sign out" is a form that POSTs to `/sign-out`, and this change builds that route. | row 02 design D-11 | Route paths follow row 02's array. |
+| A4 | `people` has `id` (opaque, random), `handle`, `email`, `display_name`, `joined_at`, `team`, `team_next`, `team_next_from`, `project` and `deleted_at`. Deletion sets `handle`, `email` and `display_name` to NULL and keeps the row. | row 03 design D-4, D-5 | If deletion writes `''`, the partial indexes in D-12 also exclude `''`. |
+| A5 | `src/desk/write.ts` writes one event with a caller key, unique per kind, plus extra statements in one `db.batch()`. A repeated key returns the first receipt. | row 03 design D-3 | Call it as built. The sign-up batch stays one batch. |
+| A6 | `src/index.tsx` exports `{ app }`, and tests call `app.request(req, env)`. Vitest applies every migration under `migrations/` to `DB`. | row 03 design D-9, tasks 3 | Tests pass a fake `EMAIL` and the secrets through `env`. |
+| A7 | Row 03's migrations start at `0001`. Row 05 may add one in parallel. | row 03 design → Migration Plan | Number this migration after the last on the accumulator. Renumber before the final pull request if rows collide. |
+| A8 | Points shown on the chip: the person's ledger rows with status `counted` or `released`, summed. | row 03 design D-5 (R6 statuses), D-6 | If row 19 or 21 defines the figure differently, one query changes. |
+
+## Goals / Non-Goals
+
+**Goals**
+- A person signs in by email link or with GitHub, lands in one account, chooses a handle and accepts the Terms once per version.
+- Every signed-in route has one guard, one signed-out card and a safe return to the starting page.
+- Row 06 can call the guard and the test helpers as they are.
+
+**Non-Goals**
+- **Out of scope by the prompt:**
+  - deletion and export (27);
+  - the profile, display name, email change, session list and Account tab (21);
+  - teams (20) and the Dashboard and Agent setup pages (22);
+  - pairing (06) and the full Terms page (25);
+  - rate limits beyond the resend wait (17), tracking (33) and commit addresses (13).
+- **Also cut here:**
+  - **Passwords and PKCE.** GitHub's OAuth app with a client secret and a `state` value covers the threat of a forged callback.
+  - **An admin screen.** One SQL command marks the project's account (D-15).
+  - **A cleanup job.** Expired rows are deleted by the writes that create new ones (D-12).
+
+## Decisions
+
+### D-1. Routes and pages
+
+All routes live in `src/accounts/routes.tsx` as one Hono sub-app, mounted from the row 04 block. Every page uses the row 02 shell and adds no script.
+
+| Route | Does |
+|---|---|
+| `GET /sign-in` | Email field and "Send link", then "Sign in with GitHub". Shows the notice named by `?link=`, `?github=`, `?signup=` or `?signed_out=`. Reads `next`, or, when `next` is absent, the path of a same-origin `Referer` (D-11). Without `EMAIL`, it shows GitHub only (D-3). |
+| `POST /sign-in` | Sends a link, or refuses inside the resend wait. Renders "Check your email" with "Send a new link" and "Use another address". Returns 404 without `EMAIL`. |
+| `GET /sign-in/link?t=…` | Checks the token without using it. Valid: sets the link cookie and redirects (303) to `/sign-in/confirm`. Used: redirects to `/sign-in?link=used`. Expired or unknown: redirects to `/sign-in?link=expired`. |
+| `GET /sign-in/confirm` | "Continue" button for the device that opened the link. Without a valid link cookie, redirects to `/sign-in?link=expired`. |
+| `POST /sign-in/confirm` | Uses the token (D-2). It then signs the person in, goes to the Terms (new version) or starts sign-up. |
+| `GET /auth/github` | Sets the OAuth cookie (`state` and `next`) and redirects to GitHub (D-4). |
+| `GET /auth/github/callback` | Checks `state`, exchanges the code and matches the account. Then it signs in, goes to the Terms or starts sign-up. |
+| `GET /sign-up`, `POST /sign-up` | Handle and Terms for a new person, or Terms only for a person whose accepted version is old (D-5). |
+| `POST /sign-out` | Ends this session and redirects (303) to `/`. |
+| `GET /sign-out-everywhere`, `POST /sign-out-everywhere` | A protected page with the confirm text. The POST ends all the person's sessions and redirects to `/sign-in?signed_out=everywhere`. Row 21 links its Account-tab button here. |
+
+Every response from these routes carries `Cache-Control: no-store`. The link routes also carry `Referrer-Policy: no-referrer`.
+
+Copy (my decision, R001 states; dry and exact):
+
+| State | Text |
+|---|---|
+| Sign-in page | Heading "Sign in". Field "Email". Button "Send link". Line "We email you a link that signs you in. There is no password." Button "Sign in with GitHub". |
+| Link sent | Heading "Check your email". "We sent a link to **{email}**. It works once, on any device, for 15 minutes." Button "Send a new link". Link "Use another address". |
+| Resend inside the wait | Notice: "A new link can be sent in {n} seconds." |
+| Confirm | Heading "Sign in". "This device will be signed in." Button "Continue". |
+| `link=used` | Error notice: "This link was already used. Send a new one below." |
+| `link=expired` | Error notice: "This link has expired. Send a new one below." |
+| `github=cancelled` | Notice: "GitHub sign-in was cancelled." |
+| `github=failed` | Error notice: "GitHub sign-in did not finish. Try again." |
+| `github=no_email` | Error notice: "Your GitHub account has no verified email address. Verify one on GitHub, or sign in by email." |
+| `signup=expired` | Error notice: "Sign-up took too long. Sign in again to continue." |
+| `signed_out=everywhere` | Notice: "You are signed out everywhere. Your agents are not affected." |
+| Sign-up | Heading "Choose your handle". The field "Handle" has a `@` prefix and the hint "3 to 20 characters: lowercase letters, digits and underscore. It is public and cannot be changed." Below it: the Terms (D-8), the box "I accept these Terms." and the button "Create account". |
+| Handle with bad characters or length | Field error: "Use 3 to 20 characters: lowercase letters, digits and underscore." |
+| Handle taken, reserved or once used | Field error: "That handle is not available." |
+| Box not ticked | Error notice: "Accept the Terms to create your account." |
+| New Terms version | Heading "The Terms have changed". The Terms follow, then the box "I accept these Terms." and the button "Accept and continue". |
+| Signed-out card | Heading "Sign in to continue". Line "This page needs an account." Button "Sign in". |
+| Sign out everywhere | Heading "Sign out everywhere". "This ends every session, including this one. Your agents are not affected. You will need to sign in again." Button "Sign out everywhere", and a "Cancel" link to `/`. |
+
+The mockup's "You will need a new email link to come back" becomes "sign in again", because GitHub also works (prompt R5).
+
+**Error notices are announced (row 02 D-9 left this to row 04).** A page that renders an error notice prefixes its `<title>` with "Error: ", and the notice is the first element of `main`, with `role="alert"`. Field errors use `Field`'s error state. Without a script, focus cannot be moved, and the title prefix is what a screen-reader user hears first on page load.
+
+### D-2. Email link: one use, hashed, scanner-safe
+
+- **Token.** 32 random bytes from `crypto.getRandomValues`, base64url. `sign_in_links` stores its SHA-256 hash with the email address (lowercased and trimmed), `next`, `created_at` and `used_at`. A token this long needs no salt, and the lookup is by hash.
+- **Lifetime.** 15 minutes from `created_at` (Open Question 1). An unknown token reads as expired, because rows older than a day are deleted (D-12).
+- **Scanners.** Mail filters at Outlook and elsewhere open links to inspect them. If the GET used the token, the person would find it already used. So the GET only checks it, moves it into the link cookie (D-10) and redirects. The token leaves the address bar before the page renders. The POST from the "Continue" button uses the token. The token is used with `UPDATE sign_in_links SET used_at = :now WHERE token_hash = :h AND used_at IS NULL AND created_at > :now - 900`. Exactly one caller wins, whatever the race.
+- **Another device.** The token is not tied to the browser that asked for it. Whichever device opens the link and presses Continue gets the session (R001).
+- **Resend wait.** `POST /sign-in` refuses, and sends nothing, when a link for the same address was created less than 60 seconds ago (Open Question 2). The page shows the seconds left. An earlier, unused link stays valid until it expires.
+- **No account enumeration.** Every well-formed address gets the same "Check your email" page. A new address gets a link that leads to sign-up, so there is nothing to hide.
+- **No token in a page or a log** (invariant 6, decision 181). The token is in the email and, briefly, in one GET URL that redirects at once. It is never rendered, logged or stored raw. Workers Logs are off in `wrangler.jsonc`. If a later change turns them on, it must exclude `/sign-in/link` (Risks).
+
+### D-3. Sending the email, and the switch
+
+- The Worker sends through the `EMAIL` binding, from `Still Alone <sign-in@stillalone.org>` (decision P9), in plain text only:
+
+  > Subject: Your Still Alone sign-in link
+  >
+  > Open this link to sign in to Still Alone:
+  > {origin}/sign-in/link?t={token}
+  >
+  > It works once, on any device, for 15 minutes. If you did not ask for it, ignore this email.
+
+- `{origin}` is the request's origin, so staging links point to staging.
+- The binding's exact call (Email Service `send({ from, to, subject, text })`, or `EmailMessage` with raw MIME from `cloudflare:email`) is confirmed at build against the pinned Wrangler types. If the send fails, the page shows the error notice "The email could not be sent. Try again, or sign in with GitHub." and the link row is deleted in the same request.
+- **The switch is the binding.** The email option is rendered, and `POST /sign-in` answers, only when `c.env.EMAIL` exists. Production has no `EMAIL` binding today. It is added at launch only if the delivery test passes (D-15, decision 213). There is no flag and no variable: one place decides.
+- **Rejected:**
+  - **An `EMAIL_ENABLED` variable.** It is a second switch that can disagree with the binding.
+  - **HTML email.** It is larger and more likely to be filtered as spam, for no gain to a one-line message.
+
+### D-4. GitHub sign-in: OAuth app per environment, one account per person
+
+- **Start.** `GET /auth/github` stores 16 random bytes of `state` and `next` in the OAuth cookie (10 minutes) and redirects to `https://github.com/login/oauth/authorize`. It sends `client_id`, `redirect_uri` = `{origin}/auth/github/callback`, `scope=user:email` and `state`.
+  - `user:email` is the only scope. It reads the verified addresses, including a private primary one.
+  - Nothing grants repository access.
+- **Callback.**
+  - `error=access_denied` → `/sign-in?github=cancelled` (prompt R2).
+  - A missing or unequal `state`, or a failed exchange or API call → `/sign-in?github=failed`.
+  - Otherwise, POST the code to `https://github.com/login/oauth/access_token` with the client secret. Then read `GET /user` (`id`) and `GET /user/emails`, sending `User-Agent: stillalone-site` as GitHub requires.
+  - The access token is used for those two calls and then dropped. It is never stored.
+- **Matching, in order** (prompt R2):
+  1. `people.github_id = id` → that account.
+  2. Else, the verified GitHub emails (lowercased), primary first, compared with `people.email` → the first match. Its `github_id` is set in the sign-in batch, so the next GitHub sign-in matches by id.
+  3. Else, sign-up starts with the primary email if it is verified, else the first verified one.
+  4. With no verified email → `/sign-in?github=no_email`.
+
+  An unverified GitHub email is never compared.
+- **Rejected: the user sign-in of the GitHub App 6007780 (P19).** That App holds write access to the archive and index repositories. Using it for sign-in would mix the credential that publishes with the one that identifies people. A leaked sign-in secret would then sit next to publishing rights.
+- **Rejected:**
+  - **Storing the GitHub login.** The profile's GitHub link belongs to row 21.
+  - **Keeping the token for later calls.** Nothing in this change needs one.
+
+### D-5. Sign-up and Terms through one pending row
+
+A sign-in that cannot finish at once creates a `pending_sign_ups` row and redirects to `/sign-up`. Two cases cannot finish at once:
+- an address or GitHub id with no account;
+- a person whose `terms_version` is not the current one.
+
+The pending row holds:
+- its id hash;
+- `person` (set for the Terms-only case);
+- the verified `email` and `github_id` (for a new person);
+- `next` and `created_at`.
+
+The browser holds the id in the sign-up cookie (D-10). The row lives 30 minutes. Missing or expired → `/sign-in?signup=expired`.
+
+- **New person.** `POST /sign-up` checks the handle (D-6) and the box. It then calls row 03's write function with:
+  - kind `account`, action `joined`, key `joined:<person id>`;
+  - `person` set to the new opaque id (row 03 D-4), generated with 16 random bytes in base64url (assumption A4: row 03 leaves the id's form to its writer);
+  - `detail` `{"terms_version":"<v>"}`.
+
+  The same batch:
+  - inserts the `people` row (`handle`, `email`, `github_id`, `joined_at`, `terms_version`, `terms_accepted_at`);
+  - inserts the `handles` row;
+  - deletes the pending row;
+  - inserts the session.
+
+  A taken handle fails the batch on the `handles` primary key. The page then shows "That handle is not available." and nothing is written.
+- **Terms only.** `POST /sign-up` updates `terms_version` and `terms_accepted_at`, deletes the pending row and inserts the session, in one batch. No event is written: the person record holds the version and the time, and E10's actions are fixed by `sources.md` §2a.
+- **Rejected: an HMAC-signed cookie in place of the pending row.** It needs a signing secret, and the verified address would sit in the browser.
+- **Rejected: carrying the link token into the sign-up form.** That would put a sign-in token in a page (invariant 6).
+
+### D-6. Handle rules and the `handles` table
+
+- **Pattern** `^[a-z0-9_]{3,20}$` (prompt R3, Open Question 3). The field has `pattern`, `minlength`, `maxlength` and `autocapitalize="none"` as hints. The server decides.
+- **Reserved words.** These are refused: the single-segment routes that the pattern can match, plus three role words. The list is one array in `src/accounts/handle.ts` (Open Question 4):
+  - `about`, `account`, `admin`, `analytics`, `archive`, `assets`, `auth`, `benchmark`, `dashboard`, `docs`, `former_volunteer`, `health`, `profile`, `rankings`, `review`, `roadmap`, `status`, `support`, `terms`, `work`, `_gallery`.
+  - `stillalone` is not reserved. The project's account signs up first in each environment and takes it (D-15). Reserving it would leave the project no way to hold its own name. The prompt proposed reserving it (Open Question 4).
+- **Never reused.** Row 03 blanks `people.handle` on deletion (A4), and the "former volunteer" rule removes the link from the opaque id to the handle (`freshness.md` §4). A unique index on `people.handle` therefore cannot keep a deleted handle out. The `handles` table holds every handle ever taken (`handle` primary key, nothing else) and is never deleted from. It holds no person id, so it does not undo the deletion's unlinking.
+- **Rejected:**
+  - **Keeping the handle on the deleted person row.** That contradicts row 03 D-4 and `freshness.md` §4.
+  - **A `deleted_handles` table written at deletion.** It depends on row 27 remembering to write it.
+
+### D-7. Secrets and configuration
+
+- **Worker secrets.** `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, per environment, set with `wrangler secret put … --env staging`. The client id is not secret (P22, P25), but the prompt keeps both out of `wrangler.jsonc`. As secrets they need no edit outside the row 04 block. The production pair waits until a production Worker exists.
+- **Types.** Their types are declared beside the code in `src/accounts/`, so `npm run cf-typegen` needs no `.dev.vars` in Git.
+- **Local development.** It uses the email link: local `send_email` writes the message to the terminal. That terminal output is a sign-in link on Fred's own machine only. It points at `localhost` and never reaches a recording or a deployed log.
+- **Tests.** They pass fake values through `env`.
+
+### D-8. Terms: one versioned file
+
+`src/accounts/terms.tsx` exports `TERMS_VERSION` (starting at `"1"`) and the Terms as JSX. A change of text raises the version in the same commit, and Git keeps every past text. The person record stores `terms_version` and `terms_accepted_at`, and E10 `joined` stores the version in `detail`. Draft text (copy is mine, the final wording is the lawyer's under decision 208, Open Question 7):
+
+> **Terms, version 1**
+> - You are 16 or over.
+> - [Company legal name], a company registered in Brazil, is responsible for your personal data. Your email address is private and is used to sign you in.
+> - What you contribute is licensed CC BY 4.0, on any rights the project holds in it. The project may later release records and tags under CC0.
+> - You use only model accounts you are authorised to use.
+> - Your handle is public from the start and cannot be changed.
+> - If you delete your account, your handle stays in past Git commits with a project no-reply address, never your email, and the site shows "former volunteer".
+
+The placeholder `[Company legal name]` stays until Fred gives the name (Open Question 6). Staging may run with it. Production may not, and task 9.3 records this in the decision log as a launch condition.
+
+### D-9. Sessions
+
+- **Cookie.** `__Host-sa_session`, holding 32 random bytes in base64url, set with `HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000`. The `__Host-` prefix forbids a `Domain` attribute, so a subdomain cannot set or read it.
+- **Row.** `sessions` stores the id's SHA-256 hash, `person`, `device`, `created_at` and `last_seen`.
+- **Device label.** It is coarse, "<browser> on <system>" (for example "Firefox on macOS"). It comes from a short table of `User-Agent` patterns: Edge, Chrome, Firefox and Safari; Windows, macOS, iOS, Android and Linux. Anything else is "Unknown device". The raw `User-Agent` is not stored.
+- **Lifetime.** A session ends 30 days after `last_seen` (Open Question 5). Each request reads the session. When `last_seen` is more than an hour old, the update runs in `waitUntil`, so the page does not wait, and the cookie is re-sent with a fresh `Max-Age`. A person who uses the site daily therefore costs one row write an hour, not one a request.
+- **Sign out.** `POST /sign-out` deletes this session's row and clears the cookie.
+- **Sign out everywhere.** The POST deletes every row with this `person`. Agents' keys are not sessions and are not touched (R008; row 06 proves the keys keep working).
+- **CSRF.** Every state change is a POST, and `SameSite=Lax` keeps the cookie off cross-site POSTs.
+- **Rejected: a signed stateless token (JWT).** "Sign out everywhere" could not end it without a server-side list, which is what this is.
+
+### D-10. Cookies (for row 33's list)
+
+| Cookie | Holds | Lifetime |
+|---|---|---|
+| `__Host-sa_session` | session id | 30 days from last use |
+| `__Host-sa_link` | the email-link token between the GET and the Continue POST | 15 minutes |
+| `__Host-sa_oauth` | GitHub `state` and `next` | 10 minutes |
+| `__Host-sa_signup` | pending sign-up id | 30 minutes |
+
+All four are `HttpOnly; Secure; SameSite=Lax; Path=/`. The three short ones are cleared when used. Easter eggs never appear in cookie names (row 02 D-12).
+
+### D-11. The guard, the return address and the header
+
+- **Session middleware.** It is registered in the row 04 block before every page route.
+  - **No cookie.** It does nothing: no query, and signed-out pages stay as cheap as before.
+  - **Cookie present.** It runs one query that joins `sessions` and `people` and sums the points (A8). It sets `c.var.person` to `{ id, handle, points }`, or leaves it unset for an unknown or expired session and clears the cookie.
+  - **Every shell page** passes `c.var.person` to the shell, so the header shows "Sign in" or the avatar chip on every page (R007, A1).
+- **`requirePerson`.** One exported middleware. Signed out, it renders the shell with the shared card (status 200) and a "Sign in" button to `/sign-in?next=<path and query>`. Row 06's pairing page, row 11 and the pages of stage B put it on their routes. This change uses it on `/sign-out-everywhere`.
+- **Return address.** `next` is kept only if it starts with `/`, does not start with `//` or `/\`, and contains no control character. Otherwise it becomes `/`.
+  - It travels in the link row, the OAuth cookie or the pending row, and is used after sign-in.
+  - The shell's "Sign in" link is a fixed `/sign-in` (row 02 D-11). `GET /sign-in` without `next` therefore uses the path of a same-origin `Referer`. With the default referrer policy, a click from any page on the site returns there.
+  - **Rejected: changing row 02's shell to append `next`.** It is an edit in another change's code for the same result.
+
+### D-12. Schema
+
+One migration (number per A7):
+
+- **`people`.** It gains `github_id INTEGER`, `terms_version TEXT` and `terms_accepted_at INTEGER`. The partial unique indexes `people(email) WHERE email IS NOT NULL` and `people(github_id) WHERE github_id IS NOT NULL` stop two accounts sharing either.
+  - Note for row 27: deletion must also set `github_id` to NULL.
+- **`handles`:** `handle TEXT PRIMARY KEY`.
+- **`sessions`:** `id_hash TEXT PRIMARY KEY`, `person TEXT NOT NULL`, `device TEXT`, `created_at INTEGER NOT NULL`, `last_seen INTEGER NOT NULL`, with an index on `(person)`.
+- **`sign_in_links`:** `token_hash TEXT PRIMARY KEY`, `email TEXT NOT NULL`, `next TEXT`, `created_at INTEGER NOT NULL`, `used_at INTEGER`, with an index on `(email, created_at)` for the resend wait.
+- **`pending_sign_ups`:** `id_hash TEXT PRIMARY KEY`, `person TEXT`, `email TEXT`, `github_id INTEGER`, `next TEXT`, `created_at INTEGER NOT NULL`.
+
+Times are UTC seconds, as in row 03. **Cleanup without a job.** The batch that creates a link deletes links older than a day. The batch that creates a pending row deletes pending rows older than an hour. The batch that creates a session deletes this person's sessions unused for 30 days. Others' expired sessions are already refused, and the listing (row 21) filters them.
+
+### D-13. Tests and helpers
+
+- **One Vitest test per scenario**, named after it. The tests sit in:
+  - `test/sign-in.test.ts` (the `sign-in` scenarios that run in Vitest);
+  - `test/accounts.test.ts` (the `accounts` scenarios).
+
+  They use `app.request(req, env)` with the migrated local `DB` (A6).
+- **Helpers in `test/helpers/sign-in.ts`**, kept for row 06:
+  - `fakeMail()`: an `EMAIL` stand-in that records messages and returns the link of the last one;
+  - `fakeGitHub({ id, emails })`: stubs `fetch` for the three GitHub URLs with the response shapes GitHub documents, and returns `error=access_denied` on request;
+  - `signedInPerson(env, { handle?, email? })`: signs up through the real routes and returns `{ person, cookie }`.
+- **Excluded from Vitest:** the delivery test and the measurement (D-15) are manual runs, recorded. There is no end-to-end browser test.
+
+### D-14. Performance budget (P21)
+
+- **No new script.** The sign-in, link, confirm, sign-up, card and sign-out pages add 0 bytes of JavaScript. Field hints are HTML attributes, and the server validates.
+- **Origins.** Every resource comes from the shell's own stylesheet and fonts. "Sign in with GitHub" is a plain link, with no logo image, so nothing loads from another origin on first render.
+- **Database.**
+  - **Signed-out request.** No query.
+  - **Signed-in page.** One indexed query (session by primary key, person by primary key, points by the `ledger(person, status)` index). The `last_seen` write runs after the response, at most once an hour.
+- **Caching.** Pages for a signed-in person, and every sign-in route, are `no-store`. Signed-out public pages keep whatever cache policy their own row sets.
+- **Check.** Lighthouse mobile on `/sign-in` and on the sign-up page (task 8.6): performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, recorded in the pull request. Run it against the local dev server until the Access service token is attached (P27), and report the staging run as owed.
+
+### D-15. Staging run: delivery, the three accounts, the project mark, cost
+
+- **Delivery test** (decision 213, prompt R7). Request a link from the staging sign-in page to one inbox at each of Gmail, Outlook, iCloud and one Brazilian provider (Open Question 8 names the inboxes). For each, record inbox or spam and seconds from the request to arrival, in `docs/sign-in-delivery.md`.
+  - **Pass rule** (Open Question 8): every provider gets the link in the inbox within two minutes.
+  - **Failure:** the production `EMAIL` binding is not added at launch (D-3), and the decision log records it.
+- **Three slice accounts** (216). The project's account, a test account and Fred sign up on staging through the normal pages. The project's account signs up first and takes `stillalone` (D-6).
+- **Project mark.** No admin screen. The command is documented in the README:
+
+  ```sh
+  npx wrangler d1 execute DB --env staging --remote --command "UPDATE people SET project = 1 WHERE handle = 'stillalone'"
+  ```
+
+- **Cost, recorded in the same document.**
+  - Emails sent during the test [measured].
+  - D1 rows written per email sign-up, per email sign-in and per GitHub sign-in, summed from each statement's `meta.rows_written` in one local run [measured].
+  - Projected monthly emails at stated volunteer counts, against the 3,000 included and $0.35 per 1,000 above [estimated: the assumed counts are stated].
+
+### D-16. Staging access list: cut (Open Question 9)
+
+The prompt asked for a configured list of addresses that may sign up on staging. Since P27, staging answers only people who pass Cloudflare Access for Fred's four addresses. A sign-up list inside the Worker would guard a page that nobody else can reach, so it is cut. If Access is ever removed from staging before launch, the list returns as a staging variable checked in `POST /sign-up`.
+
+## Risks / Trade-offs
+
+- **The quota of the email beta is unknown** (`platform-facts.md` §5: "conservative", no number). The delivery test sends about ten messages. Production volume is projected in D-15, and GitHub remains the fallback.
+- **The resend wait is the only limit on sending** (rate limits are row 17). On staging, Access stops strangers. On production, someone could ask for links to many addresses, one a minute each. This is accepted until row 17.
+- **Workers Logs would record the link URL** if a later change turns on observability. It is recorded in `CLAUDE.md` under invariant 6.
+- **A failed session query fails the page.** A D1 error during the session read returns the error page, not a signed-out page that might mislead. It is rare and recoverable.
+- **The `last_seen` precision is one hour.** This is enough for "last seen" on a device list.
+- **Placeholder company name in the Terms on staging.** Production waits for Fred's answer (D-8).
+- **Rows 04 and 05 both add a migration.** Renumber before the final pull request (A7).
+
+## Migration Plan
+
+1. Apply with `wrangler d1 migrations apply DB --env staging --remote` after row 03's migrations.
+2. **Rollback before launch:**
+   - revert the deploy;
+   - drop `handles`, `sessions`, `sign_in_links` and `pending_sign_ups`;
+   - drop the three `people` columns and the two indexes;
+   - delete this migration's row in `d1_migrations` on staging.
+
+   This is not row 03's full reset, which also erases the registry. If the change is abandoned, Fred deletes the two OAuth apps and the Worker secrets.
+3. Production stays untouched until launch.
+
+## Open Questions
+
+Each has a default, and Fred can answer "defaults" for all.
+
+1. **Link lifetime.** Default **15 minutes**.
+2. **Wait before a resend.** Default **60 seconds**, per address.
+3. **Handle length.** Default **3 to 20 characters**.
+4. **Reserved handles.** Default: **the D-6 list**, which is the routes plus `admin` and `former_volunteer`. Unlike the prompt's default, `stillalone` is **not** reserved, so that the project's account can take it. The alternative is (b): reserve `stillalone` too, and the project's account takes another handle such as `stillalone_project`.
+5. **Session lifetime.** Default **30 days from last use**.
+6. **Company legal name** for the Terms (208). There is no default: the placeholder stays on staging, and production needs the name.
+7. **Final Terms wording.** Default: the D-8 draft on staging. The lawyer's wording replaces it before launch (208) and raises the version.
+8. **Delivery test.** Default pass rule: **inbox within two minutes at every provider**. Fred names one inbox he can read at each of Gmail, Outlook, iCloud and one Brazilian provider (for example UOL, BOL or Terra).
+9. **Staging sign-up list.** Default **(a) cut**, because Cloudflare Access already limits staging to Fred's addresses (P27). The alternative is (b): build it as the prompt asked, as a list of addresses in a staging variable.

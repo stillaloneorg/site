@@ -1,0 +1,121 @@
+## ADDED Requirements
+
+### Requirement: Email link
+A person SHALL be able to enter an email address and receive a link that signs them in. The link SHALL work once, expire 15 minutes after it is sent, and sign in whichever device opens it. If no account has that address, opening the link SHALL start sign-up. The database SHALL store only a hash of the link's token. Opening the link SHALL NOT use the token: the site SHALL move the token out of the address bar by a redirect and use it only when the person presses "Continue". A second request for the same address within 60 seconds SHALL send nothing and SHALL say how many seconds remain. The sign-in page SHALL cover the states link sent, resend, wrong address, expired link and used link.
+
+#### Scenario: A new address gets a link and reaches sign-up
+- **GIVEN** no account has the address `new@example.org`
+- **WHEN** the address is entered on the sign-in page, the emailed link is opened and "Continue" is pressed
+- **THEN** one message to `new@example.org` was sent, containing the link
+- **AND** opening the link redirects to a page whose address does not contain the token
+- **AND** the person reaches the sign-up page
+- **AND** the database holds the token's hash and not the token
+
+#### Scenario: A used link shows that it was used and offers a new one
+- **GIVEN** a link that has already signed someone in
+- **WHEN** it is opened again
+- **THEN** the sign-in page shows "This link was already used. Send a new one below."
+- **AND** the page offers the form to send a new link
+- **AND** no session is created
+
+#### Scenario: An expired link does not sign anyone in
+- **GIVEN** a link sent 16 minutes ago and never used
+- **WHEN** it is opened and the confirm step is posted
+- **THEN** the sign-in page shows "This link has expired. Send a new one below."
+- **AND** no session is created
+
+#### Scenario: A resend inside the wait sends nothing
+- **GIVEN** a link was sent to `marta@example.org` 20 seconds ago
+- **WHEN** another link is requested for `marta@example.org`
+- **THEN** no new message is sent
+- **AND** the page says a new link can be sent in 40 seconds
+
+### Requirement: GitHub sign-in
+"Sign in with GitHub" SHALL use the OAuth app of the environment, request only the `user:email` scope and no repository access, and read its client id and secret from Worker secrets. The callback SHALL refuse a missing or different `state`. GitHub sign-in SHALL find the account by stored GitHub user id first, then by a verified GitHub email equal to an account's email, and then store the GitHub user id on that account. An unverified GitHub email SHALL never match an account. If nothing matches, sign-up SHALL start with a verified GitHub email. The GitHub access token SHALL NOT be stored.
+
+#### Scenario: An email account signs in with GitHub and lands in the same account
+- **GIVEN** an account with handle `marta_r` and email `marta@example.org`, created by email link
+- **WHEN** the person signs in with GitHub, whose verified primary email is `marta@example.org`
+- **THEN** the session belongs to the `marta_r` account and no new account exists
+- **AND** a later GitHub sign-in finds the account by GitHub user id
+
+#### Scenario: An unverified GitHub email creates no match
+- **GIVEN** an account with email `marta@example.org`
+- **AND** a GitHub user whose `marta@example.org` is unverified and whose verified primary email is `other@example.org`
+- **WHEN** that GitHub user signs in
+- **THEN** no session is created for the `marta@example.org` account
+- **AND** sign-up starts for `other@example.org`
+
+#### Scenario: A cancelled GitHub screen returns to the sign-in page
+- **WHEN** the person cancels on GitHub's screen and GitHub calls back with `error=access_denied`
+- **THEN** the person lands on the sign-in page with "GitHub sign-in was cancelled."
+- **AND** no session is created
+
+### Requirement: Sessions and signing out
+A session SHALL be an HTTP-only, secure cookie holding a random id. The database SHALL store the id's hash, the person, a coarse device label and the last-seen time. A session SHALL stop working 30 days after it was last used. "Sign out" SHALL end the current session. "Sign out everywhere" SHALL end every session of the person, including the current one, and SHALL say "Your agents are not affected."
+
+#### Scenario: Sign out everywhere ends the sessions on both devices
+- **GIVEN** a person signed in on two devices, each with its own session cookie
+- **WHEN** the person confirms "Sign out everywhere" on one of them
+- **THEN** both cookies are refused afterwards, and a protected page shows the signed-out card on each device
+- **AND** the page after signing out says "Your agents are not affected."
+
+#### Scenario: Sign out ends only this session
+- **GIVEN** a person signed in on two devices
+- **WHEN** the person presses "Sign out" on one
+- **THEN** that device's cookie is refused
+- **AND** the other device is still signed in
+
+#### Scenario: A session unused for 30 days is refused
+- **GIVEN** a session last used 31 days ago
+- **WHEN** its cookie is sent with a request
+- **THEN** the request is treated as signed out
+
+### Requirement: Signed-out card and return to the starting page
+One check SHALL protect every signed-in route. A visitor who is signed out SHALL see one shared card, "Sign in to continue", with a "Sign in" button. After signing in, the person SHALL return to the page they started from, including its query string. A return address SHALL be used only if it is a path on this site; any other SHALL be replaced by `/`.
+
+#### Scenario: A signed-out visitor signs in and lands back on the protected page
+- **GIVEN** a visitor with no session
+- **WHEN** they open `/sign-out-everywhere`, see the card "Sign in to continue", follow "Sign in" and complete an email sign-in
+- **THEN** they land on `/sign-out-everywhere`, signed in
+
+#### Scenario: A return address to another site is ignored
+- **WHEN** a person completes sign-in that started with `next=//evil.example/x` or `next=https://evil.example/x`
+- **THEN** they land on `/`
+
+### Requirement: Header shows the session on every page
+Every page built with the shared shell SHALL show "Sign in" to a visitor who is signed out and the avatar chip with the handle and points to a person who is signed in. A request without a session cookie SHALL make no database query for this.
+
+#### Scenario: A signed-in person sees the avatar chip on a public page
+- **GIVEN** a person signed in as `marta_r`
+- **WHEN** they open a public page built with the shell
+- **THEN** the header shows the avatar chip "@marta_r" and not "Sign in"
+
+### Requirement: Email sign-in can be switched off
+The email option SHALL be offered only where the environment binds the email service. Without the binding, the sign-in page SHALL show GitHub sign-in only, and the email request SHALL not be served.
+
+#### Scenario: With email switched off, the sign-in page shows GitHub only
+- **GIVEN** an environment without the email binding
+- **WHEN** the sign-in page is opened
+- **THEN** it shows "Sign in with GitHub" and no email field
+- **AND** a POST to the email request returns 404
+
+### Requirement: Delivery test and slice accounts
+Before this change is done, sign-in links SHALL be sent from staging to one inbox at each of Gmail, Outlook, iCloud and one Brazilian provider. For each, the result SHALL record inbox or spam and the seconds to arrive, in `docs/`. If any provider misses the pass rule, production SHALL launch without the email binding. The project's account, a test account and Fred's account SHALL sign up on staging through the normal pages. The project's account SHALL be marked by one documented command, with no admin screen.
+
+#### Scenario: A link reaches each test inbox
+- **WHEN** a link is requested from staging for each test inbox
+- **THEN** `docs/sign-in-delivery.md` records, per provider, inbox or spam and the seconds to arrive
+- **AND** it states whether the pass rule was met and what that means for production
+
+#### Scenario: The three slice accounts exist on staging
+- **WHEN** the staging database is queried after the slice sign-ups
+- **THEN** three people exist, each with one E10 `joined` event carrying the Terms version
+- **AND** exactly one of them has the project mark
+
+### Requirement: Measured cost
+The change SHALL record, each marked measured or estimated: the emails sent during the delivery test, the D1 rows written per email sign-up, per email sign-in and per GitHub sign-in, and the projected monthly emails at stated volunteer counts against the 3,000 included.
+
+#### Scenario: Costs are recorded
+- **WHEN** the staging run is finished
+- **THEN** `docs/sign-in-delivery.md` holds the three figures, each marked measured or estimated, with the assumptions of the projection stated
