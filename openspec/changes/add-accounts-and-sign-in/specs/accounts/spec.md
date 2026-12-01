@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Handle
-A person SHALL choose a handle at sign-up. A handle SHALL be 3 to 20 characters of lowercase letters, digits and underscore. It SHALL be unique and SHALL never change. A handle once taken SHALL never be taken again, even after its account is deleted. Words that clash with the site's routes or roles SHALL be reserved. A refused handle SHALL show why: the rule when the characters or length are wrong, and "That handle is not available." when it is taken, once used or reserved. The sign-up form SHALL NOT ask for a display name.
+A person SHALL choose a handle at sign-up. A handle SHALL be 3 to 20 characters of lowercase letters, digits and underscore. It SHALL be unique and fixed for public accounts. The operator’s one-time assignment of `stillalone` to the verified project account SHALL be the only exception. A handle once taken SHALL never be taken again, even after its account is deleted. Public sign-up SHALL refuse the reserved handles in design Open Question 4, including the project names `stillalone` and `still_alone`. A refused handle SHALL show why: the rule when the characters or length are wrong, and "That handle is not available." when it is taken, once used or reserved. The sign-up form SHALL NOT ask for a display name.
 
 #### Scenario: A valid handle is accepted
 - **WHEN** a person signing up chooses `marta_r` and accepts the Terms
@@ -13,7 +13,7 @@ A person SHALL choose a handle at sign-up. A handle SHALL be 3 to 20 characters 
 - **AND** the field shows "Use 3 to 20 characters: lowercase letters, digits and underscore."
 
 #### Scenario: A reserved word is refused
-- **WHEN** a person signing up chooses `admin`
+- **WHEN** a person signing up chooses a name on the reserved list, including `admin`, `stillalone`, `still_alone`, `api`, `agents`, `moderator` and `staff`
 - **THEN** no account is created
 - **AND** the field shows "That handle is not available."
 
@@ -22,6 +22,13 @@ A person SHALL choose a handle at sign-up. A handle SHALL be 3 to 20 characters 
 - **WHEN** a new person signing up chooses `old_hand`
 - **THEN** no account is created
 - **AND** the field shows "That handle is not available."
+
+#### Scenario: A concurrent sign-up claims the email or GitHub id first
+- **GIVEN** a pending sign-up with an available handle
+- **WHEN** sign-up is posted after another account has claimed its email or its GitHub id
+- **THEN** the failed batch creates no person, handle, joined event or session
+- **AND** an email conflict gives the same "Sign-up could not finish. Sign in again to continue." notice and return to sign-in as a stale sign-up
+- **AND** a GitHub id conflict instead asks the person to sign in with GitHub again
 
 ### Requirement: Terms at sign-up
 Sign-up SHALL NOT finish until the person accepts the Terms. The Terms SHALL state:
@@ -43,6 +50,7 @@ The Terms SHALL live in one versioned file. The person record SHALL store the ve
 - **WHEN** a person signs up with handle `marta_r` and accepts Terms version `1`
 - **THEN** exactly one `account` event with action `joined` exists for that person, with `terms_version` `1` in its detail
 - **AND** the person record holds `terms_version` `1` and the acceptance time
+- **AND** the response sets the secure session cookie and the matching session row belongs to that person
 
 #### Scenario: A new Terms version is asked for at the next sign-in
 - **GIVEN** a person who accepted version `1`

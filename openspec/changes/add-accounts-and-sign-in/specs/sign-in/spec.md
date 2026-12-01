@@ -32,12 +32,13 @@ A person SHALL be able to enter an email address and receive a link that signs t
 - **AND** the page says a new link can be sent in 40 seconds
 
 ### Requirement: GitHub sign-in
-"Sign in with GitHub" SHALL use the OAuth app of the environment, request only the `user:email` scope and no repository access, and read its client id and secret from Worker secrets. The callback SHALL check `state` before anything else and SHALL refuse a missing or different one without calling GitHub. GitHub sign-in SHALL find the account by stored GitHub user id first, then by a verified GitHub email equal to an account's email, and then store the GitHub user id on that account. An email match SHALL NOT sign in to an account already linked to a different GitHub user. An unverified GitHub email SHALL never match an account. If nothing matches, sign-up SHALL start, with a verified GitHub email if there is one and with no email otherwise. A deleted account SHALL never be matched. The GitHub access token SHALL NOT be stored.
+"Sign in with GitHub" SHALL use the OAuth app of the environment, request only the `user:email` scope and no repository access, and read its client id and secret from Worker secrets. The callback SHALL check `state` before anything else and SHALL refuse a missing or different one without calling GitHub. GitHub sign-in SHALL find the account by stored GitHub user id first, then by a verified GitHub email equal to an account's email, and then store the GitHub user id at match time, including when the person owes new Terms. An email match SHALL NOT sign in to an account already linked to a different GitHub user. An unverified GitHub email SHALL never match an account. An unmatched user SHALL need a verified GitHub email to start sign-up. With none, the site SHALL refuse sign-up and direct the person to the email link where email is enabled, or ask them to verify an address on GitHub where it is disabled. A deleted account SHALL never be matched. The GitHub access token SHALL NOT be stored.
 
 #### Scenario: An email account signs in with GitHub and lands in the same account
-- **GIVEN** an account with handle `marta_r` and email `marta@example.org`, created by email link
+- **GIVEN** an account with handle `marta_r` and email `marta@example.org`, created by email link, whose accepted Terms version is old
 - **WHEN** the person signs in with GitHub, whose verified primary email is `marta@example.org`
-- **THEN** the session belongs to the `marta_r` account and no new account exists
+- **THEN** the GitHub id is linked immediately, the Terms-only pending row carries no GitHub id, and no session is issued yet
+- **AND** after Terms acceptance the session belongs to the `marta_r` account and no new account exists
 - **AND** a later GitHub sign-in finds the account by GitHub user id
 
 #### Scenario: An unverified GitHub email creates no match
@@ -46,6 +47,17 @@ A person SHALL be able to enter an email address and receive a link that signs t
 - **WHEN** that GitHub user signs in
 - **THEN** no session is created for the `marta@example.org` account
 - **AND** sign-up starts for `other@example.org`
+
+#### Scenario: GitHub sign-up needs a verified email
+- **GIVEN** an unmatched GitHub user with no verified email address
+- **WHEN** GitHub sign-in finishes
+- **THEN** no account, pending sign-up or session is created
+- **AND** the sign-in page explains that GitHub supplied no verified address and asks the person to use an email sign-in link, or to verify an address on GitHub if email sign-in is off
+
+#### Scenario: A deleted account is not matched by GitHub
+- **GIVEN** an account linked to GitHub user id 1 was deleted through the desk deletion write
+- **WHEN** user id 1 signs in with its verified address
+- **THEN** no session is issued for the deleted person and a new sign-up starts
 
 #### Scenario: An account linked to another GitHub user is not taken over
 - **GIVEN** an account with email `marta@example.org`, already linked to GitHub user id 1
@@ -65,12 +77,13 @@ A person SHALL be able to enter an email address and receive a link that signs t
 - **AND** no session is created
 
 ### Requirement: Sessions and signing out
-A session SHALL be an HTTP-only, secure cookie holding a random id. The database SHALL store the id's hash, the person, a coarse device label and the last-seen time. A session SHALL stop working 30 days after it was last used. "Sign out" SHALL end the current session. "Sign out everywhere" SHALL end every session of the person, including the current one, and SHALL say "Your agents are not affected." Deleting an account SHALL end its sessions and remove its GitHub link. Sessions SHALL feed no public figure: "people online" is counted from recorded work (decision 174). Every POST of the sign-in and account routes SHALL be refused unless its `Origin` is the site's own.
+A session SHALL be an HTTP-only, secure cookie holding a random id. The database SHALL store the id's hash, the person, a coarse device label and the last-seen time. A session SHALL stop working 30 days after it was last used. "Sign out" SHALL end the current session. "Sign out everywhere" SHALL end every session of the person, including the current one, delete that person's pending rows, and say "Your agents are not affected." Deleting an account SHALL end its sessions and remove its GitHub link. The deletion batch SHALL also remove all sign-in links for its email and pending rows for its person id or email. Sessions SHALL feed no public figure: "people online" is counted from recorded work (decision 174). Every POST of the sign-in and account routes SHALL be refused unless its `Origin` is the site's own.
 
 #### Scenario: Sign out everywhere ends the sessions on both devices
-- **GIVEN** a person signed in on two devices, each with its own session cookie
+- **GIVEN** a person signed in on two devices, each with its own session cookie, and a Terms-only pending row for that person
 - **WHEN** the person confirms "Sign out everywhere" on one of them
 - **THEN** both cookies are refused afterwards, and a protected page shows the signed-out card on each device
+- **AND** the pending row is gone and its cookie cannot finish sign-in
 - **AND** the page after signing out says "Your agents are not affected."
 
 #### Scenario: Sign out ends only this session
@@ -85,11 +98,16 @@ A session SHALL be an HTTP-only, secure cookie holding a random id. The database
 - **THEN** it is refused with status 403
 - **AND** the person's sessions are unchanged
 
-#### Scenario: A deleted account cannot sign in
-- **GIVEN** a person signed in with a session and linked to GitHub user id 1
+#### Scenario: A deleted account cannot sign in with its session
+- **GIVEN** a person signed in with a session
 - **WHEN** the account is deleted through row 03's deletion write
 - **THEN** the session cookie is refused
-- **AND** a GitHub sign-in by user id 1 matches no account and starts a new sign-up
+
+#### Scenario: Deletion removes outstanding sign-in links and pending rows
+- **GIVEN** used and unused links for the person's address, a Terms-only pending row for the person, and a pending new sign-up for that address under a different person id
+- **WHEN** the account is deleted
+- **THEN** all those rows are gone immediately, before another sign-in write, and another person's unrelated rows remain
+- **AND** the old link and pending cookies cannot finish sign-in
 
 #### Scenario: A session unused for 30 days is refused
 - **GIVEN** a session last used 31 days ago
@@ -97,7 +115,7 @@ A session SHALL be an HTTP-only, secure cookie holding a random id. The database
 - **THEN** the request is treated as signed out
 
 ### Requirement: Signed-out card and return to the starting page
-One check SHALL protect every signed-in route. A visitor who is signed out SHALL see one shared card, "Sign in to continue", with a "Sign in" button. After signing in, the person SHALL return to the page they started from, including its query string. A return address, whether given as `next` or taken from a same-origin `Referer`, SHALL be used only if it is a path on this site; any other SHALL be replaced by `/`. A route whose address carries a secret SHALL be able to give the check a return path without it.
+One check SHALL protect every signed-in route. A visitor who is signed out SHALL see one shared card, "Sign in to continue", with a "Sign in" button. After signing in, the person SHALL return to a known credential-free page on this site, preserving its permitted query. An explicit `next` SHALL be a local path. Only when absent may a same-origin `Referer` supply the destination. For either source the site SHALL replace `/sign-in*`, `/sign-up`, `/auth/*`, unknown or secret-bearing paths or queries, and malformed or foreign destinations with `/` before rendering or storing them.
 
 #### Scenario: A signed-out visitor signs in and lands back on the protected page
 - **GIVEN** a visitor with no session
@@ -108,13 +126,19 @@ One check SHALL protect every signed-in route. A visitor who is signed out SHALL
 - **WHEN** a person completes sign-in that started with `next=//evil.example/x`, with `next=https://evil.example/x`, or with no `next` and `Referer: https://evil.example/x`
 - **THEN** they land on `/`
 
+#### Scenario: The referrer returns only to a safe page
+- **GIVEN** a sign-in on staging without an explicit return address
+- **WHEN** the referrer is the same-origin `/_gallery?theme=dark`
+- **THEN** sign-in returns to that path and query
+- **AND** for `/sign-in?link=used`, `/sign-in/link?t=secret`, `/sign-up`, `/auth/github/callback?code=secret`, a pairing path carrying a secret, an unknown query on a known page or a foreign origin, the stored destination and final redirect are `/`
+
 ### Requirement: Header shows the session on every page
-Every page built with the shared shell, except the staging gallery's fixed specimen, SHALL show "Sign in" to a visitor who is signed out and the avatar chip with the handle and points to a person who is signed in. A request without a session cookie SHALL make no database query for this; a request with one SHALL make one. A page shown to a signed-in person SHALL be sent with `Cache-Control: private, no-store`.
+Every page built with the shared shell, except the staging gallery's fixed specimen, SHALL show "Sign in" to a visitor who is signed out and the avatar chip with the @-prefixed handle and the sum of this person’s counted and released points in the current UTC ledger month to a person who is signed in. A request without a session cookie SHALL make no database query for this; a request with one SHALL make one. A page shown to a signed-in person SHALL be sent with `Cache-Control: private, no-store`.
 
 #### Scenario: A signed-in person sees the avatar chip on a public page
-- **GIVEN** a person signed in as `marta_r`
+- **GIVEN** a person freshly signed in as `marta_r` with 10 counted, 5 released and 3 held points this UTC month and 20 counted points last month
 - **WHEN** they open `/sign-in` or another public page built with the shell
-- **THEN** the header shows the avatar chip "@marta_r" and not "Sign in"
+- **THEN** the header shows the avatar chip "@marta_r" and 15 points titled "Points this month"
 - **AND** the page was built with one database query and is sent with `Cache-Control: private, no-store`
 - **AND** the same page opened without a cookie makes no database query
 
@@ -128,7 +152,7 @@ The email option SHALL be offered only where the environment binds the email ser
 - **AND** a POST to the email request returns 404
 
 ### Requirement: Delivery test and slice accounts
-Before this change is done, sign-in links SHALL be sent from staging to one inbox at each of Gmail, Outlook, iCloud and one Brazilian provider. For each, the result SHALL record inbox or spam and the seconds to arrive, in `docs/`. If any provider misses the pass rule, production SHALL launch without the email binding. The project's account, a test account and Fred's account SHALL sign up on staging through the normal pages. The project's account SHALL be marked by one documented command, with no admin screen.
+Before this change is done, sign-in links SHALL be sent from staging to one inbox at each of Gmail, Outlook, iCloud and one Brazilian provider. For each, the result SHALL record inbox or spam and the seconds to arrive, in `docs/`. If any provider misses the pass rule, production SHALL launch without the email binding. The project's account, a test account and Fred's account SHALL sign up on staging through the normal pages. One documented operator command SHALL assign the reserved handle `stillalone` and the project mark to the active project account identified by its id and verified email.
 
 #### Scenario: A link reaches each test inbox
 - **WHEN** a link is requested from staging for each test inbox
@@ -138,7 +162,7 @@ Before this change is done, sign-in links SHALL be sent from staging to one inbo
 #### Scenario: The three slice accounts exist on staging
 - **WHEN** the staging database is queried after the slice sign-ups
 - **THEN** three people exist, each with one E10 `joined` event carrying the Terms version
-- **AND** exactly one of them has the project mark
+- **AND** only the verified project account has the project mark and handle `stillalone`
 
 ### Requirement: Measured cost
 The change SHALL record, each marked measured or estimated: the emails sent during the delivery test, the D1 rows written per email sign-up, per email sign-in and per GitHub sign-in, and the projected monthly emails at stated volunteer counts against the 3,000 included.
