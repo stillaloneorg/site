@@ -1,0 +1,49 @@
+## ADDED Requirements
+
+### Requirement: Each page carries its fingerprint and two permissions
+Each holder file of a project SHALL have one page list `projects/<id>/<file>.yaml` beside the project file, holding the holder file's address and SHA-256, its page count, a default `scan` permission (`shown`, `holder_link` or `none`) and a default `text` permission (`publish` or `held`), and one entry per page with the holder's page number, the scan's SHA-256 when the page's scan is `shown`, and any per-page exception. The validator SHALL refuse a page number that is not an integer from 1 to the page count, a page number listed twice, a missing or extra scan SHA-256, an unknown field, a page list whose project is not accepted and the removal of a page. When the sync applies a page list, each page SHALL be one unit inventory (R3) row with its permanent identifier (`<project>/<file>/p<NNN>`), its holder file, its holder page number, its scan fingerprint and both permissions.
+
+#### Scenario: A British file loads as holder link with text published
+- **GIVEN** a fixture page list whose file defaults are `scan: holder_link` and `text: publish`, with no scan fingerprints
+- **WHEN** Fred's merge of it is synced
+- **THEN** each of its pages has one unit row with `scan_use = 'holder_link'`, `text_use = 'publish'` and no scan fingerprint
+
+#### Scenario: A typo in a holder page number is refused
+- **GIVEN** a page list with `page_count: 20` and a page entry `page: 21`
+- **WHEN** the validator checks it
+- **THEN** it refuses the file and names the page
+
+### Requirement: A held page is never counted
+A page whose `text` permission is `held` SHALL keep its unit row and SHALL be left out of every shared total that counts pages. Changes that offer pages for work or index them for search SHALL leave held pages out.
+
+#### Scenario: A held PURSUE item adds nothing to pages known
+- **GIVEN** published totals and a fixture page list of one PURSUE item with `text: held`
+- **WHEN** Fred's merge of it is synced and the totals job runs
+- **THEN** the item's pages have unit rows with `text_use = 'held'`
+- **AND** `pages_known` is unchanged
+
+### Requirement: Scans are loaded with fingerprints, once
+A script SHALL load one holder file into the R2 bucket of the environment named by a required `--env` argument. It SHALL refuse `--env production` before any network request while no production token exists. It SHALL read its storage token from the keychain inside the process and SHALL never print it. It SHALL download the holder's file at no more than one request a second, record the file's SHA-256, extract each page's embedded image without re-encoding, record each page's SHA-256, upload each page whose stored SHA-256 differs and write the page list for a pull request to the environment's `index` copy. It SHALL stop, uploading nothing, when the holder's file no longer matches the SHA-256 in an existing page list.
+
+#### Scenario: A reload uploads nothing
+- **GIVEN** a dossier already loaded on staging
+- **WHEN** the script loads it again
+- **THEN** it uploads no object and reports every page as skipped
+
+#### Scenario: A scan altered at the holder stops the run
+- **GIVEN** a page list whose file SHA-256 differs from the holder's current file
+- **WHEN** the script runs for that file
+- **THEN** it stops with both SHA-256 values and uploads nothing
+
+#### Scenario: The production bucket stays empty during the slice
+- **WHEN** the script runs with `--env production`
+- **THEN** it exits with an error before any network request
+- **AND** the production bucket holds no object
+
+### Requirement: The staging test dossier is loaded and assessed
+The staging slice SHALL load one dossier of the Arquivo Nacional's Fundo OVNI, chosen beforehand, after confirming that it is typed official text with stamps, that no public transcription of it is found and that it holds no press or magazine pages; the operator SHALL stop for Fred if one check fails. Pages whose text the holder's file already exposes SHALL be listed for Fred. Three verdicts SHALL be recorded with their grounds as findings, not as permission to open the collection: whether the scans may be shown, whether the Portuguese text may be published and whether the English translation may be published. The repositories SHALL name it only as "the staging test dossier".
+
+#### Scenario: The chosen dossier is loaded on staging
+- **WHEN** the dossier's page list is merged by Fred into `index-staging` and synced
+- **THEN** the staging bucket holds one object per page whose SHA-256 matches its unit row
+- **AND** every unit row of the dossier has a scan fingerprint, a `scan_use` and a `text_use`
