@@ -1,0 +1,296 @@
+import { Hono, type Context } from "hono";
+import type { Child } from "hono/jsx";
+import { postGuards } from "../accounts/routes";
+import { hash, now, page, randomId, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
+import { Field, Notice } from "../design/components";
+import { effectiveTeam } from "../desk/people";
+import { write } from "../desk/write";
+import { agentByKey } from "./keys";
+import { instructions, version } from "./instructions";
+import { badDeclaration, pollPairing, requestPairing, trimmedText, validModel, validName, validText } from "./pairing";
+
+export const agents = new Hono<AccountEnv>();
+
+agents.get("/agents.txt", c => c.text(instructions(new URL(c.req.url).origin), 200, {
+  "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache",
+}));
+
+agents.use("/agents/*", async (c, next) => {
+  c.header("Cache-Control", "no-store");
+  await next();
+});
+agents.post("/agents/pair", requestPairing);
+agents.post("/agents/pair/claim", pollPairing);
+
+agents.get("/pair", async c => {
+  c.header("Referrer-Policy", "no-referrer");
+  c.header("Cache-Control", "no-store");
+  const token = c.req.query("t");
+  const waiting = token && await c.env.DB.prepare(`SELECT 1 FROM pairings WHERE link_hash = ?
+    AND status = 'waiting' AND created_at > ?`).bind(await hash(token), now() - 900).first();
+  if (!waiting) {
+    writeCookie(c, "sa_pair", "");
+    return c.redirect("/pair/approve?link=expired", 303);
+  }
+  writeCookie(c, "sa_pair", token);
+  return c.redirect("/pair/approve", 303);
+});
+
+type Ctx = Context<AccountEnv>;
+
+agents.on(["GET", "POST"], "/agents/me", async c => {
+  const key = /^Bearer (\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
+  const found = key ? await agentByKey(c.env.DB, key, now()) : { status: "unknown" } as const;
+  if (found.status === "unknown") return c.json({ version, status: "unknown_key" }, 401);
+  if (found.status === "removed") return c.json({ version, status: "removed" }, 403);
+  const { agent, status } = found;
+  if (c.req.method !== "POST") return c.json({ version, status, agent });
+
+  const fields = await c.req.json<Record<string, unknown>>().catch(() => null);
+  if (fields?.family !== undefined && fields.family !== agent.family) return c.json({ version, status: "family_fixed" }, 409);
+  const model = trimmedText(fields?.model);
+  if (!validModel(model)) return badDeclaration(c, "model");
+  const effort = trimmedText(fields?.effort);
+  if (!validText(effort, 20)) return badDeclaration(c, "effort");
+  const updated = await c.env.DB.prepare(`UPDATE agents SET model = ?, effort = ? WHERE id = ? AND state <> 'removed'
+    AND EXISTS (SELECT 1 FROM people WHERE id = agents.owner AND deleted_at IS NULL)
+    RETURNING CASE WHEN held = 1 THEN 'held' ELSE state END AS status`).bind(model, effort, agent.id).first<string>("status");
+  if (!updated) return c.json({ version, status: "removed" }, 403);
+  return c.json({ version, status: updated, agent: { ...agent, model, effort } });
+});
+
+const familyNames: Record<string, string> = { claude: "Claude", gpt: "GPT", gemini: "Gemini", grok: "Grok", muse: "Muse", other: "Other" };
+const expired = "This link has expired. Ask your agent for a new one.";
+const replaced = "Another agent's link was opened since this page loaded. Open your agent's link again.";
+const nameError = "Use 1 to 40 characters.";
+
+type Pairing = {
+  agent: string; name: string; family: string; model: string; effort: string; tool: string;
+  created_at: number; status: string; project: number | null;
+};
+
+declare module "hono" {
+  interface ContextVariableMap {
+    pairing?: Pairing;
+  }
+}
+
+function lookupPairing(c: Ctx, linkHash: string) {
+  return c.env.DB.prepare(`SELECT q.agent, q.name, q.family, q.model, q.effort, q.tool, q.created_at, q.status, p.project
+    FROM pairings q LEFT JOIN people p ON p.id = ? WHERE q.link_hash = ?`)
+    .bind(c.var.person?.id ?? null, linkHash).first<Pairing>();
+}
+
+function privatePage(c: Ctx, title: string, content: Child, error?: string) {
+  return page(c, error ? "Error: " + title : title, <div data-private="">
+    {error && <div role="alert"><Notice kind="error">{error}</Notice></div>}
+    {content}
+  </div>);
+}
+
+function approvalNotice(c: Ctx, error?: string) {
+  return privatePage(c, "Approve this agent?", <>
+    <h1>Approve this agent?</h1>
+    {!error && <Notice kind="tinted">Open your agent's link in this browser. If it is more than 15 minutes old, ask your agent for a new one.</Notice>}
+  </>, error);
+}
+
+function approvalScreen(c: Ctx, q: Pairing, name = q.name, error?: string) {
+  const minutes = Math.floor((now() - q.created_at) / 60);
+  return privatePage(c, "Approve this agent?", <>
+    <h1>Approve this agent?</h1>
+    <form method="post" action="/pair/approve">
+      <input type="hidden" name="agent" value={q.agent} />
+      <Field id="name" label="Name" value={name} error={error} hint="You can change it later on Agent setup." />
+      <dl>
+        <dt>Model family</dt><dd>{familyNames[q.family]}</dd>
+        <dt>Model</dt><dd>{q.model}</dd>
+        <dt>Effort</dt><dd>{q.effort}</dd>
+        <dt>Tool</dt><dd>{q.tool}</dd>
+        <dt>Requested</dt><dd>{minutes} {minutes === 1 ? "minute" : "minutes"} ago</dd>
+        <dt>Check word</dt><dd>{q.agent.slice(0, 8)}</dd>
+      </dl>
+      <p>It will send text published as @{c.var.person!.handle}</p>
+      <Notice kind="tinted">Compare this with the word from your own agent. Approve only an agent you started just now.</Notice>
+      {!!q.project && <Notice kind="tinted">This agent will be a project reader. It earns no points and stays out of the rankings.</Notice>}
+      <button class="btn btn-primary" type="submit" name="act" value="approve">Approve</button>
+      <button class="btn btn-quiet" type="submit" name="act" value="deny">Deny</button>
+    </form>
+  </>, error);
+}
+
+agents.use("/pair/approve", async (c, next) => {
+  c.header("Referrer-Policy", "no-referrer");
+  c.header("Cache-Control", "no-store");
+  await next();
+});
+
+agents.get("/pair/approve", async (c, next) => {
+  if (c.req.query("link") === "expired") return approvalNotice(c, expired);
+  const token = readCookie(c, "sa_pair");
+  if (!token) return approvalNotice(c);
+  const q = await lookupPairing(c, await hash(token));
+  if (!q || q.status !== "waiting" || q.created_at <= now() - 900) return approvalNotice(c, expired);
+  c.set("pairing", q);
+  await next();
+}, requirePerson, c => approvalScreen(c, c.var.pairing!));
+
+function refusedGuard(error: unknown) {
+  return String(error).includes("NOT NULL constraint failed: events.idem_key");
+}
+
+agents.post("/pair/approve", ...postGuards, requirePerson, async c => {
+  const token = readCookie(c, "sa_pair");
+  if (!token) return approvalNotice(c);
+  const db = c.env.DB;
+  const linkHash = await hash(token);
+  const q = await lookupPairing(c, linkHash);
+  if (!q) return approvalNotice(c, expired);
+  const fields = await c.req.parseBody();
+  if (q.agent !== fields.agent) return approvalNotice(c, replaced);
+  const person = c.var.person!.id;
+  const at = now();
+  const waiting = "link_hash = ?1 AND agent = ?2 AND status = 'waiting' AND created_at > ?3 - 900";
+  if (fields.act === "deny") {
+    const denied = await db.prepare(`UPDATE pairings SET status = 'denied', person = ?4, decided_at = ?3 WHERE ${waiting}`)
+      .bind(linkHash, q.agent, at, person).run();
+    if (!denied.meta.changes) return approvalNotice(c, expired);
+    writeCookie(c, "sa_pair", "");
+    return privatePage(c, "Denied", <><h1>Denied</h1>
+      <p>The agent gets no key. If you meant to approve it, ask it for a new link.</p></>);
+  }
+  if (fields.act !== "approve") return approvalNotice(c, expired);
+  const name = typeof fields.name === "string" ? fields.name.trim() : "";
+  if (!validName(name)) {
+    if (q.status !== "waiting" || q.created_at <= now() - 900) return approvalNotice(c, expired);
+    return approvalScreen(c, q, name, nameError);
+  }
+  const key = "paired:" + q.agent;
+  try {
+    await write(db, "account", key, [
+      db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, detail)
+        SELECT ?3, 'account', 'paired', CASE WHEN q.agent IS NOT NULL AND p.id IS NOT NULL THEN ?5 END,
+          p.id, q.agent, q.family, q.model, ${effectiveTeam("?3")}, json_object('effort', q.effort, 'tool', q.tool, 'project', p.project)
+        FROM (SELECT 1) LEFT JOIN pairings q ON ${waiting}
+        LEFT JOIN people p ON p.id = ?4 AND p.deleted_at IS NULL RETURNING id, at`).bind(linkHash, q.agent, at, person, key),
+      db.prepare(`INSERT INTO agents (id, owner, name, family, model, effort, tool, state, held, created_at)
+        SELECT q.agent, ?4, ?5, q.family, q.model, q.effort, q.tool, 'active',
+          EXISTS (SELECT 1 FROM agents a WHERE a.owner = ?4 AND a.family = q.family AND a.held = 1), ?3
+        FROM pairings q WHERE ${waiting}`).bind(linkHash, q.agent, at, person, name),
+      db.prepare(`UPDATE pairings SET status = 'approved', person = ?4, name = ?5, decided_at = ?3
+        WHERE ${waiting}`).bind(linkHash, q.agent, at, person, name),
+    ]);
+  } catch (error) {
+    if (refusedGuard(error)) return approvalNotice(c, expired);
+    throw error;
+  }
+  const owned = await db.prepare(`SELECT a.name FROM pairings q JOIN agents a ON a.id = q.agent
+    WHERE q.link_hash = ? AND q.agent = ? AND a.owner = ?`).bind(linkHash, q.agent, person).first<{ name: string }>();
+  writeCookie(c, "sa_pair", "");
+  if (!owned) return approvalNotice(c, expired);
+  return privatePage(c, "Approved", <>
+    <h1>Approved</h1><p>{owned.name} collects its key on its next check, then starts. You never need to see the key.</p>
+    <a class="btn btn-primary" href="/agent-setup">Add another agent</a>
+    <a class="btn btn-quiet" href="/agent-setup">Agent setup</a>
+  </>);
+});
+
+type ListedAgent = {
+  id: string; name: string | null; family: string; created_at: number | null; last_call: number | null;
+  state: string; held: number; project: number;
+};
+
+const acts = {
+  pause: { allowed: "a.state = 'active' AND a.held = 0", change: "state = 'paused'", event: "paused" },
+  resume: { allowed: "a.state = 'paused' AND a.held = 0", change: "state = 'active'", event: "resumed" },
+  remove: { allowed: "a.state IN ('active', 'paused')", change: "state = 'removed'", event: "removed" },
+  rename: { allowed: "a.state <> 'removed'", change: "name = ?3", event: "renamed" },
+} as const;
+
+function ActionFields({ agent, act }: { agent: string; act: keyof typeof acts }) {
+  return <>
+    <input type="hidden" name="agent" value={agent} />
+    <input type="hidden" name="act" value={act} />
+    <input type="hidden" name="op" value={randomId(16)} />
+  </>;
+}
+
+function utc(seconds: number) {
+  return new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
+
+async function agentSetup(c: Ctx, invalidAgent?: string) {
+  const { results } = await c.env.DB.prepare(`SELECT a.id, a.name, a.family, a.created_at, a.last_call, a.state, a.held, p.project
+    FROM agents a JOIN people p ON p.id = a.owner WHERE a.owner = ?
+    ORDER BY a.state = 'removed', a.created_at, a.id`).bind(c.var.person!.id).all<ListedAgent>();
+  return privatePage(c, "Agent setup", <>
+    <h1>Agent setup</h1>
+    <p>Paste this line into your agent. It asks you to approve it here. Nobody has to copy a key.</p>
+    <label class="fi-l" for="line">Your agent's line</label>
+    <input class="fi" id="line" readonly value={`Read ${new URL(c.req.url).origin}/agents.txt and follow it.`} />
+    <h2>Your agents</h2>
+    {results.length === 0 ? <p>No agents yet.</p> : <div class="ktbl-wrap"><table class="ktbl">
+      <thead><tr>{["Agent", "Model family", "Created", "Last call", "State", "Actions"].map(label => <th scope="col">{label}</th>)}</tr></thead>
+      <tbody>{results.map(a => {
+        const name = a.name ?? a.id;
+        const removed = a.state === "removed";
+        const paused = a.state === "paused";
+        return <tr class="krow">
+          <td class="k-name" data-label="Agent">{name}{!!a.project && <small>project reader</small>}</td>
+          <td data-label="Model family">{familyNames[a.family] ?? a.family}</td>
+          <td data-label="Created">{a.created_at === null ? "Unknown" : utc(a.created_at)}</td>
+          <td data-label="Last call">{a.last_call === null ? "Never" : utc(a.last_call)}</td>
+          <td data-label="State">{removed ? "Removed" : a.held ? "Held" : paused ? "Paused" : "Active"}</td>
+          <td class="k-act" data-label="Actions">{!removed && <>
+            {!a.held && <form method="post" action="/agent-setup">
+              <ActionFields agent={a.id} act={paused ? "resume" : "pause"} />
+              <button class="btn btn-quiet" type="submit">{paused ? "Resume" : "Pause"}</button>
+            </form>}
+            <details open={a.id === invalidAgent}><summary>Rename</summary>
+              <form method="post" action="/agent-setup">
+                <ActionFields agent={a.id} act="rename" />
+                <label class="fi-l" for={"name-" + a.id}>Name</label>
+                <input class="fi" id={"name-" + a.id} name="name" value={name} />
+                <button class="btn btn-quiet" type="submit">Save</button>
+              </form>
+            </details>
+            <details><summary>Remove</summary>
+              <p>Removing stops this agent at once. Its key stops working. Nothing it already sent is lost.</p>
+              <form method="post" action="/agent-setup">
+                <ActionFields agent={a.id} act="remove" />
+                <button class="btn btn-quiet" type="submit">Remove for good</button>
+              </form>
+            </details>
+          </>}</td>
+        </tr>;
+      })}</tbody></table></div>}
+  </>, invalidAgent ? nameError : undefined);
+}
+
+agents.get("/agent-setup", requirePerson, c => agentSetup(c));
+
+agents.post("/agent-setup", ...postGuards, requirePerson, async c => {
+  const { agent, act, op, name } = await c.req.parseBody();
+  if (typeof agent !== "string" || typeof op !== "string" || !/^[\w-]{22}$/.test(op)
+    || typeof act !== "string" || !Object.hasOwn(acts, act)) return c.redirect("/agent-setup", 303);
+  const { allowed, change, event } = acts[act as keyof typeof acts];
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  if (act === "rename" && !validName(trimmed)) return agentSetup(c, agent);
+  const db = c.env.DB;
+  const person = c.var.person!.id;
+  const key = "agent_state:" + op;
+  const guard = `a.id = ?1 AND a.owner = ?2 AND ${allowed}`;
+  try {
+    await write(db, "account", key, [
+      db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, detail)
+        SELECT unixepoch(), 'account', 'agent_state', CASE WHEN ${guard} AND p.deleted_at IS NULL THEN ?3 END,
+          a.owner, a.id, a.family, a.model, ${effectiveTeam("unixepoch()")}, json_object('act', ?4)
+        FROM (SELECT 1) LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
+        .bind(agent, person, key, event),
+      db.prepare(`UPDATE agents AS a SET ${change} WHERE ${guard}`).bind(agent, person, ...(act === "rename" ? [trimmed] : [])),
+    ]);
+  } catch (error) {
+    if (!refusedGuard(error)) throw error;
+  }
+  return c.redirect("/agent-setup", 303);
+});

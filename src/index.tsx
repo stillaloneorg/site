@@ -70,5 +70,11 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
 import { syncRegistry } from "./registry/sync";
 // end row 05
 
+// row 06: agent pairing
+import { agents } from "./agents/routes";
+
+app.route("/", agents);
+// end row 06
+
 export { app };
 export default { fetch: app.fetch, scheduled };
