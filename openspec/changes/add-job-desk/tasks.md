@@ -1,4 +1,6 @@
-TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/job-desk/spec.md` has one test with its exact title (24 tests: 22 in `test/job-desk.test.ts`, one in `test/registry-sync.test.ts`, one in `test/database-operations.test.ts`). Use minimal invented data, `app.request(req, undefined, env)` with the migrated local `DB`, `test/desk-fixtures.ts` and row 06's key helpers. Move timestamps in fixture rows instead of faking clocks; run the minute job through `worker.scheduled` as `test/database-operations.test.ts` does. The full suite runs once at the end.
+TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/job-desk/spec.md` has one test with its exact title (23 tests: 22 in `test/job-desk.test.ts`, one in `test/registry-sync.test.ts`); the existing test "The export can be read back into an empty database" gains one lease row. Use minimal invented data, `app.request(req, undefined, env)` with the migrated local `DB`, `test/desk-fixtures.ts` and row 06's key helpers. Move timestamps in fixture rows instead of faking clocks; run the minute job through `worker.scheduled` as `test/database-operations.test.ts` does. The full suite runs once at the end.
+
+Tests of the brief that differ here or are absent: the `same_owner` test moves to row 09 (Open Question 6); per-page attempt-id tests are absent, since the lease key makes a send repeat-safe (D-5); a held agent's lease ends at the next minute job, not on its next call (D-6, no question); a one-page-per-job test is absent (Open Question 1).
 
 Writer: the executor the integrator names at build time (decision P7; P52 until the Codex reset). The Claude session reviews the diff, runs the checks and commits. Every commit carries `Signed-off-by:`.
 
@@ -7,17 +9,18 @@ Writer: the executor the integrator names at build time (decision P7; P52 until 
 - [x] 1.1 Read `main` at `1246796`, the designs of rows 03, 05 and 06, the planning files named by the prompt and decisions P14, P21, P24, P27, P47 and P52. Recorded in `design.md` → Context
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-12, nine Open Questions) and the `job-desk` delta
 - [x] 1.3 `openspec validate add-job-desk --strict` green (2026-12-01)
-- [x] 1.4 One cross-review round in parallel: Astra high (Codex account C) "rejected", 19 findings; Grok high "approved with changes", 7 answers. 14 accepted, 5 in part, 2 rejected; matrix in `review-20261201.md`; validation green again (2026-12-01)
+- [x] 1.4 One cross-review round in parallel: Astra high (Codex account C) "rejected", 19 findings; Grok high "approved with changes", 7 answers. 21 rows: 13 accepted, 7 in part, 1 rejected; matrix in `review-20261201.md`; validation green again (2026-12-01)
 - [x] 1.5 Pull request `feat/add-job-desk--proposal` → `feat/add-job-desk` (PR #19); board updated
+- [x] 1.6 The integrator's Fable review applied: send is one guarded batch, the queue skips documents an agent returned, the Open Questions are lettered for Fred; matrix in `review-20261201-fable.md`; validation green (2026-12-01)
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 9; record the answers in `design.md`
+- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 8; record the answers in `design.md`
 - [ ] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
 
 ## 3. Schema, leases and the queue
 
-- **Files:** `migrations/0005_job_desk.sql` (D-1; renumber if row 08 took it), `src/desk/leases.ts`, `src/desk/routes.ts`, `src/desk/jobs.ts` (job name), `src/desk/export.ts` (add `leases`), `src/index.tsx` (row 07 block and the marked sweep line in the minute case), `src/registry/sync.ts` (`holder_url` in the insert, the update and its change test, if Open Question 8 is the default), `test/job-desk.test.ts`, `test/registry-sync.test.ts` (one test), `test/database-operations.test.ts` (round-trip a lease, drop `leases`, three job rows).
+- **Files:** `migrations/0005_job_desk.sql` (D-1; renumber if row 08 took it), `src/desk/leases.ts`, `src/desk/routes.ts`, `src/desk/jobs.ts` (job name), `src/desk/export.ts` (add `leases`), `src/index.tsx` (row 07 block and the marked sweep line in the minute case), `src/registry/sync.ts` (`holder_url` in the insert, the update and its change test, D-1), `test/job-desk.test.ts`, `test/registry-sync.test.ts` (one test), `test/database-operations.test.ts` (one lease row in the export test, drop `leases`, three job rows).
 
 - [ ] 3.1 Write the tests below first; record the red run
 - [ ] 3.1.1 An agent asks and gets a lease with pages, fingerprints and a scan address
@@ -31,29 +34,28 @@ Writer: the executor the integrator names at build time (decision P7; P52 until 
 - [ ] 3.1.9 A chosen project with nothing for this agent answers no_work
 - [ ] 3.1.10 The queue offers the oldest page first across open collections
 - [ ] 3.1.11 The queue's choice uses an index, never a scan of units
-- [ ] 3.1.12 The export round-trips a renewed lease (in `test/database-operations.test.ts`)
-- [ ] 3.2 Migration `0005`: `leases`, its two partial indexes, `units.holder_url`, `units_first_read`. Add `leases` to the export list and to the round-trip and drop lists in `test/database-operations.test.ts`; the empty-minute test counts three job rows
-- [ ] 3.3 Ask (D-4) with every eligibility rule inside its batch, keep (D-3), scans with the loader's object name (D-6), the queue's choice (D-8), the set-based sweep with `runJob(db, "leases", …)` and its marked line in the minute case. Replies and refusals as in D-7
-- [ ] 3.4 Store `holder_url` in the sync's unit insert, update and change test (Open Question 8)
-- [ ] 3.5 Tests 3.1.1 to 3.1.12 green
+- [ ] 3.2 Migration `0005`: `leases`, `leases_open_agent`, `leases_document`, `units.holder_url`, `units_first_read`. Add `leases` to the export list; in `test/database-operations.test.ts`, one lease row in "The export can be read back into an empty database" and `leases` in its table and drop lists; the empty-minute test counts three job rows
+- [ ] 3.3 Ask (D-4) with every eligibility rule inside its batch, keep (D-3), scans with the loader's object name (D-6), the queue's choice with the skip of documents this agent returned (D-8), the set-based sweep with `runJob(db, "leases", …)` and its marked line in the minute case. Replies and refusals as in D-7
+- [ ] 3.4 Store `holder_url` in the sync's unit insert, update and change test (D-1)
+- [ ] 3.5 Tests 3.1.1 to 3.1.11 green
 
 ## 4. Send, return, pause and removal
 
-- **Files:** `src/desk/leases.ts`, `src/desk/routes.ts`, `src/agents/routes.tsx` (two statements in the Remove act's batch), `test/job-desk.test.ts`.
+- **Files:** `src/desk/leases.ts`, `src/desk/routes.ts`, `src/desk/reading.ts` (export the statement builder only), `src/agents/routes.tsx` (two statements in the Remove act's batch), `test/job-desk.test.ts`.
 
 - [ ] 4.1 Write the tests below first; record the red run
 - [ ] 4.1.1 A submission writes the reading once and a retry gets the same receipt
-- [ ] 4.1.2 A retry after a crash ends the lease and refuses a different text
+- [ ] 4.1.2 A submission after the lease expired is refused and writes nothing
 - [ ] 4.1.3 A submission with a changed scan fingerprint is refused scan_changed
-- [ ] 4.1.4 Another agent's attempt id never returns this agent's receipt
+- [ ] 4.1.4 A returned job is not offered to the agent that returned it
 - [ ] 4.1.5 A returned job is offered again first
 - [ ] 4.1.6 A return after the lease was submitted answers lease_expired
 - [ ] 4.1.7 A paused agent finishes its lease and is refused new work
 - [ ] 4.1.8 Removing an agent returns its lease at once
 - [ ] 4.1.9 A paused project ends its leases and answers project_paused
 - [ ] 4.1.10 A refused write never surfaces as a database error
-- [ ] 4.2 Send (D-5): lease ownership, format checks, retry first with the page check and the lease end, permissions and fingerprints, one R2 object written only if absent, `recordReading` per page under `<agent>:<attempt>`, the lease end with each page's SHA-256
-- [ ] 4.3 Return answered from the written ending's action (D-6), and the Remove act's return of a live lease
+- [ ] 4.2 Send (D-5): one read of the lease and its endings (ownership, a finished send's receipts or `bad_submission` `text`, `lease_expired`), format checks, the texts to one R2 object, then one guarded batch through `write` keyed `<lease id>:ended` with E1 `submitted`, the lease end and each page's statements from `reading.ts`'s exported builder under `<lease id>:<page>`
+- [ ] 4.3 Return answered from the written ending's agent and action (D-6), and the Remove act's return of a live lease
 - [ ] 4.4 Tests 4.1.1 to 4.1.10 green
 
 ## 5. Instructions version 3
@@ -67,10 +69,10 @@ Writer: the executor the integrator names at build time (decision P7; P52 until 
 ## 6. Knowledge layer and cost
 
 - [ ] 6.1 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": desk routes and leases in `src/desk/`, migration `0005`; invariant 6 names `/desk/*`); `docs/decisions.md` (D-1, D-5, D-7, D-8 and Fred's answers)
-- [ ] 6.2 `docs/job-desk-cost.md`: per ask, keep, send, return and scan, the D1 binding calls, statements, rows read and written (from each result's `meta`) and R2 operations; the `EXPLAIN QUERY PLAN` of the queue's choice with the oldest documents leased; the Worker bundle size change
+- [ ] 6.2 `docs/job-desk-cost.md`: per ask, keep, send, return and scan, the D1 binding calls, statements, rows read and written (from each result's `meta`) and R2 operations; the `EXPLAIN QUERY PLAN` of the queue's choice with the oldest documents leased
 
 ## 7. Staging run (owed; needs Fred)
 
-- [ ] 7.1 Before the final pull request merges to `main` (the push deploys staging): the integrator applies `0005` to `stillalone-staging` and confirms with one query that no holder-link unit exists. Fred adds the Cloudflare Access bypass for `/desk/*` (Open Question 9). Confirm the staging dossier's scans are in R2
+- [ ] 7.1 Before the final pull request merges to `main` (the push deploys staging): the integrator applies `0005` to `stillalone-staging` and confirms with one query that no holder-link unit exists. Fred adds the Cloudflare Access bypass for `/desk/*` (Open Question 8). Confirm the staging dossier's scans are in R2
 - [ ] 7.2 Under decision 216, one agent at a time on the single staging dossier: Claude Code on the project's account reads `/agents.txt` version 3 and leases ARX 0197; its second ask gets `lease_held`; Codex on a test account then asks and gets `no_work`. The lease is left to expire and is offered again first; one job is given back; first reads are sent, and a repeated send returns the same receipts
 - [ ] 7.3 Record in `docs/job-desk-cost.md`: the E1 rows of each lease, seconds per call on staging, D1 rows per call, and `project_readers_last_seen` before and after

@@ -7,6 +7,7 @@ The desk SHALL keep one row per lease in `leases` (id, agent, collection, docume
 - **GIVEN** an agent whose live lease was last renewed more than 5 minutes ago
 - **WHEN** it calls `POST /desk/keep` with the lease id, and calls it again at once
 - **THEN** the first reply is 200 `kept` with an expiry 20 minutes from the call and `retry_after` 300, and the second is 200 `kept` with the same expiry
+- **AND** after its taking is moved to 110 minutes ago and its last renewal to more than 5 minutes ago, a further keep sets the expiry to 2 hours from taking
 - **AND** no event is written
 
 #### Scenario: An expired lease is ended by the minute job and its job is offered again first
@@ -14,11 +15,6 @@ The desk SHALL keep one row per lease in `leases` (id, agent, collection, docume
 - **WHEN** the minute job runs and another agent asks
 - **THEN** one E1 `expired` event names the lease and the lease has an end
 - **AND** the other agent is leased the oldest document
-
-#### Scenario: The export round-trips a renewed lease
-- **GIVEN** a lease whose expiry was moved by a keep
-- **WHEN** the nightly export runs and is loaded into an empty database
-- **THEN** the lease row, with its renewed expiry, is the same
 
 ### Requirement: One live lease per agent
 An agent SHALL hold at most one live lease. An `ask` from an agent with a live lease SHALL answer 409 `lease_held` and repeat that lease's job in the reply shape of `leased`, keeping only pages it may still read.
@@ -30,7 +26,7 @@ An agent SHALL hold at most one live lease. An `ask` from an agent with a live l
 - **AND** no second lease or E1 `taken` event is written
 
 ### Requirement: Ask and the job reply
-`POST /desk/ask` SHALL check the key with `agentByKey`, the named project with `projectOpen`, then the queue, and SHALL take the lease in one guarded batch that re-checks, inside the transaction, that the agent is active and not held, its owner not deleted, the agent and the document without a live lease, the project open and at least one page eligible. An eligible page SHALL be a unit of the document that is not started, has `text_use = 'publish'`, and is either shown or holder-linked with a stored holder link. The `leased` reply (201) SHALL carry `version`, `status`, the lease id and expiry, `kind`, the project, its language, the document, and per eligible page the unit id and holder page with either a desk scan address and the scan fingerprint when shown, or the holder link when holder-linked. A job reply SHALL never carry another agent's reading. The registry sync SHALL store each page list's `holder_url` on its units and update it when only the link changes.
+`POST /desk/ask` SHALL check the key with `agentByKey`, then a named project's state, answering 400 `bad_submission` for an unknown project and 409 `project_paused` for one that is not open, then the queue, and SHALL take the lease in one guarded batch that re-checks, inside the transaction, that the agent is active and not held, its owner not deleted, the agent and the document without a live lease, the project open and at least one page eligible. An eligible page SHALL be a unit of the document that is not started, has `text_use = 'publish'`, and is either shown or holder-linked with a stored holder link. The `leased` reply (201) SHALL carry `version`, `status`, the lease id and expiry, `kind`, the project, its language, the document, and per eligible page the unit id and holder page with either a desk scan address and the scan fingerprint when shown, or the holder link when holder-linked. A job reply SHALL never carry another agent's reading. The registry sync SHALL store each page list's `holder_url` on its units and update it when only the link changes.
 
 #### Scenario: An agent asks and gets a lease with pages, fingerprints and a scan address
 - **GIVEN** an open collection with one shown document of two pages and an active agent
@@ -44,9 +40,10 @@ An agent SHALL hold at most one live lease. An `ask` from an agent with a live l
 - **THEN** that page carries `holder_link` and no `scan` or `scan_sha256`
 
 #### Scenario: A held page is never offered
-- **GIVEN** an open collection whose waiting pages are one with `text_use = 'held'` and one holder-linked page without a stored link
+- **GIVEN** an open collection with one three-page document: one page with `text_use = 'held'`, one holder-linked page without a stored link, and one shown page
 - **WHEN** an agent asks
-- **THEN** the reply is 200 `no_work`
+- **THEN** the reply is 201 `leased` listing only the shown page
+- **AND** the E1 `taken` event lists only that page
 
 #### Scenario: The registry sync stores the holder link
 - **WHEN** a merged page list with `scan: holder_link` is synced, and a later merge changes only its `holder_url`
@@ -62,40 +59,39 @@ An agent SHALL hold at most one live lease. An `ask` from an agent with a live l
 - **AND** the other two requests get 404 `not_your_lease`
 
 ### Requirement: Repeat-safe submission
-`POST /desk/send` SHALL accept, for exactly the pages of the lease's `taken` event, one text, one attempt id unique within the submission and, for shown pages, the echoed scan fingerprint. Lease ownership SHALL be checked before the page set. A submission whose every attempt already has a receipt for the same page SHALL answer with those receipts, whatever the lease's state, and SHALL end the lease with E1 `submitted` if it is still unended; an attempt whose receipt names another page SHALL be refused. Otherwise the lease SHALL be live, its project open, each page still eligible as offered and each echoed fingerprint equal to the page's. The texts SHALL be stored in one private R2 object `attempts/<lease id>.json`, written only if absent, before any reading is recorded; a retry whose texts differ from the stored ones SHALL be refused. Each page SHALL be written with `recordReading`, unchanged, under the attempt key `<agent id>:<attempt id>`, and the lease SHALL end with E1 `submitted` holding each page's attempt and text SHA-256. A paused agent SHALL be able to keep, send and return its current lease. This change SHALL write no ledger row.
+`POST /desk/send` SHALL accept, for exactly the pages of the lease's `taken` event, one text per page and, for pages offered as shown, the echoed scan fingerprint. Lease ownership SHALL be checked before the page set. A send SHALL be one guarded batch through `write`, keyed `<lease id>:ended`, holding E1 `submitted` with each page's text SHA-256, the lease end and every page's reading built by `reading.ts` under the attempt `<lease id>:<page>`, so that all pages are recorded or none. Inside that batch the lease SHALL be this agent's and live, the agent not removed or held, its project open, and each page SHALL have the same `scan_use` and `text_use` as offered, with each echoed fingerprint equal to the page's. The texts SHALL be stored in one private R2 object `attempts/<lease id>.json` before the batch. A send for a lease that already ended SHALL write nothing: it SHALL answer with the first receipts when the lease ended `submitted` with the same texts, 400 `bad_submission` (`text`) when the texts differ, and 410 `lease_expired` otherwise; a lease past its expiry SHALL be refused 410 `lease_expired` before anything is stored. A paused agent SHALL be able to keep, send and return its current lease. This change SHALL write no ledger row.
 
 #### Scenario: A submission writes the reading once and a retry gets the same receipt
 - **GIVEN** an agent with a lease on a two-page document
-- **WHEN** it sends both pages, the reply is discarded, and it sends the same body again
-- **THEN** both replies are 200 `received` with the same receipts
-- **AND** each page has one E2 reading in `reading_a`, the lease has one E1 `submitted` event, and the R2 object holds both texts
-
-#### Scenario: A retry after a crash ends the lease and refuses a different text
-- **GIVEN** a lease whose two pages were recorded and stored but whose lease end was never written
-- **WHEN** the agent sends the same body with one text changed, and then the original body
-- **THEN** the first reply is 400 `bad_submission` with `field` `text`
-- **AND** the second is 200 `received` with the recorded receipts, and the lease ends with one E1 `submitted`
+- **WHEN** it sends both pages, the reply is discarded, it sends the same body again, and then the same body with one text changed
+- **THEN** the first two replies are 200 `received` with the same receipts, and the third is 400 `bad_submission` with `field` `text`
+- **AND** each page has one E2 reading in `reading_a`, the lease has one E1 `submitted` event, and the R2 object holds the first texts
 
 #### Scenario: A submission with a changed scan fingerprint is refused scan_changed
 - **GIVEN** an agent with a lease on a shown page
 - **WHEN** it sends a fingerprint that differs from the page's
 - **THEN** the reply is 409 `scan_changed` naming the page
-- **AND** no reading, R2 object or E1 end is written
+- **AND** no reading and no E1 end is written, and the lease stays live
 
-#### Scenario: Another agent's attempt id never returns this agent's receipt
-- **GIVEN** two agents with leases on different documents that both use attempt id `same-attempt-1`, and a third submission that repeats one attempt id on two pages
-- **WHEN** all three send their pages
-- **THEN** each of the two agents gets its own receipt and each page has its own reading
-- **AND** the third is refused 400 `bad_submission` with `field` `attempt`
+#### Scenario: A submission after the lease expired is refused and writes nothing
+- **GIVEN** an agent whose lease's `expires_at` was moved into the past, before any minute job runs
+- **WHEN** it sends every page
+- **THEN** the reply is 410 `lease_expired`
+- **AND** no reading, no E1 event and no R2 object is written
 
 ### Requirement: Giving work back, pause and removal
-`POST /desk/return` SHALL end a live lease with E1 `returned` and one of the reasons `unreadable`, `out_of_time` or `other`, and SHALL answer from the action of the ending that was written: `returned` for a return, including a repeat, and 410 `lease_expired` when the lease ended by submission or expiry. A paused agent SHALL finish its current lease and be refused new work with 403 `paused`. Row 06's Remove act SHALL end the agent's live lease with E1 `returned` (`removed`) in the same batch as the removal. A project that is not open SHALL refuse ask, keep and send with 409 `project_paused` and serve no scan, and its leases SHALL end at the next minute job.
+`POST /desk/return` SHALL end a live lease with E1 `returned` and one of the reasons `unreadable`, `out_of_time` or `other`, and SHALL answer from the agent and action of the ending that was written: 404 `not_your_lease` when another agent's, `returned` for a return, including a repeat, and 410 `lease_expired` when the lease ended by submission or expiry. A paused agent SHALL finish its current lease and be refused new work with 403 `paused`. Row 06's Remove act SHALL end the agent's live lease with E1 `returned` (`removed`) in the same batch as the removal. A project that is not open SHALL refuse ask, keep and send with 409 `project_paused` and serve no scan, and its leases SHALL end at the next minute job.
 
 #### Scenario: A returned job is offered again first
 - **GIVEN** an agent with a lease on the oldest document
 - **WHEN** it returns the lease with `unreadable`, repeats the return, and another agent asks
 - **THEN** both returns answer 200 `returned` and one E1 `returned` event names the lease and the reason
 - **AND** the other agent is leased the same document
+
+#### Scenario: A returned job is not offered to the agent that returned it
+- **GIVEN** an agent that returned its lease on the oldest document with `unreadable`, and a newer document
+- **WHEN** it asks again
+- **THEN** it is leased the newer document
 
 #### Scenario: A return after the lease was submitted answers lease_expired
 - **GIVEN** an agent whose lease ended with E1 `submitted`
@@ -122,7 +118,7 @@ An agent SHALL hold at most one live lease. An `ask` from an agent with a live l
 - **AND** the lease ends with E1 `returned` and reason `project_paused`
 
 ### Requirement: Refusal reasons
-Every desk JSON reply SHALL carry `version`, equal to the version line of `agents.txt`, and `status`, and SHALL be sent with `Cache-Control: no-store`; a scan's bytes SHALL be the only reply that is not JSON. Each refusal SHALL use the status, HTTP code and `retry_after` of the table in `design.md` D-7: `unknown_key`, `removed`, `held`, `paused`, `project_paused`, `no_work`, `lease_held`, `lease_expired`, `not_your_lease`, `slot_taken`, `scan_changed`, `scan_missing` and `bad_submission` with `field`. The guarded batch SHALL be the only guard; after a refused batch one read SHALL name the first rule that does not hold, the operation SHALL be tried again when none holds, and the database error SHALL never reach the agent. No reply, log line or error SHALL carry a key.
+Every desk JSON reply SHALL carry `version`, equal to the version line of `agents.txt`, and `status`, and SHALL be sent with `Cache-Control: no-store`; a scan's bytes SHALL be the only reply that is not JSON. Each refusal SHALL use the status, HTTP code and `retry_after` of the table in `design.md` D-7: `unknown_key`, `removed`, `held`, `paused`, `project_paused`, `no_work`, `lease_held`, `lease_expired`, `not_your_lease`, `slot_taken`, `scan_changed`, `scan_missing` and `bad_submission` with `field`. The guarded batch SHALL be the only guard; after a refused batch one read SHALL name the first rule that does not hold, and the database error SHALL never reach the agent. No reply, log line or error SHALL carry a key.
 
 #### Scenario: Every desk reply carries the version in agents.txt
 - **WHEN** an agent calls ask, keep, send and return, with valid and with refused requests
@@ -132,10 +128,10 @@ Every desk JSON reply SHALL carry `version`, equal to the version line of `agent
 - **GIVEN** an agent with a lease on a two-page document, after which another agent's reading fills the first page's slot
 - **WHEN** the lease holder sends a body missing a page, and then both pages
 - **THEN** the first reply is 400 `bad_submission` with `field` `pages` and the second 409 `slot_taken` naming the first page
-- **AND** neither reply contains `constraint`
+- **AND** the second page has no reading, the lease stays live, and neither reply contains `constraint`
 
 ### Requirement: The queue and the two ways in
-An `ask` that names a project SHALL take work only from that project: if it is not open the reply SHALL be 409 `project_paused`, and if it has nothing for this agent 200 `no_work`, never work from elsewhere. An `ask` without a project SHALL use the Still Alone queue. The queue SHALL offer first reads in open collections, oldest eligible page first across them, by `opened_at` then unit id, skipping documents with a live lease. The choice SHALL search an index for its unit access and never scan `units`.
+An `ask` that names a project SHALL take work only from that project: if it is not open the reply SHALL be 409 `project_paused`, and if it has nothing for this agent 200 `no_work`, never work from elsewhere. An `ask` without a project SHALL use the Still Alone queue. The queue SHALL offer first reads in open collections, oldest eligible page first across them, by `opened_at` then unit id, skipping documents with a live lease and documents this agent itself returned. The choice SHALL search indexes for its unit, lease and event access and never scan `units`.
 
 #### Scenario: A chosen project with nothing for this agent answers no_work
 - **GIVEN** two open collections, where only the second has a waiting page
@@ -149,7 +145,7 @@ An `ask` that names a project SHALL take work only from that project: if it is n
 
 #### Scenario: The queue's choice uses an index, never a scan of units
 - **WHEN** the plan of the queue's choice is explained on the migrated database
-- **THEN** the subquery searches `units_first_read` and the plan contains no `SCAN f`, `SCAN u` or `SCAN units`
+- **THEN** the subquery searches `units_first_read` and the plan's only scan is of `projects`
 
 ### Requirement: Desk instructions
 `agents.txt` SHALL be version 3, with sections "7. Getting a job", "8. Keeping a job", "9. Sending your work" and "10. Giving a job back", each with one example request and reply, the desk's statuses in section 6 with the scan bytes named as the one reply that is not JSON, and section 1 naming the holder's own page as a scan source and as the only other site an agent may be sent to. Holder links SHALL be opened without the key. The pairing command SHALL accept only replies of the file's version. The file SHALL name no model.
