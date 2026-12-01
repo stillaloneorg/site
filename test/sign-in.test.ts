@@ -56,6 +56,7 @@ describe("Email link", () => {
     for (const opener of [device(env), reader]) {
       const opened = await opener.get(link);
       expect(opened.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(opened.headers.get("Cache-Control")).toBe("no-store");
       const confirm = redirect(opened, "/sign-in/confirm");
       opener.cookie("__Host-sa_link");
       const response = await opener.get(confirm);
@@ -115,6 +116,7 @@ describe("Email link", () => {
     const token = new URL(env.EMAIL.lastLink()).pathname.slice(3);
     const old = await browser.get("/sign-in/link?t=" + token);
     expect(old.status).toBe(404);
+    expect(await old.text()).not.toMatch(/<link|<script|<img/i);
     expect(old.headers.getSetCookie()).toEqual([]);
     expect(await rows("SELECT used_at FROM sign_in_links")).toEqual([{ used_at: null }]);
     expect(await rows("SELECT person FROM sessions")).toEqual([]);
