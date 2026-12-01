@@ -5,6 +5,7 @@
   "compatibility_date": "2026-08-15",
 
   // row 02: design system
+  "assets": { "directory": "./public" },
   // end row 02
 
   // row 03: event log and records

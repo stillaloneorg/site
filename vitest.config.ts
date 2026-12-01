@@ -10,6 +10,7 @@ export default defineConfig(async () => ({
   ],
   test: {
     // row 02: read CSS with ?raw in the Workers pool
+    css: { include: [/\/public\/assets\/.+\.css/] },
 
     // row 03: migrations and setup
     provide: { deskBindings: { TEST_MIGRATIONS: await readD1Migrations("./migrations") } },
