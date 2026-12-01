@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Each project has one validated file
-Each collection or science project SHALL have one file `projects/<id>.yaml` in the environment's `index` repository (`index` for production, `index-staging` for staging). The file SHALL hold exactly these fields: `id` (equal to the file name), `kind` (`collection`, `checking` or `contest`), `title`, `holder`, `language`, `translation`, `unit`, `state`, `gate` (`criteria` and `thresholds`), `test_set` (`sha256` and `size` only), and optionally `unit_total`, `holder_units` and `famous_cases`; a `contest` SHALL also hold `kit` with its `sha256`. A validator SHALL refuse a file with a missing required field, a field not in this list at any level, a malformed value or a `sha256` that is not 64 lowercase hexadecimal characters. The validator SHALL refuse a state change other than a new file in `draft`, `draft` to `approved`, `approved` to `open`, `open` to `paused` and `paused` to `open`, and SHALL refuse the deletion of a project file. A threshold the planning files give no number for SHALL be left `null`.
+Each collection or science project SHALL have one file `projects/<id>.yaml` in the environment's `index` repository (`index` for production, `index-staging` for staging). The file SHALL hold exactly these fields: `id` (equal to the file name), `kind` (`collection`, `checking` or `contest`), `title`, `holder`, `language`, `translation`, `unit`, `state`, `gate` (`criteria` and `thresholds`), `test_set` (`sha256` and `size` only), and optionally `unit_total`, `holder_units` and `famous_cases`; a `contest` SHALL also hold `kit` with its `sha256`. A validator SHALL refuse a file with a missing required field, a field not in this list at any level or a malformed value. `test_set.size` SHALL be an integer of 0 or more; `test_set.sha256` SHALL be `null` when the size is 0 and 64 lowercase hexadecimal characters otherwise; a kit's `sha256` SHALL be 64 lowercase hexadecimal characters. The validator SHALL refuse a state change other than a new file in `draft`, `draft` to `approved`, `approved` to `open`, `open` to `paused` and `paused` to `open`, and SHALL refuse the deletion of a project file. A threshold the planning files give no number for SHALL be left `null`.
 
 #### Scenario: A valid collection file passes
 - **GIVEN** a new file `projects/br-an.yaml` with every required field and `state: draft`
@@ -19,7 +19,7 @@ Each collection or science project SHALL have one file `projects/<id>.yaml` in t
 - **THEN** it refuses the file and names the unknown field
 
 ### Requirement: Only Fred's merge changes the registry
-The site SHALL apply a change under `projects/` only from a first-parent commit on `main` that is the merge commit of a pull request merged by the GitHub account whose numeric id is the environment's `REGISTRY_APPROVER` (Fred's account). For each changed file, the site SHALL also require that the file's content before that merge equals the content the site last accepted, so a later merge by Fred never applies an earlier change made by anyone else. A commit pushed without a pull request, a merge by any other account, and a file that fails either rule SHALL change nothing in the mirror and SHALL be recorded as one registry event with action `refused`, the path and the reason. A check SHALL run the validator on every pull request to `main` in both `index` repositories.
+The site SHALL apply a change under `projects/` only from a first-parent commit on `main` that is the merge commit of a pull request into `main` of that same repository, merged by the GitHub account whose numeric id is `2853530` (Fred's account). For each changed file, the site SHALL also require that the file's content before that merge equals the content the site last accepted, so a later merge by Fred never applies an earlier change made by anyone else. A commit pushed without a pull request, a merge by any other account, and a file that fails either rule SHALL change nothing in the mirror and SHALL be recorded as one registry event with action `refused`, the path and the reason. A check SHALL run the validator on every pull request to `main` in both `index` repositories.
 
 #### Scenario: Fred's merge changes the state
 - **GIVEN** the mirror holds `br-an` as `draft`
@@ -28,7 +28,7 @@ The site SHALL apply a change under `projects/` only from a first-parent commit 
 
 #### Scenario: A change by another account is ignored and recorded
 - **GIVEN** the mirror holds `br-an` as `approved`
-- **WHEN** the sync reads a commit that sets `state: open`, pushed without a pull request or merged by another account
+- **WHEN** the sync reads a commit that sets `state: open`, pushed without a pull request, merged by another account, or merged by Fred into another base branch
 - **THEN** the mirror still holds `approved`
 - **AND** one registry event with action `refused` and reason `not_approver` names that commit and path
 
@@ -43,7 +43,7 @@ The site SHALL apply a change under `projects/` only from a first-parent commit 
 - **THEN** its check fails and names the field
 
 ### Requirement: The site syncs the registry every minute
-A job SHALL run every minute and SHALL read the head of `main` of its own environment's `index` repository only, with a token limited to that repository and to read access. It SHALL walk every first-parent commit since the last one synced, oldest first, and SHALL apply each accepted change to the mirror of projects and to the unit inventory. It SHALL write one registry event (E11) for each state change with the old state, the new state and the reason, keyed by the commit SHA and the project id. It SHALL keep the last good state of a project whose new file is invalid and record the refusal. It SHALL record each run in the job-run record (R8). A function SHALL answer whether a project is open, and SHALL answer no for a project that is unknown or in any state but `open`.
+A job SHALL run every minute and SHALL read the head of `main` of its own environment's `index` repository only (`index-staging` for staging, `index` for production, fixed in code), with a token limited to that repository and to read access. It SHALL walk every first-parent commit since the last one synced, oldest first, and SHALL apply each commit's accepted changes to the mirror of projects, to the unit inventory and to its last-synced commit together or not at all, so that a project never shows a new state before the page permissions merged with it. It SHALL write one registry event (E11) for each state change with the old state, the new state, the reason and the merge time, keyed by the commit SHA and the project id. It SHALL keep the last good state of a project whose new file is invalid and record the refusal. It SHALL record each run in the job-run record (R8). A function SHALL answer whether a project is open, and SHALL answer no for a project that is unknown or in any state but `open`.
 
 #### Scenario: A merged pause shows as paused within two minutes
 - **GIVEN** `br-an` is `open` in the mirror
@@ -52,8 +52,8 @@ A job SHALL run every minute and SHALL read the head of `main` of its own enviro
 
 #### Scenario: Running the same commit twice writes nothing new
 - **GIVEN** the sync has applied a commit that changed a state
-- **WHEN** the same commit is processed again
-- **THEN** no event, mirror row or unit row is added or changed
+- **WHEN** the same commit is processed again, by a second run that read the same cursor
+- **THEN** no event, mirror row, unit row or cursor is added or changed
 
 #### Scenario: An invalid file keeps the last good state
 - **GIVEN** `br-an` is `approved` in the mirror
