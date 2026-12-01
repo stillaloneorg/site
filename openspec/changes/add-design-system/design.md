@@ -17,7 +17,7 @@ Facts checked in the mockups before deciding:
 | The theme switch remembers nothing; no `prefers-color-scheme` | True. The script only flips `data-theme`. |
 | Collapse at 1240 px; 1340 px in `agents.html` | True. The `agents.html` comment at line 823 gives the reason: two extra header items. |
 | Fields differ | `review.html` `.field`: 44 px, radius 10. `agents.html` `.fi`: 44 px, radius 8. `account.html` `.fld`: 40 px, radius 8, always drawn in the active state. |
-| No error colour | True. No mockup defines one (Open Question 1). |
+| No error colour | True. Fred supplied the values in P20 (D-3). |
 | Current page marked in the menu | `home.html` has no rule for it. Other round-2 pages use `.nav a[aria-current="page"]{color:var(--action)}` with a 2 px underline (`::after`). |
 | The quiet note | No mockup has a class by that name. The nearest piece is `home.html` `.note`, a 14 px secondary-colour line (D-9). |
 | Trap: step 2 of `agents.html` pastes a pairing code | Confirmed. Nothing from the stepper is copied, and no markup here carries a code (D183). |
@@ -73,20 +73,20 @@ Taken from the prompt's out-of-scope list:
   - **A static site generator.** Most pages will show live figures and per-person state from the Worker, so a second rendering path would be dead weight.
 
 **D-2 CSS served as two static files.**
-- `public/assets/tokens.css` holds the tokens. `public/assets/site.css` holds the base, shell and component rules. Both are served by Workers Static Assets (`"assets": { "directory": "./public" }` in the row 02 block of `wrangler.jsonc`). Every page links both.
+- `public/assets/v1/tokens.css` holds the tokens. `public/assets/v1/site.css` holds the base, shell and component rules. Both are served by Workers Static Assets (`"assets": { "directory": "./public" }` in the row 02 block of `wrangler.jsonc`). Every page links both.
 - This differs from the prompt's default of one stylesheet. R2 needs the tokens in a file of their own (the raw-colour check exempts only that file), and joining two files would need a build step. Under HTTP/2 the second request costs little, and it is measured in task 4.3.
 - Rejected alternatives:
   - **A concatenating build step.** It adds tooling.
   - **Serving the CSS from a Worker route.** It adds code.
   - **`@import`.** It serialises the requests.
-- Static Assets sends an `ETag` and the browser revalidates, so the file names carry no content hash. Hashing waits until a measured cost asks for it.
-- Static assets are served before the Worker runs, so they miss the Worker's staging `noindex` header. `public/_headers` adds `X-Robots-Tag: noindex, nofollow` for `/assets/*`. The rule applies in both environments because the directory is shared. On production it only marks two stylesheets, which search engines do not index anyway.
+- Publish the two stylesheets under a versioned directory, initially `/assets/v1/`, for the cache policy in D-16.
+- Static assets are served before the Worker runs, so they miss the Worker's staging `noindex` header. `public/_headers` adds `X-Robots-Tag: noindex, nofollow` for `/assets/*`. The rule applies in both environments because the directory is shared.
 
 **D-3 Tokens.**
 - `tokens.css` holds a `:root` block (light) and a `:root[data-theme="dark"]` block, with values copied from `home.html` 11–37:
   - colours: `--page`, `--surface`, `--band`, `--text`, `--text-2`, `--action`, `--action-hover`, `--action-press`, `--on-action`, `--tint`, `--tint-2`, `--tint-solid`, `--shadow` and `--shadow-2`;
   - three tokens renamed by D-12: `--angel-hair` (was `--hair`), `--lgm-1` (was `--live`) and `--venus` (was `--light`).
-- `--error` is new (Open Question 1).
+- Fred approved `--error` as `#B42318` in light and `#F97066` in dark (P20).
 - Font families:
   - `--font` (Inter);
   - `--mono` (JetBrains Mono);
@@ -117,7 +117,7 @@ Taken from the prompt's out-of-scope list:
 
 **D-6 Menus are `<details>` elements, and there is one inline script.**
 - The compact menu and the avatar menu are `<details>`/`<summary>`. They open and close from the keyboard and work with scripts off.
-- The script (about 1 KB) does three things:
+- The script (at most 1,024 bytes of uncompressed UTF-8 script text) does three things:
   - it flips the theme and writes the cookie;
   - Escape closes an open menu and returns focus to its summary;
   - a click outside closes the avatar menu.
@@ -200,18 +200,37 @@ None appears in page text, alt text, ARIA labels, URLs, cookie names or values, 
   - `CHROME` overrides the browser path.
 - **No browser-automation dependency.** Puppeteer or Playwright would add a large download and a dependency for six still pictures that Chrome makes alone.
 
-**D-14 Tests.** These are the prompt's four, and nothing more. They live in `test/design.test.ts`.
+**D-14 Tests.** The four tests live in `test/design.test.ts`.
 
-1. **Shell render.** Render the signed-out and signed-in shells to a string. With Docs current, each shell has exactly two links with `aria-current`: the Docs link in the main navigation and the Docs link in the compact panel. Both carry `aria-current="page"`. Check every D-11 target in its shell and exclude "Docs for agents". The signed-in one contains "48,210 pts". Neither contains `<script src`.
+1. **Shell render.** Render the signed-out and signed-in shells to a string. With Docs current, each shell has exactly two links with `aria-current`: the Docs link in the main navigation and the Docs link in the compact panel. Both carry `aria-current="page"`. Check every D-11 target in its shell and exclude "Docs for agents". The signed-in one contains "48,210 pts". For both shells, check the D-16 resource origins and script count and byte limit. Neither HTML string contains `fonts.googleapis.com` or `fonts.gstatic.com`. Count font preloads and check the target against D-15.
 2. **Gallery.** It returns 200 on staging (`exports.default.fetch`) and 404 on production (`app.request` with `ENVIRONMENT: "production"`). On staging without a query parameter, assert `data-theme="light"` with no cookie, `data-theme="dark"` with `theme=dark` and `data-theme="light"` with `theme=purple`. A request with `?theme=dark` and the cookie `theme=light` renders `data-theme="dark"`. The test imports the Hono app as the named export `{ app }` from `src/index.tsx`: this change adds `export { app }` beside the default export if it is not there yet, and row 03 (`add-event-log-and-records`), which changes the default export to carry `scheduled`, keeps the named export.
-3. **Token values and contrast.** Check the values specified in `docs/mockups/spec-screens-shared.md` and the copied colours in both themes against `home.html` (D-3 names). For each theme, every text token (`--text`, `--text-2`, `--action`, `--action-hover`, `--error`) on `--page`, `--surface`, `--band` and `--tint` (blended over `--page`), plus `--on-action` on the three action fills, is at least 4.5:1.
+3. **Token values and contrast.** Check the values specified in `docs/mockups/spec-screens-shared.md` and the copied colours in both themes against `home.html` (D-3 names) and the exact P20 error values. Check the D-15 font declarations and their local sources. For each theme, every text token (`--text`, `--text-2`, `--action`, `--action-hover`, `--error`) on `--page`, `--surface`, `--band` and `--tint` (blended over `--page`), plus `--on-action` on the three action fills, is at least 4.5:1.
 4. **Raw colour.** The D-4 rule over the files it names.
 
 The CSS files are read through Vite's `import.meta.glob(…, { query: "?raw", import: "default", eager: true })`, with Vite's client types referenced in the test file only. The test first asserts that the glob found `tokens.css` and `site.css`. If the pinned Workers pool rejects the raw glob, record the failure and propose a fallback then. No snapshot tests.
 
+**D-15 Self-hosted fonts (P21).** The roles come from `docs/mockups/spec-screens-shared.md` and the faces from the font request in `docs/mockups/home.html`. Ship only these faces:
+
+| Family | Role | Upright weights | Italic weights |
+| --- | --- | --- | --- |
+| Inter | Interface, headings and body text | 400, 500, 600, 700 | 400 |
+| JetBrains Mono | Figures, identifiers and timestamps | 400, 500, 600 | — |
+| Courier Prime | Transcribed text | 400, 700 | — |
+| Fraunces | Logo | 600 (optical size 9–144) | — |
+
+- Keep the WOFF2 files in versioned directories under `public/assets/fonts/`, with each family's OFL licence text beside its files. Subset to Latin and Latin Extended for the English interface and documents in Portuguese, Spanish, Danish and English.
+- Declare the subsets in `site.css` with same-origin `@font-face` URLs, matching weights, styles and `unicode-range`, and `font-display: swap`. Omit the mockup's remote stylesheet and preconnects. Allow at most one `<link rel="preload" as="font">`, for the Latin Inter 400 upright body face, using the same URL as the CSS and `crossorigin`.
+- Give each token a fallback stack with a local fallback face adjusted to the shipped font's metrics. Set `size-adjust` and `ascent-override` on that face and check line breaks and baselines during the swap.
+
+**D-16 Performance budget (P21).** Fred wrote, "i want the site to be super performant, write that as a rule for everything we do". The budget applies to every page and every change.
+
+- On first render all resources come from the page's origin. In the rendered HTML of both shell variants, resolve resource URLs against the page URL. Check script, stylesheet, preload, font and image sources, including image candidates in `srcset`. The D-11 footer links are destinations a visitor can follow.
+- The server renders the content and navigation. With JavaScript disabled, visitors can read the page and follow links in both menus. D-6's single inline script has a ceiling of 1,024 uncompressed UTF-8 bytes, measured between its tags.
+- Reserve `/assets/` for versioned static files. Set `Cache-Control: public, max-age=31536000, immutable` on `/assets/*` in Workers Static Assets' `public/_headers`. Give changed bytes a fresh versioned path and update referring HTML or CSS in the same release, including a new CSS URL when a referenced font URL changes. HTML stays outside this rule. Header delivery is **to confirm at build**: the repository has only the row 02 placeholder in `wrangler.jsonc`.
+- Check `/_gallery` and `/` separately on staging with the Lighthouse mobile CLI. Each must score at least 95 for performance, with Largest Contentful Paint (LCP) ≤ 2.5 s and Cumulative Layout Shift (CLS) ≤ 0.1. Task 5.4 records the command and all three measurements per page in the pull request. This is a manual lab check.
+
 ## Risks / Trade-offs
 
-- **Google Fonts sends each visitor's IP address to Google.** In January 2022, a Munich regional court awarded damages to a visitor over this. Self-hosting the four families removes the call but adds about a dozen font files and their licences to the repository. See Open Question 2.
 - **A visitor with scripts off cannot switch themes.** Accepted, because pages still read correctly.
 - **The second stylesheet costs one request** (D-2). It is measured, and the choice is revisited only if the number is bad.
 - **The logo SVG is a sketch.** Fred's finishing pass replaces one file (`src/design/logo.tsx`).
@@ -219,8 +238,8 @@ The CSS files are read through Vite's `import.meta.glob(…, { query: "?raw", im
 
 ## Open Questions
 
-Questions 1 and 2 remain open for Fred. Until he answers, their defaults hold.
+None. Fred answered questions 1 and 2 on 2026-12-01.
 
-1. **Error colour.** The mockups define none, and teal, green and yellow are taken. Proposed default: `--error` = `#B42318` in light and `#F97066` in dark. These are 6.03 and 6.79:1 on `--page`. Their lowest pair in the contrast test is light on `--tint`, at 5.39:1 [measured]. They are used only for field errors and the error notice.
-2. **Fonts.** Proposed default: the mockups' Google Fonts link, unchanged. Alternative: self-host Inter, JetBrains Mono, Courier Prime and Fraunces from `public/` so that no visitor request leaves the site. Self-hosting these four OFL families removes the only third-party request before terms and consent exist. If deferred, the font decision is a launch blocker in row 33.
+1. **Error colour (resolved, P20).** Fred accepted `--error` = `#B42318` in light and `#F97066` in dark. These are 6.03 and 6.79:1 on `--page`. Their lowest pair in the contrast test is light on `--tint`, at 5.39:1 [measured]. They are used only for field errors and the error notice.
+2. **Fonts (resolved, P21).** Self-host the four families on the site's origin as specified in D-15.
 3. **Staging address (resolved).** `https://staging.stillalone.org` is live and bound to the staging Worker (verified 2026-12-01). Record it in the README and pass it explicitly to the screenshot script for staging.

@@ -6,7 +6,7 @@ The site SHALL render pages on the server with Hono JSX and style them with plai
 #### Scenario: A page renders with the shell and the stylesheets
 - **WHEN** a client requests a page built with the shell
 - **THEN** the response is HTML with the header, a `main` element and the footer
-- **AND** it links `/assets/tokens.css` and `/assets/site.css`
+- **AND** it links the current versioned URLs of both stylesheets (initially `/assets/v1/tokens.css` and `/assets/v1/site.css`)
 
 #### Scenario: A page reads correctly with scripts turned off
 - **WHEN** a page built with the shell loads with JavaScript disabled and no `theme` cookie, at 1440 px and at 390 px
@@ -14,15 +14,15 @@ The site SHALL render pages on the server with Hono JSX and style them with plai
 - **AND** at 390 px the compact menu, and on a signed-in page at 1440 px the avatar menu, open and close with Enter
 
 #### Scenario: Staging stylesheets are not indexed
-- **WHEN** a client requests `/assets/site.css` on staging
+- **WHEN** a client requests the linked site stylesheet on staging
 - **THEN** the response carries `X-Robots-Tag: noindex, nofollow`
 
 #### Scenario: No framework bundle ships
 - **WHEN** the HTML of a page built with the shell is inspected
-- **THEN** it contains no `<script src` element and at most one inline script
+- **THEN** it contains no `<script src` element and one inline script within the site-shell performance budget
 
 ### Requirement: Design tokens
-Every colour, font family, spacing step and gutter SHALL be defined in one tokens file, `public/assets/tokens.css`, with values copied from the approved `home.html`. The spacing scale SHALL be 4, 8, 12, 16, 24, 32, 48, 72 and 112 px. The gutter SHALL be 64 px on desktop and 16 px on phones, with the mockup's 32 px step at 1100 px. Component CSS and component source SHALL take every colour from a token. The live green and the yellow SHALL never colour text.
+Every colour, font family, spacing step and gutter SHALL be defined in one versioned tokens file, initially `public/assets/v1/tokens.css`, with values copied from the approved `home.html`. The spacing scale SHALL be 4, 8, 12, 16, 24, 32, 48, 72 and 112 px. The gutter SHALL be 64 px on desktop and 16 px on phones, with the mockup's 32 px step at 1100 px. Component CSS and component source SHALL take every colour from a token. The live green and the yellow SHALL never colour text.
 
 #### Scenario: A stray colour literal fails the check
 - **WHEN** a hex colour, `rgb()`, `rgba()`, `hsl()` or `hsla()` literal appears in a stylesheet under `public/assets/` other than `tokens.css`
@@ -32,6 +32,15 @@ Every colour, font family, spacing step and gutter SHALL be defined in one token
 - **WHEN** `tokens.css` is compared with `docs/mockups/spec-screens-shared.md` and `home.html` lines 11 to 37
 - **THEN** the palette, font families, spacing scale and phone gutter match the shared specification
 - **AND** every copied colour token has the mockup's value in both themes, under its own name or the renamed one listed in `design.md`
+
+### Requirement: Self-hosted fonts
+The site SHALL serve Inter, JetBrains Mono, Courier Prime and Fraunces from its own origin as WOFF2 with Latin and Latin Extended coverage, limited to the weights and styles in D-15. Each family SHALL include its OFL licence beside its files. The stylesheets SHALL use `font-display: swap` and metric-adjusted local fallbacks.
+
+#### Scenario: A shell page loads its fonts
+- **WHEN** the rendered shell and its stylesheets are inspected
+- **THEN** neither references `fonts.googleapis.com` or `fonts.gstatic.com`, and every web font URL resolves to the site's origin
+- **AND** the shell contains at most one font preload, for the Latin Inter 400 upright body face
+- **AND** the fallback declarations use `size-adjust` and `ascent-override`
 
 ### Requirement: Light and dark themes
 The site SHALL offer a light theme and a dark theme, and light SHALL be the default. A visitor's choice SHALL be stored in a `theme` cookie whose value is `light` or `dark`. The server SHALL read the cookie and render the chosen theme in the first response. A missing or unknown value SHALL mean light.
@@ -49,7 +58,7 @@ The site SHALL offer a light theme and a dark theme, and light SHALL be the defa
 - **THEN** the page renders light
 
 ### Requirement: Error colour
-The tokens SHALL include one error colour per theme, used only for field errors and the error notice, with at least 4.5:1 contrast on every background in the contrast test. Its values are an Open Question for Fred, and the proposed default holds until he answers.
+The tokens SHALL include one error colour per theme, used only for field errors and the error notice, with at least 4.5:1 contrast on every background in the contrast test. The token SHALL be `#B42318` in light and `#F97066` in dark (P20).
 
 #### Scenario: The error colour passes contrast
 - **WHEN** the contrast test runs
@@ -185,5 +194,5 @@ No egg SHALL appear in page text, alt text, ARIA labels, URLs, cookie names or c
 
 #### Scenario: Eggs live only in CSS and component source
 - **WHEN** the repository is searched for the ten names, outside `openspec/` and the knowledge-layer documents
-- **THEN** they appear only in `public/assets/*.css` and `src/design/`
+- **THEN** they appear only in `public/assets/**/*.css` and `src/design/`
 - **AND** the footer's `.foot-grid` carries `setka` and the layout container keeps `.wrap`

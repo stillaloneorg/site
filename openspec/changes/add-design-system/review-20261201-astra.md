@@ -43,3 +43,11 @@
 | 13 | Accepted and applied | `design.md` D-12; `specs/design-system/spec.md`, Easter eggs stay in the source; `tasks.md` 3.3; Astra finding 14 above. The footer grid carries `setka` and the container keeps `.wrap`. |
 | 14 | Accepted and applied | `proposal.md`, Notes for the owner. The hairline is visible before scrolling. |
 | 15 | Accepted and applied | `design.md`, Open Questions; `tasks.md` 2.1. The staging binding is confirmed. Error colour and fonts stay open, with deferred font hosting a row 33 launch blocker. |
+
+## Owner's answers, 2026-12-01
+
+| Decision | Files and sections changed |
+| --- | --- |
+| Error colour (P20). Fred accepted `#B42318` in light and `#F97066` in dark. | `proposal.md`, What Changes and Notes for the owner. `design.md`, D-3, D-14 and Open Questions. `specs/design-system/spec.md`, Error colour. `tasks.md`, 2.1, 3.2 and 4.5. |
+| Fonts self-hosted (P21). All four families load from the site's origin. | `proposal.md`, What Changes and Impact. `design.md`, D-14, D-15 and Open Questions. `specs/design-system/spec.md`, Self-hosted fonts. `tasks.md`, 3.1–3.3 and 4.1–4.3. |
+| Performance budget (P21). Every page must meet the budget. | `proposal.md`, What Changes, Capabilities and Impact. `design.md`, D-2, D-6, D-14 and D-16. `specs/site-shell/spec.md`, Performance budget. `specs/design-system/spec.md`, Server-rendered pages without a client framework and Design tokens. `tasks.md`, 3.1–3.2, 4.1, 4.6 and 5.4. |

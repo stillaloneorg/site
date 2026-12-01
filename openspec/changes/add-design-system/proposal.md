@@ -5,7 +5,9 @@ Three screens come next: sign-in (row 04), agent pairing (row 06) and settling (
 ## What Changes
 
 - Pages are rendered on the server with Hono JSX and styled with plain CSS. No framework code ships to the browser. One small inline script handles the theme switch and closing the two menus with Escape.
-- One tokens file holds every colour, font family, spacing step and gutter, with a light theme (the default) and a dark theme. Values are copied from the approved `home.html`. A test fails on raw colour literals in other CSS files under `public/assets/`.
+- One tokens file holds every colour, font family, spacing step and gutter, with a light theme (the default) and a dark theme. The palette comes from the approved `home.html`, with `--error` set to `#B42318` in light and `#F97066` in dark (P20). A test fails on raw colour literals in other CSS files under `public/assets/`.
+- The four approved font families are self-hosted as WOFF2 with their OFL licences (P21). The shell loads fonts only from the site's origin.
+- Every page must stay within the performance budget (P21). Shell pages make only same-origin requests on first render, stay readable and navigable with scripts off, and ship at most 1,024 bytes of inline JavaScript. Versioned static assets have a one-year immutable cache lifetime. On staging, both the gallery and the placeholder must score at least 95 in Lighthouse mobile, with LCP ≤ 2.5 s and CLS ≤ 0.1.
 - The theme choice is kept in a `theme` cookie (`light` or `dark`). The server reads it, so the page never flashes the wrong theme.
 - The page shell: a header with the logo, the descriptor, the nine-item menu, the theme switch and "Sign in". A signed-in variant shows the points figure, the avatar menu and a second row of account links. Below that sit the footer and a compact menu for narrow screens. Every link points to its final path.
 - Components for rows 04, 06 and 11:
@@ -34,12 +36,14 @@ Three screens come next: sign-in (row 04), agent pairing (row 06) and settling (
 
 Dropping the scroll listener makes the header hairline visible even at the top of the page. In the mockups it appears only after scrolling (D-6).
 
+There are no open questions. Fred resolved the error colour (P20) and font hosting (P21) on 2026-12-01.
+
 ## Capabilities
 
 ### New Capabilities
 
-- `design-system`: rendering approach, tokens and themes, the components for rows 04, 06 and 11, accessibility and widths, the gallery and screenshot script, and where easter eggs may go.
-- `site-shell`: the header (signed out and signed in), current-page marking, the compact menu, the footer and the link targets.
+- `design-system`: rendering approach, tokens, themes and self-hosted fonts, the components for rows 04, 06 and 11, accessibility and widths, the gallery and screenshot script, and where easter eggs may go.
+- `site-shell`: the header (signed out and signed in), current-page marking, the compact menu, the footer, the link targets and the performance budget.
 
 ### Modified Capabilities
 
@@ -48,7 +52,8 @@ None. `openspec/specs/` is empty.
 ## Impact
 
 - New files:
-  - `public/assets/tokens.css` and `public/assets/site.css`, served as static assets, and `public/_headers`, which keeps staging's `noindex` header on them;
+  - `public/assets/v1/tokens.css` and `public/assets/v1/site.css`, served as static assets, and `public/_headers`, which sets their cache lifetime and keeps staging's `noindex` header on static assets;
+  - `public/assets/fonts/` for the font files and licences;
   - `src/design/` for the shell, components, gallery and theme cookie;
   - `test/design.test.ts`;
   - `scripts/gallery-screenshots.sh`.
@@ -57,6 +62,6 @@ None. `openspec/specs/` is empty.
   - `src/index.tsx` gains the gallery route.
 
   `package.json` needs no change, because Hono 4.13.23 is already installed.
-- Knowledge layer: `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live" and invariants) and `docs/decisions.md`.
-- Network: pages load Google Fonts, as the mockups do. See Open Question 2 in `design.md`.
+- Knowledge layer: `README.md`, `CLAUDE.md`, `AGENTS.md` ("Golden rules", "Where things live" and invariants) and `docs/decisions.md`.
+- The pull request template gains a performance-budget item under "Project rules".
 - No new dependency, secret, database table or public API.

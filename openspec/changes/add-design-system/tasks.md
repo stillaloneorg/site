@@ -3,14 +3,14 @@ TDD: the executor writes the tests first, and a green suite ends the phase. Mark
 ## 1. Proposal
 
 - [x] 1.1 Check the premises against the disk (row 01's stack, mockup tokens, collapse points, fields, traps, contrast) and record them in `design.md` → Context
-- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-14, two open owner questions and the resolved staging address) and the deltas for `design-system` and `site-shell`
+- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-16, owner decisions P20 and P21 and the resolved staging address) and the deltas for `design-system` and `site-shell`
 - [x] 1.3 `openspec validate add-design-system --strict` passes (2026-12-01, before and after the review edits)
 - [x] 1.4 One review by Astra high (account C, 2026-12-01; Grok skipped, no quota): 15 findings, 2 high, 12 accepted, 2 accepted in part, 1 rejected after final review; matrix in `review-20261201-astra.md`
 - [ ] 1.5 Pull request `feat/add-design-system--proposal` → `feat/add-design-system`; board updated
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approved the proposal. His answers to Open Questions 1 and 2, or the defaults where he left one open, are recorded in `design.md` and are not re-argued
+- [ ] 2.1 Fred approved the proposal. His answers to questions 1 and 2 are recorded in `design.md` (P20, P21)
 - [ ] 2.2 The proposal pull request is merged into `feat/add-design-system` with the approval recorded. Implementation starts only after this
 
 ## 3. Tokens, shell, components and gallery
@@ -18,14 +18,15 @@ TDD: the executor writes the tests first, and a green suite ends the phase. Mark
 TDD, targeted: the scenarios below are proven in isolation with minimal invented data, in seconds. The existing suite runs once, at the end.
 
 - [ ] 3.1 Write `test/design.test.ts` first, with the four tests of D-14:
-  - shell render (signed out and signed in: "Docs", no "Docs for agents", exactly the two Docs links marked current, one in each menu, "48,210 pts", no `<script src`);
+  - shell render (signed out and signed in: "Docs", no "Docs for agents", exactly the two Docs links marked current, one in each menu, "48,210 pts", D-16 same-origin assertions on resource `src`, `href` and image `srcset`, one inline script of at most 1,024 uncompressed UTF-8 bytes and no external script). Assert neither shell contains `fonts.googleapis.com` or `fonts.gstatic.com` and at most one font preload appears, for Latin Inter 400 upright;
   - gallery 200 on staging, 404 on production, and the rendered theme on staging: light without a cookie, dark with `theme=dark`, light with `theme=purple`, and dark with `?theme=dark` over `theme=light`;
-  - approved token values (task 4.5) and contrast in both themes;
+  - approved token values (task 4.5) and contrast in both themes. Check D-15's font faces, same-origin WOFF2 URLs, subset ranges, swap and fallback metric declarations in the raw CSS;
   - the raw-colour check.
 
   Run only this file and record the red run (command and summary). Try the D-14 raw CSS glob in the Workers pool. If it fails, report the failure and propose a fallback then
-- [ ] 3.2 Write `public/assets/tokens.css` (D-3, with Open Question 1's answer or the default) and `public/_headers` (D-2). Add `"assets": { "directory": "./public" }` inside the row 02 block of `wrangler.jsonc`
-- [ ] 3.3 Write `public/assets/site.css`. It holds the base, `.wrap`, `.saucer-skip`, the focus ring, reduced motion, the shell (header, compact menu, avatar menu, second row, footer with `.setka` on `.foot-grid`; collapse at 1240 and 1340 px), buttons, fields, notices, the readout, the table with phone cards, the live dot (`.green-fireball`, `@keyframes twinkle`) and the card. Copy values from the mockup classes named in `design.md` and change only what D-4 and D-6 say
+- [ ] 3.2 Write `public/assets/v1/tokens.css` (D-3, including P20) and `public/_headers` (D-2 staging indexing header and D-16 immutable caching on versioned asset paths). Add `"assets": { "directory": "./public" }` inside the row 02 block of `wrangler.jsonc`
+  - Obtain the four families and their OFL licence texts. Subset the D-15 weights and styles to Latin and Latin Extended WOFF2 and add the files and licences together in versioned directories under `public/assets/fonts/`
+- [ ] 3.3 Write `public/assets/v1/site.css`. Add the D-15 font faces with `font-display: swap` and metric-adjusted fallback stacks. It holds the base, `.wrap`, `.saucer-skip`, the focus ring, reduced motion, the shell (header, compact menu, avatar menu, second row, footer with `.setka` on `.foot-grid`; collapse at 1240 and 1340 px), buttons, fields, notices, the readout, the table with phone cards, the live dot (`.green-fireball`, `@keyframes twinkle`) and the card. Copy values from the mockup classes named in `design.md` and apply D-4, D-6 and D-15
 - [ ] 3.4 Write `src/design/`:
   - the logo, the shell (signed out and signed in, current-page marking, D-11 paths and the `theme` cookie read);
   - the inline script (D-6);
@@ -45,20 +46,23 @@ TDD, targeted: the scenarios below are proven in isolation with minimal invented
   - headings, the footer's included, run in order;
   - a long handle is truncated in the chip at 1440 px and wraps in the open compact menu at 390 px;
   - Escape closes both menus with scripts on;
-  - the menus open and close with Enter with scripts off;
+  - with scripts off at 390 and 1440 px, the content is readable, links work and each visible menu opens and closes with Enter;
+  - during a cold font load, fallback text keeps its line breaks and baselines when the web fonts arrive;
   - the pulse stops under reduced motion.
 
   Record who checked and when
-- [ ] 4.2 Search the rendered gallery's text and non-class attributes for the ten egg names and find none. Search the source and find them only in `public/assets/*.css` and `src/design/`. Record the commands
+- [ ] 4.2 Search the rendered gallery's text and non-class attributes for the ten egg names and find none. Search the source and find them only in `public/assets/**/*.css` and `src/design/`. Record the commands
 - [ ] 4.3 Measure and record in this file:
   - `site.css` and `tokens.css` sizes, raw and gzipped;
-  - the gallery's HTML size and its request count (two stylesheets, plus Google Fonts and its font files);
+  - the gallery's HTML size and its request count (two stylesheets and the font subsets the page uses, all same-origin);
   - the screenshot script's duration.
 
   Mark each figure `[measured]`
-- [ ] 4.4 Update `README.md` (staging address, gallery, screenshot script), `CLAUDE.md` and `AGENTS.md`. In both instruction files, add to "Where things live" (tokens, site CSS, `src/design/`, gallery, script) and to the invariants (colours only from tokens; eggs only from the list, never in visible text). Record D-1, D-2, D-5, D-8 and the Open Question answers in `docs/decisions.md`
+- [ ] 4.4 Update `README.md` (staging address, gallery, screenshot script), `CLAUDE.md` and `AGENTS.md`. In both instruction files, add to "Where things live" (tokens, site CSS, `src/design/`, gallery, script) and to the invariants (colours only from tokens; eggs only from the list, never in visible text). Record D-1, D-2, D-5, D-8 and the owner decisions P20 and P21 in `docs/decisions.md`
 
-- [ ] 4.5 In task 3.1, before writing `tokens.css`, add assertions to the contrast test for the palette, font families, spacing scale and phone gutter in `docs/mockups/spec-screens-shared.md`, and for every copied colour in both themes in `home.html` (including the D-3 renames). Record the failing run in 3.1 and the passing run in 3.6
+- [ ] 4.5 In task 3.1, before writing `tokens.css`, add assertions to the contrast test for the palette, font families, spacing scale and phone gutter in `docs/mockups/spec-screens-shared.md`, and for every copied colour in both themes in `home.html` (including the D-3 renames). Assert the P20 error value in each theme. Record the failing run in 3.1 and the passing run in 3.6
+
+- [ ] 4.6 Add this line under "Golden rules" in both `CLAUDE.md` and `AGENTS.md`, keeping the files identical: "Performance is a rule: every page stays within the budget in `openspec/specs/site-shell/spec.md`; a change that breaks it is not done." Add a line under "Project rules" in `.github/pull_request_template.md`: `- [ ] Every affected page stays within the site-shell performance budget.`
 
 ## 5. Closing
 
@@ -69,4 +73,5 @@ TDD, targeted: the scenarios below are proven in isolation with minimal invented
   - `https://staging.stillalone.org/_gallery` shows every component in both themes;
   - the production gallery returns 404 once production exists;
   - run `scripts/gallery-screenshots.sh https://staging.stillalone.org` (the default is `http://localhost:8787`); Fred has reviewed the six screenshots, and each one shows the footer;
-  - `curl -sI https://staging.stillalone.org/assets/site.css` shows `X-Robots-Tag: noindex, nofollow`.
+  - `curl -sI https://staging.stillalone.org/assets/v1/site.css` shows `X-Robots-Tag: noindex, nofollow`. Use `curl -sI` on both linked stylesheets and a linked WOFF2 file to confirm the D-16 cache header;
+  - run the Lighthouse CLI once per URL, with its default mobile settings: `npx lighthouse "$url" --only-categories=performance --output=json --output-path=stdout` for `url=https://staging.stillalone.org/_gallery` and `url=https://staging.stillalone.org/`. Record the command, URL, performance score (out of 100), LCP (seconds) and CLS for each in the implementation pull request. Both must meet 95 or more, ≤ 2.5 s and ≤ 0.1 respectively. Keep this a manual verification task.

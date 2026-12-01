@@ -74,3 +74,27 @@ Every link in the header, the second row and the footer SHALL point to its final
 - **WHEN** the signed-out and signed-in shells are rendered
 - **THEN** no `href` in the header, the second row or the footer is `#` or empty
 - **AND** every link points to the target listed for it in D-11
+
+### Requirement: Performance budget
+Every page SHALL stay within the performance budget. A page built with the shell SHALL make no request to another origin on first render and SHALL be readable and navigable with JavaScript disabled. The shell itself SHALL add only one script, the inline theme and menu script, at most 1,024 uncompressed UTF-8 bytes. A later page that needs a script of its own SHALL state its size and keep the page within this budget in its own proposal. Static assets SHALL use versioned URLs and a one-year immutable cache lifetime.
+
+#### Scenario: First render uses only the site's origin
+- **WHEN** the rendered HTML of either shell variant is inspected
+- **THEN** every resource `src` or `href` for scripts, stylesheets, fonts or images resolves to the page's origin, including preloads
+- **AND** every image candidate in `srcset` resolves to the same origin
+- **AND** the shell contributes one inline script with at most 1,024 bytes of script text and no external script
+
+#### Scenario: Navigation with JavaScript disabled
+- **WHEN** a visitor opens a shell page with JavaScript disabled at 390 px or 1440 px
+- **THEN** its content is readable and the visitor can follow the navigation links
+- **AND** the compact and signed-in avatar menus can each be opened and closed with the keyboard wherever they appear
+
+#### Scenario: A new release changes a static asset
+- **WHEN** a release changes a stylesheet, font or other static asset
+- **THEN** its references resolve to a new versioned URL
+- **AND** a request to that URL returns `Cache-Control: public, max-age=31536000, immutable`
+
+#### Scenario: Staging pages meet the mobile lab budget
+- **WHEN** Lighthouse mobile measures the gallery at `/_gallery` and the placeholder at `/` on staging
+- **THEN** each page scores at least 95 for performance, with LCP at or under 2.5 s and CLS at or under 0.1
+- **AND** the pull request records the command and the three measured values for each page
