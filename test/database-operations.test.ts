@@ -44,6 +44,8 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   for (const table of [...tables].reverse()) await db.exec(`DROP TABLE ${table}`);
+  // row 04: its tables are not exported; drop them so the migrations can run again.
+  for (const table of ["handles", "sessions", "sign_in_links", "pending_sign_ups"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
   await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
   for (const table of tables) {

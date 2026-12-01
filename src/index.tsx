@@ -10,6 +10,14 @@ app.use("*", async (c, next) => {
   }
 });
 
+// row 04: accounts and sign-in
+import { accounts } from "./accounts/routes";
+import { session } from "./accounts/session";
+
+app.use("*", session);
+app.route("/", accounts);
+// end row 04
+
 app.get("/", jsxRenderer(), (c) =>
   c.render(
     <html lang="en">

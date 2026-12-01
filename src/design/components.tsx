@@ -1,4 +1,4 @@
-import type { Child } from "hono/jsx";
+import { jsx, type Child } from "hono/jsx";
 
 type FieldProps = {
   id: string;
@@ -8,9 +8,15 @@ type FieldProps = {
   hint?: string;
   error?: string;
   disabled?: boolean;
+  type?: "text" | "email";
+  pattern?: string;
+  minlength?: number;
+  maxlength?: number;
+  autocapitalize?: string;
+  prefix?: string;
 };
 
-export function Field({ id, label, value, options, hint, error, disabled }: FieldProps) {
+export function Field({ id, label, value, options, hint, error, disabled, type = "text", prefix, ...inputAttrs }: FieldProps) {
   const message = error || hint;
   const hintId = message ? `${id}-hint` : undefined;
   const attrs = {
@@ -18,6 +24,7 @@ export function Field({ id, label, value, options, hint, error, disabled }: Fiel
     "aria-invalid": error ? "true" as const : undefined,
     "aria-describedby": hintId,
   };
+  const input = jsx("input", { type, ...attrs, value, ...inputAttrs });
   return (
     <div>
       <label class="fi-l" for={id}>{label}</label>
@@ -27,7 +34,9 @@ export function Field({ id, label, value, options, hint, error, disabled }: Fiel
             {options.map(option => <option value={option} selected={option === value}>{option}</option>)}
           </select>
         </div>
-      ) : <input type="text" {...attrs} value={value} />}
+      ) : prefix ? (
+        <div style="display:flex;align-items:center;gap:8px"><span aria-hidden="true">{prefix}</span>{input}</div>
+      ) : input}
       {message && <p id={hintId} class={error ? "note field-error" : "note"}>{message}</p>}
     </div>
   );

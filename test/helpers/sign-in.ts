@@ -35,13 +35,13 @@ type Bindings = Omit<MailEnv, "EMAIL"> & { EMAIL?: SendEmail };
 
 type GitHubEmail = { email: string; primary: boolean; verified: boolean; visibility: string | null };
 
-export function fakeGitHub({ id, emails }: { id: number; emails: GitHubEmail[]; deny?: boolean }) {
+export function fakeGitHub({ id, emails }: { id: number; emails: GitHubEmail[] }) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
     const route = request.method + " " + request.url;
     if (route === "POST https://github.com/login/oauth/access_token") {
       if (!request.headers.get("Accept")?.includes("application/json")) throw new Error("The token exchange must request JSON");
-      return Response.json({ access_token: "gho_test", token_type: "bearer", scope: "user:email" });
+      return Response.json({ access_token: "test-access-token", token_type: "bearer", scope: "user:email" });
     }
     const responses: Record<string, unknown> = {
       "GET https://api.github.com/user": { id, login: "octo" },
