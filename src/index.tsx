@@ -27,9 +27,15 @@ app.get("/", jsxRenderer(), (c) =>
 app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
 
 // row 02: design system
+import { gallery } from "./design/gallery";
+
+app.get("/_gallery", jsxRenderer(), (c) =>
+  c.env.ENVIRONMENT === "staging" ? gallery(c) : c.notFound(),
+);
 // end row 02
 
 // row 03: event log and records
 // end row 03
 
+export { app };
 export default app;
