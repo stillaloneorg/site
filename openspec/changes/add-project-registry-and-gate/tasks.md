@@ -20,10 +20,10 @@ Writer: Astra high through `codex-run` (decision P7); the Claude session reviews
 
 Scenarios: "A valid collection file passes", "A jump from draft to open fails", "A file with an answers field fails", "A typo in a holder page number is refused". Files: `migrations/<next>_registry.sql`, `src/registry/validate.ts`, `test/registry-validate.test.ts`, `package.json` (`yaml`, pinned to a release at least two weeks old).
 
-- [ ] 3.1 Tests for the four scenarios, red; command and summary on this line
-- [ ] 3.2 Migration: `projects`, `registry_files`, `registry_cursor`, and the five `units` columns with their `CHECK`s and defaults (D-6); next free migration number
-- [ ] 3.3 `validate.ts` for project files (D-2) and page lists (D-6), erasable type syntax only, so Node runs a verbatim copy
-- [ ] 3.4 Green, isolated; time [measured]
+- [x] 3.1 Tests for the four scenarios, red; command and summary on this line. Five tests (the four plus the production FIX scenario of 5.2); red: `tsc` TS2307, module missing, before `validate.ts` existed (Astra, 2026-12-01)
+- [x] 3.2 Migration: `projects`, `registry_files`, `registry_cursor`, and the five `units` columns with their `CHECK`s and defaults (D-6); next free migration number: `0002_registry.sql`, with the singleton cursor row seeded
+- [x] 3.3 `validate.ts` for project files (D-2) and page lists (D-6), erasable type syntax only, so Node runs a verbatim copy (checked: Node 26 type stripping runs it)
+- [x] 3.4 Green, isolated; time [measured]: `npx vitest run test/registry-validate.test.ts` 5 passed, 1.56 s [measured]
 
 ## 4. Sync job
 
