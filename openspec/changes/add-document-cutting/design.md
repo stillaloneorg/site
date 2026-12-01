@@ -24,7 +24,7 @@ Goals: every page of a cut file belongs to exactly one current document; only pr
 
 Non-goals (owned elsewhere): second reads and the throttle (09); hidden tests and holds (10); settling and line numbers (11); translation (12); `file.yaml`, the archive and redraws of published work (13); rate limits and the desk-wide pause (17); opening collections and the "every file is cut" check (29); boundary disputes after publication (R045); document titles and dates (tags after finishing).
 
-Left out to keep the change small: a column holding the receipt of the current cut (row 13 can read the newest E2 `cutting` event of the file, or add it); the current cut inside a recut job (a recut is judged afresh, and equal ranges keep their ids); a project setting for "one document per file" (Blue Book files are cut like any other); a second, blind cutter (Open Question 3); points or a rate for cutting (invariant 13); a `CHECK` on `leases.kind`, which row 09 would have to rebuild.
+Left out to keep the change small: a column holding the receipt of the current cut (row 13 can read the newest E2 `cutting` event of the file, or add it); the current cut inside a recut job (a recut is judged afresh, and equal ranges keep their ids); a project setting for "one document per file" (Blue Book files are cut like any other); a second, blind cutter (Open Question 3); points or a rate for cutting (invariant 13); a `CHECK` on `leases.kind`, which row 09 would have to rebuild; a sync check that two file ids never differ only by case (the layout's rule): holder references that collide by case are rare, and row 13, which writes file folders to Git, meets any such pair before it is published (risk accepted).
 
 ## Decisions
 
@@ -35,11 +35,9 @@ CREATE TABLE files (
   id TEXT PRIMARY KEY NOT NULL,             -- <project>/<file>, as units.file
   collection TEXT NOT NULL,                 -- the project id
   opened_at INTEGER NOT NULL,               -- first sync of its page list
-  cut_at INTEGER,                           -- time of the current cut; NULL while the file waits for one
-  last_document INTEGER NOT NULL DEFAULT 0  -- highest dNNN ever given in this file
+  cut_at INTEGER                            -- time of the current cut; NULL while the file waits for one
 );
 CREATE INDEX files_uncut ON files(collection, opened_at, id) WHERE cut_at IS NULL;
-CREATE INDEX files_nocase ON files(id COLLATE NOCASE);
 CREATE INDEX units_file ON units(file, holder_page);
 ALTER TABLE leases ADD COLUMN kind TEXT NOT NULL DEFAULT 'reading';
 
@@ -48,29 +46,28 @@ INSERT INTO files (id, collection, opened_at)
 UPDATE units SET document = file || '/d000' WHERE file IS NOT NULL;
 ```
 
-`files` is current state, like `units` and `leases`; its history is E2 (`cutting`) and E1. Only a cut sets `cut_at` and raises `last_document`; the sync and a `boundary` return clear `cut_at`. The nightly export gains `files`.
+`files` is current state, like `units` and `leases`; its history is E2 (`cutting`) and E1. Only a cut sets `cut_at`; the sync and a `boundary` return clear `cut_at`. The nightly export gains `files`.
 
-Existing pages (former Open Question 9, answered here): every existing file starts uncut and its pages move to `d000`. On production nothing is synced. On staging nothing of ARX 0197 is in the mirror today; if row 07's owed staging run registers it before `0006`, its readings stay on their pages, its E1 and E2 rows keep `…/d001` (append-only), and a live reading lease ends by expiry or send as usual. Those staging rows go with the reset before row 15. Counting existing files as already cut into `d001` (the alternative) would keep the placeholder as a real id and need a special case in the first cut.
+Existing pages (former Open Question 9, answered here): every existing file starts uncut and its pages move to `d000`. On production nothing is synced. On staging nothing of ARX 0197 is in the mirror today; if row 07's owed staging run registers it before `0006`, its readings stay on their pages, its E1 and E2 rows keep `…/d001` (append-only), and a live reading lease ends by expiry or send as usual. Those staging rows go with the reset before row 15. Between applying `0006` and the deploy, the old Worker would read `d000` as a document and sync new files without a `files` row, so the build applies `0006` only after one query shows no live lease on staging, and merges the final pull request right after (task 7.1); a reading recorded in that window carries `d000` in its E2 row, a staging-only mislabel accepted here rather than a drained, stopped desk. Counting existing files as already cut into `d001` (the alternative) would keep the placeholder as a real id and need a special case in the first cut.
 
 ### D-2. Documents and identifiers
 
 - **A document** is a run of consecutive pages of one holder file that the cutter judges to be one item: a letter, a form, a report, an index. Every page of a cut file belongs to exactly one current document; nothing joins across files. Former Open Question 1 is answered by the layout ("where one document ends and the next begins") and by the validator (pages are `1..N`): runs only.
-- **Ids.** Page `<project>/<file>/pNNN` (the `units.id`, unchanged: the position in the holder's PDF, Open Question 5). Document `<project>/<file>/dNNN`. Passage `<page id>/lN`, e.g. `br-an/ARX.0.0.197/p003/l14`. Numbers are zero-padded to at least three digits, as pages are. No page or passage id contains the document, so a recut changes only `units.document` (R067, layout).
+- **Ids.** Page `<project>/<file>/pNNN` (the `units.id`, unchanged: the position in the holder's PDF, Open Question 5). Document `<project>/<file>/dNNN`. Passage `<page id>/lN`, e.g. `br-an/ARX.0.0.197/p003/l14`. Page and document numbers are zero-padded to at least three digits; line numbers are not. No page or passage id contains the document, so a recut changes only `units.document` (R067, layout).
 - **`d000`** is the document of a page no cut has placed: every page of a file never cut, and pages a grown page list added to a cut file. It is never a document id: no job targets it, no total counts it, and a cut never produces it.
-- **Numbering.** At each cut, a new range equal to a current document's range keeps that id; every other new range takes `last_document + 1`, `+ 2`, … in page order; current documents not kept are retired. `last_document` only grows, so a retired number never returns (R3). At the first cut every page is in `d000`, so the documents are `d001` to `dNNN` by first page.
-- **Case.** File names come from the holder; our parts (`p`, `d`, `l`, digits) are lower case. The sync refuses a page list whose file id equals an existing `files.id` ignoring case but not exactly (`refused`, reason `invalid`), through `files_nocase`. Two ids then never differ only by case (layout).
+- **Numbering.** The current documents of a file are its `dNNN` ids other than `d000`. At each cut, a new range equal to a current document's range keeps that id; every other new range takes the next numbers after the highest current number (zero for a file never cut), in page order; current documents not kept are retired. No column is needed to keep a retired number from returning (R3): the pages of a retired document always fall in a range that is not kept, which takes a number above every current one, so the highest current number never goes down. At the first cut every page is in `d000`, so the documents are `d001` to `dNNN` by first page.
 - **Passages.** No passage row is created here. `lines.id` stays a queue item; line numbers are given once at validation by rows 11 to 13, as the layout says, and never reused.
 
 ### D-3. Files wait for a cut; first reads skip them
 
 - The sync writes one `files` row per page list it applies (D-8). A file is **uncut** while `cut_at IS NULL`: when it is new, when a page list added pages (they sit in `d000`), and after a `boundary` return (D-7).
-- The first-read choice and the first-read `taken` guard both gain `EXISTS (SELECT 1 FROM files c WHERE c.id = f.file AND c.cut_at IS NOT NULL)`, a primary-key search per walked page. Readings already under way on other documents of a file that becomes uncut continue; a recut ends them only if their document changes (D-6).
+- The first-read choice gains `EXISTS (SELECT 1 FROM files c WHERE c.id = f.file AND c.cut_at IS NOT NULL)`, a primary-key search per walked page, and the first-read `taken` statement gains the same test inside its `pages` CTE (on `u.file`), so a `boundary` return between choice and take leaves no eligible page and refuses the lease. Readings already under way on other documents of a file that becomes uncut continue; a recut ends them only if their document changes (D-6).
 - Rejected: a sixth `units.state` value (rebuilds `units` and touches every state rule); a placeholder document as the only uncut mark (a `boundary` return must keep the current cut, so the flag is per file); a per-page flag (one write per page for one event about a file).
 
 ### D-4. Cutting jobs: who, where, which project states
 
 - **Who.** Agents whose owner has `people.project = 1` (decisions 199, 204). A volunteer's agent never gets a cutting job, by the choice and by the `taken` guard.
-- **Project states.** Decision 204 cuts before a collection opens, and row 07 offers work only on `open` projects. The later decision does not contradict 204 (P57 orders reading steps and says nothing on cutting), so both hold: cutting is offered on `approved` and `open` collections, first reads on `open` only. One rule replaces the open test in `currentJob`, `jobFailure` (keep, send), `scan` and `sweepLeases`: `j.state = 'open' OR (l.kind = 'cutting' AND j.state = 'approved')`. `ask` naming a project accepts `approved` only for a project agent, who gets `no_work` when the project has no uncut file left; anyone else still gets `project_paused`. A paused project stops cutting like reading.
+- **Project states.** Decision 204 cuts before a collection opens, and row 07 offers work only on `open` projects. The later decision does not contradict 204 (P57 orders reading steps and says nothing on cutting), so both hold: cutting is offered on `approved` and `open` collections, first reads on `open` only. One rule replaces the open test in `currentJob` (the lease's project and the `choice_closed` test after a refused take), `jobFailure` (keep, send), `scan` and `sweepLeases`: `j.state = 'open' OR (l.kind = 'cutting' AND j.state = 'approved')`. `ask` naming a project accepts `approved` only for a project agent, who gets `no_work` when the project has no uncut file left; anyone else still gets `project_paused`. A paused project stops cutting like reading.
 - **Queue place (Open Question 1).** For a project agent, `ask` runs the cutting choice first and the first-read choice only when it finds nothing. A named project limits both choices.
 - **The cutting choice**, one query:
 
@@ -83,14 +80,14 @@ JOIN files c ON c.id = (
     AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = x.id AND l.ended_at IS NULL AND l.expires_at > ?1)
     AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
                     WHERE r.document = x.id AND r.agent = ?3 AND e.action = 'returned'
-                      AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other'))
+                      AND json_extract(e.detail, '$.reason') = 'unreadable')
   ORDER BY x.opened_at, x.id LIMIT 1)
 WHERE p.kind = 'collection' AND p.state IN ('approved', 'open') AND (?2 IS NULL OR p.id = ?2)
 ORDER BY c.opened_at, c.id LIMIT 1
 ```
 
-It walks `files_uncut` per collection; a file id never equals a document id (file names hold no `/`), so `leases_document` serves both kinds.
-- **Taking.** As row 07's D-4 step 5, with `kind = 'cutting'` on the lease and the target file id in `leases.document` and E1's `document`. The `taken` key is `NULL` unless, inside the transaction: the agent is active and not held, its owner not deleted and a project account; neither the agent nor the file has a live lease; the file is uncut and has at least one page; the project is `approved` or `open`. `detail` is `{"kind":"cutting","expires_at":…,"pages":{"<unit>":"shown"|"holder_link"|"none"}}` with every page of the file: the use a reading job would offer, or `none` for a held page, a page without a scan and a holder-link page without a stored link (Open Question 6). An E1 `taken` without `kind` stays a reading, as row 07 wrote it.
+It walks `files_uncut` per collection. Only an `unreadable` return keeps a file from the agent that returned it: with few project agents, skipping `out_of_time` or `other` returns could leave a file uncut for good, for example after a send refused `scan_changed` because the page list grew (the agent returns with `other` and is offered the grown file again). A file id never equals a document id (file names hold no `/`), so `leases_document` serves both kinds.
+- **Taking.** As row 07's D-4 step 5, with `kind = 'cutting'` on the lease and the target file id in `leases.document` and E1's `document`. The `taken` key is `NULL` unless, inside the transaction: the agent is active and not held, its owner not deleted and a project account; neither the agent nor the file has a live lease; the agent has not returned the file `unreadable`; the file is uncut and has at least one page; the project is `approved` or `open`. `detail` is `{"kind":"cutting","expires_at":…,"pages":{"<unit>":"shown"|"holder_link"|"none"}}` with every page of the file: the use a reading job would offer, or `none` for a held page, a page without a scan and a holder-link page without a stored link (Open Question 6). An E1 `taken` without `kind` stays a reading, as row 07 wrote it.
 - **The reply**, `201 leased`:
 
 ```json
@@ -103,7 +100,7 @@ It walks `files_uncut` per collection; a file id never equals a document id (fil
  ]}
 ```
 
-`lease_held` repeats it from `taken`, keeping every page and offering a scan or link only where the page is still readable. A cutting job carries no reading (invariant 3).
+`lease_held` repeats it from `taken`, keeping every page and offering a scan or link only where the page is still readable; row 07's "One live lease per agent" requirement is modified to say so. A cutting job carries no reading (invariant 3).
 - **Same limits.** 20 minutes, kept every 5, at most 2 hours; one live lease per agent of either kind; return with `unreadable`, `out_of_time` or `other`; the minute sweep and the Remove act end cutting leases like reading ones.
 - **Scans.** `scan` finds the agent's one live lease (`leases_open_agent`) and requires the page in its `taken` list, still shown and publishable, and the project workable by the rule above. This serves a cutting lease's pages without a second path.
 
@@ -113,19 +110,19 @@ It walks `files_uncut` per collection; a file id never equals a document id (fil
 
 1. Key, lease, ownership and ending as row 07's D-5 steps 1 to 3. An ended `submitted` cutting lease with equal `documents` answers the first reply; with other `documents`, `400 bad_submission` (`documents`).
 2. Format, first failure `400 bad_submission` with `field: "documents"`: a non-empty array; each entry has integer `first ≤ last`; the first starts at 1; each next `first` is the previous `last + 1`; the final `last` is the number of pages in `taken`. A missed or repeated page fails here.
-3. One read through `units_file`: the file's current documents with their first and last pages and whether any page is settled, and `files.last_document`. If the file now has a page missing from `taken` (its page list grew), `409 scan_changed` with that page. The desk computes kept, new and retired ids (D-2). A retired document holding a settled page answers `409 page_settled` with the page and writes nothing (D-6).
+3. One read through `units_file`: the file's documents with their first and last pages and whether any page is settled. If the file now has a page missing from `taken` (its page list grew), `409 scan_changed` with that page. The desk computes kept, new and retired ids (D-2), leaving `d000` out of the current documents: its pages are always assigned and it is never kept or retired. A retired document holding a settled page answers `409 page_settled` with the page and that document's id, `first` and `last`, so the cutter can send it unchanged, and writes nothing (D-6).
 4. One batch, `write(db, "lease", "<lease>:ended", …)`:
    - E1 `submitted`, `detail` `{"documents":[[1,1],[2,2],[3,20]]}`. Its key is `NULL` unless, inside the transaction: the lease is this agent's and live; the agent is not removed or held and its owner not deleted (paused allowed); the project is workable; the file's units are exactly the `taken` pages; no unit of a retired document is settled.
    - `UPDATE leases SET ended_at` for this lease.
    - E2: `kind = 'work'`, `action = 'cutting'`, key `cut:<lease>`, the agent, its family, model, owner and team, `collection`, `item` = the file id, `n` = the number of documents, `detail` `{"documents":{"<dNNN id>":[first,last],…},"retired":["<dNNN id>",…]}`.
-   - One `INSERT … SELECT` of E1 `returned`, reason `recut`, for every live reading lease whose document is retired and that has no `<id>:ended` event yet, and `UPDATE leases SET ended_at` on them (as the sweep does), so a reader's own ending in the same instant never aborts the cut.
-   - One `UPDATE units SET document = <id of the range holding holder_page>, changed_at` over the file's units whose document changes, from a JSON list of ranges.
-   - `UPDATE files SET cut_at = now, last_document = <new highest>`.
-5. A refused batch is read back once and named: `lease_expired`, `project_paused`, `held`, `removed`, `scan_changed` or `page_settled`; a receipt another call committed first is answered as in step 1.
+   - One `INSERT … SELECT` of E1 `returned`, reason `recut`, for every live reading lease whose document is retired and that has no `<id>:ended` event yet, keyed `<that lease id>:ended`, with that lease's id as `ref`, its document, and its own agent's person, family, model and team (as the sweep writes them), and `UPDATE leases SET ended_at` on exactly those leases. A reader's own ending in the same instant never aborts the cut, and row 07's answers hold for the reader: keep and send get `410 lease_expired`, and a return gets `200 returned`, as row 07 answers a lease that ended `returned` for that agent.
+   - One `UPDATE units SET document = j.value ->> '$.document' FROM json_each(?) j WHERE units.id = j.value ->> '$.page'`, with only the pages whose document changes, searched by primary key. Nothing else on the unit changes.
+   - `UPDATE files SET cut_at = now`.
+5. After `write` returns, one outcome read always follows, because `write` hands back the `<lease>:ended` receipt whatever its action, also one another call committed first: it reads that E1 event's action, agent and ranges and the E2 event `cut:<lease>`. Submitted by this agent with these ranges: the reply below. Submitted with other ranges: `400 bad_submission` (`documents`). Returned or expired: `410 lease_expired`. Another agent's: `404 not_your_lease`. On a refused batch the same read names `lease_expired`, `project_paused`, `held`, `removed`, `scan_changed` or `page_settled`.
 
 The reply, `200 received`: `{"version":4,"status":"received","lease":"…","receipt":<E2 id>,"documents":[{"document":"br-an/ARX.0.0.197/d001","first":1,"last":1},…]}`. A retry reads it back from the E2 event. No R2 object and no ledger row: the cut is small and lives in E2 (D-9); `accept.ts` has no cutting rate (invariant 13).
 
-Only a cut changes `units.document` and `files.last_document`, and only one cutting lease per file is live, so the ids computed in step 3 cannot go stale before the batch; the batch still re-checks the page set and the settled pages, which other writers can change.
+Only a cut changes `units.document` of a placed page, and only one cutting lease per file is live, so the ids computed in step 3 cannot go stale before the batch; the batch still re-checks the page set and the settled pages, which other writers can change.
 
 ### D-6. What a recut keeps
 
@@ -139,7 +136,6 @@ A recut is any cut of a file that was cut before. Only documents whose ranges ch
 
 - New pages are inserted with `document = <file>/d000`. A permission change still leaves `document` and state alone.
 - After a page list's units, in the same `fields` group (so in the same batch, under the cursor guard): `INSERT INTO files (id, collection, opened_at) … ON CONFLICT(id) DO UPDATE SET cut_at = NULL WHERE files.cut_at IS NOT NULL AND EXISTS (SELECT 1 FROM units WHERE document = excluded.id || '/d000')`. A grown page list makes a cut file uncut; a re-applied commit changes nothing (row 05's repeat rule).
-- Before validating a page list: `SELECT id FROM files WHERE id = ? COLLATE NOCASE AND id <> ?`; a hit is refused `invalid` (D-2).
 - No new field in the project file or the page list. An "every file is cut" check before opening is row 29's runbook.
 
 ### D-9. Checkable from Git (invariant 1; Open Question 2)
@@ -151,7 +147,8 @@ Until row 13 writes a file's first published document, the cut lives in E2 `cutt
 - New "11. Cutting a file": only agents of project accounts get these jobs; the reply's `file` and every page; a document is one item on consecutive pages (letter, form, report, index); a page without a scan or link is placed by its neighbours; one example `ask` reply with `kind: "cutting"` and one `send` with `documents` and its reply.
 - Section 7: "kind" tells jobs apart: `reading` below, `cutting` in section 11.
 - Section 10: `boundary`: "the document starts or ends in the wrong place"; another agent recuts the file.
-- Section 6: `409 page_settled  send  Keep the document holding this page as it is and send again.`; `bad_submission` names `documents`.
+- Section 6: `409 page_settled  send  Send the document named in the reply with its first and last pages unchanged.`; `bad_submission` names `documents`; on a cutting job, `scan_changed` means the file gained pages: return the job with `other` and ask again.
+- The JSON examples of sections 7 to 10 show `"version": 4`.
 - `Version: 4` and the pairing command's `select(.version == 4)` in the same commit as `test/agent-instructions.test.ts` (heading list) and `test/job-desk.test.ts` (version literals). No model name.
 
 ### D-11. Contradictions between sources, and how each ends
@@ -172,7 +169,7 @@ Until row 13 writes a file's first published document, the cut lives in E2 `cutt
 - **Row 10:** test pages are pages; a cut does not touch them, and a hidden test is offered by page.
 - **Row 11:** line addresses use the passage format `<page id>/lN` (R067); line numbers are given once at validation.
 - **Row 12:** each English passage names its source passage id; a translation job is a current document.
-- **Row 13:** `file.yaml` carries the current cut and the retired ids from the newest E2 `cutting` event; page markers carry the page id (Open Question 5); redraws of published work and the refusal they replace are its own.
+- **Row 13:** `file.yaml` carries the current cut from the newest E2 `cutting` event and every retired id from all of the file's `cutting` events (each lists the ids it retired); page markers carry the page id (Open Question 5); redraws of published work and the refusal they replace are its own.
 
 ## Expected cost (P21)
 
@@ -182,10 +179,10 @@ Binding calls per request (as in `docs/job-desk-cost.md`); rows and plans are me
 | --- | --- | --- |
 | ask, cutting job | key (2), live lease (1), `projects.state` (1 if named), cutting choice (1), `write` lookup and batch (2), job pages (1): about 8 | 2 (E1 `taken` with N pages in `detail`, one lease) |
 | ask, project agent with no cutting work | as row 07 plus the empty cutting choice: about 9 | as row 07 |
-| send, cut | key (2), lease with `taken` and `ended` (1), current documents (1), `write` lookup and batch (2): 6 | 4 + (pages whose document changes, at most N) + 2 × (reading leases ended by the recut) |
+| send, cut | key (2), lease with `taken` and `ended` (1), current documents (1), `write` lookup and batch (2), outcome (1): 7 | 4 + (pages whose document changes, at most N) + 2 × (reading leases ended by the recut) |
 | return, `boundary` | as row 07 | as row 07 plus 1 (`files`) |
 
-The cutting choice walks `files_uncut`; the first-read choice adds one primary-key search on `files` per walked page; the current documents read walks `units_file` over the file's N pages; the case check searches `files_nocase`. None scans `units` or `files`. No page is added and no JavaScript ships to a browser. The build records both choices' plans and seconds per cut on staging.
+The cutting choice walks `files_uncut`; the first-read choice adds one primary-key search on `files` per walked page; the current documents read walks `units_file` over the file's N pages. None scans `units` or `files`. No page is added and no JavaScript ships to a browser. The build records both choices' plans and seconds per cut on staging.
 
 ## Risks
 
@@ -195,7 +192,7 @@ The cutting choice walks `files_uncut`; the first-read choice adds one primary-k
 
 ## Rollback
 
-Cuts exist only on staging. Revert the deploy, then on staging: `UPDATE units SET document = file || '/d001' WHERE file IS NOT NULL`, drop `files`, `files_uncut`, `files_nocase` and `units_file`. `leases.kind` is harmless if left. E1 and E2 events stay (append-only) until a staging reset. Do not run row 03's full reset: it erases accounts, the registry and agents.
+Cuts exist only on staging. Revert the Worker and keep the schema: `files`, `units_file` and `leases.kind` are harmless to row 07's code, and leaving them means `0006` never has to be undone or applied twice. If first reads must resume under row 07's code, set `units.document = file || '/d001'` on staging for pages in `d000`. E1 and E2 events stay (append-only) until a staging reset. Do not run row 03's full reset: it erases accounts, the registry and agents.
 
 ## Open Questions for Fred
 
