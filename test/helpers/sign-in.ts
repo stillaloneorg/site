@@ -9,7 +9,7 @@ export function fakeMail() {
   return {
     messages,
     async send(message: EmailMessage | EmailMessageBuilder) {
-      if (!("subject" in message)) throw new Error("Expected a plain-text email builder");
+      if (!("subject" in message)) throw new Error("Expected an email builder");
       messages.push(message);
       return { messageId: String(messages.length) };
     },

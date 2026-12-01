@@ -1,6 +1,9 @@
+/// <reference types="vite/client" />
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
 import { deleteAccount } from "../src/desk/people";
+import siteCss from "../public/assets/v2/site.css?raw";
 import {
   acceptTerms, ageLinks, confirmEmail, countingDb, device, expectError, fakeGitHub, githubCallbackUrl, hidden,
   origin, pendingForm, redirect, sendLink, signedInPerson, signInAgain, testEnv, type Device,
@@ -40,9 +43,10 @@ describe("Email link", () => {
     expect(recipients.map(to => typeof to === "string" ? to : to?.email)).toEqual([address]);
     const link = env.EMAIL.lastLink();
     const url = new URL(link);
-    expect(url.origin + url.pathname).toBe(origin + "/sign-in/link");
-    const token = url.searchParams.get("t");
-    expect(token).toBeTruthy();
+    expect(url.origin).toBe(origin);
+    expect(url.pathname).toMatch(/^\/l\/[A-Za-z0-9_-]{22}$/);
+    expect(url.search).toBe("");
+    const token = url.pathname.slice(3);
     const links = await rows("SELECT * FROM sign_in_links");
     expect(links).toHaveLength(1);
     expect(links[0].token_hash).toEqual(expect.any(String));
@@ -52,6 +56,7 @@ describe("Email link", () => {
     for (const opener of [device(env), reader]) {
       const opened = await opener.get(link);
       expect(opened.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(opened.headers.get("Cache-Control")).toBe("no-store");
       const confirm = redirect(opened, "/sign-in/confirm");
       opener.cookie("__Host-sa_link");
       const response = await opener.get(confirm);
@@ -106,6 +111,17 @@ describe("Email link", () => {
     expect(env.EMAIL.messages).toHaveLength(1);
   });
 
+  it("The old link path is not served", async () => {
+    await sendLink(browser, email);
+    const token = new URL(env.EMAIL.lastLink()).pathname.slice(3);
+    const old = await browser.get("/sign-in/link?t=" + token);
+    expect(old.status).toBe(404);
+    expect(await old.text()).not.toMatch(/<link|<script|<img/i);
+    expect(old.headers.getSetCookie()).toEqual([]);
+    expect(await rows("SELECT used_at FROM sign_in_links")).toEqual([{ used_at: null }]);
+    expect(await rows("SELECT person FROM sessions")).toEqual([]);
+  });
+
   it("A resend reports a delivery failure if the competing send removes its link", async () => {
     const error = "The email could not be sent. Try again, or sign in with GitHub.";
     const batch = env.DB.batch.bind(env.DB);
@@ -150,6 +166,56 @@ async function githubState(client: Device) {
   if (!state) throw new Error("Authorize redirect has no state");
   return state;
 }
+
+describe("Sign-in email", () => {
+  async function sentMail() {
+    await sendLink(browser, "new@example.org");
+    expect(env.EMAIL.messages).toHaveLength(1);
+    return { message: env.EMAIL.messages[0], link: env.EMAIL.lastLink() };
+  }
+
+  it("The sign-in mail has two parts with the same link", async () => {
+    const { message, link } = await sentMail();
+    expect(message.subject).toBe("Sign in to Still Alone");
+    expect(new URL(link).pathname).toMatch(/^\/l\//);
+    expect(message.text).toBe("Hello,\n\nHere is your sign-in link. Good to have you with us.\n\nSign in:\n" + link
+      + "\n\nThe link works once, for 15 minutes, on any device.\n\n"
+      + "If you did not ask for this, ignore this email. Nothing happens unless the link is used.\n\n"
+      + "The unknown has waited decades. This link waits 15 minutes.\n\nStill Alone · Open science on UAP\n");
+    const html = message.html ?? "";
+    const visible = html.replace(/<title>[^<]*<\/title>/, "").split(/<[^>]+>/).map(line => line.trim()).filter(Boolean);
+    expect(visible).toEqual([
+      "Hello,", "Here is your sign-in link. Good to have you with us.", "Sign in",
+      "The link works once, for 15 minutes, on any device. If the button does not open, copy this address into your browser:",
+      link, "If you did not ask for this, ignore this email. Nothing happens unless the link is used.",
+      "The unknown has waited decades. This link waits 15 minutes.", "Still Alone · Open science on UAP",
+    ]);
+    expect(html).toMatch(new RegExp('<a href="' + link + '"[^>]*>Sign in</a>'));
+    expect(html.split(link)).toHaveLength(3);
+  });
+
+  it("The HTML part loads nothing and holds no colour", async () => {
+    const { message, link } = await sentMail();
+    const html = message.html ?? "";
+    for (const banned of ["src=", "<img", "<link", "<script", "url(", "@import"]) expect(html.toLowerCase()).not.toContain(banned);
+    expect(Array.from(html.matchAll(/href="([^"]*)"/g), match => match[1])).toEqual([link]);
+    expect(html).not.toMatch(/#[0-9a-f]{3,8}\b|rgb|hsl|color:|background/i);
+  });
+
+  it("Check your email names the spam folder", async () => {
+    const receipt = await (await sendLink(browser, "new@example.org")).text();
+    expect(receipt).toContain("If it is not in your inbox within a minute, look in the spam or junk folder.");
+  });
+
+  it("Pages built with page() use the form column", async () => {
+    const signIn = await (await browser.get("/sign-in")).text();
+    expect(signIn).toMatch(/<div class="wrap form-page">\s*<h1>Sign in<\/h1>/);
+    expect(signIn).toContain('<link rel="stylesheet" href="/assets/v2/site.css"/>');
+    expect(siteCss).toMatch(/\.form-page\{max-width:/);
+    const error = await (await browser.get("/sign-in?link=expired")).text();
+    expect(error).toMatch(/<div class="wrap form-page"><div role="alert">/);
+  });
+});
 
 async function githubSignIn(client: Device) {
   return client.get(githubCallbackUrl({ state: await githubState(client), code: "test-code" }));
@@ -423,7 +489,7 @@ describe("Signed-out card and return to the starting page", () => {
 
   it("The referrer returns only to a safe page", async () => {
     const gallery = "/_gallery?theme=dark";
-    const referrers = [gallery, "/sign-in?link=used", "/sign-in/link?t=secret", "/sign-up",
+    const referrers = [gallery, "/sign-in?link=used", "/l/secret", "/sign-up",
       "/auth/github/callback?code=secret", "/pair/secret-token", "/_gallery?theme=dark&x=1", "https://evil.example/x"];
     for (const [i, referrer] of referrers.entries()) {
       const client = device(env);

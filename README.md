@@ -31,7 +31,7 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 | Route | Method | Purpose |
 | --- | --- | --- |
 | `/sign-in` | GET, POST | Show sign-in options or request an email link. |
-| `/sign-in/link` | GET | Check the link and redirect to confirmation. |
+| `/l/:token` | GET | Check the link and redirect to confirmation. |
 | `/sign-in/confirm` | GET, POST | Show “Continue” and use the link when pressed. |
 | `/auth/github` | GET | Start GitHub sign-in. |
 | `/auth/github/callback` | GET | Check the OAuth response and match the account or start sign-up. |
@@ -98,7 +98,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | --- | --- |
 | Page, health route and indexing header | `src/index.tsx` |
 | Design tokens | `public/assets/v1/tokens.css` |
-| Site stylesheet and font faces | `public/assets/v1/site.css` |
+| Site stylesheet and font faces | `public/assets/v2/site.css` |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
 | Shell, components and gallery | `src/design/` |

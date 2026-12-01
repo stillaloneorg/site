@@ -21,7 +21,7 @@ None.
 
 ### Modified Capabilities
 
-- `sign-in`: the mail format and copy (new requirement "Sign-in email"), the link path and token length ("Email link"), the referrer example that names the link path ("Signed-out card and return to the starting page"), the delivery-test rule ("Delivery test and slice accounts"), and the page column (new requirement "Sign-in pages use a narrow column"). The base is row 04's `sign-in` spec, `openspec/changes/add-accounts-and-sign-in/specs/sign-in/spec.md`. It is merged on `main` but not yet archived, so row 04 is archived first.
+- `sign-in`: the mail format and copy (new requirement "Sign-in email"), the link path and token length ("Email link"), the referrer example that names the link path ("Signed-out card and return to the starting page"), the delivery-test rule ("Delivery test and slice accounts"), and the page column (new requirement "Sign-in pages use a narrow column"). The base is row 04's `sign-in` spec, `openspec/changes/add-accounts-and-sign-in/specs/sign-in/spec.md`. It is merged on `main` but not yet archived. Row 04's change is archived later, together with rows 02 to 06, in one housekeeping change; until then this delta stands against the unarchived change (decision pending the owner's word, see `docs/decisions.md`).
 
 ## Impact
 
