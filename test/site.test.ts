@@ -28,6 +28,7 @@ it("serves the site icon at /favicon.ico", async () => {
   const response = await exports.default.fetch("https://site.test/favicon.ico");
   expect(response.status).toBe(200);
   expect(response.headers.get("Content-Type")).toContain("image/svg+xml");
+  expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
   const body = await response.text();
   expect(body.startsWith("<svg")).toBe(true);
   expect(body).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
