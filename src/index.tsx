@@ -87,9 +87,10 @@ app.route("/desk", desk);
 // end row 07
 
 // row 26: benchmark page
-import { benchmarkPage } from "./benchmark/page";
+import { benchmarkChart, benchmarkPage } from "./benchmark/page";
 
 app.get("/benchmark", jsxRenderer(), benchmarkPage);
+app.get("/benchmark/chart/:file", benchmarkChart);
 // end row 26
 
 export { app };

@@ -15,7 +15,7 @@ const styles = import.meta.glob<string>(["../public/assets/*/tokens.css", "../pu
 });
 const media = /@media\s*\(\s*max-width\s*:[^)]+\)\s*\{\s*:root\s*\{[^{}]*\}\s*\}/g;
 
-function themes(raw: string) {
+function themes(raw: string, darkSelector = /:root\[data-theme\s*=\s*["']?dark["']?\]\s*\{([^{}]*)\}/) {
   const css = raw.replace(/\/\*[\s\S]*?\*\//g, "").replace(media, "");
   function declarations(selector: RegExp): Record<string, string> {
     const block = css.match(selector)?.[1];
@@ -25,7 +25,7 @@ function themes(raw: string) {
   }
   return {
     light: declarations(/:root\s*\{([^{}]*)\}/),
-    dark: declarations(/:root\[data-theme\s*=\s*["']?dark["']?\]\s*\{([^{}]*)\}/),
+    dark: declarations(darkSelector),
   };
 }
 
@@ -191,6 +191,24 @@ it("Smoke rows contribute to no figure", async () => {
   const board = section("nowBandH");
   expect(await oneText(html, board + ' [data-count="ranked"]')).toBe("0");
   expect(await oneText(html, board + ' [data-count="models"]')).toBe("2");
+
+  const { chartSvg } = await pageModule["../src/benchmark/page.tsx"]();
+  expectTypeOf(chartSvg).toEqualTypeOf<(data: Data, id: string, params: URLSearchParams, theme: "light" | "dark",
+    css: { tokens: string; chart: string }) => string | null>();
+  const css = { tokens: styles["../public/assets/v2/tokens.css"], chart: styles["../public/assets/v1/benchmark.css"] };
+  // No fixture row is ranked. Select high to exercise the effort-dependent charts as well.
+  const params = new URLSearchParams({ effort: "high" });
+  const plotted = await pageMarks(await render(data, params.toString()));
+  expect(chartSvg(data, "unknown", params, "light", css)).toBeNull();
+  for (const [id, expected] of plotted) {
+    const svg = chartSvg(data, id, params, "light", css);
+    expect(svg, id).toBeTypeOf("string");
+    expect(svg, id).not.toContain(smoke.row);
+    const actual = await downloadMarks(svg!);
+    expect(actual, id).toEqual(expected);
+    if (id === "index-all") expect([...actual["data-row"]].sort()).toEqual([highA.row, highB.row, lowA.row].sort());
+    if (id === "pair-heatmap-high") expect(actual["data-pair"]).toEqual([pairKey({ a: highA.row, b: highB.row })]);
+  }
 });
 
 /*
@@ -282,6 +300,79 @@ async function rowIds(html: string, selector: string) {
 
 function href(link: Match) {
   return new URL(link.attrs.href.replaceAll("&amp;", "&"), origin);
+}
+
+const firstRuns = "first runs · 9,263 word positions, 18 documents";
+const rowRuns = "3 complete runs per row";
+const chartLabels = {
+  pairs: ["per 1,000 words", firstRuns],
+  "pair-matrix": ["per 1,000 words", firstRuns],
+  "pair-heatmap-high": ["per 1,000 words", "mean over 9 run pairs"],
+  "index-best": ["index", rowRuns],
+  "index-all": ["index", rowRuns],
+  "real-generated": ["12% character error = 0", rowRuns],
+  traps: ["failures out of opportunities", rowRuns],
+  translation: ["percent of facts correct", rowRuns],
+  "index-cost": ["dollars per page", rowRuns],
+  "index-time": ["minutes per page", rowRuns],
+};
+type ChartId = keyof typeof chartLabels;
+const chartIds = Object.keys(chartLabels) as ChartId[];
+const grids = new Set<ChartId>(["pair-matrix", "pair-heatmap-high", "translation"]);
+
+// For a plot, ignore its separate HTML values table. For a grid, the table is the chart.
+function collectMarks(reader: HTMLRewriter, scope: string) {
+  const hooks = ["data-row", "data-pair", "data-points", "data-run", "data-value", "data-col"] as const;
+  const values: Record<typeof hooks[number], string[]> = {
+    "data-row": [], "data-pair": [], "data-points": [], "data-run": [], "data-value": [], "data-col": [],
+  };
+  const dimmed = new Set<string>();
+  reader.on(hooks.map(attr => `${scope} [${attr}]`).join(", "), {
+    element(el) {
+      for (const attr of hooks) {
+        const value = el.getAttribute(attr);
+        if (value !== null) values[attr].push(value);
+      }
+      const pair = el.getAttribute("data-pair");
+      if (pair && el.getAttribute("class")?.split(/\s+/).includes("dim")) dimmed.add(pair);
+    },
+  });
+  return { ...values, dimmed };
+}
+
+async function pageMarks(html: string) {
+  const reader = new HTMLRewriter();
+  const marks = new Map(chartIds.map(id => [id, collectMarks(reader, chart(id) + (grids.has(id) ? " table" : " svg"))]));
+  await reader.transform(new Response(html)).text();
+  return marks;
+}
+
+async function downloadMarks(svg: string) {
+  const reader = new HTMLRewriter();
+  const marks = collectMarks(reader, "svg");
+  await reader.transform(new Response(svg)).text();
+  return marks;
+}
+
+async function saveLinks(html: string, selection: URLSearchParams) {
+  const reader = new HTMLRewriter();
+  const figures = collect(reader, "[data-chart]");
+  const all = collect(reader, "a");
+  const within = collect(reader, "a", "[data-chart]");
+  await reader.transform(new Response(html)).text();
+  const isSave = (link: Match) => link.text.trim().replace(/\s+/g, " ") === "Save as image";
+  expect(all.filter(isSave)).toHaveLength(chartIds.length);
+  const links = within.filter(isSave);
+  expect(links.map(link => figures[link.group].attrs["data-chart"]).sort()).toEqual([...chartIds].sort());
+  return links.map(link => {
+    const id = figures[link.group].attrs["data-chart"] as ChartId;
+    expect(link.attrs).toHaveProperty("download");
+    expect(link.attrs.href).toMatch(/^\/benchmark\/chart\//);
+    const url = href(link);
+    expect(url.pathname).toBe(`/benchmark/chart/${id}.svg`);
+    for (const [name, value] of selection) expect(url.searchParams.getAll(name), url.href).toEqual([value]);
+    return [id, url.href] as const;
+  });
 }
 
 type PageRow = Data["rows"][number];
@@ -484,9 +575,19 @@ it("Incomplete rows stay unranked", async () => {
   expect(await elements(html, ".median, .range", missing)).toHaveLength(0);
 });
 
+function expectRedMarks(labels: Match[], marks: Match[], scope: string) {
+  expect(marks.map(mark => mark.group), scope).toEqual(labels.map((_, i) => i));
+  for (const mark of marks) {
+    expect(mark.attrs.class.split(/\s+/)).toContain("red");
+    expect(mark.attrs.class.split(/\s+/)).not.toContain("untestable");
+  }
+}
+
 it("Every current reader is marked and none is recommended", async () => {
-  for (const effort of ["best", ...new Set(committed.rows.map(row => row.effort))]) {
-    const html = await served("?effort=" + effort);
+  for (const effort of [undefined, "best", ...new Set(committed.rows.map(row => row.effort))]) {
+    const params = new URLSearchParams();
+    if (effort) params.set("effort", effort);
+    const html = await served(effort ? "?" + params : "");
     const scopes = [fullRows, pairRows + " [data-row]"];
     for (const id of ["index-best", "index-all", "real-generated", "traps", "translation", "index-time"]) {
       if (id !== "translation") scopes.push(chart(id) + " svg [data-row]");
@@ -497,11 +598,7 @@ it("Every current reader is marked and none is recommended", async () => {
     await reader.transform(new Response(html)).text();
     for (const { scope, labels, marks } of groups) {
       expect(labels.length, scope).toBeGreaterThan(0);
-      expect(marks.map(mark => mark.group), scope).toEqual(labels.map((_, i) => i));
-      for (const mark of marks) {
-        expect(mark.attrs.class.split(/\s+/)).toContain("red");
-        expect(mark.attrs.class.split(/\s+/)).not.toContain("untestable");
-      }
+      expectRedMarks(labels, marks, scope);
     }
     const pairs = await elements(html, pairRows);
     const ends = await elements(html, "[data-row]", pairRows);
@@ -511,6 +608,21 @@ it("Every current reader is marked and none is recommended", async () => {
     });
     expect(await oneText(html, section("q") + " .suggestion")).toBe("No measured model is free of invented text yet.");
     expect(await oneText(html, "body")).not.toMatch(/recommended|we recommend|best model/i);
+
+    const plotted = await pageMarks(html);
+    for (const [id, url] of await saveLinks(html, params)) {
+      const response = await request(url);
+      expect(response.status, id).toBe(200);
+      const svg = await response.text();
+      const reader = new HTMLRewriter();
+      const labels = collect(reader, "svg [data-row]");
+      const marks = collect(reader, ".mark", "svg [data-row]");
+      const text = collect(reader, "main");
+      await reader.transform(new Response(`<main>${svg}</main>`)).text();
+      expect(labels.map(label => label.attrs["data-row"]), id).toEqual(plotted.get(id)!["data-row"]);
+      expectRedMarks(labels, marks, id);
+      expect(text[0].text.replace(/\s+/g, " "), id).not.toMatch(/recommended|we recommend|best model/i);
+    }
   }
   const two = pageRow("two", 80, [79, 81]);
   const html = await render(fixture([two]));
@@ -727,4 +839,85 @@ it("Sorting and effort selection work without JavaScript", async () => {
   const invalid = await served("?sort=bogus&effort=max");
   expect(await rowIds(invalid, fullRows)).toEqual(await rowIds(defaults, fullRows));
   expect(await rowIds(invalid, translation)).toEqual(await rowIds(defaults, translation));
+});
+
+const namedColours = new Set(`
+  aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood
+  cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray
+  darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen
+  darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue
+  firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew
+  hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+  lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray
+  lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid
+  mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream
+  mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen
+  paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue
+  saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen
+  steelblue tan teal thistle tomato transparent turquoise violet wheat white whitesmoke yellow yellowgreen
+`.trim().split(/\s+/));
+
+const svgTokens = [
+  "--page", "--surface", "--band", "--text", "--text-2", "--font", "--mono",
+  ...["anthropic", "openai", "google", "xai", "meta"].flatMap(name => [`--provider-${name}`, `--provider-${name}-text`]),
+  "--red-mark", "--heat-lo", "--heat-hi", "--heat-ink", "--heat-ink-2", "--chart-rule",
+];
+
+function checkSvgStyle(svg: string, id: ChartId) {
+  const blocks = [...svg.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)];
+  expect(blocks, id).toHaveLength(1);
+  const css = blocks[0][1].replace(/\/\*[\s\S]*?\*\//g, "");
+  const names = Array.from(css.matchAll(/(--[\w-]+)\s*:/g), match => match[1]);
+  expect(new Set(names), id).toEqual(new Set(svgTokens));
+  const source = themes(styles["../public/assets/v2/tokens.css"]);
+  const embedded = themes(css.replaceAll("&quot;", '"').replaceAll("&#39;", "'"),
+    /(?:^|[}])\s*(?:svg|:root)?\[data-theme\s*=\s*["']?dark["']?\]\s*\{([^{}]*)\}/);
+  for (const name of svgTokens) {
+    expect(embedded.light[name], `${id} light ${name}`).toBe(source.light[name]);
+    expect(embedded.dark[name] ?? embedded.light[name], `${id} dark ${name}`)
+      .toBe(source.dark[name] ?? source.light[name]);
+  }
+  if (id === "pairs") expect(css).toMatch(/\.dim\s*\{[^}]*\bopacity\s*:/);
+
+  const outside = svg.replace(blocks[0][0], "");
+  expect(outside, id).not.toMatch(/#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b|\b(?:rgba?|hsla?)\s*\(/i);
+  // A colour word can also be a class (e.g. .mark.red). Check paint values and inline declarations.
+  const paint = /\s(?:style|fill|stroke|color|stop-color|flood-color|lighting-color|solid-color|viewport-fill)\s*=\s*(["'])(.*?)\1/gis;
+  for (const [, , value] of outside.matchAll(paint)) {
+    const words = value.toLowerCase().replace(/url\([^)]*\)/g, "").match(/[\w-]+/g) ?? [];
+    expect(words.filter(word => namedColours.has(word)), id).toEqual([]);
+  }
+  return outside;
+}
+
+it("Each save link returns its own labelled SVG", async () => {
+  const params = new URLSearchParams({ model: "gpt-6.2-astra" });
+  const env = testEnv();
+  for (const [theme, cookie] of [["light", undefined], ["dark", "theme=dark"]] as const) {
+    const page = await request("/benchmark?" + params, env, cookie);
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    const plotted = await pageMarks(html);
+    expect(plotted.get("pairs")!.dimmed.size).toBeGreaterThan(0);
+    for (const [id, url] of await saveLinks(html, params)) {
+      const response = await request(url, env, cookie);
+      expect(response.status, id).toBe(200);
+      expect(response.headers.get("Content-Type"), id).toMatch(/^image\/svg\+xml(?:\s*;|$)/i);
+      expect(response.headers.get("Content-Disposition"), id).toBe(`attachment; filename="uap-bench-v1-${id}.svg"`);
+      expect(response.headers.get("X-Content-Type-Options"), id).toBe("nosniff");
+      const svg = await response.text();
+      expect(svg, id).toMatch(/^\s*(?:<\?xml\b[^?]*\?>\s*)?<svg\b/);
+      const body = checkSvgStyle(svg, id);
+      const [root] = await elements(body, "svg");
+      expect(root.attrs, id).toMatchObject({ xmlns: "http://www.w3.org/2000/svg", "data-theme": theme });
+      expect(await elements(body, 'polygon[points="26,40 62,40 78,106 10,106"]'), id).toHaveLength(1);
+      const text = await oneText(`<main>${body}</main>`, "main");
+      expect(text, id).toContain("UAP-Bench v1");
+      for (const label of ["preliminary", "stillalone.org/benchmark", ...chartLabels[id]]) {
+        expect(text.toLowerCase(), id).toContain(label);
+      }
+      expect(await downloadMarks(body), id).toEqual(plotted.get(id));
+    }
+  }
+  expect((await request("/benchmark/chart/unknown.svg", env)).status).toBe(404);
 });

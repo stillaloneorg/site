@@ -48,11 +48,11 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/benchmark/page.tsx` (SVG handler, standalone frame), `src/index.tsx` (`// row 26` block), `wrangler.jsonc` (`"binding": "ASSETS"`, Open Question 6), `test/benchmark.test.ts`.
 
-- [ ] 5.1 Write the tests below first; record the red run
-- [ ] 5.1.1 Each save link returns its own labelled SVG
-- [ ] 5.1.2 Every current reader is marked and none is recommended (download half)
-- [ ] 5.1.3 Smoke rows contribute to no figure (download half)
-- [ ] 5.2 Implement D-7 as Fred answered Open Question 6; with 6a, run `npm run cf-typegen` (not committed) and confirm the Workers pool serves the `ASSETS` binding, and if it does not, record it and stop for the integrator; record the green run
+- [x] 5.1 Write the tests below first; record the red run: 2026-12-02, 3 of 15 failed (the three below), 12 passed
+- [x] 5.1.1 Each save link returns its own labelled SVG
+- [x] 5.1.2 Every current reader is marked and none is recommended (download half)
+- [x] 5.1.3 Smoke rows contribute to no figure (download half)
+- [x] 5.2 Implement D-7 as Fred answered Open Question 6; with 6a, run `npm run cf-typegen` (not committed) and confirm the Workers pool serves the `ASSETS` binding, and if it does not, record it and stop for the integrator; record the green run: `cf-typegen` typed `ASSETS: Fetcher` for both environments; the pool serves it (the save test downloads all ten charts through it in both themes); green 15 of 15 in `test/benchmark.test.ts` and 7 of 7 in `test/design.test.ts`, typecheck clean
 
 ## 6. Knowledge layer and checks
 

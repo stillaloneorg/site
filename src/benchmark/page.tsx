@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import type { Child } from "hono/jsx";
-import { cookieTheme, Shell } from "../design/shell";
+import { Logo } from "../design/logo";
+import { cookieTheme, Shell, type Theme } from "../design/shell";
 import data from "./data.json";
 
 type Measure = number | null;
@@ -176,14 +177,28 @@ function table(caption: string, columns: Child[], body: Child, headers?: Child) 
 function tableRow(r: Row, cells: Child) {
   return <tr data-row={r.row}><th scope="row" class={providerClass(r)}>{rowName(r)}</th>{cells}</tr>;
 }
-function chart(id: string, title: string, caption: string, body: Child) {
-  return <figure data-chart={id} class="bench-chart"><figcaption><h3>{title}</h3><p>{caption}</p></figcaption>{body}</figure>;
-}
 function plot(id: string, title: string, desc: string, width: number, height: number, marks: Child) {
-  return <div class="plot-scroll" tabindex={0} role="region" aria-label={title}><svg role="img"
-    width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-labelledby={id + "-title " + id + "-desc"}>
-    <title id={id + "-title"}>{title}</title><desc id={id + "-desc"}>{desc}</desc>{marks}
-  </svg></div>;
+  return { id, title, desc, width, height, marks };
+}
+type Plot = ReturnType<typeof plot>;
+type Chart = { title: string; caption: string; basis: string; drawing: () => Plot; body: () => Child };
+
+function chart(drawing: Plot, caption: string, details: () => Child, basis = caption): Chart {
+  const { id, title, desc, width, height, marks } = drawing;
+  return { title, caption, basis, drawing: () => drawing, body: () => <>
+    <div class="plot-scroll" tabindex={0} role="region" aria-label={title}><svg role="img"
+      width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-labelledby={id + "-title " + id + "-desc"}>
+      <title id={id + "-title"}>{title}</title><desc id={id + "-desc"}>{desc}</desc>{marks}
+    </svg></div>{details()}
+  </> };
+}
+
+function figure(id: string, definition: Chart, { model, effort }: Selection) {
+  const query = new URLSearchParams({ effort });
+  if (model) query.set("model", model);
+  return <figure data-chart={id} class="bench-chart"><figcaption><h3>{definition.title}</h3>
+    <p>{definition.caption}</p></figcaption>{definition.body()}
+    <a href={`/benchmark/chart/${id}.svg?${query}`} download>Save as image</a></figure>;
 }
 function values(content: Child, open = false) {
   return <details class="bench-values" open={open}><summary>Chart values</summary>{content}</details>;
@@ -293,13 +308,54 @@ function pairsChart(b: Board, s: Selection) {
       </g>;
     })}
   </>);
-  return chart("pairs", title, caption + ". " + (b.data.basis ?? missing) + ".", <>
-    {drawing}<p class="chart-note">A ring joins two readers from the same provider. The stepped line follows pairs where fewer disagreements would mean more shared errors.</p>
+  return chart(drawing, caption + ". " + (b.data.basis ?? missing) + ".", () => <>
+    <p class="chart-note">A ring joins two readers from the same provider. The stepped line follows pairs where fewer disagreements would mean more shared errors.</p>
     {values(table(caption, ["First reader", "Second reader", "Disagreements / 1,000", "Identical wrong / 1,000", "Word positions", "Documents"],
       listed.map(p => <tr data-pair={p.key}><th scope="row">{tagged(p.a)}</th><td>{tagged(p.b)}</td>
         {p.small ? <td colspan={2}>too few words yet</td> : <><td>{fixed(p.x)}</td><td>{fixed(p.y)}</td></>}
         <td>{count(p.source.run1?.positions)}</td><td>{count(p.source.run1?.documents)}</td></tr>)), !!s.model)}
-  </>);
+  </>, caption);
+}
+
+type GridCell = { lines: string[]; pair?: string; col?: string; shade?: string; detail?: string; span?: number };
+type GridRow = { r: Row; cells: GridCell[] };
+
+function grid(id: string, title: string, caption: string, tableCaption: string, basis: string,
+  columns: (Row | string)[], rows: GridRow[]): Chart {
+  const body = () => table(tableCaption, ["Model (effort)", ...columns.map(col => typeof col === "string" ? col : tagged(col))],
+    rows.map(({ r, cells }) => {
+      const values = cells.map(c => <td data-col={c.col} data-pair={c.pair} class={c.shade} title={c.detail} colspan={c.span}>
+        {c.lines.join(c.col ? " " : "\n")}</td>);
+      return id === "translation" ? tableRow(r, values) : <tr><th scope="row">{tagged(r)}</th>{values}</tr>;
+    }));
+
+  function drawing() {
+    const pairHeaders = id !== "translation";
+    const top = pairHeaders ? 255 : 38;
+    const left = 310, cellWidth = 134, cellHeight = 44;
+    const width = left + columns.length * cellWidth + (pairHeaders ? 100 : 0);
+    return plot(id, title, basis, width, top + rows.length * cellHeight, <>
+      <text x="8" y={top - 12}>Model (effort)</text>
+      {columns.map((col, i) => {
+        const x = left + i * cellWidth + 8;
+        return typeof col === "string" ? <text x={x} y={top - 12}>{col}</text> :
+          <g data-row={col.row} transform={`translate(${x} ${top - 12}) rotate(-55)`}>{svgName(col, 0, 0)}</g>;
+      })}
+      {rows.map(({ r, cells }, i) => <g data-row={r.row} transform={`translate(0 ${top + i * cellHeight})`}>
+        {svgName(r, 8, 27)}
+        {cells.map((c, j) => {
+          const width = cellWidth * (c.span ?? 1);
+          return <g class={c.shade} data-col={c.col} data-pair={c.pair} transform={`translate(${left + j * cellWidth} 0)`}>
+            {c.detail && <title>{c.detail}</title>}
+            <rect class="grid-cell" width={width} height={cellHeight} />
+            {c.lines.map((line, k) => <text x={width / 2} y={c.lines.length === 1 ? 27 : 18 + k * 16}
+              text-anchor="middle">{line}</text>)}
+          </g>;
+        })}
+      </g>)}
+    </>);
+  }
+  return { title, caption, basis, drawing, body };
 }
 
 function pairGrid(b: Board, high: boolean) {
@@ -316,20 +372,19 @@ function pairGrid(b: Board, high: boolean) {
   const runs = unique(pairs.map(p => count(p.source.run_pairs))).join(", ") || missing;
   const caption = high ? `Mean over ${runs} run pairs. Observed range over ${runs} run pairs. Darker cells have more shared errors.`
     : "Disagreements above, identical wrong words below, per 1,000 words. An outline marks a shared provider.";
-  function cell(p?: PairEntry) {
-    if (!p) return <td>{missing}</td>;
-    if (!enough(p)) return <td data-pair={p.key}>{p.small ? "too few words yet" : missing}</td>;
+  function cell(p?: PairEntry): GridCell {
+    if (!p) return { lines: [missing] };
+    if (!enough(p)) return { pair: p.key, lines: [p.small ? "too few words yet" : missing] };
     const bounds = p.source.range_over_run_pairs?.both_wrong_same;
     const range = interval(bounds) ? bounds.map(n => fixed(perThousand(n))).join("–") : missing;
-    const detail = `Observed range over ${count(p.source.run_pairs)} run pairs: ${range}.`;
-    return <td data-pair={p.key} class={[shade(value(p)), p.same && "same-provider"].filter(Boolean).join(" ")}
-      title={high ? detail : undefined}>{(high ? fixed(value(p)) : fixed(p.x)) + "\n" + (high ? range : fixed(p.y))}</td>;
+    return { pair: p.key, shade: [shade(value(p)), p.same && "same-provider"].filter(Boolean).join(" "),
+      detail: high ? `Observed range over ${count(p.source.run_pairs)} run pairs: ${range}.` : undefined,
+      lines: high ? [fixed(value(p)), range] : [fixed(p.x), fixed(p.y)] };
   }
-  return chart(high ? "pair-heatmap-high" : "pair-matrix", title, caption,
-    table(high ? "Mean shared errors per 1,000 words · " + pairSummary(pairs) : pairSummary(pairs),
-      ["Model (effort)", ...rows.map(tagged)], rows.map((r, i) => <tr><th scope="row">{tagged(r)}</th>
-        {rows.slice(0, i).map(other => cell(byEnds.get(key(r.row, other.row))))}
-        <td colspan={rows.length - i} class="grid-blank">—</td></tr>)));
+  const tableCaption = (high ? "Mean shared errors per 1,000 words · " : "") + pairSummary(pairs);
+  return grid(high ? "pair-heatmap-high" : "pair-matrix", title, caption, tableCaption, caption + " " + tableCaption,
+    rows, rows.map((r, i) => ({ r, cells: [...rows.slice(0, i).map(other => cell(byEnds.get(key(r.row, other.row)))),
+      { lines: ["—"], span: rows.length - i, shade: "grid-blank" }] })));
 }
 
 function ladder(b: Board, best: boolean) {
@@ -352,8 +407,7 @@ function ladder(b: Board, best: boolean) {
     return { r, reading, unstable, rank, status };
   });
   const id = best ? "index-best" : "index-all";
-  return chart(id, title, caption, <>
-    {plot(id, title, caption + " Each tick is one run. Incomplete runs have dashed ticks.", 1000, 72 + rows.length * 54, <>
+  const drawing = plot(id, title, caption + " Each tick is one run. Incomplete runs have dashed ticks.", 1000, 72 + rows.length * 54, <>
       <text x="10" y="21">Rank</text><text x="73" y="21">Model (effort)</text>
       <text x="730" y="21">Index</text><text x="858" y="21">Reading / faithful</text>
       {axis(350, 17, 350, 100)}
@@ -374,14 +428,13 @@ function ladder(b: Board, best: boolean) {
           {status && <text x="62" y="31" class="provider">{status}</text>}
         </g>;
       })}
-    </>)}
-    {values(table(title, ["Model (effort)", "Rank", "Index (95% range)", "Individual runs", "Reading / faithfulness"],
+    </>);
+  return chart(drawing, caption, () => values(table(title, ["Model (effort)", "Rank", "Index (95% range)", "Individual runs", "Reading / faithfulness"],
       entries.map(({ r, rank, reading, unstable, status }) => tableRow(r, <>
         <td>{rank ?? status}</td><td>{fixed(r.combined)} ({rangeText(r.combined_ci95)}){unstable && " · unstable"}</td>
         <td>{r.per_run.map(run => `Run ${run.run}: ${numeric(run.combined) ? fixed(run.combined) : "no score"}${run.complete ? "" : " (incomplete)"}`).join(", ")}</td>
         <td>{fixed(reading)} / {fixed(r.parts?.faithfulness)}</td>
-      </>))))}
-  </>);
+      </>)))));
 }
 
 function readingChart(b: Board) {
@@ -391,8 +444,7 @@ function readingChart(b: Board) {
   const title = "Reading scores on real and generated pages";
   const caption = "Solid dots show real scans. Open dots show generated pages. " + runBasis(b.rows) + " complete runs per row.";
   const x = (n: number) => round(300 + 4 * n);
-  return chart("real-generated", title, caption, <>
-    {plot("real-generated", title, caption, 955, 85 + entries.length * 38, <>
+  const drawing = plot("real-generated", title, caption, 955, 85 + entries.length * 38, <>
       <text x="300" y="18">{floor}</text>{axis(300, 31, 400, 100)}
       <text x="740" y="41">Real / generated</text>
       {entries.map(({ r, real, gen }, i) => <g data-row={r.row} transform={`translate(0 ${72 + i * 38})`}>
@@ -402,10 +454,9 @@ function readingChart(b: Board) {
         {numeric(real) && <circle cx={x(real)} r="4" />}
         <text x="740">{fixed(real)} / {fixed(gen)}</text>
       </g>)}
-    </>)}
-    {values(table(title, ["Model (effort)", "Real scans", "Generated pages"], entries.map(({ r, real, gen }) =>
-      tableRow(r, <><td>{fixed(real)}</td><td>{fixed(gen)}</td></>))))}
-  </>);
+    </>);
+  return chart(drawing, caption, () => values(table(title, ["Model (effort)", "Real scans", "Generated pages"], entries.map(({ r, real, gen }) =>
+      tableRow(r, <><td>{fixed(real)}</td><td>{fixed(gen)}</td></>)))));
 }
 
 const traps: Record<Trap, string> = { gap: "Gap filled", cutoff: "Cut-off completed", spelling: "Spelling changed", label: "Label dropped" };
@@ -419,8 +470,7 @@ function trapChart(b: Board, s: Selection) {
   const title = "How often each reader failed a trap";
   const runs = unique(rows.map(r => r.runs)).sort((a, b) => a - b).map(count).join(", ") || missing;
   const caption = `Failures out of opportunities, summed over ${runs} runs. Each bar spans all opportunities for one trap.`;
-  return chart("traps", title, caption, <>
-    {plot("traps", title, caption, 960, 55 + rows.length * 43, <>
+  const drawing = plot("traps", title, caption, 960, 55 + rows.length * 43, <>
       {Object.values(traps).map((t, j) => <text x={280 + j * 170} y="21">{t}</text>)}
       {entries.map(({ r, bars }, i) => <g data-row={r.row} transform={`translate(0 ${44 + i * 43})`}>
         {svgName(r, 10, 0)}
@@ -429,10 +479,10 @@ function trapChart(b: Board, s: Selection) {
             <path class="bar" d={"M0 10h" + round(fraction * 130)} /></>}
         </g>)}
       </g>)}
-    </>)}
-    {values(table(title, ["Model (effort)", ...Object.values(traps)], entries.map(({ r, bars }) =>
-      tableRow(r, bars.map(bar => <td data-col={bar.kind}>{bar.text}</td>)))))}
-  </>);
+    </>);
+  return chart(drawing, caption, () => values(table(title, ["Model (effort)", ...Object.values(traps)], entries.map(({ r, bars }) =>
+      tableRow(r, bars.map(bar => <td data-col={bar.kind}>{bar.text}</td>))))),
+    caption + " " + runBasis(rows) + " complete runs per row.");
 }
 
 function translationChart(b: Board, s: Selection) {
@@ -445,11 +495,12 @@ function translationChart(b: Board, s: Selection) {
   const shade = heat(entries.flatMap(e => e.cells), true);
   const names = new Intl.DisplayNames(["en"], { type: "language" });
   const title = "Facts preserved in English by source language";
-  return chart("translation", title, "Percent of facts correct on generated controls, averaged over runs with a value. Darker cells have fewer facts correct.",
-    table(title, ["Model (effort)", ...languages.map(lang => names.of(lang) ?? lang), "Real pages"],
-      entries.map(({ r, cells }) => tableRow(r, <>
-        {cells.map((rate, i) => <td data-col={languages[i]} class={shade(rate)}>{numeric(rate) ? fixed(rate * 100) + "%" : missing} controls only</td>)}
-        <td data-col="real_pages">{missing}</td></>))));
+  const caption = "Percent of facts correct on generated controls, averaged over runs with a value. Darker cells have fewer facts correct.";
+  return grid("translation", title, caption, title, caption + " " + runBasis(rows) + " complete runs per row.",
+    [...languages.map(lang => names.of(lang) ?? lang), "Real pages"], entries.map(({ r, cells }) => ({ r, cells: [
+      ...cells.map((rate, i) => ({ col: languages[i], shade: shade(rate), lines: [numeric(rate) ? fixed(rate * 100) + "%" : missing, "controls only"] })),
+      { col: "real_pages", lines: [missing] },
+    ] })));
 }
 
 function costChart(b: Board) {
@@ -460,19 +511,18 @@ function costChart(b: Board) {
     const price = numeric(r.usd_list_price_per_run) ? "$" + fixed(r.usd_list_price_per_run, 2) + " · " + (sources.join(", ") || missing) : missing;
     return { r, price, reported: numeric(r.usd_reported_per_run) ? "$" + fixed(r.usd_reported_per_run, 2) : missing };
   });
-  return chart("index-cost", title, caption, <>
-    {plot("index-cost", title, caption, 620, 230, <>
+  const drawing = plot("index-cost", title, caption, 620, 230, <>
       <text x="26" y="18">Index</text>{axis(50, 180, 140, 100, true)}
       <g class="axis"><path d="M50 180h530" /><text class="tick" x="50" y="198">0</text></g>
       <text x="300" y="216" text-anchor="middle">Dollars per page</text>
       <text x="300" y="100" text-anchor="middle">dollars per page: {missing}</text>
-    </>)}
-    {values(table("Costs in US dollars", [], entries.map(({ r, price, reported }) => tableRow(r, <>
+    </>);
+  return chart(drawing, caption, () => values(table("Costs in US dollars", [], entries.map(({ r, price, reported }) => tableRow(r, <>
       <td>{fixed(r.combined)} / {missing}</td><td data-col="list_price">{price}</td><td data-col="tool_reported">{reported}</td>
     </>)), <><th scope="col">Model (effort)</th><th scope="col">Index / dollars per page</th>
       <th scope="col" data-col="list_price">List price per run and source</th>
-      <th scope="col" data-col="tool_reported">Tool-reported cost per run</th></>))}
-  </>);
+      <th scope="col" data-col="tool_reported">Tool-reported cost per run</th></>)),
+    caption + " " + runBasis(b.rows) + " complete runs per row.");
 }
 
 function timeChart(b: Board) {
@@ -483,8 +533,7 @@ function timeChart(b: Board) {
   const bottom = Math.max(270, rows.length * 18 + 35);
   const entries = rows.map(r => ({ r, x: numeric(r.minutes_per_page_median) ? round(55 + 395 * r.minutes_per_page_median / max) : null,
     y: numeric(r.combined) ? round(bottom - (bottom - 40) * r.combined / 100) : null }));
-  return chart("index-time", title, caption, <>
-    {plot("index-time", title, caption, 1030, bottom + 55, <>
+  const drawing = plot("index-time", title, caption, 1030, bottom + 55, <>
       <text x="35" y="20">Index</text>{axis(55, bottom, 395, max)}{axis(55, bottom, bottom - 40, 100, true)}
       <text x="250" y={bottom + 44} text-anchor="middle">Minutes per page</text>
       {entries.map(({ r, x, y }, i) => {
@@ -496,17 +545,112 @@ function timeChart(b: Board) {
           <text class="point-key" x={left} y={top}>{i + 1}</text>{svgName(r, left + 21, top)}
         </g>;
       })}
-    </>)}
-    {values(table(title, ["Model (effort)", "Index", "Median minutes per page"], entries.map(({ r }) =>
-      tableRow(r, <><td>{fixed(r.combined)}</td><td>{fixed(r.minutes_per_page_median, 3)}</td></>))))}
-  </>);
+    </>);
+  return chart(drawing, caption, () => values(table(title, ["Model (effort)", "Index", "Median minutes per page"], entries.map(({ r }) =>
+      tableRow(r, <><td>{fixed(r.combined)}</td><td>{fixed(r.minutes_per_page_median, 3)}</td></>)))));
 }
 
 const charts = {
   pairs: pairsChart, "pair-matrix": b => pairGrid(b, false), "pair-heatmap-high": b => pairGrid(b, true),
   "index-best": b => ladder(b, true), "index-all": b => ladder(b, false),
   "real-generated": readingChart, traps: trapChart, translation: translationChart, "index-cost": costChart, "index-time": timeChart,
-} satisfies Record<string, (board: Board, selection: Selection) => Child>;
+} satisfies Record<string, (board: Board, selection: Selection) => Chart>;
+
+type ChartCss = { tokens: string; chart: string };
+const imageTokens = new Set([
+  "--page", "--surface", "--band", "--text", "--text-2", "--font", "--mono",
+  ...["anthropic", "openai", "google", "xai", "meta"].flatMap(p => ["--provider-" + p, "--provider-" + p + "-text"]),
+  "--red-mark", "--heat-lo", "--heat-hi", "--heat-ink", "--heat-ink-2", "--chart-rule",
+]);
+
+function imageStyle(css: ChartCss) {
+  const themes = [];
+  for (const [, selector, block] of css.tokens.matchAll(/(:root(?:\[data-theme="dark"\])?)\s*\{([^{}]*)\}/g)) {
+    const declarations = Array.from(block.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+)/g))
+      .filter(([, name]) => imageTokens.has(name)).map(([, name, value]) => `${name}:${value.trim()};`);
+    if (declarations.length) themes.push(`${selector} { ${declarations.join(" ")} }`);
+  }
+  const plotSelectors = [".bench-chart .", ".bench-chart text[", ".bench-chart svg text",
+    ".prov-", "path.prov-", ".benchmark .mark", ".benchmark .heat-"];
+  const rules = [];
+  for (const [, selector, declarations] of css.chart.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const key = selector.trim();
+    if (/^\.heat-\d$/.test(key)) {
+      rules.push(key + " .grid-cell {" + declarations.replace("background:", "fill:") + "}");
+    } else if (key !== ".bench-chart .bench-scroll" && plotSelectors.some(prefix => key.startsWith(prefix))) {
+      rules.push(key.replace("svg text.provider", "text.provider") + " {" + declarations.replace("var(--action)", "var(--text)") + "}");
+    }
+  }
+  return [...themes, ...rules, `
+    :root { font:13px var(--font); fill:var(--text); color:var(--text) }
+    .frame { fill:var(--surface) }
+    .frame-title { font-size:22px; font-weight:600 }
+    .frame-note { fill:var(--text-2) }
+    .logo-light { fill:var(--band) }
+    .logo-name { font:600 40px Georgia,serif }
+    .grid-cell { fill:var(--surface); stroke:var(--chart-rule) }
+    .grid-cell ~ text { fill:currentColor }
+    .grid-blank .grid-cell { fill:var(--page) }
+    .same-provider .grid-cell { stroke:var(--text); stroke-width:2 }
+  `].join("\n");
+}
+
+function knownChart(id: string): id is keyof typeof charts {
+  return Object.hasOwn(charts, id);
+}
+
+export function chartSvg(data: Data, id: string, params: URLSearchParams, theme: Theme, css: ChartCss): string | null {
+  if (!knownChart(id)) return null;
+  const board = prepare(data);
+  const definition = charts[id](board, select(params, board.ids, board.efforts));
+  const { width, height, marks, desc } = definition.drawing();
+  const frameWidth = Math.max(720, width + 48);
+  const lines: string[] = [];
+  for (const word of definition.basis.split(/\s+/)) {
+    const last = lines.length - 1;
+    if (last < 0 || (lines[last].length + word.length + 1) * 8 > frameWidth - 48) lines.push(word);
+    else lines[last] += " " + word;
+  }
+  const top = 114 + lines.length * 20;
+  const frameHeight = top + height + 48;
+  return (<svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${frameWidth} ${frameHeight}`}
+    width={frameWidth} height={frameHeight} data-theme={theme} class="benchmark" role="img" aria-labelledby="title desc">
+    <title id="title">{definition.title}</title><desc id="desc">{desc}</desc>
+    <style>{imageStyle(css)}</style><rect class="frame" width={frameWidth} height={frameHeight} />
+    <svg x="24" y="8" width="122" height="46"><Logo /></svg>
+    <text x={frameWidth - 24} y="39" text-anchor="end">{data.bench} · preliminary</text>
+    <text x="24" y="83" class="frame-title">{definition.title}</text>
+    {lines.map((line, i) => <text x="24" y={108 + i * 20} class="frame-note">{line + " "}</text>)}
+    <g class="bench-chart" transform={`translate(24 ${top})`}>{marks}</g>
+    <text x="24" y={frameHeight - 16} class="frame-note">stillalone.org/benchmark</text>
+  </svg>).toString();
+}
+
+export async function benchmarkChart(c: Context<{ Bindings: Cloudflare.Env }, "/benchmark/chart/:file">) {
+  const file = c.req.param("file");
+  const id = file.slice(0, -4);
+  if (!file.endsWith(".svg") || !knownChart(id)) return c.notFound();
+
+  async function stylesheet(path: string) {
+    const response = await c.env.ASSETS.fetch(new Request(new URL(path, c.req.url)));
+    if (!response.ok) throw new Error("Stylesheet unavailable");
+    return response.text();
+  }
+  let css: ChartCss;
+  try {
+    const [tokens, chart] = await Promise.all([stylesheet("/assets/v2/tokens.css"), stylesheet("/assets/v1/benchmark.css")]);
+    css = { tokens, chart };
+  } catch {
+    return c.text("Chart styles unavailable.", 503);
+  }
+  const svg = chartSvg(data as Data, id, new URL(c.req.url).searchParams, cookieTheme(c), css);
+  const slug = data.bench.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return new Response(svg, { headers: {
+    "Content-Type": "image/svg+xml; charset=utf-8",
+    "Content-Disposition": `attachment; filename="${slug}-${id}.svg"`,
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
 
 const gaps = {
   price_per_page: "Price per page", run_date: "Run date", returned_model_id: "Returned model ID",
@@ -581,7 +725,7 @@ const limits = [
 export function BenchmarkContent({ data, params }: { data: Data; params: URLSearchParams }) {
   const b = prepare(data);
   const s = select(params, b.ids, b.efforts);
-  const draw = (id: keyof typeof charts) => charts[id](b, s);
+  const draw = (id: keyof typeof charts) => figure(id, charts[id](b, s), s);
   const effort = (id: Heading) => control(id, "effort", ["best", ...b.efforts], s);
   const w = data.weights;
   return <>
