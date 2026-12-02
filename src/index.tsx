@@ -86,5 +86,11 @@ import { sweepLeases } from "./desk/leases";
 app.route("/desk", desk);
 // end row 07
 
+// row 26: benchmark page
+import { benchmarkPage } from "./benchmark/page";
+
+app.get("/benchmark", jsxRenderer(), benchmarkPage);
+// end row 26
+
 export { app };
 export default { fetch: app.fetch, scheduled };

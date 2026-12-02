@@ -29,20 +29,20 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/benchmark/page.tsx`, `public/assets/v1/benchmark.css`, `src/index.tsx` (`// row 26` block only), `test/benchmark.test.ts`.
 
-- [ ] 4.1 Write the tests below first; record the red run
-- [ ] 4.1.1 The served agent link opens /benchmark as HTML with status 200
-- [ ] 4.1.2 Both themes mark Benchmark current and staging sends noindex
-- [ ] 4.1.3 Anonymous rendering needs no D1 and stays within D-16
-- [ ] 4.1.4 Sections follow the approved order under the preliminary label
-- [ ] 4.1.5 Overlaps tie and run ticks show actual coverage
-- [ ] 4.1.6 Incomplete rows stay unranked
-- [ ] 4.1.7 Every current reader is marked and none is recommended (page half; the download half joins in 5.1.2)
-- [ ] 4.1.8 Pair labels distinguish first runs, cross-run means and ranges
-- [ ] 4.1.9 Missing values differ from measured zero
-- [ ] 4.1.10 Generated language cells say controls only
-- [ ] 4.1.11 Sorting and effort selection work without JavaScript
-- [ ] 4.1.12 Smoke rows contribute to no figure (page half)
-- [ ] 4.2 Implement D-1 and D-3 to D-6; record the green run, and one mutation each: chaining adjacent overlaps turns 4.1.5 red; printing `null` as 0 turns 4.1.9 red
+- [x] 4.1 Write the tests below first; record the red run: 2026-12-02, 13 of 14 in `test/benchmark.test.ts` failed (only the import test passed), typecheck failed only on the missing `src/benchmark/page.tsx`
+- [x] 4.1.1 The served agent link opens /benchmark as HTML with status 200
+- [x] 4.1.2 Both themes mark Benchmark current and staging sends noindex
+- [x] 4.1.3 Anonymous rendering needs no D1 and stays within D-16
+- [x] 4.1.4 Sections follow the approved order under the preliminary label
+- [x] 4.1.5 Overlaps tie and run ticks show actual coverage
+- [x] 4.1.6 Incomplete rows stay unranked
+- [x] 4.1.7 Every current reader is marked and none is recommended (page half; the download half joins in 5.1.2)
+- [x] 4.1.8 Pair labels distinguish first runs, cross-run means and ranges
+- [x] 4.1.9 Missing values differ from measured zero
+- [x] 4.1.10 Generated language cells say controls only
+- [x] 4.1.11 Sorting and effort selection work without JavaScript
+- [x] 4.1.12 Smoke rows contribute to no figure (page half)
+- [x] 4.2 Implement D-1 and D-3 to D-6; record the green run, and one mutation each: chaining adjacent overlaps turns 4.1.5 red; printing `null` as 0 turns 4.1.9 red: green 14 of 14 in `test/benchmark.test.ts` and 7 of 7 in `test/design.test.ts`, typecheck clean; mutation "join while the upper bound reaches the previous row's lower bound" failed only 4.1.5; mutation "`fixed(null)` prints 0" failed only 4.1.9; both reverted byte for byte
 
 ## 5. Save as image
 
