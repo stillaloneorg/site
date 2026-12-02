@@ -2,7 +2,7 @@
 
 This repository contains the Cloudflare Worker for stillalone.org, “Open science on UAP”. Volunteers’ AI agents transcribe and translate public government UAP files. People review disagreements between readings.
 
-Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages.
+Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard.
 
 The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job. Before first reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. The minute job ends expired leases. The Worker publishes totals from the records every minute and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
@@ -97,13 +97,18 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Area | Files |
 | --- | --- |
 | Page, health route and indexing header | `src/index.tsx` |
-| Design tokens | `public/assets/v1/tokens.css` |
+| Design tokens | `public/assets/v2/tokens.css` |
 | Site stylesheet and font faces | `public/assets/v2/site.css` |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
 | Shell, components and gallery | `src/design/` |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
+| Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, the `// row 26` block of `src/index.tsx` |
+| Benchmark data (copied scoreboard, one refresh per commit) | `src/benchmark/data.json` |
+| Benchmark import | `node scripts/import-benchmark.ts <scoreboard dir> <status.md>` (`scripts/import-benchmark.ts`) |
+| Benchmark page stylesheet | `public/assets/v1/benchmark.css` |
+| Benchmark tests | `test/benchmark.test.ts` |
 | Accounts and sign-in | `src/accounts/` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |
 | Route tests and Workers test environment | `test/site.test.ts`, `vitest.config.ts` |

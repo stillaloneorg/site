@@ -61,7 +61,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v1/tokens.css", "/assets/v2/site.css",
+    "/assets/v2/tokens.css", "/assets/v2/site.css",
   ]));
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
   expect(preloads.length).toBeLessThanOrEqual(1);
@@ -249,11 +249,11 @@ it("keeps easter-egg names in CSS, design source and the design test", () => {
 const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
-const tokensPath = "../public/assets/v1/tokens.css";
+const tokensPath = "../public/assets/v2/tokens.css";
 const sitePath = "../public/assets/v2/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining([tokensPath, sitePath]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -420,7 +420,7 @@ describe("raw colour", () => {
     }
     checkFiles();
     for (const [file, css] of Object.entries(cssFiles)) {
-      if (file !== tokensPath) expect(rawColours(file, css), file).toEqual([]);
+      if (file !== "../public/assets/v1/tokens.css" && file !== tokensPath) expect(rawColours(file, css), file).toEqual([]);
     }
   });
 });
