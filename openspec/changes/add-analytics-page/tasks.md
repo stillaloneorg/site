@@ -13,7 +13,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 6; answers recorded in `design.md`
+- [x] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 6; answers recorded in `design.md` (P100, "174a", 2026-12-02: option (a) on all, (a) and (a) on question 5)
 - [ ] 2.2 Proposal merged into `feat/add-analytics-page`; `main` merged in if it moved
 
 ## 3. Shared read (D-4)

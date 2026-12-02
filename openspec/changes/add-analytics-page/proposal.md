@@ -4,7 +4,7 @@ The main menu links to Analytics, but `/analytics` answers the 404 page today. T
 
 ## What Changes
 
-- **One route:** `GET /analytics` in the shell, with Analytics marked current in the menu. Two views, "The archive and the sky" (default) and "The work" (`?view=work`), switched by two plain links drawn as the mockup's segmented control. No page script (Open Question 2).
+- **One route:** `GET /analytics` in the shell, with Analytics marked current in the menu. Two views, "The archive and the sky" (default) and "The work" (`?view=work`), switched by two plain links drawn as the mockup's segmented control. No page script (Question 2).
 - **Freshness, shared with Status:** the totals read, the job-run read, the stale rule and the UTC format move into one exported `readPublication(db, requested)` in `src/pages/status.tsx`. Status's output does not change.
 - **Ship now and what waits:** listed below and mapped figure by figure in `design.md` D-3.
 - **No migration, no new total, no history table and no script.** There is one small new stylesheet, `public/assets/analytics/v1/analytics.css`, for the view switch (about 900 bytes [estimated: the mockup's `.seg` rules rewritten for links]).
@@ -17,7 +17,7 @@ Ships in this change, from sources on `main`:
 - The archive view, "What exists": the registry's open and paused projects by title, grouped as collections, checking projects and detector contests, each labelled Open or Paused (ANLA-10 and ANLA-21, without counts or sizes). Source: `projects`.
 - The archive view, "Every page, once": measured pages (ANLA-22). Source: `pages_known`.
 - The work view, "From scans to checked text": measured pages, read once and read twice (pages), then lines waiting for a person and finished documents (ANLW-01, ANLW-02 in part, ANLW-08, and the site-wide line count of ANLW-30). It also shows the unread pages line. Sources: `pages_known`, `pages_read_once`, `pages_read_twice`, `lines_waiting`, `documents_finished`.
-- One sentence closing each view: "More sections open as the work they measure starts." (Open Question 1).
+- One sentence closing each view: "More sections open as the work they measure starts." (Question 1).
 
 Left out until the producer row lands. Nothing below is rendered, and no field for any of it is promised yet in `src/desk/totals.ts`:
 
@@ -36,7 +36,7 @@ Left out until the producer row lands. Nothing below is rendered, and no field f
 - Holder kinds, rivers and empty channels (ANLA-31 to 33, ANLW-03, 05): row 16.
 - Document years (ANLA-34): rows 16 and 13.
 - Sun, Mars and Moon coverage (ANLA-35 to 39): row 30, with rounds from row 32 after row 31.
-- Pace since launch (ANLA-40, ANLA-41): history (Open Question 3) and rows 13, 14 and 30.
+- Pace since launch (ANLA-40, ANLA-41): history (Question 3) and rows 13, 14 and 30.
 - Scan available, translated, published and stamped stages (rest of ANLW-02): rows 16, 12, 13 and 14.
 - River dots, "Just now" and the live feed (ANLW-04, 11, 34): row 23.
 - Science river and sky grids (ANLW-06, 14 to 21): row 30. Contest chips (ANLW-22): row 32 after 31.
@@ -44,14 +44,14 @@ Left out until the producer row lands. Nothing below is rendered, and no field f
 - Dial, hourly series, weekday grid and family shares (ANLW-23 to 26, 28, 29, 35): history and rows 09, 11, 12, 14 and 30.
 - Queue ages and the per-queue breakdown (ANLW-27, rest of ANLW-30): rows 09, 11, 12 and 30.
 
-Also left out: an edge cache (Open Question 4) and a gallery specimen, because the page adds no shared component.
+Also left out: an edge cache (Question 4) and a gallery specimen, because the page adds no shared component.
 
 ## What Fred should know
 
 - With every counter at zero, the page shows little: the publication time, the open projects (on staging, `br-an`), and five counts at 0. Everything else appears once its producer row lands. That is the honest state of the work under decisions 197 and 198.
-- The view switch keeps the mockup's segmented look, but it is two links that reload the page rather than tabs (Open Question 2).
-- "People who settled a line in the last hour" (174b) needs the settle queue (row 11). Open Question 5 asks which closings count.
-- The deferred sections come back in one follow-up change after the first slice run (Open Question 6).
+- The view switch keeps the mockup's segmented look, but it is two links that reload the page rather than tabs (Question 2).
+- "People who settled a line in the last hour" (174b) needs the settle queue (row 11). Question 5 is decided (P100, "174a"): distinct people who closed a line with a final decision, leaving out returns with `neither` and known-answer check lines; "Pages read today" counts distinct pages with a checked reading since 00:00 UTC.
+- The deferred sections come back in one follow-up change after the first slice run (Question 6).
 - Two departures from the prompt, by choice: `first_event_at` ("No history yet", "since launch") is not shown because this change draws no history (D-6), and the work view gets a new heading, "From scans to checked text", because the mockup's own heading sits over a deferred chart (D-5).
 
 ## Capabilities
