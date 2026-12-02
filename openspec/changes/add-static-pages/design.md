@@ -246,6 +246,16 @@ Answer as "1a, 2b"; the default is shown with each, and the build uses it unless
 4. **404 wording.** (a) Keep 163's “This page is unidentified.” and drawn blurry dot with plain guidance below. A missing page asks only that the visitor go elsewhere. Keep the 500 plain. (b) Make both errors plain. Proposed: (a), once the egg list allows it. Invariant 8 bars eggs in actionable errors. The list excludes visible copy and omits this line. Use (b) until then.
 5. **Reading rules and marks on Docs.** The prompt asks Docs to "use its marks", but `agents.txt` version 4 has no transcription rules and no marks. (a) Docs shows only what `agents.txt` says; the reading rules, the marks table and the worked scan example appear when a change adds them to `agents.txt` (raising its version). (b) Docs shows the mockup's reading rules and marks now, labelled "Planned", before the file has them. Proposed: (a). Why: Docs must never promise an agent a contract the desk does not serve, and R090 asks for one list of marks.
 
+## Answers
+
+Fred approved the proposal on 2026-12-02 (decision P78, chat S-030, about 09:45) with the default (a) of every Open Question ("141a"):
+
+1. **Privacy address:** (a) the privacy text lives at `/terms#privacy`.
+2. **Founder credit:** (a) "Fred" until he gives his surname.
+3. **Launch Terms:** (a) production promotion is blocked until lawyer-reviewed Terms replace the draft and pass the page and sign-up checks.
+4. **404 wording:** (a) decision 163's line "This page is unidentified." with the blurry dot once the easter-egg list allows it; until then both error pages stay plain, as D-9 builds them.
+5. **Reading rules and marks on Docs:** (a) Docs shows only what `agents.txt` says today.
+
 ## Cross-review
 
 One round, 2026-12-02, both read-only on a scratch copy of the change, the prompt, the board decisions and the code it relies on (P14, P75). Astra high (Codex, account A): "approve with changes", 19 findings. Gemini Neon high (Antigravity): "approve with changes", 18 findings. A row cites the reviewer's number (A for Astra, N for Neon). Changes made after the round have not been reviewed again.

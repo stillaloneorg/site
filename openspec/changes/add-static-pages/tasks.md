@@ -8,12 +8,12 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-14, five Open Questions) and the `static-pages`, `site-shell` and `accounts` deltas
 - [x] 1.3 `openspec validate add-static-pages --strict` green (2026-12-02)
 - [x] 1.4 One cross-review round in parallel (P14, P75): Astra high (Codex, account A) "approve with changes", 19 findings; Gemini Neon high (Antigravity) "approve with changes", 18 findings; 37 findings in 31 rows: 31 accepted, 5 in part (A5, A11, N6, N14, N18), 1 rejected (N4); matrix in `design.md` → Cross-review; validation green again (2026-12-02)
-- [ ] 1.5 Pull request `feat/add-static-pages--proposal` → `feat/add-static-pages`
+- [x] 1.5 Pull request `feat/add-static-pages--proposal` → `feat/add-static-pages`: PR 32, head `12154e5`
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 5; record the answers in `design.md`
-- [ ] 2.2 Proposal merged into the accumulator; `main` merged in if it moved. Implementation starts after this
+- [x] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 5; record the answers in `design.md`: P78 (2026-12-02), default (a) for all five, recorded in `design.md` → Answers
+- [x] 2.2 Proposal merged into the accumulator; `main` merged in if it moved. Implementation starts after this: merge commit `dbf5021`; `main` is still `24874f3`, an ancestor (2026-12-02)
 
 ## 3. Shell, routes, errors and assets
 
