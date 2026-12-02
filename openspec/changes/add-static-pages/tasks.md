@@ -1,0 +1,72 @@
+TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/static-pages/spec.md`, the new scenario in `specs/site-shell/spec.md` and the new scenario in `specs/accounts/spec.md` has one test; the modified `design-system` requirement keeps its existing tests with its exact title (14 tests: the twelve `static-pages` scenarios and the `accounts` scenario in `test/static-pages.test.ts`, the footer scenario in `test/design.test.ts`). Parameterise across routes where a scenario names several. The modified requirements' existing scenarios keep their tests (`test/design.test.ts`, `test/sign-in.test.ts`, `test/accounts.test.ts`). Use `exports.default.fetch` on staging and `app.request(req, undefined, env)` with `ENVIRONMENT: "production"` where a scenario needs production, `test/helpers/sign-in.ts` for a signed-in person and a pending sign-up, and a `DB` wrapper whose `prepare` throws for the failure scenarios. Move timestamps in fixture rows instead of faking clocks. The full suite runs once at the end.
+
+Writer: the executor the integrator names at build time. The Claude session reviews the diff, runs the checks and commits. Every commit carries `Signed-off-by:`.
+
+## 1. Proposal
+
+- [x] 1.1 Read `main` at `24874f3` (the accumulator), the code and designs of rows 02 to 08, the planning files named by the prompt, and decisions P1 to P77. Recorded in `design.md` → Context
+- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-14, five Open Questions) and the `static-pages`, `site-shell` and `accounts` deltas
+- [x] 1.3 `openspec validate add-static-pages --strict` green (2026-12-02)
+- [x] 1.4 One cross-review round in parallel (P14, P75): Astra high (Codex, account A) "approve with changes", 19 findings; Gemini Neon high (Antigravity) "approve with changes", 18 findings; 37 findings in 31 rows: 31 accepted, 5 in part (A5, A11, N6, N14, N18), 1 rejected (N4); matrix in `design.md` → Cross-review; validation green again (2026-12-02)
+- [ ] 1.5 Pull request `feat/add-static-pages--proposal` → `feat/add-static-pages`
+
+## 2. Gate: Fred approves the proposal
+
+- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 5; record the answers in `design.md`
+- [ ] 2.2 Proposal merged into the accumulator; `main` merged in if it moved. Implementation starts after this
+
+## 3. Shell, routes, errors and assets
+
+- **Files:** `src/index.tsx` (row 25 block, D-1), `src/pages/routes.tsx`, `src/pages/page.tsx`, `src/pages/errors.tsx` (D-2, D-9), `src/design/shell.tsx` (`paths`, D-10), `public/assets/static-pages/v1/pages.css`, `test/static-pages.test.ts`.
+
+- [ ] 3.1 Write the tests below first; record the red run
+- [ ] 3.1.1 Missing pages return the agreed 404 and staging noindex
+- [ ] 3.1.2 A session lookup failure returns a plain 500 and staging noindex
+- [ ] 3.1.3 Health, agent replies, Home and the production gallery keep their contracts
+- [ ] 3.2 Implement D-1, D-2 and D-9; record the green run and that the existing `design`, `site`, `sign-in`, `accounts`, `agent-pairing` and `job-desk` tests still pass
+
+## 4. Film, pages and footer
+
+- **Files:** `src/design/film.tsx` (D-7), `public/assets/static-pages/v1/pages.js`, `public/assets/static-pages/v1/plan-poster.webp` (copied unchanged from `15-videos/02-plan/final/poster.webp`; check it is 72,498 bytes), `src/pages/roadmap.tsx` (D-3), `src/pages/docs.tsx` (D-4), `src/pages/about.tsx` (D-5), `src/pages/terms.tsx` (D-6), `src/pages/status.tsx` (D-8), `src/accounts/routes.tsx` (one link under `<Terms />`), `src/design/shell.tsx` (`Footer`, D-10), `public/assets/static-pages/v1/pages.css`, `test/static-pages.test.ts`, `test/design.test.ts` (footer list, the row 25 footer test, `js` in the `public/` repository-text glob).
+
+- [ ] 4.1 Write the tests below first; record the red run
+- [ ] 4.1.1 The film has a watch link and loads only local resources before Play
+- [ ] 4.1.2 Each page renders readable HTML with the correct account and menu state
+- [ ] 4.1.3 Roadmap distinguishes planned, open, paused and unavailable
+- [ ] 4.1.4 Docs links to the current-origin contract
+- [ ] 4.1.5 About labels its example and links to available evidence
+- [ ] 4.1.6 Viewing sign-up's Terms on the public page records no acceptance
+- [ ] 4.1.7 The launch check rejects draft Terms on either surface
+- [ ] 4.1.8 Privacy explains current and later email uses, cookies and YouTube
+- [ ] 4.1.9 Status distinguishes measured zero, absent data, stale totals and a failed run
+- [ ] 4.1.10 Footer links reach the agreed paths and About anchors (in `test/design.test.ts`)
+- [ ] 4.2 Implement D-3 to D-8 and D-10, copying titles and sentences from the approved mockups as D-3 to D-5 say; record the green run
+
+## 5. Gallery and screenshots
+
+- **Files:** `src/design/gallery.tsx` (row 25 section, D-11), `scripts/gallery-screenshots.sh` (D-11), `test/static-pages.test.ts`.
+
+- [ ] 5.1 Write the test below first; record the red run
+- [ ] 5.1.1 Both gallery themes render and the shell meets its script budget
+- [ ] 5.2 Implement D-11; record the green run
+- [ ] 5.3 By hand in a local browser (`npm run dev`): Enter and a click on the film both insert the titled iframe, move focus to it and leave the "Watch on YouTube" link; a modifier click opens YouTube; Copy on Docs says "Copied."; with clipboard permission refused it selects the line and says "Select the line and copy it."; the Copy button appears without moving the line
+
+## 6. Budget, knowledge layer and checks
+
+- **Files:** `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/decisions.md`.
+
+- [ ] 6.1 Measure and record in the pull request: HTML bytes per page from the Workers pool (signed out), `pages.css` and `pages.js` raw and gzipped, the poster bytes; compare with D-12 and say any figure above it
+- [ ] 6.2 Before the pull request (P21), Lighthouse mobile (throttled, cold) against the local Worker on `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status` and `/_gallery`: the command, score, LCP and its element, CLS, request count and transferred bytes per page. The 404 and 500 are measured through the gallery's fixtures if Lighthouse refuses an error status, and their real status is checked with `curl`
+- [ ] 6.3 `README.md`, `CLAUDE.md` and `AGENTS.md`: "Where things live" (`src/pages/`, `src/design/film.tsx`, `public/assets/static-pages/v1/`, `test/static-pages.test.ts`) and "State" (the Worker serves Roadmap, Docs, About, Terms and Status and its own 404 and 500 pages)
+- [ ] 6.4 `docs/decisions.md`: one row per accepted design decision and one for Fred's answers
+- [ ] 6.5 `npm run typecheck`, `npm test` and `openspec validate add-static-pages --strict` green, times [measured]; confirm that no file under `src/desk/`, `src/registry/`, `src/agents/`, `migrations/`, `public/assets/v1/`, `public/assets/v2/` or `public/assets/fonts/`, nor `src/accounts/terms.tsx`, `src/design/components.tsx`, `public/_headers`, `wrangler.jsonc` or `vitest.config.ts` changed since `main`
+
+## 7. Staging (owed after the final merge, on Fred's word)
+
+Access credentials (P27) go only to `https://staging.stillalone.org`.
+
+- [ ] 7.1 Captures of the gallery and the five pages and one missing path at 1440, 1024 and 390 px in both themes with `scripts/gallery-screenshots.sh https://staging.stillalone.org <folder outside Git>`; review them outside Git
+- [ ] 7.2 By hand on staging: keyboard through each page; each page with JavaScript off (Roadmap stage links, Docs line selectable, film link opens YouTube); no horizontal scroll at 390 px; focus lands in the iframe after Play; the film plays with captions offered; a cold network trace of Roadmap before Play has no request to a YouTube or Google host, and one after Play shows `youtube-nocookie.com`
+- [ ] 7.3 Repeat 6.2 on staging behind Access: record the command, score, LCP and its element, CLS, request count and transferred bytes per page
+- [ ] 7.4 The 500 by injected failure in isolation (local `wrangler dev` with a session cookie and a `DB` that refuses the session query), never on staging's shared database
+- [ ] 7.5 Report to Fred: the poster and script sizes, every budget missed, and that field INP waits for traffic
