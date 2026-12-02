@@ -34,7 +34,7 @@ it("The export can be read back into an empty database", async () => {
   const a = await first();
   await second(a.id, ["l1"]);
   await person("settler");
-  await decide("l1", "d1", "settler");
+  await decide("a2:1", "d1", "settler");
   await tick("* * * * *");
   await db.exec("INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at) VALUES ('lease-a', 'agent-a', 'archive', 'portuguese-file/d001', 10, 1210, 30)");
 
