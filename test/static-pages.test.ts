@@ -474,9 +474,23 @@ describe("row 25: film and pages", () => {
     expect(text).toMatch(/later[^.]*delet/i);
     expect(text).toMatch(/receipts?[^.]*gifts?|gifts?[^.]*receipts?/i);
     expect(text).toMatch(/handle is public/i);
-    for (const cookie of ["theme", "__Host-sa_session", "__Host-sa_link", "__Host-sa_signup", "__Host-sa_oauth", "__Host-sa_pair"]) {
+    for (const cookie of [
+      "theme", "__Host-sa_session", "__Host-sa_link", "__Host-sa_signup", "__Host-sa_oauth", "__Host-sa_pair",
+      "__Host-sa_analytics", "__Host-sa_recordings",
+    ]) {
       expect(text).toContain(cookie);
     }
+    expect(await elements(privacy, "#cookie-choices")).toHaveLength(1);
+    const lists = await elements(privacy, "ul");
+    expect(lists[0].text).not.toContain("_ga");
+    expect(lists[0].text).not.toContain("_clck");
+    expect(text).toContain("_ga");
+    expect(text).toContain("_clck");
+    const viewList = lists.findIndex(list => list.text.includes("_ga"));
+    const recordingList = lists.findIndex(list => list.text.includes("_clck"));
+    expect(viewList).toBeGreaterThan(0);
+    expect(recordingList).toBeGreaterThan(0);
+    expect(viewList).not.toBe(recordingList);
     expect(text).toMatch(/play(?:ing)?[^.]*loads? YouTube \(Google\)/i);
   });
 
