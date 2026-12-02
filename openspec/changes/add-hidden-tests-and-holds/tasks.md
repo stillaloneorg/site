@@ -8,13 +8,13 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.2 Cut `proposal.md`, `design.md` and the `hidden-tests` delta to P96 (hold and seed export); "What was cut and why" in `proposal.md`
 - [x] 1.3 `openspec validate add-hidden-tests-and-holds --strict` green
 - [x] 1.4 Reviews of the cut text: Astra high and Fable, read-only, one round on `da671e5`; accepted findings in one fix commit; table in `design.md` → Findings of the reviews
-- [ ] 1.5 Pull request `feat/add-hidden-tests-and-holds--proposal` → `feat/add-hidden-tests-and-holds`
+- [x] 1.5 Pull request `feat/add-hidden-tests-and-holds--proposal` → `feat/add-hidden-tests-and-holds` [PR 36, merged as `e9f9caf` (P98)]
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Row 09 built and merged to `main`, with `compare`, `normalize` and its step 7.1 exclusion test importable by a Node script; this proposal rebased on the merged names, differences listed in the pull request
-- [ ] 2.2 Fred approves (P96 gave the scope and answers 164.1 to 164.7; 164.5 deferred by P97)
-- [ ] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
+- [ ] 2.1 Row 09 built and merged to `main`, with `compare`, `normalize` and its step 7.1 exclusion test importable by a Node script; this proposal rebased on the merged names, differences listed in the pull request [open: row 09's build is merged into `feat/add-reading-pipeline` (`6f7435a`, P100), not `main`; this build uses its names, differences in the build's pull request]
+- [x] 2.2 Fred approves (P96 gave the scope and answers 164.1 to 164.7; 164.5 deferred by P97) [P98 "167a merge"; the answers of P96 and P97 are in `design.md` → Answers; P100 holds no answer for row 10]
+- [x] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this [`e9f9caf`; `main` came in through row 09's branch, `6c63e5c` (P101 "179")]
 
 ## 3. Seed export
 
