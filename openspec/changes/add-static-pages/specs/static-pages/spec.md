@@ -99,7 +99,7 @@ For any path other than the machine paths (`/desk` and `/agents` and their subpa
 - **WHEN** `/no-such-page?token=abc` is requested on staging, signed out and then with a valid session
 - **THEN** both replies are 404 HTML in the shell titled "Page not found · Still Alone", with links to `/` and `/status`, `Cache-Control` containing `no-store` and `X-Robots-Tag: noindex, nofollow`
 - **AND** neither contains `no-such-page` or `abc`, and the signed-in one shows the person's handle
-- **AND** `/desk/no-such-call` answers 404 with the text body `404 Not Found`
+- **AND** `/agents/no-such-call` answers 404 with the text body `404 Not Found`, and `/desk/no-such-call` keeps the desk's own JSON reply
 
 #### Scenario: A session lookup failure returns a plain 500 and staging noindex
 - **GIVEN** a request to `/about` with a session cookie, and a database whose session query throws `D1 broke`

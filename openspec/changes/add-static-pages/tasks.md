@@ -19,11 +19,11 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/index.tsx` (row 25 block, D-1), `src/pages/routes.tsx`, `src/pages/page.tsx`, `src/pages/errors.tsx` (D-2, D-9), `src/design/shell.tsx` (`paths`, D-10), `public/assets/static-pages/v1/pages.css`, `test/static-pages.test.ts`.
 
-- [ ] 3.1 Write the tests below first; record the red run
-- [ ] 3.1.1 Missing pages return the agreed 404 and staging noindex
-- [ ] 3.1.2 A session lookup failure returns a plain 500 and staging noindex
-- [ ] 3.1.3 Health, agent replies, Home and the production gallery keep their contracts
-- [ ] 3.2 Implement D-1, D-2 and D-9; record the green run and that the existing `design`, `site`, `sign-in`, `accounts`, `agent-pairing` and `job-desk` tests still pass
+- [x] 3.1 Write the tests below first; record the red run: `npx vitest run test/static-pages.test.ts` failed to load, `Cannot find module '../src/pages/routes'` (2026-12-02 10:57)
+- [x] 3.1.1 Missing pages return the agreed 404 and staging noindex
+- [x] 3.1.2 A session lookup failure returns a plain 500 and staging noindex
+- [x] 3.1.3 Health, agent replies, Home and the production gallery keep their contracts
+- [x] 3.2 Implement D-1, D-2 and D-9; record the green run and that the existing `design`, `site`, `sign-in`, `accounts`, `agent-pairing` and `job-desk` tests still pass: `test/static-pages.test.ts` 3 of 3; with those six files 112 of 112 in 3.7 s; full suite 209 of 209 in 6.5 s; `tsc` clean (2026-12-02 11:02). Mutations caught: logging the message instead of the name, and dropping `Referrer-Policy`. Two scenario fixes against code that predates this row: the 404 scenario's `/desk/no-such-call` keeps the desk's own JSON reply (`src/desk/routes.ts` answers it), so the plain text 404 is checked on `/agents/no-such-call`; and `sign-in.test.ts` "The old link path is not served" now checks `Referrer-Policy: no-referrer` and that the token is not echoed instead of a page without assets (its spec asks only for the 404 and the unused link)
 
 ## 4. Film, pages and footer
 

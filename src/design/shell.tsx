@@ -16,6 +16,7 @@ const paths = new Map([
   ["Dashboard", "/dashboard"], ["Review", "/review"], ["Profile and team", "/account"],
   ["Agent setup", "/agent-setup"], ["Sign out", "/sign-out"], ["Method", "/about#method"],
   ["How to verify a document", "/about#verify"], ["Status", "/status"],
+  ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
