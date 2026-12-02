@@ -365,6 +365,7 @@ Diff: at most about W = 2,000,000 steps and a trace of at most (D + 1) × (N + M
 - **The pair table is preliminary** (157): Opus adjudicated the answer key, which likely favours Claude readers; refreshes are reviewed pull requests.
 - **Race of two sends with different texts on one lease** leaves an unreferenced object (row 07 Risks, P72). Unchanged.
 - **A mean over all time** lags a recent change in waits; the oldest wait is the live signal.
+- **A lone `\r` beside a spliced `\n`** (found at build): when one reading ends lines with a lone `\r` and the other with `\n`, a chosen span can put a `\n` right after a kept `\r`, and step 8 reads the pair as one break, so the agreed text loses a blank line there. Accepted: rare, no word changes, and the same raw pair always gives the same text. Case folding and the letter and digit classes of step 7 use the runtime's Unicode tables, not a pinned copy of 15.1; characters added in a later Unicode version could fold differently.
 
 ## Rollback
 

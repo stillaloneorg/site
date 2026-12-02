@@ -1,3 +1,312 @@
-// Design D-7 defines the comparison rule and its UTF-8 byte spans.
 export const rule = "layout-2";
+export const W = 2_000_000;
 export type Item = { a_start: number; a_end: number; b_start: number; b_end: number };
+export type Token = { text: string; start: number; end: number; line: number; brk: boolean };
+type Edit = "=" | "-" | "+";
+
+function byteWidth(point: number): number {
+  if (point < 0x80) return 1;
+  if (point < 0x800) return 2;
+  return point < 0x10000 ? 3 : 4;
+}
+
+// D-7 steps 1–2
+export function tokens(raw: string): Token[] {
+  const page: Token[] = [];
+  let offset = 0, byte = 0, line = 1, throughLastWord = 0;
+  while (offset < raw.length) {
+    const char = raw[offset];
+    if (char === " " || char === "\t") {
+      offset++;
+      byte++;
+    } else if (char === "\r" || char === "\n") {
+      const length = char === "\r" && raw[offset + 1] === "\n" ? 2 : 1;
+      if (throughLastWord) {
+        page.push({ text: raw.slice(offset, offset + length), start: byte, end: byte + length, line, brk: true });
+      }
+      offset += length;
+      byte += length;
+      line++;
+    } else {
+      const start = byte, from = offset;
+      do {
+        const point = raw.codePointAt(offset)!;
+        byte += byteWidth(point);
+        offset += point > 0xffff ? 2 : 1;
+      } while (offset < raw.length && !/[ \t\r\n]/.test(raw[offset]));
+      page.push({ text: raw.slice(from, offset), start, end: byte, line, brk: false });
+      throughLastWord = page.length;
+    }
+  }
+  page.length = throughLastWord;
+  return page;
+}
+
+// D-7 step 3
+function predecessor(row: Int32Array, column: number, k: number, n: number, m: number): number {
+  const down = column < row.length ? row[column] : -1;
+  const left = column > 0 ? row[column - 1] : -1;
+  const rightFits = left >= 0 && left < n;
+  if (down >= 0 && down - k <= m && (!rightFits || down >= left + 1)) return column;
+  return rightFits ? column - 1 : -1;
+}
+
+function traceback(trace: Int32Array[], n: number, m: number): Edit[] {
+  const edits: Edit[] = [];
+  let x = n, k = n - m;
+  for (let d = trace.length - 1; d > 0; d--) {
+    const column = (k + d) / 2;
+    const row = trace[d - 1];
+    const from = predecessor(row, column, k, n, m);
+    const down = from === column;
+    const start = row[from] + (down ? 0 : 1);
+    while (x > start) {
+      edits.push("=");
+      x--;
+    }
+    edits.push(down ? "+" : "-");
+    x = row[from];
+    k += down ? 1 : -1;
+  }
+  while (x-- > 0) edits.push("=");
+  return edits.reverse();
+}
+
+export function script(a: Token[], b: Token[]): Edit[] | null {
+  const n = a.length, m = b.length;
+  const trace: Int32Array[] = [];
+  for (let d = 0; d * (n + m) <= W; d++) {
+    const row = new Int32Array(d + 1).fill(-1);
+    trace.push(row);
+    for (let column = 0; column <= d; column++) {
+      const k = 2 * column - d;
+      let x = 0;
+      if (d > 0) {
+        const previous = trace[d - 1];
+        const from = predecessor(previous, column, k, n, m);
+        if (from < 0) continue;
+        x = previous[from] + (from === column ? 0 : 1);
+      }
+      let y = x - k;
+      while (x < n && y < m && a[x].brk === b[y].brk && (a[x].brk || a[x].text === b[y].text)) {
+        x++;
+        y++;
+      }
+      row[column] = x;
+      if (x === n && y === m) return traceback(trace, n, m);
+    }
+  }
+  return null;
+}
+
+function spanStart(page: Token[], first: number): number {
+  return page[first - 1]?.end ?? page[0]?.start ?? 0;
+}
+
+function spanEnd(page: Token[], after: number): number {
+  return page[after]?.start ?? page[after - 1]?.end ?? 0;
+}
+
+// D-7 steps 4–6
+function items(a: Token[], b: Token[], edits: Edit[]): Item[] {
+  const result: Item[] = [];
+  let x = 0, y = 0, i = 0, lastAnchor = 0, mayJoin = false;
+  while (i < edits.length) {
+    if (edits[i] === "=") {
+      if (a[x].brk) mayJoin = false;
+      x++;
+      y++;
+      i++;
+      continue;
+    }
+    const firstA = x, firstB = y;
+    let firstWord: Token | undefined;
+    let breaksOnly = true;
+    while (i < edits.length && edits[i] !== "=") {
+      if (edits[i++] === "-") {
+        const token = a[x++];
+        if (!token.brk) {
+          firstWord ??= token;
+          breaksOnly = false;
+        }
+      } else if (!b[y++].brk) {
+        breaksOnly = false;
+      }
+    }
+    const anchor = mayJoin ? lastAnchor : firstWord?.line ??
+      (firstA < x ? a[firstA].line : (a[firstA - 1] ?? a[firstA])?.line) ?? 1;
+    mayJoin = !mayJoin && breaksOnly;
+    if (anchor === lastAnchor) {
+      const last = result[result.length - 1];
+      last.a_end = spanEnd(a, x);
+      last.b_end = spanEnd(b, y);
+    } else {
+      result.push({ a_start: spanStart(a, firstA), a_end: spanEnd(a, x),
+        b_start: spanStart(b, firstB), b_end: spanEnd(b, y) });
+    }
+    lastAnchor = anchor;
+  }
+  return result;
+}
+
+// D-7 step 9
+function lines(page: Token[]) {
+  const result: { start: number; end: number }[] = [];
+  let start = page[0]?.start, end = start;
+  for (const token of page) {
+    if (token.brk) {
+      result.push({ start, end });
+      start = end = token.end;
+    } else {
+      if (start === end) start = token.start;
+      end = token.end;
+    }
+  }
+  if (page.length) result.push({ start, end });
+  return result;
+}
+
+function linePairs(a: Token[], b: Token[]): Item[] {
+  const left = lines(a), right = lines(b);
+  const count = Math.max(1, Math.min(left.length, right.length));
+  return Array.from({ length: count }, (_, i) => ({
+    a_start: left[i]?.start ?? 0,
+    a_end: (i + 1 === count ? left.at(-1) : left[i])?.end ?? 0,
+    b_start: right[i]?.start ?? 0,
+    b_end: (i + 1 === count ? right.at(-1) : right[i])?.end ?? 0,
+  }));
+}
+
+export function align(a: string, b: string): Item[] {
+  const left = tokens(a), right = tokens(b);
+  const edits = script(left, right);
+  return edits ? items(left, right, edits) : linePairs(left, right);
+}
+
+// D-7 step 7.1
+const checkbox = /[☐☑☒✓✔✗✘]|\[[ xX]?\]|\([ xX]?\)/;
+type Passage = { part: Token[]; previous?: Token; excluded: boolean };
+
+function spanReader(raw: string, page: Token[]) {
+  let offset = 0, byte = 0, index = 0, inMark = false;
+  function advance(target: number) {
+    while (byte < target) {
+      const point = raw.codePointAt(offset)!;
+      if (point === 0x5b) inMark = true;
+      if (point === 0x5d || point === 13 || point === 10) inMark = false;
+      byte += byteWidth(point);
+      offset += point > 0xffff ? 2 : 1;
+    }
+  }
+  return (start: number, end: number): Passage => {
+    advance(start);
+    const from = offset;
+    const inside = inMark && offset < raw.length && raw[offset] !== "\r" && raw[offset] !== "\n";
+    advance(end);
+    const text = raw.slice(from, offset);
+    while (index < page.length && page[index].end <= start) index++;
+    const first = index;
+    while (index < page.length && page[index].end <= end) index++;
+    return { part: page.slice(first, index), previous: page[first - 1],
+      excluded: inside || text.includes("[") || text.includes("]") || checkbox.test(text) };
+  };
+}
+
+// D-7 step 7.2
+const hyphens = "-‐‑";
+const dashes = hyphens + "‒–—―";
+const innerPunctuation = "'‘’" + dashes;
+const punctuation = new Set('.,;:!?¡¿…()"‚“”„«»‹›' + innerPunctuation);
+const digit = /\p{Nd}/u;
+const letterOrMark = /[\p{L}\p{M}]/u;
+const hyphenEnding = new RegExp(`\\p{L}[${hyphens}]$`, "u");
+
+function fold(word: string): string {
+  const points = Array.from(word);
+  let result = "";
+  for (let i = 0; i < points.length;) {
+    const point = points[i];
+    if (!punctuation.has(point)) {
+      const lower = point.toLowerCase();
+      result += Array.from(lower).length === 1 ? lower : point;
+      i++;
+      continue;
+    }
+    const start = i;
+    let hasInner = false;
+    do {
+      if (innerPunctuation.includes(points[i])) hasInner = true;
+      i++;
+    } while (punctuation.has(points[i]));
+    const before = points[start - 1] ?? "", after = points[i] ?? "";
+    if (digit.test(before) || digit.test(after) || (hasInner && letterOrMark.test(before) && letterOrMark.test(after))) {
+      result += points.slice(start, i).join("");
+    }
+  }
+  return result;
+}
+
+function equal(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((word, i) => word === b[i]);
+}
+
+function hasHyphenBreak({ part, previous }: Passage): boolean {
+  return part.some((token, i) => token.brk && hyphenEnding.test((i ? part[i - 1] : previous)?.text ?? ""));
+}
+
+function mergedWords(part: Token[]): string[] {
+  const words: string[] = [];
+  for (let i = 0; i < part.length; i++) {
+    if (part[i].brk) continue;
+    let word = part[i].text;
+    while (part[i + 1]?.brk && part[i + 2] && !part[i + 2].brk && hyphenEnding.test(part[i].text)) {
+      i += 2;
+      word = word.slice(0, -1) + part[i].text;
+    }
+    words.push(word);
+  }
+  return words;
+}
+
+// D-7 steps 7.3–7.5
+function decision(a: Passage, b: Passage): "A" | "B" | "open" {
+  const excluded = a.excluded || b.excluded;
+  const word = excluded ? (text: string) => text : fold;
+  const sequence = (part: Token[]) => part.map(t => t.brk ? "\n" : word(t.text)).filter(Boolean);
+  const left = sequence(a.part), right = sequence(b.part);
+  if (!excluded && equal(left, right)) return "A";
+
+  const leftWords = left.filter(t => t !== "\n"), rightWords = right.filter(t => t !== "\n");
+  const leftHyphen = hasHyphenBreak(a), rightHyphen = hasHyphenBreak(b);
+  if (equal(leftWords, rightWords)) return rightHyphen && !leftHyphen ? "B" : "A";
+  if (leftHyphen === rightHyphen) return "open";
+  const merged = mergedWords(leftHyphen ? a.part : b.part).map(word).filter(Boolean);
+  if (!equal(merged, leftHyphen ? rightWords : leftWords)) return "open";
+  return leftHyphen ? "A" : "B";
+}
+
+export function compare(a: string, b: string): { open: Item[]; fromB: Item[] } {
+  const left = tokens(a), right = tokens(b);
+  const edits = script(left, right);
+  if (!edits) return { open: linePairs(left, right), fromB: [] };
+  const readA = spanReader(a, left), readB = spanReader(b, right);
+  const open: Item[] = [], fromB: Item[] = [];
+  for (const item of items(left, right, edits)) {
+    const side = decision(readA(item.a_start, item.a_end), readB(item.b_start, item.b_end));
+    if (side === "B") fromB.push(item);
+    if (side === "open") open.push(item);
+  }
+  return { open, fromB };
+}
+
+// D-7 step 8
+export function normalize(text: string): string {
+  const result: string[] = [];
+  let afterWord = false;
+  for (const token of tokens(text)) {
+    if (afterWord && !token.brk) result.push(" ");
+    result.push(token.brk ? "\n" : token.text);
+    afterWord = !token.brk;
+  }
+  return result.join("");
+}

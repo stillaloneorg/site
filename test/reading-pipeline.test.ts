@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
-import { rule, type Item } from "../src/desk/compare";
+import { align, compare, normalize, rule, script, tokens, W, type Item, type Token } from "../src/desk/compare";
 import { secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
@@ -338,5 +338,489 @@ describe("pairs.ts", () => {
     expect(projectWinners(aKey, [opusMedium, opusHigh, opusHigh, astraHigh]).sort()).toEqual([high, medium]);
     expect(projectWinners(key("grok", "high"), [opusHigh, astraHigh])).toEqual([aKey]);
     expect(projectWinners(aKey, [astraHigh, { model: opusHigh.model, effort: null }])).toEqual([]);
+  });
+});
+
+describe("compare", () => {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const bytes = (s: string) => encoder.encode(s).length;
+  const item = (a_start: number, a_end: number, b_start: number, b_end: number): Item =>
+    ({ a_start, a_end, b_start, b_end });
+  // For an unmatched word or a group spanning the entire page, both spans cover all raw bytes.
+  const whole = (a: string, b: string) => item(0, bytes(a), 0, bytes(b));
+  type Side = "A" | "B";
+  type Choice = { span: Item; side: Side };
+
+  function splice(a: string, b: string, choices: Choice[]) {
+    const originalA = encoder.encode(a);
+    const originalB = encoder.encode(b);
+    let result = originalA;
+    for (const { span, side } of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
+      const part = side === "A"
+        ? originalA.subarray(span.a_start, span.a_end)
+        : originalB.subarray(span.b_start, span.b_end);
+      const next = new Uint8Array(result.length - (span.a_end - span.a_start) + part.length);
+      next.set(result.subarray(0, span.a_start));
+      next.set(part, span.a_start);
+      next.set(result.subarray(span.a_end), span.a_start + part.length);
+      result = next;
+    }
+    return normalize(decoder.decode(result));
+  }
+
+  function agreed(a: string, b: string, choices: Side[]) {
+    const { open, fromB }: { open: Item[]; fromB: Item[] } = compare(a, b);
+    expect(choices).toHaveLength(open.length);
+    return splice(a, b, [
+      ...open.map((span, i) => ({ span, side: choices[i] })),
+      ...fromB.map((span): Choice => ({ span, side: "B" })),
+    ]);
+  }
+
+  function checkItem(a: string, b: string, span: Item, decision: Side | "open") {
+    expect(align(a, b), JSON.stringify([a, b])).toEqual([span]);
+    expect(compare(a, b), JSON.stringify([a, b])).toEqual({
+      open: decision === "open" ? [span] : [], fromB: decision === "B" ? [span] : [],
+    });
+  }
+
+  it("Token offsets count UTF-8 bytes and break tokens end their original lines", () => {
+    // Leading CRLF takes two bytes. É takes two, the emoji four and CRLF two.
+    const raw = "\r\n É\t😀 \r\n \t\rZ\nQ\n";
+    expect(tokens(raw)).toEqual([
+      { text: "É", start: 3, end: 5, line: 2, brk: false },
+      { text: "😀", start: 6, end: 10, line: 2, brk: false },
+      { text: "\r\n", start: 11, end: 13, line: 2, brk: true },
+      { text: "\r", start: 15, end: 16, line: 3, brk: true },
+      { text: "Z", start: 16, end: 17, line: 4, brk: false },
+      { text: "\n", start: 17, end: 18, line: 4, brk: true },
+      { text: "Q", start: 18, end: 19, line: 5, brk: false },
+    ]);
+    const normalized = "É 😀\n\nZ\nQ";
+    expect(normalize(raw)).toBe(normalized);
+    expect(align(raw, normalized)).toEqual([]);
+    expect(tokens(" \r\n\t")).toEqual([]);
+    expect(normalize(" \r\n\t")).toBe("");
+    expect(normalize(" \u00a0a\t b\u00a0 ")).toBe("\u00a0a b\u00a0");
+  });
+
+  it("The worked page settles the break and hrs and opens only the final line", () => {
+    const a = "REPORT  NO. 12\nDate: 3 March 1952 \nObject seen at 21.40 hrs\nover the  north field.";
+    const b = "REPORT NO. 12\nDate: 3 March\n1952\nObject seen at 21.40 hrs.\nover the north feild.\n[signature]";
+    expect([bytes(a), bytes(b)]).toEqual([82, 92]);
+    const final = item(75, 82, 73, 92);
+    expect(align(a, b)).toEqual([item(28, 29, 27, 28), item(55, 59, 53, 58), final]);
+    expect(compare(a, b)).toEqual({ open: [final], fromB: [] });
+    expect(agreed(a, b, ["B"])).toBe("REPORT NO. 12\nDate: 3 March 1952\nObject seen at 21.40 hrs\nover the north feild.\n[signature]");
+  });
+
+  it("Repeated words, an interior insertion and edits at the page start keep their separators", () => {
+    for (const [a, b, span, edits] of [
+      ["the the report", "the report", item(3, 8, 3, 4), "=-="],
+      ["red car", "red fast car", item(3, 4, 3, 9), "=+="],
+      ["new start of page", "start of page", item(0, 4, 0, 0), "-==="],
+      ["start of page", "new start of page", item(0, 0, 0, 4), "+==="],
+    ] as const) {
+      expect(script(tokens(a), tokens(b))).toEqual([...edits]);
+      checkItem(a, b, span, "open");
+      expect(agreed(a, b, ["A"])).toBe(a);
+      expect(agreed(a, b, ["B"])).toBe(b);
+    }
+  });
+
+  it("Adjacent changed lines accept opposite choices across a length-changing UTF-8 edit", () => {
+    const a = "the the report\nÍNDICE geral\nnorth field.";
+    const b = "the report\nnorth feild.\n[signature]";
+    const spans = [item(3, 8, 3, 4), item(15, 29, 11, 11), item(34, 41, 16, 35)];
+    expect(align(a, b)).toEqual(spans);
+    expect(compare(a, b)).toEqual({ open: spans, fromB: [] });
+    expect(agreed(a, b, ["B", "A", "B"])).toBe("the report\nÍNDICE geral\nnorth feild.\n[signature]");
+    expect(agreed(a, b, ["A", "B", "A"])).toBe("the the report\nnorth field.");
+    expect(agreed(a, b, ["B", "B", "B"])).toBe(b);
+  });
+
+  it("A moved break takes A, while a nearby word change stays open", () => {
+    const a = "x y\nz w", b = "x y z\nw";
+    const moved = item(3, 6, 3, 6);
+    expect(script(tokens(a), tokens(b))).toEqual(["=", "=", "-", "=", "+", "="]);
+    checkItem(a, b, moved, "A");
+    expect(splice(a, b, [{ span: moved, side: "A" }])).toBe(a);
+    expect(splice(a, b, [{ span: moved, side: "B" }])).toBe(b);
+    expect(agreed(a, b, [])).toBe(a);
+
+    const c = "o p\nq r s", d = "o\np q r s2";
+    const last = item(7, 9, 7, 10);
+    expect(align(c, d)).toEqual([item(1, 4, 1, 4), last]);
+    expect(compare(c, d)).toEqual({ open: [last], fromB: [] });
+    expect(agreed(c, d, ["B"])).toBe("o p\nq r s2");
+    checkItem("a b\nc d", "a b c e", item(3, 7, 3, 7), "open");
+  });
+
+  const dashes = "-‐‑‒–—―";
+  const apostrophes = "'‘’";
+  const punctuation = new Set(`.,;:!?¡¿…()"'‘’‚“”„«»‹›${dashes}`);
+
+  it("Each listed punctuation character drops at either word edge and unlisted signs survive", () => {
+    for (const p of punctuation) {
+      for (const a of [p + "word", "word" + p]) checkItem(a, "word", whole(a, "word"), "A");
+    }
+    // Every non-P sign named in step 7.2, plus a combining mark, another letter and a digit.
+    for (const p of "[]{}/\\%‰°º$€£¥+−×÷=<>±#№§&*_@|¦\u0301字٧") {
+      const a = "word" + p;
+      checkItem(a, "word", whole(a, "word"), "open");
+    }
+  });
+
+  it("Case folds one code point at a time and preserves accents and dotted İ", () => {
+    for (const [a, b] of [
+      ["Field", "field"], ["ÍNDICE", "índice"], ["ΟΣ", "οσ"], ["“bright”", '"bright"'], ["REPORT no.", "Report No"],
+    ]) {
+      checkItem(a, b, whole(a, b), "A");
+    }
+    // The initial Í takes two UTF-8 bytes and the other five letters take one each.
+    checkItem("ÍNDICE", "INDICE", item(0, 7, 0, 6), "open");
+    for (const b of ["i", "i\u0307"]) checkItem("İ", b, whole("İ", b), "open");
+    checkItem("İ.", "İ", whole("İ.", "İ"), "A");
+  });
+
+  it("Punctuation runs touching digits, changed numbers and word order stay open", () => {
+    for (const [a, b] of [
+      ["21.40", "21,40"], ["1952.", "1952"], ["-5", "5"], ["5200,10", "520010"],
+      ["5200.10", "5200,10"], ["31/05/1998", "31.05.1998"], ["$25", "25"],
+      ["a.,٣", "a٣"], ["1952", "1925"], ["12 NO.", "NO. 12"],
+    ]) checkItem(a, b, whole(a, b), "open");
+  });
+
+  it("Inner apostrophes and dashes survive while dotted initials and empty folded tokens settle", () => {
+    for (const p of apostrophes + dashes) {
+      const a = "well" + p + "known";
+      checkItem(a, "wellknown", whole(a, "wellknown"), "open");
+    }
+    for (const [a, b] of [["O'Brien", "OBrien"], ["don't", "dont"], ["e\u0301’-z", "e\u0301z"], ["word,word", "word, word"]]) {
+      checkItem(a, b, whole(a, b), "open");
+    }
+    checkItem("U.S.A.", "USA", whole("U.S.A.", "USA"), "A");
+    // The punctuation-only token and spaces lie between the end of "a" and the start of "b".
+    checkItem("a … b", "a b", item(1, 6, 1, 2), "A");
+  });
+
+  it("Each checkbox glyph and typed stand-in prevents folding the surrounding item", () => {
+    for (const box of ["☐", "☑", "☒", "✓", "✔", "✗", "✘", "[]", "[ ]", "[x]", "[X]", "()", "( )", "(x)", "(X)"]) {
+      // Two changes on the same line enclose the otherwise shared checkbox.
+      const a = "Yes " + box + " No", b = "yes " + box + " no";
+      checkItem(a, b, whole(a, b), "open");
+    }
+    // The stand-in occurs on one side only. "Approved" ends at byte 8.
+    const a = "Approved (x)", b = "Approved ( x )";
+    checkItem(a, b, item(8, bytes(a), 8, bytes(b)), "open");
+    checkItem(b, a, item(8, bytes(b), 8, bytes(a)), "open");
+    checkItem("Yes ☐ No ☒", "☐ Yes ☑ No", whole("Yes ☐ No ☒", "☐ Yes ☑ No"), "open");
+  });
+
+  it("Bracket changes and changes inside an unclosed mark stay open up to the line end", () => {
+    checkItem("[illegible]", "north", whole("[illegible]", "north"), "open");
+    const a = "[stamp: Received.]", b = "[stamp: RECEIVED]";
+    // The shared "[stamp:" ends at byte 7; the following space and changed token extend to EOF.
+    checkItem(a, b, item(7, bytes(a), 7, bytes(b)), "open");
+    const c = "[stamp: Bright mark\nField", d = "[stamp: bright mark\nfield";
+    // Only the space-delimited Bright span is inside the unclosed mark. The LF ends it at byte 20.
+    const inside = item(7, 15, 7, 15);
+    expect(align(c, d)).toEqual([inside, item(20, 25, 20, 25)]);
+    expect(compare(c, d)).toEqual({ open: [inside], fromB: [] });
+  });
+
+  it("An extra blank line and joined or split lines keep A in either direction", () => {
+    for (const [a, b, span] of [
+      ["RECORD CARD\n1. DATE: 14 May 1952", "RECORD CARD\n\n1. DATE: 14 May 1952", item(12, 12, 12, 13)],
+      ["Intelligence Office\n61st Troop Carrier Group", "Intelligence Office 61st Troop Carrier Group", item(19, 20, 19, 20)],
+    ] as const) {
+      checkItem(a, b, span, "A");
+      checkItem(b, a, item(span.b_start, span.b_end, span.a_start, span.a_end), "A");
+      expect(agreed(a, b, [])).toBe(a);
+      expect(agreed(b, a, [])).toBe(b);
+    }
+  });
+
+  it("Both TENEMOS and TENE- MOS take the hyphenated side in either direction", () => {
+    const b = "Y TENE-\nMOS UNA";
+    for (const [a, span] of [
+      ["Y TENEMOS UNA", item(1, 10, 1, 12)], ["Y TENE- MOS UNA", item(7, 8, 7, 8)],
+    ] as const) {
+      checkItem(a, b, span, "B");
+      checkItem(b, a, item(span.b_start, span.b_end, span.a_start, span.a_end), "A");
+      expect(agreed(a, b, [])).toBe(b);
+      expect(agreed(b, a, [])).toBe(b);
+    }
+  });
+
+  it("Reordered lines, unhyphenated split words and a changed word beside a join stay open", () => {
+    const a = "DOD DIR 5200.10\n0 INCLS.", b = "0 INCLS.\nDOD DIR 5200.10";
+    // The three DOD words match. B inserts its 8-byte line and LF before DOD;
+    // A deletes LF and that line after 5200.10, which ends at byte 15.
+    const reordered = [item(0, 0, 0, 9), item(15, 24, 24, 24)];
+    expect(align(a, b)).toEqual(reordered);
+    expect(compare(a, b)).toEqual({ open: reordered, fromB: [] });
+    checkItem("SE HAN PA\nRADO MUY", "SE HAN PARADO MUY", item(6, 15, 6, 14), "open");
+    checkItem("Intelligence Office\n61st", "Intelligence Officer 61st", item(12, 20, 12, 21), "open");
+    checkItem("SKY\nType", "SKYType", whole("SKY\nType", "SKYType"), "open");
+  });
+
+  it("Hyphen breaks on both sides keep differing words and an inner hyphen stays significant", () => {
+    const a = "TENE-\nMOS", b = "TE-\nNEMOS";
+    // The equal LF splits the edits. The first pair ends before LF and the second starts after it.
+    const spans = [item(0, 5, 0, 3), item(6, 9, 4, 9)];
+    expect(align(a, b)).toEqual(spans);
+    expect(compare(a, b)).toEqual({ open: spans, fromB: [] });
+    // A's deleted break joins the next hunk across "bb cc": the span runs from the end of
+    // "a-" to "other". Merging only B's "yy-\nz" would match "yyz", but both sides have breaks.
+    const c = "a-\nbb cc yyz other", d = "a- bb cc yy-\nz other";
+    checkItem(c, d, item(2, 13, 2, 15), "open");
+    const broken = "well-\nknown";
+    checkItem(broken, "well-known", whole(broken, "well-known"), "open");
+    checkItem("wellknown", broken, whole("wellknown", broken), "B");
+    checkItem(broken, "wellknown", whole(broken, "wellknown"), "A");
+  });
+
+  it("Only the three specified hyphens after a letter make a hyphen break", () => {
+    for (const p of "-‐‑") {
+      const b = "TENE" + p + "\nMOS";
+      checkItem("TENEMOS", b, whole("TENEMOS", b), "B");
+    }
+    for (const [a, b] of [["TENEMOS", "TENE–\nMOS"], ["1213", "12-\n13"]]) {
+      checkItem(a, b, whole(a, b), "open");
+    }
+    // With the same words, the span is the single byte after "12-". Its break gives B no preference.
+    checkItem("12- 13", "12-\n13", item(3, 4, 3, 4), "A");
+  });
+
+  it("Layout folds punctuation and case, and compares excluded words exactly as written", () => {
+    // The only differing separator follows the A in "[stamp: A" (9 bytes).
+    checkItem("[stamp: A\nB]", "[stamp: A B]", item(9, 10, 9, 10), "A");
+    // "here" is shared: the span ends after the separator that precedes it.
+    checkItem("[?Sighting?]\nhere", "[?sighting?] here", item(0, 13, 0, 13), "open");
+    const a = "Field. here", b = "field\nhere";
+    checkItem(a, b, item(0, 7, 0, 6), "A");
+    // Folded words alone would take A in step 7.3. The break survives that test,
+    // so step 7.5 takes B's hyphenated layout. Both spans start at 0 and end before "MOS".
+    checkItem("TENE MOS", "TENE-\nMOS", item(0, 5, 0, 6), "B");
+    expect(agreed("TENE MOS", "TENE-\nMOS", [])).toBe("TENE-\nMOS");
+  });
+
+  it("A B-settled hyphen splice keeps its position between two human choices", () => {
+    const a = "é old\nY TENEMOS UNA\nend north", b = "é longer\nY TENE-\nMOS UNA\nend south";
+    // The outside spans start after é (two bytes) and "end". The middle span runs from Y to UNA.
+    const first = item(2, 6, 2, 9), middle = item(8, 17, 11, 22), last = item(24, 30, 29, 35);
+    expect(align(a, b)).toEqual([first, middle, last]);
+    expect(compare(a, b)).toEqual({ open: [first, last], fromB: [middle] });
+    expect(agreed(a, b, ["B", "A"])).toBe("é longer\nY TENE-\nMOS UNA\nend north");
+  });
+
+  type Edit = "=" | "-" | "+";
+
+  // D-7 step 3. Keep V for every d so the traceback repeats the same choice from V[d-1].
+  function referenceScript(a: Token[], b: Token[]): Edit[] | null {
+    const n = a.length, m = b.length;
+    const V: Map<number, number>[] = [];
+
+    function predecessor(d: number, k: number) {
+      const down = V[d - 1].get(k + 1);
+      const previousRight = V[d - 1].get(k - 1);
+      const right = previousRight === undefined ? undefined : previousRight + 1;
+      const downFits = down !== undefined && down - k <= m;
+      const rightFits = right !== undefined && right <= n;
+      if (downFits && (!rightFits || down >= right)) return { x: down, k: k + 1, edit: "+" as const };
+      if (rightFits) return { x: right, k: k - 1, edit: "-" as const };
+    }
+
+    function traceback(d: number): Edit[] {
+      const backwards: Edit[] = [];
+      let k = n - m, x = n;
+      while (d > 0) {
+        const step = predecessor(d, k)!;
+        while (x > step.x) {
+          backwards.push("=");
+          x--;
+        }
+        backwards.push(step.edit);
+        k = step.k;
+        d--;
+        x = V[d].get(k)!;
+      }
+      while (x > 0) {
+        backwards.push("=");
+        x--;
+      }
+      return backwards.reverse();
+    }
+
+    for (let d = 0; ; d++) {
+      if (d * (n + m) > 2_000_000) return null;
+      V.push(new Map());
+      for (let k = -d; k <= d; k += 2) {
+        let x = 0;
+        if (d > 0) {
+          const step = predecessor(d, k);
+          if (!step) continue;
+          x = step.x;
+        }
+        let y = x - k;
+        while (x < n && y < m && (a[x].brk && b[y].brk ||
+          !a[x].brk && !b[y].brk && a[x].text === b[y].text)) {
+          x++;
+          y++;
+        }
+        V[d].set(k, x);
+        if (x === n && y === m) return traceback(d);
+      }
+    }
+  }
+
+  // Step 7.2, independently of the production tokenizer and folding code.
+  function foldWord(word: string) {
+    const points = Array.from(word, c => {
+      const lower = c.toLowerCase();
+      return [...lower].length === 1 ? lower : c;
+    });
+    let folded = "";
+    for (let i = 0; i < points.length;) {
+      if (!punctuation.has(points[i])) {
+        folded += points[i++];
+        continue;
+      }
+      const start = i;
+      while (i < points.length && punctuation.has(points[i])) i++;
+      const before = points[start - 1] ?? "", after = points[i] ?? "";
+      const run = points.slice(start, i).join("");
+      const touchesDigit = /\p{Nd}/u.test(before) || /\p{Nd}/u.test(after);
+      const betweenLetters = /[\p{L}\p{M}]/u.test(before) && /[\p{L}\p{M}]/u.test(after);
+      if (touchesDigit || (betweenLetters && [...run].some(c => (apostrophes + dashes).includes(c)))) {
+        folded += run;
+      }
+    }
+    return folded;
+  }
+
+  function joinedWords(raw: string) {
+    return raw.split(/[ \t\r\n]+/).map(foldWord).join("");
+  }
+
+  function* randomPairs(): Generator<[string, string]> {
+    let state = 0x27d4eb2d;
+    function pickIndex(size: number) {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      return (state >>> 0) % size;
+    }
+    const words = ["a", "b", "c", "A.", "b,"];
+    // No lone "\r": a kept "\r" before a spliced "\n" reads as one break (design.md, Risks).
+    const separators = [" ", "\t", "\n", "\n\n", "\r\n"];
+    function page() {
+      const count = pickIndex(10);
+      let raw = "";
+      for (let i = 0; i < count; i++) {
+        if (i) raw += separators[pickIndex(separators.length)];
+        raw += words[pickIndex(words.length)];
+      }
+      return raw;
+    }
+    for (let i = 0; i < 320; i++) {
+      const a = page(), b = page();
+      // Shared suffix anchors protect a hyphenation difference on some pairs so the
+      // agreed-text property also exercises settlements taking B among unrelated edits.
+      if (i % 4 === 0) yield [a + "\nY abc Z", b + "\nY a-\nbc Z"];
+      else yield [a, b];
+    }
+  }
+
+  it("Seeded edit scripts match the forward Myers table and its traceback", () => {
+    for (const [a, b] of randomPairs()) {
+      const left = tokens(a), right = tokens(b);
+      expect(script(left, right), JSON.stringify([a, b])).toEqual(referenceScript(left, right));
+    }
+  });
+
+  it("Choosing either side throughout the seeded alignments restores that normalized page", () => {
+    for (const [a, b] of randomPairs()) {
+      const spans: Item[] = align(a, b);
+      for (const side of ["A", "B"] as const) {
+        expect(splice(a, b, spans.map(span => ({ span, side }))), JSON.stringify([a, b, side]))
+          .toBe(normalize(side === "A" ? a : b));
+      }
+    }
+  });
+
+  it("Seeded agreements choosing A on open items preserve A's joined folded words", () => {
+    let tookB = false;
+    for (const [a, b] of randomPairs()) {
+      const { open, fromB }: { open: Item[]; fromB: Item[] } = compare(a, b);
+      if (fromB.length) tookB = true;
+      expect(joinedWords(agreed(a, b, open.map(() => "A"))), JSON.stringify([a, b])).toBe(joinedWords(a));
+    }
+    expect(tookB).toBe(true);
+  });
+
+  const repeated = (word: string, count: number) => Array<string>(count).fill(word).join(" ");
+
+  it("Disjoint pages cross W between 707 and 708 words per side", () => {
+    expect(W).toBe(2_000_000);
+    for (const count of [707, 708]) {
+      const a = repeated("a", count), b = repeated("b", count);
+      const left: Token[] = tokens(a), right: Token[] = tokens(b);
+      expect([left.length, right.length]).toEqual([count, count]);
+      // No shared token: D = N + M. The one hunk and the one line pair span the same bytes.
+      const edits = script(left, right);
+      if (count === 707) {
+        expect((2 * count) ** 2).toBe(1_999_396);
+        expect(edits).toHaveLength(1414);
+      } else {
+        expect((2 * count) ** 2).toBe(2_005_056);
+        expect(edits).toBeNull();
+      }
+      expect(align(a, b)).toEqual([whole(a, b)]);
+    }
+  });
+
+  it("A shared first line distinguishes alignment below W from line pairs above W", () => {
+    const a = "Same\n" + repeated("a", 706), b = "Same\n" + repeated("b", 706);
+    const left: Token[] = tokens(a), right: Token[] = tokens(b);
+    // At 708 tokens per side, matching both "Same" and LF costs 1412 edits.
+    expect([left.length, right.length]).toEqual([708, 708]);
+    expect(1412 * (left.length + right.length)).toBe(1_999_392);
+    expect(script(left, right)).toHaveLength(1412 + 2);
+    const changed = item(5, bytes(a), 5, bytes(b));
+    expect(align(a, b)).toEqual([changed]);
+
+    // Changing one letter leaves LF as the only match. D increases by two at the same token count.
+    const above = b.toLowerCase();
+    const aboveTokens: Token[] = tokens(above);
+    expect(aboveTokens).toHaveLength(708);
+    expect(1414 * (left.length + aboveTokens.length)).toBe(2_002_224);
+    expect(script(left, aboveTokens)).toBeNull();
+    const pairs = [item(0, 4, 0, 4), changed];
+    expect(align(a, above)).toEqual(pairs);
+    expect(compare(a, above)).toEqual({ open: pairs, fromB: [] });
+  });
+
+  it("Fallback opens equal, blank, case-only and layout-only line pairs and joins surplus lines", () => {
+    const a = "Same\n\n FIELD. \n" + repeated("a", 708) + "\nlast\nline";
+    const b = "Same\n\n field \n" + repeated("b", 708) + "\nlast line";
+    // The unmatched padding alone costs at least 1416 edits. Its 708 words and 707 spaces
+    // occupy 1415 bytes. Line spans omit edge spaces; the empty line starts after the first LF.
+    const spans = [
+      item(0, 4, 0, 4), item(5, 5, 5, 5), item(7, 13, 7, 12),
+      item(15, 1430, 14, 1429), item(1431, 1440, 1430, 1439),
+    ];
+    expect(align(a, b)).toEqual(spans);
+    expect(compare(a, b)).toEqual({ open: spans, fromB: [] });
+    const swapped = spans.map(s => item(s.b_start, s.b_end, s.a_start, s.a_end));
+    expect(compare(b, a)).toEqual({ open: swapped, fromB: [] });
+
+    // 1415 unmatched words against no tokens also exceed W. Exclude padding on the nonempty side.
+    const one = "\n " + repeated("a", 1415) + "\t\n";
+    const alone = item(0, 0, 2, bytes(one) - 2);
+    expect(align(" \n", one)).toEqual([alone]);
+    expect(compare(" \n", one)).toEqual({ open: [alone], fromB: [] });
   });
 });
