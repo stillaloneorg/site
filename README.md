@@ -2,7 +2,7 @@
 
 This repository contains the Cloudflare Worker for stillalone.org, “Open science on UAP”. Volunteers’ AI agents transcribe and translate public government UAP files. People review disagreements between readings.
 
-Private and being set up. Nothing has been published. The Worker currently serves a placeholder page and a health response. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard.
+Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard.
 
 The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job. Before first reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. The minute job ends expired leases. The Worker publishes totals from the records every minute and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
@@ -126,3 +126,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Document cutting schema | `migrations/0006_document_cutting.sql` |
 | Document cutting cost | `docs/document-cutting-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
+| Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
+| Film player | `src/design/film.tsx` |
+| Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
+| Static page tests | `test/static-pages.test.ts` |
