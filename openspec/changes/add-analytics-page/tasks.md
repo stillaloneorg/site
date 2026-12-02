@@ -1,13 +1,13 @@
-TDD: the executor writes the tests first and records the red run. The green suite ends each phase. Each scenario in `specs/analytics-page/spec.md` gets one test in `test/analytics.test.ts` (9 tests). Use `exports.default.fetch` on staging. Insert fixture rows into `totals`, `job_runs` and `projects` with times moved relative to `now()`, not a faked clock. For the failure scenarios, use a `DB` wrapper whose `prepare` throws on the named table. The existing Status tests in `test/static-pages.test.ts` must stay green unchanged, which proves D-4 changes no Status output. The full suite runs once at the end.
+TDD: the executor writes the tests first and records the red run. The green suite ends each phase. Each scenario in `specs/analytics-page/spec.md` gets one test in `test/analytics.test.ts` (14 tests). As `test/static-pages.test.ts` does, call `app.request(req, undefined, env)` with `testEnv()` from `test/helpers/sign-in.ts`. Insert fixture rows into that environment's `totals`, `job_runs` and `projects`, with times set relative to `now()` rather than a faked clock. For the failure scenarios, pass an environment whose `DB.prepare` throws for the named table. Use `signedInPerson` for the signed-in scenario. The existing Status tests in `test/static-pages.test.ts` must stay green unchanged, which shows that D-4 changes no Status output. The full suite runs once at the end.
 
 Writer: the executor the integrator names at build time. The Claude session reviews the diff, runs the checks and commits. Every commit carries `Signed-off-by:`.
 
 ## 1. Proposal
 
 - [x] 1.1 Read `main` at `0a7a5d6`, the code of rows 03, 05, 25 and 26, and the planning files named in `design.md` → Context
-- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-9, six Open Questions), the `analytics-page` delta
-- [x] 1.3 `openspec validate add-analytics-page --strict` green
-- [ ] 1.4 Draft reviews: Astra high (read-only) and Gemini Neon high; each finding accepted or refused with a reason, applied in one round
+- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-9, six Open Questions) and the `analytics-page` delta
+- [x] 1.3 `npx --yes --package=@fission-ai/openspec@1.3.1 -- openspec validate add-analytics-page --strict` green
+- [x] 1.4 Draft reviews: Astra high (read-only) and Gemini Neon high. Each finding accepted or refused with a reason, applied in one round
 - [ ] 1.5 Final-text review: Fable (read-only); blockers fixed in one commit
 - [ ] 1.6 Pull request `feat/add-analytics-page--proposal` → `feat/add-analytics-page`
 
@@ -18,28 +18,31 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 3. Shared read (D-4)
 
-- **Files:** `src/pages/status.tsx`, `test/analytics.test.ts`.
+- **Files:** `src/pages/status.tsx`.
 
-- [ ] 3.1 Write the freshness scenario test first (Analytics and Status agree on staleness and a failed run); record the red run
-- [ ] 3.2 Move the totals and job-run read and the stale test into exported `readPublication(db, requested)`; `status()` calls it. `test/static-pages.test.ts` stays green unchanged
+- [ ] 3.1 Export `utc` and `readPublication(db, requested)`; `status()` calls it. Record that `test/static-pages.test.ts` stays green unchanged
 
 ## 4. The page (D-1, D-2, D-5, D-6)
 
-- **Files:** `src/analytics/page.tsx`, `src/index.tsx` (row 24 block), `test/analytics.test.ts`.
+- **Files:** `src/analytics/page.tsx`, `public/assets/analytics/v1/analytics.css`, `src/index.tsx` (row 24 block), `test/analytics.test.ts`.
 
-- [ ] 4.1 Write the remaining eight scenario tests first; record the red run
-- [ ] 4.2 Implement the route, both views, the readouts, the unread line, the project list and the closing sentence; record the green run
-- [ ] 4.3 Check by hand that a mutation is caught: printing `0` for a `null` total, and listing a draft project
-- [ ] 4.4 `npm run typecheck` and the full suite green (heavy step: take `/tmp/sa-heavy.lock` per the machine rules)
+- [ ] 4.1 Write the 14 scenario tests first; record the red run
+- [ ] 4.2 Implement the route, the view switch, both views, the readouts, the unread line, the project list and the closing sentence; record the green run
+- [ ] 4.3 Show that two mutations are caught: printing `0` for a `null` total, and listing a draft project
+- [ ] 4.4 `npm run typecheck` and the full suite green; `test/design.test.ts` passes with `analytics.css` (colour literals only in tokens)
 
 ## 5. Screenshots and knowledge layer
 
 - [ ] 5.1 `scripts/gallery-screenshots.sh`: add `/analytics` and `/analytics?view=work` to its paths
-- [ ] 5.2 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the Analytics page, `readPublication`; "State"), `docs/decisions.md` (Fred's answers)
+- [ ] 5.2 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the Analytics page, `readPublication`, `public/assets/analytics/v1/`; "State"), `docs/decisions.md` (Fred's answers)
 
 ## 6. Staging run (owed, after merge to `main` deploys staging)
 
-- [ ] 6.1 Both views at 1440, 1024 and 390 px in both themes, signed out and signed in; keyboard and focus on the view links; JavaScript off
-- [ ] 6.2 Mobile Lighthouse on both views: score, LCP, CLS, requests and bytes, against `/status` measured the same day; any third-party request named (the injected beacon belongs to row 33)
-- [ ] 6.3 `X-Robots-Tag: noindex, nofollow` on both views
-- [ ] 6.4 Compare `/status` and `/analytics` across one minute tick: same publication time
+Requests to staging carry the Access service token only to the staging origin (P27). The screenshot script cannot send Access headers (staging check of 2026-12-02, finding 5), so screenshots come from an Access-authenticated browser.
+
+- [ ] 6.1 Both views at 1440, 1024 and 390 px in both themes, signed out and signed in; keyboard and visible focus on the view switch; JavaScript off; reduced motion on
+- [ ] 6.2 Mobile Lighthouse, throttled, on both views: score at least 95, LCP at most 2.5 s (aim 1.5 s), CLS at most 0.1; record requests and bytes, cold and warm, beside `/status` measured the same day. Name any third-party request; the injected Cloudflare beacon is row 33's and is recorded, not counted against this row. Field p75 INP waits for traffic
+- [ ] 6.3 With `wrangler d1 execute` on the staging database: `EXPLAIN QUERY PLAN` and rows read for the three reads of D-7, and the uncached response time of each view
+- [ ] 6.4 `X-Robots-Tag: noindex, nofollow` on both views
+- [ ] 6.5 Request `/status`, `/analytics` and `/analytics?view=work` within the same minute and confirm they show the same publication time; a publication landing between requests is a retry, not a failure
+- [ ] 6.6 Failure states are covered by the isolated tests of section 4. Nothing is broken on staging to test them
