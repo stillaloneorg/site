@@ -20,13 +20,13 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/pages/status.tsx`.
 
-- [ ] 3.1 Export `utc` and `readPublication(db, requested)`; `status()` calls it. Record that `test/static-pages.test.ts` stays green unchanged
+- [x] 3.1 Export `utc` and `readPublication(db, requested)`; `status()` calls it. Record that `test/static-pages.test.ts` stays green unchanged (f42289e: 13 of 13 green, file unchanged)
 
 ## 4. The page (D-1, D-2, D-5, D-6)
 
 - **Files:** `src/analytics/page.tsx`, `public/assets/analytics/v1/analytics.css`, `src/index.tsx` (row 24 block), `test/analytics.test.ts`.
 
-- [ ] 4.1 Write the 14 scenario tests first; record the red run
+- [x] 4.1 Write the 14 scenario tests first; record the red run (2026-12-02 20:25: `npx vitest run test/analytics.test.ts` 14 of 14 failed, each with 404 for `/analytics`)
 - [ ] 4.2 Implement the route, the view switch, both views, the readouts, the unread line, the project list and the closing sentence; record the green run
 - [ ] 4.3 Show that two mutations are caught: printing `0` for a `null` total, and listing a draft project
 - [ ] 4.4 `npm run typecheck` and the full suite green; `test/design.test.ts` passes with `analytics.css` (colour literals only in tokens), and every `var()` in `analytics.css` names a token defined in `public/assets/v2/tokens.css`
