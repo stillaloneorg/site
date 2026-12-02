@@ -1,7 +1,7 @@
 # Cross-review matrix: `add-design-system`, Astra high, 2026-12-01
 
 - **Reviewer.** `codex/gpt-6.2-astra/high` on Codex account C, in one read-only round.
-- **Files.** The prompt is in `review-20261201-astra-prompt.md`; the raw output is in `review-20261201-astra-raw.md`.
+- **Files.** The prompt is kept in the planning folder, outside this repository; the raw output is in `review-20261201-astra-raw.md`.
 - **Grok.** Skipped, because it had no quota until 2026-12-03 (board decision P6).
 - **Verdict.** Approved with changes.
 - **Count.** 15 findings, 2 of them high. After the final review, 12 were accepted, 2 were accepted in part and 1 was rejected. The evidence for every finding was checked against the disk before it was decided.
