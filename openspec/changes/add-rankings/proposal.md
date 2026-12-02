@@ -12,13 +12,13 @@ The shell's main menu links to `/rankings`, which answers the 404 page. Decision
 - **Lookups for rows 20, 21 and 22:** one exported function returns a person's (by id or handle) or team's place and points for a scope from the same result, including "no place", with the season, the observation time and the `/rankings` URL of that scope.
 - **One stylesheet** under a new versioned folder, `public/assets/rankings/v1/rankings.css`, with the mockup's four kind colours derived from existing tokens.
 
-Left out: the "since yesterday" arrows (they need a stored daily snapshot; Open Question 8), the daily bars (drawable later from `ledger.at`), badge marks on rows (row 21), a Previous months view (R058: later, from `ledger.month`), any new table, job, migration or ledger writer.
+Left out: the "since yesterday" arrows (they need a stored daily snapshot; Open Question 8), the daily bars (drawable later from `ledger.at`), the mockup's Overall ring chart, points ruler, team label on people rows, member count and top three members on team rows, and "You" in Teams view, badge marks on rows (row 21), a Previous months view (R058: later, from `ledger.month`), any new table, job, migration or ledger writer.
 
 ## What Fred should know
 
 - The live desk takes first readings only, so no award reaches the ledger until rows 09 and 11 serve second readings and settling; until then every board is empty; Translating and Side track read "Not open yet" until rows 12 and 30.
-- Three departures from the prompt, all for the smaller change: no midnight snapshot, so no "since yesterday" arrows (Open Question 8; places not captured are lost for good); no daily bars (drawable later from `ledger.at`); and no precomputed placings at launch, with a gate before production launch (D-6, Open Question 3), because the page then waits on a scan that grows with all awards, against P21's rule, until the ledger is large enough to matter.
-- Reading the boards straight from the ledger is cheap at launch and grows with all awards ever made; at the projected archive it would be too costly and too slow (D-6). The proposal measures it on staging; you set a reads budget and a latency limit, and the cure is settled before production launch (Open Question 3).
+- Four departures from the prompt, all for the smaller change: no midnight snapshot, so no "since yesterday" arrows (Open Question 8; places not captured are lost for good); no daily bars (drawable later from `ledger.at`); for up to 60 seconds after a deletion, a kept board can still show the old handle (D-3); and no precomputed placings yet. The last one defers the cure, it does not avoid it: the page waits on a scan that grows with all awards, against P21's rule, and D-6's projection says running totals will be needed. Open Question 3 makes the measured ledger size where it breaks your limits a launch condition.
+- You set a reads budget and a latency limit for Open Question 3; the build measures locally the ledger size at which one read breaks them.
 - Eight Open Questions in `design.md`: ties, season top ten, the cost of reading the boards, disputes in a filtered Overall, Teams before row 20, "to the next place", deleted accounts, and the "since yesterday" arrows.
 
 ## Capabilities

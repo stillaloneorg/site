@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Rankings page
-The site SHALL serve `GET /rankings` to anyone, in the shell with the menu item "Rankings" marked current: a short intro, the season chip (month, day of the season and "closes 00:00 UTC", computed in UTC), the controls, the leaders strip, Overall (twenty places) and the Reading, Settling, Translating and Side track boards (ten places each), a handle finder, a pinned "You" row for a signed-in volunteer, and "How points work". The controls SHALL be links and GET forms: People or Teams, This month or All time, and a collection; an unknown value SHALL fall back to the default (People, This month, all collections). A collection SHALL match `[a-z0-9-]+` and be escaped wherever it is printed; a handle searched SHALL be trimmed, lose one leading `@`, be lowercased and match the handle pattern. Each board SHALL be a labelled table; each kind board SHALL sit in a disclosure that is open by default. The collection choice SHALL list every registry project of kind `collection` in state `open` or `paused`, including those with no awards. At 1440 × 900 the boards SHALL start within 380 px of the top. The page SHALL load no page script and no third-party resource, its stylesheet SHALL take colours only from tokens, and no egg name SHALL appear in visible text, ARIA text or URLs. A visitor's response SHALL carry `Cache-Control: private, no-cache` and a signed-in person's `private, no-store`.
+The site SHALL serve `GET /rankings` to anyone, in the shell with the menu item "Rankings" marked current: a short intro, the season chip (month, day of the season and "closes 00:00 UTC", computed in UTC), the controls, the leaders strip, Overall (twenty places) and the Reading, Settling, Translating and Side track boards (ten places each), a handle finder, a pinned "You" row for a signed-in volunteer, and "How points work". The controls SHALL be links and GET forms: People or Teams, This month or All time, and a collection; an unknown value, including a well-formed collection that is not an open or paused collection, SHALL fall back to the default (People, This month, all collections). A collection SHALL match `[a-z0-9-]+` and be escaped wherever it is printed; a handle searched SHALL be trimmed, lose one leading `@`, be lowercased and match the handle pattern. Each board SHALL be a labelled table; each kind board SHALL sit in a disclosure that is open by default. The collection choice SHALL list every registry project of kind `collection` in state `open` or `paused`, including those with no awards. At 1440 × 900 the boards SHALL start within 380 px of the top, checked in the staging captures. The page SHALL load no page script and no third-party resource, its stylesheet SHALL take colours only from tokens, and no egg name SHALL appear in visible text, ARIA text or URLs. A visitor's response SHALL carry `Cache-Control: private, no-cache` and a signed-in person's `private, no-store`.
 
 #### Scenario: The page works without script
 - **WHEN** `/rankings?view=teams&period=all` is requested with JavaScript disabled
@@ -35,22 +35,27 @@ Every board figure (places, points, units and parts on `/rankings` and from the 
 - **AND** the same holds for that volunteer's team
 
 ### Requirement: Open and empty boards
-A board SHALL be open only when at least one of its work kinds has a writer in the code, from one list in the page source; an unopened board SHALL read "Not open yet". An open board with nothing in the choice SHALL read "Nothing accepted here yet for this choice." A failed read SHALL show "Not available right now" on each board, with no zero, leader or share, and the next request SHALL read again. No board SHALL be padded. Reading SHALL show credited readings, Settling lines, and boards of mixed kinds points with the units of each opened kind kept apart. "How points work" SHALL list the rate and unit from the single rate table for each opened kind only. A failed read of the collections SHALL NOT widen a chosen collection to all collections.
+A board SHALL be open only when at least one of its work kinds is in the opened-kinds list in the page source; an unopened board SHALL read "Not open yet". An open board with nothing in the choice SHALL read "Nothing accepted here yet for this choice." A failed read SHALL show "Not available right now" on each board, with no zero, leader or Overall parts, and the next request SHALL read again. In Teams view, while no team has accepted work, the boards SHALL read "No team has accepted work yet. Teams open with the team pages." No board SHALL be padded. Reading SHALL show credited readings, Settling lines, and boards of mixed kinds points with the units of each opened kind kept apart. "How points work" SHALL list the rate and unit from the single rate table for each opened kind only. A failed read of the collections SHALL NOT widen a chosen collection to all collections.
 
 #### Scenario: Launch with an empty ledger
 - **GIVEN** an empty ledger
 - **WHEN** `/rankings` is requested
-- **THEN** Reading, Settling and Overall read "Nothing accepted here yet for this choice.", Translating and Side track read "Not open yet", and no handle, leader or share is shown
+- **THEN** Reading, Settling and Overall read "Nothing accepted here yet for this choice.", Translating and Side track read "Not open yet", and no handle, leader or Overall parts are shown
 - **AND** the season chip, the rates of opened kinds and the observation time are shown
 
+#### Scenario: Teams before any team has work
+- **GIVEN** no award with a team
+- **WHEN** `/rankings?view=teams` is requested
+- **THEN** the boards read "No team has accepted work yet. Teams open with the team pages."
+
 #### Scenario: A failed read is a gap
-- **GIVEN** the grouped read fails on a request with no kept rows
+- **GIVEN** the grouped read fails
 - **WHEN** `/rankings` is requested, and then requested again after the database recovers
-- **THEN** the first response shows "Not available right now" on each board with no zero, leader or share, and the controls still work
+- **THEN** the first response shows "Not available right now" on each board with no zero, leader or Overall parts, and the controls still work
 - **AND** the second response shows the boards
 
 ### Requirement: Places, finder and You
-Places SHALL follow the tie rule Fred chooses (proposed: equal points share a place, the next place is skipped, and everyone tied at the last place shown is listed up to 50 rows per board, then "and N more tied"; equal rows ordered by handle or team name for display only). People boards SHALL show the public handle as escaped text and no email, internal id or accuracy. A deleted person SHALL be dropped before ranking from people boards and the finder at the next read, while their team keeps the points. The finder SHALL resolve the handle against active, non-project people first and SHALL then search the scope's full ranking, telling apart a volunteer with a place, a volunteer with no place in the choice ("No place in this choice yet"), an unknown, deleted or project handle ("No volunteer with that handle") and a failed identity read ("Not available right now"). The finder SHALL be offered in People view only. In People view a signed-in volunteer SHALL get a pinned "You" row with the same places as the boards, "No place in this choice yet" when they have none, or "Not available right now" when their identity read fails; a project account or visitor SHALL get none. Shared leaders SHALL read "@first and N more tied" in the leaders strip.
+Places SHALL follow the tie rule Fred chooses (proposed: equal points share a place, the next place is skipped, and everyone tied at the last place shown is listed up to 50 rows per board, then "and N more tied"; equal rows ordered by handle or team name for display only). People boards SHALL show the public handle as escaped text and no email, internal id or accuracy. A deleted person SHALL be dropped from the finder at once and, before ranking, from people boards once the kept rows expire (at most 60 seconds), while their team keeps the points. The finder SHALL resolve the handle against active, non-project people first and SHALL then search the scope's full ranking, telling apart a volunteer with a place, a volunteer with no place in the choice ("No place in this choice yet"), an unknown, deleted or project handle ("No volunteer with that handle") and a failed identity read ("Not available right now"). The finder SHALL be offered in People view only. In People view a signed-in volunteer SHALL get a pinned "You" row with the same places as the boards, "No place in this choice yet" when they have none, or "Not available right now" when their identity read fails; a project account or visitor SHALL get none. Shared leaders SHALL read "@first and N more tied" in the leaders strip.
 
 #### Scenario: Ties at the boundary and a handle below the list
 - **GIVEN** three people tied at the tenth place of Settling and one person in 25th place on Overall
@@ -64,11 +69,12 @@ Places SHALL follow the tie rule Fred chooses (proposed: equal points share a pl
 
 #### Scenario: Deleting the leader
 - **GIVEN** a volunteer leading Overall, on a team, with the rows already kept
-- **WHEN** their account is deleted and the next read happens
-- **THEN** the second person is first, the old handle is on no board and the finder reads "No volunteer with that handle", and the team's points are unchanged
+- **WHEN** their account is deleted
+- **THEN** the finder reads "No volunteer with that handle" at once
+- **AND** once the kept rows expire (at most 60 seconds) the second person is first and the old handle is on no board, and the team's points are unchanged
 
 ### Requirement: Lookup for other pages
-The rankings code SHALL export one lookup that takes a period, an optional month, a collection and a person (by id or handle) or a team, and returns a status (`placed`, `no_place`, `unknown` or `unavailable`); when placed, the place and points on each open board and the points and units of each opened kind, from the same kept rows as the page; and always the season as a half-open UTC range, the observation time and the `/rankings` URL of the same scope.
+The rankings code SHALL export one lookup that takes a period, a collection and a person (by id or handle) or a team, and returns a status (`placed`, `no_place`, `unknown` or `unavailable`); when placed, the place and points on each open board and the points and units of each opened kind, from the same kept rows as the page; and always the season as a half-open UTC range, the observation time and the `/rankings` URL of the same scope.
 
 #### Scenario: The lookup matches the page
 - **GIVEN** a volunteer with a place on Settling this month
