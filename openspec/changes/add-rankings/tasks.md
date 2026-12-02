@@ -1,21 +1,27 @@
 ## 1. Board source (tests first)
 
-- [ ] 1.1 Tests (`test/rankings.test.ts`, Vitest in the Workers pool, awards written through the real writers where they exist: `recordReading` and `settlePage` through the desk, `decideLine`, `setHold`; plain ledger inserts only for kinds no writer produces yet, labelled as such):
-  - "A paid project settler counts in volunteers and in no rank or team sum": a project account's settling award is in `volunteers` from `publishTotals` and on no board, no team sum, no leader, no finder result and no "You".
-  - "A late settlement, switch, hold and release keep the credited month and team": a reading settled after 00:00 UTC counts in the new month; a team switch leaves past points with the old team; a held award leaves the boards and its release returns it to its original month and team.
-  - "Overall reconciles with its parts for every filter": people and teams, both periods, all collections and one collection.
-  - "Boundary ties, handles below the list and You use the same ranks": ties at first and at the last place shown; the finder for a person below the shown places; "You" for the same person; "N points to the next place" (Open Question 6 default).
-  - "Deletion removes identity and keeps team points": after `deleteAccount`, the person is off people boards and the finder, and their team keeps the points.
-  - Units: Reading counts credited readings, Settling lines; mixed boards show points only.
-- [ ] 1.2 `src/rankings/board.ts`: the grouped read (D-3), the build of every board, leaders, shares, finder and "You" from it, the 60-second cache keyed by period and month, and `placing()` for rows 20 to 22 (D-9).
+- [ ] 1.1 Tests (`test/rankings.test.ts`, Vitest in the Workers pool; awards written through the real writers where they exist, `recordReading` (which settles pages) and `decideLine`, and `setHold`; plain ledger inserts only for kinds no writer produces yet, labelled as such):
+  - "Only agreement or final settlement pays readers, once": the board shows one credited reading per reader and page after settlement, none before.
+  - "A paid project settler counts in volunteers and in no rank or team sum": in `volunteers` from `publishTotals`, on no board, team sum, leader, finder result or "You"; a `people.project` change shows within the kept rows' 60 seconds.
+  - "A late settlement, switch, hold and release keep the credited month and team": a November award settled on team A; a reading sent at 23:59 UTC on 30 November (absent from This month on 30 November) and settled at 00:01 UTC on 1 December after a switch to team B (in December, team B); All time on 1 December keeps team A's November points; hold and release through `setHold`.
+  - "Overall reconciles with its parts for every filter": the D-4 example (Denmark 20, all collections 25, Side track 5) for a person and a team; both views, both periods.
+  - "Boundary ties, handles below the list and You use the same ranks": ties at first place and at the last place shown; a tie group larger than the 50-row cap; the finder below the list; "You" for the same person; "N points to the next place" (Open Question 6 default).
+  - "Deletion removes identity and keeps team points": deleting the leader with rows already kept promotes the next person at the next read; the old handle is gone; the team total is unchanged.
+  - The finder: `@Handle` and surrounding spaces normalised; a volunteer with no ledger rows; a project handle; an unknown handle; a malformed handle; a failed identity read. "You" with no place and with a failed `people` read.
+  - Opened kinds passed to the builder: at launch Overall excludes unopened kinds; with every kind opened, the D-4 example holds.
+  - The lookup: `placed`, `no_place`, `unknown` and `unavailable`, a closed month, half-open season bounds.
+  - Units: credited readings, lines, and units per opened kind kept apart on mixed boards; the lookup returns season bounds, observation time and the scope's URL.
+- [ ] 1.2 `src/rankings/board.ts`: the grouped read (D-3), the build of every board, leaders, shares, finder and "You" from it, the grouped rows kept in isolate memory for 60 seconds keyed by period and month (a failed read not kept), and `placing()` for rows 20 to 22 (D-9).
 
 ## 2. Page
 
 - [ ] 2.1 Tests:
-  - "Empty, unopened, failed and as-of have distinct output": empty ledger, a board whose kinds have no producer, an open board with nothing in the choice, a failed ledger read ("Not available right now", no zero), and the "as of" time.
-  - "Filters work without script and sessions never share personal results": every control is a link or GET form; unknown parameter values fall back to the defaults; "You" appears only for the signed-in volunteer, and a signed-in response is `private, no-store`, a visitor's `private, no-cache`.
-  - "Launch shows no sample data": with an empty ledger, no handle, number or bar appears beyond zeros and empty states.
-  - Escaped handles; no email, internal id or accuracy in the HTML; no page script; same-origin resources only; no egg names in visible text, ARIA or URLs.
+  - "Empty, unopened, failed and as-of have distinct output", by field: empty ledger (no leader or share; rates, season and time shown), an unopened board, an open board with nothing in the choice, a failed grouped read with no kept rows (gap, no zero) followed by recovery on the next request.
+  - Collections: an admitted collection with no awards and a paused one are selectable; a failed `projects` read never widens a well-formed chosen collection; a malformed id falls back to all collections and is never printed unescaped.
+  - Teams view with no team awards reads "No team has accepted work yet. Teams open with the team pages."; tied leaders read "@first and N more tied".
+  - "Filters work without script and sessions never share personal results": every control is a link or GET form; unknown values fall back to the defaults; "You" only in People view and only for the signed-in volunteer; `private, no-store` signed in, `private, no-cache` for a visitor.
+  - "Launch shows no sample data": with an empty ledger, no handle, leader, share or bar.
+  - Escaped handles; no email, internal id or accuracy in the HTML; no page script; same-origin resources only; the existing design checks cover invariants 8, 10 and 11 for the new stylesheet.
 - [ ] 2.2 `src/rankings/page.tsx` in `Shell` with `current="Rankings"` (D-1, D-4, D-5, D-7, D-8, D-10).
 - [ ] 2.3 `public/assets/rankings/v1/rankings.css` from tokens, kind colours with `color-mix()` (D-11); record its bytes.
 - [ ] 2.4 `src/index.tsx`: one `// row 19` block registering `GET /rankings`.
@@ -23,13 +29,13 @@
 
 ## 3. Checks before the pull request
 
-- [ ] 3.1 `EXPLAIN QUERY PLAN` and D1 rows read for the grouped read, This month and All time, on a labelled synthetic ledger of 100,000 and 1,000,000 award rows; record both next to D-6's estimate (Open Question 3).
+- [ ] 3.1 Locally, on a local D1, never on the shared staging database: `EXPLAIN QUERY PLAN`, rows read, duration and result bytes for the grouped read (This month, All time) on synthetic ledgers of 100,000 and 1,000,000 award rows (chosen test sizes), plus the finder's `people` scan and a below-list lookup; project them to 2.14 million rows and compare with the minute job's projected reads at the same size (`docs/d1-size-and-cost.md`), for Open Question 3. "All time stays bounded at projected load" is this task's gate, decided by Fred, not a test of this change.
 - [ ] 3.2 Local throttled mobile Lighthouse for `/rankings`; HTML and CSS bytes raw and gzipped; 0 bytes of page script.
 - [ ] 3.3 `npm run typecheck`, `npm test` (with the points-ledger, shared-totals, design and site tests), `openspec validate add-rankings --strict`; signed-off commits.
 
 ## 4. Staging run (owed, behind Access)
 
-- [ ] 4.1 Clean boards; then controlled, labelled awards and the row 15 slice: a paid project decision traced off the boards, a held and released award, ties, the finder, a midnight rollover, a failed read. Both themes at 1440, 1024 and 390 px; first-screen density (D-1); phone overflow; keyboard; no JavaScript; reduced motion. Captures kept outside Git.
+- [ ] 4.1 Clean boards; then small, labelled fixtures and the row 15 slice: a paid project decision traced off the boards, a held and released award, ties, the finder, a midnight rollover, a failed read. Both themes at 1440, 1024 and 390 px; first-screen density (D-1); phone overflow; keyboard; no JavaScript; reduced motion. Captures kept outside Git.
 - [ ] 4.2 Query plans, D1 rows read, duration and result age against the row 03 load; Lighthouse score, LCP, CLS, cold requests and bytes. Field INP owed until there is traffic. Missed budgets reported to Fred.
 
 ## 5. Knowledge layer
