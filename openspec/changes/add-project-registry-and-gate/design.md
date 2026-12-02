@@ -90,7 +90,7 @@ If rule 1 fails, every changed project path is refused. If rule 2 or 3 fails for
 
 Recovery from `base_changed` requires restoring the last accepted blob; every different proposal on the divergent base still fails rule 2. Fred merges a pull request that restores that exact file. The PR check can fail against the branch base (for example, a reverse state transition); the free private plan lets Fred merge the restore. The no-op check above applies before rule 2. The next merge can use the restored file as its base.
 
-A direct push to `main`, even from Fred's account, has no merging pull request and is refused. With rebase merging enabled, intermediate commits without a matching merge fail rule 1. Disabling rebase merging is optional.
+A direct push to `main`, even from Fred's account, has no merging pull request and is refused. With rebase merging enabled, intermediate commits without a matching merge fail rule 1, and the last one then fails rule 2, so the whole pull request is lost and its files stay refused until restored. Rebase merging must therefore be off on `index` and `index-staging`; it was turned off on 2026-12-02.
 
 ### D-5. The sync job
 
@@ -117,6 +117,8 @@ E11 fields: `kind = 'registry'`, `action` = the new state, `collection` = the pr
 
 API cost [estimated: one head read a run, plus one token mint per run; measured in task 8.1]: 120 calls an hour when nothing changes, about 6 more per changed commit, against the installation's limit of 5,000 an hour.
 
+**Pull request size.** Each changed page list costs two database reads and one or two GitHub reads in the run, and D1 allows 1,000 queries per run: an index pull request of about 450 page lists or more would fail every minute and stop the registry. Keep each index pull request under 200 page lists. The reads are batched in code only when a real import needs more.
+
 ### D-6. Page lists and the unit inventory
 
 ```yaml
@@ -138,6 +140,8 @@ pages:
 The validator refuses: a field not in this list; a `file` that differs from the file name; page numbers other than exactly 1 to `page_count`, each once; a missing or extra `sha256` for the page's effective `scan`; a missing `file_sha256` when a page is `shown`; a page list whose project was accepted neither previously nor in the same commit; a page that disappears from the list (page ids are permanent). A permission may change in either direction within the rights finding of D-8. The PR check uses its base repository and the sync uses D-1 to enforce production `br-an` holder links, including page exceptions, while the verdict is FIX.
 
 The holder link a reader follows is the file's `holder_url`; a page-level address is row 16's to show and, for a holder that needs one, row 29's to add.
+
+A page list's file name never changes. A renamed list would add a second copy of the dossier, and the old list could not be removed until row 27.
 
 Migration `<next>_registry.sql`:
 
@@ -165,6 +169,8 @@ Each page becomes one `units` row: `id` = `<project>/<file>/p<page>` with the pa
 6. Resolve each page's effective permissions (the list's defaults and exceptions, or `scan: shown`, `text: publish` for a new list). Only pages whose effective `scan` is `shown` are fingerprinted in the list and uploaded; a file with no `shown` page uploads nothing.
 7. For each page to upload, read the object `scans/<page id>` in the environment's bucket. Absent: put it with its `sha256` in the object's metadata and its `Content-Type`. Present with the same `sha256`: skip. Present with another `sha256`: stop before writing anything more; the object is never overwritten.
 8. Write or update the page list, keeping any exception already in it. Print a summary: pages, bytes, uploaded, skipped, seconds.
+
+For each new dossier, before opening the pull request, the operator renders its pages with `pdftoppm` and compares them with the extracted images. The loader serves the image embedded in the PDF and cannot see a stamp or redaction box drawn over it, so a served scan could differ from the page the holder shows.
 
 The operator opens the pull request to `index-staging` with the page list; Fred merges it; the sync loads R3. The script signs nothing with the GitHub App and never touches `index`.
 
