@@ -56,6 +56,10 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | GitHub response fixtures | `test/fixtures/github/` |
 | Scan and sync measurements | `docs/scans-and-sync-cost.md` |
 | Accepted decisions | `docs/decisions.md` |
+| Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
+| Film player | `src/design/film.tsx` |
+| Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
+| Static page tests | `test/static-pages.test.ts` |
 
 ## Invariants
 
@@ -104,4 +108,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before first reads. First reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before first reads. First reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. Production deployment is manual.
