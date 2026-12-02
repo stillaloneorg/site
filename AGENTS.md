@@ -65,6 +65,10 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
 | Static page tests | `test/static-pages.test.ts` |
+| Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
+| Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
+| Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
+| Analytics tests | `test/analytics.test.ts` |
 
 ## Invariants
 
@@ -113,4 +117,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before first reads. First reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. The Worker serves `/benchmark` from the committed scoreboard, labels the results preliminary and offers an SVG download of each chart. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before first reads. First reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. The Worker serves `/benchmark` from the committed scoreboard, labels the results preliminary and offers an SVG download of each chart. It serves `/analytics` with two views, the open and paused projects with the measured pages, and the work from the published totals. Production deployment is manual.
