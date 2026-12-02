@@ -1,4 +1,5 @@
-const tables = ["ledger", "lines", "units", "files", "agents", "people", "handles", "teams", "events", "job_runs", "totals", "leases"];
+// Each table comes before the tables it references, so a row written during the export never points to a row the backup lacks.
+export const tables = ["ledger", "lines", "units", "files", "leases", "agents", "people", "handles", "teams", "events", "job_runs", "totals"];
 const pageSize = 10_000;
 
 export async function exportDesk(db: D1Database, bucket: R2Bucket, at: number) {

@@ -4,6 +4,7 @@ import {
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import worker from "../src/index";
+import { tables } from "../src/desk/export";
 import { readTotals } from "../src/desk/totals";
 import { counts, db, decide, fileRow, first, firstReader, person, rows, second, secondReader } from "./desk-fixtures";
 
@@ -15,6 +16,15 @@ async function tick(cron: string) {
   worker.scheduled(createScheduledController({ cron, scheduledTime }), { ...bindings, GITHUB_APP_KEY: "" }, ctx);
   await waitOnExecutionContext(ctx);
 }
+
+it("The export reads each table before the tables it references", async () => {
+  for (const table of tables) {
+    const { results } = await db.prepare('SELECT "table" FROM pragma_foreign_key_list(?)').bind(table).all<{ table: string }>();
+    for (const { table: referenced } of results) {
+      if (tables.includes(referenced)) expect(tables.indexOf(table)).toBeLessThan(tables.indexOf(referenced));
+    }
+  }
+});
 
 it("The export can be read back into an empty database", async () => {
   await db.exec("INSERT INTO teams (id, name) VALUES ('old', 'Old')");
