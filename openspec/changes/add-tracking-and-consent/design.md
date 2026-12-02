@@ -1,6 +1,6 @@
 ## Context
 
-Row 33 adds visit measurement with two tools, GA4 and Microsoft Clarity, and the two choices that gate them. It reads rows 02, 04, 25 and 26 and changes none of their pages' content. The facts below were read on `main` at `0a7a5d6`. P91 and P95 start this proposal ahead of the first slice run. No page view data exists or is needed to design it. Fred answered seven of the eight Open Questions on 2026-12-02 (P100); his answers are under "Answers" and are applied throughout.
+Row 33 adds visit measurement with two tools, GA4 and Microsoft Clarity, and the two choices that gate them. It reads rows 02, 04, 25 and 26 and changes none of their pages' content. The facts below were read on `main` at `0a7a5d6`. P91 and P95 start this proposal ahead of the first slice run. No page view data exists or is needed to design it. Fred answered the eight Open Questions on 2026-12-02 (P100, P101); his answers are under "Answers" and are applied throughout.
 
 | Fact | Where | Consequence here |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Row 33 adds visit measurement with two tools, GA4 and Microsoft Clarity, and the
 | `Film` shows a local poster. A watch link and the page script insert the `youtube-nocookie.com` embed only on Play. | `src/design/film.tsx`, `public/assets/static-pages/v1/pages.js` | Films keep their own gate. Measurement consent neither replaces nor triggers it (D-6). |
 | `wrangler.jsonc` has separate `staging` and `production` environments whose `vars` hold only `ENVIRONMENT`. | `wrangler.jsonc` | Two new vars per environment (D-7). |
 
-Planning sources read: `12-plan/33-prompt-add-tracking-and-consent.md`; `12-plan/{00-brief,plan-final}.md`; `12-plan/walkthrough/results.md` (R103); `12-plan/data-inventory/gaps.md` (question 8); `08-brainstorm/decisions-2026-11-28.md` (171, 181, 208, 209); `08-brainstorm/easter-eggs/list.md`; `14-panel/decisoes.md` (P21, P27, P36, P47, P78, P80, P91, P95, P100); `14-panel/comum-executoras.md` (Performance); `14-panel/INTEGRACAO.md` (films); `14-panel/research/20261202-staging-rows-25-26/README.md`.
+Planning sources read: `12-plan/33-prompt-add-tracking-and-consent.md`; `12-plan/{00-brief,plan-final}.md`; `12-plan/walkthrough/results.md` (R103); `12-plan/data-inventory/gaps.md` (question 8); `08-brainstorm/decisions-2026-11-28.md` (171, 181, 208, 209); `08-brainstorm/easter-eggs/list.md`; `14-panel/decisoes.md` (P21, P27, P36, P47, P78, P80, P91, P95, P100, P101); `14-panel/comum-executoras.md` (Performance); `14-panel/INTEGRACAO.md` (films); `14-panel/research/20261202-staging-rows-25-26/README.md`.
 
 ## Goals / Non-Goals
 
@@ -130,7 +130,7 @@ The site passes GA4 only the allowlisted path, and passes Clarity a masked page 
 
 Google's enhanced measurement is a property setting; Fred turns it off. The site configures only the page view, but GA4 still sends its own automatic events, such as the start of a session and the time a page stays open [to check in task 6.4's capture], and the privacy text names what the capture shows. Clarity's masking mode and its Google Analytics integration are project settings; Fred sets Strict and leaves the integration off.
 
-### D-6. Privacy text additions (draft for Fred and the lawyer)
+### D-6. Privacy text additions (draft)
 
 In `src/pages/terms.tsx`, inside `section#privacy`:
 
@@ -139,17 +139,17 @@ In `src/pages/terms.tsx`, inside `section#privacy`:
   - "Set by Microsoft Clarity, only if you allow recordings": `_clck` (a random identifier) and `_clsk` (the current session), for the lifetimes Clarity sets [to check in task 6.4; the site cannot shorten them]. Microsoft may also set cookies on its own domains [to check in task 6.4].
 - **New "Visit measurement".** "If you allow page counting, this site counts page views with Google Analytics 4 (Google). For each view the site gives Google the page's path without anything after "?" or "#", the same path as the title, and no referring page. Google also receives the random identifier in its `_ga` cookie and what any web request carries, such as your IP address and browser. The site sends no handle, email, page text or form content."
 - **New "Session recordings".** "If you allow recordings, Microsoft Clarity records how the page is laid out and where you click, move and scroll. Every word and every field on the page is hidden before the recording starts, so Microsoft sees grey blocks, not text. No recording starts on an address with "?" or "#". Microsoft also receives the random identifier in its `_clck` cookie and what any web request carries, such as your IP address and browser."
-- **Shared paragraph.** "Sign-in, agent pairing, the desk, this page and error pages send nothing to either tool. Google and Microsoft keep this data for the periods stated here before measurement starts. Declining stops that tool from your next page, or when you return to an open tab; it does not recall what was already sent. The founder's company in Brazil is responsible for this data (decision 208, to be confirmed by the lawyer); requests go to firstcontact@stillalone.org."
+- **Shared paragraph.** "Sign-in, agent pairing, the desk, this page and error pages send nothing to either tool. Google keeps the data tied to the `_ga` identifier for 2 months. Microsoft keeps recordings for the period Clarity sets [to check in task 6.3]. Both process this data outside Brazil. Declining stops that tool from your next page, or when you return to an open tab; it does not recall what was already sent. The founder's company in Brazil is responsible for this data (decision 208); requests go to firstcontact@stillalone.org."
 - **New "Your choice"** (D-4).
 - **Films** is unchanged. A local poster needs no consent, and Play loads YouTube (Google) whatever the measurement choices.
 
-The retention periods replace that sentence, and with the responsible party and transfers to Google and Microsoft they come from Open Question 8; the commit that sets an ID carries them. The company's legal name stays out of the repository until the launch Terms (P36). Until Question 8 is answered, collection stays off in production. Each sentence on what a vendor receives is checked against the capture of task 6.4 and corrected there if the capture shows more.
+Retention is each tool's default (P101): GA4's property setting at 2 months and Clarity's fixed retention, copied from its settings in task 6.3. It is stated once, in the shared paragraph. The company's legal name stays out of the repository until the launch Terms (P36). Each sentence on what a vendor receives is checked against the capture of task 6.4 and corrected there if the capture shows more.
 
-The accepted `<Terms />` wording and `TERMS_VERSION` are not changed. Whether the company can be the responsible party while hosting is on a personal account (decision 209) is for the lawyer. The draft label of row 25 stays on staging, and P78's block on production promotion until reviewed Terms replace the draft is unchanged.
+The accepted `<Terms />` wording and `TERMS_VERSION` are not changed. Decision 209 (hosting on a personal account) is not changed here. The draft label of row 25 stays on staging, and P78's block on production promotion until reviewed Terms replace the draft is unchanged.
 
 ### D-7. Environments and IDs
 
-`wrangler.jsonc` gains `"GA4_MEASUREMENT_ID": ""` and `"CLARITY_PROJECT_ID": ""` in the `vars` of `staging` and `production`, and `npm run cf-typegen` regenerates the binding types. Both IDs are public, so they are not secrets. An empty or missing value turns that tool off (D-1). With both empty, the middleware adds nothing; the privacy page and `POST /terms` keep working. `npm run dev` is `wrangler dev --local --env staging`, so it sees the empty staging values; a local run with IDs passes `--var GA4_MEASUREMENT_ID:{id} --var CLARITY_PROJECT_ID:{id}` (tasks 4.3 and 6.4). Staging stays empty ("176.6a"), so it can never send to production's property or project. Fred fills in each production value in a signed commit after task 6.4 passes for that tool and Open Question 8 is answered. No ID, token, DNS record or vendor address is invented here. Staging keeps Cloudflare Access and `X-Robots-Tag`.
+`wrangler.jsonc` gains `"GA4_MEASUREMENT_ID": ""` and `"CLARITY_PROJECT_ID": ""` in the `vars` of `staging` and `production`, and `npm run cf-typegen` regenerates the binding types. Both IDs are public, so they are not secrets. An empty or missing value turns that tool off (D-1). With both empty, the middleware adds nothing; the privacy page and `POST /terms` keep working. `npm run dev` is `wrangler dev --local --env staging`, so it sees the empty staging values; a local run with IDs passes `--var GA4_MEASUREMENT_ID:{id} --var CLARITY_PROJECT_ID:{id}` (tasks 4.3 and 6.4). Staging stays empty ("176.6a"), so it can never send to production's property or project. Fred fills in each production value in a signed commit after task 6.4 passes for that tool and he has created that tool's property or project (P101). No ID, token, DNS record or vendor address is invented here. Staging keeps Cloudflare Access and `X-Robots-Tag`.
 
 ### D-8. The Cloudflare beacon
 
@@ -194,7 +194,7 @@ Empty a var to turn its tool off at the next deploy; empty both to stop everythi
 
 ## Answers
 
-Fred answered Questions 1 to 7 on 2026-12-02 (P100), in the chat of S-033, recorded in `14-panel/decisoes.md`. The record holds his labels and a summary; the labels are quoted. Each answer is applied above. Question 8 stays open below.
+Fred answered Questions 1 to 7 on 2026-12-02 (P100), in the chat of S-033, recorded in `14-panel/decisoes.md`. The record holds his labels and a summary; the labels are quoted. Each answer is applied above. Fred answered Question 8 the same day (P101), in the chat of S-036.
 
 | # | Question | Answer, his words | Applied in |
 | --- | --- | --- | --- |
@@ -205,15 +205,11 @@ Fred answered Questions 1 to 7 on 2026-12-02 (P100), in the chat of S-033, recor
 | 5 | Cloudflare beacon | **(a)**: "176.5 176.6 176.7 a", the injection turned off and no beacon. | D-8. Option (b)'s beacon start is removed. |
 | 6 | Staging | **(a)**: same label, no ID on staging. | D-7 (both vars empty on staging); task 6.4 runs locally with the real IDs. |
 | 7 | Search console verification | **(a)**: same label, DNS TXT records. | D-9. Option (b)'s meta tag is removed. |
-| 8 | Disclosures and retention | Open: "explain more" (the record's summary). | Rewritten below to cover Clarity. |
+| 8 | Disclosures and retention | No lawyer gate: "176.8 this is overkill we are just tracking basic data like everyone does, im not gonna talk to a lawyer about this, just install ga4 and clarity like im asking" (P101). Retention is each tool's default: GA4 at 2 months, Clarity's fixed period. | D-6 (retention and transfer sentence; no lawyer confirmation); D-7 (an ID waits only for task 6.4 and the property or project); tasks 2.1, 6.3, 6.4. |
 
 ## Open Questions for Fred
 
-8. **Disclosures and retention, for both tools (legal).** Production collection stays off (both vars empty) until this is answered. Four things are fixed before any ID is committed: the responsible party (decision 208, the founder's company in Brazil, confirmed by the lawyer); the privacy text of D-6; transfers, since Google and Microsoft process the data outside Brazil; and retention. GA4's retention is a property setting with two choices, 2 or 14 months [to check in the property settings], and applies to data tied to the `_ga` identifier, as used by explorations; standard reports are aggregates [to check: Google's documentation]. Clarity's retention is set by Microsoft and cannot be shortened by the site: recordings about 30 days, dashboards and heatmaps longer, about 13 months [to check: Microsoft's documentation, task 6.3].
-   - (a) GA4 at 2 months. Clarity at Microsoft's fixed retention, with no recording kept beyond it (no favourites or labels, which Clarity keeps longer [to check]). The lawyer confirms the party, the text and the transfers.
-   - (b) The same, with GA4 at 14 months.
-
-   Suggested: (a). Page views need no long history, Clarity's recordings already expire on their own, and a short retention is easier to disclose.
+None.
 
 ## Cross-review of the draft (GA4-only design)
 

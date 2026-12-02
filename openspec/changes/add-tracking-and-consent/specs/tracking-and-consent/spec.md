@@ -86,7 +86,8 @@ Each tool SHALL be offered and loaded only when its own var is set, and SHALL be
 
 - list `__Host-sa_analytics`, `__Host-sa_recordings`, Google Analytics's cookies and Microsoft Clarity's cookies, with their lifetimes and the condition that each vendor's are set only after its own consent;
 - say what a page view sends to Google and what a recording sends to Microsoft, that all text and inputs are hidden from recordings, and what is never sent;
-- say who is responsible for the data, as decision 208 records it, pending the lawyer;
+- say who is responsible for the data, as decision 208 records it;
+- state each tool's retention and that Google and Microsoft process the data outside Brazil;
 - say that declining stops that tool's future measurement but does not recall what was already sent;
 - name the contact address for requests.
 
