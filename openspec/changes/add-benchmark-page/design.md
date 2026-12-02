@@ -177,6 +177,19 @@ Answer as "1a, 2b"; option a is the default, and the build uses it unless Fred s
 5. Which rows share a rank when ranges overlap in a chain (A overlaps B, B overlaps C, A does not overlap C)? (a) A row joins a bracket while its range reaches the range of the bracket's first row; today: ranks 1–12, 13–25, 26–27, 28–30. (b) Any chain of overlaps is one bracket; today all 30 rows share rank 1–30. **Proposed: a.** Why: the sources say only "overlapping ranges share a rank"; (b) is the strict reading but tells nothing today, and (a) reproduces the approved mockup's brackets; the ladder's caption says that ranges can overlap across brackets.
 6. May row 26 add one line to `wrangler.jsonc` (`"binding": "ASSETS"`), outside the prompt's file boundary? (a) Yes: the SVG download reads the token and chart stylesheets through it, so a saved image has the site's colours from the one tokens file. (b) No: downloads use only the current text colour (`currentColor`), with no provider, red-mark or heat colours. **Proposed: a.** Why: (b) loses the red mark's colour and the heat scale in every saved image; colour literals in code would break invariant 10.
 
+## Answers
+
+Fred approved the proposal on pull request 31 at 92985f1 and accepted every default, "142a" (decision P78, chat S-030, 2026-12-02 about 09:45). The build follows option a of each question.
+
+| # | Answer |
+| --- | --- |
+| 1 | a: the copied, hashed scoreboard ships now, labelled preliminary; results are called official only when the published benchmark code at a named commit produced them. |
+| 2 | a: chart images are the site's own server-rendered SVG. |
+| 3 | a: the empty suggestion reads "No measured model is free of invented text yet." |
+| 4 | a: once a ranked model has no red mark, the page still names no model; a later change writes the rule. |
+| 5 | a: a row joins a bracket while its range reaches the range of the bracket's first row (leader rule). |
+| 6 | a: `wrangler.jsonc` gains `"binding": "ASSETS"` on its `assets` block. |
+
 ## Cross-review
 
 One round, 2026-12-02, read-only, on a copy of this folder and the files reviewers needed (prompt, decisions, screen spec, benchmark design and status, a harness excerpt, a draft data excerpt, the shell, session, index, design and agent-instruction tests, `wrangler.jsonc`). Astra high (Codex account C, `gpt-6.2-astra`): "reject", 18 findings. Gemini Neon high (`agy-run`, `gemini-4-neon-high`): "reject", 17 findings. No second round (P14, P75). A = Astra, N = Neon.

@@ -8,12 +8,12 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-10, six Open Questions) and the `benchmark-page` spec
 - [x] 1.3 `openspec validate add-benchmark-page --strict` green
 - [x] 1.4 One cross-review round, read-only, as dispatched: Astra high (Codex account C) "reject", 18 findings; Gemini Neon high "reject", 17 findings. Matrix in `design.md` → Cross-review; accepted findings applied; validation green again (2026-12-02)
-- [ ] 1.5 Pull request `feat/add-benchmark-page--proposal` → `feat/add-benchmark-page`
+- [x] 1.5 Pull request `feat/add-benchmark-page--proposal` → `feat/add-benchmark-page`: pull request 31, merged as 9a229ca
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 6; record the answers in `design.md`
-- [ ] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
+- [x] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 6; record the answers in `design.md`: P78, "142a", all six defaults; `design.md` → Answers
+- [x] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this: 9a229ca; `origin/main` 24874f3 is an ancestor
 
 ## 3. Tokens, stylesheet link and the import
 
