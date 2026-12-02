@@ -48,6 +48,7 @@ None in `openspec/specs/` (empty until earlier rows are archived, P61). The delt
   - `test/document-cutting.test.ts`: the recut test gains a live second-read lease.
   - `test/fixtures/pairs-high.md`: the 33 rows the pair test checks against.
   - `src/agents/agents.txt`, `test/agent-instructions.test.ts`, `test/job-desk.test.ts`: version 5 in one commit.
+  - `test/job-desk.test.ts`, beyond the version literals: the scan_changed test gains the holder-link half (phase 5) and the queue plan test asserts `lines_open_collection` (phase 6), as the `job-desk` delta requires.
   - `test/desk-fixtures.ts`: `agent` takes a family, model and effort; `secondReader` uses `gpt`; a negative same-family case stays.
 - **Not touched:** `src/desk/write.ts`, `accept.ts`, `people.ts`, `holds.ts`, `export.ts` (new columns travel with `SELECT *`), `jobs.ts`, `src/registry/`, `src/index.tsx` (no route, page, cron or binding), `src/agents/keys.ts`, `src/accounts/`, `src/design/`, `public/`, other repositories.
 - **Database:** five `units` columns, six `lines` columns, three partial indexes, a repeatable backfill of existing readings and lines.

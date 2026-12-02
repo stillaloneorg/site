@@ -40,7 +40,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 5. Blind send and comparison
 
-- **Files:** `src/desk/compare.ts` (D-7), `src/desk/leases.ts` (`send` for `second_reading`: A resolution, grouped R2 reads, safe parse, digest check, comparison, items to `readingStatements`; `sendOutcome` for the B slot, `same_owner`, `same_family`; the holder-link predicate in `changedPage`), `src/desk/routes.ts` (409 `same_owner`, `same_family`, `reading_missing`), `test/reading-pipeline.test.ts` (with a `describe` of pure `compare` unit tests).
+- **Files:** `src/desk/compare.ts` (D-7), `src/desk/leases.ts` (`send` for `second_reading`: A resolution, grouped R2 reads, safe parse, digest check, comparison, items to `readingStatements`; `sendOutcome` for the B slot, `same_owner`, `same_family`; the holder-link predicate in `changedPage`), `src/desk/routes.ts` (409 `same_owner`, `same_family`, `reading_missing`), `test/reading-pipeline.test.ts` (with a `describe` of pure `compare` unit tests), `test/job-desk.test.ts` (its scan_changed test, line 375 at `24874f3`, gains the holder-link half of the `job-desk` delta) [second review 4].
 
 - [ ] 5.1 Write the tests below first; record the red run
 - [ ] 5.1.1 Mixed pages after a recut keep their first receipts and the whole offer commits together
@@ -50,18 +50,19 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 5.1.5 An insertion found only in B and repeated words keep both exact spans
 - [ ] 5.1.6 A spacing-only page settles and pays each eligible reader once
 - [ ] 5.1.7 A waiting page counts as read twice and pays only after its last open line closes
-- [ ] 5.1.8 `compare` unit tests: the worked page of D-7 (offsets and the agreed text after A, B, B); `red car`/`red fast car`; an insertion and a deletion at the start of the page; an earlier length-changing decision before a later one; accented text with UTF-8 offsets; two adjacent changed lines that need opposite choices; the 2,000-edit cap gives one item per line pair [cross-review A1, A2, G1, G9]
-- [ ] 5.2 Implement D-6 to D-9 (linear-space alignment); record the green run; measure CPU time and peak memory of `compare` on two 64 KB texts at the cap and of a whole 20-page send of 64 KB texts at the cap, with its R2 bytes; if one page takes more than 50 ms, lower the cap in the rule before any staging comparison and record why [cross-review A17, G11]
+- [ ] 5.1.8 `compare` unit tests: the worked page of D-7 (offsets and the agreed text after A, B, B); `red car`/`red fast car`; an insertion and a deletion at the start of the page; an earlier length-changing decision before a later one; accented text with UTF-8 offsets; two adjacent changed lines that need opposite choices; every worked case of D-7, including `the the report` (A `[3, 8)`), a break moved one word later (`x y\nz w`/`x y z\nw`, one item on line 1, either choice restoring that side) and a join followed by a change (`a b\nc d`/`a b c e`, one item); a property test on random pairs: the script equals the reference pseudocode of D-7 step 3, and choosing A or B everywhere gives `normalize(A)` or `normalize(B)`; at D × (N + M) just above W the page gets one item per line pair, and just below it does not [cross-review A1, A2, G1, G9; second review 1, 2, 3]
+- [ ] 5.1.9 Another account in the same family and another family on the same account cannot fill B (the send half: on a two-page job, `same_owner`, `same_family` and B-slot `slot_taken`, each naming the first page, and neither page filled) [cross-review G8; second review 4]
+- [ ] 5.2 Implement D-6 to D-9 (the greedy forward alignment of D-7 step 3); record the green run; in the Workers runtime, measure CPU time and peak memory of `compare` on one page at D × (N + M) = W (two texts with nothing in common, and two 64 KB texts) and of a whole 20-page send of 64 KB texts at W, with its R2 bytes; if one page takes more than 50 ms, lower W in the rule before the first comparison runs anywhere and record why; W is then fixed [cross-review A17, G11; second review 2]
 
 ## 6. Wrong cut, throttle and waits
 
-- **Files:** `src/desk/leases.ts` (`returnLease` accepts `boundary` on every kind but `cutting`; the throttle in `queueChoiceSql` and the first-read `taken` guard), `src/desk/cutting.ts` (`l.kind <> 'cutting'` in the recut ending), `src/desk/totals.ts` (D-12), `test/reading-pipeline.test.ts`, and two named exceptions to the prompt's file list: `test/document-cutting.test.ts` (its recut scenario gains a live second-read lease; `boundary` on a cutting lease still 400) and `test/shared-totals.test.ts` (its exact list of totals gains the 19 new keys) [cross-review A22, G13].
+- **Files:** `src/desk/leases.ts` (`returnLease` accepts `boundary` on every kind but `cutting`; the throttle in `queueChoiceSql` and the first-read `taken` guard), `src/desk/cutting.ts` (`l.kind <> 'cutting'` in the recut ending), `src/desk/totals.ts` (D-12), `test/reading-pipeline.test.ts`, and three named exceptions to the prompt's file list: `test/document-cutting.test.ts` (its recut scenario gains a live second-read lease; `boundary` on a cutting lease still 400), `test/shared-totals.test.ts` (its exact list of totals gains the 19 new keys) [cross-review A22, G13] and `test/job-desk.test.ts` (its queue plan test, line 292 at `24874f3`, also asserts a search of `lines_open_collection`) [second review 4].
 
 - [ ] 6.1 Write the tests below first; record the red run
 - [ ] 6.1.1 Either reader can return a wrong cut and a retired lease cannot send
 - [ ] 6.1.2 A collection over its limit refuses new first reads and resumes at the limit
 - [ ] 6.1.3 Minute totals show waiting pages, oldest wait and mean send-to-send time by family, with a gap on read failure
-- [ ] 6.2 Implement D-10 to D-12; record the green run; mutations: `OFFSET 174` changed to `OFFSET 173` turns 6.1.2 red; `sendCut` back to `l.kind = 'reading'` turns 6.1.1 and the `document-cutting` recut test red; measure the throttle's rows visited with 175 counted lines and 500 open lines on held pages
+- [ ] 6.2 Implement D-10 to D-12, with the throttle's limit as the constant `firstReadLimit` = 174 in `leases.ts`; record the green run; mutations: `firstReadLimit` changed to 173 (`OFFSET 173`) turns 6.1.2 red; `sendCut` back to `l.kind = 'reading'` turns 6.1.1 and the `document-cutting` recut test red; measure the throttle's rows visited with 175 counted lines and 500 open lines on held pages
 
 ## 7. Instructions, knowledge layer and cost
 
