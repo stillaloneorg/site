@@ -50,21 +50,21 @@ A revision is canonical JSON (keys sorted, no spaces, pages sorted by id); ids i
   {"page":"sample/f1/p003","record":"<sha256 of the page record>"}]}
 ```
 
-- **Whole files.** A revision holds every page of each file it names. `seed` acts on whole files.
+- `language` is the project file's (`projects.data` `$.language`, validated by the registry). `files` are the files named to `seed`; `pages` are their settled pages.
 - A later seed of more files is a new revision; nothing is overwritten or deleted.
 
 ### D-2. Seed, verify and copy (164.2a, 164.5)
 
 Three functions in `src/desk/pool.ts`, `seedSet`, `verifySet` and `copySet`, take a minimal query interface and minimal bucket interfaces (`get`, `head`, `put`), so the Workers tests call them with the local bindings. `scripts/pool.ts` is a thin Node adapter over `wrangler d1 execute --remote --json` and the R2 S3 API, run like `scripts/load-scans.ts`. It never prints page text.
 
-- `seed <env> <project> <file>…`: for each page of the named files, reads from D1 the unit, its two E2s, their E1 `submitted` events, its E4 and its lines with their E5 decisions; reads both raw texts from `SCANS` and checks each SHA-256 against E1; builds the settled text with row 09's step 8; writes one record per page and a new revision, and prints digest and size. It refuses a file with a page that is not settled (`settled_at` empty) or whose raw text is missing or does not match. It exports any settled file named on the command line, so it works however 164.5 is answered. For the first slice the decider is Fred (217).
+- `seed <env> <project> <file>…`: for each page of the named files, reads from D1 the unit, its two E2s, their E1 `submitted` events, its E4 and its lines with their E5 decisions; reads both raw texts from `SCANS` and checks each SHA-256 against E1; builds the settled text with row 09's step 8; writes one record per page and a new revision, and prints digest and size. It skips a page that is not settled (`settled_at` empty) and prints how many it skipped; a later run writes a new revision. It refuses a page whose raw text is missing or does not match, or whose E4 `detail.rule` differs from the `rule` of the imported `compare.ts`, so a record never mixes two rules. It exports the settled pages of any file named on the command line, so it works however 164.5 is answered. For the first slice the decider is Fred (217).
 - `verify <env> <project> <digest>`: reads the revision and every record back, checks each SHA-256, the count and the canonical form; prints `pages`, `digest`, `ok`.
-- `copy <env> <project> <digest> --to <bucket>`: copies the revision and its records byte for byte into `pool/<project>/` of another bucket and verifies them there; the digest is unchanged. Person and agent ids stay those of the source environment: a record is history, and mapping people across environments belongs to the tests change. Needed to keep the seed beyond a staging reset and to take it from staging to production.
+- `copy <env> <project> <digest> --to <bucket>`: copies the revision and its records byte for byte into `pool/<project>/` of another bucket and verifies them there; the digest is unchanged. Person and agent ids stay those of the source environment: a record is history, and mapping people across environments belongs to the tests change. Needed to keep the seed, made on staging, in production's private bucket, since staging resources are disposable; it runs with a token Fred gives at that time that can write the target bucket.
 
 **What a record stores** (164.2a: "save privately everything that can be useful in the future to create a new version of the benchmark fine tuning our tests weights"); ids and texts invented:
 
 ```json
-{"page":"sample/f1/p003","file":"sample/f1","document":"sample/f1/d001","collection":"sample-c1",
+{"page":"sample/f1/p003","file":"sample/f1","document":"sample/f1/d001",
  "scan_use":"shown","scan_sha256":"<64 hex or null>","rule":"punctuation-case-1","settled_at":1764000000,
  "text":"<settled text>",
  "readings":[
@@ -75,18 +75,19 @@ Three functions in `src/desk/pool.ts`, `seedSet`, `verifySet` and `copySet`, tak
   {"line":"<id>","a":[28,29],"b":[27,28],"kind":"mark","status":"decided","answer":"b","decider":"<person id>","at":1763999500,"replacement":null}]}
 ```
 
-- **Who differed and how.** Every line is one item where reading A and reading B differed, with its UTF-8 byte spans into the two raw texts (`a`, `b`). `kind` is the clause of row 09 D-7 step 7.1 that kept it for a person, applied to both spans: `checkbox`, else `mark`, else `text` (the folded words differ). Row 09's build exports that test from `compare.ts`, so the seed does not re-implement it.
+- **Who differed and how.** Every line is one item row 09 opened between reading A and reading B, with its UTF-8 byte spans into the two raw texts (`a`, `b`). `kind` is, in this order: `same` when the two spans are byte-equal (possible only in row 09's line-pair fallback, which opens every line pair); `checkbox` or `mark`, the clause of row 09 D-7 step 7.1 that kept it for a person, applied to both spans in their raw texts; else `text` (any other item). A finer kind is recomputed later from the stored texts and spans. The step 7.1 test is imported from `compare.ts` (task 3.2 exports it if row 09's build did not); the settled text is row 09's step 8 splice, written in `pool.ts` with row 09's `normalize`.
 - **Decisions.** Each line's status, the answer (`a`, `b`, `neither`), the decider and time from its E5, and the replacement line a `neither` opened. A page with no item has `"lines":[]`.
-- **Readers.** Each E2's agent, owner, family, model, effort and time.
+- **Readers.** Each E2's agent, owner, family, model, effort and time; `effort` is null where the E2 has none (row 07's staging readings).
+- **Scan.** `scan_sha256` is `units.scan_sha256` at export, null for a page without a shown scan.
 - **Not stored:** the scan image (it stays in `SCANS` under its fingerprint), scores of any kind, and anything about tests.
-- **Size** about 12 KB per page [estimated: a 3 KB page in row 09 D-7 step 9, so about 3 KB settled text and 6 KB for two raw texts, about 10 lines of 200 bytes, about 1 KB of fields], at most about 200 KB with 64 KB texts [estimated: row 07's limit]; a 20-page seed about 240 KB and one revision of about 2 KB. Measured at build (task 5.2).
+- **Size** about 12 KB per page [estimated: a 3 KB page in row 09 D-7 step 9, so about 3 KB settled text and 6 KB for two raw texts, about 10 lines of 200 bytes, about 1 KB of fields], at most about 200 KB with 64 KB texts [estimated: row 07's limit]; a 50-page seed about 600 KB and one revision of about 2 KB. Measured at build (task 5.2).
 
 ### D-7. A hold placed and lifted by Fred
 
-`node scripts/pool.ts hold <env> --owner <person id> --family <family> --note "<text>"` and `release <env> --owner … --family …` are run by **Fred** with his Cloudflare token for that environment (P92: "only by Fred by hand"). Each sends one `wrangler d1 execute --remote --file` with two statements, both idempotent and order-safe, keyed on the subject's latest manual hold event:
+`node scripts/pool.ts hold <env> --owner <person id> --family <family> --note "<text>"` and `release <env> --owner … --family …` are run by **Fred** with his Cloudflare token for that environment (P92: "only by Fred by hand"). Each sends one `wrangler d1 execute --remote --file` with two statements, every value (including `at`) inlined by the builder function in `pool.ts`, both idempotent and order-safe, keyed on the subject's latest manual hold event:
 
 1. `INSERT INTO events (at, kind, action, idem_key, person, family, detail) SELECT ?, 'hold', <'held' | 'released'>, 'manual:<command id>', <owner>, <family>, json_object('reason','manual','note',<text>,'sources',json('[]'))` only when no event has that key, and an agent row of that owner and family exists (removed included) and the subject's latest E3 with `detail.reason = 'manual'` is not already that action (for a release: is `held`).
-2. `UPDATE agents SET held = (<latest manual E3 of the subject>.action = 'held') WHERE owner = ? AND family = ?`.
+2. `UPDATE agents SET held = COALESCE((<latest manual E3 of the subject, by event id>.action = 'held'), 0) WHERE owner = ? AND family = ?`, so a release before any hold changes nothing.
 
 The script draws a command id, prints it before running, and a retry after a lost response passes it back with `--retry <id>`; because no event is written twice under one key and the flag is set from the latest event, a retry or a partial run repairs the flag without a second event, and an old command replayed after a release changes nothing (Astra reviews B5 and rev10d). A hold of a subject with no agent row is refused (pairing inherits only from an existing agent, `src/agents/routes.tsx:180`). Owner and family are validated against their patterns (family one of row 06's six); the note is at most 200 characters, single quotes doubled, no control characters; it goes to D1 and the nightly export, so it carries no personal data or secret. The script reads back the flag and the event and prints both.
 
@@ -137,6 +138,7 @@ Recorded so they are not asked again; nothing is built for them here.
 - **Seed pages in a repository.** Under P97 the first slice publishes on private staging copies, the seed is exported privately and the copies are discarded. Whether "discarded" deletes the staging archive repository or only empties it (its history would keep the pages) is owed before the slice run (P97); invariant 5 binds once those pages become test pages.
 - **The scan image is not in the record.** A later benchmark needs `SCANS` to keep the image under its fingerprint; copying images is not asked for.
 - **Ids are the source environment's.** A record copied to production names staging people and agents.
+- **A stale retry.** `--retry` is for a lost response; a retry of a command that wrote nothing, run after a later release, places the hold again, and Fred releases again [accepted: rare, recoverable, Fred-only].
 - **Declared families.** A hold is per owner and declared family; an agent declaring another family escapes it (R021), as before.
 
 ## Rollback
@@ -150,6 +152,24 @@ Revert the change: no Worker behaviour, schema or page changed. The `pool/` obje
 ## Findings of the reviews
 
 The reviews of `66463c0`, `db2ade7` and `d76e589` are in `design.md` at `e0b1099`. What this cut keeps from them: the hold's command id, `--retry`, the latest-event flag and the agent-row check (Astra B5 and rev10d); seed functions over minimal interfaces (G7); no real ids (A1).
+
+**Of this cut (`da671e5`).** Astra (`gpt-6.2-astra`, high, account c, read-only; `RF/rev10e-astra.out.md`): fix first, 5 blockers, 3 should-fix, 1 nit. Fable (read-only subagent; `RF/rev10e-fable.out.md`): fix first, 1 blocker, 6 should-fix, 8 nits. One fix round; its changes are unreviewed.
+
+| Finding | Decision | Change |
+| --- | --- | --- |
+| Astra B2, Fable S3: the flag is NULL when a release comes before any hold | Accepted | `COALESCE(…, 0)`, latest by event id; scenario step (D-7) |
+| Astra B3, Fable S6: row 09 does not promise the step 7.1 export; step 8 splice | Accepted | Task 3.2 adds the export if row 09 did not; `pool.ts` writes the splice (D-2) |
+| Astra B4, Fable nit: effort and scan fingerprint can be absent | Accepted | Null, said in D-2 and the spec |
+| Astra B5: the line-pair fallback opens identical line pairs | Accepted | Kind `same` for byte-equal spans (D-2) |
+| Fable S4, S5: rule mix; `text` too narrow | Accepted | Refuse a page whose E4 rule differs; `text` is any other item (D-2) |
+| Astra S1, Fable S2: one unsettled page blocks a file | Accepted | `seed` skips and counts unsettled pages; whole-file rule cut |
+| Astra S1, Fable S1: cut `copy` | Refused | Fred's brief keeps it: the seed is made on staging, whose resources are disposable, and `copy` keeps it in production's private bucket; the token is given when it runs (D-2) |
+| Astra B1: a stale `--retry` after a release re-holds | Refused as blocker | Rare, recoverable and Fred-only; Risks |
+| Fable B1: `language` has no source | Refused as blocker | It is `projects.data` `$.language`, now named (D-1) |
+| Astra S2: P97's disposal check missing from the hand-off | Accepted | Task 6.4 |
+| Astra S3: the measurement as an unchecked task | Accepted | A note after the tasks |
+| Nits: task 7.2; `collection`; inlined values; row 09 line 243; a 20-page example | Accepted | Fixed |
+| Nits: `"sources":[]`; the capability name | Refused | D-7 stays as designed; the tests change extends `hidden-tests` (proposal) |
 
 ## What rows 09, 11 and 12 can rely on
 
@@ -167,9 +187,10 @@ The reviews of `66463c0`, `db2ade7` and `d76e589` are in `design.md` at `e0b1099
 
 - Line 71: "except when row 10 empties a slot" → row 10 never empties a slot.
 - Line 168: `same_owner` and `same_family` are reachable "when records change under a live lease (a row 10 redo, a hand fix)" → only by a hand fix.
+- Line 243: "even after row 10 empties a slot" → drop the clause.
 - Line 348: "Row 10's redo or row 13's repair re-reads A" → row 13's repair, or a hand fix by the integrator on Fred's word before row 13 exists; until then the page waits and shows in row 09's waits.
 - Line 475 (hand-off to row 10): "A held, unpaid A must leave its slot before its page settles … Row 10 owns that act" → superseded by P92 (D-7): a held agent's slotted reading stays and is paid if its page settles.
-- New: `compare.ts` exports its step 7.1 exclusion test, giving `checkbox`, `mark` or none for a span of a raw text, for the seed's `kind` (D-2).
+- New: `compare.ts` exports its step 7.1 exclusion test, taking a raw text and a span and giving `checkbox`, `mark` or none, for the seed's `kind` (D-2); if row 09's build does not, row 10's task 3.2 adds the export.
 
 **Lines of the row 11 prompt (`12-plan/11-prompt-add-settle-queue.md`) to rewrite:**
 

@@ -21,7 +21,7 @@ Cut by P96: each waits for the measurement after the first slice run (P96), whic
 | The totals filter (`publishTotals(db, at, withheld)`) and its `.catch` | Same |
 | `scores`, `scoresTable`, `--rows`, the kinds-of-item classifier | Same |
 | `agents.txt` version 6 and its "13. Checked pages" | Same |
-| `exposed` in a revision, `copy --exposed`, `retire` | Served test choice and the active set; the records keep readers and deciders, and a rerun of `seed` replaces a set |
+| `exposed` in a revision, `copy --exposed`, `retire`, the whole-file rule | Served test choice and the active set; the records keep readers and deciders, `seed` skips unsettled pages, and a rerun of `seed` replaces a set |
 | `routes.ts`, `reading.ts`, `leases.ts`, `totals.ts`, `index.tsx` edits | No Worker change remains |
 
 Earlier, P92 cut from `66463c0` the pass mark, the automatic hold and its window, redo of readings and decisions, automatic release and recovery, survival pay, migration `0008`, the minute job `checks`, `reserve`, `enrol` and the three-person confirmations; the list is in `proposal.md` at `e0b1099`.
