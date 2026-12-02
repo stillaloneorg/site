@@ -1,0 +1,78 @@
+TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/benchmark-page/spec.md` has one test with its exact title in `test/benchmark.test.ts` (15 tests). Edge cases use small data objects built in the test and passed to the page's render function; the committed `data.json` is used where a scenario says so. Use `app.request(req, undefined, env)` and `exports.default.fetch` as `test/design.test.ts` does, `test/helpers/sign-in.ts` for the signed-in person, and a small local `HTMLRewriter` helper in `test/benchmark.test.ts` (importing from `test/design.test.ts` would run its tests again). The save test checks each download's `<style>` against D-7's fixed list of plain token names, so `test/benchmark.test.ts` spells no easter-egg name (invariant 11's test allows none there). A scenario split across phases is one test that grows: its later halves join in the phases named below. No snapshot tests. The full suite runs once at the end. "The link opens the benchmark address" in `test/agent-instructions.test.ts` stays as it is.
+
+Writer: the executor the integrator names at build time. The Claude session reviews the diff, runs the checks and commits. Every commit carries `Signed-off-by:`.
+
+## 1. Proposal
+
+- [x] 1.1 Read `main` at 24874f3, the row 26 prompt and every source it names, decisions 89 to 218 and P1 to P77 as carried, and the scoreboard files. Recorded in `design.md` → Context
+- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-10, six Open Questions) and the `benchmark-page` spec
+- [x] 1.3 `openspec validate add-benchmark-page --strict` green
+- [x] 1.4 One cross-review round, read-only, as dispatched: Astra high (Codex account C) "reject", 18 findings; Gemini Neon high "reject", 17 findings. Matrix in `design.md` → Cross-review; accepted findings applied; validation green again (2026-12-02)
+- [ ] 1.5 Pull request `feat/add-benchmark-page--proposal` → `feat/add-benchmark-page`
+
+## 2. Gate: Fred approves the proposal
+
+- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 6; record the answers in `design.md`
+- [ ] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
+
+## 3. Tokens, stylesheet link and the import
+
+- **Files:** `public/assets/v2/tokens.css`, `src/design/shell.tsx` (tokens link only), `test/design.test.ts` (`tokensPath`, `checkResources`, raw-colour exemption, `checkFiles`), `scripts/import-benchmark.ts`, `src/benchmark/data.json`, `test/benchmark.test.ts`.
+
+- [ ] 3.1 Write the tests below first; record the red run
+- [ ] 3.1.1 Benchmark colours come from the v2 tokens
+- [ ] 3.1.2 Imports reproduce both hashes and failed refreshes preserve the copy (the brief's title; the test checks all three sources)
+- [ ] 3.1.3 Smoke rows contribute to no figure (import half; the page half joins in 4.1.12, the download half in 5.1.3)
+- [ ] 3.2 Implement D-2 and D-8; run the import on `11-benchmark/build/scoreboard-latest/rows.json`, `pairs.json` and `11-benchmark/status.md`; record the three SHA-256 values and that a second run gives the same bytes; confirm the Workers pool imports the module (D-2); commit `data.json` alone; record the green run and that the existing design tests still pass
+
+## 4. The page
+
+- **Files:** `src/benchmark/page.tsx`, `public/assets/v1/benchmark.css`, `src/index.tsx` (`// row 26` block only), `test/benchmark.test.ts`.
+
+- [ ] 4.1 Write the tests below first; record the red run
+- [ ] 4.1.1 The served agent link opens /benchmark as HTML with status 200
+- [ ] 4.1.2 Both themes mark Benchmark current and staging sends noindex
+- [ ] 4.1.3 Anonymous rendering needs no D1 and stays within D-16
+- [ ] 4.1.4 Sections follow the approved order under the preliminary label
+- [ ] 4.1.5 Overlaps tie and run ticks show actual coverage
+- [ ] 4.1.6 Incomplete rows stay unranked
+- [ ] 4.1.7 Every current reader is marked and none is recommended (page half; the download half joins in 5.1.2)
+- [ ] 4.1.8 Pair labels distinguish first runs, cross-run means and ranges
+- [ ] 4.1.9 Missing values differ from measured zero
+- [ ] 4.1.10 Generated language cells say controls only
+- [ ] 4.1.11 Sorting and effort selection work without JavaScript
+- [ ] 4.1.12 Smoke rows contribute to no figure (page half)
+- [ ] 4.2 Implement D-1 and D-3 to D-6; record the green run, and one mutation each: chaining adjacent overlaps turns 4.1.5 red; printing `null` as 0 turns 4.1.9 red
+
+## 5. Save as image
+
+- **Files:** `src/benchmark/page.tsx` (SVG handler, standalone frame), `src/index.tsx` (`// row 26` block), `wrangler.jsonc` (`"binding": "ASSETS"`, Open Question 6), `test/benchmark.test.ts`.
+
+- [ ] 5.1 Write the tests below first; record the red run
+- [ ] 5.1.1 Each save link returns its own labelled SVG
+- [ ] 5.1.2 Every current reader is marked and none is recommended (download half)
+- [ ] 5.1.3 Smoke rows contribute to no figure (download half)
+- [ ] 5.2 Implement D-7 as Fred answered Open Question 6; with 6a, run `npm run cf-typegen` (not committed) and confirm the Workers pool serves the `ASSETS` binding, and if it does not, record it and stop for the integrator; record the green run
+
+## 6. Knowledge layer and checks
+
+- **Files:** `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/decisions.md`.
+
+- [ ] 6.1 "Where things live" (route block, `src/benchmark/`, import command, `v2/tokens.css`, `v1/benchmark.css`) and "State" in all three files; `CLAUDE.md` and `AGENTS.md` identical
+- [ ] 6.2 `docs/decisions.md`: one row per accepted decision D-1 to D-10 and one for Fred's answers, appended after the last row
+- [ ] 6.3 Local measurements of D-9 on `npm run dev`, for the default view and for the `?model=` view with the most pairs: HTML raw and gzip, element count; `benchmark.css` (raw and gzip, against D-9's gzip ceiling) and `v2/tokens.css` bytes [measured]; compare with the estimates in D-9
+- [ ] 6.4 `npm run typecheck`, `npm test` and `openspec validate add-benchmark-page --strict` green, times [measured]; confirm no file under `src/desk/`, `src/registry/`, `src/agents/`, `src/accounts/`, `migrations/`, `public/assets/v1/tokens.css`, `public/assets/v2/site.css`, `public/assets/fonts/`, `src/design/gallery.tsx` or `test/site.test.ts` changed since `main`
+- [ ] 6.5 If row 25 merged first: rebase, run both rows' tests, record the result
+
+## 7. Build pull request
+
+- [ ] 7.1 Pull request `feat/add-benchmark-page` → `main` with the checks of 6.3 and 6.4 and the import hashes of 3.2
+
+## 8. Staging (owed after the final merge, on Fred's word)
+
+- [ ] 8.1 In a browser signed in to Cloudflare Access (P27; no service token in any file), read `/agents.txt` section 5 and follow its link to `/benchmark`
+- [ ] 8.2 Trace one rank and one pair from the page to `rows.json` and `pairs.json` by hash; check the suggestion line above the ranking
+- [ ] 8.3 Download one chart and open the SVG offline; check its labels and colours in both themes
+- [ ] 8.4 With scripts off, use every control from the keyboard; check both themes at 390 px wide
+- [ ] 8.5 Record cold requests and transferred bytes by resource for `/benchmark`
+- [ ] 8.6 Throttled mobile Lighthouse on `/benchmark` in the signed-in session: record the command, the score, LCP and CLS for the default and the largest `?model=` view in the build pull request (budget: score ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1); if any figure misses, follow D-9, measure again, and keep this task open until it passes or Fred decides
