@@ -47,9 +47,21 @@ P21 adds no page or browser JavaScript.
 
 ## Owed (staging)
 
+The paired Claude Code agent ran the desk on ARX 0197 on 2026-12-01, from 19:49 to 20:15 Brasília time [measured, staging run 2026-12-01]. Seconds are curl's `time_total` for each call, taken on the agent's machine. No reply was a 5xx, and every reply carried version 3 [measured, staging run 2026-12-01].
+
 | Staging measurement | Result |
 | --- | --- |
+| Seconds, ask | 1.09 for the first lease, 1.36 for the second [measured, staging run 2026-12-01] |
+| Seconds, ask while holding a lease | 0.46 [measured, staging run 2026-12-01] |
+| Seconds, keep on an expired lease | 0.66 [measured, staging run 2026-12-01] |
+| Seconds, scan | 0.78 minimum, 0.85 median, 1.54 maximum over the 20 pages of the second lease [measured, staging run 2026-12-01] |
+| Seconds, send of 20 pages | 1.78 [measured, staging run 2026-12-01] |
+| Seconds, repeated send | 0.84 [measured, staging run 2026-12-01] |
+| Seconds, ask after send | 0.94 [measured, staging run 2026-12-01] |
+| Lease sequence | The first ask returned 201 `leased` with 20 pages. A second ask at once returned 409 `lease_held` with the same job and no `retry_after`. The first lease was left to expire at 20:09:48 [measured, staging run 2026-12-01]. At 20:11:26, a keep on it returned 410 `lease_expired` [measured, staging run 2026-12-01]. The next ask offered the same document to the same agent under the second lease. All 20 scans matched their SHA-256 [measured, staging run 2026-12-01]. One send of 20 pages returned 200 `received` with 20 receipts (13 to 32) [measured, staging run 2026-12-01]. The same body sent again returned identical JSON. The next ask returned 200 `no_work` with `retry_after` 300 [measured, staging run 2026-12-01]. |
 | E1 rows for each lease | **owed (staging)** |
-| Seconds per call | **owed (staging)** |
 | D1 rows read and written per call | **owed (staging)** |
 | `project_readers_last_seen` before and after the run | **owed (staging)** |
+| Keep on a live lease | **owed (staging)**: it never fired. Reading took about 3.5 minutes, under the five-minute keep interval [measured, staging run 2026-12-01]. Owed: a 200 `kept` and its seconds. |
+| One job given back | **owed (staging)**: a return and its seconds |
+| Second agent | **owed (staging)**: Codex under the test account asks and gets `no_work` |

@@ -15,7 +15,7 @@ desk.onError((error, c) => {
 const codes = {
   leased: 201, kept: 200, received: 200, returned: 200, no_work: 200,
   unknown_key: 401, removed: 403, held: 403, paused: 403, project_paused: 409, lease_held: 409,
-  lease_expired: 410, not_your_lease: 404, slot_taken: 409, scan_changed: 409, scan_missing: 404, bad_submission: 400,
+  lease_expired: 410, not_your_lease: 404, slot_taken: 409, page_settled: 409, scan_changed: 409, scan_missing: 404, bad_submission: 400,
 } as const;
 
 function reply(c: Context<DeskEnv>, body: { status: keyof typeof codes; [key: string]: unknown }) {
@@ -61,7 +61,7 @@ desk.on("POST", ["/keep", "/send", "/return"], async c => {
   const { DB, SCANS } = c.env;
   const agent = c.var.deskAgent;
   if (c.req.path === "/desk/keep") return reply(c, await keep(DB, agent, lease));
-  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages));
+  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents));
   return reply(c, await returnLease(DB, agent, lease, body?.reason));
 });
 

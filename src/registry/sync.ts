@@ -117,9 +117,12 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
             scan_sha256 = excluded.scan_sha256, holder_url = excluded.holder_url, changed_at = excluded.changed_at
           WHERE units.scan_use IS NOT excluded.scan_use OR units.text_use IS NOT excluded.text_use
             OR units.scan_sha256 IS NOT excluded.scan_sha256 OR units.holder_url IS NOT excluded.holder_url`)
-          .bind(file + "/p" + String(entry.page).padStart(3, "0"), id, file + "/d001", file, entry.page,
+          .bind(file + "/p" + String(entry.page).padStart(3, "0"), id, file + "/d000", file, entry.page,
             scan === "shown" ? entry.sha256! : null, scan, text, scan === "holder_link" ? result.value.holder_url : null, at, at, parent));
       }
+      fields.push(db.prepare(`INSERT INTO files (id, collection, opened_at) SELECT ?, ?, ? WHERE ${cursorGuard}
+        ON CONFLICT(id) DO UPDATE SET cut_at = NULL WHERE files.cut_at IS NOT NULL
+          AND EXISTS (SELECT 1 FROM units WHERE document = excluded.id || '/d000')`).bind(file, id, at, parent));
     }
     accepted.push(db.prepare(`INSERT INTO registry_files (path, blob, "commit") SELECT ?, ?, ? WHERE ${cursorGuard}
       ON CONFLICT(path) DO UPDATE SET blob = excluded.blob, "commit" = excluded."commit"`)

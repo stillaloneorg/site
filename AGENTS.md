@@ -43,6 +43,9 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Job desk routes, leases, queue and sweep | `src/desk/leases.ts`, `src/desk/routes.ts` |
 | Job desk schema | `migrations/0005_job_desk.sql` |
 | Job desk cost | `docs/job-desk-cost.md` |
+| Document cutting: cutting choice, cut send and recut | `src/desk/cutting.ts` |
+| Document cutting schema | `migrations/0006_document_cutting.sql` |
+| Document cutting cost | `docs/document-cutting-cost.md` |
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
 | D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
@@ -101,4 +104,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder and a health response. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before first reads. First reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. Production deployment is manual.
