@@ -1,6 +1,6 @@
 ## Context
 
-Row 33 adds visit measurement and the choice that gates it. It reads rows 02, 04, 25 and 26 and changes none of their pages' content. The facts below were read on `main` at `0a7a5d6`. P91 and P95 start this proposal ahead of the first slice run. No page view data exists or is needed to design it.
+Row 33 adds visit measurement with two tools, GA4 and Microsoft Clarity, and the two choices that gate them. It reads rows 02, 04, 25 and 26 and changes none of their pages' content. The facts below were read on `main` at `0a7a5d6`. P91 and P95 start this proposal ahead of the first slice run. No page view data exists or is needed to design it. Fred answered seven of the eight Open Questions on 2026-12-02 (P100); his answers are under "Answers" and are applied throughout.
 
 | Fact | Where | Consequence here |
 | --- | --- | --- |
@@ -10,31 +10,38 @@ Row 33 adds visit measurement and the choice that gates it. It reads rows 02, 04
 | Pages render through `staticPage` (`src/pages/page.tsx`), the benchmark's `c.render(<Shell …>)`, and the accounts' `page()` (sign-in, sign-up, Agent setup). Errors answer 404 or 500. | `src/pages/page.tsx`, `src/benchmark/page.tsx`, `src/accounts/session.ts`, `src/agents/routes.tsx`, `src/pages/routes.tsx` | One response-rewriting middleware covers all of them without editing any renderer (D-2). |
 | `app.use` middleware in Hono wraps only the handlers registered after it. Row 04's session middleware returns early without a session cookie. It clears a stale cookie and continues as signed out. Signed-out `/agent-setup` answers 200 with a sign-in prompt. Signed-out `/` and `/benchmark` set no `Cache-Control`. | `src/index.tsx`, `src/accounts/session.ts`, `src/agents/routes.tsx`, `src/benchmark/page.tsx` | The row 33 block sits before row 04 (D-2). A rewritten response is made `private` (D-2). |
 | Row 25 and 26 tests require the page stylesheet as the first child of `main` and count scripts. Their specs limit page scripts (static pages: at most one deferred script; Benchmark: no `<script src>`). | `test/static-pages.test.ts`, `test/benchmark.test.ts`, their spec deltas | The notice and loader go at the end of `body`, outside `main`. With no ID, as in those tests, nothing is added. The static-pages and benchmark-page requirements gain one narrow exception for a consenting visitor's loader. |
-| `/terms` is served by GET only. Its `section#privacy` holds the email and handle paragraphs, "Cookies" ("Each cookie is set by this site." and six cookies) and "Films". The accepted `<Terms />` text comes before it and is not changed here. | `src/pages/terms.tsx`, `src/accounts/terms.tsx` | The privacy additions go in `section#privacy` (D-6). `POST /terms` records the choice (D-3). |
-| `postGuards` (no-store and the same-origin check) protect account POSTs. `writeCookie` always sets HttpOnly. | `src/accounts/routes.tsx`, `src/accounts/session.ts` | The choice reuses `postGuards`. It sets its own readable `__Host-` cookie with Hono's `setCookie`, and `session.ts` is not edited (D-3). |
+| `/terms` is served by GET only. Its `section#privacy` holds the email and handle paragraphs, "Cookies" ("Each cookie is set by this site." and six cookies) and "Films". The accepted `<Terms />` text comes before it and is not changed here. | `src/pages/terms.tsx`, `src/accounts/terms.tsx` | The privacy additions go in `section#privacy` (D-6). `POST /terms` records the choices (D-3). |
+| `postGuards` (no-store and the same-origin check) protect account POSTs. `writeCookie` always sets HttpOnly. | `src/accounts/routes.tsx`, `src/accounts/session.ts` | The choice reuses `postGuards`. It sets its own readable `__Host-` cookies with Hono's `setCookie`, and `session.ts` is not edited (D-3). |
+| Pages that carry a token (`/l/…`, `GET /pair`) and the static pages send `Referrer-Policy: no-referrer`. `/sign-in/confirm` and `/pair/approve` send `same-origin`. Sign-in pages may carry `?next=`, and sign-in reads `Referer`. | `src/accounts/routes.tsx`, `src/agents/routes.tsx`, `src/pages/page.tsx` | No site-wide referrer header is added, because sign-in uses `Referer`. Clarity does not start after a referrer with a query or fragment (D-5). |
 | `Film` shows a local poster. A watch link and the page script insert the `youtube-nocookie.com` embed only on Play. | `src/design/film.tsx`, `public/assets/static-pages/v1/pages.js` | Films keep their own gate. Measurement consent neither replaces nor triggers it (D-6). |
-| `wrangler.jsonc` has separate `staging` and `production` environments whose `vars` hold only `ENVIRONMENT`. | `wrangler.jsonc` | One new var per environment (D-7). |
+| `wrangler.jsonc` has separate `staging` and `production` environments whose `vars` hold only `ENVIRONMENT`. | `wrangler.jsonc` | Two new vars per environment (D-7). |
 
-Planning sources read: `12-plan/33-prompt-add-tracking-and-consent.md`; `12-plan/{00-brief,plan-final}.md`; `12-plan/walkthrough/results.md` (R103); `12-plan/data-inventory/gaps.md` (question 8); `08-brainstorm/decisions-2026-11-28.md` (171, 181, 208, 209); `08-brainstorm/easter-eggs/list.md`; `14-panel/decisoes.md` (P21, P27, P36, P47, P78, P80, P91, P95); `14-panel/comum-executoras.md` (Performance); `14-panel/INTEGRACAO.md` (films); `14-panel/research/20261202-staging-rows-25-26/README.md`.
+Planning sources read: `12-plan/33-prompt-add-tracking-and-consent.md`; `12-plan/{00-brief,plan-final}.md`; `12-plan/walkthrough/results.md` (R103); `12-plan/data-inventory/gaps.md` (question 8); `08-brainstorm/decisions-2026-11-28.md` (171, 181, 208, 209); `08-brainstorm/easter-eggs/list.md`; `14-panel/decisoes.md` (P21, P27, P36, P47, P78, P80, P91, P95, P100); `14-panel/comum-executoras.md` (Performance); `14-panel/INTEGRACAO.md` (films); `14-panel/research/20261202-staging-rows-25-26/README.md`.
 
 ## Goals / Non-Goals
 
-Goals: no third-party request before a choice or before paint. A choice that is easy to make, read and change, with or without JavaScript. GA4 page views that carry nothing personal from the page. Staging never feeds production. The edge beacon is gone.
+Goals: no third-party request before a choice or before paint. Two choices, one per tool, each easy to make, read and change, with or without JavaScript, and each independent of the other. GA4 page views that carry nothing personal from the page. Clarity recordings with all text and inputs masked. Staging never feeds production. The edge beacon is gone.
 
-Non-goals: Clarity (unless Fred chooses it), more than one purpose, location-based rules, a CSP, a tag manager or consent platform, events beyond page views, and search optimisation (its own change).
+Non-goals: a Cloudflare beacon, location-based rules, a CSP, a tag manager or consent platform, events beyond GA4's page view, Clarity custom tags or identify calls, and search optimisation (its own change).
 
 ## Decisions
 
-### D-1. One tool at launch: GA4
+### D-1. Two tools, each with its own switch and its own choice
 
-Open Question 1 suggests GA4 only. With one tool there is one purpose, so the notice has one Allow and one Decline, and no per-purpose controls. If Fred chooses Clarity as well (Open Question 1 b), these conditions are binding on the same change, and none of this is built by default:
+| Tool | Purpose (field and cookie) | Var | Starts only when |
+| --- | --- | --- | --- |
+| GA4 | `analytics`, `__Host-sa_analytics` | `GA4_MEASUREMENT_ID` | its var is set and its cookie is `granted` |
+| Clarity | `recordings`, `__Host-sa_recordings` | `CLARITY_PROJECT_ID` | its var is set, its cookie is `granted`, and the URL and referrer are clean (D-5) |
 
-- its own var and its own choice (`recordings`), separate from GA4;
-- Clarity's strict masking, set before the script starts, which masks all text and inputs on every page and so covers decision 181 and Open Question 4 a;
-- no replay on a page whose URL carries a query or fragment, or whose referrer is another page of the site with a query;
-- a synthetic-marker run in an authorised browser over text, inputs, hidden fields, link targets, attributes, URL and referrer on a signed-in page, with nothing marked leaving the page;
-- withdrawal that stops replay at the next load and on a page restored from the back-forward cache (the loader rechecks on `pageshow`);
-- a "Session recordings" paragraph in the privacy text.
+The tools share the allowlist, the notice, the form, the loader file and the privacy page. They share no state: each reads only its own var and its own cookie, so granting, declining or expiring one never changes the other. A tool whose var is empty is off: it is not offered, not loaded, and its stored choice is kept for when it comes back.
+
+Clarity carries the conditions this design set for it before "176.1b", now binding:
+
+- Strict masking of all text and inputs on every page ("176.4a"): Fred sets the project to Strict, and the loader marks the whole document masked before Clarity's script is added (D-5).
+- No recording on a URL with a query or fragment, or after a referrer with one (D-5).
+- A synthetic-marker run in an authorised browser over text, inputs, hidden fields, link targets, attributes, URL and referrer on a signed-in page, with nothing marked leaving the page, before its ID is committed (task 6.4).
+- Withdrawal that stops it in an open or restored tab (D-5).
+- A "Session recordings" paragraph in the privacy text (D-6).
 
 ### D-2. Eligible pages: an exact allowlist, applied to the response
 
@@ -43,163 +50,178 @@ Open Question 1 suggests GA4 only. With one tool there is one purpose, so the no
 - the method is GET;
 - `c.req.path` is in the set;
 - the response is 200 with `text/html`;
-- `GA4_MEASUREMENT_ID` is a non-empty string.
+- at least one of the two vars is a non-empty string.
 
-It then sets `Cache-Control: private, no-cache` on every such response, whatever the cookie, unless the response already says `no-store`, and rewrites it with `HTMLRewriter` when there is something to add (D-5). Signed-out `/benchmark` sets no cache header today, and a page that differs by cookie must not be shared by a cache, including the declined variant.
+It then sets `Cache-Control: private, no-cache` on every such response, whatever the cookies, unless the response already says `no-store`, and rewrites it with `HTMLRewriter` when there is something to add (D-5). Signed-out `/benchmark` sets no cache header today, and a page that differs by cookie must not be shared by a cache.
 
 Everything else passes untouched: `/terms`, `/l/…`, `/pair…`, `/agents/*`, `/desk/*`, `/sign-in…`, `/sign-up…`, `/auth/…`, `/_gallery`, `/benchmark/chart/*`, `/health`, `/agents.txt`, every 404 and 500, and every redirect.
 
-`/terms` is left out on purpose. It is where a visitor goes to withdraw, so it never starts GA4 and never shows the notice; its own form does the job (D-4).
+`/terms` is left out on purpose. It is where a visitor goes to withdraw, so it never starts a tool and never shows the notice; its own form does the job (D-4).
 
-Signed-in requests are eligible, as decision 181 says: `/agent-setup` and, later, Dashboard, Review and Profile and team. The session state is not consulted. A thrown session lookup ends in a 500, which is never eligible. A stale session is cleared and the request continues as signed out, which is an ordinary eligible visit. A signed-out `/agent-setup` is a 200 sign-in prompt and is counted as a view of `/agent-setup`. GA4 receives only that path, so nothing about the visitor's state leaves the page.
+Signed-in requests are eligible, as decision 181 says: `/agent-setup` and, later, Dashboard, Review and Profile and team. The session state is not consulted. A thrown session lookup ends in a 500, which is never eligible. A stale session is cleared and the request continues as signed out. A signed-out `/agent-setup` is a 200 sign-in prompt and is counted as a view of `/agent-setup`.
 
-| Response | Notice or loader |
-| --- | --- |
-| GET of an allowlisted path, 200 HTML, ID set, signed out or in | yes |
-| `/` (row 02's placeholder) and `/analytics` (not on `main`) | no, until rows 23 and 24 add their paths |
-| `/terms`, any 3xx, 4xx or 5xx, non-HTML, POST, any other path | no |
+Rejected: passing eligibility from each renderer to an optional `Shell` prop (three renderers to edit, and a missed one fails silently); a denylist (a new route would be tracked by inheritance). A later row that adds a page reviews its response and adds the path to the set in its own change.
 
-Rejected:
+### D-3. The choice: one form, two cookies, a redirect to an allowlisted path
 
-- Passing eligibility from each renderer to an optional `Shell` prop. It edits three renderers, and a missed renderer fails silently.
-- A denylist. A new route would be tracked by inheritance.
+`POST /terms` (row 33 block, `...postGuards`) accepts:
 
-A later row that adds a page reviews its response and adds the path to the set in its own change.
+- `offer`, repeated, each `analytics` or `recordings`: the tools this form asked about;
+- `analytics` and `recordings`: checkboxes whose only value is `granted`;
+- `decline`: present only when "Decline both" was pressed;
+- `back`.
 
-### D-3. The choice: a form, one cookie, a redirect to an allowlisted path
+For each offered tool it sets that tool's cookie: `granted` when its box was ticked and `decline` is absent, `denied` otherwise. A tool that was not offered keeps its cookie. An `offer` other than the two names, no `offer`, or a box value other than `granted` answers 400 and sets nothing. It works whether or not the vars are set, so a choice can always be read and withdrawn.
 
-`POST /terms` (row 33 block, `...postGuards`) accepts `choice` = `granted` or `denied` and `back`. It works whether or not an ID is configured, so an earlier grant can always be withdrawn. Anything else answers 400.
+Each cookie is set with Hono's `setCookie` (prefix `host`, Secure, SameSite=Lax, Path=/, 180 days, "176.3a"). They are not HttpOnly, so that `measure.js` can recheck them just before it starts each tool (D-5). They hold only `granted` or `denied`.
 
-It sets `__Host-sa_consent` with Hono's `setCookie` (prefix `host`, Secure, SameSite=Lax, Path=/, 180 days, Open Question 3). The cookie is not HttpOnly, so that `measure.js` can recheck it just before it starts (D-5). It holds only `granted` or `denied`.
+When a tool is set to `denied`, its own first-party cookies are expired, and no others:
 
-On `denied` it also expires `_ga` and `_ga_` followed by the configured ID without its `G-` prefix, as host-only (`Max-Age=0; Path=/; Secure`). That is the GA4 cookie naming [to check against the real cookies in task 6.4]. No other cookie is touched.
+- GA4: `_ga` and `_ga_` followed by the configured ID without its `G-` prefix, host-only (`Max-Age=0; Path=/; Secure`). GA4 sets them host-only because the loader passes `cookie_domain: 'none'`.
+- Clarity: `_clck` and `_clsk`, both host-only and with `Domain` set to the request's host, because Clarity chooses the cookie domain itself.
 
-It answers 303 to `back` when `back` is a path in the eligible set, without query or fragment, and to `/terms#cookie-choices` otherwise. A missing or unknown cookie value grants nothing. An expired cookie is not sent. The choice is never inferred from Play, sign-in, sign-up or the acceptance of the Terms, and it writes no Terms acceptance.
+The names and domains are the vendors' documented ones [to check against the real cookies in task 6.4].
 
-### D-4. Where a visitor sees and changes the choice
+It answers 303 to `back` when `back` is a path in the eligible set, without query or fragment, and to `/terms#cookie-choices` otherwise. A missing or unknown cookie value grants nothing. The choices are never inferred from Play, sign-in, sign-up or the acceptance of the Terms, and the post writes no Terms acceptance.
 
-- **Notice.** It shows on an eligible page with an ID configured and no valid cookie. The text: "May we count visits to this page with Google Analytics? Nothing is sent unless you allow it." There is a "Details" link to `/terms#cookie-choices`. A form posts to `/terms` with two buttons of equal style, "Allow" (`granted`) and "Decline" (`denied`), and a hidden `back` set to the request path. The markup is `<aside class="consent" aria-label="Visit measurement">`, about 700 bytes [estimated: two sentences, a link, a form with three controls].
+### D-4. Where a visitor sees and changes the choices
+
+- **Notice.** It shows on an eligible page when at least one configured tool has no valid cookie. It offers every configured tool, so a visitor who chose earlier sees their saved boxes again only if a new tool was added:
+
+  ```html
+  <aside class="consent" aria-label="Visit measurement">
+   <p>May this site measure your visit? Nothing is sent unless you tick a box. <a href="/terms#cookie-choices">Details</a></p>
+   <form method="post" action="/terms">
+    <input type="hidden" name="offer" value="analytics"><label><input type="checkbox" name="analytics" value="granted"> Count page views (Google Analytics)</label>
+    <input type="hidden" name="offer" value="recordings"><label><input type="checkbox" name="recordings" value="granted"> Record clicks and scrolls with all text hidden (Microsoft Clarity)</label>
+    <input type="hidden" name="back" value="/about">
+    <button>Save choices</button> <button name="decline" value="both">Decline both</button>
+   </form>
+  </aside>
+  ```
+
+  A tool whose var is empty has no line. The boxes start unticked, and a box that was already granted starts ticked. Both buttons have the same style. The markup is about 950 bytes with both tools [estimated: the text above].
 - **Footer.** The Contact column gains "Cookie choices" after Privacy, linking to `/terms#cookie-choices` (site-shell delta).
-- **Terms page.** `section#privacy` gains `<h3 id="cookie-choices">Your choice</h3>`. It states the saved choice ("Visit measurement is allowed." / "Visit measurement is declined." / "You have not chosen.") and holds the same two-button form. With no `back`, the post returns to `/terms#cookie-choices`. It works without JavaScript and is shown even when no ID is configured. The anchor sits inside `section#privacy`, so P78's `/terms#privacy` stays the privacy address and "Cookie choices" goes straight to the controls.
+- **Terms page.** `section#privacy` gains `<h3 id="cookie-choices">Your choice</h3>`. It states each saved choice on its own line, for example "Counting page views: allowed." and "Recording visits: you have not chosen." (allowed, declined or not chosen). It holds the same form with both tools offered and their boxes ticked as saved, and no `back`, so the post returns to `/terms#cookie-choices`. It works without JavaScript and is shown whether or not the vars are set. The anchor sits inside `section#privacy`, so P78's `/terms#privacy` stays the privacy address.
 
 ### D-5. Loading order
 
 1. The Worker renders the page as today. First render references only the site's origin.
-2. With no valid choice, the middleware appends the notice to `body` and `<link rel="stylesheet" href="/assets/tracking/v1/consent.css">` to `head`. With `denied`, it appends nothing.
-3. With `granted`, it appends `<script defer src="/assets/tracking/v1/measure.js" data-id="{GA4_MEASUREMENT_ID}" data-route="{path}"></script>` to `body`. The HTML has no `googletagmanager.com` URL, no preconnect and no DNS hint.
-4. `measure.js`, about 750 bytes [estimated: the steps below], waits for the `load` event and then two animation frames. Animation frames do not run in a hidden tab, so it runs only after a visible paint. Just before starting it rechecks two things, and stops if either fails:
-   - `document.cookie` still holds `__Host-sa_consent=granted`, so a decline in another tab wins;
-   - `location.pathname` equals the route.
+2. When some configured tool has no valid choice, the middleware appends the notice to `body` and `<link rel="stylesheet" href="/assets/tracking/v1/consent.css">` to `head`.
+3. When at least one configured tool is `granted`, it appends one loader to `body`. The loader carries `data-route` (the path) and one data attribute per granted tool: `data-ga` (the GA4 ID) and `data-clarity` (the Clarity ID). A tool that is not granted has no attribute.
 
-   It runs at most once per page. It then:
-   - defines `dataLayer` and `gtag`;
-   - calls `gtag('config', id, { page_location: location.origin + route, page_title: route, page_referrer: '', cookie_domain: 'none', cookie_expires: 15552000, allow_google_signals: false, allow_ad_personalization_signals: false })`;
-   - appends `https://www.googletagmanager.com/gtag/js?id=…` with `async`.
+   ```html
+   <script defer src="/assets/tracking/v1/measure.js" data-route="/about" data-ga="G-…" data-clarity="…"></script>
+   ```
 
-   The site passes only the allowlisted path, with no query, fragment, handle or referrer. What Google's own script then sends (request headers, any default events) is checked on real requests in task 6.4, with markers in the query, fragment and referrer, before production collection is switched on. If either script fails, nothing else on the page depends on it.
-5. Google's enhanced measurement (scrolls, clicks, site search, history changes) is a property setting. Fred turns it off when he creates the property, so only the page view is sent.
+   The HTML has no vendor URL, no preconnect and no DNS hint. Steps 2 and 3 can both apply, for example when GA4 was granted before Clarity was configured.
+4. `measure.js`, about 1.3 KB raw [estimated: the steps below], waits for the `load` event and then two animation frames. Animation frames do not run in a hidden tab, so it starts only after a visible paint. It runs once per page and stops if `location.pathname` differs from `data-route`. Then, for each tool with an attribute, it rechecks that tool's own cookie in `document.cookie` just before starting it, so a decline in another tab wins:
+   - **GA4**, if `__Host-sa_analytics=granted`. It defines `dataLayer` and `gtag`, then calls `gtag('config', id, …)` with:
+     - `page_location: location.origin + route`, `page_title: route`, `page_referrer: ''`;
+     - `cookie_domain: 'none'`, `cookie_expires: 15552000`;
+     - `allow_google_signals: false`, `allow_ad_personalization_signals: false`.
+
+     Then it appends `https://www.googletagmanager.com/gtag/js?id=…` with `async`.
+   - **Clarity**, if `__Host-sa_recordings=granted`, and `location.search`, `location.hash` and the `?` or `#` part of `document.referrer` are all empty. It sets `data-clarity-mask="true"` on `document.documentElement`, which masks the whole page on top of the project's Strict setting. It defines the `clarity` queue, signals consent with Clarity's consent call (analytics storage granted, ad storage denied), and only then appends `https://www.clarity.ms/tag/{id}` with `async`. The attribute and the call are the vendor's documented ones [to check in task 6.4]. A fragment the visitor adds later by following an in-page link is one of the site's own anchor ids and does not stop it.
+5. **Withdrawal in an open or restored tab.** After starting a tool, the loader listens for `pageshow` (a page restored from the back-forward cache) and `visibilitychange` (a tab shown again). If a started tool's cookie no longer reads `granted`, it reloads the page. The reloaded page carries no loader attribute for that tool. A tool's script cannot otherwise be stopped reliably, and the reload needs no vendor API.
+
+The site passes GA4 only the allowlisted path, and passes Clarity a masked page on a clean URL. What each vendor's script then sends (request headers, default events, the recording payload) is checked on real requests in task 6.4, with markers, before production collection is switched on. If any script fails, nothing else on the page depends on it.
+
+Google's enhanced measurement is a property setting; Fred turns it off, so GA4 sends only the page view. Clarity's masking mode and its Google Analytics integration are project settings; Fred sets Strict and leaves the integration off.
 
 ### D-6. Privacy text additions (draft for Fred and the lawyer)
 
 In `src/pages/terms.tsx`, inside `section#privacy`:
 
-- **Cookies.** The list stays under "Each cookie is set by this site." and gains `__Host-sa_consent`: it remembers your choice about visit measurement for 180 days, and the site's measurement script reads it to check your choice before it starts. A second list follows, "Set by Google Analytics, only if you allow visit measurement": `_ga` and `_ga_…`, for 180 days. `_ga` holds a random identifier that lets Google tell one browser's visits apart.
-- **New "Visit measurement".** "If you allow it, this site counts page views with Google Analytics 4 (Google). For each view the site gives Google the page's path without anything after "?" or "#", the same path as the title, and no referring page. Google also receives the random identifier in its `_ga` cookie and what any web request carries, such as your IP address and browser. The site sends no handle, email, page text or form content. Sign-in, agent pairing, the desk, this page and error pages send nothing. Google keeps this data for {retention}. Declining stops measurement from your next page; it does not recall views already sent. The founder's company in Brazil is responsible for this data (decision 208, to be confirmed by the lawyer); requests go to firstcontact@stillalone.org." The retention comes from Open Question 8. The company's legal name stays out of the repository until the launch Terms (P36). Until both are set, collection stays off in production. The sentence on what Google receives is checked against the capture of task 6.4 and corrected there if the capture shows more.
+- **Cookies.** The list stays under "Each cookie is set by this site." and gains `__Host-sa_analytics` and `__Host-sa_recordings`: each remembers one choice for 180 days, and the site's measurement script reads it before starting that tool. Two lists follow:
+  - "Set by Google Analytics, only if you allow page counting": `_ga` and `_ga_…`, for 180 days. `_ga` holds a random identifier that lets Google tell one browser's visits apart.
+  - "Set by Microsoft Clarity, only if you allow recordings": `_clck` (a random identifier) and `_clsk` (the current session), for the lifetimes Clarity sets [to check in task 6.4; the site cannot shorten them]. Microsoft may also set cookies on its own domains [to check in task 6.4].
+- **New "Visit measurement".** "If you allow page counting, this site counts page views with Google Analytics 4 (Google). For each view the site gives Google the page's path without anything after "?" or "#", the same path as the title, and no referring page. Google also receives the random identifier in its `_ga` cookie and what any web request carries, such as your IP address and browser. The site sends no handle, email, page text or form content."
+- **New "Session recordings".** "If you allow recordings, Microsoft Clarity records how the page is laid out and where you click, move and scroll. Every word and every field on the page is hidden before the recording starts, so Microsoft sees grey blocks, not text. No recording starts on an address with "?" or "#". Microsoft also receives the random identifier in its `_clck` cookie and what any web request carries, such as your IP address and browser."
+- **Shared paragraph.** "Sign-in, agent pairing, the desk, this page and error pages send nothing to either tool. Google keeps this data for {GA4 retention}; Microsoft keeps recordings for {Clarity retention}. Declining stops that tool from your next page, or when you return to an open tab; it does not recall what was already sent. The founder's company in Brazil is responsible for this data (decision 208, to be confirmed by the lawyer); requests go to firstcontact@stillalone.org."
 - **New "Your choice"** (D-4).
-- **Films** is unchanged. A local poster needs no consent, and Play loads YouTube (Google) whether visit measurement is allowed or declined.
+- **Films** is unchanged. A local poster needs no consent, and Play loads YouTube (Google) whatever the measurement choices.
 
-The accepted `<Terms />` wording and `TERMS_VERSION` are not changed. Whether the company can be the responsible party while hosting is on a personal account (decision 209), and whether data is transferred abroad, are for the lawyer. The draft label of row 25 stays on staging, and P78's block on production promotion until reviewed Terms replace the draft is unchanged.
+The two retention values, the responsible party and transfers to Google and Microsoft come from Open Question 8. The company's legal name stays out of the repository until the launch Terms (P36). Until Question 8 is answered, collection stays off in production. Each sentence on what a vendor receives is checked against the capture of task 6.4 and corrected there if the capture shows more.
+
+The accepted `<Terms />` wording and `TERMS_VERSION` are not changed. Whether the company can be the responsible party while hosting is on a personal account (decision 209) is for the lawyer. The draft label of row 25 stays on staging, and P78's block on production promotion until reviewed Terms replace the draft is unchanged.
 
 ### D-7. Environments and IDs
 
-`wrangler.jsonc` gains `"GA4_MEASUREMENT_ID": ""` in the `vars` of `staging` and `production`, and `npm run cf-typegen` regenerates the binding type. A measurement ID is public, so it is not a secret. An empty or missing value turns the middleware off: no notice and no loader. The privacy page and `POST /terms` keep working, so a saved choice can still be read and changed. `npm run dev` is `wrangler dev --local --env staging`, so it sees the empty staging value; a local run with an ID passes `--var GA4_MEASUREMENT_ID:{id}` (tasks 4.4 and 6.4). Staging stays empty (Open Question 6 a), so it can never send to the production property. Fred fills in the production value in a signed commit once the property exists and Open Question 8 is answered. No ID, token, DNS record or vendor address is invented here. Staging keeps Cloudflare Access and `X-Robots-Tag`.
+`wrangler.jsonc` gains `"GA4_MEASUREMENT_ID": ""` and `"CLARITY_PROJECT_ID": ""` in the `vars` of `staging` and `production`, and `npm run cf-typegen` regenerates the binding types. Both IDs are public, so they are not secrets. An empty or missing value turns that tool off (D-1). With both empty, the middleware adds nothing; the privacy page and `POST /terms` keep working. `npm run dev` is `wrangler dev --local --env staging`, so it sees the empty staging values; a local run with IDs passes `--var GA4_MEASUREMENT_ID:{id} --var CLARITY_PROJECT_ID:{id}` (tasks 4.4 and 6.4). Staging stays empty ("176.6a"), so it can never send to production's property or project. Fred fills in each production value in a signed commit after task 6.4 passes for that tool and Open Question 8 is answered. No ID, token, DNS record or vendor address is invented here. Staging keeps Cloudflare Access and `X-Robots-Tag`.
 
 ### D-8. The Cloudflare beacon
 
-The edge injection cannot be removed by the Worker. Under either option, Fred turns off Web Analytics automatic setup for the zone. With option a (suggested, Open Question 5), the site then uses no Cloudflare beacon at all, because GA4 is the chosen measurement and two tools would double the disclosure and the consent purposes. Option b would start the beacon from `measure.js` after consent and paint. It would need its own route, timing and payload checks, as GA4 has in task 6.4. Task 6.1 compares the Worker's HTML with what the edge delivers on every allowlisted page and on `/sign-in`, and confirms that no injected script remains.
+The edge injection cannot be removed by the Worker. Fred turns off Web Analytics automatic setup for the zone, and the site uses no Cloudflare beacon ("176.5a"). Task 6.1 compares the Worker's HTML with what the edge delivers on every allowlisted page and on `/sign-in`, and confirms that no injected script remains.
 
 ### D-9. Search consoles
 
-DNS verification for Google Search Console and Bing Webmaster Tools (Open Question 7 a). For each console Fred adds the production site, installs the record it gives him [to check: each console states its own method], requests verification and confirms ownership. The site serves nothing new and needs no consent. With option b, production `/` would serve the exact tag in its `head` from its own var, independent of measurement and consent, with a test that it appears on production `/` only. Row 23 would keep it when it replaces Home.
+DNS TXT verification for Google Search Console and Bing Webmaster Tools ("176.7a"). For each console Fred adds the production site, installs the record it gives him [to check: each console states its own method], requests verification and confirms ownership. The site serves nothing new and needs no consent.
 
 ### D-10. Performance (P21)
 
 - Targets (P21): mobile p75 LCP at most 2.5 s (aim 1.5 s), INP at most 200 ms, CLS at most 0.1, and throttled mobile Lighthouse at least 95 on every page. Field INP waits for traffic.
-- First render: unchanged, except for the notice on a first visit. That adds about 700 bytes of HTML and one same-origin stylesheet of about 500 bytes [estimated: a fixed box, wrapping, focus, tokens only]. The notice is `position: fixed` at the bottom and takes no space in the flow, so CLS stays 0. `consent.css` also sets `scroll-padding-bottom` on `html` to the notice's height at 390 px [estimated: measured in task 4.4], so a control that takes focus scrolls into view above the notice; task 4.4 checks it.
-- JavaScript added by this change: 0 bytes until consent. The shell's inline script and the pages' own scripts are unchanged. After consent, `measure.js` adds about 750 bytes [estimated], plus Google's `gtag.js`, which loads after paint and is not measured yet. Its size and effect on a consenting page's Lighthouse score are recorded at the first run with a real ID (task 6.4).
-- Lab check: staging has no ID, so the notice and granted states are measured on a local `wrangler dev` run with a test ID. Lighthouse runs there on `/roadmap` and `/benchmark`, once fresh (notice) and once with a saved `granted` cookie with Google's host blocked. The run records score, LCP, CLS, requests and raw, gzip and transferred bytes (task 4.4).
-- No database read. The middleware reads the path, the status, the content type, one cookie and one var.
-- Every rewritten response is `private` (D-2). No shared cache holds a consent-specific response.
+- **First render, every visitor:** unchanged, except for the notice while a choice is missing. That adds about 950 bytes of HTML and one same-origin stylesheet of about 600 bytes [estimated: a fixed box, two checkbox rows, wrapping, focus, tokens only]. The notice is `position: fixed` at the bottom and takes no space in the flow, so CLS stays 0. `consent.css` sets `scroll-padding-bottom` on `html` to the notice's height at 390 px [estimated; measured in task 4.4], so a focused control scrolls into view above it.
+- **JavaScript before consent:** 0 bytes added. The shell's inline script and the pages' own scripts are unchanged.
+- **After consent:** `measure.js`, about 1.3 KB raw [estimated], plus each granted vendor script. Neither vendor script is measured yet [not measured: weight, main-thread time and requests of `gtag.js` and of Clarity's tag and recorder]. Both start after `load` and two frames, so they cannot delay first contentful paint or LCP. Neither adds visible elements [to check in task 6.4], so CLS should not change. They do add main-thread work, which counts in Lighthouse's TBT and in field INP. Clarity is the bigger risk, because it observes the page and its input events for the whole visit. So the budget is proven here only for a visitor who has not consented or who declined. For a consenting visitor it is an open measurement: task 6.4 records score, LCP, CLS, TBT and transferred bytes with GA4 only, Clarity only and both. A miss goes to Fred (P21).
+- **Lab check of the site's own part:** staging has no IDs, so a local `wrangler dev` run with test IDs measures the notice and granted states, with both vendors' hosts blocked (task 4.4).
+- No database read. Every eligible response is `private` (D-2). No shared cache holds a consent-specific response.
 
 ### D-11. Invariants
 
-- 6 and 7: measurement never runs on `/l/`, `/pair`, `/agents/*` or `/desk/*`. The site gives Google no key, link token, handle or query, and task 6.4 checks the real requests. The ID is public and the only new config. Workers Logs stay as they are. This change logs nothing new.
-- 8 and 11: no easter egg in the notice, the cookie name, the controls or the privacy text.
+- 6 and 7: neither tool runs on `/l/`, `/pair`, `/agents/*` or `/desk/*`. The site gives GA4 no key, link token, handle or query. Clarity sees only masked text on a clean URL; task 6.4 checks the real requests of both. The IDs are public and the only new config. Workers Logs stay as they are. This change logs nothing new.
+- 8 and 11: no easter egg in the notice, the cookie names, the controls or the privacy text.
 - 10: `consent.css` uses tokens only.
 - 2 and 13: no total or points are shown or changed.
 - P80: no local path or user name in any file.
 
 ## Risks
 
-- `gtag.js` weight after consent is unknown until a real ID runs (task 6.4). If a consenting page drops below Lighthouse 95, Fred decides (P21).
-- Google can change what `gtag.js` collects by default. The property settings (enhanced measurement and signals off) are Fred's, and they are listed in tasks section 6.
-- A visitor who declines in one tab may already have sent one page view from another open tab. Nothing more is sent after the next page load.
+- The vendor scripts' cost is unknown until task 6.4. If a consenting page misses the budget, Fred decides (P21). Emptying one var turns that tool off at the next deploy.
+- Google or Microsoft can change what their scripts collect by default. The property and project settings are Fred's and are listed in tasks section 6. A change in Clarity's masking would show in the marker run, which is repeated when Clarity's ID lands.
+- A visitor who declines in one tab may already have sent views or recording from another open tab until that tab is shown again.
+- Clarity records a same-site referrer path without its query. A future page whose path holds a handle would show it as a referrer in Clarity. Handles are public; keys and links never sit in a path that sends a referrer (`no-referrer` on `/l/…` and `GET /pair`).
 - New public pages are not measured until their row adds the path. This is chosen, because a denylist would leak by default.
-- `back` returns to the path without its query, so a visitor on `/benchmark?model=x` lands on `/benchmark` after choosing. Accepted: keeping the query would mean validating it, and the loader never sends it anyway.
-- A preview deployment made with the production environment would carry the production ID. Previews are not used today. If they are, a host check is one line.
+- `back` returns to the path without its query, so a visitor on `/benchmark?model=x` lands on `/benchmark` after choosing. Accepted.
+- A preview deployment made with the production environment would carry the production IDs. Previews are not used today. If they are, a host check is one line.
 
 ## Rollback
 
-Set `GA4_MEASUREMENT_ID` to empty first: everything stops at the next deploy. Then remove the row 33 block, `src/tracking/`, the footer link, the privacy additions and the gallery section together. Keep the `public/assets/tracking/v1/` bytes for cached pages. Keep a privacy note for data already collected until its retention ends. DNS verification is independent of collection.
+Empty a var to turn its tool off at the next deploy; empty both to stop everything. Then remove the row 33 block, `src/tracking/`, the footer link, the privacy additions and the gallery section together. Keep the `public/assets/tracking/v1/` bytes for cached pages. Keep a privacy note for data already collected until its retention ends. DNS verification is independent of collection.
+
+## Answers
+
+Fred answered Questions 1 to 7 on 2026-12-02 (P100), in the chat of S-033, recorded in `14-panel/decisoes.md`. The record holds his labels and a summary; the labels are quoted. Each answer is applied above. Question 8 stays open below.
+
+| # | Question | Answer, his words | Applied in |
+| --- | --- | --- | --- |
+| 1 | Launch tools | **(b)**: "176.1b", GA4 and Clarity at launch, "his decision 181 stands" (the record's summary). The proposal had suggested (a), GA4 only, departing from decision 181. | D-1 (two tools, two vars, two cookies, Clarity's binding conditions); D-3 and D-4 (one checkbox per tool); D-5 (per-tool start, masking, clean URL, reload on withdrawal); D-6 ("Session recordings", Microsoft's cookies); D-10 (budget with both scripts); tasks 4.3, 6.3 and 6.4; the spec's per-combination scenario. The GA4-only notice (one Allow and one Decline) and its single cookie are gone. |
+| 2 | Consent model | **(a)**: "176.2a", opt-in for everyone. | D-3 and D-4: boxes start unticked, nothing is sent until a box is ticked and saved. |
+| 3 | Cookie lifetime | **(a)**: "176.3a", 180 days. | D-3 (both choice cookies), D-5 (`cookie_expires` for GA4). Clarity's own cookie lifetimes are Clarity's and are disclosed (D-6). |
+| 4 | Clarity masking on public pages | **(a)**: "176.4a", mask all text and inputs everywhere. | D-1 and D-5: Strict in the project, and the whole document marked masked before the script is added; task 6.4's marker run. |
+| 5 | Cloudflare beacon | **(a)**: "176.5 176.6 176.7 a", the injection turned off and no beacon. | D-8. Option (b)'s beacon start is removed. |
+| 6 | Staging | **(a)**: same label, no ID on staging. | D-7 (both vars empty on staging); task 6.4 runs locally with the real IDs. |
+| 7 | Search console verification | **(a)**: same label, DNS TXT records. | D-9. Option (b)'s meta tag is removed. |
+| 8 | Disclosures and retention | Open: "explain more" (the record's summary). | Rewritten below to cover Clarity. |
 
 ## Open Questions for Fred
 
-1. **Launch tools (product).** (a) GA4 only. (b) GA4 and Clarity, with separate choices and the conditions of D-1. Suggested: (a). One purpose, one notice, no recordings to mask or prove. Clarity can follow as its own change.
-2. **Consent model (legal).** (a) Opt-in everywhere: nothing is sent until "Allow". (b) Rules by region from the lawyer, with opt-in where the location is unknown. Suggested: (a). It needs no location lookup and one rule for everyone. Whether it is enough is for Fred and the lawyer, who approve the model and the wording.
-3. **Cookie lifetime (legal).** (a) 180 days, for both the choice and Google's cookies. (b) 12 months. (c) Session only, so the notice shows on every visit. Suggested: (a). A declined visitor is asked again twice a year [estimated: no source fixes it]. When a purpose changes, the notice asks again, whatever the lifetime.
-4. **Masking on public pages (only if Clarity is chosen).** (a) Mask all text and inputs everywhere. (b) Mask inputs only on signed-out public pages. Decision 181 already fixes full masking on signed-in pages. Suggested: (a), because the strict mode is one setting and has no exceptions to prove.
-5. **Cloudflare beacon (operations).** (a) Turn off the automatic injection and use no beacon. (b) Turn it off and let `measure.js` start the beacon after consent and paint. Suggested: (a). GA4 already answers the question, and a second tool means a second disclosure. Either way Fred turns the injection off now, because it breaks P21 on every page today.
-6. **Staging (operations).** (a) No ID on staging; the notice and loader are tested in Vitest and shown in the gallery. (b) A staging-only GA4 property, so the real `gtag.js` cost can be measured before launch. Suggested: (a), with the cost measured on the local run with the real ID (task 6.4).
-7. **Search console verification (operations).** (a) DNS TXT records for both consoles. (b) A meta tag on production `/`. Suggested: (a). No site change, and it survives row 23 replacing Home.
-8. **Disclosures and retention (legal).** (a) Production collection stays off (empty ID) until Fred and the lawyer confirm the responsible party, the privacy text, transfers and retention, with GA4 retention set to 2 months, the shortest Google offers [to check in the property settings when Fred creates it]. (b) The same, with 14 months. Suggested: (a). Page views need no long history, and a short retention is easier to disclose.
+8. **Disclosures and retention, for both tools (legal).** Production collection stays off (both vars empty) until this is answered. Four things are fixed before any ID is committed: the responsible party (decision 208, the founder's company in Brazil, confirmed by the lawyer); the privacy text of D-6; transfers, since Google and Microsoft process the data outside Brazil; and retention. GA4's retention is a property setting with two choices, 2 or 14 months [to check in the property settings], and applies to data tied to the `_ga` identifier, as used by explorations; standard reports are aggregates [to check: Google's documentation]. Clarity's retention is set by Microsoft and cannot be shortened by the site: recordings about 30 days, dashboards and heatmaps longer, about 13 months [to check: Microsoft's documentation, task 6.3].
+   - (a) GA4 at 2 months. Clarity at Microsoft's fixed retention, with no recording kept beyond it (no favourites or labels, which Clarity keeps longer [to check]). The lawyer confirms the party, the text and the transfers.
+   - (b) The same, with GA4 at 14 months.
 
-## Cross-review of the draft
+   Suggested: (a). Page views need no long history, Clarity's recordings already expire on their own, and a short retention is easier to disclose.
 
-Astra high (Codex, read-only) said "reject", with 19 findings, on the draft `2d74407`. Gemini Neon high could not run: its five-hour quota was exhausted (agy-run exit 4, nothing spent). Following the orchestration rule, the round went ahead with Astra's findings alone. Applied in one round:
+## Cross-review of the draft (GA4-only design)
 
-- `/terms` is no longer eligible, so the withdrawal page starts nothing.
-- The middleware is placed before row 04, so it wraps every handler.
-- The loader rechecks the cookie and the path just before it starts, and the cookie is readable for that.
-- Rewritten responses are `private`.
-- Ordinary outbound links are allowed; the rules cover automatic requests only.
-- The static-pages and benchmark-page script limits gain one narrow exception.
-- Binding conditions apply if Clarity is chosen.
-- Only GA4's own cookies are expired.
-- The privacy draft carries decision 208, the contact address, the effect of withdrawal and P78.
-- The lab check runs locally with a test ID.
-- Wording and tests are fixed.
+The two reviews below read the design before Fred's answers, when it proposed GA4 only. Their accepted fixes still stand where the text above keeps them.
 
-Refused, with reasons:
+Astra high (Codex, read-only) said "reject", with 19 findings, on the draft `2d74407`. Gemini Neon high could not run: its five-hour quota was exhausted (agy-run exit 4, nothing spent), and the round went ahead with Astra's findings alone. Applied in one round: `/terms` is not eligible; the middleware sits before row 04; the loader rechecks the cookie and path; rewritten responses are `private`; ordinary outbound links are allowed; the static-pages and benchmark-page script limits gain one narrow exception; binding conditions for Clarity; only each tool's own cookies are expired; the privacy draft carries decision 208, the contact address, the effect of withdrawal and P78; the lab check runs locally with a test ID.
 
-- Passing eligibility through each renderer (finding 8): one allowlisted middleware cannot miss a renderer, and the placement fix answers the wrapping problem.
-- Removing `back` (finding 9): sending every visitor to the Terms page after the notice is worse, and `back` is limited to allowlisted paths. "Cookie choices" links to `#cookie-choices`, which sits inside `#privacy`.
-- An environment-and-host check (finding 10): only production will hold an ID. The preview case is recorded as a risk.
-- Treating a signed-out `/agent-setup` prompt or a stale session as ineligible (finding 3): GA4 receives only the path, so it gains nothing. The wrong claim about failed lookups is corrected.
+Refused, with reasons: passing eligibility through each renderer (finding 8: one allowlisted middleware cannot miss a renderer); removing `back` (finding 9: it is limited to allowlisted paths); an environment-and-host check (finding 10: only production will hold IDs; recorded as a risk); treating a signed-out `/agent-setup` prompt or a stale session as ineligible (finding 3: the tools receive only the path or a masked page).
 
-## Final-text review
+## Final-text review (GA4-only design)
 
-Fable (read-only, told to attack) read the text after the draft round. It found two blockers and seven should-fix items. Fixed in one commit:
+Fable (read-only) found two blockers and seven should-fix items, fixed in one commit (`0519d7e`): the 500 scenario carries a session cookie so the lookup throws; the real-payload check runs locally before any ID is committed; `/` and `/analytics` left the allowlist; every eligible response is `private`; "What Fred should know" states which pages are not measured; the "no other event" rule covers only `measure.js`; the privacy text names the identifier and splits the site's cookies from the vendors'; a `static-pages` Privacy delta; nits.
 
-- Blocker: the 500 scenario could not fail as written, because `/status` catches its own read errors and answers 200. The scenario and the mutation in task 4.3 now carry a session cookie, so the session lookup throws, as `test/static-pages.test.ts` already does.
-- Blocker: the real-payload check came after production held the ID. Task 6.4 now runs locally with the real ID (`--var`) before any ID is committed, and is repeated once where the ID lands. The property settings (task 6.3) come first.
-- `/` and `/analytics` leave the allowlist: the placeholder has no shell and `/analytics` is not on `main`. Rows 23 and 24 add them.
-- Every eligible response is `private`, including the declined variant.
-- "What Fred should know" states which pages are not measured, despite decision 181.
-- The "no other event" rule covers only `measure.js`; Google's own requests are what task 6.4 captures.
-- The privacy text names `_ga`'s identifier, splits the site's cookies from Google's, and its "what Google receives" sentence is checked against the capture.
-- A `static-pages` MODIFIED delta for the Privacy requirement adds the consent cookie, Google's cookies and the choice.
-- Nits: D-7 names `--var`, `consent.css` sets `scroll-padding-bottom`, and Risks notes that `back` drops the query.
-
-Refused, with reasons:
-
-- `Referrer-Policy: strict-origin` on granted responses: browsers already default to `strict-origin-when-cross-origin`, which sends only the origin to Google, and task 6.4 captures the real `Referer`. A header is added only if the capture shows more than the origin.
+Refused: `Referrer-Policy: strict-origin` on granted responses. GA4 is given an empty referrer, and sign-in reads `Referer`. With Clarity the referrer matters again, so Clarity does not start after a referrer with a query or fragment (D-5), which needs no header.
