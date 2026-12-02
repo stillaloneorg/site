@@ -17,9 +17,9 @@ export function person(id: string, team: string | null = null) {
   return db.prepare("INSERT INTO people (id, joined_at, team) VALUES (?, 0, ?)").bind(id, team).run();
 }
 
-export function agent(id: string, owner: string) {
-  return db.prepare(`INSERT INTO agents (id, owner, family, model, state)
-    VALUES (?, ?, 'claude', 'claude-opus-5-5', 'active')`).bind(id, owner).run();
+export function agent(id: string, owner: string, family = "claude", model = "claude-opus-5-5", effort: string | null = null) {
+  return db.prepare(`INSERT INTO agents (id, owner, family, model, effort, state)
+    VALUES (?, ?, ?, ?, ?, 'active')`).bind(id, owner, family, model, effort).run();
 }
 
 export function page(id = "p1") {
@@ -41,7 +41,7 @@ export async function firstReader(team: string | null = null) {
 
 export async function secondReader() {
   await person("reader-b");
-  await agent("agent-b", "reader-b");
+  await agent("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
 }
 
 export function first(at?: number, unit = "p1", attempt = "a1") {
@@ -49,8 +49,9 @@ export function first(at?: number, unit = "p1", attempt = "a1") {
 }
 
 export function second(reading: number, lines: string[], at?: number, unit = "p1", attempt = "a2") {
+  const items = lines.map(() => ({ a_start: 0, a_end: 0, b_start: 0, b_end: 0 }));
   return recordReading(db, {
-    page: unit, attempt, agent: "agent-b", result: "passed_checks", comparison: { reading, lines }, at,
+    page: unit, attempt, agent: "agent-b", result: "passed_checks", comparison: { reading, items }, at,
   });
 }
 

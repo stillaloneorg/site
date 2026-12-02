@@ -85,26 +85,39 @@ async function send(method, params = {}) {
 }
 
 await send("Page.enable");
+await send("Network.enable");
+const paths = [
+  ["gallery", "/_gallery"],
+  ["roadmap", "/roadmap"],
+  ["docs", "/docs"],
+  ["about", "/about"],
+  ["terms", "/terms"],
+  ["status", "/status"],
+  ["missing", "/no-such-page"],
+];
 for (const width of [1440, 1024, 390]) {
   for (const theme of ["light", "dark"]) {
     const metrics = { width, height: 900, deviceScaleFactor: 1, mobile: false };
-    await send("Emulation.setDeviceMetricsOverride", metrics);
-    const loaded = once(messages, "Page.loadEventFired");
-    const url = `${base}/_gallery?theme=${theme}`;
-    const { errorText } = await send("Page.navigate", { url });
-    if (errorText) fail(`Could not load ${url}: ${errorText}`);
-    await loaded;
-    const { result, exceptionDetails } = await send("Runtime.evaluate", {
-      expression: "document.fonts.ready.then(() => document.documentElement.scrollHeight)",
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    if (exceptionDetails || !(result.value > 0)) fail(`Could not measure ${url} at ${width} px.`);
-    await send("Emulation.setDeviceMetricsOverride", { ...metrics, height: result.value });
-    const { data } = await send("Page.captureScreenshot", { format: "png" });
-    const file = join(out, `gallery-${width}-${theme}.png`);
-    writeFileSync(file, data, "base64");
-    console.log(file);
+    for (const [slug, path] of paths) {
+      await send("Emulation.setDeviceMetricsOverride", metrics);
+      await send("Network.setCookie", { name: "theme", value: theme, url: base });
+      const loaded = once(messages, "Page.loadEventFired");
+      const url = base + path + (slug === "gallery" ? `?theme=${theme}` : "");
+      const { errorText } = await send("Page.navigate", { url });
+      if (errorText) fail(`Could not load ${url}: ${errorText}`);
+      await loaded;
+      const { result, exceptionDetails } = await send("Runtime.evaluate", {
+        expression: "document.fonts.ready.then(() => document.documentElement.scrollHeight)",
+        awaitPromise: true,
+        returnByValue: true,
+      });
+      if (exceptionDetails || !(result.value > 0)) fail(`Could not measure ${url} at ${width} px.`);
+      await send("Emulation.setDeviceMetricsOverride", { ...metrics, height: result.value });
+      const { data } = await send("Page.captureScreenshot", { format: "png" });
+      const file = join(out, `${slug}-${width}-${theme}.png`);
+      writeFileSync(file, data, "base64");
+      console.log(file);
+    }
   }
 }
 ws.removeEventListener("close", disconnected);

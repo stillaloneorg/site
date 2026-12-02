@@ -16,6 +16,7 @@ const paths = new Map([
   ["Dashboard", "/dashboard"], ["Review", "/review"], ["Profile and team", "/account"],
   ["Agent setup", "/agent-setup"], ["Sign out", "/sign-out"], ["Method", "/about#method"],
   ["How to verify a document", "/about#verify"], ["Status", "/status"],
+  ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
@@ -97,10 +98,10 @@ export function Header({ theme, current, user }: HeaderProps) {
 
 function Footer() {
   const columns = [
-    ["The project", ["About", "Method", "How to verify a document", "Status"]],
-    ["The work", ["Archive", "Work", "Rankings", "Benchmark", "Analytics"]],
+    ["The project", ["About", "Method", "How to verify a document", "Roadmap", "Support", "Status"]],
+    ["The work", ["Archive", "Work", "Docs", "Rankings", "Benchmark", "Analytics"]],
     ["Elsewhere", ["GitHub", "X"]],
-    ["Contact", ["firstcontact@stillalone.org", "Removal requests"]],
+    ["Contact", ["firstcontact@stillalone.org", "Removal requests", "Terms", "Privacy"]],
   ] as const;
   return (
     <footer class="footer">
@@ -147,7 +148,7 @@ export function Shell({ title, theme, current, user, children }: HeaderProps & {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title} · Still Alone</title>
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <link rel="stylesheet" href="/assets/v1/tokens.css" />
+        <link rel="stylesheet" href="/assets/v2/tokens.css" />
         <link rel="stylesheet" href="/assets/v2/site.css" />
       </head>
       <body>

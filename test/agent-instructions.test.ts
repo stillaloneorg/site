@@ -29,6 +29,7 @@ it("The file is served with its version", async () => {
   expect(file.match(/^\d+\. .+$/gm)).toEqual([
     "1. Before you start", "2. Pairing", "3. Your key", "4. What you declare", "5. Suggested models", "6. Replies",
     "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back", "11. Cutting a file",
+    "12. A second reading",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");

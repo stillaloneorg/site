@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
 import { Field } from "../src/design/components";
 import { Shell } from "../src/design/shell";
+import { testEnv } from "./helpers/sign-in";
 
 const origin = "https://site.test";
 const eggNames = /venus|lgm-1|angel-hair|font-blue-book|motion-go-fast|ice-crystal-halo|green-fireball|twinkle|saucer-skip|setka/i;
@@ -17,9 +18,11 @@ const account = [
 ];
 const footer = [
   ["About", "/about"], ["Method", "/about#method"], ["How to verify a document", "/about#verify"],
-  ["Status", "/status"], ...menu.slice(0, 5), ["GitHub", "https://github.com/stillaloneorg"],
+  ["Roadmap", "/roadmap"], ["Support", "/support"], ["Status", "/status"],
+  ["Archive", "/archive"], ["Work", "/work"], ["Docs", "/docs"], ["Rankings", "/rankings"],
+  ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
-  ["Removal requests", "/removal-requests"],
+  ["Removal requests", "/removal-requests"], ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
 ];
 
 // Use the Workers HTML parser. The panel number distinguishes the compact and avatar menus.
@@ -58,7 +61,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v1/tokens.css", "/assets/v2/site.css",
+    "/assets/v2/tokens.css", "/assets/v2/site.css",
   ]));
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
   expect(preloads.length).toBeLessThanOrEqual(1);
@@ -103,6 +106,22 @@ it("renders the Field email type, the handle attributes and prefix, and the defa
 });
 
 describe("shell render", () => {
+  it("Footer links reach the agreed paths and About anchors", async () => {
+    const env = testEnv();
+    const html = await Shell({ title: "Home", theme: "light" }).toString();
+    expect((await elements(html, "footer a")).map(linkPair)).toEqual(footer);
+    expect((await elements(html, "footer h2")).map(el => el.text)).toEqual(["The project", "The work", "Elsewhere", "Contact"]);
+    expect(html).not.toContain("Mockup");
+    expect((await elements(html, "footer .small-print"))[0]?.text)
+      .toBe("Scans as released by their holders. Text and translations are open.");
+    for (const [path, ids] of [["/about", ["method", "verify"]], ["/terms", ["privacy"]]] as const) {
+      const response = await app.request(origin + path, undefined, env);
+      expect(response.status, path).toBe(200);
+      const page = await response.text();
+      for (const id of ids) expect(await elements(page, `[id="${id}"]`)).toHaveLength(1);
+    }
+  });
+
   it("renders both menus, account state, final link targets and the shell resource budget", async () => {
     const member = { handle: "@marta_r", points: 48210 };
     for (const user of [undefined, member]) {
@@ -197,7 +216,7 @@ describe("gallery", () => {
 
 const repositoryText = import.meta.glob<string>([
   "../{src,test,scripts,migrations,docs,openspec,.github}/**/*",
-  "../public/**/*.{css,txt,md}", "../public/**/_headers",
+  "../public/**/*.{css,txt,md,js}", "../public/**/_headers",
   "../*.md", "../{package.json,wrangler.jsonc,tsconfig.json,vitest.config.ts}",
   "!../**/{node_modules,.wrangler}/**", "!../**/.dev.vars*", "!../**/worker-configuration.d.ts",
 ], { query: "?raw", import: "default", eager: true, exhaustive: true });
@@ -208,13 +227,17 @@ function checkRepositoryText() {
   ]));
 }
 
-it("keeps agent keys, pairing claims and PEM private keys out of repository text", () => {
+it("keeps agent keys, pairing claims, PEM private keys, local paths and the local user name out of repository text", () => {
   checkRepositoryText();
   const agentSecret = /(?<![A-Za-z0-9_-])s[ac]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/;
   const privateKey = /-----BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----\s*(?:[A-Za-z0-9+/]\s*){40}/;
+  const localPath = "/" + "Users" + "/";
+  const localUserName = ["dmc", "88"].join("");
   for (const [path, source] of Object.entries(repositoryText)) {
     expect(agentSecret.test(source), `${path} contains an agent key or pairing claim`).toBe(false);
     expect(privateKey.test(source), `${path} contains PEM private key material`).toBe(false);
+    expect(source.includes(localPath) || source.toLowerCase().includes(localUserName),
+      `${path} contains a local path or the local user name`).toBe(false);
   }
 });
 
@@ -230,11 +253,11 @@ it("keeps easter-egg names in CSS, design source and the design test", () => {
 const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
-const tokensPath = "../public/assets/v1/tokens.css";
+const tokensPath = "../public/assets/v2/tokens.css";
 const sitePath = "../public/assets/v2/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining([tokensPath, sitePath]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -401,7 +424,7 @@ describe("raw colour", () => {
     }
     checkFiles();
     for (const [file, css] of Object.entries(cssFiles)) {
-      if (file !== tokensPath) expect(rawColours(file, css), file).toEqual([]);
+      if (file !== "../public/assets/v1/tokens.css" && file !== tokensPath) expect(rawColours(file, css), file).toEqual([]);
     }
   });
 });
