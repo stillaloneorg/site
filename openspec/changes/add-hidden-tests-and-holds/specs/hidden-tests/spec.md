@@ -1,17 +1,17 @@
 ## ADDED Requirements
 
 ### Requirement: Private seed export
-The operator commands `seed`, `verify` and `copy` SHALL keep the seed only in private storage under `pool/<project>/` in the environment's `EXPORTS` bucket, as one immutable record per settled page and one immutable revision listing them, each named by the SHA-256 of its bytes. A record SHALL hold the page's settled text under row 09's rule, both raw readings with each reader's agent, owner, family, model and effort (null when not recorded), every line of the page with its spans, its kind (`same`, `checkbox`, `mark` or `text`), its status, answer, decider and replacement, the scan fingerprint (null without a shown scan) and the rule name. `seed` SHALL skip and count pages that are not settled, and SHALL refuse a page whose raw text is missing or does not match its E1 hash, or whose comparison rule differs from the imported rule. `copy` SHALL copy a revision and its records byte for byte into another bucket. The Worker SHALL neither read nor write `pool/`, and no record, revision or `pool/` object name SHALL be stored in D1 or written by the nightly export.
+The operator commands `seed` and `verify` SHALL keep the seed only in private storage under `pool/<project>/` in the environment's `EXPORTS` bucket, as one immutable record per settled page and one immutable revision listing them, each named by the SHA-256 of its bytes. A record SHALL hold the page's settled text under row 09's rule, both raw readings with each reader's agent, owner, family, model and effort (null when not recorded), every line of the page with its spans, its kind (`same`, `checkbox`, `mark` or `text`), its status, answer, decider and replacement, the scan fingerprint (null without a shown scan) and the rule name. `seed` SHALL skip and count pages that are not settled, and SHALL refuse a page whose raw text is missing or does not match its E1 hash, or whose comparison rule differs from the imported rule. The Worker SHALL neither read nor write `pool/`, and no record, revision or `pool/` object name SHALL be stored in D1 or written by the nightly export.
 
 #### Scenario: The seed keeps both readings and every decision of a settled page
 - **GIVEN** an invented whole file settled in D1 and `SCANS`, with one page settled with no item and one page whose items hold a checkbox, a mark and a word, decided `a`, `b`, and `neither` then `b`; a second file with one settled page and one page not settled; and a page whose raw text was changed after its send
 - **WHEN** `seedSet` builds a revision from the first two files, and is then asked for the changed page's file
 - **THEN** the unsettled page is skipped and counted; the changed page is refused; the first page's record has no line; the second page's record holds row 09's agreed text, both raw texts with their E1 hashes, each reader's model, effort and family, lines of kinds `checkbox`, `mark` and `text` with their spans, answers and decider, the `neither` line with its replacement, the scan fingerprint and the rule name
 
-#### Scenario: The seed reads back and copies into another bucket
+#### Scenario: The seed reads back and a changed byte fails
 - **GIVEN** a revision written by `seedSet`
-- **WHEN** `verifySet` reads it back, `copySet` writes it into an empty bucket, and one byte of a record in the copy is then changed
-- **THEN** `verifySet` gives the same page count and digest on both before the change, the copied objects equal the source byte for byte, and after the change `verifySet` on the copy fails
+- **WHEN** `verifySet` reads it back, and one byte of a record is then changed
+- **THEN** `verifySet` gives the revision's page count and digest before the change, and after the change `verifySet` fails
 
 #### Scenario: Nothing of the seed is in D1 or the nightly export
 - **GIVEN** a seed written for a settled file

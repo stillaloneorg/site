@@ -18,11 +18,11 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 3. Seed export
 
-- **Files:** `src/desk/pool.ts` (`seedSet`, `verifySet`, `copySet`), `scripts/pool.ts` (`seed`, `verify`, `copy`), `test/hidden-tests.test.ts`.
+- **Files:** `src/desk/pool.ts` (`seedSet`, `verifySet`), `scripts/pool.ts` (`seed`, `verify`), `test/hidden-tests.test.ts`.
 
 - [ ] 3.1 Write the tests below first; record the red run
 - [ ] 3.1.1 The seed keeps both readings and every decision of a settled page
-- [ ] 3.1.2 The seed reads back and copies into another bucket
+- [ ] 3.1.2 The seed reads back and a changed byte fails
 - [ ] 3.1.3 Nothing of the seed is in D1 or the nightly export
 - [ ] 3.1.4 Unit tests of `pool.ts`: canonical bytes and digest stable under key order; kind `same` for byte-equal spans of an invented line-pair fallback; `effort` and `scan_sha256` null when absent
 - [ ] 3.2 Implementation (export row 09's step 7.1 exclusion test from `compare.ts` if its build did not), with the thin `scripts/pool.ts` adapter and its `node --test` smoke test beside `scripts/load-scans-test.ts`; record the green run
@@ -47,7 +47,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 6. Staging (owed; each step on Fred's word)
 
 - [ ] 6.1 Fred creates an R2 token with Object Read on `stillalone-scans-staging` and Object Read & Write on `stillalone-exports-staging` only, and stores it with `cred set stillalone/cloudflare-r2-pool/staging/site`
-- [ ] 6.2 Deploy; register a disposable invented file through `index-staging`, have it read twice by P63's test agents and settled (by agreement or by Fred's decisions), then `seed` and `verify` it; `copySet` is covered by the Workers test (3.1.2)
+- [ ] 6.2 Deploy; register a disposable invented file through `index-staging`, have it read twice by P63's test agents and settled (by agreement or by Fred's decisions), then `seed` and `verify` it
 - [ ] 6.3 Fred places a hold on a test agent's owner and family with `scripts/pool.ts hold`, checks 403 `held` and the swept lease, then releases it
 - [ ] 6.4 Hand-off to row 11 or 15 (216, 217, 220, P44, P97): before the slice run, check whether discarding the staging copies deletes the archive repository or only empties it (P97); after Fred settles the slice, `scripts/pool.ts seed` and `verify` the private seed before the copies are discarded
 

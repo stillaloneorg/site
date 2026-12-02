@@ -40,8 +40,8 @@ All under `pool/` in the environment's `EXPORTS` bucket, outside the expiring `e
 
 | Object | Content | Written by |
 | --- | --- | --- |
-| `pool/<project>/pages/<sha256>.json` | one page record (D-2), canonical JSON, named by the SHA-256 of its bytes | `seed`, `copy` |
-| `pool/<project>/sets/<digest>.json` | one **revision**, immutable, named by the SHA-256 of its bytes | `seed`, `copy` |
+| `pool/<project>/pages/<sha256>.json` | one page record (D-2), canonical JSON, named by the SHA-256 of its bytes | `seed` |
+| `pool/<project>/sets/<digest>.json` | one **revision**, immutable, named by the SHA-256 of its bytes | `seed` |
 
 A revision is canonical JSON (keys sorted, no spaces, pages sorted by id); ids invented:
 
@@ -53,13 +53,12 @@ A revision is canonical JSON (keys sorted, no spaces, pages sorted by id); ids i
 - `language` is the project file's (`projects.data` `$.language`, validated by the registry). `files` are the files named to `seed`; `pages` are their settled pages.
 - A later seed of more files is a new revision; nothing is overwritten or deleted.
 
-### D-2. Seed, verify and copy (164.2a, 164.5)
+### D-2. Seed and verify (164.2a, 164.5)
 
-Three functions in `src/desk/pool.ts`, `seedSet`, `verifySet` and `copySet`, take a minimal query interface and minimal bucket interfaces (`get`, `head`, `put`), so the Workers tests call them with the local bindings. `scripts/pool.ts` is a thin Node adapter over `wrangler d1 execute --remote --json` and the R2 S3 API, run like `scripts/load-scans.ts`. It never prints page text.
+Two functions in `src/desk/pool.ts`, `seedSet` and `verifySet`, take a minimal query interface and minimal bucket interfaces (`get`, `head`, `put`), so the Workers tests call them with the local bindings. `scripts/pool.ts` is a thin Node adapter over `wrangler d1 execute --remote --json` and the R2 S3 API, run like `scripts/load-scans.ts`. It never prints page text.
 
 - `seed <env> <project> <file>…`: for each page of the named files, reads from D1 the unit, its two E2s, their E1 `submitted` events, its E4 and its lines with their E5 decisions; reads both raw texts from `SCANS` and checks each SHA-256 against E1; builds the settled text with row 09's step 8; writes one record per page and a new revision, and prints digest and size. It skips a page that is not settled (`settled_at` empty) and prints how many it skipped; a later run writes a new revision. It refuses a page whose raw text is missing or does not match, or whose E4 `detail.rule` differs from the `rule` of the imported `compare.ts`, so a record never mixes two rules. It exports the settled pages of any file named on the command line, so it works however 164.5 is answered. For the first slice the decider is Fred (217).
 - `verify <env> <project> <digest>`: reads the revision and every record back, checks each SHA-256, the count and the canonical form; prints `pages`, `digest`, `ok`.
-- `copy <env> <project> <digest> --to <bucket>`: copies the revision and its records byte for byte into `pool/<project>/` of another bucket and verifies them there; the digest is unchanged. Person and agent ids stay those of the source environment: a record is history, and mapping people across environments belongs to the tests change. Needed to keep the seed, made on staging, in production's private bucket, since staging resources are disposable; it runs with a token Fred gives at that time that can write the target bucket.
 
 **What a record stores** (164.2a: "save privately everything that can be useful in the future to create a new version of the benchmark fine tuning our tests weights"); ids and texts invented:
 
@@ -128,7 +127,7 @@ Recorded so they are not asked again; nothing is built for them here.
 | --- | --- | --- | --- |
 | any Worker request or job | unchanged | unchanged | unchanged |
 | `seed` (operator) | a few queries per file | 1 `SCANS` get per distinct `attempts/` object; 1 put per page record and 1 per revision | 0 |
-| `verify`, `copy` (operator) | 0 | 1 get per object; `copy` also 1 put per object in the target | 0 |
+| `verify` (operator) | 0 | 1 get per object | 0 |
 | `hold`, `release` (operator) | one file of two statements | 0 | 1 E3 + the owner's agents of that family |
 
 **Pages (P21).** No page, asset, stylesheet, browser script or Worker route changes: every page keeps its budget with 0 bytes added [measured: file boundary of this change].
@@ -138,6 +137,7 @@ Recorded so they are not asked again; nothing is built for them here.
 - **Seed pages in a repository.** Under P97 the first slice publishes on private staging copies, the seed is exported privately and the copies are discarded. Whether "discarded" deletes the staging archive repository or only empties it (its history would keep the pages) is owed before the slice run (P97); invariant 5 binds once those pages become test pages.
 - **The scan image is not in the record.** A later benchmark needs `SCANS` to keep the image under its fingerprint; copying images is not asked for.
 - **Ids are the source environment's.** A record copied to production names staging people and agents.
+- **The seed lives in one environment.** The seed exists only in the environment where it was made until someone copies it by hand, and staging's resources are disposable, so the copy to a second private bucket is a step of the slice run's checklist.
 - **A stale retry.** `--retry` is for a lost response; a retry of a command that wrote nothing, run after a later release, places the hold again, and Fred releases again [accepted: rare, recoverable, Fred-only].
 - **Declared families.** A hold is per owner and declared family; an agent declaring another family escapes it (R021), as before.
 
@@ -163,7 +163,7 @@ The reviews of `66463c0`, `db2ade7` and `d76e589` are in `design.md` at `e0b1099
 | Astra B5: the line-pair fallback opens identical line pairs | Accepted | Kind `same` for byte-equal spans (D-2) |
 | Fable S4, S5: rule mix; `text` too narrow | Accepted | Refuse a page whose E4 rule differs; `text` is any other item (D-2) |
 | Astra S1, Fable S2: one unsettled page blocks a file | Accepted | `seed` skips and counts unsettled pages; whole-file rule cut |
-| Astra S1, Fable S1: cut `copy` | Refused | Fred's brief keeps it: the seed is made on staging, whose resources are disposable, and `copy` keeps it in production's private bucket; the token is given when it runs (D-2) |
+| Astra S1, Fable S1: cut `copy` | Accepted (integrator) | `copy` and `copySet` are not built; the immutable objects under `pool/<project>/` are copied by hand with the R2 tool and checked with `verify` on the target (proposal, Risks) |
 | Astra B1: a stale `--retry` after a release re-holds | Refused as blocker | Rare, recoverable and Fred-only; Risks |
 | Fable B1: `language` has no source | Refused as blocker | It is `projects.data` `$.language`, now named (D-1) |
 | Astra S2: P97's disposal check missing from the hand-off | Accepted | Task 6.4 |
@@ -179,7 +179,7 @@ The reviews of `66463c0`, `db2ade7` and `d76e589` are in `design.md` at `e0b1099
 | --- | --- | --- |
 | `agents.held` set and cleared by Fred's script | row 06 column | as before: a held agent takes no work |
 | E3 `hold` / `held`, `released`, key `manual:<id>` | `events` | `person` = owner, `family`, `detail {"reason":"manual","note","sources":[]}` |
-| `scripts/pool.ts seed`, `verify`, `copy` | `scripts/pool.ts` | row 11's or row 15's staging run exports the private seed after Fred settles the slice (P97) |
+| `scripts/pool.ts seed`, `verify` | `scripts/pool.ts` | row 11's or row 15's staging run exports the private seed after Fred settles the slice (P97) |
 
 **Not provided any more:** `withheld(env)` and every test name of `e0b1099` (test documents, the withheld filter, `test_set` activation, scores); until the tests change, no page is withheld from ordinary work, settling, translation or publication. Also not provided (cut in `66463c0`): `recordKnownLine`, `people.held`, a person's hold, `reserve`, `enrol`, redo, `lines.decision`, `decideLine` guards, automatic release, pay of surviving work.
 

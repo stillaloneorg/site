@@ -7,7 +7,7 @@ After row 09 the desk reads every page twice and sends differences to people. De
 ## What Changes
 
 - **A hold placed by Fred.** `scripts/pool.ts hold` and `release`, run by Fred, write an E3 `hold` event (`held` or `released`) for one owner and family and set row 06's `agents.held` from the latest such event. Readings and points are untouched. Everything a hold does at the desk already exists (rows 06 and 07): 403 `held`, live leases ended by the minute sweep, re-pairing inherits it, "Held" on Agent setup.
-- **Private seed export.** `scripts/pool.ts seed` writes, for each settled page of the files named on the command line, one private record in `pool/` of the environment's exports bucket: the settled text, both raw readings with each reader's model, effort and family, every line with its spans, its kind under row 09's rule, the choice and who decided it, the scan fingerprint and the rule name. `verify` reads a seed back; `copy` copies it to another bucket. The Worker never reads or writes `pool/`; nothing goes to D1, the nightly export or any repository (invariant 5).
+- **Private seed export.** `scripts/pool.ts seed` writes, for each settled page of the files named on the command line, one private record in `pool/` of the environment's exports bucket: the settled text, both raw readings with each reader's model, effort and family, every line with its spans, its kind under row 09's rule, the choice and who decided it, the scan fingerprint and the rule name. `verify` reads a seed back. The Worker never reads or writes `pool/`; nothing goes to D1, the nightly export or any repository (invariant 5).
 
 ## What was cut and why
 
@@ -23,6 +23,7 @@ Cut by P96: each waits for the measurement after the first slice run (P96), whic
 | `agents.txt` version 6 and its "13. Checked pages" | Same |
 | `exposed` in a revision, `copy --exposed`, `retire`, the whole-file rule | Served test choice and the active set; the records keep readers and deciders, `seed` skips unsettled pages, and a rerun of `seed` replaces a set |
 | `routes.ts`, `reading.ts`, `leases.ts`, `totals.ts`, `index.tsx` edits | No Worker change remains |
+| The `copy` command and `copySet` (integrator, after Astra S1 and Fable S1 of `rev10e`) | The smallest change that works: when production exists, the handful of immutable objects under `pool/<project>/` is copied by hand with the R2 tool and checked with `verify` on the target |
 
 Earlier, P92 cut from `66463c0` the pass mark, the automatic hold and its window, redo of readings and decisions, automatic release and recovery, survival pay, migration `0008`, the minute job `checks`, `reserve`, `enrol` and the three-person confirmations; the list is in `proposal.md` at `e0b1099`.
 
@@ -45,7 +46,7 @@ None.
 
 ## Impact
 
-- **New files:** `src/desk/pool.ts` (`seedSet`, `verifySet`, `copySet`, the hold SQL); `scripts/pool.ts` (`seed`, `verify`, `copy`, `hold`, `release`); `test/hidden-tests.test.ts`.
+- **New files:** `src/desk/pool.ts` (`seedSet`, `verifySet`, the hold SQL); `scripts/pool.ts` (`seed`, `verify`, `hold`, `release`); `test/hidden-tests.test.ts`.
 - **Edits:** none to existing code. Row 09's build exports its step 7.1 exclusion test from `src/desk/compare.ts` (D-2).
 - **Not touched:** the Worker's routes and jobs, `src/desk/holds.ts`, `accept.ts`, `export.ts`, `src/agents/`, `src/accounts/`, `src/design/`, `public/`, `wrangler.jsonc`, `migrations/`, other repositories, production.
 - **Database:** no migration. `held` and `released` exist (row 03).
