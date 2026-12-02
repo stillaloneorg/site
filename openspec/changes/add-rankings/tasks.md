@@ -5,7 +5,7 @@
   - "A paid project settler counts in volunteers and in no rank or team sum": in `volunteers` from `publishTotals`, on no board, team sum, leader, finder result or "You"; a `people.project` change shows within the kept rows' 60 seconds.
   - "A late settlement, switch, hold and release keep the credited month and team": a November award settled on team A; a reading sent at 23:59 UTC on 30 November (absent from This month on 30 November) and settled at 00:01 UTC on 1 December after a switch to team B (in December, team B); All time on 1 December keeps team A's November points; hold and release through `setHold`.
   - "Overall reconciles with its parts for every filter": the D-4 example (Denmark 20, all collections 25, Side track 5) for a person and a team; both views, both periods.
-  - "Boundary ties, handles below the list and You use the same ranks": ties at first place and at the last place shown; a tie group larger than the 50-row cap; the finder below the list; "You" for the same person; "N points to the next place" (Open Question 6 default).
+  - "Boundary ties, handles below the list and You use the same ranks": ties at first place and at the last place shown; a tie group larger than the 50-row cap; the finder below the list; "You" for the same person; "N points to the next place" (Question 6 default).
   - "Deletion removes identity and keeps team points": deleting the leader with rows already kept promotes the next person once the kept rows expire (at most 60 s, `at` moved forward); the old handle is gone then; the finder says "No volunteer with that handle" at once; the team total is unchanged.
   - The finder: `@Handle` and surrounding spaces normalised; a volunteer with no ledger rows; a project handle; an unknown handle; a malformed handle; a failed identity read. "You" with no place and with a failed `people` read.
   - Opened kinds passed to the builder: at launch Overall excludes unopened kinds; with every kind opened, the D-4 example holds.
@@ -29,7 +29,7 @@
 
 ## 3. Checks before the pull request
 
-- [ ] 3.1 Locally, on a local D1, never on the shared staging database: `EXPLAIN QUERY PLAN`, rows read, duration and result bytes for the grouped read (This month, All time) on synthetic ledgers of 100,000 and 1,000,000 award rows (chosen test sizes), plus the finder's `people` scan and a below-list lookup; project them to 2.14 million rows and compare with the minute job's projected reads at the same size (`docs/d1-size-and-cost.md`), for Open Question 3. "All time stays bounded at projected load" is this task's gate, decided by Fred, not a test of this change.
+- [ ] 3.1 Locally, on a local D1, never on the shared staging database: `EXPLAIN QUERY PLAN`, rows read, duration and result bytes for the grouped read (This month, All time) on synthetic ledgers of 100,000 and 1,000,000 award rows (chosen test sizes), plus the finder's `people` scan and a below-list lookup; project them to 2.14 million rows and compare with the minute job's projected reads at the same size (`docs/d1-size-and-cost.md`), for Question 3. "All time stays bounded at projected load" is this task's gate, decided by Fred, not a test of this change.
 - [ ] 3.2 Local throttled mobile Lighthouse for `/rankings`; HTML and CSS bytes raw and gzipped; 0 bytes of page script.
 - [ ] 3.3 `npm run typecheck`, `npm test` (with the points-ledger, shared-totals, design and site tests), `openspec validate add-rankings --strict`; signed-off commits.
 
@@ -40,6 +40,6 @@
 
 ## 5. Knowledge layer
 
-- [ ] 5.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": Rankings page and board source; "State"), `docs/decisions.md` (the board source, its cost and Fred's answers, and Open Question 3's measured ledger size as an open launch condition, checked in row 34's launch rehearsal).
+- [ ] 5.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": Rankings page and board source; "State"), `docs/decisions.md` (the board source, its cost and Fred's answers, and Question 3's measured ledger size as an open launch condition, checked in row 34's launch rehearsal).
 
-Not in this change, from the prompt's test list, because the midnight snapshot is deferred (Open Question 8): "Yesterday's rank survives a later hold", "missing midnight" output and "An interrupted refresh and retry preserve a complete result" (there is no refresh job; a failed computation is a failed read and is not cached).
+Not in this change, from the prompt's test list, because the midnight snapshot is deferred (Question 8): "Yesterday's rank survives a later hold", "missing midnight" output and "An interrupted refresh and retry preserve a complete result" (there is no refresh job; a failed computation is a failed read and is not cached).
