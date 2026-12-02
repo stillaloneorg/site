@@ -11,3 +11,13 @@ The Worker SHALL serve `GET /roadmap`, `/docs`, `/about`, `/terms` and `/status`
 - **AND** Roadmap, Docs and About mark their own main-menu link `aria-current="page"` and Terms and Status mark none
 - **AND** the first element of `main` is a stylesheet link to `/assets/static-pages/v1/pages.css`
 - **AND** every script, stylesheet, image and preload URL in the page resolves to the page's origin, and the page has the shell's inline script plus at most one deferred script under `/assets/static-pages/v1/`, not counting the measurement loader of a consenting visitor
+
+### Requirement: Privacy
+The Terms page SHALL hold, outside the accepted Terms, a privacy section with `id="privacy"` that says: the email address is private and used today only for sign-in, and later also for account-deletion confirmations and gift receipts; the handle is public, and after deletion past Git commits keep it with a project no-reply address; each cookie the site sets, by name, purpose and lifetime (theme, session, email link, sign-up, GitHub sign-in, pairing, visit-measurement choice); the cookies Google Analytics sets only after the visitor allows visit measurement, in a separate list; the visit-measurement text and choice of the tracking-and-consent capability; and that playing a film loads YouTube (Google) while the poster loads nothing from YouTube, whatever the measurement choice.
+
+#### Scenario: Privacy explains current and later email uses, cookies and YouTube
+- **WHEN** `/terms` is requested
+- **THEN** a section with `id="privacy"` follows the Terms and is not inside them
+- **AND** it names `theme`, `__Host-sa_session`, `__Host-sa_link`, `__Host-sa_signup`, `__Host-sa_oauth`, `__Host-sa_pair` and `__Host-sa_consent`, says the email is used today only to sign in, names deletion and receipts as later uses, says the handle is public, and says that playing a film loads YouTube (Google)
+- **AND** it lists `_ga` apart from the site's own cookies and contains the element with `id="cookie-choices"`
+

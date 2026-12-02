@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Only allowlisted pages can carry measurement
-The Worker SHALL add the consent notice or the measurement loader only to a response to a GET request whose path is exactly one of `/`, `/roadmap`, `/docs`, `/about`, `/status`, `/benchmark`, `/analytics` or `/agent-setup`, whose status is 200 and whose content type is HTML, and only when `GA4_MEASUREMENT_ID` is a non-empty string. Signed-in and signed-out requests SHALL be treated alike. `/terms`, where the choice is read and changed, SHALL never carry the notice or the loader. Every other response SHALL pass unchanged. A response the middleware changes SHALL carry `Cache-Control` containing `private` and keep any `no-store` already set.
+The Worker SHALL add the consent notice or the measurement loader only to a response to a GET request whose path is exactly one of `/roadmap`, `/docs`, `/about`, `/status`, `/benchmark` or `/agent-setup`, whose status is 200 and whose content type is HTML, and only when `GA4_MEASUREMENT_ID` is a non-empty string. Signed-in and signed-out requests SHALL be treated alike. `/terms`, where the choice is read and changed, SHALL never carry the notice or the loader. Every other response SHALL pass unchanged. Every eligible response, whatever the cookie, SHALL carry `Cache-Control` containing `private`, and SHALL keep any `no-store` already set.
 
 #### Scenario: Excluded paths and responses get nothing
 - **GIVEN** `GA4_MEASUREMENT_ID` is a test value and the request carries `__Host-sa_consent=granted`
@@ -9,7 +9,7 @@ The Worker SHALL add the consent notice or the measurement loader only to a resp
 - **THEN** no response contains `measure.js`, an `aside.consent` element or the test value
 
 #### Scenario: An error on an eligible path gets nothing
-- **GIVEN** the test value, `__Host-sa_consent=granted`, and a database whose reads throw
+- **GIVEN** the test value, `__Host-sa_consent=granted`, a session cookie, and a database whose reads throw, so that the session lookup throws
 - **WHEN** `/status` is requested and answers 500
 - **THEN** the response contains no `measure.js` and no `aside.consent`
 
@@ -35,7 +35,7 @@ Before the visitor has allowed visit measurement, an eligible page SHALL start n
 #### Scenario: A declined visitor gets nothing
 - **GIVEN** the test value
 - **WHEN** `/about` is requested with `__Host-sa_consent=denied`
-- **THEN** the response has no notice, no `consent.css` and no `measure.js`
+- **THEN** the response has no notice, no `consent.css` and no `measure.js`, and `Cache-Control` contains `private`
 
 #### Scenario: A consenting visitor gets one loader and no automatic third-party request
 - **GIVEN** the test value
@@ -85,7 +85,7 @@ It SHALL keep the film paragraph, which says the poster is local and Play loads 
 - host-only cookies of 180 days;
 - Google signals and ad personalisation off.
 
-Only after that SHALL it append Google's `gtag.js` for `data-id`. It SHALL send no other event. The page SHALL work unchanged when this script or Google's fails to load.
+Only after that SHALL it append Google's `gtag.js` for `data-id`. `measure.js` itself SHALL push no other command or event; what Google's script sends on its own is checked on real requests (design D-5). The page SHALL work unchanged when this script or Google's fails to load.
 
 #### Scenario: The loader sends only the fixed route, once, and rechecks the choice
 - **GIVEN** `measure.js` run against a fake `document` and `window` at `https://example.test/benchmark?model=x#top` with `data-route="/benchmark"`, a referrer, and `load` and `requestAnimationFrame` driven by the test
