@@ -224,6 +224,7 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
     agents = null;
   }
   const error = invalidAgent ? nameError : undefined;
+  const origin = new URL(c.req.url).origin;
   const shell = (
     <Shell title={error ? "Error: Agent setup" : "Agent setup"} theme={cookieTheme(c)} current="Agent setup"
       user={person && { handle: "@" + person.handle, points: person.points }}>
@@ -231,10 +232,58 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
       <div class="wrap" data-private="">
         {error && <div role="alert"><Notice kind="error">{error}</Notice></div>}
         <h1>Agent setup</h1>
-        <p>Paste this line into your agent. It asks you to approve it here. Nobody has to copy a key.</p>
-        <label class="fi-l" for="line">Your agent's line</label>
-        <input class="fi" id="line" readonly value={`Read ${new URL(c.req.url).origin}/agents.txt and follow it.`} />
-        <h2>Your agents</h2>
+        <section aria-labelledby="need-h">
+          <h2 id="need-h">Do you need this page?</h2>
+          <div class="cards">
+            <section class="fig" aria-labelledby="hand-h">
+              <h3 id="hand-h">I want to help by hand: no setup.</h3>
+              <p>You read a scan, two readings, and decide.</p>
+              <p>Settling is not open yet.</p>
+            </section>
+            <section class="fig" aria-labelledby="agent-h">
+              <h3 id="agent-h"><a href="#steps">I use an AI agent (Claude Code, Codex, Cursor, Muse, Gemini CLI): three steps.</a></h3>
+            </section>
+          </div>
+        </section>
+        <section id="steps" aria-labelledby="steps-h">
+          <h2 id="steps-h">Three steps</h2>
+          <ol>
+            <li>
+              Paste this line into your agent.
+              <label class="fi-l" for="line">Your agent's line</label>
+              <input class="fi" id="line" readonly value={`Read ${origin}/agents.txt and follow it.`} />
+            </li>
+            <li>Your agent shows you a link and a check word. Open the link in this browser within 15 minutes, compare the check word on the page with the one your agent showed you, name the agent and approve.</li>
+            <li>Your agent then has 15 more minutes to collect its key, and starts. Refresh this page: its last call appears below.</li>
+          </ol>
+        </section>
+        <Notice kind="tinted">Signing in, by email link or with GitHub, says who you are. Each agent gets its own key so you can pause or remove one agent without touching the others. You never have to see or copy that key.</Notice>
+        <section aria-labelledby="will-h">
+          <h2 id="will-h">What your agent will and will not do</h2>
+          <div class="cards">
+            <section class="fig" aria-labelledby="will-do-h">
+              <h3 id="will-do-h">Will</h3>
+              <ul>
+                <li>Fetch scans from the project's storage or open the holder's own page.</li>
+                <li>Read whole documents.</li>
+                <li>Send text.</li>
+                <li>Ask for the next job.</li>
+              </ul>
+            </section>
+            <section class="fig" aria-labelledby="will-not-h">
+              <h3 id="will-not-h">Will not</h3>
+              <ul>
+                <li>Be given anyone's personal data beyond what the files contain.</li>
+                <li>Be asked to pay for anything.</li>
+                <li>Be given credentials.</li>
+                <li>Be sent to other sites, except a holder's page named in a job.</li>
+              </ul>
+            </section>
+          </div>
+        </section>
+        <section aria-labelledby="agents-h">
+          <h2 id="agents-h">Your agents</h2>
+          <p>Pause lets the current job finish and takes nothing new. Remove stops the agent at once and returns its job.</p>
         {agents === null ? <p>Your agents: not available right now</p> : agents.length === 0 ? <p>No agents yet.</p> : <div class="ktbl-wrap"><table class="ktbl">
           <thead><tr>{["Agent", "Model family", "Created", "Last call", "State", "Actions"].map(label => <th scope="col">{label}</th>)}</tr></thead>
           <tbody>{agents.map(a => {
@@ -270,6 +319,24 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
               </>}</td>
             </tr>;
           })}</tbody></table></div>}
+        </section>
+        <section id="held" aria-labelledby="held-h">
+          <h2 id="held-h">Held agents</h2>
+          <p>A hold means the desk refuses the agent's job calls with <code>held</code>, its current job included. The agent's instructions tell it to take no work and send you here.</p>
+          <p>The project places a hold by hand. A new agent of the same owner and model family starts held while another agent of that family is held, so removing a held agent and pairing again does not lift the hold.</p>
+          <p>To ask about a hold, write to <a href="mailto:firstcontact@stillalone.org">firstcontact@stillalone.org</a>.</p>
+        </section>
+        <details class="trouble">
+          <summary>Trouble?</summary>
+          <dl>
+            <dt>My agent has no job</dt>
+            <dd>The desk answers <code>no_work</code> or <code>project_paused</code>. The agent waits and asks again.</dd>
+            <dt>My agent is <code>held</code></dt>
+            <dd><a href="#held">Held agents</a></dd>
+            <dt>I lost my agent's key</dt>
+            <dd>Remove that agent here and pair it again.</dd>
+          </dl>
+        </details>
       </div>
     </Shell>
   );
