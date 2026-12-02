@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Server-rendered pages without a client framework
-The site SHALL render pages on the server with Hono JSX and style them with plain CSS built from the tokens. No client framework or script bundle SHALL ship to the browser. The shell's only JavaScript SHALL be one small inline script, and its only jobs SHALL be the theme switch and closing the menus. A page that needs behaviour the shell does not give (a film player, a Copy button) MAY add one same-origin, versioned, deferred script of its own; that script SHALL NOT be needed to read the page or follow its links. An eligible page of the tracking-and-consent capability MAY also load that capability's measurement loader, and only after the visitor has allowed visit measurement; it SHALL be the only script that starts a request to another origin, and SHALL NOT be needed to read the page or follow its links. Every page rendered with the shared shell SHALL link the token stylesheet and the site stylesheet, both served as static assets. On staging the stylesheets SHALL carry the same `X-Robots-Tag: noindex, nofollow` header as Worker responses.
+The site SHALL render pages on the server with Hono JSX and style them with plain CSS built from the tokens. No client framework or script bundle SHALL ship to the browser. The shell's only JavaScript SHALL be one small inline script, and its only jobs SHALL be the theme switch and closing the menus. A page that needs behaviour the shell does not give (a film player, a Copy button) MAY add one same-origin, versioned, deferred script of its own; that script SHALL NOT be needed to read the page or follow its links. An eligible page of the tracking-and-consent capability MAY also load that capability's measurement loader, and only after the visitor has allowed visit measurement; it SHALL be the only script that starts a measurement request, it SHALL start nothing before the page has painted, and it SHALL NOT be needed to read the page or follow its links. A film's own script still loads its player only when Play is pressed, whatever the measurement choice. Every page rendered with the shared shell SHALL link the token stylesheet and the site stylesheet, both served as static assets. On staging the stylesheets SHALL carry the same `X-Robots-Tag: noindex, nofollow` header as Worker responses.
 
 #### Scenario: A page renders with the shell and the stylesheets
 - **WHEN** a client requests a page built with the shell
@@ -18,10 +18,10 @@ The site SHALL render pages on the server with Hono JSX and style them with plai
 - **THEN** the response carries `X-Robots-Tag: noindex, nofollow`
 
 #### Scenario: No framework bundle ships
-- **WHEN** the HTML of the shell is inspected
+- **WHEN** the HTML of the shell is inspected with no measurement ID configured
 - **THEN** it contains no `<script src` element and one inline script within the site-shell performance budget
 
 #### Scenario: The measurement loader appears only after consent
 - **GIVEN** a measurement ID is configured
 - **WHEN** an eligible page is requested without a consent cookie, with `denied`, and with `granted`
-- **THEN** only the `granted` response contains a `<script src` for the measurement loader, and none of the three contains a URL of another origin
+- **THEN** only the `granted` response contains a `<script src` for the measurement loader, and none of the three has a `src` attribute or a stylesheet, preload, preconnect or DNS-prefetch `link` naming another origin

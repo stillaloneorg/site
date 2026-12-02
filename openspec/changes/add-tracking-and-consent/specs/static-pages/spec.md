@@ -1,0 +1,13 @@
+## MODIFIED Requirements
+
+### Requirement: Static pages in the shell
+The Worker SHALL serve `GET /roadmap`, `/docs`, `/about`, `/terms` and `/status` as HTML rendered with the shared shell, passing the theme from the `theme` cookie, the menu label of the page where the main menu has one (Roadmap, Docs, About), and the signed-in person's handle and points, without any database lookup beyond the session middleware's and the page's own reads. Each page SHALL set `Cache-Control: private, no-cache` unless the session middleware sets `private, no-store`. Its copy SHALL live in the page's JSX, SHALL show no invented figure, and SHALL link only to pages and anchors that exist or to the shell's agreed targets. Each page SHALL start its content with the same-origin versioned stylesheet `/assets/static-pages/v1/pages.css`, a page that needs a script SHALL load at most one same-origin versioned deferred script after it, and no page SHALL request anything from another origin on first render. After the visitor has allowed visit measurement, the page MAY also carry the measurement loader of the tracking-and-consent capability (`/assets/tracking/v1/measure.js`, deferred, same-origin), which this limit does not count; it SHALL start no request before the page has painted. Every page SHALL keep the performance budget of the site-shell capability.
+
+#### Scenario: Each page renders readable HTML with the correct account and menu state
+- **GIVEN** each of `/roadmap`, `/docs`, `/about`, `/terms` and `/status`
+- **WHEN** it is requested signed out with the cookie `theme=dark`, and again with a valid session for `marta_r` holding 48,210 points this month
+- **THEN** both replies are 200 HTML with one `h1`, `data-theme="dark"`, and `Cache-Control` containing `private`
+- **AND** the signed-out header shows "Sign in" and the signed-in header shows "@marta_r" and "48,210 pts"
+- **AND** Roadmap, Docs and About mark their own main-menu link `aria-current="page"` and Terms and Status mark none
+- **AND** the first element of `main` is a stylesheet link to `/assets/static-pages/v1/pages.css`
+- **AND** every script, stylesheet, image and preload URL in the page resolves to the page's origin, and the page has the shell's inline script plus at most one deferred script under `/assets/static-pages/v1/`, not counting the measurement loader of a consenting visitor
