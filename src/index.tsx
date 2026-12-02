@@ -86,5 +86,13 @@ import { sweepLeases } from "./desk/leases";
 app.route("/desk", desk);
 // end row 07
 
+// row 25: static pages
+import { pages, notFoundHandler, errorHandler } from "./pages/routes";
+
+app.route("/", pages);
+app.notFound(notFoundHandler);
+app.onError(errorHandler);
+// end row 25
+
 export { app };
 export default { fetch: app.fetch, scheduled };
