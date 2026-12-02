@@ -971,3 +971,22 @@ it("Each save link returns its own labelled SVG", async () => {
     expect((await request("/benchmark/chart/" + file, env)).status, file).toBe(404);
   }
 });
+
+it("Heading levels descend without a skip on the default and model views", async () => {
+  for (const query of ["", "?model=" + encodeURIComponent(committed.rows[0].model)]) {
+    const levels = (await elements(await served(query), "main h1, main h2, main h3, main h4, main h5, main h6"))
+      .map(el => Number(el.tag.slice(1)));
+    expect(levels[0], query).toBe(1);
+    levels.forEach((level, i) => { if (i) expect(level - levels[i - 1], `${query} heading ${i}`).toBeLessThanOrEqual(1); });
+  }
+  const sheet = styles["../public/assets/v1/benchmark.css"];
+  expect(cssValues(sheet, ".benchmark .bench-chart h2", "font-size", true)).toEqual(["20px"]);
+});
+
+it("Chart value toggles and image links are at least 24 pixels tall", () => {
+  const sheet = styles["../public/assets/v1/benchmark.css"];
+  for (const selector of [".bench-values summary", ".bench-chart > a[download]"]) {
+    expect(cssValues(sheet, selector, "min-height", true), selector).toEqual(["24px"]);
+    expect(cssValues(sheet, selector, "min-width", true), selector).toEqual(["24px"]);
+  }
+});

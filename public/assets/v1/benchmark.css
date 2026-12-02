@@ -14,7 +14,8 @@
 .benchmark h1,.benchmark h2 { scroll-margin-top:150px; line-height:1.1; letter-spacing:-.045em; text-wrap:balance }
 .benchmark h1 { font-size:clamp(36px,4.4vw,64px); max-width:22ch }
 .benchmark h2 { font-size:clamp(28px,3.4vw,46px); max-width:34ch }
-.benchmark h3 { font-size:20px; line-height:1.3; letter-spacing:-.025em }
+.benchmark h3,.benchmark .bench-chart h2 { font-size:20px; line-height:1.3; letter-spacing:-.025em }
+.benchmark .bench-chart h2 { max-width:none; text-wrap:wrap }
 .benchmark p { max-width:82ch; text-wrap:pretty }
 .bench-section > * + *,.pair-grids > * + * { margin-top:var(--space-5) }
 .opening .intro { font-size:clamp(18px,2vw,23px); color:var(--text-2); max-width:62ch }
@@ -37,6 +38,8 @@
 .bench-chart .bench-scroll { border:0; border-radius:0 }
 .bench-values { border-top:1px solid var(--chart-rule); padding-top:var(--space-3); margin-top:var(--space-4) }
 .bench-values summary { width:fit-content; cursor:pointer; color:var(--action); font-weight:600 }
+.bench-values summary,.bench-chart > a[download] { min-height:24px; min-width:24px; line-height:24px }
+.bench-chart > a[download] { display:inline-block }
 .bench-scroll,.plot-scroll { overflow-x:auto; max-width:100%; overscroll-behavior-x:contain }
 .plot-scroll { margin-top:var(--space-4) }
 .plot-scroll svg { display:block; width:100%; min-width:760px; height:auto; fill:var(--text); font:13px var(--font) }

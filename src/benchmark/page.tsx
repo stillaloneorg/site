@@ -193,10 +193,11 @@ function chart(drawing: Plot, caption: string, details: () => Child, basis = cap
   </> };
 }
 
-function figure(id: string, definition: Chart, { model, effort }: Selection) {
+function figure(id: string, definition: Chart, { model, effort }: Selection, top = false) {
   const query = new URLSearchParams({ effort });
   if (model) query.set("model", model);
-  return <figure data-chart={id} class="bench-chart"><figcaption><h3>{definition.title}</h3>
+  // The first chart sits under the h1, so its title is an h2 styled as the other chart titles (heading-order).
+  return <figure data-chart={id} class="bench-chart"><figcaption>{top ? <h2>{definition.title}</h2> : <h3>{definition.title}</h3>}
     <p>{definition.caption}</p></figcaption>{definition.body()}
     <a href={`/benchmark/chart/${id}.svg?${query}`} download>Save as image</a></figure>;
 }
@@ -726,7 +727,7 @@ const limits = [
 export function BenchmarkContent({ data, params }: { data: Data; params: URLSearchParams }) {
   const b = prepare(data);
   const s = select(params, b.ids, b.efforts);
-  const draw = (id: keyof typeof charts) => figure(id, charts[id](b, s), s);
+  const draw = (id: keyof typeof charts, top = false) => figure(id, charts[id](b, s), s, top);
   const effort = (id: Heading) => control(id, "effort", ["best", ...b.efforts], s);
   const w = data.weights;
   return <>
@@ -740,7 +741,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
         <p class="intro">Two models read each file. A disagreement sends a word to a person. When both readers make the same error, the word can pass unchecked.</p>
         <p class="suggestion">{b.eligible.some(r => r.invents_text === false) ? unmarkedSuggestion : suggestion}</p>
         {control("q", "model", ["", ...b.ids], s)}{s.model && partners(b, s)}
-        {draw("pairs")}
+        {draw("pairs", true)}
         <div class="model-links">{b.ids.map(id => <a href={url({ ...s, model: id }, "q")}>List the pairs of {name(id)}</a>)}</div>
         <section aria-labelledby="mxH" class="pair-grids"><h2 id="mxH">{headings.mxH}</h2>
           <p>Pairs need at least {count(3000)} word positions across {count(10)} documents. Document-resampled interval: {missing}.</p>

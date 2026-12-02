@@ -77,6 +77,8 @@ Review: `14-panel/prompts/review-fixes/rev-b26.out.md`, "approve-with-fixes", 3 
 - [ ] R.7 (nit 7) Merge with row 25: not applied now; row 25 has not merged. The expected conflicts and their resolution are written into 6.5
 - [x] R.8 (nit 8) Test gaps: `constructor.svg`, `pairs` and `PAIRS.svg` answer 404; the scatter's SVG labels join the page's red-mark scopes. Proof: both passed before and after the fixes (coverage, no behaviour change)
 - [x] R.9 Green: `npm run typecheck` 0.73 s; `npm test` 221 of 221 in 17 files, 9.0 s wall; `openspec validate add-benchmark-page --strict` valid, 1.4 s
+- [x] R.10 (decision 155b, Lighthouse mobile `heading-order`, `target-size`) The first chart's title under the h1 is an `<h2>` that keeps the chart-title look (`.benchmark .bench-chart h2`: 20px, no max-width, no balance); the "Chart values" `<summary>` and "Save as image" link carry `min-height:24px; min-width:24px; line-height:24px` (the link as `inline-block`). Proof, written red first: "Heading levels descend…" on `/benchmark` and `?model=`, and "Chart value toggles…" assert the rules. [measured, `npm run dev`, `gzip -6`] default view 206,370 → 206,370 raw, 26,521 → 26,520 gzip; `benchmark.css` 7,967 → 8,211 raw, 2,155 → 2,230 gzip (ceiling 8,136)
+- [x] R.11 Green: `npm run typecheck` clean; `npm test` 223 of 223 in 17 files, 6.9 s; `openspec validate add-benchmark-page --strict` valid. The staging Lighthouse rerun stays in 8.6
 
 ## 7. Build pull request
 
