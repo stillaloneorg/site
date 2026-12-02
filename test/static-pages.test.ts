@@ -503,3 +503,30 @@ describe("row 25: film and pages", () => {
     expect(pageText(page)).toContain("Last run: not available");
   });
 });
+
+describe("row 25: gallery", () => {
+  it("Both gallery themes render and the shell meets its script budget", async () => {
+    const env = testEnv();
+    for (const theme of ["light", "dark"]) {
+      const html = await getPage(env, `/_gallery?theme=${theme}`);
+      expect(await elements(html, `html[data-theme="${theme}"]`)).toHaveLength(1);
+      expect(await elements(html, 'a[href="https://www.youtube.com/watch?v=qvFXCYx2BhQ"]')).not.toHaveLength(0);
+      const headings = (await elements(html, "h2, h3, h4")).map(el => el.text);
+      expect(headings).toEqual(expect.arrayContaining(["404 page", "500 page"]));
+      const text = pageText(html);
+      expect(text).toContain("There is no page at this address.");
+      expect(text).toContain("Try again in a minute.");
+      expect(await elements(html, "h1")).toHaveLength(1);
+
+      const inline = await fragment(html, "script:not([src])");
+      const scriptText = inline.slice(inline.indexOf(">") + 1, inline.lastIndexOf("</"));
+      expect(new TextEncoder().encode(scriptText).length).toBeLessThanOrEqual(1024);
+      expect(await elements(html, 'script[defer][src="/assets/static-pages/v1/pages.js"]')).toHaveLength(1);
+      for (const { attrs } of await elements(html, "script[src]")) {
+        expect(new URL(attrs.src, origin).origin).toBe(origin);
+        expect(attrs).toHaveProperty("defer");
+      }
+      expect(await elements(html, 'link[rel~="stylesheet"][href="/assets/static-pages/v1/pages.css"]')).not.toHaveLength(0);
+    }
+  });
+});

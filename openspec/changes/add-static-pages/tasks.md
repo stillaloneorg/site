@@ -46,10 +46,10 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/design/gallery.tsx` (row 25 section, D-11), `scripts/gallery-screenshots.sh` (D-11), `test/static-pages.test.ts`.
 
-- [ ] 5.1 Write the test below first; record the red run
-- [ ] 5.1.1 Both gallery themes render and the shell meets its script budget
-- [ ] 5.2 Implement D-11; record the green run
-- [ ] 5.3 By hand in a local browser (`npm run dev`): Enter and a click on the film both insert the titled iframe, move focus to it and leave the "Watch on YouTube" link; a modifier click opens YouTube; Copy on Docs says "Copied."; with clipboard permission refused it selects the line and says "Select the line and copy it."; the Copy button appears without moving the line
+- [x] 5.1 Write the test below first; record the red run: failed on the missing film link, `expected [] to not have a length of +0` (2026-12-02 11:38)
+- [x] 5.1.1 Both gallery themes render and the shell meets its script budget
+- [x] 5.2 Implement D-11; record the green run: full suite 220 of 220 in 6.7 s, `tsc` clean, `bash -n` clean (2026-12-02 11:41). `scripts/gallery-screenshots.sh http://localhost:8799 <scratch>` against local `wrangler dev` wrote all 42 captures (seven paths, three widths, two themes) in 12 s; the 404 path did not stop the run
+- [ ] 5.3 (owed: needs a person at a local browser) By hand in a local browser (`npm run dev`): Enter and a click on the film both insert the titled iframe, move focus to it and leave the "Watch on YouTube" link; a modifier click opens YouTube; Copy on Docs says "Copied."; with clipboard permission refused it selects the line and says "Select the line and copy it."; the Copy button appears without moving the line
 
 ## 6. Budget, knowledge layer and checks
 
