@@ -490,7 +490,7 @@ it("Anonymous rendering needs no D1 and stays within D-16", async () => {
   expect((await elements(html, 'link[rel~="preload"][as="font"]')).length).toBeLessThanOrEqual(1);
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v2/tokens.css", "/assets/v2/site.css", "/assets/v1/benchmark.css",
+    "/assets/v2/tokens.css", "/assets/v3/site.css", "/assets/v1/benchmark.css",
   ]));
   for (const { attrs } of resources) {
     const urls = [attrs.src, attrs.href];

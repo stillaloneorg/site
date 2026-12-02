@@ -33,6 +33,7 @@ app.get("/", jsxRenderer(), (c) =>
 );
 
 app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
+app.get("/favicon.ico", (c) => c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url))));
 
 // row 02: design system
 import { gallery } from "./design/gallery";

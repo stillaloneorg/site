@@ -23,3 +23,12 @@ it("marks staging responses, including missing pages, as noindex", async () => {
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
   }
 });
+
+it("serves the site icon at /favicon.ico", async () => {
+  const response = await exports.default.fetch("https://site.test/favicon.ico");
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Content-Type")).toContain("image/svg+xml");
+  const body = await response.text();
+  expect(body.startsWith("<svg")).toBe(true);
+  expect(body).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+});
