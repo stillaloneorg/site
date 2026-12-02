@@ -1,0 +1,515 @@
+// Task 1.12 is covered by test/design.test.ts, which globs public/assets/**/*.css.
+import { formatWithOptions } from "node:util";
+import { beforeEach, expect, it, vi } from "vitest";
+import { hash, now } from "../src/accounts/session";
+import { exportDesk } from "../src/desk/export";
+import { runJob } from "../src/desk/jobs";
+import { recordReading } from "../src/desk/reading";
+import { app } from "../src/index";
+import { db, decide, page, second, secondReader, waiting } from "./desk-fixtures";
+import {
+  acceptTerms, ageLinks, confirmEmail, device, hidden, origin, pendingForm, redirect, signedInPerson, testEnv, type Device,
+} from "./helpers/sign-in";
+
+const dashboard = "/dashboard";
+const setup = "/agent-setup";
+const email = "marta@example.org";
+const accepted = "Last six accepted (one row per page or line)";
+const finishing = "Paused · finishing its current job";
+let env: ReturnType<typeof testEnv>;
+let browser: Device;
+
+beforeEach(() => {
+  env = testEnv();
+  browser = device(env);
+});
+
+async function owner() {
+  return (await signedInPerson(env, {}, browser)).person;
+}
+
+async function get(path: string, client = browser) {
+  const response = await client.get(path);
+  expect(response.status, path).toBe(200);
+  return response.text();
+}
+
+function visible(html: string) {
+  return html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&#x27;|&apos;/gi, "'")
+    .replace(/&nbsp;/g, " ").replace(/&middot;|&#183;/g, "·").replace(/\s+/g, " ").replace(/ ([.:,?!])/g, "$1").trim();
+}
+
+// Mark the matched elements as in static-pages.test.ts so descendants stay in their own card or row.
+async function elements(html: string, selector: string) {
+  const attrs: Record<string, string>[] = [];
+  const marked = await new HTMLRewriter().on(selector, { element(el) {
+    const index = attrs.push(Object.fromEntries(el.attributes)) - 1;
+    el.before(`<!--start:${index}-->`, { html: true });
+    el.after(`<!--end:${index}-->`, { html: true });
+  } }).transform(new Response(html)).text();
+  return attrs.map((attr, i) => {
+    const start = `<!--start:${i}-->`;
+    const fragment = marked.slice(marked.indexOf(start) + start.length, marked.indexOf(`<!--end:${i}-->`))
+      .replace(/<!--(?:start|end):\d+-->/g, "");
+    return { attr, html: fragment, text: visible(fragment) };
+  });
+}
+
+async function row(html: string, label: string) {
+  const rows = await elements(html, 'tr, [role="row"], li, article');
+  const matches = rows.filter(r => r.text.includes(label)).sort((a, b) => a.html.length - b.html.length);
+  expect(matches.length, `Row for ${label}`).toBeGreaterThan(0);
+  return matches[0];
+}
+
+function between(text: string, start: string, end: string) {
+  const from = text.indexOf(start);
+  const to = text.indexOf(end, from + start.length);
+  expect(from, start).toBeGreaterThanOrEqual(0);
+  expect(to, end).toBeGreaterThan(from);
+  return text.slice(from, to);
+}
+
+async function current(html: string, path: string, title: string) {
+  const links = await elements(html, `a[href="${path}"][aria-current="page"]`);
+  expect(links.map(a => a.text)).toContain(title);
+}
+
+function counts(text: string, owned: number, working: number, paused: number, held: number) {
+  for (const [label, value] of Object.entries({ owned, working, paused, held })) {
+    expect(text).toMatch(new RegExp(`\\b(?:${value}\\s+${label}|${label}[:\\s]+${value})\\b`, "i"));
+  }
+}
+
+async function points(html: string, expected: number) {
+  const header = await elements(html, ".pts b");
+  expect(header.map(el => el.text)).toEqual([String(expected)]);
+  const panel = between(visible(html), "My points", "Notices");
+  expect(panel).toMatch(new RegExp(`\\b${header[0].text}\\b`));
+  expect(panel).toContain("this month (UTC)");
+}
+
+async function line(html: string) {
+  const inputs = await elements(html, "input[readonly]");
+  expect(inputs.map(el => el.attr.value)).toContain(`Read ${origin}/agents.txt and follow it.`);
+}
+
+// The two choices are separate cards. Find the outermost block for one choice without its sibling.
+async function choiceCard(html: string, marker: string, sibling: string) {
+  const blocks = await elements(html, "article, section, div, li, a");
+  const matches = blocks.filter(b => b.html.includes(marker) && !b.html.includes(sibling));
+  expect(matches.length, marker).toBeGreaterThan(0);
+  return matches.sort((a, b) => b.html.length - a.html.length)[0].html;
+}
+
+async function signInFromCard(client: Device) {
+  const response = await client.get(dashboard);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  const html = await response.text();
+  expect(visible(html)).toContain("Sign in to continue");
+  const [link] = await elements(html, 'main a[href="/sign-in?next=%2Fdashboard"]');
+  expect(link?.text).toBe("Sign in");
+  return get(link.attr.href, client);
+}
+
+function addAgent(owner: string, name: string, state = "active", {
+  held = 0, family = "claude", called = null,
+}: { held?: number; family?: string; called?: number | null } = {}) {
+  return db.prepare(`INSERT INTO agents (id, owner, name, state, family, model, held, created_at, last_call)
+    VALUES (?, ?, ?, ?, ?, 'desk-model', ?, 1, ?)`).bind(name, owner, name, state, family, held, called).run();
+}
+
+function lease(agent: string, target: string, kind = "reading", ends = now() + 1200) {
+  return db.prepare(`INSERT INTO leases (id, agent, collection, document, kind, taken_at, expires_at)
+    VALUES (?, ?, 'archive', ?, ?, ?, ?)`).bind("lease-" + agent, agent, target, kind, ends - 1200, ends).run();
+}
+
+const project = (owner: string) => db.prepare("UPDATE people SET project = 1 WHERE id = ?").bind(owner).run();
+const hhmm = (seconds: number) => new Date(seconds * 1000).toISOString().slice(11, 16);
+
+async function pair(name: string) {
+  const post = (path: string, body: object) => app.request(origin + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }, env);
+  const created = await post("/agents/pair", { name, family: "claude", model: "reader", effort: "default", tool: "local" });
+  expect(created.status).toBe(201);
+  const { link, claim } = await created.json<{ link: string; claim: string }>();
+  const id = hidden(await get(redirect(await browser.get(link), "/pair/approve")), "agent");
+  expect((await browser.post("/pair/approve", { agent: id, name, act: "approve" })).status).toBe(200);
+  await db.prepare("UPDATE pairings SET polled_at = unixepoch() - 5 WHERE claim_hash = ?").bind(await hash(claim)).run();
+  const claimed = await post("/agents/pair/claim", { claim });
+  expect(claimed.status).toBe(200);
+  const reply = await claimed.json<{ status: string; key: string }>();
+  expect(reply.status).toBe("approved");
+  const token = new URL(link).searchParams.get("t");
+  if (!token || !reply.key) throw new Error("Incomplete pairing fixture");
+  return { id, key: reply.key, claim, token };
+}
+
+async function award(owner: string, label: string, at: number, points: number, status = "counted", work = "reading") {
+  const unit = "unit-" + label;
+  const source = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+    VALUES (?, ?, ?, ?, ?, 'archive', ?, ?) RETURNING id`).bind(at, work === "reading" ? "work" : "decision",
+    work === "reading" ? "reading" : "line_settled", label, owner, "document-" + label, unit).first<number>("id");
+  const event = work === "settling" ? source : await db.prepare(`INSERT INTO events (at, kind, action, idem_key)
+    VALUES (?, 'items', 'compared', ?) RETURNING id`).bind(at, "compare-" + label).first<number>("id");
+  await db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+    VALUES (?, ?, ?, ?, 'archive', ?, ?, strftime('%Y-%m', ?, 'unixepoch'), ?, ?)`)
+    .bind(event, source, owner, work, unit, points, at, at, status).run();
+}
+
+function failedReads() {
+  const fail = () => { throw new Error("Owner read unavailable"); };
+  const batch = vi.fn((_statements: D1PreparedStatement[]) => fail());
+  function statement(stmt: D1PreparedStatement): D1PreparedStatement {
+    return new Proxy(stmt, { get(target, key: keyof D1PreparedStatement) {
+      return key === "bind" ? (...args: unknown[]) => statement(target.bind(...args)) : fail;
+    } });
+  }
+  const DB = new Proxy(db, { get(target, key: keyof D1Database) {
+    if (key === "batch") return batch;
+    if (key === "prepare") return (sql: string) => {
+      const stmt = target.prepare(sql);
+      return /\bleases\b/i.test(sql) ? statement(stmt) : stmt;
+    };
+    return target[key].bind(target);
+  } });
+  return { client: device({ ...env, DB }, browser.cookie("__Host-sa_session")), batch };
+}
+
+it("A signed-out visitor returns to the Dashboard after sign-in", async () => {
+  const id = await owner();
+  await db.prepare("UPDATE sessions SET last_seen = last_seen - 31 * 86400 WHERE person = ?").bind(id).run();
+  for (const client of [browser, device(env)]) {
+    const form = await signInFromCard(client);
+    await ageLinks(db, email);
+    const landing = redirect(await confirmEmail(env, client, email, form), dashboard);
+    await current(await get(landing, client), dashboard, "Dashboard");
+  }
+});
+
+it("A new person returns after sign-up and Terms", async () => {
+  const form = await pendingForm(env, browser, email, await signInFromCard(browser));
+  const landing = redirect(await acceptTerms(browser, form, { handle: "new_reader" }), dashboard);
+  expect(visible(await get(landing))).toContain("Signed in as @new_reader.");
+});
+
+it("A lookalike return address falls back", async () => {
+  await owner();
+  for (const next of ["/dashboard?x=1", "/dashboardx"]) {
+    const client = device(env);
+    await ageLinks(db, email);
+    const form = await get("/sign-in?" + new URLSearchParams({ next }), client);
+    await get(redirect(await confirmEmail(env, client, email, form), "/"), client);
+  }
+});
+
+it("A new account sees true zeros", async () => {
+  await owner();
+  const html = await get(dashboard);
+  const text = visible(html);
+  counts(text, 0, 0, 0, 0);
+  for (const label of ["Signed in as @marta_r.", "No agents yet", "Nothing in your hands", "No accepted work yet", "No notices yet"]) {
+    expect(text).toContain(label);
+  }
+  await line(html);
+  const connect = await choiceCard(html, "Connect an agent", "Settle a line");
+  expect(connect).toContain('href="/agent-setup#steps"');
+  const hand = await choiceCard(html, "Settle a line", "Connect an agent");
+  expect(visible(hand)).toContain("Settling is not open yet.");
+  expect(hand).not.toMatch(/<a\b/i);
+  await points(html, 0);
+});
+
+it("Agents and their jobs are shown as stored", async () => {
+  const id = await owner();
+  await project(id);
+  const ends = now() + 1200;
+  await addAgent(id, "North reader", "active", { called: now() });
+  await addAgent(id, "South cutter", "paused", { called: now() });
+  await addAgent(id, "West reader", "paused", { held: 1 });
+  await addAgent(id, "East reader");
+  await addAgent(id, "Former reader", "removed");
+  await lease("North reader", "field-notes/d001", "reading", ends);
+  await lease("South cutter", "cut-bundle", "cutting", ends - 180);
+  await lease("West reader", "held-document");
+  await lease("Former reader", "removed-document");
+  const html = await get(dashboard);
+  counts(visible(html), 4, 2, 1, 1);
+  const hands = between(visible(html), "In my hands now", accepted);
+  for (const [name, state, kind, label, target, end] of [
+    ["North reader", "Active", "reading", "Document", "field-notes/d001", ends],
+    ["South cutter", finishing, "cutting", "File", "cut-bundle", ends - 180],
+  ] as const) {
+    const entry = await row(between(html, "My agents", "In my hands now"), name);
+    expect(entry.text).toContain(state);
+    expect(entry.text.toLowerCase()).toContain("project reader");
+    expect((await elements(entry.html, 'a[href="/agent-setup"]')).map(a => a.text)).toContain("Manage");
+    for (const detail of ["archive", kind, label, target, `lease ends ${hhmm(end)} UTC`]) {
+      expect(entry.text.toLowerCase()).toContain(detail.toLowerCase());
+      expect(hands.toLowerCase()).toContain(detail.toLowerCase());
+    }
+  }
+  const held = await row(html, "West reader");
+  expect(held.text).toContain("Held");
+  expect(held.text).toContain("No current job");
+  expect(held.html).toContain('href="/agent-setup#held"');
+  expect((await row(html, "East reader")).text).toContain("Never");
+  for (const excluded of ["held-document", "removed-document", "Former reader"]) expect(html).not.toContain(excluded);
+  for (const excluded of ["West reader", "East reader"]) expect(hands).not.toContain(excluded);
+});
+
+it("An expired lease is not in hand", async () => {
+  await addAgent(await owner(), "Late reader");
+  await lease("Late reader", "expired-document", "reading", now() - 60);
+  const html = await get(dashboard);
+  counts(visible(html), 1, 0, 0, 0);
+  expect((await row(html, "Late reader")).text).toContain("No current job");
+  expect(visible(html)).toContain("Nothing in your hands");
+  expect(html).not.toContain("expired-document");
+});
+
+it("A new agent of a held family starts held", async () => {
+  await owner();
+  const first = await pair("First reader");
+  await pair("Second reader");
+  await db.prepare("UPDATE agents SET held = 1 WHERE id = ?").bind(first.id).run();
+  const third = await pair("Third reader");
+  expect(await db.prepare("SELECT held FROM agents WHERE id = ?").bind(third.id).first("held")).toBe(1);
+  const html = await get(setup);
+  expect(visible(between(html, 'id="held"', "Trouble?"))).toMatch(/\bfamily\b/i);
+});
+
+it("Two people see only their own desks", async () => {
+  const id = await owner();
+  await addAgent(id, "Private reader");
+  await lease("Private reader", "private-lease-target");
+  await award(id, "private-award", now(), 17);
+  const other = device(env);
+  await signedInPerson(env, { email: "other@example.org", handle: "other_reader" }, other);
+  const a = await get(dashboard);
+  const b = await get(dashboard, other);
+  for (const label of ["Private reader", "private-lease-target", "document-private-award", "unit-private-award"]) {
+    expect(a).toContain(label);
+    expect(b).not.toContain(label);
+  }
+  expect(visible(b)).toContain("Signed in as @other_reader.");
+});
+
+it("Accepted work comes only from counted or released ledger rows", async () => {
+  const id = await owner();
+  const today = new Date();
+  const month = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1) / 1000;
+  // Deliberately insert out of time order. The two rows at month + 120 tie on time alone.
+  await award(id, "current-line", month + 120, 23, "counted", "settling");
+  await award(id, "prior-month", month - 60, 41, "released");
+  await award(id, "current-page", month + 120, 31);
+  await award(id, "held-page", month + 180, 47, "held");
+  await award(id, "older-page", month - 120, 13);
+  await award(id, "released-page", month + 60, 19, "released");
+  await award(id, "prior-line", month - 90, 29, "counted", "settling");
+  await award(id, "oldest-page", month - 180, 37);
+  const html = await get(dashboard);
+  const list = between(visible(html), accepted, "My points");
+  const expected = [
+    ["current-page", "reading", 31, month + 120], ["current-line", "settling", 23, month + 120],
+    ["released-page", "reading", 19, month + 60], ["prior-month", "reading", 41, month - 60],
+    ["prior-line", "settling", 29, month - 90], ["older-page", "reading", 13, month - 120],
+  ] as const;
+  expect(list.match(/unit-[\w-]+/g)).toEqual(expected.map(([label]) => "unit-" + label));
+  for (const [label, work, value, at] of expected) {
+    const entry = await row(html, "unit-" + label);
+    expect(entry.text).toContain("document-" + label);
+    expect(entry.text.toLowerCase()).toContain(work);
+    expect(entry.text).toMatch(new RegExp(`\\b${value}\\b`));
+    expect(entry.text).toContain(hhmm(at));
+  }
+  for (const label of ["held-page", "oldest-page"]) expect(list).not.toContain(label);
+  await points(html, 31 + 23 + 19);
+});
+
+it("A project account's readings are never listed, its decisions are", async () => {
+  const id = await owner();
+  await project(id);
+  await addAgent(id, "Project reader");
+  await waiting(["volunteer-line"]);
+  await page("project-page");
+  const first = await recordReading(db, { page: "project-page", attempt: "project-first", agent: "Project reader", result: "passed_checks" });
+  await second(first.id, [], undefined, "project-page", "project-second");
+  await decide("volunteer-line", "volunteer-decision", id);
+  const list = between(visible(await get(dashboard)), accepted, "My points");
+  expect(list).toContain("volunteer-line");
+  expect(list.toLowerCase()).toContain("settling");
+  expect(list).not.toContain("project-page");
+  expect(list.toLowerCase()).not.toContain("reading");
+});
+
+it("A failed read is not shown as zero", async () => {
+  const id = await owner();
+  await award(id, "session-points", now(), 53);
+  const { client, batch } = failedReads();
+  const html = await get(dashboard, client);
+  expect(batch).toHaveBeenCalledTimes(1);
+  expect(batch.mock.calls[0][0]).toHaveLength(2);
+  const text = visible(html);
+  const [agents] = text.split("In my hands now");
+  expect(agents.match(/Not available right now/gi)?.length ?? 0).toBeGreaterThanOrEqual(2);
+  expect(between(text, "In my hands now", accepted)).toContain("Not available right now");
+  expect(between(text, accepted, "My points")).toContain("Not available right now");
+  for (const empty of ["No agents yet", "Nothing in your hands", "No accepted work yet"]) expect(text).not.toContain(empty);
+  expect(text).not.toMatch(/\b(?:0\s+(?:owned|working|paused|held)|(?:owned|working|paused|held)[:\s]+0)\b/i);
+  await points(html, 53);
+  expect(text).toContain("No notices yet");
+});
+
+it("A failed read on Agent setup is a gap", async () => {
+  await owner();
+  const html = await get(setup, failedReads().client);
+  expect(visible(html)).toContain("Your agents: not available right now");
+  expect(visible(html)).not.toContain("No agents yet");
+  expect(html).toContain('id="steps"');
+});
+
+it("Nothing secret or hidden reaches the page or the log", async () => {
+  await owner();
+  const { id, key, claim, token } = await pair("Paired reader");
+  const secrets = [key, await hash(key), claim, token];
+  await page();
+  await secondReader();
+  const first = await recordReading(db, { page: "p1", attempt: "paired-first", agent: id, result: "passed_checks" });
+  await second(first.id, ["unsettled-line"]);
+  const scripts = (html: string) => html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? [];
+  const shell = scripts(await get("/sign-in", device(env)));
+  expect(shell).toHaveLength(1);
+  const logs: string[] = [];
+  const spies = (["log", "info", "warn", "error"] as const).map(method => vi.spyOn(console, method)
+    .mockImplementation((...args: unknown[]) => { logs.push(formatWithOptions({ depth: null }, ...args)); }));
+  try {
+    for (const [path, title] of [[dashboard, "Dashboard"], [setup, "Agent setup"]] as const) {
+      const response = await browser.get(path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      const html = await response.text();
+      // Test booleans so an assertion failure can't print the credential or response.
+      for (const secret of secrets) expect(html.includes(secret) || logs.some(s => s.includes(secret))).toBe(false);
+      expect(scripts(html)).toEqual(shell);
+      expect(await elements(html, "script[src]")).toHaveLength(0);
+      for (const { attr } of await elements(html, "script, link, img, source")) {
+        for (const url of [attr.src, attr.href]) {
+          if (url !== undefined) {
+            expect(url).toMatch(/^\/(?!\/)/);
+            expect(new URL(url, origin).origin).toBe(origin);
+          }
+        }
+      }
+      await current(html, path, title);
+      const [main] = await elements(html, "main");
+      expect(main.text).toContain("Paired reader");
+      const unmasked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
+        .transform(new Response(main.html)).text();
+      expect(visible(unmasked)).toBe("");
+      const forms = await elements(html, "form");
+      for (const { attr } of forms) expect(attr.action ?? "").not.toMatch(/settle|\/review/i);
+      const links = await elements(html, "main a[href]");
+      expect(links.some(a => /^\/review(?:[/?#]|$)/.test(new URL(a.attr.href, origin).pathname))).toBe(false);
+      // recordReading stores the check result and the open line, but neither reader's submitted text.
+      if (path === dashboard) expect(forms.map(f => f.attr.action)).toEqual(["/sign-out"]);
+    }
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+});
+
+it("A newcomer sees the choice and the steps", async () => {
+  await owner();
+  const html = await get(setup);
+  await current(html, setup, "Agent setup");
+  const choice = between(html, "Do you need this page?", 'id="steps"');
+  expect(choice).toContain('href="#steps"');
+  const hand = await choiceCard(choice, "Settling is not open yet.", 'href="#steps"');
+  expect(hand).not.toMatch(/<a\b/i);
+  const anchor = html.lastIndexOf("<", html.indexOf('id="steps"'));
+  const steps = html.slice(anchor, html.indexOf("You never have to see or copy that key", anchor));
+  await line(steps);
+  expect(await elements(steps, "ol > li")).toHaveLength(3);
+  const duties = between(visible(html), "What your agent will and will not do", "Your agents");
+  for (const topic of [/scans?/i, /documents?/i, /text/i, /next job/i, /personal data/i, /pay/i, /credentials?/i, /holder/i]) {
+    expect(duties).toMatch(topic);
+  }
+  const ordered = ["Do you need this page?", 'id="steps"', "You never have to see or copy that key",
+    "What your agent will and will not do", "Your agents", 'id="held"', "Trouble?"];
+  let offset = 0;
+  for (const marker of ordered) {
+    const index = html.indexOf(marker, offset);
+    expect(index, marker).toBeGreaterThanOrEqual(offset);
+    offset = index + marker.length;
+  }
+  expect(visible(html)).toContain("No agents yet");
+});
+
+it("Each named status exists in the instructions", async () => {
+  await owner();
+  const details = await elements(await get(setup), "details");
+  const trouble = details.find(el => el.text.includes("Trouble?"));
+  expect(trouble).toBeDefined();
+  const codes = (await elements(trouble!.html, "code")).map(el => el.text);
+  expect(codes).toEqual(expect.arrayContaining(["no_work", "project_paused"]));
+  const instructions = (await get("/agents.txt")).match(/\b[a-z][a-z_]*\b/g) ?? [];
+  for (const code of codes) expect(instructions).toContain(code);
+});
+
+it("An invalid name keeps the reworked page", async () => {
+  await owner();
+  await pair("First reader");
+  const { id: target } = await pair("Rename this reader");
+  const forms = await elements(await get(setup), 'form[action="/agent-setup"]');
+  const rename = forms.find(f => hidden(f.html, "agent") === target && hidden(f.html, "act") === "rename");
+  expect(rename).toBeDefined();
+  const response = await browser.post(setup, { agent: target, act: "rename", op: hidden(rename!.html, "op"), name: "x".repeat(41) });
+  const html = await response.text();
+  await current(html, setup, "Agent setup");
+  expect((await elements(html, '[role="alert"]')).some(el => el.text.length > 0)).toBe(true);
+  expect(html).toContain('id="steps"');
+  const open = await elements(html, 'details[open] form[action="/agent-setup"]');
+  expect(open.some(f => hidden(f.html, "agent") === target && hidden(f.html, "act") === "rename")).toBe(true);
+});
+
+it("Both pages agree", async () => {
+  const id = await owner();
+  const agents = [
+    ["North desk", "active", "Active", "claude", Date.UTC(2025, 8, 7, 9, 14) / 1000],
+    ["South desk", "paused", finishing, "gpt", Date.UTC(2025, 8, 8, 21, 56) / 1000],
+  ] as const;
+  for (const [name, state, , family, called] of agents) {
+    await addAgent(id, name, state, { family, called });
+    await lease(name, "target-" + name);
+  }
+  await addAgent(id, "Retired reader", "removed");
+  const setupPage = await get(setup);
+  const desk = await get(dashboard);
+  for (const [name, , state, family, called] of agents) {
+    const listed = await row(setupPage, name);
+    const summary = await row(between(desk, "My agents", "In my hands now"), name);
+    const cells = await elements(listed.html, 'td, [role="cell"]');
+    const lastCall = cells.find(cell => cell.text.includes(hhmm(called)));
+    expect(lastCall, "Last call on Agent setup").toBeDefined();
+    expect(summary.text).toContain(lastCall!.text.replace(/^Last call[:\s]+/i, ""));
+    for (const entry of [listed, summary]) {
+      expect(entry.text.toLowerCase()).toContain(family);
+      expect(entry.text).toContain(state);
+    }
+  }
+  expect(desk).not.toContain("Retired reader");
+  const retired = await row(setupPage, "Retired reader");
+  expect(retired.text).toContain("Removed");
+  expect(retired.html).not.toMatch(/<form\b/i);
+});
+
+it("No producer yet", async () => {
+  await owner();
+  const at = now();
+  await runJob(db, "export", at, () => exportDesk(db, env.EXPORTS, at));
+  expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'export'").first("outcome")).toBe("ok");
+  expect(visible(await get(dashboard))).toContain("No notices yet");
+});
