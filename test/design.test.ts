@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
 import { Field } from "../src/design/components";
 import { Shell } from "../src/design/shell";
+import { testEnv } from "./helpers/sign-in";
 
 const origin = "https://site.test";
 const eggNames = /venus|lgm-1|angel-hair|font-blue-book|motion-go-fast|ice-crystal-halo|green-fireball|twinkle|saucer-skip|setka/i;
@@ -17,9 +18,11 @@ const account = [
 ];
 const footer = [
   ["About", "/about"], ["Method", "/about#method"], ["How to verify a document", "/about#verify"],
-  ["Status", "/status"], ...menu.slice(0, 5), ["GitHub", "https://github.com/stillaloneorg"],
+  ["Roadmap", "/roadmap"], ["Support", "/support"], ["Status", "/status"],
+  ["Archive", "/archive"], ["Work", "/work"], ["Docs", "/docs"], ["Rankings", "/rankings"],
+  ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
-  ["Removal requests", "/removal-requests"],
+  ["Removal requests", "/removal-requests"], ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
 ];
 
 // Use the Workers HTML parser. The panel number distinguishes the compact and avatar menus.
@@ -103,6 +106,20 @@ it("renders the Field email type, the handle attributes and prefix, and the defa
 });
 
 describe("shell render", () => {
+  it("Footer links reach the agreed paths and About anchors", async () => {
+    const env = testEnv();
+    const html = await Shell({ title: "Home", theme: "light" }).toString();
+    expect((await elements(html, "footer a")).map(linkPair)).toEqual(footer);
+    expect((await elements(html, "footer .small-print"))[0]?.text)
+      .toBe("Scans as released by their holders. Text and translations are open.");
+    for (const [path, ids] of [["/about", ["method", "verify"]], ["/terms", ["privacy"]]] as const) {
+      const response = await app.request(origin + path, undefined, env);
+      expect(response.status, path).toBe(200);
+      const page = await response.text();
+      for (const id of ids) expect(await elements(page, `[id="${id}"]`)).toHaveLength(1);
+    }
+  });
+
   it("renders both menus, account state, final link targets and the shell resource budget", async () => {
     const member = { handle: "@marta_r", points: 48210 };
     for (const user of [undefined, member]) {
@@ -197,7 +214,7 @@ describe("gallery", () => {
 
 const repositoryText = import.meta.glob<string>([
   "../{src,test,scripts,migrations,docs,openspec,.github}/**/*",
-  "../public/**/*.{css,txt,md}", "../public/**/_headers",
+  "../public/**/*.{css,txt,md,js}", "../public/**/_headers",
   "../*.md", "../{package.json,wrangler.jsonc,tsconfig.json,vitest.config.ts}",
   "!../**/{node_modules,.wrangler}/**", "!../**/.dev.vars*", "!../**/worker-configuration.d.ts",
 ], { query: "?raw", import: "default", eager: true, exhaustive: true });

@@ -1,10 +1,21 @@
 import { Hono, type ErrorHandler, type NotFoundHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { AccountEnv } from "../accounts/session";
+import { about } from "./about";
+import { docs } from "./docs";
 import { NotFoundBody, ServerErrorBody } from "./errors";
 import { staticPage } from "./page";
+import { roadmap } from "./roadmap";
+import { status } from "./status";
+import { terms } from "./terms";
 
 export const pages = new Hono<AccountEnv>();
+
+pages.get("/roadmap", roadmap);
+pages.get("/docs", docs);
+pages.get("/about", about);
+pages.get("/terms", terms);
+pages.get("/status", status);
 
 function machinePath(path: string) {
   return /^\/(desk|agents)(\/|$)/.test(path) || path === "/agents.txt" || path === "/health" || path.startsWith("/assets/");

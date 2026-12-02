@@ -29,18 +29,18 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/design/film.tsx` (D-7), `public/assets/static-pages/v1/pages.js`, `public/assets/static-pages/v1/plan-poster.webp` (copied unchanged from `15-videos/02-plan/final/poster.webp`; check it is 72,498 bytes), `src/pages/roadmap.tsx` (D-3), `src/pages/docs.tsx` (D-4), `src/pages/about.tsx` (D-5), `src/pages/terms.tsx` (D-6), `src/pages/status.tsx` (D-8), `src/accounts/routes.tsx` (one link under `<Terms />`), `src/design/shell.tsx` (`Footer`, D-10), `public/assets/static-pages/v1/pages.css`, `test/static-pages.test.ts`, `test/design.test.ts` (footer list, the row 25 footer test, `js` in the `public/` repository-text glob).
 
-- [ ] 4.1 Write the tests below first; record the red run
-- [ ] 4.1.1 The film has a watch link and loads only local resources before Play
-- [ ] 4.1.2 Each page renders readable HTML with the correct account and menu state
-- [ ] 4.1.3 Roadmap distinguishes planned, open, paused and unavailable
-- [ ] 4.1.4 Docs links to the current-origin contract
-- [ ] 4.1.5 About labels its example and links to available evidence
-- [ ] 4.1.6 Viewing sign-up's Terms on the public page records no acceptance
-- [ ] 4.1.7 The launch check rejects draft Terms on either surface
-- [ ] 4.1.8 Privacy explains current and later email uses, cookies and YouTube
-- [ ] 4.1.9 Status distinguishes measured zero, absent data, stale totals and a failed run
-- [ ] 4.1.10 Footer links reach the agreed paths and About anchors (in `test/design.test.ts`)
-- [ ] 4.2 Implement D-3 to D-8 and D-10, copying titles and sentences from the approved mockups as D-3 to D-5 say; record the green run
+- [x] 4.1 Write the tests below first; record the red run: 11 of 20 failed in `test/static-pages.test.ts` and `test/design.test.ts`, each page `expected 404 to be 200`, the sign-up form without the `/terms` link, and both footer tests on the old footer (2026-12-02 11:13)
+- [x] 4.1.1 The film has a watch link and loads only local resources before Play
+- [x] 4.1.2 Each page renders readable HTML with the correct account and menu state
+- [x] 4.1.3 Roadmap distinguishes planned, open, paused and unavailable
+- [x] 4.1.4 Docs links to the current-origin contract
+- [x] 4.1.5 About labels its example and links to available evidence
+- [x] 4.1.6 Viewing sign-up's Terms on the public page records no acceptance
+- [x] 4.1.7 The launch check rejects draft Terms on either surface
+- [x] 4.1.8 Privacy explains current and later email uses, cookies and YouTube
+- [x] 4.1.9 Status distinguishes measured zero, absent data, stale totals and a failed run
+- [x] 4.1.10 Footer links reach the agreed paths and About anchors (in `test/design.test.ts`)
+- [x] 4.2 Implement D-3 to D-8 and D-10, copying titles and sentences from the approved mockups as D-3 to D-5 say; record the green run: full suite 219 of 219 in 8.9 s, `tsc` clean (2026-12-02 11:37). Poster copied unchanged, 72,498 bytes, 1280 × 720 (`wc -c`, `sips`). Mutations caught: a failed `projects` read treated as empty, and `STALE_AFTER_SECONDS` raised to 600. Copy traced to `roadmap.html`, `about.html`, spec-round2 and spec-public-rest. Two lines changed by the reviewer: the privacy section drops D-6's builder note "Row 33 adds the tracking disclosures, the choice and the masking." (a visitor cannot read "Row 33"), and Credits says the volunteers' transcriptions *will be* shown to reviewers (no reviewer exists yet)
 
 ## 5. Gallery and screenshots
 

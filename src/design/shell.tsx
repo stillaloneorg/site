@@ -98,10 +98,10 @@ export function Header({ theme, current, user }: HeaderProps) {
 
 function Footer() {
   const columns = [
-    ["The project", ["About", "Method", "How to verify a document", "Status"]],
-    ["The work", ["Archive", "Work", "Rankings", "Benchmark", "Analytics"]],
+    ["The project", ["About", "Method", "How to verify a document", "Roadmap", "Support", "Status"]],
+    ["The work", ["Archive", "Work", "Docs", "Rankings", "Benchmark", "Analytics"]],
     ["Elsewhere", ["GitHub", "X"]],
-    ["Contact", ["firstcontact@stillalone.org", "Removal requests"]],
+    ["Contact", ["firstcontact@stillalone.org", "Removal requests", "Terms", "Privacy"]],
   ] as const;
   return (
     <footer class="footer">
