@@ -4,10 +4,10 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 1. Proposal
 
-- [x] 1.1 Read `main` at `24874f3`, row 09's proposal at `0aab6b9`, the code and designs of rows 03 to 09, the planning files the prompt names and decisions P1 to P79. Recorded in `design.md` → Context
+- [x] 1.1 Read `main` at `24874f3`, row 09's proposal at `0aab6b9` (re-read as approved at `9043f63` for the second review), the code and designs of rows 03 to 09, the planning files the prompt names and decisions P1 to P84. Recorded in `design.md` → Context
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-17, nine Open Questions, "What rows 11 and 12 can rely on") and the `hidden-tests` delta
 - [x] 1.3 `openspec validate add-hidden-tests-and-holds --strict` green
-- [x] 1.4 One cross-review round each (P14, P75): Astra high (Codex, account C) on the first draft, Gemini Neon high (Antigravity) on the revised draft after its quota reset; matrix in `design.md` → Cross-review; accepted findings applied; validation green again
+- [x] 1.4 One cross-review round each (P14, P75): Astra high (Codex, account C) on the first draft, Gemini Neon high (Antigravity) on the revised draft after its quota reset; matrix in `design.md` → Cross-review; accepted findings applied; validation green again. Second review (twelve findings) applied after merging row 09 as approved; table in `design.md` → Second review
 - [ ] 1.5 Pull request `feat/add-hidden-tests-and-holds--proposal` → `feat/add-hidden-tests-and-holds`
 
 ## 2. Gate: Fred approves the proposal
@@ -43,7 +43,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 5. Redo of readings and decisions
 
-- **Files:** `src/desk/holds.ts` (slot changes, lease ending, `recordKnownLine`), `src/desk/leases.ts` (redo exclusion in both choices and all three reading `taken` guards), `src/desk/reading.ts` (`decideLine`: three guards, `lines.decision`, redo resolution), `test/hidden-tests.test.ts`.
+- **Files:** `src/desk/holds.ts` (slot changes, lease ending, `recordKnownLine`), `src/desk/leases.ts` (redo exclusion in both choices and both ordinary reading `taken` guards (first, second)), `src/desk/reading.ts` (`decideLine`: three guards, `lines.decision`, redo resolution), `test/hidden-tests.test.ts`.
 
 - [ ] 5.1 Write the tests below first; record the red run
 - [ ] 5.1.1 A held first or second reader gets a blind redo from an eligible different family
@@ -53,7 +53,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 6. Recovery, release and pay
 
-- **Files:** `src/desk/routes.ts` (middleware), `src/desk/leases.ts` (`agentFailure`, ordinary `taken` guards, `scan`, `sweepLeases` without `held`), `src/desk/holds.ts` (release, redo resolution in `checks`), `src/desk/compare.ts` (`agreedText`), `src/desk/totals.ts` (withheld filter), `test/hidden-tests.test.ts`, `test/points-ledger.test.ts`.
+- **Files:** `src/desk/routes.ts` (middleware), `src/desk/leases.ts` (`leaseAgentFailure`, `recoveryFailure`, ordinary `taken` guards, `scan`, `sweepLeases` without `held`), `src/desk/holds.ts` (release, redo resolution in `checks`), `src/desk/compare.ts` (`agreedText`), `src/desk/totals.ts` (withheld filter), `src/index.tsx` (totals call), `test/hidden-tests.test.ts`, `test/points-ledger.test.ts`.
 
 - [ ] 6.1 Write the tests below first; record the red run
 - [ ] 6.1.1 A held agent can finish recovery through the lease sweep but cannot take ordinary work
@@ -64,7 +64,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 6.1.6 January credit stays with January's team and a first February acceptance uses February's team (extends the existing January/February test)
 - [ ] 6.1.7 Checks add no finished pages or points and the private seed restores after a staging reset
 - [ ] 6.1.8 Unit tests of `agreedText`: row 09's worked page with answers A, B, B; a redo line beating the held line of the same item when its id sorts first
-- [ ] 6.2 Implementation; record the green run of the whole suite
+- [ ] 6.2 Implementation, including the totals call in `src/index.tsx`, which reads `withheld(env)` inside the job, passes it to `publishTotals` and gains a `.catch` like the registry job; record the green run of the whole suite
 
 ## 7. Instructions, documents, cost
 
