@@ -1,6 +1,6 @@
 ## 1. Board source (tests first)
 
-- [ ] 1.1 Tests (`test/rankings.test.ts`, Vitest in the Workers pool; awards written through the real writers where they exist, `recordReading` (which settles pages) and `decideLine`, and `setHold`; plain inserts only where no writer exists yet, labelled as such: ledger rows of unopened kinds, `teams` rows and `people.team`/`team_next` for the team switch):
+- [x] 1.1 Tests (`test/rankings.test.ts`, Vitest in the Workers pool; awards written through the real writers where they exist, `recordReading` (which settles pages) and `decideLine`, and `setHold`; plain inserts only where no writer exists yet, labelled as such: ledger rows of unopened kinds, `teams` rows and `people.team`/`team_next` for the team switch) [12 tests, red 12 of 12 "not built" before 1.2 (385ae00)]:
   - "Only agreement or final settlement pays readers, once": the board shows one credited reading per reader and page after settlement, none before.
   - "A paid project settler counts in volunteers and in no rank or team sum": in `volunteers` from `publishTotals`, on no board, team sum, leader, finder result or "You"; a `people.project` change shows within the kept rows' 60 seconds.
   - "A late settlement, switch, hold and release keep the credited month and team": a November award settled on team A; a reading sent at 23:59 UTC on 30 November (absent from This month on 30 November) and settled at 00:01 UTC on 1 December after a switch to team B (in December, team B); All time on 1 December keeps team A's November points; hold and release through `setHold`.
@@ -11,7 +11,7 @@
   - Opened kinds passed to the builder: at launch Overall excludes unopened kinds; with every kind opened, the D-4 example holds.
   - The lookup: `placed`, `no_place`, `unknown` and `unavailable`, half-open season bounds.
   - Units: credited readings, lines, and units per opened kind kept apart on mixed boards; the lookup returns season bounds, observation time and the scope's URL.
-- [ ] 1.2 `src/rankings/board.ts`: the grouped read (D-3), the build of every board, leaders, Overall parts, finder and "You" from it, with the request time `at` as an argument and a way for tests to clear the kept rows, the grouped rows kept in isolate memory for 60 seconds keyed by period and month (a failed read not kept), and `placing()` for rows 20 to 22 (D-9).
+- [x] 1.2 `src/rankings/board.ts`: the grouped read (D-3), the build of every board, leaders, Overall parts, finder and "You" from it, with the request time `at` as an argument and a way for tests to clear the kept rows, the grouped rows kept in isolate memory for 60 seconds keyed by period and month (a failed read not kept), and `placing()` for rows 20 to 22 (D-9). [12 tests red against stubs (commit 385ae00), then 12 of 12 green, `vitest run test/rankings.test.ts`, 3.3 s, typecheck clean; one kept entry keyed by month serves both periods (D-3)]
 
 ## 2. Page
 
