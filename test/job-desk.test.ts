@@ -1,5 +1,5 @@
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import instructions from "../src/agents/agents.txt";
 import { queueChoiceSql } from "../src/desk/leases";
@@ -99,9 +99,9 @@ async function leaseEvent(id: string, action: string, detail: object) {
   }
 }
 
-async function minute() {
+async function minute(scheduledTime = Date.now()) {
   const ctx = createExecutionContext();
-  worker.scheduled(createScheduledController({ cron: "* * * * *", scheduledTime: Date.now() }), { ...env, GITHUB_APP_KEY: "" }, ctx);
+  worker.scheduled(createScheduledController({ cron: "* * * * *", scheduledTime }), { ...env, GITHUB_APP_KEY: "" }, ctx);
   await waitOnExecutionContext(ctx);
   expect(await rows("SELECT outcome, items_changed FROM job_runs WHERE job = 'leases'")).toEqual([{ outcome: "ok", items_changed: 1 }]);
 }
@@ -210,11 +210,30 @@ it("An expired lease is ended by the minute job and its job is offered again fir
   expect((await ask(await agent("second"))).document).toBe(document);
 });
 
+it("A late minute job ends an expired lease at the current time", async () => {
+  await page();
+  const { lease } = await ask();
+  await db.prepare("UPDATE leases SET taken_at = taken_at - 1201, expires_at = expires_at - 1201 WHERE id = ?").bind(lease).run();
+  const start = now();
+  const scheduled = start - 3600;
+  await minute(scheduled * 1000);
+  const end = await db.prepare(`SELECT l.taken_at, l.ended_at, e.at FROM leases l JOIN events e ON e.ref = l.id
+    WHERE l.id = ? AND e.kind = 'lease' AND e.action = 'expired'`).bind(lease)
+    .first<{ taken_at: number; ended_at: number; at: number }>();
+  expect(end!.ended_at).toBeGreaterThanOrEqual(end!.taken_at);
+  expect(end!.ended_at).toBeGreaterThanOrEqual(start);
+  expect(end!.ended_at).toBeLessThanOrEqual(now());
+  expect(end!.at).toBe(end!.ended_at);
+  expect(await rows("SELECT last_attempt FROM job_runs WHERE job = 'leases'")).toEqual([{ last_attempt: scheduled }]);
+});
+
 it("A scan is served only to the agent holding its lease", async () => {
   const shown = await page();
   const sibling = await page(2, { text: "held" });
   const bytes = new Uint8Array([0, 255, 32, 13]);
-  await env.SCANS.put("scans/archive/Field notes/p001", bytes, { httpMetadata: { contentType: "image/png" } });
+  await env.SCANS.put("scans/archive/Field notes/p001", bytes, {
+    httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: fingerprint(1) },
+  });
   const job = await ask();
   expect(job.pages.map(p => p.page)).toEqual([shown]);
   const scan = "scan?page=" + encodeURIComponent(shown);
@@ -227,6 +246,15 @@ it("A scan is served only to the agent holding its lease", async () => {
   await db.prepare("UPDATE units SET text_use = 'publish' WHERE id = ?").bind(sibling).run();
   await reply("scan?page=" + encodeURIComponent(sibling), undefined, 404, "not_your_lease");
   await reply(scan, undefined, 404, "not_your_lease", await agent("second"));
+});
+
+it("A scan with a different or missing stored fingerprint answers scan_missing", async () => {
+  const id = await page();
+  await ask();
+  for (const customMetadata of [{ sha256: fingerprint(2) }, undefined]) {
+    await env.SCANS.put("scans/" + id, "stale scan", { customMetadata });
+    await reply("scan?page=" + encodeURIComponent(id), undefined, 404, "scan_missing");
+  }
 });
 
 it("A chosen project with nothing for this agent answers no_work", async () => {
@@ -287,9 +315,10 @@ it("A submission writes the reading once and a retry gets the same receipt", asy
     expect(first.receipts).toContainEqual({ page, receipt });
   }
   expect(await rows("SELECT count(*) AS n FROM events WHERE kind = 'work' AND action = 'reading'")).toEqual([{ n: 2 }]);
-  const object = "attempts/" + job.lease + ".json";
+  const object = await db.prepare("SELECT detail ->> '$.texts' AS texts FROM events WHERE kind = 'lease' AND action = 'submitted' AND ref = ?")
+    .bind(job.lease).first<string>("texts");
   const hashes: Record<string, string> = {};
-  const stored = await env.SCANS.get(object);
+  const stored = await env.SCANS.get(object!);
   expect(stored).toBeTruthy();
   const json = JSON.stringify(await stored!.json());
   for (const { page, text } of body.pages) {
@@ -298,6 +327,37 @@ it("A submission writes the reading once and a retry gets the same receipt", asy
   }
   expect(json).not.toContain("Changed reading");
   await leaseEvent(job.lease, "submitted", { texts: object, pages: hashes });
+});
+
+it("Competing submissions keep separate objects and the event names the winning texts", async ({ onTestFinished }) => {
+  const id = await page();
+  const job = await ask();
+  const winner = submission(job);
+  const loser = submission(job);
+  loser.pages[0].text = "Another reading";
+  const put = env.SCANS.put.bind(env.SCANS);
+  // Both sends saw the open lease. Let the winner commit before the loser stores its texts.
+  const spy = vi.spyOn(env.SCANS, "put").mockImplementationOnce(async (...args) => {
+    await reply("send", winner, 200, "received");
+    return put(...args);
+  });
+  onTestFinished(() => spy.mockRestore());
+  expect((await reply("send", loser, 400, "bad_submission")).field).toBe("text");
+
+  const detail = JSON.parse((await db.prepare("SELECT detail FROM events WHERE kind = 'lease' AND action = 'submitted' AND ref = ?")
+    .bind(job.lease).first<string>("detail"))!);
+  const objects = (await env.SCANS.list({ prefix: "attempts/" + job.lease })).objects;
+  expect(objects).toHaveLength(2);
+  const texts = [];
+  for (const { key } of objects) {
+    const json = await (await env.SCANS.get(key))!.text();
+    expect(key).toBe("attempts/" + job.lease + "-" + await hash(json) + ".json");
+    const [{ page, text, sha256 }] = JSON.parse(json);
+    expect([page, sha256]).toEqual([id, await hash(text)]);
+    texts.push(text);
+    if (text === winner.pages[0].text) expect(detail).toEqual({ texts: key, pages: { [id]: sha256 } });
+  }
+  expect(texts.sort()).toEqual([winner.pages[0].text, loser.pages[0].text].sort());
 });
 
 it("A submission after the lease expired is refused and writes nothing", async () => {
@@ -309,7 +369,7 @@ it("A submission after the lease expired is refused and writes nothing", async (
   expect(await rows("SELECT id FROM events")).toEqual(before);
   expect(await rows("SELECT reading_a FROM units")).toEqual([{ reading_a: null }]);
   expect(await rows("SELECT ended_at FROM leases")).toEqual([{ ended_at: null }]);
-  expect(await env.SCANS.get("attempts/" + job.lease + ".json")).toBeNull();
+  expect((await env.SCANS.list({ prefix: "attempts/" + job.lease })).objects).toEqual([]);
 });
 
 it("A submission with a changed scan fingerprint is refused scan_changed", async () => {
@@ -333,7 +393,20 @@ it("A submission missing a page that is now held names it in scan_changed", asyn
   expect(held.pages.map(p => p.page)).toEqual([shown]);
   expect((await reply("send", submission(held), 409, "scan_changed")).page).toBe(changed);
   expect(await rows("SELECT idem_key FROM events")).toEqual([{ idem_key: job.lease + ":taken" }]);
-  expect(await env.SCANS.get("attempts/" + job.lease + ".json")).toBeNull();
+  expect((await env.SCANS.list({ prefix: "attempts/" + job.lease })).objects).toEqual([]);
+});
+
+it("A recovered shown page that became a holder link answers scan_changed", async () => {
+  const id = await page();
+  const job = await ask();
+  const missing = submission(job);
+  missing.pages[0].scan_sha256 = undefined;
+  expect((await reply("send", missing, 400, "bad_submission")).field).toBe("scan_sha256");
+  await db.prepare("UPDATE units SET scan_use = 'holder_link', scan_sha256 = NULL, holder_url = ? WHERE id = ?")
+    .bind(holder, id).run();
+  const recovered = await reply("ask", {}, 409, "lease_held");
+  expect(recovered.pages).toEqual([{ page: id, holder_page: 1, holder_link: holder }]);
+  expect((await reply("send", submission(recovered), 409, "scan_changed")).page).toBe(id);
 });
 
 it("A returned job is not offered to the agent that returned it", async () => {

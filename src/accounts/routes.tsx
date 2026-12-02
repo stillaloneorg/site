@@ -196,7 +196,10 @@ accounts.get("/sign-in/confirm", headers, async c => {
   const title = "Sign in as " + row.email;
   return page(c, title, <>
     <h1>{title}</h1><p>This device will be signed in.</p>
-    <form method="post" action="/sign-in/confirm"><button class="btn btn-primary" type="submit">Continue</button></form>
+    <form method="post" action="/sign-in/confirm">
+      <input type="hidden" name="email" value={row.email} />
+      <button class="btn btn-primary" type="submit">Continue</button>
+    </form>
   </>);
 });
 
@@ -233,11 +236,19 @@ accounts.post("/sign-in/confirm", ...postGuards, async c => {
   if (!token) return invalidLink(c, null);
   const db = c.env.DB;
   const tokenHash = await hash(token);
+  const fields = await c.req.parseBody();
+  const email = typeof fields.email === "string" ? fields.email : "";
   const at = now();
   const row = await db.prepare(`UPDATE sign_in_links SET used_at = ?
-    WHERE token_hash = ? AND used_at IS NULL AND created_at > ? RETURNING email, next`)
-    .bind(at, tokenHash, at - 900).first<Pick<Link, "email" | "next">>();
-  if (!row) return invalidLink(c, await lookupLink(c, tokenHash));
+    WHERE token_hash = ? AND used_at IS NULL AND created_at > ? AND email = ? RETURNING email, next`)
+    .bind(at, tokenHash, at - 900, email).first<Pick<Link, "email" | "next">>();
+  if (!row) {
+    const current = await lookupLink(c, tokenHash);
+    if (current && current.used_at === null && current.created_at > at - 900 && current.email !== email) {
+      return c.redirect("/sign-in/confirm", 303);
+    }
+    return invalidLink(c, current);
+  }
   writeCookie(c, "sa_link", "");
   const account = await db.prepare("SELECT id, email, terms_version, github_id FROM people WHERE email = ? AND deleted_at IS NULL")
     .bind(row.email).first<Account>();
@@ -252,15 +263,17 @@ accounts.get("/auth/github", headers, c => {
 
 accounts.get("/auth/github/callback", headers, async c => {
   const [, state, next] = /^([^.]+)\.(.*)$/.exec(readCookie(c, "sa_oauth") ?? "") ?? [];
-  writeCookie(c, "sa_oauth", "");
   if (!state || state !== c.req.query("state")) return c.redirect("/sign-in?github=failed", 303);
+  writeCookie(c, "sa_oauth", "");
+  const destination = safeNext(next, c.req.url);
+  const returnTo = "&next=" + encodeURIComponent(destination);
   const error = c.req.query("error");
-  if (error === "access_denied") return c.redirect("/sign-in?github=cancelled", 303);
+  if (error === "access_denied") return c.redirect("/sign-in?github=cancelled" + returnTo, 303);
   const code = c.req.query("code");
-  if (error || !code) return c.redirect("/sign-in?github=failed", 303);
+  if (error || !code) return c.redirect("/sign-in?github=failed" + returnTo, 303);
   const match = await matchGitHub(c, code);
-  if ("error" in match) return c.redirect("/sign-in?github=" + match.error, 303);
-  return finishSignIn(c, match.account, match.email, safeNext(next, c.req.url), match.githubId);
+  if ("error" in match) return c.redirect("/sign-in?github=" + match.error + returnTo, 303);
+  return finishSignIn(c, match.account, match.email, destination, match.githubId);
 });
 
 type Pending = { id_hash: string; person: string; existing: string | null; email: string; github_id: number | null; next: string | null };
@@ -279,6 +292,7 @@ function signupPage(c: Ctx, pending: Pending, handle?: string, fieldError?: stri
   return page(c, title, <>
     <h1>{title}</h1>
     <form method="post" action="/sign-up">
+      <input type="hidden" name="email" value={pending.email} />
       {!pending.existing && <Field id="handle" label="Handle" prefix="@" pattern={handlePattern.source}
         minlength={3} maxlength={20} autocapitalize="none" value={handle} error={fieldError}
         hint="3 to 20 characters: lowercase letters, digits and underscore. It is public and cannot be changed." />}
@@ -299,6 +313,9 @@ accounts.post("/sign-up", ...postGuards, async c => {
   const pending = await pendingSignup(c);
   if (!pending) return expiredSignup(c);
   const fields = await c.req.parseBody();
+  if (fields.email !== pending.email) {
+    return signupPage(c, pending, undefined, undefined, "This form was for another sign-in. Check the details and submit again.");
+  }
   const handle = typeof fields.handle === "string" ? fields.handle : "";
   if (fields.terms_version !== TERMS_VERSION) return signupPage(c, pending, handle);
 

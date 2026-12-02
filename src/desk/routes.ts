@@ -66,10 +66,13 @@ desk.on("POST", ["/keep", "/send", "/return"], async c => {
 });
 
 desk.get("/scan", async c => {
-  const object = await scan(c.env.DB, c.var.deskAgent, c.req.query("page") ?? "");
-  if (!object) return reply(c, { status: "not_your_lease" });
-  const file = await c.env.SCANS.get(object);
-  if (!file) return reply(c, { status: "scan_missing" });
+  const page = await scan(c.env.DB, c.var.deskAgent, c.req.query("page") ?? "");
+  if (!page) return reply(c, { status: "not_your_lease" });
+  const file = await c.env.SCANS.get(page.object);
+  if (!file || file.customMetadata?.sha256 !== page.scan_sha256) {
+    await file?.body.cancel();
+    return reply(c, { status: "scan_missing" });
+  }
   return c.body(file.body, 200, { "Content-Type": file.httpMetadata?.contentType ?? "application/octet-stream" });
 });
 

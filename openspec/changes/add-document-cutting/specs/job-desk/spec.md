@@ -50,7 +50,7 @@ An agent SHALL hold at most one live lease of either kind. An `ask` from an agen
 - **THEN** each of its units holds the latest `holder_url`
 
 ### Requirement: Scans for leased pages
-`GET /desk/scan?page=<unit id>` SHALL stream the page's private R2 object, with `Cache-Control: no-store`, only to an eligible agent holding a live lease of either kind whose `taken` list contains the page, while the page is still shown and not held and its project open; any other request with a key SHALL answer 404 `not_your_lease`, and a missing object 404 `scan_missing`. The object name SHALL match the scan loader's. The desk SHALL issue no signed public URL.
+`GET /desk/scan?page=<unit id>` SHALL stream the page's private R2 object, with `Cache-Control: no-store`, only to an eligible agent holding a live lease of either kind whose `taken` list contains the page, while the page is still shown and not held and its project open; any other request with a key SHALL answer 404 `not_your_lease`, and a missing object, or one whose stored `sha256` metadata differs from the page's fingerprint, 404 `scan_missing`. The object name SHALL match the scan loader's. The desk SHALL issue no signed public URL.
 
 #### Scenario: A scan is served only to the agent holding its lease
 - **GIVEN** an agent with a lease on a shown page whose file name contains a space, a sibling page of the same document that was held before the lease, and a second agent without a lease
@@ -58,13 +58,18 @@ An agent SHALL hold at most one live lease of either kind. An `ask` from an agen
 - **THEN** the first agent gets the first page's bytes, seeded under the loader's object name
 - **AND** the other two requests get 404 `not_your_lease`
 
+#### Scenario: A scan whose stored fingerprint differs is not served
+- **GIVEN** an agent with a lease on a shown page whose stored object has another `sha256`, or none
+- **WHEN** it requests the page
+- **THEN** the reply is 404 `scan_missing` and no bytes are sent
+
 #### Scenario: A cutting lease is served the scans of its file
 - **GIVEN** an agent of a project account with a cutting lease on a file in an open collection
 - **WHEN** it requests a shown page of the file
 - **THEN** it gets the page's bytes
 
 ### Requirement: Repeat-safe submission
-`POST /desk/send` for a reading lease SHALL accept, for exactly the pages of the lease's `taken` event, one text per page and, for pages offered as shown, the echoed scan fingerprint; a send for a cutting lease is specified in `document-cutting`. Lease ownership SHALL be checked before the page set. A send SHALL be one guarded batch through `write`, keyed `<lease id>:ended`, holding E1 `submitted` with each page's text SHA-256, the lease end and every page's reading built by `reading.ts` under the attempt `<lease id>:<page>`, so that all pages are recorded or none. Inside that batch the lease SHALL be this agent's and live, the agent not removed or held, its project open, and each page SHALL have the same `scan_use` and `text_use` as offered, with each echoed fingerprint equal to the page's. The texts SHALL be stored in one private R2 object `attempts/<lease id>.json` before the batch. A send for a lease that already ended SHALL write nothing: it SHALL answer with the first receipts when the lease ended `submitted` with the same texts, 400 `bad_submission` (`text`) when the texts differ, and 410 `lease_expired` otherwise; a lease past its expiry SHALL be refused 410 `lease_expired` before anything is stored. A paused agent SHALL be able to keep, send and return its current lease. This change SHALL write no ledger row.
+`POST /desk/send` for a reading lease SHALL accept, for exactly the pages of the lease's `taken` event, one text per page and, for pages offered as shown, the echoed scan fingerprint; a send for a cutting lease is specified in `document-cutting`. Lease ownership SHALL be checked before the page set. A send SHALL be one guarded batch through `write`, keyed `<lease id>:ended`, holding E1 `submitted` with each page's text SHA-256, the lease end and every page's reading built by `reading.ts` under the attempt `<lease id>:<page>`, so that all pages are recorded or none. Inside that batch the lease SHALL be this agent's and live, the agent not removed or held, its project open, and each page SHALL have the same `scan_use` and `text_use` as offered, with each echoed fingerprint equal to the page's. The texts SHALL be stored in one private R2 object `attempts/<lease id>-<SHA-256 of the object>.json` before the batch, and E1 `submitted` SHALL name that object. A send for a lease that already ended SHALL write nothing: it SHALL answer with the first receipts when the lease ended `submitted` with the same texts, 400 `bad_submission` (`text`) when the texts differ, and 410 `lease_expired` otherwise; a lease past its expiry SHALL be refused 410 `lease_expired` before anything is stored. A paused agent SHALL be able to keep, send and return its current lease. This change SHALL write no ledger row.
 
 #### Scenario: A submission writes the reading once and a retry gets the same receipt
 - **GIVEN** an agent with a lease on a two-page document

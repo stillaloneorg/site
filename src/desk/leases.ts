@@ -174,13 +174,13 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
 }
 
 export async function scan(db: D1Database, agent: string, page: string) {
-  return db.prepare(`SELECT 'scans/' || u.file || '/p' || printf('%03d', u.holder_page) AS object
+  return db.prepare(`SELECT 'scans/' || u.file || '/p' || printf('%03d', u.holder_page) AS object, u.scan_sha256
     FROM units u JOIN leases l ON l.agent = ?1 AND ${live}
     JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
     JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner JOIN projects j ON j.id = l.collection
     WHERE u.id = ?2 AND j.state = 'open' AND ${agentFailure} IS NULL AND u.scan_use = 'shown' AND u.text_use = 'publish'
       AND EXISTS (SELECT 1 FROM json_each(t.detail, '$.pages') WHERE key = u.id)`)
-    .bind(agent, page).first<string>("object");
+    .bind(agent, page).first<{ object: string; scan_sha256: string | null }>();
 }
 
 export async function sweepLeases(db: D1Database, at: number) {
@@ -203,6 +203,8 @@ export async function sweepLeases(db: D1Database, at: number) {
 }
 
 // The offered use comes from the immutable taken event. Only the fingerprint comes from the caller.
+const changedUse = `SELECT m.key FROM json_each(?) m LEFT JOIN units u ON u.id = m.key
+  WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT m.value LIMIT 1`;
 const changedPage = `SELECT input.value ->> '$.page' FROM json_each(?3) input
   LEFT JOIN units u ON u.id = input.value ->> '$.page'
   WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT (input.value ->> '$.scan_use')
@@ -256,9 +258,7 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     if (!submitted) {
       const sent = new Set(pages.map(input => input?.page));
       const missing = Object.fromEntries(Object.entries(offered).filter(([page]) => !sent.has(page)));
-      const changed = await db.prepare(`SELECT m.key FROM json_each(?) m LEFT JOIN units u ON u.id = m.key
-        WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT m.value LIMIT 1`)
-        .bind(JSON.stringify(missing)).first<string>("key");
+      const changed = await db.prepare(changedUse).bind(JSON.stringify(missing)).first<string>("key");
       if (changed !== null) return { status: "scan_changed", page: changed } as const;
     }
     return invalid("pages");
@@ -270,7 +270,11 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     const { page, text, scan_sha256 } = input ?? {};
     if (typeof page !== "string" || !Object.hasOwn(offered, page) || hashes.has(page)) return invalid("page");
     if (typeof text !== "string" || !text || new TextEncoder().encode(text).length > 65_536) return invalid("text");
-    if (!submitted && offered[page] === "shown" && (typeof scan_sha256 !== "string" || !scan_sha256)) return invalid("scan_sha256");
+    if (!submitted && offered[page] === "shown" && (typeof scan_sha256 !== "string" || !scan_sha256)) {
+      const changed = await db.prepare(changedUse).bind(JSON.stringify({ [page]: offered[page] })).first<string>("key");
+      if (changed !== null) return { status: "scan_changed", page: changed } as const;
+      return invalid("scan_sha256");
+    }
     const digest = await hash(text);
     hashes.set(page, digest);
     texts.push({ page, text, sha256: digest });
@@ -279,8 +283,9 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   // A submitted event and its receipts are immutable.
   if (submitted) return (await sendOutcome(db, lease, agent, "[]", row.ending, hashes))!;
 
-  const object = "attempts/" + lease + ".json";
-  await bucket.put(object, JSON.stringify(texts));
+  const json = JSON.stringify(texts);
+  const object = "attempts/" + lease + "-" + await hash(json) + ".json";
+  await bucket.put(object, json);
   const checked = JSON.stringify(checks);
   const statements = [
     db.prepare(`INSERT INTO events ${eventColumns}

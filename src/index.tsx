@@ -12,7 +12,7 @@ app.use("*", async (c, next) => {
 
 // row 04: accounts and sign-in
 import { accounts } from "./accounts/routes";
-import { session } from "./accounts/session";
+import { now, session } from "./accounts/session";
 
 app.use("*", session);
 app.route("/", accounts);
@@ -59,7 +59,7 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       }));
       // end row 05
       // row 07: lease sweep
-      ctx.waitUntil(runJob(env.DB, "leases", at, () => sweepLeases(env.DB, at)));
+      ctx.waitUntil(runJob(env.DB, "leases", at, () => sweepLeases(env.DB, now())));
       // end row 07
       break;
     case "0 2 * * *":

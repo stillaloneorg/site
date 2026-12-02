@@ -138,6 +138,7 @@ export function validatePageList(path: string, text: string | null, previous: Pa
     fields(list, "", ["file", "holder_url", "file_sha256", "page_count", "scan", "text", "pages"]);
     if (list.file !== file) throw new Error(`file must match the file name: ${file}`);
     if (!nonempty(list.holder_url)) throw new Error("holder_url must be a non-empty string");
+    if (!/^https?:\/\//.test(list.holder_url)) throw new Error("holder_url must start with http:// or https://");
     if (list.file_sha256 !== null && !fingerprint(list.file_sha256)) {
       throw new Error("file_sha256 must be 64 lowercase hex characters or null");
     }

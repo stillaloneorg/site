@@ -137,7 +137,7 @@ pages:
     text: held                 # an exception for this page
 ```
 
-The validator refuses: a field not in this list; a `file` that differs from the file name; page numbers other than exactly 1 to `page_count`, each once; a missing or extra `sha256` for the page's effective `scan`; a missing `file_sha256` when a page is `shown`; a page list whose project was accepted neither previously nor in the same commit; a page that disappears from the list (page ids are permanent). A permission may change in either direction within the rights finding of D-8. The PR check uses its base repository and the sync uses D-1 to enforce production `br-an` holder links, including page exceptions, while the verdict is FIX.
+The validator refuses: a field not in this list; a `holder_url` that does not start with `http://` or `https://`; a `file` that differs from the file name; page numbers other than exactly 1 to `page_count`, each once; a missing or extra `sha256` for the page's effective `scan`; a missing `file_sha256` when a page is `shown`; a page list whose project was accepted neither previously nor in the same commit; a page that disappears from the list (page ids are permanent). A permission may change in either direction within the rights finding of D-8. The PR check uses its base repository and the sync uses D-1 to enforce production `br-an` holder links, including page exceptions, while the verdict is FIX.
 
 The holder link a reader follows is the file's `holder_url`; a page-level address is row 16's to show and, for a holder that needs one, row 29's to add.
 

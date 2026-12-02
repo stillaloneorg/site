@@ -441,8 +441,9 @@ it("No page holding a guarded form sends no-referrer", async () => {
   };
   keep("/sign-in", await browser.get("/sign-in"));
   keep("POST /sign-in", await sendLink(browser, "walker@example.org"));
-  keep("/sign-in/confirm", await browser.get(redirect(await browser.get(mail.EMAIL.lastLink()), "/sign-in/confirm")));
-  const signUp = keep("/sign-up", await browser.get(redirect(await browser.post("/sign-in/confirm"), "/sign-up")));
+  const confirm = keep("/sign-in/confirm", await browser.get(redirect(await browser.get(mail.EMAIL.lastLink()), "/sign-in/confirm")));
+  const confirmed = await browser.post("/sign-in/confirm", { email: hidden(await confirm.text(), "email") });
+  const signUp = keep("/sign-up", await browser.get(redirect(confirmed, "/sign-up")));
   redirect(await acceptTerms(browser, await signUp.text(), { handle: "walker" }), "/");
   keep("/sign-out-everywhere", await browser.get("/sign-out-everywhere"));
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
