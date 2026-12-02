@@ -45,7 +45,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 5.1 Write the tests below first; record the red run
 - [ ] 5.1.1 The scores table counts items by kind per agent and per model and effort
 - [ ] 5.1.2 Fred's hold stops one owner's agents of a family and his release restores them
-- [ ] 5.1.3 Unit tests of the kinds: one invented item of each kind, under `punctuation-case-1` and under P84's version once row 09 names it
+- [ ] 5.1.3 Unit tests of the kinds: one invented item of each kind, under each rule row 09's build provides (`punctuation-case-1` at least)
 - [ ] 5.1.4 The hold SQL builder refuses a bad owner id, an unknown family, a note over 200 characters or with control characters, and doubles single quotes
 - [ ] 5.2 Implementation; record the green run
 
@@ -61,7 +61,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 7. Staging (owed; each step on Fred's word)
 
 - [ ] 7.1 Fred creates an R2 token with Object Read & Write on `stillalone-exports-staging` only and stores it with `cred set stillalone/cloudflare-r2-pool/staging/site`
-- [ ] 7.2 Deploy; load a disposable invented test file, its scans and answers through `index-staging` and `scripts/pool.ts`, the digest merged by Fred before the pages are registered; `verify`; `copy` into an empty scratch bucket and `verify` it
+- [ ] 7.2 Deploy; register a disposable invented file through `index-staging`, have it read twice by P63's test agents and settled (by agreement or by Fred's decisions), then `seed` and `verify` it and have Fred merge the digest; `copySet` is covered by the Workers test (3.1.2), so no scratch bucket or second token is needed
 - [ ] 7.3 Let P63's test agents ask until a test document is leased (about twenty asks [estimated: the 1/20 rate]; no override exists), send it, and read the row in `scripts/pool.ts scores`
 - [ ] 7.4 Fred places a hold on a test agent's owner and family with `scripts/pool.ts hold`, checks 403 `held` and the swept lease, then releases it
 - [ ] 7.5 Record D1 rows and R2 operations per test send beside an ordinary send of the same size in `docs/hidden-tests-cost.md`
