@@ -1,5 +1,7 @@
 import type { Context } from "hono";
 import { Card, Field, Notice, Readout } from "./components";
+import { NotFoundBody, ServerErrorBody } from "../pages/errors";
+import { Film, planFilm } from "./film";
 import { cookieTheme, Header, Shell } from "./shell";
 
 const collections = [
@@ -85,6 +87,16 @@ export function gallery(c: Context) {
         <section class="wrap">
           <h2>Card</h2>
           <Card title="Sign in to continue" text="Sign in to review a line." href="/sign-in" action="Sign in" />
+        </section>
+        <section class="wrap">
+          <link rel="stylesheet" href="/assets/static-pages/v1/pages.css" />
+          <script defer src="/assets/static-pages/v1/pages.js" />
+          <h2>Film</h2>
+          <Film {...planFilm} />
+          <h2>404 page</h2>
+          <NotFoundBody />
+          <h2>500 page</h2>
+          <ServerErrorBody />
         </section>
       </div>
     </Shell>,
