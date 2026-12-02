@@ -19,11 +19,11 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `public/assets/v2/tokens.css`, `src/design/shell.tsx` (tokens link only), `test/design.test.ts` (`tokensPath`, `checkResources`, raw-colour exemption, `checkFiles`), `scripts/import-benchmark.ts`, `src/benchmark/data.json`, `test/benchmark.test.ts`.
 
-- [ ] 3.1 Write the tests below first; record the red run
-- [ ] 3.1.1 Benchmark colours come from the v2 tokens
-- [ ] 3.1.2 Imports reproduce both hashes and failed refreshes preserve the copy (the brief's title; the test checks all three sources)
-- [ ] 3.1.3 Smoke rows contribute to no figure (import half; the page half joins in 4.1.12, the download half in 5.1.3)
-- [ ] 3.2 Implement D-2 and D-8; run the import on `11-benchmark/build/scoreboard-latest/rows.json`, `pairs.json` and `11-benchmark/status.md`; record the three SHA-256 values and that a second run gives the same bytes; confirm the Workers pool imports the module (D-2); commit `data.json` alone; record the green run and that the existing design tests still pass
+- [x] 3.1 Write the tests below first; record the red run: 2026-12-02, `test/benchmark.test.ts` failed to load (missing `scripts/import-benchmark`), 3 of 7 design tests failed on the v2 tokens path
+- [x] 3.1.1 Benchmark colours come from the v2 tokens
+- [x] 3.1.2 Imports reproduce both hashes and failed refreshes preserve the copy (the brief's title; the test checks all three sources)
+- [x] 3.1.3 Smoke rows contribute to no figure (import half; the page half joins in 4.1.12, the download half in 5.1.3)
+- [x] 3.2 Implement D-2 and D-8; run the import on `11-benchmark/build/scoreboard-latest/rows.json`, `pairs.json` and `11-benchmark/status.md`; record the three SHA-256 values and that a second run gives the same bytes; confirm the Workers pool imports the module (D-2); commit `data.json` alone; record the green run and that the existing design tests still pass: `rows.json` ccf008ac…7c51d8, `pairs.json` 6bd47871…ac32c38, `status.md` 5f2c0c7b…2e0bd7; two runs (git-ignored copy and the iCloud originals) gave the same 302,330 bytes (19,823 gzip), SHA-256 4d5213d4…f63448, 30 rows, 405 pairs, 90 of 90 runs complete; the Workers pool imports the module; green: `test/benchmark.test.ts` and `test/design.test.ts` 10 of 10, typecheck clean (Node 26.10.0 locally)
 
 ## 4. The page
 
