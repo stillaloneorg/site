@@ -131,7 +131,7 @@ From `about.html` (option B, "Follow one page"), as one column with a contents r
 `src/design/film.tsx` exports `Film({ id, title, poster, caption })` and `planFilm = { id: "qvFXCYx2BhQ", title: "The plan", poster: "/assets/static-pages/v1/plan-poster.webp", caption: "The plan · about 2½ min" }`. Roadmap uses `planFilm`; row 28's "Why keep looking?" uses the same settings; row 23 passes its own id, title, poster and caption.
 
 - **Server markup.** `<figure class="film">` holding an `<a class="film-play" href="https://www.youtube.com/watch?v={id}" data-film="{id}" data-title="{title}">` with the poster `<img src={poster} width="1280" height="720" alt="" loading="lazy" decoding="async">` and the visible text "Play: {title}", then `<figcaption>` with the caption and "Playing loads YouTube (Google)." The box keeps 16:9 by `aspect-ratio`, so nothing shifts. `id` must match `^[A-Za-z0-9_-]{11}$` or the component throws at render, which a test catches.
-- **Script** (in `pages.js`, one delegated `click` listener): a plain activation of `a[data-film]` (no modifier key, primary button) prevents navigation, builds `<iframe src="https://www.youtube-nocookie.com/embed/{id}?autoplay=1" title="{data-title}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen>` in the same box, replaces the link with it, adds a fallback link "Watch on YouTube" after the box, and focuses the iframe. Enter on the focused link is a click, so the keyboard path is the same.
+- **Script** (in `pages.js`, one delegated `click` listener): a plain activation of `a[data-film]` (no modifier key, primary button) prevents navigation, builds `<iframe src="https://www.youtube-nocookie.com/embed/{id}?autoplay=1" title="{data-title}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen>` in the same box, replaces the link with it, replaces the caption's "Playing loads YouTube (Google)." line with a fallback link "Watch on YouTube", and focuses the iframe. Enter on the focused link is a click, so the keyboard path is the same.
 - **Before Play**, the page requests nothing from YouTube or Google: no thumbnail, no `preconnect`, no `dns-prefetch`, no script. With scripts off, the link opens the film on YouTube.
 - **Launch (row 34):** ads off on the film, all seven subtitle languages checked, the film set to Public (P74). Unlisted films already play in the player (`INTEGRACAO.md`).
 
@@ -208,7 +208,7 @@ D1 calls are the page's own; a signed-in request adds the session middleware's o
 - **Row 23 (Home):** `Film` with its own settings.
 - **Row 28 (Support):** `Film` with `planFilm`, buttons, `Card`, `Notice` and the `.ktbl` ledger table; the footer's Support link starts answering; Roadmap's "Support this" becomes a link in row 28's change.
 - **Row 33 (tracking):** the privacy section at `/terms#privacy`, its cookie and film text, which row 33 extends.
-- **Row 34 (launch):** the launch check on Terms, Status and the error pages working on production, the films public with subtitles and ads off.
+- **Row 34 (launch):** the launch check on Terms (the flipped test, and a person reading the reviewed text, since `draftMarks` only finds `[…]` placeholders), Status and the error pages working on production, the films public with subtitles and ads off.
 - **Rows 13, 14, 16, 17:** verification links on About, stamp state and desk pause on Status, Archive links on Roadmap, each added where this row leaves the slot.
 
 ### D-14. Contradictions between sources, and how each ends

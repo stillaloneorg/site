@@ -110,6 +110,8 @@ describe("shell render", () => {
     const env = testEnv();
     const html = await Shell({ title: "Home", theme: "light" }).toString();
     expect((await elements(html, "footer a")).map(linkPair)).toEqual(footer);
+    expect((await elements(html, "footer h2")).map(el => el.text)).toEqual(["The project", "The work", "Elsewhere", "Contact"]);
+    expect(html).not.toContain("Mockup");
     expect((await elements(html, "footer .small-print"))[0]?.text)
       .toBe("Scans as released by their holders. Text and translations are open.");
     for (const [path, ids] of [["/about", ["method", "verify"]], ["/terms", ["privacy"]]] as const) {

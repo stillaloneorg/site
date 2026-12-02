@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { describe, expect, it, vi } from "vitest";
-import type { AccountEnv } from "../src/accounts/session";
+import { hash, randomId, type AccountEnv } from "../src/accounts/session";
 import { version } from "../src/agents/instructions";
 import { app } from "../src/index";
 import { errorHandler } from "../src/pages/routes";
@@ -44,6 +44,16 @@ describe("row 25: shell, routes and errors", () => {
     const desk = await app.request(origin + "/desk/no-such-call", undefined, env);
     expect(desk.status).toBe(401);
     expect(await desk.json()).toEqual({ version, status: "unknown_key" });
+
+    const bearer = "sa_" + randomId(32);
+    await env.DB.prepare("INSERT INTO people (id, joined_at, team) VALUES ('desk-owner', 0, NULL)").run();
+    await env.DB.prepare(`INSERT INTO agents (id, owner, family, model, name, effort, tool, state, key_hash)
+      VALUES ('desk-agent', 'desk-owner', 'other', 'reader', 'desk-agent', 'default', 'local', 'active', ?)`)
+      .bind(await hash(bearer)).run();
+    const deskMissing = await app.request(origin + "/desk/no-such-call",
+      { headers: { Authorization: "Bearer " + bearer } }, env);
+    expect(deskMissing.status).toBe(404);
+    expect(await deskMissing.json()).toEqual({ version, status: "not_found" });
   });
 
   it("A session lookup failure returns a plain 500 and staging noindex", async () => {
@@ -110,9 +120,29 @@ describe("row 25: shell, routes and errors", () => {
     probe.get("/", () => {
       throw new HTTPException(403, { res: new Response("forbidden here", { status: 403 }) });
     });
+    // A failure after the page was built, like the session middleware's UPDATE after next().
+    probe.use("/fails", async (_, next) => {
+      await next();
+      throw new Error("boom");
+    });
+    probe.get("/fails", c => c.text("built page", 200, { "Set-Cookie": "x=1", "Referrer-Policy": "unsafe-url" }));
     const forbidden = await probe.request(origin + "/", undefined, env);
     expect(forbidden.status).toBe(403);
     expect(await forbidden.text()).toBe("forbidden here");
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const failed = await probe.request(origin + "/fails", undefined, env);
+      expect(failed.status).toBe(500);
+      expect(failed.headers.getSetCookie()).toEqual([]);
+      expect(failed.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(failed.headers.get("Cache-Control")).toContain("no-store");
+      const failedHtml = await failed.text();
+      expect(failedHtml).not.toContain("boom");
+      expect(failedHtml).not.toContain("built page");
+    } finally {
+      error.mockRestore();
+    }
   });
 });
 
