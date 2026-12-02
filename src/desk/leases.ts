@@ -148,7 +148,7 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
   }
   const statements = [
     db.prepare(`INSERT INTO events ${eventColumns}
-      SELECT unixepoch(), 'lease', 'returned', CASE WHEN ${leaseFailure} IS NULL AND (?3 <> 'boundary' OR l.kind = 'reading') THEN ?1 || ':ended' END,
+      SELECT unixepoch(), 'lease', 'returned', CASE WHEN ${leaseFailure} IS NULL THEN ?1 || ':ended' END,
         p.id, ${actor}, l.collection, l.document, l.id, json_object('reason', ?3)
       ${leaseFrom} RETURNING id, at`).bind(lease, agent, reason),
     db.prepare(endLease).bind(lease),

@@ -72,3 +72,15 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 7.2 Claude Code on the project's account reads `/agents.txt` version 4, gets the cutting job for ARX 0197 and sends a cut; record the documents it chose, one line each, the seconds the cut took, its pages per minute, and how that compares with the page count of the largest launch file under the two-hour cap
 - [ ] 7.3 Codex on the test account gets no cutting job, then a first read of a new document, and sends it (row 07's owed first-read send, now on a cut document); it then takes a first read of another document and returns it with `boundary`; the project agent's cutting reply names that document in `flagged`, it recuts, and only the changed ids retire
 - [ ] 7.4 Pages per hour of the first reads on ARX 0197, for Open Question 3; write the E2 and E1 rows of each cut, the seconds and pages per minute of each cut, and the measurements in `docs/document-cutting-cost.md`
+
+## 8. Build review fixes (review of pull request 28)
+
+- [x] Fix 1. Keep a late boundary return in "A boundary return on a kept document during a recut is offered to the next cut" (red against ab4874f: `cut_at` set, 1 failed and 17 passed in the file; green 196/196 [measured]. `sendCut` sets `cut_at` only when no current document has a `boundary` return newer than this lease's `taken` event, and `flagged()` counts returns after the `taken` event of the latest submitted cut; reverting only `flagged()` turns the test red, `flagged` is `[]`).
+- [x] Fix 2. Cover in-batch refusals in "A page added during a cut send is refused scan_changed inside the batch" and "A page settled during a cut send is refused page_settled inside the batch" (mutation: removing `NOT EXISTS (changedPage)` turns the first red and removing `NOT EXISTS (settledPage)` turns the second red, each 200 instead of 409; restored [measured]).
+- [x] Fix 4. Limit the export order comment to declared foreign keys.
+- [x] Fix 5. Check the lease kind once before writing a boundary return.
+- [x] Fix 6. End open leases on retired documents by their lease ending event.
+- [ ] Findings 3, 7 and 9 not applied: accepted risks (3 and 7 in design Risks)
+- [ ] Finding 8 is the integrator's
+
+checks: 2026-12-02, load average 2.9 to 9.2: typecheck 0.7 s, full suite 196/196 in 6.4 s, `openspec validate add-document-cutting --strict` 2.8 s [measured]

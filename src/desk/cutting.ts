@@ -43,8 +43,9 @@ export async function flagged(db: D1Database, file: string) {
     FROM units u WHERE u.file = ?1 AND u.document <> ?1 || '/d000' GROUP BY u.document
     HAVING EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
       WHERE r.document = u.document AND e.action = 'returned' AND e.detail ->> '$.reason' = 'boundary'
-        AND e.id > (SELECT coalesce(max(c.id), 0) FROM leases k JOIN events c ON c.kind = 'work' AND c.idem_key = 'cut:' || k.id
-          WHERE k.document = ?1 AND k.kind = 'cutting'))
+        AND e.id > coalesce((SELECT t.id FROM leases k JOIN events c ON c.kind = 'work' AND c.idem_key = 'cut:' || k.id
+          JOIN events t ON t.kind = 'lease' AND t.idem_key = k.id || ':taken'
+          WHERE k.document = ?1 AND k.kind = 'cutting' ORDER BY c.id DESC LIMIT 1), 0))
     ORDER BY first`).bind(file).all<{ document: string; first: number; last: number }>();
   return results;
 }
@@ -142,12 +143,15 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
         json_object('reason', 'recut') FROM leases l JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner
       WHERE l.document IN (SELECT value FROM json_each(?)) AND l.kind = 'reading' AND ${live}
         AND NOT EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = l.id || ':ended')`).bind(retiredJson),
-    // Inside this batch, only the recut endings above follow this cut's E2.
-    db.prepare(`UPDATE leases SET ended_at = e.at FROM events e WHERE leases.id = e.ref
-      AND e.id > (SELECT id FROM events WHERE kind = 'work' AND idem_key = ?)`).bind("cut:" + lease),
+    db.prepare(`UPDATE leases SET ended_at = unixepoch() WHERE ended_at IS NULL AND document IN (SELECT value FROM json_each(?))
+      AND EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = leases.id || ':ended')`).bind(retiredJson),
     db.prepare(`UPDATE units SET document = j.value ->> '$.document' FROM json_each(?) j WHERE units.id = j.value ->> '$.page'`)
       .bind(JSON.stringify(changes)),
-    db.prepare("UPDATE files SET cut_at = unixepoch() WHERE id = ?").bind(file),
+    db.prepare(`UPDATE files SET cut_at = unixepoch() WHERE id = ?1
+      AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
+        WHERE r.document IN (SELECT document FROM units WHERE file = ?1) AND e.action = 'returned'
+          AND e.detail ->> '$.reason' = 'boundary'
+          AND e.id > (SELECT id FROM events WHERE kind = 'lease' AND idem_key = ?2 || ':taken'))`).bind(file, lease),
   ];
   try {
     await write(db, "lease", lease + ":ended", statements);
