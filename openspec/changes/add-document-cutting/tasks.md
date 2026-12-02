@@ -52,7 +52,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 5.1.7 A recut keeps page ids, readings and lines on their pages
 - [x] 5.1.8 A recut ends open leases on changed documents with reason recut
 - [x] 5.1.9 A recut of a settled page is refused
-- [x] 5.2 Implement D-5 to D-7; record the green run (green in the same run as 3.2. Review found two unbounded retry loops, in `returnLease` and `sendCut`, where row 07 throws: fix owed, see the handoff. Mutation: removing the uncut-file test from `queueChoiceSql` turns 3.1.3 red)
+- [x] 5.2 Implement D-5 to D-7; record the green run (green in the same run as 3.2; the retry-loop fix green 2026-12-02: full suite 193/193 in 5.9 s [measured], typecheck clean. As in row 07, `returnLease` and `sendCut` make one write attempt and one outcome read, then throw "Refused desk write without a named reason" if the read names no result. Mutation: removing the uncut-file test from `queueChoiceSql` turns 3.1.3 red)
 
 ## 6. Instructions, knowledge layer and cost
 

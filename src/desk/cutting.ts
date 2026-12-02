@@ -122,7 +122,11 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
   const retired = retiring.map(d => d.document);
   const retiredJson = JSON.stringify(retired);
   const outcome = () => cutOutcome(db, lease, agent, offered, retiredJson, ranges);
-  if (current.some(d => d.last > count) || retiring.some(d => d.settled !== null)) return (await outcome())!;
+  if (current.some(d => d.last > count) || retiring.some(d => d.settled !== null)) {
+    const result = await outcome();
+    if (result) return result;
+    throw new Error("Refused desk write without a named reason");
+  }
 
   const statements = [
     db.prepare(`INSERT INTO events ${eventColumns}
@@ -145,14 +149,12 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
       .bind(JSON.stringify(changes)),
     db.prepare("UPDATE files SET cut_at = unixepoch() WHERE id = ?").bind(file),
   ];
-  for (;;) {
-    try {
-      await write(db, "lease", lease + ":ended", statements);
-    } catch (error) {
-      if (!refusedGuard(error)) throw error;
-    }
-    const result = await outcome();
-    if (result) return result;
-    // A temporary hold or pause may have cleared between the refusal and the outcome read.
+  try {
+    await write(db, "lease", lease + ":ended", statements);
+  } catch (error) {
+    if (!refusedGuard(error)) throw error;
   }
+  const result = await outcome();
+  if (result) return result;
+  throw new Error("Refused desk write without a named reason");
 }

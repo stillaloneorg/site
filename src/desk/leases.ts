@@ -156,22 +156,21 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
       SELECT u.file FROM events t JOIN json_each(t.detail, '$.pages') page JOIN units u ON u.id = page.key
       WHERE t.kind = 'lease' AND t.idem_key = ? || ':taken' LIMIT 1)`).bind(lease)] : []),
   ];
-  for (;;) {
-    try {
-      await write(db, "lease", lease + ":ended", statements);
-    } catch (error) {
-      if (!refusedGuard(error)) throw error;
-    }
-    const row = await db.prepare(`SELECT ${leaseFailure} AS refusal, e.agent, e.action ${leaseFrom}
-      LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = ?1 || ':ended'`)
-      .bind(lease, agent).first<{ refusal: LeaseFailure | null; agent: string; action: string }>();
-    if (row!.action) {
-      if (row!.agent !== agent) return { status: "not_your_lease" } as const;
-      return { status: row!.action === "returned" ? "returned" : "lease_expired" } as const;
-    }
-    if (row!.refusal) return { status: row!.refusal };
-    // The guard refused, but the hold cleared before this read. Try the guarded return again.
+  let receipt;
+  try {
+    receipt = await write(db, "lease", lease + ":ended", statements);
+  } catch (error) {
+    if (!refusedGuard(error)) throw error;
   }
+  const row = await db.prepare(`SELECT ${leaseFailure} AS refusal, e.agent, e.action ${leaseFrom}
+    LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = ?1 || ':ended' AND (?3 IS NULL OR e.id = ?3)`)
+    .bind(lease, agent, receipt?.id ?? null).first<{ refusal: LeaseFailure | null; agent: string; action: string }>();
+  if (row!.action) {
+    if (row!.agent !== agent) return { status: "not_your_lease" } as const;
+    return { status: row!.action === "returned" ? "returned" : "lease_expired" } as const;
+  }
+  if (row!.refusal) return { status: row!.refusal };
+  throw new Error("Refused desk write without a named reason");
 }
 
 export async function scan(db: D1Database, agent: string, page: string) {
