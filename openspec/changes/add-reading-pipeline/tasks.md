@@ -8,12 +8,12 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-15, six Open Questions, "What rows 10, 11 and 12 can rely on") and the `reading-pipeline`, `job-desk` and `document-cutting` deltas
 - [x] 1.3 `openspec validate add-reading-pipeline --strict` green
 - [x] 1.4 One cross-review round in parallel (P14, P75): Astra high (Codex) and Gemini Neon high (Antigravity), read-only; matrix in `design.md` → Cross-review; accepted findings applied; validation green again
-- [ ] 1.5 Pull request `feat/add-reading-pipeline--proposal` → `feat/add-reading-pipeline`
+- [x] 1.5 Pull request `feat/add-reading-pipeline--proposal` → `feat/add-reading-pipeline`: PR 33, merged as `9043f63`
 
 ## 2. Gate: Fred approves the proposal
 
 - [x] 2.1 Fred approves and answers Open Questions 1 to 6 (P81, P82: 1b, 2 refined, 3a, 4b, 5a, 6a); answers recorded in `design.md` → Answers and applied to the proposal, design, specs and tasks
-- [ ] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
+- [x] 2.2 Proposal merged into the accumulator; `main` merged in. Implementation starts after this. Proof: `9043f63` (PR 33) on `feat/add-reading-pipeline`; `main` at `24874f3` is its ancestor (`git merge-base --is-ancestor`)
 
 ## 3. Schema, pair table, fixtures
 
