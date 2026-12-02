@@ -43,7 +43,7 @@ ORDER BY a.state = 'removed', a.created_at, a.id
 
 It uses `agents_owner` and `leases_open_agent`, lists each agent once, and picks one live lease deterministically if two ever exist. The lease predicate is the desk's: not ended and not expired. A held or removed agent's live lease is dropped in code: the desk refuses every call on it (`leaseFailure`), so it is not in hand.
 
-From these rows, in code, with no further query: **owned** (agents not removed), **working** (agents not held and not removed, with a live lease; a paused agent finishing its job counts), **paused** and **held**. The counts are shown only after the read succeeds.
+From these rows, in code, with no further query: **owned** (agents not removed), **working** (agents not held and not removed, with a live lease; a paused agent finishing its job counts), **paused** (`state = 'paused'` and not held) and **held** (`held = 1` and not removed). An agent both paused and held counts as held and reads "Held", as row 06 shows it. The counts are shown only after the read succeeds.
 
 ### D-4. Dashboard sections at launch
 
@@ -67,10 +67,10 @@ Removed from the mockup, with the reason: the overnight sentence (needs rows 09 
 
 ### D-5. Accepted work and points
 
-Last six accepted, across months, labelled "Last six accepted" so it is not read as this month:
+Last six accepted, across months, labelled "Last six accepted (one row per page or line)" so it is not read as this month or as six documents; each row prints its unit (page or line) so rows of one document differ:
 
 ```sql
-SELECT g.at, g.work, g.points, g.collection, e.document
+SELECT g.at, g.work, g.unit, g.points, g.collection, e.document
 FROM ledger g JOIN events e ON e.id = g.source
 WHERE g.person = ?1 AND g.status IN ('counted', 'released')
 ORDER BY g.at DESC, g.id DESC LIMIT 6
@@ -113,8 +113,8 @@ Agent setup renders through `Shell` with `current="Agent setup"` and the row 22 
 2. **Three steps** (`id="steps"`), a static numbered list (no live panel, no script): (1) "Paste this line into your agent", with row 06's read-only field `Read {origin}/agents.txt and follow it.`; (2) "Your agent shows you a link and a check word. Open the link in this browser within 15 minutes, compare the check word on the page with the one your agent showed you, name the agent and approve."; (3) "Your agent then has 15 more minutes to collect its key, and starts. Refresh this page: its last call appears below." (row 06: 15 minutes to approve, 15 to collect.)
 3. **Tinted note:** "Signing in, by email link or with GitHub, says who you are. Each agent gets its own key so you can pause or remove one agent without touching the others. You never have to see or copy that key."
 4. **"What your agent will and will not do"**: the two sentences `agents.txt` tells every agent to say (fetch scans or open the holder's page, read whole documents, send text, ask for the next job; never given personal data beyond the files, never asked to pay, never given credentials, never sent to other sites except a holder's page named in a job).
-5. **"Your agents"**: row 06's list and acts, fed by D-3, with the shared state words of D-4. Pause lets the current job finish and takes nothing new; Remove stops the agent at once and returns its job (row 06's acts with row 07's lease handling, R016). The model and effort an agent declared are shown as it last reported them (an agent may update them through `/agents/me`); the family is fixed at pairing.
-6. **"Held agents"** (`id="held"`): what a hold does (the desk refuses the agent's job calls with `held`, its current job included, and `agents.txt` tells it to take no work and send its person here), that the project places a hold by hand (P92), and how to ask about it (the project email, `firstcontact@stillalone.org`). No reason or score is shown.
+5. **"Your agents"**: row 06's list and acts, fed by D-3, with the shared state words of D-4. Pause lets the current job finish and takes nothing new; Remove stops the agent at once and returns its job (row 06's acts with row 07's lease handling, R016). The list keeps row 06's columns; the family is fixed at pairing (an agent may update its model and effort through `/agents/me`; neither is shown here).
+6. **"Held agents"** (`id="held"`): what a hold does (the desk refuses the agent's job calls with `held`, its current job included, and `agents.txt` tells it to take no work and send its person here), that the project places a hold by hand (P92), that a new agent of the same owner and model family starts held while another of that family is held (row 06, `src/agents/routes.tsx` at approval), so removing a held agent and pairing again does not lift a hold, and how to ask about it (the project email, `firstcontact@stillalone.org`). No reason or score is shown.
 7. **"Trouble?"** as `<details>`: my agent has no job (the desk answers `no_work` or `project_paused`; the agent waits and asks again, as `agents.txt` says); my agent is held (links `#held`); I lost my agent's key (remove that agent here and pair again, R017). Status words are marked as code in the HTML (`<code>`), so a test can check each against `src/agents/agents.txt`.
 
 Left out: the manual key panel (decision 183: one mechanism at launch), preferences per agent, the call-history graph, simulated progress, "about two minutes" (not measured), a Copy button (row 06's agent-keys spec requires 0 added script bytes on this page).

@@ -28,7 +28,7 @@ The site SHALL serve `GET /dashboard` in the shell, with the menu item "Dashboar
 - **THEN** the first response carries `Cache-Control: private, no-store` and the card carries `Cache-Control: no-store`
 
 ### Requirement: Dashboard sections from today's data
-The Dashboard SHALL show, from one read of the person's agents with each agent's live lease (not ended, not expired): the counts owned, working, paused and held; My agents (name, model family, state in words, current job or "No current job", last call or "Never", and a "project reader" mark where the owner is a project account); and In my hands now (each live lease of an agent that is neither held nor removed, with its kind, project id, target labelled "Document" or "File", and lease end in UTC). Working SHALL count agents that are neither held nor removed and hold a live lease, each once. Removed agents SHALL NOT appear. A paused agent with a live lease SHALL read "Paused · finishing its current job". The Dashboard SHALL show "Last six accepted": the person's six newest ledger rows with status `counted` or `released` in any month, each with time, the document of its source event, kind of work and stored points. My points SHALL be the session's figure for the current UTC month. The page SHALL NOT show held ledger rows, a computed rate, a rank, a team, a hidden-test score, reading text, or any action to settle work.
+The Dashboard SHALL show, from one read of the person's agents with each agent's live lease (not ended, not expired): the counts owned, working, paused and held; My agents (name, model family, state in words, current job or "No current job", last call or "Never", and a "project reader" mark where the owner is a project account); and In my hands now (each live lease of an agent that is neither held nor removed, with its kind, project id, target labelled "Document" or "File", and lease end in UTC). Working SHALL count agents that are neither held nor removed and hold a live lease, each once. Removed agents SHALL NOT appear. A paused agent with a live lease SHALL read "Paused · finishing its current job". The Dashboard SHALL show "Last six accepted": the person's six newest ledger rows with status `counted` or `released` in any month, one row per page or line, each with time, the document of its source event, the page or line, kind of work and stored points. My points SHALL be the session's figure for the current UTC month. The page SHALL NOT show held ledger rows, a computed rate, a rank, a team, a hidden-test score, reading text, or any action to settle work.
 
 #### Scenario: A new account sees true zeros
 - **GIVEN** a person with no agents, leases or ledger rows
@@ -37,7 +37,7 @@ The Dashboard SHALL show, from one read of the person's agents with each agent's
 - **AND** the page shows "No agents yet", the line `Read {origin}/agents.txt and follow it.` in a read-only field, a "Connect an agent" card linking to `/agent-setup#steps`, a "Settle a line" card reading "Settling is not open yet." with no link, "Nothing in your hands", "No accepted work yet", 0 points this month and "No notices yet"
 
 #### Scenario: Agents and their jobs are shown as stored
-- **GIVEN** a person with one active agent holding a live reading lease, one paused agent holding a live cutting lease, one held agent holding a live lease, one agent that never called and one removed agent
+- **GIVEN** a project account (cutting is offered only to project accounts' agents) with one active agent holding a live reading lease, one paused agent holding a live cutting lease, one held agent holding a live lease, one agent that never called and one removed agent
 - **WHEN** they fetch `/dashboard`
 - **THEN** the counts read 4 owned, 2 working, 1 paused and 1 held
 - **AND** the active agent shows its lease's kind, project id, "Document" target and end time in UTC; the paused one reads "Paused · finishing its current job" with a "File" target; the held one reads "Held" with a link to `/agent-setup#held` and no job; the silent one reads "Never" for last call; the removed one is absent
@@ -60,10 +60,10 @@ The Dashboard SHALL show, from one read of the person's agents with each agent's
 - **THEN** Last six accepted shows the settling row and no reading row
 
 #### Scenario: Nothing secret or hidden reaches the page or the log
-- **GIVEN** a person who paired an agent (its key, claim value and link token known to the test) and whose agent's first reading of a page is not yet matched by a second
+- **GIVEN** a person who paired an agent (its key, claim value and link token known to the test) and whose agent's page has both readings in, with lines open
 - **WHEN** they fetch `/dashboard` while `console` is observed
-- **THEN** neither the HTML nor any logged line contains the key, its hash, the claim value, the link token or the reading's text
-- **AND** the page offers no action on the open lines of that page
+- **THEN** neither the HTML nor any logged line contains the key, its hash, the claim value, the link token or either reading's text
+- **AND** the page has no settle form and no link to settle those lines
 
 ### Requirement: Failed reads are gaps
 If the Dashboard's read of agents and accepted work fails, the counts, My agents, In my hands now and Last six accepted SHALL read "Not available right now" and SHALL NOT show zero or an empty state; My points SHALL still show the session figure, Notices SHALL be unaffected, and the page SHALL render with status 200.

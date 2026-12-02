@@ -17,7 +17,7 @@
 - **THEN** the reworked page renders with the error in a `role="alert"` region, "Agent setup" marked current, and that agent's rename form open
 
 ### Requirement: Held agents help
-`/agent-setup` SHALL have a "Held agents" block with the anchor `held` that says what a hold does, that the project places it by hand, and how to ask about it by email. It SHALL NOT show a reason, a score or a date that no record holds. The Dashboard's link for a held agent SHALL open this block.
+`/agent-setup` SHALL have a "Held agents" block with the anchor `held` that says what a hold does, that the project places it by hand, that a new agent of the same model family starts held while another agent of that family is held (so removing and pairing again does not lift it), and how to ask about it by email. It SHALL NOT show a reason, a score or a date that no record holds. The Dashboard's link for a held agent SHALL open this block.
 
 #### Scenario: A held agent's owner finds the help
 - **GIVEN** a person whose agent is held

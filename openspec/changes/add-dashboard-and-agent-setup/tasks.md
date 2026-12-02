@@ -4,7 +4,8 @@ Already covered by row 04 and row 06 tests and kept green, not rewritten: sign-i
 
 - [ ] 1.1 Signed-out and expired `/dashboard` return the 200 card with `no-store`; email sign-in, and sign-up with Terms, land on `/dashboard`; `next=/dashboard?x=1` and `next=/dashboardx` land on `/`.
 - [ ] 1.2 A new account: four zero counts, "No agents yet", the line, the two cards ("Settling is not open yet." with no link), "Nothing in your hands", "No accepted work yet", 0 points, "No notices yet".
-- [ ] 1.3 The mixed desk of the spec (active with reading lease, paused with cutting lease, held with live lease, never called, removed): counts 4, 2, 1, 1; state words; "Document" and "File"; held agent's lease not in hand; removed absent. An expired unswept lease reads "No current job".
+- [ ] 1.3 The mixed desk of the spec, on a project account (active with reading lease, paused with cutting lease, held with live lease, never called, removed): counts 4, 2, 1, 1; state words; "Document" and "File"; held agent's lease not in hand; removed absent. An expired unswept lease reads "No current job".
+- [ ] 1.3a A new agent paired while another agent of the same family is held starts held, and the held block says so.
 - [ ] 1.4 Two people on successive requests see only their own agents, leases and accepted work.
 - [ ] 1.5 Last six accepted: counted reading, counted settling (document from its source event), released row of last month listed newest first; held row not listed; seven rows give six; ties by id. My points equals the header figure.
 - [ ] 1.6 A project account: its agent's settled reading is not listed; its own settling decision is.
