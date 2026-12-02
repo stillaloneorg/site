@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import instructions from "../src/agents/agents.txt";
 import { queueChoiceSql } from "../src/desk/leases";
@@ -34,6 +34,8 @@ beforeEach(async () => {
   cutter = await pairedAgent("cutter", true);
   reader = await pairedAgent("reader");
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 async function syncFile(count: number, { name = "A", held = 0, at = 10 } = {}) {
   const list = JSON.parse(pages(name, "publish", count));
@@ -365,6 +367,28 @@ it("A recut ends open leases on changed documents with reason recut", async () =
   await reply("keep", { lease: kept.lease }, 200, "kept", keptReader);
 });
 
+it("A boundary return on a kept document during a recut is offered to the next cut", async () => {
+  await syncFile(4);
+  await cut(1, 2, 4);
+  const middleReader = await pairedAgent("middle");
+  const lastReader = await pairedAgent("last");
+  const first = await ask(reader);
+  const middle = await ask(middleReader);
+  const last = await ask(lastReader);
+  expect([first.document, middle.document, last.document]).toEqual([file + "/d001", file + "/d002", file + "/d003"]);
+  await boundary(lastReader, last.lease);
+  const recut = await ask(cutter);
+  expect([recut.kind, recut.file]).toEqual(["cutting", file]);
+  expect(recut.flagged).toEqual([{ document: file + "/d003", first: 3, last: 4 }]);
+  await boundary(reader, first.lease);
+  await sendCut(recut.lease, 1, 2, 3, 4);
+  expect(await pageDocuments()).toEqual([file + "/d001", file + "/d002", file + "/d004", file + "/d005"]);
+  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: null }]);
+  const next = await ask(cutter);
+  expect([next.kind, next.file]).toEqual(["cutting", file]);
+  expect(next.flagged).toEqual([{ document: file + "/d001", first: 1, last: 1 }]);
+});
+
 it("A recut of a settled page is refused", async () => {
   await syncFile(3);
   await cut(1, 3);
@@ -379,4 +403,52 @@ it("A recut of a settled page is refused", async () => {
   expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
   expect(await pageDocuments()).toEqual([file + "/d001", file + "/d002", file + "/d002"]);
   await sendCut(lease, 1, 2, 3);
+});
+
+async function expectCutUnwritten(lease: string, documents: string[]) {
+  expect(await rows(`SELECT id FROM events WHERE (kind = 'lease' AND action = 'submitted' AND ref = ?)
+    OR (kind = 'work' AND action = 'cutting' AND idem_key = ?)`, lease, "cut:" + lease)).toEqual([]);
+  expect(await rows(`SELECT l.id FROM leases l JOIN events e ON e.ref = l.id
+    WHERE l.kind = 'reading' AND e.kind = 'lease' AND e.action = 'returned' AND e.detail ->> '$.reason' = 'recut'`)).toEqual([]);
+  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", lease)).toEqual([{ ended_at: null }]);
+  expect(await pageDocuments()).toEqual(documents);
+  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: null }]);
+}
+
+it("A page added during a cut send is refused scan_changed inside the batch", async () => {
+  await syncFile(2);
+  const { lease } = await ask(cutter);
+  const batch = env.DB.batch.bind(env.DB);
+  let before: Awaited<ReturnType<typeof rows>>;
+  const spy = vi.spyOn(env.DB, "batch").mockImplementationOnce(async <T>(statements: D1PreparedStatement[]) => {
+    await syncFile(3, { at: 30 });
+    before = await rows("SELECT id FROM events ORDER BY id");
+    return batch<T>(statements);
+  });
+  const refused = await reply("send", { lease, documents: [{ first: 1, last: 2 }] }, 409, "scan_changed", cutter);
+  expect(spy).toHaveBeenCalled();
+  expect(refused.page).toBe(file + "/p003");
+  expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before!);
+  await expectCutUnwritten(lease, Array(3).fill(file + "/d000"));
+});
+
+it("A page settled during a cut send is refused page_settled inside the batch", async () => {
+  await syncFile(3);
+  await cut(1, 3);
+  const first = await ask(reader);
+  await ask(await pairedAgent("other")); // Keep a reading lease on d002 that a successful recut would end.
+  await boundary(reader, first.lease);
+  const { lease } = await ask(cutter);
+  const batch = env.DB.batch.bind(env.DB);
+  const spy = vi.spyOn(env.DB, "batch").mockImplementationOnce(async <T>(statements: D1PreparedStatement[]) => {
+    await db.prepare("UPDATE units SET settled_at = 15, state = 'read_twice' WHERE id = ?").bind(file + "/p001").run();
+    return batch<T>(statements);
+  });
+  const before = await rows("SELECT id FROM events ORDER BY id");
+  const refused = await reply("send", { lease, documents: [{ first: 1, last: 2 }, { first: 3, last: 3 }] },
+    409, "page_settled", cutter);
+  expect(spy).toHaveBeenCalledOnce();
+  expect([refused.page, refused.document, refused.first, refused.last]).toEqual([file + "/p001", file + "/d001", 1, 1]);
+  expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
+  await expectCutUnwritten(lease, [file + "/d001", file + "/d002", file + "/d002"]);
 });
