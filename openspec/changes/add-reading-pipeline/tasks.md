@@ -30,14 +30,14 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/desk/leases.ts` (`secondChoiceSql` and `secondFallbackSql`; `ask` order cutting → second → first; the volunteer's three calls, overdue (`secondFallbackSql` with `?7` = now − 86400), measured and oldest, and the project agent's one call with every rate 0; `currentJob` returns `document` for every kind but `cutting` and the caller's family, model, effort, owner and project mark; the `taken` statement with a pass, the owner and family count and, for project agents, the age and winner count; the project-agent read for `projectWinners`), `test/reading-pipeline.test.ts`.
 
-- [ ] 4.1 Write the tests below first; record the red run
-- [ ] 4.1.1 An asking agent gets its best measured eligible second read at any measured effort, oldest first on ties
-- [ ] 4.1.2 Another account in the same family and another family on the same account cannot fill B (the `ask` half and the `taken` statement bound directly to a barred document, which proves the claim guard on its own [cross-review A16])
-- [ ] 4.1.3 An unmeasured volunteer gets eligible work and the day-old project fallback respects both guards
-- [ ] 4.1.4 A repeated ask and a scan reveal nothing about the first reading
-- [ ] 4.1.5 The second-read choice, the throttle and lines per document use indexes (the overdue call explained with `?7` = now − 86400); in the same phase a throwaway counting test records D1 rows read by one ask over an all-ineligible backlog (leased, returned, uncut, owner-barred) of 100 and 1,000 pages, written to `docs/reading-pipeline-cost.md` [cross-review A5]
-- [ ] 4.1.6 A page that has waited a day goes first to any eligible agent
-- [ ] 4.2 Implement D-3 to D-5; record the green run; mutations: removing the family test from the `taken` count turns 4.1.2 red; skipping the overdue call turns 4.1.6 red; a table filtered to `high` turns 4.1.1 red
+- [x] 4.1 Write the tests below first; record the red run. Red 2026-12-02 13:44: `secondTaken is not a function`, four asks answered 200 `no_work` instead of 201, the plan test's SQL was `undefined`
+- [x] 4.1.1 An asking agent gets its best measured eligible second read at any measured effort, oldest first on ties
+- [x] 4.1.2 Another account in the same family and another family on the same account cannot fill B (the `ask` half and the `taken` statement bound directly to a barred document, which proves the claim guard on its own [cross-review A16])
+- [x] 4.1.3 An unmeasured volunteer gets eligible work and the day-old project fallback respects both guards
+- [ ] 4.1.4 A repeated ask and a scan reveal nothing about the first reading (offer, repeated ask, scan and a bad send done in phase 4; the send and retry join in phase 5)
+- [ ] 4.1.5 The second-read choice, the throttle and lines per document use indexes (the overdue call explained with `?7` = now − 86400); in the same phase a throwaway counting test records D1 rows read by one ask over an all-ineligible backlog (leased, returned, uncut, owner-barred) of 100 and 1,000 pages, written to `docs/reading-pipeline-cost.md` [cross-review A5]. Phase 4 part done: the three second-choice plans search `units_second_family`/`units_second_pair` with an `a_at` range and scan no `units`, `lines` or `events`; backlog 1,121 rows at 100 pages and 10,571 at 1,000 [measured], after moving the cut check first (the first build read 383,323 at 1,000: see the cost note). Throttle and lines-per-document plans join in phase 6
+- [x] 4.1.6 A page that has waited a day goes first to any eligible agent
+- [x] 4.2 Implement D-3 to D-5; record the green run; mutations: removing the family test from the `taken` count turns 4.1.2 red; skipping the overdue call turns 4.1.6 red; a table filtered to `high` turns 4.1.1 red. Green 2026-12-02 14:06: typecheck clean, 17 files, 219 tests, 9.8 s [measured]. Mutations 14:04, each restored after: family test removed → 4.1.2 red; overdue call skipped → 4.1.6 red; table filtered to `high` → 4.1.1 red (and two `pairs.ts` unit tests) [measured]
 
 ## 5. Blind send and comparison
 
