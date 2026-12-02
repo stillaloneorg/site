@@ -1,0 +1,245 @@
+import { describe, expect, it, vi } from "vitest";
+import { hash } from "../src/accounts/session";
+import { agreedText, compare } from "../src/desk/compare";
+import { exportDesk } from "../src/desk/export";
+import { canonical, lineKind, seedSet, sha256, verifySet, type Query, type Store } from "../src/desk/pool";
+import { decideLine, recordReading } from "../src/desk/reading";
+import { agent, fileRow, person } from "./desk-fixtures";
+import { testEnv } from "./helpers/sign-in";
+
+const { DB: db, SCANS, EXPORTS } = testEnv();
+const query: Query = { all: async (sql, ...args) => (await db.prepare(sql).bind(...args).all()).results as never };
+function store(bucket: R2Bucket): Store {
+  return {
+    get: async key => (await bucket.get(key))?.text() ?? null,
+    head: async key => (await bucket.head(key)) !== null,
+    put: async (key, body) => { await bucket.put(key, body); },
+  };
+}
+const scans = store(SCANS), output = store(EXPORTS);
+const f1 = "sample/f1", f2 = "sample/f2", f3 = "sample/f3";
+const recordKey = (digest: string) => `pool/sample/pages/${digest}.json`;
+const setKey = (digest: string) => `pool/sample/sets/${digest}.json`;
+type Revision = { project: string; language: string; files: string[]; pages: { page: string; record: string }[] };
+
+async function revision(digest: string) {
+  return (await EXPORTS.get(setKey(digest)))!.json<Revision>();
+}
+
+async function collection(...files: string[]) {
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('sample', 'collection', 'open', '{"language":"pt"}', 'sample', 0)`).run();
+  for (const file of files) await fileRow(file, "sample", { cut: 0 });
+  for (const id of ["owner-a", "owner-b", "decider"]) await person(id);
+  await agent("agent-a", "owner-a", "claude", "sample-amber", "high");
+  await agent("agent-b", "owner-b", "gpt", "sample-blue", null);
+}
+
+async function addPage(file: string, n: number, a: string, b: string | null = a, shown = true) {
+  const page = file + "/p" + String(n).padStart(3, "0"), document = file + "/d001";
+  const fingerprint = shown ? await hash("scan " + page) : null;
+  await db.prepare(`INSERT INTO units (id, file, holder_page, document, collection, state,
+    opened_at, changed_at, scan_use, scan_sha256) VALUES (?, ?, ?, ?, 'sample', 'not_started', 0, 0, ?, ?)`)
+    .bind(page, file, n, document, shown ? "shown" : "none", fingerprint).run();
+
+  async function read(text: string, first?: number) {
+    const slot = first === undefined ? "a" : "b", reader = "agent-" + slot;
+    const at = slot === "a" ? 10 : 20, lease = crypto.randomUUID();
+    const digest = await hash(text), json = JSON.stringify([{ page, text, sha256: digest }]);
+    const object = `attempts/${lease}-${await hash(json)}.json`;
+    await scans.put(object, json);
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
+      SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, 'sample', ?, ? FROM agents WHERE id = ?`)
+      .bind(at, lease + ":ended", lease, document, JSON.stringify({ texts: object, pages: { [page]: digest } }), reader).run();
+    const { id } = await recordReading(db, { page, agent: reader, attempt: lease + ":" + page, at, result: "passed_checks",
+      comparison: first === undefined ? undefined : { reading: first, items: compare(a, text).open } });
+    return { id, object, digest };
+  }
+  const first = await read(a);
+  const second = b === null ? null : await read(b, first.id);
+  return { page, document, fingerprint, first, second };
+}
+
+it("The seed keeps both readings and every decision of a settled page", async () => {
+  await collection(f1, f2, f3);
+  const plain = await addPage(f1, 1, "Stamp in violet");
+  const a = "Ballot ☐\nBearing [illegible]\nCrate copper\nLabel raincoat";
+  const b = "Ballot ☑\nBearing north\nCrate silver\nLabel rain-\ncoat";
+  const sheet = await addPage(f1, 2, a, b);
+  const { open, fromB } = compare(a, b);
+  expect(open).toHaveLength(3);
+  expect(fromB).toHaveLength(1);
+  const lines = await query.all<{ id: string }>("SELECT id FROM lines WHERE unit = ? ORDER BY a_start", sheet.page);
+  const answers = ["a", "b", "neither"] as const;
+  for (const [i, answer] of answers.entries()) {
+    await decideLine(db, { line: lines[i].id, decision: "vote-" + i, person: "decider", answer, at: 30 + i });
+  }
+  const replacement = (await db.prepare("SELECT id FROM lines WHERE unit = ? AND status = 'open'")
+    .bind(sheet.page).first<string>("id"))!;
+  await decideLine(db, { line: replacement, decision: "vote-again", person: "decider", answer: "b", at: 33 });
+  const other = await addPage(f2, 1, "Loose leaf");
+  await addPage(f2, 2, "Pending leaf", null);
+  await addPage(f3, 1, "Intact leaf before the damaged one");
+  const damaged = await addPage(f3, 2, "Original slip");
+  const changed = "Altered slip";
+  await scans.put(damaged.first.object, JSON.stringify([{ page: damaged.page, text: changed, sha256: await hash(changed) }]));
+
+  const seed = await seedSet(query, scans, output, "sample", [f1, f2]);
+  expect(seed).toMatchObject({ pages: 3, skipped: 1 });
+  const set = await revision(seed.digest);
+  expect(set).toEqual({ project: "sample", language: "pt", files: [f1, f2],
+    pages: [plain, sheet, other].map(({ page }) => ({ page, record: expect.stringMatching(/^[0-9a-f]{64}$/) })) });
+  const keys = [setKey(seed.digest), ...set.pages.map(p => recordKey(p.record))];
+  const objects = (await EXPORTS.list()).objects;
+  expect(objects.map(o => o.key).sort()).toEqual([...keys].sort());
+  expect(seed.bytes).toBe(objects.reduce((sum, o) => sum + o.size, 0));
+  for (const key of keys) {
+    const body = (await output.get(key))!;
+    expect(key.split("/").at(-1)).toBe(await hash(body) + ".json");
+    expect(body).toBe(canonical(JSON.parse(body)));
+  }
+  expect(JSON.parse((await output.get(keys[1]))!).lines).toEqual([]);
+  const record = JSON.parse((await output.get(keys[2]))!);
+  expect(record.text).toBe(agreedText(a, b, [
+    { span: open[0], side: "A" }, { span: open[1], side: "B" }, { span: open[2], side: "B" },
+    ...fromB.map(span => ({ span, side: "B" as const })),
+  ]));
+  expect(record).toEqual({
+    page: sheet.page, file: f1, document: sheet.document, scan_use: "shown", scan_sha256: sheet.fingerprint,
+    rule: "layout-2", settled_at: 33, text: "Ballot ☐\nBearing north\nCrate silver\nLabel rain-\ncoat",
+    readings: [
+      { slot: "a", event: sheet.first.id, agent: "agent-a", owner: "owner-a", family: "claude", model: "sample-amber",
+        effort: "high", at: 10, sha256: sheet.first.digest, text: a },
+      { slot: "b", event: sheet.second!.id, agent: "agent-b", owner: "owner-b", family: "gpt", model: "sample-blue",
+        effort: null, at: 20, sha256: sheet.second!.digest, text: b },
+    ],
+    lines: [
+      { line: lines[0].id, a: [6, 10], b: [6, 10], kind: "checkbox", status: "decided",
+        answer: "a", decider: "decider", at: 30, replacement: null },
+      { line: lines[1].id, a: [18, 30], b: [18, 24], kind: "mark", status: "decided",
+        answer: "b", decider: "decider", at: 31, replacement: null },
+      { line: lines[2].id, a: [36, 43], b: [30, 37], kind: "text", status: "returned",
+        answer: "neither", decider: "decider", at: 32, replacement },
+      { line: replacement, a: [36, 43], b: [30, 37], kind: "text", status: "decided",
+        answer: "b", decider: "decider", at: 33, replacement: null },
+    ],
+  });
+
+  const put = vi.fn(output.put), observed = { ...output, put };
+  expect(await seedSet(query, scans, observed, "sample", [f2, f1, f2])).toEqual({ ...seed, bytes: 0 });
+  await expect(seedSet(query, scans, observed, "sample", [f3])).rejects.toThrow();
+  await SCANS.delete(damaged.first.object);
+  await expect(seedSet(query, scans, observed, "sample", [f3])).rejects.toThrow();
+
+  // Model an older desk writing E4 at submission time. Existing events are append-only.
+  await db.prepare(`CREATE TRIGGER older_comparison BEFORE INSERT ON events
+    WHEN NEW.kind = 'items' AND NEW.action = 'compared' AND NEW.detail ->> '$.rule' = 'layout-2'
+    BEGIN
+      INSERT INTO events (at, kind, action, idem_key, collection, document, item, n, detail)
+      VALUES (NEW.at, NEW.kind, NEW.action, NEW.idem_key, NEW.collection, NEW.document, NEW.item, NEW.n,
+        json_set(NEW.detail, '$.rule', 'sample-old-rule'));
+      SELECT RAISE(IGNORE);
+    END`).run();
+  await addPage(f2, 3, "Older slip");
+  await expect(seedSet(query, scans, observed, "sample", [f2])).rejects.toThrow();
+  expect(put).not.toHaveBeenCalled();
+  expect((await EXPORTS.list()).objects.map(o => o.key)).toEqual(objects.map(o => o.key));
+});
+
+it("The seed reads back and a changed byte fails", async () => {
+  await collection(f1);
+  await addPage(f1, 1, "Blue slip");
+  await addPage(f1, 2, "Gold slip");
+  const { pages, digest } = await seedSet(query, scans, output, "sample", [f1]);
+  expect(await verifySet(output, "sample", digest)).toEqual({ pages, digest });
+  const set = await revision(digest), entry = set.pages[1], key = recordKey(entry.record);
+  const body = (await output.get(key))!;
+  expect(body).toContain("Gold slip");
+  await output.put(key, body.replace("Gold slip", "Cold slip"));
+  await expect(verifySet(output, "sample", digest)).rejects.toThrow();
+  await EXPORTS.delete(key);
+  await expect(verifySet(output, "sample", digest)).rejects.toThrow();
+
+  // Give the noncanonical record its correct hash so verification must also check its bytes are canonical.
+  const padded = body + " ";
+  entry.record = await hash(padded);
+  await output.put(recordKey(entry.record), padded);
+  const revised = canonical(set), revisedDigest = await hash(revised);
+  await output.put(setKey(revisedDigest), revised);
+  await expect(verifySet(output, "sample", revisedDigest)).rejects.toThrow();
+  await output.put(key, body);
+  const paddedSet = (await output.get(setKey(digest)))! + " ", paddedDigest = await hash(paddedSet);
+  await output.put(setKey(paddedDigest), paddedSet);
+  await expect(verifySet(output, "sample", paddedDigest)).rejects.toThrow();
+  await output.put(setKey(digest), canonical({ ...set, pages: set.pages.slice(0, 1) }));
+  await expect(verifySet(output, "sample", digest)).rejects.toThrow();
+  await EXPORTS.delete(setKey(digest));
+  await expect(verifySet(output, "sample", digest)).rejects.toThrow();
+});
+
+it("Nothing of the seed is in D1 or the nightly export", async () => {
+  await collection(f1);
+  const text = "The violet drawer holds seven brass leaves.";
+  await addPage(f1, 1, text);
+  async function snapshot() {
+    const tables = await query.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'
+      AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' ORDER BY name`);
+    return Promise.all(tables.map(async ({ name }) => ({ name, rows: await query.all(`SELECT * FROM "${name}"`) })));
+  }
+  const before = await snapshot();
+  const { pages, digest } = await seedSet(query, scans, output, "sample", [f1]);
+  expect(pages).toBe(1);
+  const after = await snapshot();
+  expect(after.map(t => [t.name, t.rows.length])).toEqual(before.map(t => [t.name, t.rows.length]));
+  function checkPrivate(line: string) {
+    for (const value of [text, "pool/", digest]) expect(line).not.toContain(value);
+  }
+  for (const table of after) for (const row of table.rows) checkPrivate(JSON.stringify(row));
+  const exported = await exportDesk(db, EXPORTS, 0);
+  const { objects } = await EXPORTS.list({ prefix: "exports/1970-01-01/" });
+  let checked = 0;
+  for (const { key } of objects.filter(o => o.key.endsWith(".ndjson.gz"))) {
+    const object = (await EXPORTS.get(key))!;
+    const ndjson = await new Response(object.body.pipeThrough(new DecompressionStream("gzip"))).text();
+    for (const line of ndjson.trimEnd().split("\n")) {
+      checkPrivate(line);
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(0);
+  expect(checked).toBe(exported);
+});
+
+describe("pool.ts", () => {
+  it("canonical bytes and digest stable under key order", async () => {
+    const a = { z: { b: 1, a: 2 }, items: [{ y: "café", x: 0 }, { "2": true, "10": null }] };
+    const b = { items: [{ x: 0, y: "café" }, { "10": null, "2": true }], z: { a: 2, b: 1 } };
+    expect(canonical(a)).toBe('{"items":[{"x":0,"y":"café"},{"10":null,"2":true}],"z":{"a":2,"b":1}}');
+    expect(canonical(b)).toBe(canonical(a));
+    expect(await sha256(canonical(a))).toBe(await sha256(canonical(b)));
+    expect(await sha256(canonical(a))).toBe(await hash(canonical(a)));
+    expect(await sha256("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+  });
+
+  it("kind same for byte-equal spans of an invented line-pair fallback", () => {
+    const a = "Same\n\n FIELD. \n" + Array(708).fill("a").join(" ") + "\nlast\nline";
+    const b = "Same\n\n field \n" + Array(708).fill("b").join(" ") + "\nlast line";
+    const { open } = compare(a, b);
+    expect(open[0]).toEqual({ a_start: 0, a_end: 4, b_start: 0, b_end: 4 });
+    expect(open.map(span => lineKind(a, b, span))).toEqual(["same", "same", "text", "text", "text"]);
+    for (const [left, right, kind] of [["yes", "[x]", "checkbox"], ["[illegible]", "north", "mark"], ["5 - 3", "5 3", "text"]]) {
+      expect(lineKind(left, right, compare(left, right).open[0])).toBe(kind);
+    }
+    expect(lineKind("[ink red smudge]", "ink tan smudge", { a_start: 5, a_end: 8, b_start: 4, b_end: 7 })).toBe("mark");
+  });
+
+  it("effort and scan_sha256 null when absent", async () => {
+    await collection(f1);
+    await addPage(f1, 1, "Plain paper", "Plain paper", false);
+    const { digest } = await seedSet(query, scans, output, "sample", [f1]);
+    const { pages } = await revision(digest);
+    const record = JSON.parse((await output.get(recordKey(pages[0].record)))!);
+    expect(record).toMatchObject({ scan_use: "none", scan_sha256: null,
+      readings: [{ slot: "a", effort: "high" }, { slot: "b", effort: null }] });
+  });
+});
