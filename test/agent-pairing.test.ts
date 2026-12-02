@@ -432,7 +432,7 @@ it("An approval posted with Origin null is refused", async () => {
 it("No page holding a guarded form sends no-referrer", async () => {
   // Every POST route behind postGuards, found in the route table by its origin guard.
   const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
-  const mail = { ...testEnv(), GA4_MEASUREMENT_ID: "G-TEST123" };
+  const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
   const pages: [string, Response][] = [];
   const keep = (label: string, response: Response) => {

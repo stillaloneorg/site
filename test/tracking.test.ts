@@ -3,7 +3,8 @@ import { app } from "../src/index";
 import { countingDb, origin, testEnv } from "./helpers/sign-in";
 
 function trackingEnv(ga4 = "G-TEST123", clarity = "clarity-test") {
-  return { ...testEnv(), GA4_MEASUREMENT_ID: ga4, CLARITY_PROJECT_ID: clarity };
+  // The generated binding types make empty vars the literal "", so assign the test IDs.
+  return Object.assign(testEnv(), { GA4_MEASUREMENT_ID: ga4, CLARITY_PROJECT_ID: clarity });
 }
 
 function lineName(line: string) {

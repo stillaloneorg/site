@@ -10,6 +10,13 @@ app.use("*", async (c, next) => {
   }
 });
 
+// row 33: tracking and consent
+import { postGuards } from "./accounts/routes";
+import { choose } from "./tracking/consent";
+
+app.post("/terms", ...postGuards, choose);
+// end row 33
+
 // row 04: accounts and sign-in
 import { accounts } from "./accounts/routes";
 import { now, session } from "./accounts/session";

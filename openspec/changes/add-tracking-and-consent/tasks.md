@@ -22,8 +22,8 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/tracking/consent.tsx`, `src/index.tsx` (row 33 block, before row 04), `src/pages/terms.tsx`, `test/tracking.test.ts`, `test/agent-pairing.test.ts` (the guarded-form test visits `GET /terms`).
 
-- [ ] 3.1 Write the tests for the POST, privacy-page and footer scenarios first; record the red run
-- [ ] 3.2 Implement `POST /terms`, the two cookies, the expiry of `_ga`, `_ga_*`, `_clck` and `_clsk` and the "Your choice" section with the privacy additions of D-6; record the green run
+- [x] 3.1 Write the tests for the POST, privacy-page and footer scenarios first; record the red run → red: 6 of 44 failed in `tracking`, `static-pages` and `agent-pairing` (the footer test moves with its code to 5.1)
+- [x] 3.2 Implement `POST /terms`, the two cookies, the expiry of `_ga`, `_ga_*`, `_clck` and `_clsk` and the "Your choice" section with the privacy additions of D-6; record the green run → green: 52 of 52 in those three files and `design`; `npm run typecheck` clean. The two vars entered `wrangler.jsonc` here, because `/terms` reads them
 
 ## 4. Middleware, notice and loader (D-2, D-5)
 
