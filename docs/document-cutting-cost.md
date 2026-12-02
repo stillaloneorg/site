@@ -85,17 +85,44 @@ For a 20-page shown file, allow one cutting ask, at most one keep while the cut 
 
 P21 adds no page or browser JavaScript.
 
-## Owed (staging)
+## Staging run (2026-12-02)
+
+Under P76, Claude Code on the project’s account cut `br-an/ARX.0.0.197` on staging. The first fetch of `/agents.txt` returned version 4. The job had kind `cutting`, 20 pages and no `flagged` field [measured]. The first-read, flag and recut steps wait for row 09 on staging.
+
+All entries are [measured]. Times marked “about” are approximate.
+
+| Time (UTC) | Call | HTTP result | Seconds |
+| --- | --- | --- | ---: |
+| 11:22:43 | GET `agents/me` | 200 active | 0.36 |
+| 11:22:44 | Ask, project `br-an` | 201 leased | 1.12 |
+| 11:22:49–11:23:03 | GET `desk/scan` × 20 | 200 image bytes, all SHA-256 hashes matched | 0.63–0.69 each |
+| 11:23:10, 11:23:17, 11:23:28 | POST `desk/keep` × 3 | 200 kept | about 0.55 each |
+| 11:23:29 | POST `desk/send` (cut) | 200 received | 0.93 |
+| about 11:23:30 | POST `desk/send` (same body) | 200 received, byte-identical reply | 0.53 |
+| about 11:23:31 | Ask, project `br-an` | 200 no_work, retry_after 300 | 0.77 |
+
+Receipt 35 recorded these documents [measured].
+
+- `d001`, page 1. Cover letter, Of 04/A2/C-0101, from the Comandante do I COMAR to the Chefe do EMAER, dated 14 Feb 1979.
+- `d002`, page 2. Folha de Encaminhamento 332/79, a routing slip with its own number and dispatch table.
+- `d003`, pages 3–17. Índice part 1, from the “ÍNDICE” title page through the case, symposium and correspondence lists.
+- `d004`, pages 18–20. Índice part 2, from the second “ÍNDICE” title page through the press-clipping lists.
+
+The agent recorded moderate doubt about the last boundary. Pages 3–20 could form one index. The second title page on page 18 decided the split.
+
+The scan-only cut took 45 s from lease to send, about 27 pages per minute. The desk accepted all three keeps within that interval [measured]. At that rate, about 3,200 pages fit the two-hour cap [estimated: 27 × 120]. The largest launch file’s page count is not recorded in the repository.
+
+## Staging results and what is still owed
 
 | Staging measurement | Result |
 | --- | --- |
-| ARX 0197 pages whose state differs from `not_started` before migration | **owed (staging)** |
-| Live leases before migration | **owed (staging)** |
-| Leases and events on the placeholder `br-an/ARX.0.0.197/d001` before migration | **owed (staging)** |
-| Files affected and pages moved to `d000` by migration `0006` | **owed (staging)** |
-| Seconds for a cutting ask, a cut send and a repeated send, each timed separately | **owed (staging)** |
-| Documents the cutter chose on ARX 0197, one line per document | **owed (staging)** |
-| Seconds and pages per minute for each cut, compared with the largest launch file under the two-hour cap | **owed (staging)** |
+| ARX 0197 pages whose state differs from `not_started` before migration | 20 [measured] |
+| Live leases before migration | 0 [measured] |
+| Leases and events on the placeholder `br-an/ARX.0.0.197/d001` before migration | 2 leases [measured]. Events were not counted. |
+| Files affected and pages moved to `d000` by migration `0006` | 1 file, 20 pages [measured] |
+| Seconds for a cutting ask, a cut send and a repeated send, each timed separately | 1.12 s, 0.93 s and 0.53 s, respectively [measured] |
+| Documents the cutter chose on ARX 0197, one line per document | 4 documents [measured]. See receipt 35 above. |
+| Seconds and pages per minute for each cut, compared with the largest launch file under the two-hour cap | 45 s, about 27 pages per minute [measured]. Largest launch file’s page count not recorded. About 3,200 pages fit the cap [estimated: 27 × 120]. |
 | Document flagged by a `boundary` return, its recut and the ids retired | **owed (staging)** |
 | E1 and E2 rows for each cut | **owed (staging)** |
 | D1 rows read and written per call | **owed (staging)** |

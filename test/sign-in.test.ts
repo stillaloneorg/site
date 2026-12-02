@@ -143,7 +143,9 @@ describe("Email link", () => {
     const token = new URL(env.EMAIL.lastLink()).pathname.slice(3);
     const old = await browser.get("/sign-in/link?t=" + token);
     expect(old.status).toBe(404);
-    expect(await old.text()).not.toMatch(/<link|<script|<img/i);
+    // Row 25's HTML 404 loads assets; no-referrer keeps the token out of their requests.
+    expect(old.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(await old.text()).not.toContain(token);
     expect(old.headers.getSetCookie()).toEqual([]);
     expect(await rows("SELECT used_at FROM sign_in_links")).toEqual([{ used_at: null }]);
     expect(await rows("SELECT person FROM sessions")).toEqual([]);

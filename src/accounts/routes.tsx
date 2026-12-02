@@ -297,6 +297,7 @@ function signupPage(c: Ctx, pending: Pending, handle?: string, fieldError?: stri
         minlength={3} maxlength={20} autocapitalize="none" value={handle} error={fieldError}
         hint="3 to 20 characters: lowercase letters, digits and underscore. It is public and cannot be changed." />}
       <Terms />
+      <p><a href="/terms" target="_blank" rel="noopener">Read the Terms and privacy on their own page (opens in a new tab)</a></p>
       <input type="hidden" name="terms_version" value={TERMS_VERSION} />
       <p><label><input type="checkbox" name="terms" /> I accept these Terms.</label></p>
       <button class="btn btn-primary" type="submit">{pending.existing ? "Accept and continue" : "Create account"}</button>
