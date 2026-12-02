@@ -52,6 +52,7 @@ Also left out: an edge cache (Open Question 4) and a gallery specimen, because t
 - The view switch keeps the mockup's segmented look, but it is two links that reload the page rather than tabs (Open Question 2).
 - "People who settled a line in the last hour" (174b) needs the settle queue (row 11). Open Question 5 asks which closings count.
 - The deferred sections come back in one follow-up change after the first slice run (Open Question 6).
+- Two departures from the prompt, by choice: `first_event_at` ("No history yet", "since launch") is not shown because this change draws no history (D-6), and the work view gets a new heading, "From scans to checked text", because the mockup's own heading sits over a deferred chart (D-5).
 
 ## Capabilities
 

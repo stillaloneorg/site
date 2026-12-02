@@ -32,7 +32,7 @@ Non-goals: any figure without a merged producer, history, sparklines, live motio
 
 The handler calls `staticPage(c, { title: "Analytics", current: "Analytics" }, …)`. That gives the shell, the theme cookie, the account header, and `private, no-cache` when signed out. The session middleware sets `private, no-store` when signed in. The content starts with a link to `/assets/analytics/v1/analytics.css`, after `pages.css`. The page has one `h1`, "Mission control".
 
-Under the `h1`, `<nav class="seg" aria-label="Analytics views">` holds the two views. The view not shown is a link (`/analytics` or `/analytics?view=work`). The view shown is a `<span aria-current="true">` with the same label. Under the site-shell contract only the main-menu copies may carry `aria-current` on a link, so the shown view is not a link. `analytics.css` restyles the mockup's segmented control (`analytics.html` `.seg`, round 2) for an `a` and a `span`. It uses tokens only and holds about 900 bytes [estimated]. Both views work without JavaScript because each one is its own server response. Departure from the mockup: the switch reloads the page instead of swapping tabs in place, and arrow-key switching is dropped (Open Question 2).
+Under the `h1`, `<nav class="seg" aria-label="Analytics views">` holds the two views. The view not shown is a link (`/analytics` or `/analytics?view=work`). The view shown is a `<span aria-current="true">` with the same label. Under the site-shell contract only the main-menu copies may carry `aria-current` on a link, so the shown view is not a link. `analytics.css` restyles the mockup's segmented control (`analytics.html` `.seg`, round 2) for an `a` and a `span`. It uses tokens only and holds about 900 bytes [estimated]. The mockup's `--hair` is not a token on `main` and becomes `--angel-hair`; every `var()` in the file must name a token of `public/assets/v2/tokens.css`. Both views work without JavaScript because each one is its own server response. Departure from the mockup: the switch reloads the page instead of swapping tabs in place, and arrow-key switching is dropped (Open Question 2).
 
 ### D-3. Every mockup figure, its one source, and what ships
 
@@ -69,7 +69,7 @@ No figure is computed by this page from raw records. The unread line subtracts t
 
 - Fresh: the live dot and "Totals last published: YYYY-MM-DD HH:MM UTC".
 - Stale: no dot, the same line, and the tinted notice "These totals are more than five minutes old."
-- `as_of` null (no row, unreadable JSON, failed read): "No totals available". Every totals figure is then a gap, and the project list is unaffected.
+- `as_of` null (no row, unreadable JSON, failed read): "No totals available", and, as on Status, no readout and no unread line are drawn. "Not published" is kept for a single value missing from a readable publication. The project list is unaffected.
 - Last run failed: the error notice "The last totals run failed at YYYY-MM-DD HH:MM UTC.", shown beside any earlier publication.
 - Run unreadable: "Last run: not available". A missing run does not hide valid totals.
 
@@ -84,7 +84,9 @@ The job's private `note` is never read.
 
 **The work.**
 
-- "From scans to checked text": two `.readouts` groups, so that no group has more than the grid's three columns. The first group is pages: "Measured pages" (`pages_known`), "Read once" (`pages_read_once`), "Read twice" (`pages_read_twice`). The second is "Lines waiting for a person" (`lines_waiting`, unit lines) and "Finished documents" (`documents_finished`, unit documents). Under them: "Read once and read twice count pages whose readings passed their automatic checks. Pages read twice are also counted as read once." (P24). The copy never calls them accepted.
+Both views put their content in the site's `.wrap`, not the 72-character `.text-page` column, so the readout labels have the full grid width.
+
+- "From scans to checked text" (a heading this change adds; the mockup's work tab opens with a sentence over a chart that is deferred): two `.readouts` groups, so that no group has more than the grid's three columns. The first group is pages: "Measured pages" (`pages_known`), "Read once" (`pages_read_once`), "Read twice" (`pages_read_twice`). The second is "Lines waiting for a person" (`lines_waiting`, unit lines) and "Finished documents" (`documents_finished`, unit documents). Under them: "Read once and read twice count pages whose readings passed their automatic checks. Pages read twice are also counted as read once." (P24). The copy never calls them accepted.
 - The unread line, from the same publication:
   - `pages_known` > 0 and both values numbers: "N of M measured pages are not yet read." with M = `pages_known` and N = `pages_known − pages_read_once`.
   - `pages_known` = 0: "No pages measured yet."
@@ -92,11 +94,11 @@ The job's private `note` is never read.
 
 **Both views** end with "More sections open as the work they measure starts." (Open Question 1 a).
 
-Numbers print with comma thousands separators (`1,234`), as in the mockup. Status keeps its own output.
+Numbers print with comma thousands separators (`1,234`), as in the mockup. Status keeps its own output, so the same `documents_finished` can read `1234` there; accepted, and noted for row 23 if Home shares the helper.
 
 ### D-6. Every counter at zero, and gaps
 
-| Field | Shown | Published 0 | Gap (missing, malformed, failed read) |
+| Field | Shown | Published 0 | Gap (value missing or malformed in a readable publication) |
 | --- | --- | --- | --- |
 | `pages_known` | both views | `0`, and "No pages measured yet." on The work | empty value and "Not published"; "Unread pages: not published." |
 | `pages_read_once` | The work | `0` | empty value and "Not published"; "Unread pages: not published." |
@@ -166,3 +168,15 @@ Astra high (Codex, read-only) said "reject", with 18 findings. Gemini Neon high 
 - Refused: a captioned table instead of readouts (Astra 11). The readouts follow Status and carry visible labels and units.
 - Refused: asserting a single publication read per response (Astra 14). The shared function makes it structural.
 - Changed: paused projects are no longer counted as open (Astra 2, Neon 1), and no project count is printed at all. Readouts are split into groups of at most three instead of adding CSS for five (Neon 4). The view switch gets the mockup's segmented look in one small stylesheet, and it marks the shown view on a non-link to keep the site-shell rule on `aria-current` (Astra 11, Neon 10).
+
+## Final-text review
+
+Fable (read-only) found 1 blocker, 4 should-fix and 5 nits in the text at `2775161`. Fixed in one commit:
+
+- Blocker: an exact 300-second boundary cannot be tested without a faked clock, so the scenario now uses 299 and 301 seconds.
+- An unreadable publication now draws no readout, as Status does, instead of five "Not published" readouts.
+- The mockup's `--hair` maps to `--angel-hair`, and a task checks every `var()`.
+- Two departures from the prompt are stated in "What Fred should know".
+- The wrapper is named, and the screenshot slugs are given.
+
+Left as nits: a negative unread count from hand-edited data (the minute job cannot produce one), the extra stylesheet request (Open Question 2 decides it), and the two number formats (noted in D-5).

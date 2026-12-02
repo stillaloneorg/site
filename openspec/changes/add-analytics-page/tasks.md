@@ -8,7 +8,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-9, six Open Questions) and the `analytics-page` delta
 - [x] 1.3 `npx --yes --package=@fission-ai/openspec@1.3.1 -- openspec validate add-analytics-page --strict` green
 - [x] 1.4 Draft reviews: Astra high (read-only) and Gemini Neon high. Each finding accepted or refused with a reason, applied in one round
-- [ ] 1.5 Final-text review: Fable (read-only); blockers fixed in one commit
+- [x] 1.5 Final-text review: Fable (read-only), 1 blocker, 4 should-fix, 5 nits; the blocker and the should-fix items fixed in one commit
 - [ ] 1.6 Pull request `feat/add-analytics-page--proposal` → `feat/add-analytics-page`
 
 ## 2. Gate: Fred approves the proposal
@@ -29,18 +29,18 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 4.1 Write the 14 scenario tests first; record the red run
 - [ ] 4.2 Implement the route, the view switch, both views, the readouts, the unread line, the project list and the closing sentence; record the green run
 - [ ] 4.3 Show that two mutations are caught: printing `0` for a `null` total, and listing a draft project
-- [ ] 4.4 `npm run typecheck` and the full suite green; `test/design.test.ts` passes with `analytics.css` (colour literals only in tokens)
+- [ ] 4.4 `npm run typecheck` and the full suite green; `test/design.test.ts` passes with `analytics.css` (colour literals only in tokens), and every `var()` in `analytics.css` names a token defined in `public/assets/v2/tokens.css`
 
 ## 5. Screenshots and knowledge layer
 
-- [ ] 5.1 `scripts/gallery-screenshots.sh`: add `/analytics` and `/analytics?view=work` to its paths
+- [ ] 5.1 `scripts/gallery-screenshots.sh`: add `["analytics", "/analytics"]` and `["analytics-work", "/analytics?view=work"]` to its paths, each with its own slug
 - [ ] 5.2 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the Analytics page, `readPublication`, `public/assets/analytics/v1/`; "State"), `docs/decisions.md` (Fred's answers)
 
 ## 6. Staging run (owed, after merge to `main` deploys staging)
 
 Requests to staging carry the Access service token only to the staging origin (P27). The screenshot script cannot send Access headers (staging check of 2026-12-02, finding 5), so screenshots come from an Access-authenticated browser.
 
-- [ ] 6.1 Both views at 1440, 1024 and 390 px in both themes, signed out and signed in; keyboard and visible focus on the view switch; JavaScript off; reduced motion on
+- [ ] 6.1 Both views at 1440, 1024 and 390 px in both themes, signed out and signed in; keyboard and visible focus on the view switch; JavaScript off; reduced motion on; at 1440 px the label "Lines waiting for a person" is not cut
 - [ ] 6.2 Mobile Lighthouse, throttled, on both views: score at least 95, LCP at most 2.5 s (aim 1.5 s), CLS at most 0.1; record requests and bytes, cold and warm, beside `/status` measured the same day. Name any third-party request; the injected Cloudflare beacon is row 33's and is recorded, not counted against this row. Field p75 INP waits for traffic
 - [ ] 6.3 With `wrangler d1 execute` on the staging database: `EXPLAIN QUERY PLAN` and rows read for the three reads of D-7, and the uncached response time of each view
 - [ ] 6.4 `X-Robots-Tag: noindex, nofollow` on both views
