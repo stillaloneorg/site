@@ -27,6 +27,12 @@ export function page(id = "p1") {
     VALUES (?, 'archive', 'portuguese-file/d001', 'not_started', 0, 0)`).bind(id).run();
 }
 
+export function fileRow(id: string, collection: string,
+  { opened = 0, cut = null }: { opened?: number; cut?: number | null } = {}) {
+  return db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, ?, ?)")
+    .bind(id, collection, opened, cut).run();
+}
+
 export async function firstReader(team: string | null = null) {
   await page();
   await person("reader-a", team);

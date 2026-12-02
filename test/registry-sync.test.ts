@@ -1,7 +1,11 @@
 import { expect, it } from "vitest";
+import { hash, randomId } from "../src/accounts/session";
+import instructions from "../src/agents/agents.txt";
 import { runJob } from "../src/desk/jobs";
+import { app } from "../src/index";
 import { projectOpen, syncRegistry } from "../src/registry/sync";
-import { db, rows } from "./desk-fixtures";
+import { agent, db, person, rows } from "./desk-fixtures";
+import { origin, testEnv } from "./helpers/sign-in";
 import { FakeGitHub, mergedAt, pages, project, registryEnv } from "./registry-github-fake";
 
 const path = "projects/br-an.yaml";
@@ -213,6 +217,52 @@ it("The registry sync stores the holder link", async () => {
       { id: "archive/A/p001", holder_url }, { id: "archive/A/p002", holder_url },
     ]);
   }
+});
+
+it("Synced pages wait in d000 until a cut", async () => {
+  const env = await registryEnv();
+  const gh = history("draft");
+  gh.commit({ "br-an/A.yaml": pages("A", "publish", 2) });
+  await syncRegistry(env, 100, gh.fetch);
+  expect(await rows("SELECT id, document FROM units ORDER BY holder_page")).toEqual([
+    { id: "br-an/A/p001", document: "br-an/A/d000" }, { id: "br-an/A/p002", document: "br-an/A/d000" },
+  ]);
+  expect(await rows("SELECT * FROM files")).toEqual([{ id: "br-an/A", collection: "br-an", opened_at: 100, cut_at: null }]);
+});
+
+it("A page list that adds pages makes its file uncut again", async () => {
+  const env = await registryEnv();
+  const gh = history("open");
+  gh.commit({ "br-an/A.yaml": pages("A", "publish", 2) });
+  await syncRegistry(env, 100, gh.fetch);
+  // This stands in for a cut send, covered in test/document-cutting.test.ts.
+  await db.batch([
+    db.prepare("UPDATE units SET document = file || '/d' || printf('%03d', holder_page) WHERE file = 'br-an/A'"),
+    db.prepare("UPDATE files SET cut_at = 110 WHERE id = 'br-an/A'"),
+  ]);
+  gh.commit({ "br-an/A.yaml": pages("A", "publish", 3) });
+  await syncRegistry(env, 160, gh.fetch);
+  expect(await rows("SELECT id, document FROM units ORDER BY holder_page")).toEqual([
+    { id: "br-an/A/p001", document: "br-an/A/d001" }, { id: "br-an/A/p002", document: "br-an/A/d002" },
+    { id: "br-an/A/p003", document: "br-an/A/d000" },
+  ]);
+  expect(await rows("SELECT cut_at FROM files WHERE id = 'br-an/A'")).toEqual([{ cut_at: null }]);
+
+  // Seed the volunteer and its paired key to exercise the real desk authentication.
+  await person("reader");
+  await agent("agent-a", "reader");
+  const bearer = "sa_" + randomId(32);
+  await db.prepare("UPDATE agents SET key_hash = ? WHERE id = 'agent-a'").bind(await hash(bearer)).run();
+  // Send the JSON and bearer headers used by a paired desk client.
+  const req = new Request(origin + "/desk/ask", { method: "POST", body: "{}",
+    headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" } });
+  const response = await app.request(req, undefined, testEnv());
+  expect(response.status).toBe(200);
+  const raw = await response.text();
+  expect(raw.includes(bearer) || /constraint/i.test(raw)).toBe(false);
+  const { version, status } = JSON.parse(raw);
+  expect(version).toBe(Number(/^Version: (\d+)$/m.exec(instructions)![1]));
+  expect(status).toBe("no_work");
 });
 
 it("An invalid file keeps the last good state", async () => {
