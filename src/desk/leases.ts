@@ -6,6 +6,13 @@ import { effectiveTeam } from "./people";
 import { readingStatements } from "./reading";
 import { write } from "./write";
 
+export const firstReadLimit = 174;
+
+function firstReadAllowed(collection: "p.id" | "?2") {
+  return `NOT EXISTS (SELECT 1 FROM lines ln JOIN units w ON w.id = ln.unit
+    WHERE ln.collection = ${collection} AND ln.status = 'open' AND w.text_use <> 'held' LIMIT 1 OFFSET ${firstReadLimit})`;
+}
+
 export const queueChoiceSql = `SELECT u.collection, u.document
 FROM projects p
 JOIN units u ON u.id = (
@@ -21,6 +28,7 @@ JOIN units u ON u.id = (
                       AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other', 'boundary'))
   ORDER BY f.opened_at, f.id LIMIT 1)
 WHERE p.state = 'open' AND p.kind = 'collection' AND (?2 IS NULL OR p.id = ?2)
+  AND ${firstReadAllowed("p.id")}
 ORDER BY u.opened_at, u.id LIMIT 1`;
 
 export const eventColumns = "(at, kind, action, idem_key, person, agent, family, model, team, collection, document, ref, detail)";
@@ -187,6 +195,7 @@ export async function ask(db: D1Database, agent: string, origin: string, project
           INSERT INTO events ${eventColumns}
           SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND pages.n > 0
             AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND state = 'open' AND kind = 'collection')
+            AND ${firstReadAllowed("?2")}
             AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = ?1 AND ${live})
             AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = ?3 AND ${live})
             AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
@@ -237,7 +246,7 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
   if (reason === "boundary") {
     const kind = await db.prepare("SELECT kind FROM leases WHERE id = ? AND agent = ?").bind(lease, agent).first("kind");
     if (!kind) return { status: "not_your_lease" } as const;
-    if (kind !== "reading") return { status: "bad_submission", field: "reason" } as const;
+    if (kind === "cutting") return { status: "bad_submission", field: "reason" } as const;
   } else if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
     return { status: "bad_submission", field: "reason" } as const;
   }

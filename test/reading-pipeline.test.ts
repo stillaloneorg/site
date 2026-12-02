@@ -1,14 +1,14 @@
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import { align, compare, normalize, rule, script, tokens, W, type Item, type Token } from "../src/desk/compare";
-import { secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
+import { queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
-import { readTotals } from "../src/desk/totals";
+import { publishTotals, readTotals } from "../src/desk/totals";
 import worker, { app } from "../src/index";
-import { agent, db, decide, fileRow, first, firstReader, page, person, rows, second, secondReader } from "./desk-fixtures";
+import { agent, db, decide, fileRow, first, firstReader, page, person, rows, second, secondReader, waiting } from "./desk-fixtures";
 import raw from "./fixtures/pairs.json?raw";
 import { origin, testEnv } from "./helpers/sign-in";
 
@@ -18,17 +18,17 @@ const pageId = (n: number, source = file) => source + "/p" + String(n).padStart(
 const documentId = (n: number, source = file) => source + "/d" + String(n).padStart(3, "0");
 const fingerprint = (n: number) => n.toString(16).padStart(64, "0");
 
-async function openCollection(source = file) {
+async function openCollection(source = file, collection = "archive") {
   await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
-    VALUES ('archive', 'collection', 'open', '{"language":"pt"}', 'sample', 0)`).run();
-  await fileRow(source, "archive", { cut: 0 });
+    VALUES (?, 'collection', 'open', '{"language":"pt"}', 'sample', 0)`).bind(collection).run();
+  await fileRow(source, collection, { cut: 0 });
 }
 
-function shownPage(n: number, { document = n, source = file, sha256 = fingerprint(n) } = {}) {
+function shownPage(n: number, { document = n, source = file, sha256 = fingerprint(n), collection = "archive", opened = 0 } = {}) {
   return db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state,
     text_use, scan_use, scan_sha256, opened_at, changed_at)
-    VALUES (?, 'archive', ?, ?, ?, 'not_started', 'publish', 'shown', ?, 0, 0)`)
-    .bind(pageId(n, source), documentId(document, source), source, n, sha256);
+    VALUES (?, ?, ?, ?, ?, 'not_started', 'publish', 'shown', ?, ?, ?)`)
+    .bind(pageId(n, source), collection, documentId(document, source), source, n, sha256, opened, opened);
 }
 
 async function readOnce(n: number, reader: string, at: number, document = n) {
@@ -402,25 +402,138 @@ it("Missing first text, a bad digest or a changed scan leaves the second slot em
   }
 });
 
+it("Either reader can return a wrong cut and a retired lease cannot send", async () => {
+  const { firstKey, secondKey } = await readingDesk();
+  await shownPage(1).run();
+  const at = now() - hour;
+  await readOnce(2, "agent-a", at);
+  await readOnce(3, "agent-a", at + 1, 2);
+  const firstJob = await reply(firstKey, "ask", {}, 201, "leased");
+  expect(firstJob).toMatchObject({ kind: "reading", document: documentId(1) });
+  const secondJob = await offered(secondKey, 2, 2, 3);
+  const readings = () => rows("SELECT id, reading_a, a_at, reading_b FROM units WHERE file = ? ORDER BY id", file);
+  const before = await readings();
+
+  await agent("probe", "reader-b", "gpt", "gpt-6.2-astra", "high");
+  const probe = await bearerFor("probe");
+  const returned = (lease: string) => rows(`SELECT detail ->> '$.reason' AS reason FROM events
+    WHERE kind = 'lease' AND action = 'returned' AND ref = ?`, lease);
+  await reply(firstKey, "return", { lease: firstJob.lease, reason: "boundary" }, 200, "returned");
+  expect(await returned(firstJob.lease)).toEqual([{ reason: "boundary" }]);
+  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: null }]);
+  await reply(probe, "ask", {}, 200, "no_work");
+
+  const source = "west/notes";
+  await openCollection(source, "west");
+  await shownPage(1, { source, collection: "west" }).run();
+  await firstSend(firstKey, ["West sheet"]);
+
+  await db.prepare("INSERT INTO people (id, joined_at, project) VALUES ('project', 0, 1)").run();
+  await agent("cutter", "project");
+  const cutter = await bearerFor("cutter");
+  const cut = await reply(cutter, "ask", {}, 201, "leased");
+  expect(cut).toMatchObject({ kind: "cutting", file });
+  await reply(cutter, "send", { lease: cut.lease, documents: [{ first: 1, last: 1 }, { first: 2, last: 2 },
+    { first: 3, last: 3 }] }, 200, "received");
+  await reply(secondKey, "send", submission(secondJob), 410, "lease_expired");
+  expect(await returned(secondJob.lease)).toEqual([{ reason: "recut" }]);
+  expect((await testEnv().SCANS.list({ prefix: "attempts/" + secondJob.lease })).objects).toEqual([]);
+  expect(await rows("SELECT id FROM events WHERE kind = 'lease' AND action = 'submitted' AND ref = ?", secondJob.lease)).toEqual([]);
+  expect(await readings()).toEqual(before);
+
+  const other = await reply(secondKey, "ask", { project: "west" }, 201, "leased");
+  expect(other).toMatchObject({ kind: "second_reading", document: documentId(1, source) });
+  await reply(secondKey, "return", { lease: other.lease, reason: "boundary" }, 200, "returned");
+  expect(await returned(other.lease)).toEqual([{ reason: "boundary" }]);
+  expect(await rows("SELECT cut_at FROM files WHERE id = ?", source)).toEqual([{ cut_at: null }]);
+  await reply(probe, "ask", { project: "west" }, 200, "no_work");
+});
+
+it("A collection over its limit refuses new first reads and resumes at the limit", async () => {
+  await waiting(Array(175).fill("line"));
+  await page("held");
+  await db.exec("UPDATE units SET text_use = 'held' WHERE id = 'held'");
+  await db.exec("INSERT INTO lines (id, unit, collection, status, opened_at) VALUES ('held-line', 'held', 'archive', 'open', 0)");
+  await openCollection();
+  await shownPage(1).run();
+  await readOnce(2, "agent-a", now() - hour);
+  const source = "west/notes";
+  await openCollection(source, "west");
+  await shownPage(1, { source, collection: "west", opened: 1 }).run();
+  await person("third");
+  await agent("third-agent", "third");
+
+  const secondJob = await reply(await bearerFor("agent-b"), "ask", { project: "archive" }, 201, "leased");
+  expect(secondJob).toMatchObject({ kind: "second_reading", document: documentId(2) });
+  const bindings = testEnv();
+  const batch = vi.spyOn(bindings.DB, "batch");
+  let taken: D1PreparedStatement;
+  try {
+    const other = await reply(await bearerFor("agent-a"), "ask", {}, 201, "leased", bindings);
+    expect(other).toMatchObject({ kind: "reading", project: "west", document: documentId(1, source) });
+    taken = batch.mock.calls[0][0][0];
+  } finally {
+    batch.mockRestore();
+  }
+  // Bypass queue choice and bind the same first-read event statement to the ready archive document.
+  const claim = taken.bind("third-agent", "archive", documentId(1), "over-limit");
+  await expect(claim.run()).rejects.toThrow(/NOT NULL constraint failed: events\.idem_key/);
+  expect(await rows(`SELECT id FROM events WHERE kind = 'lease' AND action = 'taken' AND collection = 'archive'
+    AND coalesce(detail ->> '$.kind', 'reading') = 'reading'`)).toEqual([]);
+
+  await decide("a2:1", "close-one", "third");
+  const resumed = await reply(await bearerFor("third-agent"), "ask", { project: "archive" }, 201, "leased");
+  expect(resumed).toMatchObject({ kind: "reading", project: "archive", document: documentId(1) });
+});
+
+it("Minute totals show waiting pages, oldest wait and mean send-to-send time by family, with a gap on read failure", async () => {
+  const at = 100000;
+  await firstReader();
+  await secondReader();
+  await first(at - 90000);
+  for (const age of [3600, 600]) {
+    const unit = "waiting-" + age;
+    await page(unit);
+    await first(at - age, unit, unit);
+  }
+  await page("twice");
+  const a = await first(at - 1800, "twice", "first-twice");
+  await second(a.id, [], at - 600, "twice", "second-twice");
+  await publishTotals(db, at);
+  const expected = { second_waiting_claude: 3, second_oldest_wait_claude: 90000, second_mean_wait_gpt: 1200,
+    second_waiting_gpt: 0, second_oldest_wait_gpt: null, second_waiting_day: 1 };
+  expect(await readTotals(db)).toMatchObject({ as_of: at, values: expected });
+  await db.exec("DROP TABLE totals");
+  expect(await readTotals(db)).toMatchObject({ as_of: null,
+    values: Object.fromEntries(Object.keys(expected).map(name => [name, null])) });
+});
+
 it("The second-read choice, the throttle and lines per document use indexes", async () => {
   const at = now();
   const families = ["claude", "gemini", "grok", "muse", "other"];
   const ranked = partners("gpt-6.2-astra", "high");
+  async function explain(sql: string, ...args: (number | string | null)[]) {
+    const plan = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(...args).all<{ detail: string }>();
+    const details = plan.results.map(row => row.detail);
+    // SQLite names the table alias in the plan. Include aliases from each query and its correlated subqueries.
+    const tables = new Set(["units", "lines", "events"]);
+    for (const match of sql.matchAll(/\b(?:FROM|JOIN)\s+(?:units|lines|events)\s+(?:AS\s+)?(\w+)/gi)) tables.add(match[1]);
+    expect(details.filter(detail => tables.has(/^SCAN (\w+)/i.exec(detail)?.[1] ?? ""))).toEqual([]);
+    return details.join("\n");
+  }
   for (const [sql, choices, cutoff, index] of [
     [secondFallbackSql, families, at - 86400, "units_second_family"],
     [secondChoiceSql, ranked, at, "units_second_pair"],
     [secondFallbackSql, families, at, "units_second_family"],
   ] as const) {
-    const plan = await db.prepare("EXPLAIN QUERY PLAN " + sql)
-      .bind(at, null, "astra", "volunteer", "gpt", JSON.stringify(choices), cutoff).all<{ detail: string }>();
-    const details = plan.results.map(row => row.detail);
-    expect(details.join("\n")).toMatch(new RegExp(`\\bSEARCH\\b.*\\b${index}\\b.*\\ba_at<`, "i"));
-    // SQLite names the table alias in the plan. Include aliases from each query and its correlated subqueries.
-    const tables = new Set(["units", "lines", "events"]);
-    for (const match of sql.matchAll(/\b(?:FROM|JOIN)\s+(?:units|lines|events)\s+(?:AS\s+)?(\w+)/gi)) tables.add(match[1]);
-    expect(details.filter(detail => tables.has(/^SCAN (\w+)/i.exec(detail)?.[1] ?? ""))).toEqual([]);
+    const plan = await explain(sql, at, null, "astra", "volunteer", "gpt", JSON.stringify(choices), cutoff);
+    expect(plan).toMatch(new RegExp(`\\bSEARCH\\b.*\\b${index}\\b.*\\ba_at<`, "i"));
   }
-  // Section 6 adds the throttle and the open lines per document.
+  const document = await explain(`SELECT count(*) FROM units u CROSS JOIN lines l
+    WHERE u.document = ? AND l.unit = u.id AND l.status = 'open'`, documentId(1));
+  expect(document).toMatch(/\bSEARCH\b.*\bunits_document\b/i);
+  expect(document).toMatch(/\bSEARCH\b.*\blines_unit_status\b/i);
+  expect(await explain(queueChoiceSql, at, null, "astra")).toMatch(/\bSEARCH\b.*\blines_open_collection\b/i);
 });
 
 it("A neither decision opens a replacement and keeps the passage waiting", async () => {

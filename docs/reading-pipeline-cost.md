@@ -25,3 +25,15 @@ On 2026-12-02, in the local Workers test pool (workerd through Vitest, an Apple 
 | Two 64 KB pages, 42 words changed, D = 84 | 23,664 | 1,987,776 | 4 ms | 5 ms |
 
 One page stays well under the 50 ms budget of D-7 step 9, so W stays 2,000,000 and is fixed with `layout-2`. A whole second-read send of 20 such 64 KB pages through `/desk/send` took 115 ms wall time in the same pool, D1 and R2 included; it read one R2 object of 1,331,141 bytes (the first send's texts) and wrote one of 1,331,141 bytes [measured]. Peak memory was not measurable in the pool: the trace keeps (D + 1)(D + 2) / 2 integers, about 1 million (4 MB) at D = 1,414 and about 3,600 at D = 84, plus one small object per token, about 12,000 per 64 KB page [estimated: `compare.ts`]. A Worker's 128 MB holds the 20 pages' texts and one page's trace at a time.
+
+## The first-read throttle (task 6.2)
+
+On 2026-12-02 a throwaway test ran `queueChoiceSql` naming one collection and summed `meta.rows_read` [measured]:
+
+| Open lines in the collection | Rows read by the choice | Rows read by the throttle's `NOT EXISTS` alone |
+| --- | ---: | ---: |
+| 175 on pages not held | 352 | 350 |
+| 175 not held and 500 on a held page | 1,352 | 1,350 |
+| 675, all on held pages | 1,355 (the choice offers the page) | 1,350 |
+
+Each open line visited costs two rows: its `lines_open_collection` entry and the primary-key probe of its page's `text_use`. So the throttle reads at most 2 × (175 + the collection's open lines on held pages) rows per candidate collection, once in the choice and once in the `taken` guard. Held pages are row 10's and few; 500 open lines on them cost 1,000 rows per call.

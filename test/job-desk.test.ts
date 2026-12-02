@@ -293,6 +293,7 @@ it("The queue's choice uses an index, never a scan of units", async () => {
   const details = plan.results.map(row => row.detail);
   expect(details.filter(detail => /\bSCAN\b/i.test(detail))).toEqual(["SCAN p"]);
   expect(details.some(detail => /\bSEARCH\b.*\bunits_first_read\b/i.test(detail))).toBe(true);
+  expect(details.some(detail => /\bSEARCH\b.*\blines_open_collection\b/i.test(detail))).toBe(true);
 });
 
 it("A submission writes the reading once and a retry gets the same receipt", async () => {

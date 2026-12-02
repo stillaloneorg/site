@@ -4,7 +4,7 @@ import { publishTotals, readTotals } from "../src/desk/totals";
 import { db, page, rows, waiting } from "./desk-fixtures";
 
 it("Two readers at the same moment get the same values and as_of", async () => {
-  await waiting(["l1"]);
+  const { a, b } = await waiting(["l1"]);
   await page("unread");
   await db.exec("UPDATE people SET project = 1 WHERE id = 'reader-a'");
   await db.exec("UPDATE agents SET last_call = CASE owner WHEN 'reader-a' THEN 11 ELSE 22 END");
@@ -16,6 +16,13 @@ it("Two readers at the same moment get the same values and as_of", async () => {
   expect(reads[0]).toEqual({ as_of: at, values: {
     pages_known: 2, pages_read_once: 1, pages_read_twice: 1, lines_waiting: 1,
     documents_finished: 1, volunteers: 0, project_readers_last_seen: 11, first_event_at: firstEvent,
+    second_waiting_claude: 0, second_oldest_wait_claude: null, second_mean_wait_claude: null,
+    second_waiting_gpt: 0, second_oldest_wait_gpt: null, second_mean_wait_gpt: b.at - a.at,
+    second_waiting_gemini: 0, second_oldest_wait_gemini: null, second_mean_wait_gemini: null,
+    second_waiting_grok: 0, second_oldest_wait_grok: null, second_mean_wait_grok: null,
+    second_waiting_muse: 0, second_oldest_wait_muse: null, second_mean_wait_muse: null,
+    second_waiting_other: 0, second_oldest_wait_other: null, second_mean_wait_other: null,
+    second_waiting_day: 0,
   } });
   expect(reads[1]).toEqual(reads[0]);
 });
@@ -31,6 +38,13 @@ it("A failed read of the totals row gives gaps for every total", async () => {
   const gaps = { as_of: null, values: {
     pages_known: null, pages_read_once: null, pages_read_twice: null, lines_waiting: null,
     documents_finished: null, volunteers: null, project_readers_last_seen: null, first_event_at: null,
+    second_waiting_claude: null, second_oldest_wait_claude: null, second_mean_wait_claude: null,
+    second_waiting_gpt: null, second_oldest_wait_gpt: null, second_mean_wait_gpt: null,
+    second_waiting_gemini: null, second_oldest_wait_gemini: null, second_mean_wait_gemini: null,
+    second_waiting_grok: null, second_oldest_wait_grok: null, second_mean_wait_grok: null,
+    second_waiting_muse: null, second_oldest_wait_muse: null, second_mean_wait_muse: null,
+    second_waiting_other: null, second_oldest_wait_other: null, second_mean_wait_other: null,
+    second_waiting_day: null,
   } };
   expect(await readTotals(db)).toEqual(gaps);
   await db.exec("DROP TABLE totals");
