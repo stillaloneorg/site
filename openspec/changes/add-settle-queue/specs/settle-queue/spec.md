@@ -43,7 +43,7 @@ For a page whose scan may be shown, the page SHALL show the whole current scan, 
 - **THEN** no text of the single reading appears in any response; the pair's line shows both readings' literal span text labelled A and B, and no agent id, owner, model, family or effort appears in the HTML
 
 ### Requirement: One guarded decision
-A Review decision SHALL be written in one batch with the decision event, the settler's ledger row, the line's closing and, on the last open line, the page's settlement, only when the person is eligible, the line is open, its comparison is the one shown, its page is readable with text that may be published, and its project is open. A refused decision SHALL write nothing and SHALL name its reason (`bad_answer`, `unknown_line`, `already_settled`, `own_work`, `changed`, `unavailable`, `project_paused`, `decision_reused`). The answers SHALL be A, B, a typed text, or Can't read recorded as the text `[illegible]`, and no other; a typed text or `[illegible]` SHALL close the line as decided and be spliced into the agreed text in place of reading A's span. A repeated decision id SHALL return its first receipt only for the same person, line, control and text.
+A Review decision SHALL be written in one batch with the decision event, the settler's ledger row, the line's closing and, on the last open line, the page's settlement, only when the person is eligible, the line is open, its page's scan fingerprint is the one shown, its page is readable with text that may be published, and its project is open. A refused decision SHALL write nothing and SHALL name its reason (`bad_answer`, `unknown_line`, `already_settled`, `own_work`, `changed`, `unavailable`, `project_paused`, `decision_reused`). The answers SHALL be A, B, a typed text, or Can't read recorded as the text `[illegible]`, and no other; a typed text or `[illegible]` SHALL close the line as decided and be spliced into the agreed text in place of reading A's span. A repeated decision id SHALL return its first receipt only for the same person, line, control and text.
 
 #### Scenario: Two eligible people post for the same line. The second gets ‘already settled’ and the next line without writing anything
 - **GIVEN** two eligible people shown the same open line, and a second open line
@@ -56,9 +56,9 @@ A Review decision SHALL be written in one batch with the decision event, the set
 - **THEN** both decisions are written, each person has one `settling` row of 10 points, and the page settles once
 
 #### Scenario: A POST after the pair or rights change writes nothing
-- **GIVEN** a line shown to an eligible person, then, in turn, its comparison id differing from the one posted, its page's scan fingerprint replaced, its page's text set to `held`, its page's scan use set to `none`, and its project paused
+- **GIVEN** a line shown to an eligible person, then, in turn, its page's scan fingerprint replaced, its page's text set to `held`, its page's scan use set to `none`, and its project paused
 - **WHEN** the person POSTs the shown decision in each case
-- **THEN** each POST is refused `changed`, `changed`, `unavailable`, `unavailable` and `project_paused`, and no event, ledger row or line changes
+- **THEN** each POST is refused `changed`, `unavailable`, `unavailable` and `project_paused`, the reason carried in the redirect, and no event, ledger row or line changes
 
 #### Scenario: A corrected text reaches the original and a bare Neither keeps its replacement open
 - **GIVEN** a page with two open lines, and another page with one open line
@@ -92,7 +92,7 @@ Skip SHALL move to the next line without any write, and a skipped line SHALL not
 Each Review decision SHALL store in its event detail its sitting, the server's time of serving the line, the seconds from then to the decision, and whether the browser held the post for Undo. Skips, unposted lines, undone choices, refused posts, retries, decisions without timing and invalid observations SHALL not enter timing. The page SHALL show the median time to decide (seconds less the Undo wait) and the count over the person's valid decisions of the current sitting.
 
 #### Scenario: The server records seconds since the line was served in E5 detail, including without scripts
-- **GIVEN** a line served at a known server time
+- **GIVEN** a line served at a known server time, with the route's clock fixed in the test
 - **WHEN** the person posts A twelve seconds later without scripts, and another line is posted by the script after its five-second wait
 - **THEN** the first E5 detail holds `seconds` 12 and `delay` 0, and the second holds its seconds and `delay` 5
 

@@ -28,13 +28,12 @@ Non-goals: practice settling and the Work page (23); translation flags (12); dis
 ### D-1. Migration `0008_settle_queue.sql`
 
 ```sql
-CREATE INDEX events_decision_item ON events(item) WHERE kind = 'decision';
 CREATE INDEX events_decision_person ON events(person, at) WHERE kind = 'decision';
 ```
 
-- `events_decision_item` finds the E5 of each decided line of a page for the agreed text (D-10) without scanning `events`; E5 `item` is the line id.
-- `events_decision_person` reads one person's decisions of today for the timing readout (D-9).
-- Both are partial, so only E5 inserts pay for them. No table, no column, no backfill; the nightly export is unchanged (it copies tables, not indexes). Row 10 adds no migration (P96), so `0008` is the next free number after row 09's `0007`; if another change lands `0008` first, this one takes the next free number.
+- `events_decision_person` reads one person's decisions of a sitting for the timing readout (D-9).
+- The E5 of a decided line needs no index: every E5 `line_settled` has one `settling` ledger row, unique by line (`ledger_settling_line`), whose `event` is the E5 id, so D-10 reaches it through the ledger by primary key [Fable review S6].
+- The index is partial, so only E5 inserts pay for it. No table, no column, no backfill; the nightly export is unchanged (it copies tables, not indexes). Row 10 adds no migration (P96), so `0008` is the next free number after row 09's `0007`; if another change lands `0008` first, this one takes the next free number.
 
 ### D-2. Routes and states
 
@@ -43,11 +42,11 @@ All in `src/desk/review.tsx`, mounted in one row 11 block of `src/index.tsx`, be
 | Route | State |
 | --- | --- |
 | any `/review…` route signed out | **Sign-in:** `requirePerson`'s card; `safeNext` maps every path that starts with `/review` (query included) to `/review`, so sign-in returns there from the start page and from a line URL [Astra review 15]. Neither reading is shown. |
-| `GET /review` | **Start:** the three rules (D-6), the readout of the person's last sitting (D-9), the waiting count from the totals, and a choice of open collection (all, or one by its registry `title`), with "Start settling" (a GET form to `/review/line` that starts a sitting, D-9). |
+| `GET /review` | **Start:** the three rules (D-6), the waiting count from the totals, and a choice of open collection (all, or one by its registry `title`), with "Start settling" (a GET form to `/review/line` that starts a sitting, D-9). |
 | `GET /review/line?collection=&skip=&sitting=` | **A line** (D-3, D-5); or **own work only** when the chosen collections have open, readable lines and every one of them is barred by D-4 ("The lines waiting here are on pages your agents read. Someone else settles them."); or **empty** in every other case: nothing open, everything skipped or unavailable ("Nothing is waiting here for you now." with the site-wide waiting count from the totals, a gap if that read fails) [Astra review 16]. |
-| `POST /review/line` | The decision (D-8), then `303` to the next line, carrying `collection`, `skip` and an outcome notice: settled (+10), recorded text (+10), or **busy** ("Someone settled this line first. Here is the next one.") for `already_settled`, or "This line changed since it was shown" for the other refusals. |
-| `GET /review/scan/<page id>?v=<scan sha256>` | The page image (D-5), `private, no-store`. |
-| `GET /review/done?sitting=` | **End:** the sitting's lines settled, its settling points and median seconds (D-9), "Resume" and "Back to the dashboard". |
+| `POST /review/line` | The decision (D-8), then `303` to the next line, carrying `collection`, `skip`, `sitting` and `done=settled` or `refused=<reason>`; the next page shows one notice per code: settled "Recorded. +10"; **busy** `already_settled` "Someone settled this line first. Here is the next one."; `own_work` "Your agents read this page. Someone else settles it."; `changed` "The scan of this page changed after it was shown."; `unavailable` "This page can no longer be settled."; `project_paused` "This collection is paused."; `bad_answer` and `decision_reused` "That answer was not recorded."; `unknown_line` "That line does not exist." Tests read the code [Fable review S2]. |
+| `GET /review/scan?page=<page id>&v=<scan sha256>` | The page image (D-5), `private, no-store`; page ids hold slashes, so they go in the query as on `/desk/scan`. |
+| `GET /review/done?sitting=` | **End**, reached by the "Stop for now" link on every line: the sitting's lines settled, its settling points and median seconds (D-9), "Resume" and "Back to the dashboard". |
 
 The tabs of the mockup for translation flags and disputes are rows 12 and 18; this page shows only settling.
 
@@ -57,10 +56,10 @@ One read per offer, in `settle.ts`:
 
 1. **Candidate open lines:** `lines_open_collection` for the open projects (`projects.state = 'open'`), or the one chosen, joined to `units` by primary key.
 2. **Open lines per document:** counted over those lines grouped by today's `units.document` (row 09 D-8), every open line of the document counted, eligible or not.
-3. **Eligible lines:** a line is eligible when it has a comparison and all four offsets (a line without them, from before `0007`, is never offered and waits for repair; none exists outside tests, row 09 D-1), its E4 names the page's current `reading_a` and `reading_b` (D-4), its page is `readable` (`leases.ts`), no reading in `reading_a` or `reading_b` came from an agent the person owns (D-4), and its id is not in `skip`.
-4. **Order:** documents by fewest open lines (step 2), then the oldest `opened_at` among the document's eligible lines, then document id (Question 1); within the document, page by `holder_page`, then `a_start`, so a person moves down the page they are looking at and the scan is reused from the browser's cache.
+3. **Eligible lines:** a line is eligible when it has a comparison and all four offsets (a line without them, from before `0007`, is never offered and waits for repair; none exists outside tests, row 09 D-1), its page is `readable` (`leases.ts`), no reading in `reading_a` or `reading_b` came from an agent the person owns (D-4), and its id is not in `skip`.
+4. **Order:** documents by fewest open lines (step 2), then the oldest `opened_at` among the document's eligible lines, then document id (Question 1); within the document, page by `holder_page`, then `a_start`, so a person moves down the page they are looking at.
 
-`skip` is a comma-separated list of at most 20 line ids carried in the URL and in the form [design value]; the oldest is dropped when it is full, so a line skipped more than 20 skips ago can come back in the same sitting. It is not stored [Astra review 16].
+`skip` is repeated `skip=` parameters, at most 20 line ids, carried in the URL and in the form [design value]; the scan route ignores it; the oldest is dropped when it is full, so a line skipped more than 20 skips ago can come back in the same sitting. It is not stored [Astra review 16].
 
 **Why nearest finished first.** In the human-only replay on the pilot's Sonnet + Sol pairs, one person finished 18 of 20 documents in a simulated hour nearest-first against 16 in the original order, and 6 instead of 2 in the first ten minutes [measured in a replay simulation, at an assumed 10 s per decision: `settle-exp/REPORT.md`, Document replay]. The order changes only which line comes next; no line is settled differently. P57's oldest-first rule governs the agents' job queue, not this one.
 
@@ -68,17 +67,17 @@ One read per offer, in `settle.ts`:
 
 ### D-4. Nobody settles their own agents' work
 
-- **Who is barred:** the owners of the agents named in the page's two E2s (`events.agent` → `agents.owner`), whatever the agents' state: a removed or re-paired agent keeps its row and its owner (rows 03, 06). The test is row 03's `decideLine` guard, reused in the offer, the scan route and the POST, together with a check that the line's E4 `a` and `b` are the page's current `reading_a` and `reading_b`, so the owners checked are those of the pair shown [Astra review 2]. No code changes a filled slot today (row 10 empties none, P92, P96); the check costs one comparison of two columns.
+- **Who is barred:** the owners of the agents named in the page's two E2s (`events.agent` → `agents.owner`), whatever the agents' state: a removed or re-paired agent keeps its row and its owner (rows 03, 06). The test is row 03's `decideLine` guard, reused in the offer, the scan route and the POST. The owners checked are those of the pair shown: a line id belongs to one second send and its `comparison` never changes (replacements copy it), and no code changes a filled slot (row 10 empties none, P92, P96) [Fable review S5; Astra review 2 withdrawn].
 - **Where it is checked:** the offer never selects the line; `GET /review/scan` serves a page only if the person has at least one eligible open line on it; the POST's E5 insert carries the same guard, so a direct POST writes nothing and is refused `own_work`.
 - **Project accounts** may settle (Fred's project account owns a reader; Fred settles as himself, 216, 217). Their settling points follow the rate table like anyone's; rankings filter project accounts (row 19, row 03 carry note).
 
 ### D-5. What the page shows
 
-- **The scan, whole page** (201). For `scan_use = 'shown'`, an `<img>` of `GET /review/scan/<page id>?v=<scan_sha256>`. The route checks the session, the person's eligibility for an open line on that page (D-4), the project's state, `scan_use = 'shown'`, `text_use = 'publish'`, and that `v` equals the current non-null `units.scan_sha256` [Astra review 3]; reads `scans/<file>/pNNN` from `SCANS`; refuses (404, nothing written) when the object is missing or its `customMetadata.sha256` differs; and answers with the stored content type, `private, no-store`, so a rights change takes effect on the next request. Consecutive lines of one page fetch the image again; task 6.4 measures it. No crop and no resize: the Worker has no image library, and positions are not built (201).
+- **The scan, whole page** (201). For `scan_use = 'shown'`, an `<img>` of `GET /review/scan?page=<page id>&v=<scan_sha256>`. The route checks the session, the person's eligibility for an open line on that page (D-4), the project's state, `scan_use = 'shown'`, `text_use = 'publish'`, and that `v` equals the current non-null `units.scan_sha256` [Astra review 3]; reads `scans/<file>/pNNN` from `SCANS`; refuses (404, nothing written) when the object is missing or its `customMetadata.sha256` differs; and answers with the stored content type, `private, no-store`, so a rights change takes effect on the next request. Consecutive lines of one page fetch the image again; task 6.4 measures it. No crop and no resize: the Worker has no image library, positions are not built (201), and zoom needs the full resolution. This departs from P21's "Scans are served at the size shown, never the original file" (`comum-executoras.md`, Performance); Question 8 puts it to Fred [Fable review B1].
 - **The holder's copy.** For `scan_use = 'holder_link'`, the page shows `units.holder_url` and the holder page number as a link that opens only on click (`rel="noopener noreferrer"`, `target="_blank"`); no proxy, embed or preload.
 - **Withheld.** For `scan_use = 'none'`, `text_use = 'held'`, a missing or changed scan, or a missing holder link, the line is not offered (`readable` already excludes the first, second and last); the offer also reads the scan's R2 metadata (`head`, no body) and, when the object is missing or its hash differs, shows "The scan for this page is unavailable." with Skip only: no A, B, Neither or Can't read [Astra review 1].
-- **The two readings of the line.** The offer resolves E4 `a` and `b` to their E1 `submitted` objects, reads each once from `SCANS`, checks each page text against its E1 SHA-256, and shows, for each side, the text of the lines the span touches with the span marked (`<mark>`), an empty span shown as a caret marked "nothing here". A missing object or a hash that does not match withholds the line (it stays open and waiting for repair; it is skipped for this offer and logged without text). The texts are shown as written: no folding, no normalisation.
-- **Labels.** "Reading A" and "Reading B" only. No agent, owner, model, family or effort is shown before or after the choice (Question 4); attribution stays in the events.
+- **The two readings of the line.** The offer resolves E4 `a` and `b` to their E1 `submitted` objects, reads each once from `SCANS`, checks each page text against its E1 SHA-256, and shows, for each side, the text of the lines the span touches with the span marked (`<mark>`), an empty span shown as a caret marked "nothing here". A missing object or a hash that does not match withholds the line (it stays open and waiting for repair; it is skipped for this offer and logged without text); after three such lines in one offer the person gets the empty state. The texts are shown as written: no folding, no normalisation.
+- **Labels.** "Reading A" and "Reading B" only, A always being the first reading. No agent, owner, model, family or effort is shown before or after the choice (Question 4); attribution stays in the events. The mockup swaps the two at random and names both families after the choice; neither is built (contradictions table) [Fable review S8].
 - **Reference.** Project title, page id, document id and "line N of reading A" (the line of the first non-separator byte of A's span, or of the span start when it has none). This is a guide for the eye, not a passage id (D-10).
 - **No first reading before a second.** A line exists only after both readings, so a page with a single reading is never shown (invariant 3, 182).
 
@@ -96,29 +95,29 @@ One read per offer, in `settle.ts`:
 ### D-7. Controls and Undo
 
 - **A**, **B**: submit buttons `answer=a`, `answer=b`. The POST accepts only `a`, `b`, `text` and `illegible`; any other value, bare `neither` included, is refused `bad_answer` before the writer runs [Astra review 8].
-- **Neither:** a `<details>` holding a textarea, pre-filled with A's span with its edge separators trimmed, and a submit `answer=text`. Buttons insert `[illegible]` and `[?…?]` (marks `agents.txt` already uses). The text must keep the page's spelling, mistakes and gap marks (rule 1).
+- **Neither:** a `<details>` holding a textarea, pre-filled with A's span with its edge separators trimmed, and a submit `answer=text`. Buttons insert `[illegible]` and `[?…?]` (the marks row 09's spec and tests use). The text must keep the page's spelling, mistakes and gap marks (rule 1).
 - **Can't read:** submit `answer=illegible`, recorded as the text `[illegible]` (Question 3).
 - **Skip:** a link to the next line with this line added to `skip`; no write, no E5, no points, not timed.
-- **Undo:** with the script, a submit is held for five seconds behind a notice "Settled. Undo" (key U); Undo or closing the tab in that time sends nothing. After five seconds the form posts. Without the script the form posts at once. A committed E5 is never changed; a wrong decision is a dispute (row 18).
+- **Undo:** with the script, a submit is held for five seconds behind a notice "Sending in 5 s. Undo" (key U); Undo or closing the tab in that time sends nothing. After five seconds the form posts. Without the script the form posts at once. A committed E5 is never changed; a wrong decision is a dispute (row 18).
 - **Keys (script only):** 1 and 2 for A and B, N Neither, I Can't read, S Skip, U Undo, Z Zoom. Every control is a real button or link, reachable by keyboard and labelled for screen readers without the script.
 
 ### D-8. The decision write
 
 `decideLine` gains two optional fields; existing callers pass neither and keep today's behaviour, including throwing when a guard fails [Astra review 7].
 
-- **`text`** with `answer: "text"`: 1 to 2,000 characters [design value], `\r\n` and `\r` stored as `\n`, no other control character. Can't read posts `illegible`, stored as answer `text` with text `[illegible]`. The line closes `decided`, like `a` and `b`. Bare `neither` and its replacement stay for existing callers; Review never posts it.
-- **`review`**: `{comparison, scan, sitting, served_at, delay}`. When present, the E5 insert's guard also requires `l.comparison = comparison` and that E4's `a` and `b` are the page's current slots (the pair shown is still the line's), the page `readable` (which includes `text_use = 'publish'`), `units.scan_sha256` equal to the `scan` shown (null for a holder-linked page), and the project `open`. Row 03's guards stay: line `open`, person known, not an owner of either reading's agent.
-- **E5 detail** becomes `{"answer","replacement_line"}` as today, plus, when given, `"text"`, and for Review `"control"` (`a`, `b`, `text` or `illegible`: the button used), `"comparison"`, `"sitting"`, `"served_at"`, `"seconds"`, `"delay"` (D-9). Spans are not copied into E5: the line row holds them and never changes after it closes, and the E5 names the line.
-- **Refusals (Review only).** When the batch aborts and no E5 has the key, `decideLine` with `review` makes one read of the line and returns a named refusal: `unknown_line`, `already_settled` (not `open`), `own_work`, `changed` (comparison or slots differ, or the scan changed), `unavailable` (not readable), `project_paused`. If that read finds every guard still true, the error was not a guard failure and is rethrown (a 500, nothing written). A failed guard writes nothing.
-- **Retries.** The page carries a random 16-byte decision id drawn when the line is served; the key is `decision:<id>` as today. Whenever `write` returns a receipt for a Review POST, on its first lookup or after a failed batch, Review reads that E5 and reports success only if its person, line, control and text match the POST; otherwise it answers `decision_reused` and nothing more is written. Two simultaneous POSTs with one id and different answers therefore give one success and one `decision_reused` [Astra review 7].
+- **`text`** with `answer: "text"`: 1 to 65,536 bytes of UTF-8 (row 07's page limit), `\r\n` and `\r` stored as `\n`, tabs kept, no other control character [Fable review S9]. Can't read posts `illegible`, stored as answer `text` with text `[illegible]`. The line closes `decided`, like `a` and `b`. Bare `neither` and its replacement stay for existing callers; Review never posts it.
+- **`review`**: `{control, scan, sitting, served_at, delay}`. When present, the E5 insert's guard also requires the page `readable` (which includes `text_use = 'publish'`), `units.scan_sha256` equal to the `scan` shown (null for a holder-linked page; registry sync can change it), and the project `open`. Row 03's guards stay: line `open`, person known, not an owner of either reading's agent.
+- **E5 detail** becomes `{"answer","replacement_line"}` as today, plus, when given, `"text"`, and for Review `"control"` (`a`, `b`, `text` or `illegible`: the button used), `"scan"`, `"sitting"`, `"served_at"`, `"seconds"`, `"delay"` (D-9). Spans are not copied into E5: the line row holds them and never changes after it closes, and the E5 names the line.
+- **Refusals (Review only).** When the batch aborts and no E5 has the key, `decideLine` with `review` makes one read of the line and returns a named refusal, the first that applies in this order: `unknown_line`, `already_settled` (not `open`), `own_work`, `project_paused`, `unavailable` (not readable), `changed` (the scan fingerprint differs). If that read finds every guard still true, the error was not a guard failure and is rethrown (a 500, nothing written). A failed guard writes nothing.
+- **Retries.** The page carries a random 16-byte decision id drawn when the line is served, 22 URL-safe characters (any other form is refused `bad_answer` before the writer); the key is `decision:<id>` as today. `write` returns the same `{id, at}` for a first write and a retry, so after every Review write Review reads that E5 by id and reports success only if its person, line, control and text match the POST; otherwise it answers `decision_reused` and nothing more is written. Two simultaneous POSTs with one id and different answers therefore give one success and one `decision_reused` [Astra review 7].
 - **Typed text in the agreed text.** `Choice` in `compare.ts` gains `{span, text}`. `agreedText` puts `lead + text + trail` in place of A's span, where `lead` and `trail` are the runs of spaces, tabs and line breaks at the start and end of A's span (a single space where a run is empty; when A's span is only separators, `lead` is that run and `trail` a space), then `normalize` runs once as before, so a typed word never joins its neighbours and A's line breaks at the span's edges are kept. Worked case [estimated: by hand from row 09 D-7]: A `over the  north field.`, B `over the north feild.`, item A ` field.`, B ` feild.`; typed `field.` gives `over the north field.`.
-- **Raw pair and scan at the POST.** The POST reads no R2 object. The raw objects are named by their content's SHA-256 and nothing in the code deletes or rewrites them (row 07 audit fix); the offer checked both hashes and the scan's; the POST binds the scan fingerprint shown and the pair's E2 ids through the D1 guards above. An object lost by hand between offer and POST lets the decision commit; `settledPage` then refuses the page (D-10) and it waits for repair [accepted: rare, recoverable; Astra review 1, partly refused].
+- **Raw pair and scan at the POST.** The POST reads no R2 object. The raw objects are named by their content's SHA-256 and nothing in the code deletes or rewrites them (row 07 audit fix); the offer checked both hashes and the scan's; the POST binds the scan fingerprint shown through the D1 guards above, and the line id fixes the pair. An object lost by hand between offer and POST lets the decision commit; `settledPage` then refuses the page (D-10) and it waits for repair [accepted: rare, recoverable; Astra review 1, partly refused].
 
 ### D-9. Seconds per line (201)
 
-- **A sitting** starts when the person presses "Start settling": the server puts its time in `sitting` on the URL and every form of that sitting. The line page carries `served_at`, the server's time when it rendered the line. On a successful POST the server stores `sitting`, `served_at`, `seconds = at − served_at` and `delay` (5 when the script held the post for Undo, else 0) in the E5 detail. **Time to decide** is `seconds − delay`. An observation is valid when `sitting ≤ served_at ≤ at` and the time to decide is 0 to 3,600 seconds [design value]; otherwise `seconds` is stored and the observation is counted as missing [Astra review 14].
+- **A sitting** starts when the person presses "Start settling": the server puts its time in `sitting` on the URL and every form of that sitting. The line page carries `served_at`, the server's time when it rendered the line. On a successful POST the server stores `sitting`, `served_at`, `seconds = at − served_at` and `delay` (5 when the script held the post for Undo, else 0) in the E5 detail. **Time to decide** is `seconds − delay`. A choice undone and made again on the same line posts with the line's `served_at`, so its time includes the undone wait. An observation is valid when `sitting ≤ served_at ≤ at` and the time to decide is 0 to 3,600 seconds [design value]; otherwise `seconds` is stored and the observation is counted as missing [Astra review 14].
 - **Excluded:** skips, lines left without a POST, Undo (nothing is posted), refused POSTs (nothing is written) and retries (the receipt already exists).
-- **The readout:** "This sitting: median N s a line, M lines", the median time to decide over the person's valid E5 observations with that `sitting`, read through `events_decision_person` from `at ≥ sitting`; E5s without timing (older or non-Review) are not counted. With none it reads "No lines settled in this sitting". The start page shows the person's last sitting; the end state shows the sitting's figures and its settling points.
+- **The readout** on the line and end states: "This sitting: median N s a line, M lines", the median time to decide over the person's valid E5 observations with that `sitting`, read through `events_decision_person` from `at ≥ sitting`; E5s without timing (older or non-Review) are not counted. With none it reads "No lines settled in this sitting". The end state adds the sitting's settling points.
 - `served_at` comes from the form and is not signed: a person can only distort their own timing, which pays nothing [accepted risk].
 - **The cost note** records seconds per line (median, quartiles and sample size), lines per page including pages with zero lines, queue order, credit, query plans and costs, and compares with 8.7 decisions per page for Sonnet + Sol under the pilot's every-difference rule [measured: `followup-results.md` section A]; staging evidence decides whether positions are needed (201).
 
@@ -128,12 +127,12 @@ One read per offer, in `settle.ts`:
 
 1. Reads the page's E4 by its key, built from B's E2 key (`attempt:<attempt>` gives `comparison:<page>:<attempt>`, row 09 hand-off), and the two E1 objects through its `a` and `b`; checks both SHA-256s; a missing or changed text is an error, never an empty text.
 2. Runs `compare(a, b)` to get the items settled with B's span (`fromB`; row 09 does not store them), checking that its `rule` equals E4's `detail.rule`.
-3. Reads the closed lines of that comparison and their E5s through `events_decision_item`. Each item of `compare`'s `open` list must have exactly one final decision: a `decided` line with those offsets, reached directly or through a chain of `returned` lines (bare `neither`) and their replacements. `a` gives `{span, side: "A"}`, `b` gives `{span, side: "B"}`, `text` gives `{span, text}`. An item with no final decision, a line without spans, or a decision whose offsets match no item is an error, never a silent A [Astra review 4, 5].
-4. `agreedText(a, b, choices)` with `choices` = each `fromB` item as `{span, side: "B"}` plus the final decisions (D-8); a page with no item gets only the `fromB` choices.
+3. Reads the closed lines of that comparison (`lines_unit_status`) and their E5s through their `settling` ledger rows (`ledger_settling_line`, then `events` by primary key). Each item of `compare`'s `open` list must have exactly one final decision: a `decided` line with those offsets, reached directly or through a chain of `returned` lines (bare `neither`) and their replacements. `a` gives `{span, side: "A"}`, `b` gives `{span, side: "B"}`, `text` gives `{span, text}`. An item with no final decision, a line without spans, or a decision whose offsets match no item is an error, never a silent A [Astra review 4, 5].
+4. `settledText(a, b, rule, items)`, a pure function in `settle.ts` doing steps 2 to 5 on texts and decisions already read, gives the agreed text: `agreedText(a, b, choices)` with `choices` = each `fromB` item as `{span, side: "B"}` plus the final decisions (D-8); a page with no item gets only the `fromB` choices.
 5. Splits the agreed text on `\n` and numbers every line from 1; each non-empty line is a passage `<page id>/lN` (row 08 D-2, row 09 D-8). Blank lines keep their number and are not passages.
 6. Returns `{page, document, revision, rule, text, passages: [{id, text}]}`: `text` is the agreed text, `revision` the id of the last event that settled the page (the last E5 of its lines, or B's E2 when it had none) [Astra review 4].
 
-`settledDocument(db, scans, document)` returns the pages of a current document in `holder_page` order, or `null` while any page is unsettled or any line of it is open. Nothing is stored: rows 12 and 13 call the same functions, so the passage numbers are the same everywhere. The numbers are those of the first settlement. How a correction after a dispute keeps or changes passage ids when it adds or removes a line is row 18's to decide; this change gives no later revision [Astra review 10].
+`settledDocument(db, scans, document)` returns the pages of a current document in `holder_page` order, or `null` while any page is unsettled or any line of it is open. Nothing is stored: rows 12 and 13 call the same functions, and row 10's seed, which reads D1 and R2 through its own Node adapter, calls `settledText` on what it read, so the text and passage numbers are the same everywhere [Fable review S4]. The numbers are those of the first settlement. How a correction after a dispute keeps or changes passage ids when it adds or removes a line is row 18's to decide; this change gives no later revision [Astra review 10].
 
 ### D-11. Settlement and pay
 
@@ -149,24 +148,25 @@ Binding calls per request [estimated: count of the calls in this design]; rows, 
 
 | Call | D1 | R2 | Rows written |
 | --- | --- | --- | --- |
-| `GET /review` | session (1, row 04), totals (1), open projects (1), last sitting's timing (1) | 0 | 0 (the session's `last_seen` hourly, row 04) |
+| `GET /review` | session (1, row 04), totals (1), open projects (1) | 0 | 0 (the session's `last_seen` hourly, row 04) |
 | `GET /review/line` | session (1), next line (1), E4 and E1 of the pair (1), totals (1, empty state only), sitting timing (1) | 1 get per distinct raw object (1 or 2), 1 head of the scan | 0 |
 | `GET /review/scan/…` | session (1), eligibility (1) | 1 get | 0 |
-| `POST /review/line` | session (1), `write` lookup and batch (2), receipt check (1, retry only), refusal read (1, refusal only) | 0 | E5, ledger `settling`, line update, replacement (bare `neither` only), and on the last line the readings' ledger rows and the unit |
+| `POST /review/line` | session (1), `write` lookup and batch (2), E5 read by id (1, every write), refusal read (1, refusal only) | 0 | E5, ledger `settling`, line update, replacement (bare `neither` only), and on the last line the readings' ledger rows and the unit |
 
-A raw object holds a whole send, every page of one document at up to 64 KB of text each [estimated: row 07's limit; the send has no page cap, Astra review 12]; the offer reads at most two. The scan is up to 517 KB [measured] and is fetched again for each line of a page (`no-store`). The build measures both on staging, the scan's transfer time separately from LCP. No query scans `units`, `lines` or `events`; the waiting count comes from the one precomputed total (P24, invariant 2).
+A raw object holds a whole send, every page of one document at up to 64 KB of text each [estimated: row 07's limit; the send has no page cap, Astra review 12]; the offer reads at most two. The scan is up to 517 KB [measured] and is fetched again for each line of a page (`no-store`). The build measures both on staging, the scan's transfer time separately from LCP. No query scans `units` or `events`. The offer reads every open line of the chosen collections (D-3): that is this change's database risk under P21, measured in task 6.2. The waiting count comes from the one precomputed total (P24, invariant 2).
 
 **Pages (P21).** Review is a new signed-in page: Lighthouse mobile performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, measured on staging behind sign-in with the largest page; page script ≤ 2,048 bytes and stylesheet ≤ 4 KB uncompressed [design values], both measured and recorded. Every other page keeps its budget with 0 bytes added: the shell, tokens and shared stylesheet are not changed.
 
 ## Risks
 
+- **Anyone signed in can settle** (Question 6). Nothing limits who settles before row 17's rate limits and row 18's disputes: one click on Can't read closes a line with `[illegible]` for 10 points, and a reader's owner with a second account passes invariant 4's check, which knows accounts, not people (row 09 Risks, "One owner, several accounts").
 - **Two people on one line.** Without claims, two settlers can be shown the same line; the second POST gets `already_settled`, no points and the next line, and their seconds are lost. At launch the first slice's settler is Fred (217). Staging records how often it happens [accepted: rare and recoverable at launch].
 - **The scan is the LCP element.** A 517 KB page image on throttled mobile may miss 2.5 s; D-6 names the fallback.
 - **Offer cost grows with open lines** (D-3), with no cap; measured at 10,000 with a backlog.
 - **A's line breaks and the typed text.** `agreedText` keeps A's separators at the span's edges; a typed text that should change a line break at the edge cannot (it can inside the text) [accepted: the line-break cases that matter settle by rule under `layout-2`].
 - **Timing can be distorted by the person** (unsigned `served_at`); it pays nothing.
 - **Seed and typed text.** Row 10's seed reads `answer` from E5; a `text` answer needs its `text` in the record and the shared `agreedText`. Row 10 is built before the staging run of this change (task 2.1); this change's build then edits `pool.ts` to take each page's text and choices from `settledPage` and adds `text` and `control` to each line of the record, with a test comparing a seeded record with a typed answer to an expected invented record (task 3.3) [Astra review 11].
-- **Raw object lost after an offer** leaves the line open; `settledPage` refuses the page; repair is row 13's (row 09 Risks).
+- **Raw object lost after an offer**: the decision still commits (D-8); `settledPage` refuses the page; repair is row 13's (row 09 Risks).
 
 ## Rollback
 
@@ -183,6 +183,9 @@ Revert the staging Worker: `/review` answers 404 again. Keep `0008` (two indexes
 | "Your rank in settling", "Settled today, everyone", per-collection counts | mockup; P24 and invariant 2 (one precomputed source); row 19 | Only `lines_waiting` is shown; rank is row 19 |
 | A volunteer's hint from another archive | mockup; decision 93 (a credited hint later, outside the reading pair; Stage A has no Blue Book) | Not built |
 | "Report a problem with this scan" | mockup | Not built: no destination exists before row 18 |
+| Scan served at the size shown, never the original file | P21 (`comum-executoras.md`, Performance); decision 201 (whole page with zoom) | The original file is served; Question 8 |
+| Readings A and B swapped at random on screen; both families named after the choice | mockup | Not built: A is always the first reading, so position bias cannot be told from first-reader quality later; families hidden (Question 4) |
+| Number tiles for handwritten digits, the Pause key, "Documents this session helped finish", the count of own-agent lines | mockup | Not built: the editor covers numbers; "Stop for now" ends a sitting; no extra queries |
 
 ## Open Questions for Fred
 
@@ -193,17 +196,19 @@ Answer as "1a, 2a"; option (a) is the default and the build uses it unless Fred 
 3. **What do Neither and Can't read commit?** (a) Neither records the text the person typed and Can't read records `[illegible]`, both closing the line like A or B (D-8); (b) both reopen the line as a bare Neither does today (row 03), with no text, for someone else.
 4. **Does the settler see who read A and B?** Invariant 3 and decision 182 cover only the readers; REV-15 shows families after the fact. (a) No reader, owner, model or family shown, before or after the choice; attribution stays in the events; (b) show the model family after the choice.
 5. **How are seconds per line recorded?** (a) the server time when the line was served, carried in the page, subtracted at the POST and stored in the E5 (D-9); (b) a browser timer posted with the decision.
-6. **What checks a person's settling at launch?** P92 and P96 removed the known lines, hold and redo of people. (a) None at launch: disputes (row 18) correct wrong decisions, and checks on settlers are designed with the tests change after the first slice measurement (P96); (b) also let Fred block a person's settling by hand, like his agent hold (P92).
+6. **What checks a person's settling at launch?** P92 and P96 removed the known lines, hold and redo of people. Consequence of (a): any signed-in account earns 10 points a line, Can't read included, and an owner's second account can settle that owner's lines and trigger their reading pay, until rows 17 (rate limits) and 18 (disputes). (a) None at launch: disputes (row 18) correct wrong decisions, and checks on settlers are designed with the tests change after the first slice measurement (P96); (b) also let Fred block a person's settling by hand, like his agent hold (P92).
 7. **May an agent above a measured accuracy settle some kinds of line, and what is published when nobody settles?** (a) No change now: every open line waits for a person; item 122 stays open (P70) and agents settling lines is its own later row (P75); the settle-without-people experiment licenses no kind yet (1 to 35 lines per kind, 95% upper error bounds of 7 to 95% [measured: `settle-exp/REPORT.md`]); (b) decide 122 now.
+8. **May the scan be served as its original file?** P21 says scans are served at the size shown, never the original file; decision 201 asks for the whole page with zoom, which needs the full resolution, and the Worker has no image library. (a) Serve the original (62 to 517 KB a page [measured: `docs/scans-and-sync-cost.md`]) and report task 6.4's numbers; (b) also store a smaller copy of each page when scans are loaded (row 05's loader) and serve it until the person zooms.
 
 ## What rows 12, 13, 18 and 23 can rely on
 
 | Name | File | Use |
 | --- | --- | --- |
 | `settledPage(db, scans, page)`, `settledDocument(db, scans, document)` | `src/desk/settle.ts` | the agreed text, passage ids `<page id>/lN` and revision of a settled page; `null` while a line is open (row 12's source; row 13's check) |
-| `Choice = {span, side} \| {span, text}`, `agreedText` | `src/desk/compare.ts` | the one splice; row 10's seed passes `text` choices too |
-| E5 `decision` / `line_settled` `detail` | `events` | `answer` (`a`, `b`, `text`, `neither`), `text`, `replacement_line`, and for Review `comparison`, `served_at`, `seconds`, `delay` |
-| `events_decision_item`, `events_decision_person` | `0008` | decisions by line; one person's decisions by time |
+| `Choice = {span, side} \| {span, text}`, `agreedText` | `src/desk/compare.ts` | the one splice |
+| `settledText(a, b, rule, items)` | `src/desk/settle.ts` | the agreed text and passages from texts and decisions already read; row 10's seed calls it |
+| E5 `decision` / `line_settled` `detail` | `events` | `answer` (`a`, `b`, `text`, `neither`), `text`, `replacement_line`, and for Review `control`, `scan`, `sitting`, `served_at`, `seconds`, `delay` |
+| `events_decision_person` | `0008` | one person's decisions by time |
 | `/review` routes and states | `src/desk/review.tsx` | row 23's Work page links to `/review`; row 12 adds its flags beside it; row 18 its disputes |
 
 ## Findings of the reviews
@@ -213,7 +218,7 @@ Answer as "1a, 2a"; option (a) is the default and the build uses it unless Fred 
 | Astra row | Finding | Decision | Change |
 | --- | --- | --- | --- |
 | 1 | A POST can commit after the scan or a raw text is lost; Neither and Can't read stayed available without a scan | Partly accepted | The offer checks the scan's R2 metadata and shows Skip only on failure; the POST binds the scan fingerprint shown. Refused: R2 reads at every POST (objects are content-named and never deleted by code; a loss is rare and recoverable, and `settledPage` refuses the page) (D-5, D-8) |
-| 2 | Owner check follows the current slots, not the pair shown | Accepted | E4 `a`, `b` must equal the current slots in offer, scan and POST (D-3, D-4, D-8) |
+| 2 | Owner check follows the current slots, not the pair shown | Accepted, then withdrawn after Fable S5 | The line id fixes the pair and no code changes a filled slot; the check was cut (D-4) |
 | 3 | Scan route admitted holder-linked pages; cache header overridden by `session`; cache skips authorization | Accepted | `scan_use = 'shown'`, publishable text, `v` equal to the current fingerprint; `private, no-store` (D-2, D-5) |
 | 4 | `fromB` items are not `Choice`s; `text` missing from the return | Accepted | `fromB` wrapped as side B; `text` returned (D-10) |
 | 5 | Lines without spans had no recovery path | Partly accepted | Never offered; `settledPage` fails rather than publish A. Refused: recovery logic (no such line exists outside tests, row 09 D-1) (D-3, D-10) |
@@ -229,3 +234,21 @@ Answer as "1a, 2a"; option (a) is the default and the build uses it unless Fred 
 | 15 | `safeNext` with a line URL lands on `/` | Accepted | Any `/review…` path maps to `/review` (D-2) |
 | 16 | Own-work state shown for other reasons; skip bound | Accepted | Own-work only when every readable open line is barred; neutral empty state otherwise; 20-skip bound stated (D-2, D-3) |
 | 17 | Scenarios that cannot show their result; 17 not 16 | Accepted | Scenarios rewritten; Undo tested under a fake clock with a positive control, real browser by hand on staging (spec, tasks) |
+
+**Final text (`e431655`).** Fable (read-only subagent): fix first, 1 blocker, 10 should-fix, 12 nits. Fixed in one commit, re-read by the writer; not reviewed again.
+
+| Fable | Finding | Decision | Change |
+| --- | --- | --- | --- |
+| B1 | Serving the original scan departs from P21 ("at the size shown") without telling Fred | Accepted | Contradictions row and Question 8 (default: original, measured) |
+| S1 | Anyone signed in can settle; Fred not told | Accepted | Question 6, Risks, proposal |
+| S2 | Refusal reasons have no carrier | Accepted | `refused=<reason>` and one notice per code (D-2) |
+| S3 | `write` cannot tell a retry from a first write | Accepted | E5 read by id after every Review write; cost table (D-8) |
+| S4 | `settledPage` not callable from row 10's Node seed | Accepted | Pure `settledText` shared by both (D-10, hand-off, task 3.3) |
+| S5 | Comparison and slot guard unreachable | Accepted | Cut; the line id fixes the pair (D-4, D-8, spec) |
+| S6 | `events_decision_item` not needed | Accepted | E5 through the `settling` ledger row; `0008` is one index (D-1, D-10) |
+| S7 | Self-contradictions on cost, cache and lost objects | Accepted | Reworded (D-3, Expected cost, Risks) |
+| S8 | Mockup differences missing (random A/B order, families after the choice, others) | Accepted | Contradictions rows (D-5) |
+| S9 | Text validation refused tabs and long spans | Accepted | Up to 65,536 bytes, tabs kept (D-8) |
+| S10 | The Undo test had no runner in CI | Accepted | `test/review-script.node-test.ts` in `npm test` (tasks) |
+| Nits | Scan route path; `agents.txt` claim; hand-off fields; Undo copy; re-made choice timing; fixed clock; repeated `skip`; decision id format; offer retry bound; refusal order; start-page readout; cost note aggregates | Accepted | All applied |
+

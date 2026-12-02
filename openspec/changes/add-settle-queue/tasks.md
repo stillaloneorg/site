@@ -1,4 +1,4 @@
-TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/settle-queue/spec.md` has one test with its exact title in `test/settle-queue.test.ts` (17 tests). Use invented pages, texts and scans only, the migrated local `DB` and `SCANS`, the normal session routes, `test/desk-fixtures.ts` and `test/helpers/sign-in.ts`. The Skip and Undo test runs `review.js` under `node --test` with a fake clock and a minimal fake form (submit counted, `pagehide` fired), including the positive control that a choice is submitted once after five seconds; the Skip half runs in the Workers pool. Real browser behaviour (native form post, tab close) is checked by hand on staging in task 8.3.
+TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/settle-queue/spec.md` has one test with its exact title in `test/settle-queue.test.ts` (17 tests). Use invented pages, texts and scans only, the migrated local `DB` and `SCANS`, the normal session routes, `test/desk-fixtures.ts` and `test/helpers/sign-in.ts`. The Undo half of the Skip and Undo test lives in `test/review-script.node-test.ts`, run by `node --test test/review-script.node-test.ts` with a fake clock and a minimal fake form (submit counted, `pagehide` fired), including the positive control that a choice is submitted once after five seconds; the build adds that command to `npm test` so CI runs it; the Skip half runs in the Workers pool. Real browser behaviour (native form post, tab close) is checked by hand on staging in task 8.3.
 
 Writer: the executor the integrator names at build time. The Claude session reviews the diff, runs the checks and commits. Every commit carries `Signed-off-by:`.
 
@@ -7,7 +7,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.1 Read `main` at `0a7a5d6`, row 09's design (`9043f63`) and build (pull request 40, `0d666e0`), row 10's proposal (`e9f9caf`), decisions through P99, the mockup and the replay report
 - [x] 1.2 `proposal.md`, `design.md`, `tasks.md` and the `settle-queue` delta
 - [x] 1.3 `openspec validate add-settle-queue --strict` green
-- [ ] 1.4 Reviews of the draft (Astra high, read-only; Gemini Neon high not run: quota) and of the final text (Fable), each finding accepted or refused with a reason, one fix round each
+- [x] 1.4 Reviews of the draft (Astra high, read-only; Gemini Neon high not run: quota) and of the final text (Fable), each finding accepted or refused with a reason, one fix round each
 - [ ] 1.5 Pull request `feat/add-settle-queue--proposal` → `feat/add-settle-queue`
 
 ## 2. Gate: Fred approves the proposal
@@ -22,11 +22,11 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - [ ] 3.1 Tests first: "Two eligible people post for the same line…", "A POST after the pair or rights change writes nothing", "A corrected text reaches the original and a bare Neither keeps its replacement open", "A repeated decision returns its receipt and a different answer cannot reuse it", "Concurrent final lines settle the page and pay each eligible reading once"; unit tests of the `{span, text}` splice (separators kept at both edges, a span of separators only, a page edge); record the red run
 - [ ] 3.2 `decideLine`'s optional `text` and `review`, the named refusals (Review only; existing callers still throw), the receipt check on both receipt paths, the answer allow-list; `Choice` `{span, text}` in `agreedText`; existing callers (`test/desk-fixtures.ts`, `scripts/staging-run.ts`) unchanged and green; record the green run
-- [ ] 3.3 Row 10's `pool.ts`: the seed takes each page's text and choices from `settledPage` and records `text` and `control` per line; a test compares a seeded page with a typed answer to an expected invented record before `verify`
+- [ ] 3.3 Row 10's `pool.ts`: the seed builds each page's text with `settledText` on the texts and decisions it read and records `text` and `control` per line; a test compares a seeded page with a typed answer to an expected invented record before `verify`
 
 ## 4. Choice, eligibility, scan and the page
 
-- **Files:** `migrations/0008_settle_queue.sql`, `src/desk/settle.ts`, `src/desk/review.tsx`, `src/index.tsx` (row 11 block), `src/accounts/session.ts`, `public/assets/review/v1/review.css`, `public/assets/review/v1/review.js`, `test/settle-queue.test.ts`, `test/sign-in.test.ts`.
+- **Files:** `migrations/0008_settle_queue.sql`, `src/desk/settle.ts`, `src/desk/review.tsx`, `src/index.tsx` (row 11 block), `src/accounts/session.ts`, `public/assets/review/v1/review.css`, `public/assets/review/v1/review.js`, `test/settle-queue.test.ts`, `test/review-script.node-test.ts`, `package.json` (the `npm test` line), `test/sign-in.test.ts`.
 
 - [ ] 4.1 Tests first: the sign-in, nearest-first, tie and recut, own-work, scan, anonymous pair, second-person, Skip and Undo, no-script, and both timing scenarios; record the red run
 - [ ] 4.2 `0008`; the choice query, the eligibility guard shared by offer, scan and POST; the routes and states of D-2; the scan route; `safeNext` gains `/review`; record the green run
@@ -37,7 +37,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - **Files:** `src/desk/settle.ts`, `test/settle-queue.test.ts`.
 
 - [ ] 5.1 Test first: "An open line blocks English and a settled page yields ordered source passage ids"; record the red run
-- [ ] 5.2 `settledPage` and `settledDocument` (D-10); record the green run
+- [ ] 5.2 `settledText`, `settledPage` and `settledDocument` (D-10); record the green run
 
 ## 6. Measurements (`docs/settle-queue-cost.md`)
 
@@ -59,5 +59,5 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 8.3 With the staging dossier's actual cut and its open lines, verify both receipts, owners and permissions per page under 216, 220 and P44; with a line still open, sign in as the test account and check that the queue and a direct POST refuse its own reader's line and wrote nothing; check Undo, closing the tab and the no-script post in a real browser
 - [ ] 8.4 Fred settles the dossier's lines through Review as himself
 - [ ] 8.5 `settledDocument` for each document; check the handoff to English (passages in order, no open line)
-- [ ] 8.6 Cost note: seconds per line (median, quartiles, sample size), lines per page including pages with zero lines, queue order, credit, query costs; comparison with 8.7 decisions per page [measured: `followup-results.md` section A]; whether positions are needed (201); how often two people met one line
+- [ ] 8.6 Cost note, aggregates only (no page id of the dossier, invariant 5): seconds per line (median, quartiles, sample size), lines per page including pages with zero lines, queue order, credit, query costs; comparison with 8.7 decisions per page [measured: `followup-results.md` section A]; whether positions are needed (201); how often two people met one line
 - [ ] 8.7 Row 10's private export and its verification on Fred's settled pages, typed answers included, run and recorded outside the repository; no dossier, page, name, scan or answer of it in any repository file or report (invariant 5); publication follows P97 (publish on the private staging copies, export privately, discard the copies)
