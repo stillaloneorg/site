@@ -1,42 +1,42 @@
 ## ADDED Requirements
 
 ### Requirement: Support page
-The site SHALL serve `GET /support` in the shell with the menu item "Support" marked current, to anyone, in this order: the first screen with the heading "Help build the three tools this subject has never had: one timeline, one map, one search."; "What we are building" with the timeline, the map of connections and the full search drawn as server-rendered SVG and each labelled a future tool; "Why keep looking?" with the film "The plan", a "Support this" link to Give money, and the line "0 aliens confirmed. We publish that too."; Give money; Bring us the missing file (Documents, Archivists, Translators and Scientists with data; the checks of provenance and rights; no classified material or private details never released); Give time; What money never buys (no influence on results, no early access to data, no place in the rankings, no order on this page); Supporters. Drawn pages and results SHALL be labelled as illustrations and SHALL carry no archive reference, date or result presented as real. The page SHALL quote "Still Alone has no company of its own; gifts are received by the founder's company in Brazil and spent only on the project." exactly.
+The site SHALL serve `GET /support` in the shell with the menu item "Support" marked current, to anyone, in this order: the first screen with the heading "Help build the three tools this subject has never had: one timeline, one map, one search."; "What we are building" with the timeline, the map of connections and the full search drawn as server-rendered SVG and each labelled a future tool; "Why keep looking?" with the film "The plan", a "Support this" link to Give money, and the line "0 aliens confirmed. We publish that too."; Give money; Bring us the missing file (Documents, Archivists, Translators and Scientists with data; the checks of provenance and rights; no classified material or private details never released); Give time; What money never buys (no influence on results, no early access to data, no place in the rankings, no order on this page); Supporters. Drawn pages and results SHALL be labelled as illustrations and SHALL carry no archive reference, date or result presented as real. The page SHALL quote "Still Alone has no company of its own; gifts are received by the founder's company in Brazil and spent only on the project." exactly. No colour literal SHALL appear in the rendered HTML, including inline SVG `fill`, `stroke` and `style`.
 
 #### Scenario: The page answers in order
 - **WHEN** `/support` is requested, signed in or not
 - **THEN** the response is 200, "Support" carries `aria-current="page"`, the sections appear in the order above, and the four groups, the checks, the exclusions and the four things money never buys are present
 - **AND** a visitor's response carries `Cache-Control: private, no-cache` and a signed-in person's `private, no-store`
 - **AND** the film link targets `https://www.youtube.com/watch?v=qvFXCYx2BhQ` and no element loads anything from YouTube before Play
+- **AND** no `fill`, `stroke` or `style` attribute in the HTML holds a colour literal
 
 #### Scenario: The page reads without JavaScript
 - **WHEN** `/support` loads with JavaScript disabled at 390 px and 1440 px
-- **THEN** every section is visible, both tab groups can be switched, and every same-origin link inside `main` answers 200 or is an in-page anchor
+- **THEN** every section is visible, every tab group shown can be switched, and every same-origin link inside `main` answers 200 or is an in-page anchor
 
 ### Requirement: Giving rails and placeholders
-Every payment destination SHALL come from one file of entries per environment, each initialised to `UNSET` and marked `PLACEHOLDER — UNSET`: the one-off Stripe Payment Link, the three monthly Stripe Payment Links (5, 20, 100), the Stripe customer portal link, the Patreon link and one address for each of BTC, ETH, SOL, ALGO, SUI, ADA, XMR and ZEC. A set entry SHALL carry what Fred verified it to be: environment; for monthly links amount, currency and frequency; for addresses the network, and for ZEC the receiver type. The page SHALL print amount, currency and period from the entry itself. The change SHALL NOT write any real or sample link, key, price id, product id, account id or address. An entry that is `UNSET`, empty, for the other environment, missing a verified field, not an `https:` URL (links) or containing white space (addresses) SHALL make only its own choice read "Not available yet" with no button, link, address or QR code; the other choices SHALL keep working. Staging and production SHALL NOT share a value. No request parameter SHALL choose a destination. The page SHALL load no Stripe or Patreon script and SHALL hold no secret.
+Every payment destination SHALL come from one file of entries per environment (`staging`, `production`), the Worker using the block named by `ENVIRONMENT`. Each entry SHALL be initialised to `UNSET` and marked `PLACEHOLDER — UNSET`: the one-off Stripe Payment Link, the three monthly Stripe Payment Links (5, 20, 100), the Stripe customer portal link, the Patreon link and one address for each of BTC, ETH, SOL, ALGO, SUI, ADA, XMR and ZEC. A set entry SHALL carry what Fred verified it to be: for monthly links amount, currency and frequency; for addresses the network, and for ZEC whether the address is shielded only. The page SHALL print amount, currency and period from the entry itself. The change SHALL NOT write any real or real-looking provider link, key, price id, product id, account id or address; tests SHALL use inert values on example domains. A link SHALL parse as a URL with the `https:` scheme and no user name or password; an address SHALL be ASCII letters and digits only, at most 256 characters. An entry that is `UNSET`, empty, missing a verified field or refused by these checks SHALL be hidden with its choice; the other choices SHALL keep working; a tab group with one ready side SHALL show that side without tabs, and a group with no ready choice SHALL not be shown. When no money choice is ready, Give money SHALL read "Giving is not open yet." Every set entry in the shipped file SHALL pass the checks, and no set value SHALL appear in both environments' blocks. No request parameter SHALL choose a destination, amount or currency. The page SHALL load no Stripe or Patreon script and SHALL hold no secret.
 
 #### Scenario: Every rail unset
-- **GIVEN** every value is `UNSET`
+- **GIVEN** the rails file as this change ships it
 - **WHEN** `/support` is requested
-- **THEN** the one-off choice, each monthly preset, "Manage my monthly gift", the Patreon link and all eight crypto rows read "Not available yet"
-- **AND** the page has no link to a payment provider, no QR code, and no crypto row shows an address
+- **THEN** Give money reads "Giving is not open yet." and shows no payment choice, no tab and no crypto section
+- **AND** the page has no off-origin link except the film's watch link and `mailto:` links
 
 #### Scenario: One rail set
-- **GIVEN** a test configuration for the running environment with only the monthly 20 entry set (a test URL on an example domain, amount 20, currency EUR, monthly)
-- **WHEN** `/support` is requested
-- **THEN** the monthly 20 preset links to that URL and reads "20 EUR a month"
-- **AND** every other choice reads "Not available yet"
+- **GIVEN** the page render function called with rails where only the monthly 20 entry is set (a URL on an example domain, amount 20, currency EUR, monthly)
+- **WHEN** the page is rendered
+- **THEN** the monthly 20 choice links to that URL and reads "20 EUR a month", shown without the One time | Monthly tabs
+- **AND** no other payment choice, the Patreon tab and the crypto section are absent
 
-#### Scenario: Wrong environment or missing field
-- **GIVEN** a test configuration whose monthly 5 entry is set for the other environment and whose monthly 100 entry has no currency
-- **WHEN** `/support` is requested
-- **THEN** both presets read "Not available yet" and a correctly set monthly 20 still works
+#### Scenario: A missing field or malformed value is refused
+- **GIVEN** the page render function called with rails whose monthly 100 entry has no currency, whose one-off link is `http://` or carries a user name, and whose ETH value contains a space, with a correct monthly 20 entry
+- **WHEN** the page is rendered
+- **THEN** only the monthly 20 choice is shown
 
-#### Scenario: A malformed value is refused
-- **GIVEN** a test configuration whose one-off link is `http://` instead of `https://` and whose ETH value contains a space
-- **WHEN** `/support` is requested
-- **THEN** both choices read "Not available yet"
+#### Scenario: The shipped file is consistent
+- **WHEN** the rails file is checked by the test suite
+- **THEN** every set entry passes the checks and no set value appears in both the staging and the production block
 
 #### Scenario: No third party on first render
 - **WHEN** the HTML of `/support` is inspected
@@ -44,31 +44,27 @@ Every payment destination SHALL come from one file of entries per environment, e
 - **AND** the scripts are the shell's inline script and the one deferred `pages.js`
 
 ### Requirement: Crypto rows
-The crypto section SHALL list BTC, ETH, SOL, ALGO, SUI, ADA, XMR and ZEC in that order. A ready row SHALL show the network's name and ticker, the address as selectable monospace text, a QR code drawn on the server as inline SVG from the same value as the text, and one line "Send only <coin> on the <network> network.". The section SHALL say that crypto gifts are one-off and cannot be refunded and that most of these networks show every gift publicly. The ZEC row SHALL be ready only when its entry says the receiver is shielded.
+The crypto section SHALL list the ready rows among BTC, ETH, SOL, ALGO, SUI, ADA, XMR and ZEC, in that order. A ready row SHALL show the network's name and ticker, the address as selectable monospace text, and one line "Send only <coin> on the <network> network.", for ETH "Send only ETH on Ethereum mainnet, not a layer-2 network.". The section SHALL say that crypto gifts are one-off and cannot be refunded and that most of these networks show every gift publicly. The ZEC row SHALL be ready only when its entry says the address is shielded only. QR codes are not part of this change; they come with the change that sets the first address.
 
-#### Scenario: The encoder round-trips
-- **WHEN** the QR wrapper encodes an inert sentence and the test decodes it
-- **THEN** the decoded text equals the sentence
-
-#### Scenario: A ready row draws its QR from its own text
-- **GIVEN** a test configuration with the BTC entry set to an inert test string
-- **WHEN** `/support` is requested
-- **THEN** the BTC row's QR decodes to the text the row shows, with "Send only BTC on the Bitcoin network."
+#### Scenario: A ready row shows its own text
+- **GIVEN** the page render function called with rails where only the BTC entry is set to an inert test string of letters and digits
+- **WHEN** the page is rendered
+- **THEN** the crypto section shows one row, BTC, with that string and "Send only BTC on the Bitcoin network."
 
 ### Requirement: Return after giving
-`/support?gift=thanks` SHALL show a notice that thanks the visitor without asserting that a payment was made, says that Stripe emails a receipt if the payment went through, and points to "Manage my monthly gift", above Give money. The request SHALL write no payment, event, ledger or acknowledgement row, log nothing about the visitor and show no payer detail; any other value of `gift` SHALL be ignored. The page SHALL say beside the Stripe buttons that Stripe shows the result on its own page and that a donor unsure of the result should check for a receipt before trying again. The page SHALL NOT say "Nothing was charged".
+`/support?gift=thanks` SHALL show above Give money a notice that thanks the visitor without asserting that a payment was made, tells a visitor unsure of the result to write to the project address before trying again, and points to "Manage my monthly gift" when that choice is ready. The page SHALL NOT state that Stripe sends a receipt until Fred has confirmed it in his account. The confirmation address SHALL carry no session or payer reference. The request SHALL write no payment, event, ledger or acknowledgement row, log nothing about the visitor and show no payer detail; any other value of `gift` SHALL be ignored. The page SHALL say beside the Stripe choices that Stripe shows the result of a payment on its own page. The page SHALL NOT say "Nothing was charged".
 
 #### Scenario: A forged return records nothing
 - **WHEN** `/support?gift=thanks` is requested twice by a visitor who never paid
-- **THEN** both responses show the same notice, which does not say a payment was made
+- **THEN** both responses show the same notice, which does not say a payment was made or a receipt was sent
 - **AND** the counts of `events` and `ledger` rows are unchanged and no line is logged
 
 ### Requirement: Mail drafts for large gifts and records
-"Underwrite a build" SHALL offer four links "Write to the founder about <subject>" (the timeline, the map, the search, one country's archive), each a `mailto:firstcontact@stillalone.org` link with the subject "Underwrite a build: <subject>" and a short body that names the subject again. "Tell us what you have" SHALL be a `mailto:` link to the same address with the subject "Records for Still Alone" and a body asking for the reference, the rights and a contact. No bank detail SHALL appear on the page.
+"Underwrite a build" SHALL offer four links "Write to the founder about <subject>" for the subjects "the timeline", "the map", "the search" and "one country's archive", each a `mailto:firstcontact@stillalone.org` link with the subject "Underwrite a build: <subject>" and a short body that names the subject again. "Tell us what you have" SHALL be a `mailto:` link to the same address with the subject "Records for Still Alone" and a body asking for the reference, the rights and a contact. No bank detail SHALL appear on the page.
 
 #### Scenario: The chosen subject reaches the draft
-- **WHEN** the "map" subject link is inspected
-- **THEN** its `href` is a `mailto:` to the project address whose subject decodes to "Underwrite a build: map" and whose body names the map
+- **WHEN** the link for "the map" is inspected
+- **THEN** its `href` is a `mailto:` to the project address whose subject decodes to "Underwrite a build: the map" and whose body names the map
 
 ### Requirement: Give time and the published total
 Give time SHALL link "Connect an agent" to `/agent-setup` (row 06's page, behind sign-in) and SHALL show "Settle a line" with "Settling is not open yet." and no link until a settling route is served. It SHALL show the published `lines_waiting` total read through `readTotals` with its time in UTC; a published 0 SHALL show as 0 with its time, and a missing or failed read SHALL show "Not available right now", never 0.
@@ -87,13 +83,6 @@ The supporters list SHALL come from one reviewed file in the repository, compile
 - **THEN** the Supporters section reads "No supporters listed yet."
 
 #### Scenario: Order and anonymity
-- **GIVEN** a test list with a named money gift, an unnamed crypto gift and a named documents contribution, on two dates
-- **WHEN** `/support` is requested
-- **THEN** the rows appear in file order and the crypto row reads "anonymous · crypto"
-
-### Requirement: Money handling reviewed alone
-The rails file and its checks, the rendering of every rail, the return notice, the QR wrapper, the supporters list, the mail drafts and their passing tests SHALL be built in their own commit and reviewed by a reviewer other than their writer before the rest of the page; findings, fixes and Fred's acceptance SHALL be recorded in the pull request. No rail SHALL be enabled by this change; a rail is enabled by a pull request that sets its entry, with Fred's recorded acceptance.
-
-#### Scenario: The money commit stands alone
-- **WHEN** the build's commits are listed
-- **THEN** one commit contains the rails file, the rail rendering, the return notice, the QR wrapper, the supporters list, the mail drafts and their tests, and no page layout or drawing
+- **GIVEN** the page render function called with a list of a named money gift, an unnamed crypto gift and a named documents contribution, on two dates
+- **WHEN** the page is rendered
+- **THEN** the rows appear in file order, the crypto row reads "anonymous · crypto", and no amount, email or reference appears
