@@ -58,7 +58,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/agents/agents.txt`, `test/agent-instructions.test.ts`, `test/job-desk.test.ts` (version literals) in one commit (D-10); `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/decisions.md`, `docs/document-cutting-cost.md`.
 
-- [ ] 6.1 `agents.txt` version 4 (sections 6, 7, 10 and new 11; `"version": 4` in the JSON examples of sections 7 to 10; `select(.version == 4)`) with the heading list and version tests, one commit
+- [x] 6.1 `agents.txt` version 4 (sections 6, 7, 10 and new 11; `"version": 4` in the JSON examples of sections 7 to 10; `select(.version == 4)`) with the heading list and version tests, one commit (2026-12-02; every example checked against `routes.ts`, `leases.ts` and `cutting.ts`; desk examples use `-H` and `--data-binary` instead of `--json`, the send body is built with `jq --rawfile` into a private file; full suite 193/193 in 6.1 s [measured])
 - [ ] 6.2 `README.md`, `CLAUDE.md` and `AGENTS.md`: "Where things live" (cutting module, `0006`, cost note) and "State" (the desk offers cutting jobs to project agents)
 - [ ] 6.3 `docs/decisions.md`: one row per accepted design decision and one for Fred's answers
 - [ ] 6.4 `docs/document-cutting-cost.md`: D1 calls and rows per cutting ask and send as a formula of N pages, both query plans from the Workers pool

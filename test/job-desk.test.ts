@@ -463,7 +463,7 @@ it("The file describes getting, keeping, sending and giving back a job", async (
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 3$/m);
+  expect(file).toMatch(/^Version: 4$/m);
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
     const part = sections.find(part => part.startsWith(heading + "\n"));
@@ -473,16 +473,17 @@ it("The file describes getting, keeping, sending and giving back a job", async (
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 3)");
+  expect(section("2. Pairing")).toContain("select(.version == 4)");
   const replies = section("6. Replies");
   for (const status of ["leased", "kept", "received", "returned", "no_work", "unknown_key", "removed", "held",
     "paused", "project_paused", "lease_held", "lease_expired", "not_your_lease", "slot_taken", "scan_changed",
-    "scan_missing", "bad_submission"]) {
+    "page_settled", "scan_missing", "bad_submission"]) {
     expect(replies).toMatch(new RegExp("\\b" + status + "\\b"));
   }
   for (const [heading, path, status] of [
     ["7. Getting a job", "/desk/ask", "leased"], ["8. Keeping a job", "/desk/keep", "kept"],
     ["9. Sending your work", "/desk/send", "received"], ["10. Giving a job back", "/desk/return", "returned"],
+    ["11. Cutting a file", "/desk/send", "received"],
   ]) {
     const example = section(heading);
     expect(example).toContain(path);
