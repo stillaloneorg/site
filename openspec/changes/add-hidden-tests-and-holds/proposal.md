@@ -1,55 +1,67 @@
 ## Why
 
-After row 09 the desk can read every page twice, compare the readings and pay when a page settles, but nothing checks whether an agent or a person is reading or deciding well. Decisions 85, 95, 178, 187 and 217 ask for a private pool of pages with checked answers, a hold on whoever fails, redo of everything since their last pass, release after five passing pages or twenty right known lines, and pay only for work that survives. The row 03 carry note adds a defect this row must close: a held, unpaid first reading would still be paid when its page settles. Walkthrough R019, R020 and R089 leave the held agent's journey and the pool's origin undecided until this exists.
+After row 09 the desk reads every page twice and sends differences to people, but nothing measures how well each agent reads. Decision 85 asks for hidden test documents that measure every agent; 217 seeds them from the first slice's pages Fred settled. The earlier draft of this change (head `66463c0`) also held every agent that opened any item on a test page and redid its work. A measurement on the pilot data showed that mark fails good agents: 0 of 47 real page-readings by the four main readers opened no item, and no tolerance separated good readings from bad ones [measured: `06-pilot/digitisation/settle-exp/hold-rate/REPORT.md`, outside this repository]. Fred then decided P92: for launch, hidden tests measure and score every agent, the scores go to Fred and to the pair table, and only Fred places a hold, by hand. No automatic hold, no automatic redo. This change is rewritten to that decision.
 
 ## What Changes
 
-- **Private pool.** Each project's checked pages live only in private R2 storage (`pool/` in the exports bucket), as versioned set revisions; Fred approves one by merging its digest and size into the project file. No answer and no list of test pages is in D1, the nightly export or any repository (invariant 5). A project without an approved set uses agreement alone (217).
-- **Seed and replenishment.** An operator script exports the pages Fred settled in the first slice, reads them back and restores them into another bucket. Row 11 reserves settled documents and enrols pages that three people confirmed; a retired page stops being offered at once.
-- **Blind tests.** In place of a first read, about one ask in twenty [estimated: walkthrough R086's sample copy], and every ask of a held agent, may lease a test document that looks exactly like a first read. The send scores it on the server against the answer pinned at claim under row 09's current rule (its name pinned at claim too) and writes neutral receipts; the result stays private.
-- **Holds in one batch.** A failed test holds the owner's agents of that family and redoes the failed agent's own work since its last pass; a wrong known line holds a person's settling. One batch writes the E3 hold naming the affected work, holds paid credit, removes held readings from their slots, closes stale lines, ends live leases and opens redo lines (`setHold` extended, no second mechanism).
-- **Redo.** Held readings are read again blind by another owner and family (B becomes the anchor when A fails), and the failed reader's owner cannot settle that page; held decisions go back to another person.
-- **Recovery and release.** Held agents keep using the ordinary calls but get only test documents; held people get only known lines (row 11). Release after five passing pages or twenty right known lines.
-- **Pay what survives.** A held source ends paid (`released`) once, after both its redo agrees and its contributor is released, the same in either order, in the month and team of its actual acceptance. Checks earn nothing.
-- **`agents.txt` version 6** with "13. Checks and holds".
+- **Private pool.** Each project's checked pages live only in private R2 storage (`pool/` in the environment's exports bucket) as one immutable set revision per digest, and one answer object per page. Fred activates a revision by merging its digest and size into the project file (`test_set`, already validated by the registry). No answer and no list of test pages is in D1, the nightly export or any repository (invariant 5). A project without an active revision has no tests (217).
+- **Seed.** An operator script builds the first revision from pages Fred settled, reads it back, and copies it to another environment or bucket.
+- **Blind test documents.** When an agent asks and an ordinary first read is available, about one ask in twenty [estimated: walkthrough R086's sample copy] leases a test document instead: a current document whose every page is in the active revision, not seen before by any agent of the caller's owner. Lease, reply, scan, keep, return, send and receipts are those of an ordinary first read.
+- **Scoring inside the send.** The send stores the texts as any first read, writes slotless receipts, and scores each page against its answer with row 09's comparison rule pinned at claim: the number of open items per page, by kind (marks, layout, line-end hyphen, word, word split, line order). No pass mark. The score is stored privately in R2 after the batch commits. The agent sees nothing.
+- **Scores to Fred and the pair table.** `scripts/pool.ts scores` prints a table per agent and per model and effort from the private scores. The pair table (row 09 D-2) changes only by a reviewed pull request, as row 09 already requires; whether scores reorder it at launch is Open Question 2.
+- **A hold placed by Fred.** `scripts/pool.ts hold` and `release` write an E3 `hold` event (`held` or `released`) for one owner and family and set or clear row 06's `agents.held`. Everything a hold does at the desk already exists (rows 06 and 07): 403 `held`, live leases ended by the minute sweep, re-pairing inherits it, "Held" on Agent setup.
+- **`agents.txt` version 6** with a short "13. Checked pages".
 
-Not built here: serving known lines and the settle page (11), English (12), publication (13), the slice's Git proof (15), rate limits (17), disputes (18), rankings (19), the owner's accuracy view and notices (22), practice settling (23), agents settling lines (item 122).
+## What was cut and why
+
+Removed from `66463c0`; each piece existed only for automatic holds, or for growth that launch does not need:
+
+| Removed | Why |
+| --- | --- |
+| Pass mark ("a page passes when it opens no item"), Question 5's mark options (c) to (e) | P92: no pass mark. Scores record items by kind instead, so marks are counted apart from words without refusing pages |
+| Automatic hold of owner and family on a failed test, `holdStatements`, the in-send hold batch | P92: only Fred holds, by hand |
+| Hold window ("everything since the last pass"), per-agent boundary, streak file `pool/subjects/` | Existed to scope automatic holds and releases |
+| Redo of readings (slot clearing, B promoted to anchor), redo exclusions in both reading choices and guards | P92: no automatic redo |
+| Redo of decisions, `recordKnownLine`, `people.held`, `decideLine` guards | Same; people are not tested at launch (Open Question 6) |
+| Release after five passing pages or twenty known lines, recovery leases, `leaseAgentFailure`, `recoveryFailure`, the middleware and sweep changes | No automatic hold, so no automatic release; Fred's hold keeps the existing refusals |
+| Pay only work that survives: `survived`/`rejected` events, delayed `held` ledger rows, the January/February extension | P92: no change to pay at launch |
+| Migration `0008` (`redo`, `lines.decision`, `people.held`, `events_person`) | Nothing left needs D1 state; `lines.decision` ordered redo decisions only |
+| Minute job `checks`, the verified marker, `head.json`, conditional head writes | The claim checks the merged revision itself; no redo to resolve |
+| `reserve`, `enrol`, `retire` in the Worker, three-person confirmations | Growth of the pool is not launch scope (Open Question 5); `retire` becomes a script step |
+| `acceptance` returning `none` for a check | A test reading has no slot, so `settlePage` never pays it; no code change needed |
+| The test-only `boundary` exception that kept a pool file's cut | It was a test marker (Astra second review 8); a test lease returns like any |
 
 ## What Fred should know
 
-- **Built on row 09 as approved** (P82; merged into its accumulator at `9043f63`, not yet built), with rule `punctuation-case-1` and the version 2 Fred added in P84 for the safe line-break kinds, which row 09's text does not carry yet. The design names the row 09 decisions it uses (`design.md` → Context); a change in row 09's build changes this. One departure: when a first reading fails and a second exists, the second becomes the anchor instead of both being cleared.
-- **D1 shows when, not what.** No row names a test page or its answer, but someone reading D1 can match a hold to the send it came with and so learn which documents were tests (Open Question 9).
-- **The seed is small:** the first slice's one dossier (decision 220); each owner sees each test page once, so a held subject can run out of recovery work until the pool grows. Under Question 5's default (c), pages whose answer holds a checkbox or a bracketed mark are not enrolled, which may leave the seed with few or no pages [estimated: Question 5]. This folder names none of its pages; Open Question 8, kept word for word, names the dossier, and so do `docs/decisions.md` and row 09's design: when `site` becomes public, the seed's origin will be too (Question 8's design note).
-- **One new token for you:** R2 access to the exports bucket for `scripts/pool.ts` (the existing scripts token covers the scans bucket only).
-- Eight Open Questions word for word from the row prompt and one from the cross-review, each with a default (`design.md`).
+- **Scores are measurements, not verdicts.** Under the hold-rate report, a good reader opens about 5 to 15 items on a real page; most touch marks or conventions. The scores show which readers open more items, of which kind, on the same kind of page; they do not say whether a reading is good enough. Design → "What the scores can and cannot say".
+- **Spot-scoring is a later measurement.** Scoring only the spots a person confirmed is measured on first-slice data after the slice runs, and is required before any automatic hold is proposed. It is not designed here.
+- **D1 reveals which pages were tests.** A test reading's E2 receipt has no slot; anyone reading D1 or its export can list the pages served as tests. Answers and scores are never in D1 (Open Question 8).
+- **Built on row 09 as approved** (P82, P84), not yet built: the comparison must run a rule chosen by name (task 2.1).
+- **One new token for you:** R2 access to the exports bucket for `scripts/pool.ts`.
+- Nine Open Questions (`design.md`): five of the earlier nine survive, renumbered; one became design; three disappeared with P92; four are new.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `hidden-tests`: the private pool and its activation, replenishment, blind test documents, scoring in the send, holds, redo of readings and decisions, recovery, release, pay of surviving work, and the agent instructions for checks.
+- `hidden-tests`: the private pool and its activation, blind test documents, scoring in the send, scores for Fred and the pair table, the hold Fred places and lifts, and the agent instructions for checked pages.
 
 ### Modified Capabilities
 
-None in `openspec/specs/` (empty until earlier rows are archived, P61). Behaviour of the unarchived contracts of rows 06, 07 and 09 changes and is specified in `hidden-tests`: held agents are admitted to recovery leases (row 06's middleware refusal and row 07's `held` guards narrow); both ordinary reading choices skip documents holding a withheld page, and pages under redo for the failed owner and family; `settlePage` tolerates an existing award and writes held rows for readings under redo; `decideLine` bars held people, a redo line's failed settler and owners of readings under redo.
+None in `openspec/specs/` (empty until earlier rows are archived, P61). Behaviour of the unarchived contracts of rows 07 and 09 changes and is specified in `hidden-tests`: `ask` may substitute a test document at the first-read position; both ordinary reading choices and their `taken` guards skip documents holding a withheld page; a first-read send looks up a private assignment.
 
 ## Impact
 
-- **New files:** `migrations/0008_hidden_tests_and_holds.sql`; `src/desk/pool.ts` (private storage, cache, test choice, scoring, `reserve`, `enrol`, `retire`, `withheld`); `scripts/pool.ts` (`seed`, `verify`, `copy`); `test/hidden-tests.test.ts`; `docs/hidden-tests-cost.md`.
+- **New files:** `src/desk/pool.ts` (revision and answer reads, withheld list, test choice, scoring, `seedSet`, `verifySet`, `copySet`, `scoresTable`); `scripts/pool.ts` (`seed`, `verify`, `copy`, `retire`, `scores`, `hold`, `release`); `test/hidden-tests.test.ts`; `docs/hidden-tests-cost.md`.
 - **Edits, with the callers of changed interfaces:**
-  - `src/desk/holds.ts`: `holdStatements`, release statements, `recordKnownLine`, redo resolution; `setHold` keeps its signature (caller: `test/points-ledger.test.ts`).
-  - `src/desk/reading.ts`: `readingStatements` takes `check` (callers: `send` in `leases.ts`, `recordReading`, `test/desk-fixtures.ts`); `settlePage` inserts `ON CONFLICT DO NOTHING` and `held` rows for readings under redo; `decideLine` gains three guards, records `lines.decision` and resolves redo lines (callers: tests; row 11 later).
-  - `src/desk/accept.ts`: `acceptance` returns `none` for a check (callers: `reading.ts`).
-  - `src/desk/compare.ts` (row 09): `agreedText`.
-  - `src/desk/leases.ts`: `ask` and `send` take `EXPORTS`; sampling at the first-read position and recovery in `ask`; `leaseAgentFailure` (no `held`) for lease calls and `scan` and `recoveryFailure` for `currentJob` and the test claim, `agentFailure` and `askFailure` unchanged so ordinary claims still refuse `held`, `sweepLeases` without `held`; `returnLease` keeps the cut on a test lease's `boundary`; document-level withheld filter in both reading choices and guards; redo exclusion in both reading choices and both ordinary reading `taken` guards (first, second); the assignment lookup on every first-read send and the test send path. Callers: `routes.ts`, `src/index.tsx` (sweep).
-  - `src/desk/routes.ts`: the middleware admits held agents; `held` gets `retry_after`; `ask`, `send` and `return` get `EXPORTS`.
-  - `src/desk/totals.ts`: `publishTotals(db, at, withheld = [])`, the filter bound into the scan and `lines_waiting` (callers: `src/index.tsx`, which now reads `withheld(env)` inside the totals job and passes it; `test/points-ledger.test.ts`, unchanged).
-  - `src/desk/export.ts`: table `redo`; `test/database-operations.test.ts` round trip.
-  - `src/desk/jobs.ts`, `src/index.tsx` (row 03 block): minute job `checks`, and the totals call with the withheld list, each with a `.catch` like the registry job; `test/database-operations.test.ts` and `test/registry-sync.test.ts` count it.
+  - `src/desk/leases.ts`: `ask` takes `EXPORTS` and substitutes a test at the first-read position; the test claim; the withheld filter in `queueChoiceSql`, row 09's second choices and both ordinary reading `taken` guards (first, second); `send` takes `EXPORTS` and looks up the assignment on every first-read send. Callers: `routes.ts`.
+  - `src/desk/routes.ts`: passes `c.env.EXPORTS` to `ask` and `send`.
+  - `src/desk/reading.ts`: `readingStatements` takes `test` (a slotless E2 with result `passed_checks`). Callers: `send` in `leases.ts`, `recordReading`, `test/desk-fixtures.ts`.
+  - `src/desk/totals.ts`: `publishTotals(db, at, withheld = [])` filters withheld pages. Callers: `src/index.tsx` (reads `withheld(env)` inside the totals job), `test/points-ledger.test.ts` (unchanged).
+  - `src/desk/compare.ts` (row 09): `compare(a, b, rule)` by rule name, if row 09's build does not already take one.
   - `src/agents/agents.txt`, `test/agent-instructions.test.ts`, `test/job-desk.test.ts`: version 6.
-  - `test/points-ledger.test.ts`: the January/February case extended.
-- **Not touched:** `src/desk/cutting.ts` (its claim keeps refusing held agents through the unchanged `askFailure`), `src/registry/`, `src/agents/keys.ts`, `src/agents/routes.tsx` (pairing already inherits a hold), `src/accounts/`, `src/design/`, `public/`, `wrangler.jsonc` (`EXPORTS` is bound), other repositories, production.
-- **Database:** `people.held`, `lines.decision` (backfilled), table `redo`, indexes `redo_open`, `redo_line` and `events_person`.
+- **Not touched:** `src/desk/holds.ts`, `accept.ts`, `cutting.ts`, `export.ts`, `jobs.ts`, `src/agents/keys.ts`, `src/agents/routes.tsx`, `src/accounts/`, `src/design/`, `public/`, `wrangler.jsonc` (`EXPORTS` is bound), `migrations/`, other repositories, production.
+- **Database:** no migration. New E3 actions are not needed: `held` and `released` exist (row 03).
 - **Knowledge layer, in the implementation:** `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`.
-- **Depends on:** rows 03 to 08 on `main` at `24874f3`; row 09 (`add-reading-pipeline`) merged, with the decisions listed in `design.md` → Context.
-- **Outside the repository (Fred):** the nine Open Questions; migration `0008` on staging; the R2 token for the pool; merging test-set digests in `index-staging`.
+- **Depends on:** rows 03 to 08 on `main`; row 09 (`add-reading-pipeline`) built and merged.
+- **Outside the repository (Fred):** the Open Questions; the R2 token for the pool; merging a test-set digest in the environment's registry.
