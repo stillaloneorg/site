@@ -1,4 +1,4 @@
-TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/benchmark-page/spec.md` has one test with its exact title in `test/benchmark.test.ts` (15 tests). Edge cases use small data objects built in the test and passed to the page's render function; the committed `data.json` is used where a scenario says so. Use `app.request(req, undefined, env)` and `exports.default.fetch` as `test/design.test.ts` does, `test/helpers/sign-in.ts` for the signed-in person, and a small local `HTMLRewriter` helper in `test/benchmark.test.ts` (importing from `test/design.test.ts` would run its tests again). No snapshot tests. The full suite runs once at the end. "The link opens the benchmark address" in `test/agent-instructions.test.ts` stays as it is.
+TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/benchmark-page/spec.md` has one test with its exact title in `test/benchmark.test.ts` (15 tests). Edge cases use small data objects built in the test and passed to the page's render function; the committed `data.json` is used where a scenario says so. Use `app.request(req, undefined, env)` and `exports.default.fetch` as `test/design.test.ts` does, `test/helpers/sign-in.ts` for the signed-in person, and a small local `HTMLRewriter` helper in `test/benchmark.test.ts` (importing from `test/design.test.ts` would run its tests again). The save test checks each download's `<style>` against D-7's fixed list of plain token names, so `test/benchmark.test.ts` spells no easter-egg name (invariant 11's test allows none there). A scenario split across phases is one test that grows: its later halves join in the phases named below. No snapshot tests. The full suite runs once at the end. "The link opens the benchmark address" in `test/agent-instructions.test.ts` stays as it is.
 
 Writer: the executor the integrator names at build time. The Claude session reviews the diff, runs the checks and commits. Every commit carries `Signed-off-by:`.
 
@@ -22,7 +22,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 3.1 Write the tests below first; record the red run
 - [ ] 3.1.1 Benchmark colours come from the v2 tokens
 - [ ] 3.1.2 Imports reproduce both hashes and failed refreshes preserve the copy (the brief's title; the test checks all three sources)
-- [ ] 3.1.3 Smoke rows contribute to no figure (import half; the render half joins in 4.1)
+- [ ] 3.1.3 Smoke rows contribute to no figure (import half; the page half joins in 4.1.12, the download half in 5.1.3)
 - [ ] 3.2 Implement D-2 and D-8; run the import on `11-benchmark/build/scoreboard-latest/rows.json`, `pairs.json` and `11-benchmark/status.md`; record the three SHA-256 values and that a second run gives the same bytes; confirm the Workers pool imports the module (D-2); commit `data.json` alone; record the green run and that the existing design tests still pass
 
 ## 4. The page
@@ -36,19 +36,22 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 4.1.4 Sections follow the approved order under the preliminary label
 - [ ] 4.1.5 Overlaps tie and run ticks show actual coverage
 - [ ] 4.1.6 Incomplete rows stay unranked
-- [ ] 4.1.7 Every current reader is marked and none is recommended
+- [ ] 4.1.7 Every current reader is marked and none is recommended (page half; the download half joins in 5.1.2)
 - [ ] 4.1.8 Pair labels distinguish first runs, cross-run means and ranges
 - [ ] 4.1.9 Missing values differ from measured zero
 - [ ] 4.1.10 Generated language cells say controls only
 - [ ] 4.1.11 Sorting and effort selection work without JavaScript
+- [ ] 4.1.12 Smoke rows contribute to no figure (page half)
 - [ ] 4.2 Implement D-1 and D-3 to D-6; record the green run, and one mutation each: chaining adjacent overlaps turns 4.1.5 red; printing `null` as 0 turns 4.1.9 red
 
 ## 5. Save as image
 
 - **Files:** `src/benchmark/page.tsx` (SVG handler, standalone frame), `src/index.tsx` (`// row 26` block), `wrangler.jsonc` (`"binding": "ASSETS"`, Open Question 6), `test/benchmark.test.ts`.
 
-- [ ] 5.1 Write the test below first; record the red run
+- [ ] 5.1 Write the tests below first; record the red run
 - [ ] 5.1.1 Each save link returns its own labelled SVG
+- [ ] 5.1.2 Every current reader is marked and none is recommended (download half)
+- [ ] 5.1.3 Smoke rows contribute to no figure (download half)
 - [ ] 5.2 Implement D-7 as Fred answered Open Question 6; with 6a, run `npm run cf-typegen` (not committed) and confirm the Workers pool serves the `ASSETS` binding, and if it does not, record it and stop for the integrator; record the green run
 
 ## 6. Knowledge layer and checks
@@ -57,7 +60,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - [ ] 6.1 "Where things live" (route block, `src/benchmark/`, import command, `v2/tokens.css`, `v1/benchmark.css`) and "State" in all three files; `CLAUDE.md` and `AGENTS.md` identical
 - [ ] 6.2 `docs/decisions.md`: one row per accepted decision D-1 to D-10 and one for Fred's answers, appended after the last row
-- [ ] 6.3 Local measurements of D-9 on `npm run dev`, for the default view and for the `?model=` view with the most pairs: HTML raw and gzip, element count; `benchmark.css` and `v2/tokens.css` bytes [measured]; compare with the estimates in D-9
+- [ ] 6.3 Local measurements of D-9 on `npm run dev`, for the default view and for the `?model=` view with the most pairs: HTML raw and gzip, element count; `benchmark.css` (raw and gzip, against D-9's gzip ceiling) and `v2/tokens.css` bytes [measured]; compare with the estimates in D-9
 - [ ] 6.4 `npm run typecheck`, `npm test` and `openspec validate add-benchmark-page --strict` green, times [measured]; confirm no file under `src/desk/`, `src/registry/`, `src/agents/`, `src/accounts/`, `migrations/`, `public/assets/v1/tokens.css`, `public/assets/v2/site.css`, `public/assets/fonts/`, `src/design/gallery.tsx` or `test/site.test.ts` changed since `main`
 - [ ] 6.5 If row 25 merged first: rebase, run both rows' tests, record the result
 

@@ -52,7 +52,7 @@ The page SHALL present, in this HTML order: a sticky sub-header; "Which two mode
 A row SHALL be ranked only with at least three complete runs and a numeric median and range. Ranked rows SHALL be sorted by median index, and each SHALL join the open bracket while the upper bound of its 95% range is at or above the lower bound of that bracket's first row, and otherwise open a new bracket. Rows of one bracket SHALL share one rank written as a range of positions. Each row SHALL show one tick per run with a numeric index, solid for a complete run and dashed for an incomplete one; a run without a score SHALL draw nothing on the axis and SHALL be named as having no score. A row whose highest and lowest run differ by more than 1.5 points SHALL show "unstable". Rows that are not ranked SHALL stay visible below the ranked rows with their count of complete runs; a null median SHALL read "index not measured yet". The index chart SHALL show the reading and faithfulness medians as numbers, not as parts of the index bar.
 
 #### Scenario: Overlaps tie and run ticks show actual coverage
-- **GIVEN** data with four ranked rows whose medians are 80, 75, 60 and 40, whose ranges are 70–90, 68–82, 50–71 and 30–50, and whose runs span 2, 1, 2 and 0.5 points
+- **GIVEN** data with four ranked rows whose medians are 80, 75, 60 and 40, whose ranges are 70–90, 68–82, 50–71 and 30–52, and whose runs span 2, 1, 2 and 0.5 points
 - **WHEN** the all-efforts ladder is rendered
 - **THEN** the first three rows share rank "1–3" and the fourth is "4"
 - **AND** each row has three run ticks at its runs' values, and the first and third rows show "unstable"
@@ -81,6 +81,7 @@ The pairs chart SHALL plot one dot per pair of distinct models from first runs: 
 - **THEN** the pairs chart and its table say "first runs" with the word positions and documents of the data ("9,263 word positions", "18 documents" today)
 - **AND** the high-effort heatmap says "mean over 9 run pairs", its cells give the observed range over run pairs, and the section contains "document-resampled interval: not measured yet"
 - **AND** fixture pairs with 3,000 positions over 10 documents are shown, while pairs with 2,999 positions or with 9 documents show "too few words yet"
+- **AND** with fixture pairs whose frontier is known, the stepped line passes through exactly the pairs no other pair beats on both counts
 - **AND** following "List the pairs of" one model shows a pair that is neither on the frontier nor labelled, with both efforts, both rates, positions and documents
 
 ### Requirement: Missing values and generated controls
@@ -92,6 +93,7 @@ A value absent or null in the data SHALL be shown as "not measured yet" and a me
 - **THEN** the first row shows "0" for form order and "0 of 174" for labels
 - **AND** the second shows "not measured yet" for tags and list price, never 0, and 6.16 under the tool-reported column only
 - **AND** the full table's price per page, run date, returned model id, producing commit and raw files columns read "not measured yet"
+- **AND** a fixture row with a list price shows its `price_source` beside the list price
 
 #### Scenario: Generated language cells say controls only
 - **WHEN** the translation grid is rendered
@@ -104,6 +106,7 @@ The page SHALL offer its approved selections as GET forms and links: `model` on 
 - **WHEN** `/benchmark?sort=minutes&dir=asc&effort=low&model=claude-opus-5-5` is requested
 - **THEN** the full table is ordered by minutes per page, lowest first, the translation grid shows low-effort rows, and the pairs section names Opus 5.5's three distinct partner models with the fewest identical wrong words and lists all its pairs
 - **AND** the forms are `method="get"` with an action of `/benchmark` plus a section anchor and the other selections as hidden fields, and the column links carry the current `effort` and `model`
+- **AND** with fixture rows whose minutes per page is null, those rows come last with `dir=asc` and with `dir=desc`
 - **AND** `/benchmark?sort=bogus&effort=max` renders the defaults with status 200
 
 ### Requirement: Save each chart as an image
@@ -113,7 +116,7 @@ Each of the ten charts, the money chart's empty frame included, SHALL have a sam
 - **WHEN** every "Save as image" link on `/benchmark?model=gpt-6.2-astra` is followed, with no theme cookie and with `theme=dark`
 - **THEN** there are ten distinct links, each answers 200 `image/svg+xml` with `nosniff` and an attachment file name `uap-bench-v1-<id>.svg`, and each body is a standalone SVG containing "UAP-Bench v1", "preliminary", its units, its own run basis and the logo, with `data-theme` matching the cookie
 - **AND** the plotted marks of each download equal those of the same chart in the page, including the dimming for the selected model
-- **AND** each download holds a `<style>` with the token declarations it uses, no colour literal outside that style, and no name matched by the design test's easter-egg pattern
+- **AND** each download holds a `<style>` that declares exactly the fixed list of plain token names (`--page`, `--surface`, `--band`, `--text`, `--text-2`, `--font`, `--mono` and the tokens v2 adds), and no colour literal outside that style
 
 ### Requirement: Benchmark colours come from tokens
 The site SHALL link `/assets/v2/tokens.css`, which SHALL hold every v1 token with its v1 value and add provider mark and label colours for Anthropic, OpenAI, Google, xAI and Meta, the red-mark colour, the heat scale and a chart hairline, each in both themes. `/assets/v1/tokens.css` SHALL stay unchanged. `public/assets/v1/benchmark.css` SHALL hold no colour literal and SHALL refer to no easter-egg token name. Provider label colours SHALL reach 4.5:1 on the page, surface and band colours in both themes, and no provider colour SHALL be the only carrier of a meaning.
