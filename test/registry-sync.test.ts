@@ -303,14 +303,16 @@ it("first run walks a paginated history with a side branch", async () => {
   let side = gh.commit({ "side.yaml": project("draft", "side") });
   for (let i = 0; i < 98; i++) side = gh.commit();
   const head = gh.commit({ [file]: project("approved") }, {}, [root, side]);
-  expect(await syncRegistry(env, 100, gh.fetch)).toBe(2);
+  expect(await syncRegistry(env, 100, gh.fetch)).toBe(3);
   const pages = gh.requests.filter(r => r.url.pathname.endsWith("/commits"));
   expect(pages.map(r => [r.url.searchParams.get("sha"), r.url.searchParams.get("per_page"), r.url.searchParams.get("page")]))
     .toEqual([[head, "100", null], [head, "100", "2"]]);
-  expect(await rows("SELECT ref, action FROM events ORDER BY id")).toEqual([
-    { ref: root, action: "draft" }, { ref: head, action: "approved" },
+  expect(await rows("SELECT ref, action, collection FROM events ORDER BY id")).toEqual([
+    { ref: root, action: "draft", collection: "br-an" },
+    { ref: head, action: "approved", collection: "br-an" },
+    { ref: head, action: "draft", collection: "side" },
   ]);
-  expect(await mirror("side")).toBeNull();
+  expect(await mirror("side")).toMatchObject({ state: "draft", commit: head });
   expect(await mirror()).toMatchObject({ state: "approved", commit: head });
 });
 

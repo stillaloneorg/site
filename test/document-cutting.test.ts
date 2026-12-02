@@ -171,7 +171,9 @@ it("A cutting lease is served the scans of its file", async () => {
   await syncFile(2);
   const bytes = new Uint8Array([0, 255, 32, 13]);
   // Seed the bytes under the object name written by the scan loader.
-  await env.SCANS.put("scans/archive/A/p001", bytes, { httpMetadata: { contentType: "image/png" } });
+  await env.SCANS.put("scans/archive/A/p001", bytes, {
+    httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: fingerprint(1) },
+  });
   const job = await ask(cutter);
   expect(job.kind).toBe("cutting");
   const response = await request("scan?page=" + encodeURIComponent(file + "/p001"), undefined, cutter);

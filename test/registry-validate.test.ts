@@ -51,6 +51,12 @@ it("A typo in a holder page number is refused", () => {
     .toMatchObject({ ok: false, error: expect.stringContaining("page 21") });
 });
 
+it("A holder URL must start with http:// or https://", () => {
+  expect(validatePageList(listPath, list.replace("https://", "ftp://"), null, true, staging))
+    .toMatchObject({ ok: false, error: expect.stringContaining("holder_url must start with http:// or https://") });
+  expect(validatePageList(listPath, list.replace("https://", "http://"), null, true, staging).ok).toBe(true);
+});
+
 it("A production br-an list uses holder links while the verdict is FIX", () => {
   expect(validatePageList(listPath, list, null, true, production).ok).toBe(true);
   const shown = list + `\n    scan: shown\n    sha256: ${"b".repeat(64)}`;

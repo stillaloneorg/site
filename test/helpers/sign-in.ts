@@ -121,8 +121,9 @@ export async function sendLink(browser: Device, email: string, page?: string) {
 export async function confirmEmail(env: MailEnv, browser: Device, email: string, page?: string) {
   expect((await sendLink(browser, email, page)).status).toBe(200);
   const confirm = redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in/confirm");
-  expect((await browser.get(confirm)).status).toBe(200);
-  return browser.post("/sign-in/confirm");
+  const form = await browser.get(confirm);
+  expect(form.status).toBe(200);
+  return browser.post("/sign-in/confirm", { email: hidden(await form.text(), "email") });
 }
 
 export async function pendingForm(env: MailEnv, browser: Device, email: string, page?: string) {
@@ -133,7 +134,7 @@ export async function pendingForm(env: MailEnv, browser: Device, email: string, 
 }
 
 export function acceptTerms(browser: Device, form: string, fields: Record<string, string> = {}) {
-  return browser.post("/sign-up", { terms: "on", terms_version: hidden(form, "terms_version"), ...fields });
+  return browser.post("/sign-up", { email: hidden(form, "email"), terms: "on", terms_version: hidden(form, "terms_version"), ...fields });
 }
 
 export async function signedInPerson(env: MailEnv, { handle = "marta_r", email = "marta@example.org" } = {},

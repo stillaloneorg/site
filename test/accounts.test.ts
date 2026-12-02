@@ -90,7 +90,9 @@ describe("Handle", () => {
 describe("Terms at sign-up", () => {
   it("Sign-up without the box ticked is refused", async () => {
     const form = await pendingForm(env, browser, email);
-    const result = await browser.post("/sign-up", { handle: "marta_r", terms_version: hidden(form, "terms_version") });
+    const result = await browser.post("/sign-up", {
+      email: hidden(form, "email"), handle: "marta_r", terms_version: hidden(form, "terms_version"),
+    });
     expectError(await result.text(), "Accept the Terms to create your account.");
     expect(await accountCounts()).toEqual({ people: 0, handles: 0, events: 0, sessions: 0 });
   });

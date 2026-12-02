@@ -62,7 +62,7 @@ Each lease writes exactly two events, both `kind = 'lease'` with `ref = lease id
 | Key | Action | `detail` |
 | --- | --- | --- |
 | `<id>:taken` | `taken` | `{"expires_at":…,"pages":{"<unit>":"shown" \| "holder_link"}}`, built in SQL from the pages eligible inside the same transaction, with the `scan_use` each was offered under |
-| `<id>:ended` | `submitted` | `{"texts":"attempts/<id>.json","pages":{"<unit>":"<text SHA-256>"}}` |
+| `<id>:ended` | `submitted` | `{"texts":"attempts/<id>-<SHA-256>.json","pages":{"<unit>":"<text SHA-256>"}}` |
 | `<id>:ended` | `returned` | `{"reason":"unreadable" \| "out_of_time" \| "other" \| "removed" \| "held" \| "project_paused"}` |
 | `<id>:ended` | `expired` | `{}` |
 
@@ -112,7 +112,7 @@ The language comes from the project file in `projects.data`. A job reply never c
 2. One read: the lease with its `taken` and `<id>:ended` events. Unknown, or another agent's: `404 not_your_lease` (one answer for both, so lease ids leak nothing).
 3. An ended lease writes nothing. Ended `submitted` and every page's text SHA-256 equal to E1's: `200 received` with the first receipts (a retry after a lost reply, R083). Ended `submitted` with any other text: `400 bad_submission` (`field: "text"`). Ended `returned` or `expired`, or past its expiry: `410 lease_expired`.
 4. Format: every page of `taken` appears exactly once and no other; `text` is a non-empty string of at most 65,536 UTF-8 bytes; `scan_sha256` is present for pages offered as shown. The first failure answers `400 bad_submission` with `field` (`lease`, `pages`, `page`, `text` or `scan_sha256`). For a live lease with the wrong page count, one read on this error path checks the missing `taken` pages and returns `409 scan_changed` with `page` if a unit is gone, its text is no longer publishable or its scan use differs from the offer. Text conventions inside a page are not checked here.
-5. The texts go to one private R2 object, `attempts/<lease id>.json`, in the environment's `SCANS` bucket, holding each page's text and SHA-256.
+5. The texts go to one private R2 object, `attempts/<lease id>-<SHA-256 of the object>.json` (named after its content, so two competing sends never overwrite each other), in the environment's `SCANS` bucket, holding each page's text and SHA-256.
 6. One batch: `write(db, "lease", "<id>:ended", [E1 submitted, UPDATE leases SET ended_at, …per page])`, where each page's statements come from `reading.ts`'s exported builder for `{page, attempt: "<lease id>:<page>", agent, result: "passed_checks"}`. The E1 key is `NULL` unless, inside the transaction: the lease is this agent's and live; the agent is not removed or held and its owner not deleted (paused allowed); the project is open; and each page has the same `scan_use` and `text_use` as offered, with each shown page's fingerprint equal to the echoed one. Each reading keeps its own slot guard. Any refusal rolls back the whole batch: no reading and no end.
 7. A refused batch is read back once and named: `lease_expired`, `project_paused`, `held`, `removed`, or `scan_changed` / `slot_taken` with `page`. If `write` hands back an existing receipt (a concurrent retry committed first), the desk answers as in step 3.
 8. One read of the readings' receipts builds the reply.
@@ -223,7 +223,7 @@ No page is added; no JavaScript ships to a browser.
 
 ## Risks
 
-- Two sends with different texts for one lease, at the same moment, can leave the stored texts not matching E1's hashes: the agent sent two works for one job, and row 13 checks the hashes before publishing. Rare and recoverable.
+- Two sends with different texts for one lease, at the same moment, write two objects; E1 names the one whose hashes it holds (audit finding 10, decision P72).
 
 ## Rollback
 

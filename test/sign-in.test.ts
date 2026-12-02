@@ -65,7 +65,7 @@ describe("Email link", () => {
       for (const copy of ["Sign in as " + address, "This device will be signed in.", "Continue"]) expect(page).toContain(copy);
       expect(page).not.toContain(token);
     }
-    const signup = redirect(await reader.post("/sign-in/confirm"), "/sign-up");
+    const signup = redirect(await reader.post("/sign-in/confirm", { email: address }), "/sign-up");
     expect(await (await reader.get(signup)).text()).toContain("Choose your handle");
   });
 
@@ -75,9 +75,9 @@ describe("Email link", () => {
     await sendLink(browser, email);
     redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in/confirm");
     const retained = browser.cookie("__Host-sa_link");
-    redirect(await browser.post("/sign-in/confirm"), "/");
+    redirect(await browser.post("/sign-in/confirm", { email }), "/");
     const before = await rows("SELECT id_hash FROM sessions ORDER BY id_hash");
-    redirect(await device(env, retained).post("/sign-in/confirm"), "/sign-in?link=used");
+    redirect(await device(env, retained).post("/sign-in/confirm", { email }), "/sign-in?link=used");
     const page = await browser.get(redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in?link=used"));
     const html = await page.text();
     expectError(html, "This link was already used. Send a new one below.");
@@ -92,12 +92,39 @@ describe("Email link", () => {
     // Keep a valid confirm cookie across expiry to check the POST independently of the GET.
     redirect(await browser.get(link), "/sign-in/confirm");
     await env.DB.prepare("UPDATE sign_in_links SET created_at = created_at - 960 WHERE email = ?").bind(email).run();
-    for (const response of [await device(env).get(link), await browser.post("/sign-in/confirm")]) {
+    for (const response of [await device(env).get(link), await browser.post("/sign-in/confirm", { email })]) {
       const page = await browser.get(redirect(response, "/sign-in?link=expired"));
       expectError(await page.text(), "This link has expired. Send a new one below.");
     }
     expect(await rows("SELECT person FROM sessions")).toEqual([]);
     expect(await rows("SELECT person FROM pending_sign_ups")).toEqual([]);
+  });
+
+  it("A stale confirmation shows the current link's email before consuming it", async () => {
+    await sendLink(browser, email);
+    const first = await browser.get(redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in/confirm"));
+    await sendLink(browser, other);
+    redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in/confirm");
+    const stale = await browser.post("/sign-in/confirm", { email: hidden(await first.text(), "email") });
+    expect(stale.status).toBe(303);
+    const form = await (await browser.get(redirect(stale, "/sign-in/confirm"))).text();
+    expect(form).toContain("Sign in as " + other);
+    expect(await rows("SELECT used_at FROM sign_in_links")).toEqual([{ used_at: null }, { used_at: null }]);
+    expect(await rows("SELECT email FROM pending_sign_ups")).toEqual([]);
+    redirect(await browser.post("/sign-in/confirm", { email: hidden(form, "email") }), "/sign-up");
+    expect(await rows("SELECT email FROM pending_sign_ups")).toEqual([{ email: other }]);
+  });
+
+  it("A stale sign-up form creates no account for the current pending email", async () => {
+    const first = await pendingForm(env, browser, email);
+    await pendingForm(env, browser, other);
+    const response = await acceptTerms(browser, first, { handle: "marta_r" });
+    expect(response.status).toBe(200);
+    const form = await response.text();
+    expectError(form, "This form was for another sign-in. Check the details and submit again.");
+    expect(hidden(form, "email")).toBe(other);
+    expect(await rows("SELECT email FROM people")).toEqual([]);
+    expect(await rows("SELECT email FROM pending_sign_ups ORDER BY email")).toEqual([{ email }, { email: other }]);
   });
 
   it("A resend inside the wait sends nothing", async () => {
@@ -155,8 +182,8 @@ function verified(address: string) {
   return { email: address, verified: true, primary: true, visibility: null };
 }
 
-async function githubState(client: Device) {
-  const url = new URL(redirect(await client.get("/auth/github")));
+async function githubState(client: Device, next = "/") {
+  const url = new URL(redirect(await client.get("/auth/github?next=" + encodeURIComponent(next))));
   expect(url.origin + url.pathname).toBe("https://github.com/login/oauth/authorize");
   expect(url.searchParams.get("client_id")).toBe("test-client-id");
   expect(url.searchParams.get("scope")).toBe("user:email");
@@ -265,7 +292,7 @@ describe("GitHub sign-in", () => {
     fakeGitHub({ id: 1, emails: [{ ...verified(email), verified: false }] });
     for (const binding of [env.EMAIL, undefined]) {
       const client = device({ ...env, EMAIL: binding });
-      const page = await client.get(redirect(await githubSignIn(client), "/sign-in?github=no_email"));
+      const page = await client.get(redirect(await githubSignIn(client), "/sign-in?github=no_email&next=%2F"));
       const html = await page.text();
       expectError(html, "GitHub did not provide a verified email address. " + (binding
         ? "Use an email sign-in link." : "Verify an email address on GitHub and try again."));
@@ -292,7 +319,7 @@ describe("GitHub sign-in", () => {
     const person = await signedOutMember();
     await env.DB.prepare("UPDATE people SET github_id = 1 WHERE id = ?").bind(person).run();
     fakeGitHub({ id: 2, emails: [verified(email)] });
-    const page = await browser.get(redirect(await githubSignIn(browser), "/sign-in?github=linked_elsewhere"));
+    const page = await browser.get(redirect(await githubSignIn(browser), "/sign-in?github=linked_elsewhere&next=%2F"));
     const html = await page.text();
     expectError(html, "This email address belongs to an account linked to another GitHub account.");
     expect(html).toContain("Sign in by email.");
@@ -315,11 +342,30 @@ describe("GitHub sign-in", () => {
     }
   });
 
-  it("A cancelled GitHub screen returns to the sign-in page", async () => {
+  it("A stale GitHub callback leaves the newer sign-in usable", async () => {
+    const fetch = fakeGitHub({ id: 1, emails: [verified(email)] });
+    const stale = await githubState(browser);
+    const current = await githubState(browser);
+    redirect(await browser.get(githubCallbackUrl({ state: stale, code: "test-code" })), "/sign-in?github=failed");
+    expect(fetch).not.toHaveBeenCalled();
+    redirect(await browser.get(githubCallbackUrl({ state: current, code: "test-code" })), "/sign-up");
+    expect(await rows("SELECT email FROM pending_sign_ups")).toEqual([{ email }]);
+  });
+
+  it("A cancelled or failed GitHub sign-in keeps the pairing destination", async () => {
     const fetch = fakeGitHub({ id: 1, emails: [] });
-    const callback = githubCallbackUrl({ state: await githubState(browser), error: "access_denied" });
-    const page = await browser.get(redirect(await browser.get(callback), "/sign-in?github=cancelled"));
-    expect(await page.text()).toContain("GitHub sign-in was cancelled.");
+    const next = "/pair/approve";
+    for (const [error, status, notice] of [
+      ["access_denied", "cancelled", "GitHub sign-in was cancelled."],
+      ["server_error", "failed", "GitHub sign-in did not finish. Try again."],
+    ]) {
+      const callback = githubCallbackUrl({ state: await githubState(browser, next), error });
+      const page = await browser.get(redirect(await browser.get(callback), "/sign-in?github=" + status + "&next=%2Fpair%2Fapprove"));
+      const html = await page.text();
+      expect(html).toContain(notice);
+      expect(hidden(html, "next")).toBe(next);
+      expect(html).toContain('href="/auth/github?next=%2Fpair%2Fapprove"');
+    }
     expect(fetch).not.toHaveBeenCalled();
     expect(await rows("SELECT person FROM sessions")).toEqual([]);
   });
@@ -434,7 +480,7 @@ describe("Sessions and signing out", () => {
     expect(await rows("SELECT * FROM sign_in_links ORDER BY token_hash")).toEqual(unrelatedLinks);
     expect(await rows("SELECT * FROM pending_sign_ups")).toEqual(unrelatedPending);
     expect(await rows("SELECT person FROM sessions")).toEqual([{ person: unrelated.person }]);
-    redirect(await linkDevice.post("/sign-in/confirm"), "/sign-in?link=expired");
+    redirect(await linkDevice.post("/sign-in/confirm", { email }), "/sign-in?link=expired");
     redirect(await acceptTerms(browser, newForm, { handle: "another" }), "/sign-in?signup=expired");
     redirect(await acceptTerms(termsDevice, terms), "/sign-in?signup=expired");
     expect(await rows("SELECT person FROM sessions")).toEqual([{ person: unrelated.person }]);
