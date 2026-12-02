@@ -1,4 +1,4 @@
-TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/settle-queue/spec.md` has one test with its exact title in `test/settle-queue.test.ts` (16 tests). Use invented pages, texts and scans only, the migrated local `DB` and `SCANS`, the normal session routes, `test/desk-fixtures.ts` and `test/helpers/sign-in.ts`. The Undo and closing-the-tab test drives `review.js` against a fetch spy in the Workers test pool, or, if the pool cannot load the script, in a `node --test` file beside it.
+TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/settle-queue/spec.md` has one test with its exact title in `test/settle-queue.test.ts` (17 tests). Use invented pages, texts and scans only, the migrated local `DB` and `SCANS`, the normal session routes, `test/desk-fixtures.ts` and `test/helpers/sign-in.ts`. The Skip and Undo test runs `review.js` under `node --test` with a fake clock and a minimal fake form (submit counted, `pagehide` fired), including the positive control that a choice is submitted once after five seconds; the Skip half runs in the Workers pool. Real browser behaviour (native form post, tab close) is checked by hand on staging in task 8.3.
 
 Writer: the executor the integrator names at build time. The Claude session reviews the diff, runs the checks and commits. Every commit carries `Signed-off-by:`.
 
@@ -7,12 +7,12 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.1 Read `main` at `0a7a5d6`, row 09's design (`9043f63`) and build (pull request 40, `0d666e0`), row 10's proposal (`e9f9caf`), decisions through P99, the mockup and the replay report
 - [x] 1.2 `proposal.md`, `design.md`, `tasks.md` and the `settle-queue` delta
 - [x] 1.3 `openspec validate add-settle-queue --strict` green
-- [ ] 1.4 Reviews of the draft (Astra high and Gemini Neon high, read-only) and of the final text (Fable), each finding accepted or refused with a reason, one fix round each
+- [ ] 1.4 Reviews of the draft (Astra high, read-only; Gemini Neon high not run: quota) and of the final text (Fable), each finding accepted or refused with a reason, one fix round each
 - [ ] 1.5 Pull request `feat/add-settle-queue--proposal` → `feat/add-settle-queue`
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Row 09 built and merged to `main` with `agreedText` and `excluded` exported from `compare.ts`; this proposal rebased on the merged names, differences listed in the pull request
+- [ ] 2.1 Row 09 built and merged to `main` with `agreedText` and `excluded` exported from `compare.ts`, and row 10 built and merged; this proposal rebased on the merged names, differences listed in the pull request
 - [ ] 2.2 Fred answers the Open Questions (defaults apply where he does not)
 - [ ] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
 
@@ -21,7 +21,8 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - **Files:** `src/desk/reading.ts`, `src/desk/compare.ts`, `test/settle-queue.test.ts`.
 
 - [ ] 3.1 Tests first: "Two eligible people post for the same line…", "A POST after the pair or rights change writes nothing", "A corrected text reaches the original and a bare Neither keeps its replacement open", "A repeated decision returns its receipt and a different answer cannot reuse it", "Concurrent final lines settle the page and pay each eligible reading once"; unit tests of the `{span, text}` splice (separators kept at both edges, a span of separators only, a page edge); record the red run
-- [ ] 3.2 `decideLine`'s optional `text` and `review`, the named refusals, the receipt check; `Choice` `{span, text}` in `agreedText`; existing callers (`test/desk-fixtures.ts`, `scripts/staging-run.ts`) unchanged and green; record the green run
+- [ ] 3.2 `decideLine`'s optional `text` and `review`, the named refusals (Review only; existing callers still throw), the receipt check on both receipt paths, the answer allow-list; `Choice` `{span, text}` in `agreedText`; existing callers (`test/desk-fixtures.ts`, `scripts/staging-run.ts`) unchanged and green; record the green run
+- [ ] 3.3 Row 10's `pool.ts`: the seed takes each page's text and choices from `settledPage` and records `text` and `control` per line; a test compares a seeded page with a typed answer to an expected invented record before `verify`
 
 ## 4. Choice, eligibility, scan and the page
 
@@ -43,7 +44,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 6.1 Query plans and D1 rows read and written for `GET /review/line`, `POST /review/line` and the scan route on the test database
 - [ ] 6.2 The choice query at 1,000 and 10,000 open lines over several collections (D-3), with its D1 time
 - [ ] 6.3 Bytes of `review.js` and `review.css`, uncompressed and compressed
-- [ ] 6.4 Authenticated mobile Lighthouse on staging (performance, LCP, CLS) on the largest ARX 0197 page; the D-6 fallback applied and both runs recorded if LCP misses 2.5 s
+- [ ] 6.4 Authenticated mobile Lighthouse on staging (performance, LCP, CLS) on the largest staging page image; the scan's bytes and transfer time recorded separately, cold and for a second line of the same page; the D-6 fallback applied, zoom and the readings checked with scripts off, and both runs recorded if LCP misses 2.5 s
 
 ## 7. Checks and knowledge layer
 
@@ -54,9 +55,9 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 8. Staging run (owed, on Fred's word)
 
 - [ ] 8.1 Apply `0008` to `stillalone-staging`; deploy the accumulator's Worker to staging
-- [ ] 8.2 With the actual cut of ARX 0197 (20 pages [measured: `docs/decisions.md`, staging dossier checks]) and its open lines, verify both receipts, owners and permissions per page under 216, 220 and P44
-- [ ] 8.3 With a line still open, sign in as the test account and check that the queue and a direct POST refuse its own reader's line and wrote nothing
-- [ ] 8.4 Fred settles the ARX 0197 lines through Review as himself
+- [ ] 8.2 Before the run, P97's check: whether discarding the staging archive repository deletes it or only empties it (its history would keep the pages); the answer recorded privately for Fred
+- [ ] 8.3 With the staging dossier's actual cut and its open lines, verify both receipts, owners and permissions per page under 216, 220 and P44; with a line still open, sign in as the test account and check that the queue and a direct POST refuse its own reader's line and wrote nothing; check Undo, closing the tab and the no-script post in a real browser
+- [ ] 8.4 Fred settles the dossier's lines through Review as himself
 - [ ] 8.5 `settledDocument` for each document; check the handoff to English (passages in order, no open line)
 - [ ] 8.6 Cost note: seconds per line (median, quartiles, sample size), lines per page including pages with zero lines, queue order, credit, query costs; comparison with 8.7 decisions per page [measured: `followup-results.md` section A]; whether positions are needed (201); how often two people met one line
-- [ ] 8.7 Row 10's `scripts/pool.ts seed` and `verify` on Fred's settled pages (217), with typed-text answers in the records; no names, scans or seed answers in any report; publication follows P97 (publish on the private staging copies, export the seed, discard the copies)
+- [ ] 8.7 Row 10's private export and its verification on Fred's settled pages, typed answers included, run and recorded outside the repository; no dossier, page, name, scan or answer of it in any repository file or report (invariant 5); publication follows P97 (publish on the private staging copies, export privately, discard the copies)

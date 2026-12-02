@@ -8,7 +8,7 @@ After row 09 every page is read twice, and each difference the comparison rule c
 - **Controls:** A, B, Neither (write the line as the page shows it), Can't read (records `[illegible]`), Skip (no write, no points) and Undo (a five-second wait in the browser before posting; without scripts the form posts at once). A committed decision is never changed; a wrong one goes to disputes (row 18).
 - **Nobody settles their own agents' work** (invariant 4): a line on a page either of whose readings came from an agent the person owns, removed agents included, is never offered, its scan is not served, and a direct POST writes nothing.
 - **One guarded write.** The decision extends row 03's `decideLine` with an optional typed text and the Review guards (line still open, same comparison as shown, page text still publishable and readable, project open). A failed guard writes nothing and names its reason; a second person posting the same line gets "already settled" and the next line.
-- **Seconds per line.** The server stores in the decision event the seconds from serving the line to the decision, and the page shows today's median and count (decision 201).
+- **Seconds per line.** The server stores in the decision event the seconds from serving the line to the decision, and the page shows the sitting's median and count (decision 201).
 - **Settled original for English.** One function builds a settled page's agreed text and its passage ids `<page id>/lN` from the raw pair, the rule and the decisions (row 09 D-7 step 8, D-8), and refuses while any line of the page is open. Row 12 uses it; nothing is stored.
 - **Migration `0008_settle_queue.sql`:** two partial indexes on `events` for decision events (by line and by person and time). No table, no column.
 
@@ -19,7 +19,7 @@ Not built: practice settling and the Work page (row 23), translation flags (row 
 - **Seven questions, each with a default** (`design.md` → Open Questions). The ones that change the build: 3 (what Neither and Can't read commit), 4 (whether the settler sees which model read A and B: default no), 6 (nothing checks a person's settling at launch: default none).
 - **The scan is the page's largest element.** The staging dossier's page images are 62 to 517 KB [measured: `docs/scans-and-sync-cost.md`]; the build measures mobile LCP on the largest one, and the design names the fallback if it misses 2.5 s.
 - **Two people can be offered the same line** (no claims, Question 2). The second to post gets "already settled", no points, and the next line. At launch Fred is the only settler of the first slice (217); staging measures how often it happens.
-- **Staging run** (owed after the build, on your word): you settle the ARX 0197 lines through Review as yourself; the test account checks that its own reader's lines are refused; then `scripts/pool.ts seed` and `verify` export your settled pages privately (row 10, P97).
+- **Staging run** (owed after the build, on your word): you settle the open lines of the first-slice dossier on staging through Review as yourself; the test account checks that its own reader's lines are refused; then row 10's private export runs (P97). Before the run, P97's check: whether discarding the staging archive keeps its history.
 
 ## Capabilities
 
@@ -37,11 +37,12 @@ None in `openspec/specs/` (empty until earlier rows are archived, P61). Row 09's
 - **Edits, with the callers of changed interfaces:**
   - `src/desk/reading.ts`: `decideLine` gains optional `text` (answer `text`) and `review` (`comparison`, `served_at`, `delay`) and returns a refusal reason instead of throwing when a Review guard fails. Callers today: `test/desk-fixtures.ts` (`decide`), `scripts/staging-run.ts`; both pass none of the new fields and keep their behaviour.
   - `src/desk/compare.ts` (row 09): `Choice` gains `{ span, text }`; `agreedText` splices it (D-8). Callers: `src/desk/settle.ts` (new), row 10's `src/desk/pool.ts` when built, row 09's tests.
-  - `src/accounts/session.ts`: `/review` in the `safeNext` allow-list. Caller: `requirePerson`, sign-in routes.
+  - `src/accounts/session.ts`: `safeNext` maps any `/review…` path to `/review`. Callers: `requirePerson`, sign-in routes.
+  - `src/desk/pool.ts` (row 10): the seed takes each page's text and choices from `settledPage`, and each line record gains `text` and `control`. Caller: `scripts/pool.ts`.
   - `src/index.tsx`: one row 11 block mounting the Review routes.
   - `src/design/gallery.tsx` and `scripts/gallery-screenshots.sh`: the Review states, only if a new shared component is added (D-6).
   - `test/sign-in.test.ts`: the `safeNext` case for `/review`.
 - **Not touched:** agent routes and `agents.txt` (Review adds no agent call), `accept.ts` and the rate table, `export.ts` (no table is added; new indexes travel with the schema), `totals.ts`, `leases.ts`, `cutting.ts`, `holds.ts`, `src/registry/`, other repositories, production.
 - **Knowledge layer, in the implementation:** `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`.
-- **Depends on:** rows 03 to 08 on `main`; row 09 (`add-reading-pipeline`) built and merged, including `agreedText` and `excluded` (pull request 40, head `0d666e0`, in review); row 10 (`add-hidden-tests-and-holds`) for the staging run's seed export only.
+- **Depends on:** rows 03 to 08 on `main`; row 09 (`add-reading-pipeline`) built and merged, including `agreedText` and `excluded` (pull request 40, head `0d666e0`, in review); row 10 (`add-hidden-tests-and-holds`) built and merged before this change's build: no row 11 code calls row 10's, but the private export of the staging run does, and this build edits row 10's `pool.ts` (typed answers).
 - **Outside the repository (Fred):** migration `0008` applied to `stillalone-staging`; the staging run.
