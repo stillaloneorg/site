@@ -41,7 +41,7 @@ Already covered by row 04 and row 06 tests and kept green, not rewritten: sign-i
 - [ ] 6.1 Both pages at 1440, 1024 and 390 px, light and dark, against the mockups; keyboard, focus, reduced motion, no JavaScript, no horizontal scroll; captures kept outside Git, checked for keys and links before review.
 - [ ] 6.2 Sign-in return (fresh, expired, sign-up), pairing approval, first call, a lease, pause, rename, remove, a replayed form, a held agent (set by hand), two accounts kept apart.
 - [ ] 6.3 Throttled mobile Lighthouse, LCP and CLS for both pages and the sign-in card; bytes of HTML and CSS; origins loaded; cache headers. Field INP owed until there is traffic.
-- [ ] 6.4 Open Question 3: one person with 10,000 synthetic ledger rows among many unrelated owners; `EXPLAIN QUERY PLAN`, rows read and time for the whole request (session sum and Last six accepted); report to Fred.
+- [ ] 6.4 Question 3: one person with 10,000 synthetic ledger rows among many unrelated owners; `EXPLAIN QUERY PLAN`, rows read and time for the whole request (session sum and Last six accepted); report to Fred.
 - [ ] 6.5 Owed until rows 09 to 15 run: a real settled reading in Last six accepted, and a real held agent.
 
 ## 7. Knowledge layer

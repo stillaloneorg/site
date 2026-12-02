@@ -16,13 +16,13 @@ The shell's account menu links to `/dashboard` and `/agent-setup`, but `/dashboa
 - **One owner read** of agents and their live leases, used by both pages.
 - **One stylesheet** under a new versioned folder, `public/assets/dashboard/v1/dashboard.css`. No page script.
 
-Left out, each until its row ships: Review and "Do next" suggestions (11), translation work (12), publication state (13), stamp notices (14), "My reports" (18), ranks (19), Team (20), badges, profile and "All my work" (21), export and deletion (27). Also left out: the mockup's hidden-test scores (Open Question 4), the points split by kind and the 30-day line, per-agent page counts, collection preferences, the call-history graph, the hand-made key, agent acts repeated on the Dashboard, a change to where sign-in lands by default, and any notice table.
+Left out, each until its row ships: Review and "Do next" suggestions (11), translation work (12), publication state (13), stamp notices (14), "My reports" (18), ranks (19), Team (20), badges, profile and "All my work" (21), export and deletion (27). Also left out: the mockup's hidden-test scores (Question 4), the points split by kind and the 30-day line, per-agent page counts, collection preferences, the call-history graph, the hand-made key, agent acts repeated on the Dashboard, a change to where sign-in lands by default, and any notice table.
 
 ## What Fred should know
 
 - Before the first slice run the Dashboard of every account is mostly empty states. This proposal draws only what the database holds today; it invents no figure.
 - Holds are placed only by Fred (P92). The Dashboard shows "Held" from the agent's flag and links to one help block; it never states a reason or a score.
-- Four questions in `design.md` change what is built: which empty sections to show, notice history, the cost of the accepted-work read for a long history, and hidden-test scores.
+- Four questions in `design.md` changed what is built, all decided with option (a) (P100, "173a"; `design.md` → Answers): only sections with data today, notices read from their producers with no notice table, the accepted-work read measured on staging before any index, and no hidden-test scores.
 - The Dashboard code goes in its own folder, `src/dashboard/`, not in row 25's `src/pages/` as the prompt suggested, so parallel rows do not share a file (D-2).
 
 ## Capabilities

@@ -63,7 +63,7 @@ States in words (never colour alone): Active, Paused, Held; a paused agent with 
 
 New account (no agents): the bare line `Read {origin}/agents.txt and follow it.` in a read-only field (as on Agent setup) and two cards. "Connect an agent" links to `/agent-setup#steps`. "Settle a line: no setup" reads "Settling is not open yet." with no link until row 11 serves `/review`. The mockup's key button, its "waiting for your agent's first call" animation and its sample collection bars are not drawn (R013, R014, R024).
 
-Removed from the mockup, with the reason: the overnight sentence (needs rows 09 and 11); "Do next" (eligibility needs row 11; a global waiting count would offer a person their own agents' lines, against invariant 4); ranks (19); Team (20); "My reports" (18); "All my work" (21); hidden-test score per agent (Open Question 4); pages accepted per agent (the ledger is per person; a per-agent count needs a join through `events` on every view); the points split by kind and the 30-day line (the split would be a second read that can disagree with the header figure, and there is no series yet; decision 182: history reads "since launch").
+Removed from the mockup, with the reason: the overnight sentence (needs rows 09 and 11); "Do next" (eligibility needs row 11; a global waiting count would offer a person their own agents' lines, against invariant 4); ranks (19); Team (20); "My reports" (18); "All my work" (21); hidden-test score per agent (Question 4); pages accepted per agent (the ledger is per person; a per-agent count needs a join through `events` on every view); the points split by kind and the 30-day line (the split would be a second read that can disagree with the header figure, and there is no series yet; decision 182: history reads "since launch").
 
 ### D-5. Accepted work and points
 
@@ -80,7 +80,7 @@ The document comes from the source event, because `ledger.unit` holds a page id 
 
 My points is the session's figure, the one the header shows, so the two never disagree.
 
-The read uses `ledger_person_status` and then sorts that person's counted and released rows; its cost grows with one person's history, not with the table. Open Question 3 holds the measurement and its fallback.
+The read uses `ledger_person_status` and then sorts that person's counted and released rows; its cost grows with one person's history, not with the table. Question 3 holds the measurement and its fallback.
 
 ### D-6. Reads, failures and gaps
 
@@ -103,7 +103,7 @@ The Notices panel lists entries produced by small reads that the row owning each
 | A team request answered | row 20 | the person who asked | answer time | the team page |
 | The nightly stamp confirmed | row 14, its proof of confirmation covering changed files (E9), read from the same published source as other pages | everyone | confirmation time | the stamp's proof |
 
-Rules: up to three entries, newest first, ties by producer then id [the mockup shows three, `13-design/round2/dashboard.html`]; one line of text written by the page, never an event's `detail` printed as HTML; an entry without a working destination is not shown. A scheduled time, a pending proof or the nightly export never produce a stamp entry (R071). A current hold is not a notice: it shows on the agent's row from `agents.held`; a dated hold notice waits for row 10 under P92. No notice table, read state, "All notices" page or email (Open Question 2).
+Rules: up to three entries, newest first, ties by producer then id [the mockup shows three, `13-design/round2/dashboard.html`]; one line of text written by the page, never an event's `detail` printed as HTML; an entry without a working destination is not shown. A scheduled time, a pending proof or the nightly export never produce a stamp entry (R071). A current hold is not a notice: it shows on the agent's row from `agents.held`; a dated hold notice waits for row 10 under P92. No notice table, read state, "All notices" page or email (Question 2).
 
 ### D-8. Agent setup
 
@@ -136,16 +136,22 @@ Budget from `14-panel/comum-executoras.md`, Performance: mobile p75 LCP at most 
 ## Risks / Trade-offs
 
 - **Mostly empty at launch.** Until rows 09 to 14 run, accepted work and notices are empty for everyone. Accepted: the page tells the truth (decision 197).
-- **Ledger reads grow with one person's history**, in this row's list and in row 04's session sum. Open Question 3; the fallback is to label the list unavailable, never to scan the table.
+- **Ledger reads grow with one person's history**, in this row's list and in row 04's session sum. Question 3; the fallback is to label the list unavailable, never to scan the table.
 - **Notices stay empty after this row.** The slot and its contract exist so rows 14, 18, 20 and 21 add one read each instead of changing the layout.
 - **Row 06 markup changes.** `test/agent-keys.test.ts` finds forms by `action="/agent-setup"`; the forms keep it. Test edits are limited to selectors.
 
+## Answers
+
+Fred approved the proposal on 2026-12-02 with every suggested answer (P100, "173a"), in the chat of S-033, recorded in `14-panel/decisoes.md`. Every suggested answer was option (a), the design's proposal, so nothing above changes; each question is kept with its options and the chosen one marked.
+
+1. **Sections whose data does not exist yet.** (a) Show only the sections in D-4 with their empty states; leave out "Do next", Team, ranks, "My reports" and translation until their rows ship. (b) Also draw Team and "Do next" as labelled "Not open yet" panels, as in the mockup. Proposed: (a). Reason: an empty panel that cannot change is noise; each row adds its section with its data. **Chosen: (a)** ("173a").
+2. **Notice history (R074).** (a) The panel lists recent entries read from their producers (D-7); no notice table, read state or "All notices". (b) Revisit "All notices" and read state when a notice first needs acknowledgement. Proposed: (a) now, (b) later. No inbox, following or notice email in this row. **Chosen: (a)** ("173a").
+3. **Cost of the ledger reads for a long history.** (a) On staging, seed one person with 10,000 synthetic ledger rows among many unrelated owners; record the query plan, rows read and time of the whole request (session sum and Last six accepted); if it misses the page budget, show "Last six accepted" as unavailable and bring the numbers back. (b) Add now an index chosen from that plan (for example `ledger(person, status, at)`), costed per ledger insert and agreed with row 19, which reads the ledger by month. Proposed: (a). Neither allows a full scan. **Chosen: (a)** ("173a").
+4. **Hidden-test scores on the Dashboard.** The mockup shows "98% on 61 test pages" per agent. Under P92 scores go to Fred and the pair table, and decision 176 makes accuracy visible only to the person. (a) Show no score until row 10's rewrite says what the owner may see. (b) Show "Score not available yet" in each row. Proposed: (a). **Chosen: (a)** ("173a").
+
 ## Open Questions
 
-1. **Sections whose data does not exist yet.** (a) Show only the sections in D-4 with their empty states; leave out "Do next", Team, ranks, "My reports" and translation until their rows ship. (b) Also draw Team and "Do next" as labelled "Not open yet" panels, as in the mockup. Proposed: (a). Reason: an empty panel that cannot change is noise; each row adds its section with its data.
-2. **Notice history (R074).** (a) The panel lists recent entries read from their producers (D-7); no notice table, read state or "All notices". (b) Revisit "All notices" and read state when a notice first needs acknowledgement. Proposed: (a) now, (b) later. No inbox, following or notice email in this row.
-3. **Cost of the ledger reads for a long history.** (a) On staging, seed one person with 10,000 synthetic ledger rows among many unrelated owners; record the query plan, rows read and time of the whole request (session sum and Last six accepted); if it misses the page budget, show "Last six accepted" as unavailable and bring the numbers back. (b) Add now an index chosen from that plan (for example `ledger(person, status, at)`), costed per ledger insert and agreed with row 19, which reads the ledger by month. Proposed: (a). Neither allows a full scan.
-4. **Hidden-test scores on the Dashboard.** The mockup shows "98% on 61 test pages" per agent. Under P92 scores go to Fred and the pair table, and decision 176 makes accuracy visible only to the person. (a) Show no score until row 10's rewrite says what the owner may see. (b) Show "Score not available yet" in each row. Proposed: (a).
+None. Questions 1 to 4 are answered above.
 
 ## Migration Plan
 
