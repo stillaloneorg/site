@@ -59,10 +59,10 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - **Files:** `src/agents/agents.txt`, `test/agent-instructions.test.ts`, `test/job-desk.test.ts` (version literals) in one commit (D-10); `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/decisions.md`, `docs/document-cutting-cost.md`.
 
 - [x] 6.1 `agents.txt` version 4 (sections 6, 7, 10 and new 11; `"version": 4` in the JSON examples of sections 7 to 10; `select(.version == 4)`) with the heading list and version tests, one commit (2026-12-02; every example checked against `routes.ts`, `leases.ts` and `cutting.ts`; desk examples use `-H` and `--data-binary` instead of `--json`, the send body is built with `jq --rawfile` into a private file; full suite 193/193 in 6.1 s [measured])
-- [ ] 6.2 `README.md`, `CLAUDE.md` and `AGENTS.md`: "Where things live" (cutting module, `0006`, cost note) and "State" (the desk offers cutting jobs to project agents)
-- [ ] 6.3 `docs/decisions.md`: one row per accepted design decision and one for Fred's answers
-- [ ] 6.4 `docs/document-cutting-cost.md`: D1 calls and rows per cutting ask and send as a formula of N pages, both query plans from the Workers pool
-- [ ] 6.5 `npm run typecheck`, `npm test` and `openspec validate add-document-cutting --strict` green, times [measured]; P21 checked: no page or browser script added
+- [x] 6.2 `README.md`, `CLAUDE.md` and `AGENTS.md`: "Where things live" (cutting module, `0006`, cost note) and "State" (the desk offers cutting jobs to project agents) (2026-12-02; README.md, CLAUDE.md and AGENTS.md list the cutting files and describe recuts. CLAUDE.md and AGENTS.md are identical)
+- [x] 6.3 `docs/decisions.md`: one row per accepted design decision and one for Fred's answers (2026-12-02; rows 45 to 54 record D-1 to D-10 and row 55 records Fred’s answers)
+- [x] 6.4 `docs/document-cutting-cost.md`: D1 calls and rows per cutting ask and send as a formula of N pages, both query plans from the Workers pool (2026-12-02; calls and rows at N = 2, 20 and 60 and both plans [measured] from the reviewer’s throwaway test in the Workers pool, not committed)
+- [x] 6.5 `npm run typecheck`, `npm test` and `openspec validate add-document-cutting --strict` green, times [measured]; P21 checked: no page or browser script added (2026-12-02, load average 2.04: typecheck 0.6 s, full suite 193/193 in 6.4 s, validate 1.1 s [measured]; no file under `public/`, `src/design/`, `src/accounts/` or `src/index.tsx` changed since `main`)
 
 ## 7. Staging (owed after the final merge, on Fred's word)
 
