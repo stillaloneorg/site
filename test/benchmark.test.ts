@@ -29,10 +29,26 @@ function themes(raw: string, darkSelector = /:root\[data-theme\s*=\s*["']?dark["
   };
 }
 
-function luminance(hex: string) {
+function cssValues(sheet: string, selector: string, property: string, grouped = false) {
+  const values: string[] = [];
+  for (const [, selectors, block] of sheet.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const candidates = grouped ? selectors.split(",") : [selectors];
+    if (!candidates.some(candidate => candidate.trim() === selector)) continue;
+    for (const [, name, value] of block.matchAll(/(?:^|;)\s*([\w-]+)\s*:\s*([^;]+)/g)) {
+      if (name === property) values.push(value.trim());
+    }
+  }
+  return values;
+}
+
+function channels(hex: string) {
   const rgb = hex.length === 4 ? hex.slice(1).replace(/./g, "$&$&") : hex.slice(1);
-  const [r, g, b] = [0, 2, 4].map(i => {
-    const channel = parseInt(rgb.slice(i, i + 2), 16) / 255;
+  return [0, 2, 4].map(i => parseInt(rgb.slice(i, i + 2), 16));
+}
+
+function luminance(rgb: number[]) {
+  const [r, g, b] = rgb.map(value => {
+    const channel = value / 255;
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -76,11 +92,27 @@ it("Benchmark colours come from the v2 tokens", async () => {
     const tokens = { ...current.light, ...block };
     for (const label of labels) {
       for (const background of ["--page", "--surface", "--band"]) {
-        const a = luminance(tokens[label]);
-        const b = luminance(tokens[background]);
+        const a = luminance(channels(tokens[label]));
+        const b = luminance(channels(tokens[background]));
         const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         expect(ratio, `${theme} ${label} on ${background}`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+    const hi = channels(tokens["--heat-hi"]), lo = channels(tokens["--heat-lo"]);
+    for (let n = 0; n <= 5; n++) {
+      const bin = `.heat-${n}`;
+      const [background] = cssValues(sheet, bin, "background");
+      const mix = background?.match(/^color-mix\(\s*in srgb\s*,\s*var\(--heat-hi\)\s+([\d.]+)%\s*,\s*var\(--heat-lo\)\s*\)$/);
+      expect(mix, bin).toBeTruthy();
+      const weight = Number(mix![1]) / 100;
+      const inks = cssValues(sheet, ".benchmark " + bin, "color", true);
+      expect(inks, bin).toHaveLength(1);
+      const ink = inks[0].match(/^var\((--heat-ink(?:-2)?)\)$/);
+      expect(ink, bin).toBeTruthy();
+      const a = luminance(channels(tokens[ink![1]]));
+      const b = luminance(hi.map((channel, i) => channel * weight + lo[i] * (1 - weight)));
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      expect.soft(ratio, `${theme} heat-${n}`).toBeGreaterThanOrEqual(4.5);
     }
   }
   const html = await Shell({ title: "Benchmark", theme: "light", current: "Benchmark" }).toString();
@@ -225,8 +257,8 @@ it("Smoke rows contribute to no figure", async () => {
  * plotted marks, and ticks have data-run and data-value (index points).
  * Incomplete ticks and untestable marks carry .dashed. SVG numeric axes
  * use .axis with tick labels in text.tick, in value order.
- * Scatter dots, pairs table rows and matrix/heat cells have data-pair="a b"
- * (imported row ids). The frontier path/polyline has data-points="x,y x,y …"
+ * Scatter dots carry data-i, the index in data.pairs. Pairs table rows and matrix/heat
+ * cells have data-pair="a b" (imported row ids). The frontier path/polyline has data-points="x,y x,y …"
  * listing the measured vertices in words per 1,000, omitting step corners.
  * Value cells use data-col: form_order, label, tags, list_price, tool_reported,
  * price_per_page, run_date, returned_model_id, producing_commit, raw_files,
@@ -322,9 +354,9 @@ const grids = new Set<ChartId>(["pair-matrix", "pair-heatmap-high", "translation
 
 // For a plot, ignore its separate HTML values table. For a grid, the table is the chart.
 function collectMarks(reader: HTMLRewriter, scope: string) {
-  const hooks = ["data-row", "data-pair", "data-points", "data-run", "data-value", "data-col"] as const;
+  const hooks = ["data-row", "data-pair", "data-i", "data-points", "data-run", "data-value", "data-col"] as const;
   const values: Record<typeof hooks[number], string[]> = {
-    "data-row": [], "data-pair": [], "data-points": [], "data-run": [], "data-value": [], "data-col": [],
+    "data-row": [], "data-pair": [], "data-i": [], "data-points": [], "data-run": [], "data-value": [], "data-col": [],
   };
   const dimmed = new Set<string>();
   reader.on(hooks.map(attr => `${scope} [${attr}]`).join(", "), {
@@ -333,7 +365,7 @@ function collectMarks(reader: HTMLRewriter, scope: string) {
         const value = el.getAttribute(attr);
         if (value !== null) values[attr].push(value);
       }
-      const pair = el.getAttribute("data-pair");
+      const pair = el.getAttribute("data-pair") ?? el.getAttribute("data-i");
       if (pair && el.getAttribute("class")?.split(/\s+/).includes("dim")) dimmed.add(pair);
     },
   });
@@ -520,6 +552,10 @@ it("Sections follow the approved order under the preliminary label", async () =>
   for (const id of ["pairs", "index-best", "index-all", "real-generated", "index-cost", "index-time"]) {
     expect((await elements(html, chart(id) + " svg .axis")).length, id).toBeGreaterThan(0);
   }
+  for (const id of ["index-best", "index-all"]) {
+    expect.soft(await oneText(html, chart(id) + " figcaption"), id)
+      .toContain("Reading: weighted mean of the real and generated medians.");
+  }
   expect(await oneText(html, chart("real-generated"))).toContain("12% character error = 0");
 });
 
@@ -588,7 +624,7 @@ it("Every current reader is marked and none is recommended", async () => {
     const params = new URLSearchParams();
     if (effort) params.set("effort", effort);
     const html = await served(effort ? "?" + params : "");
-    const scopes = [fullRows, pairRows + " [data-row]"];
+    const scopes = [fullRows, pairRows + " [data-row]", chart("pairs") + " svg [data-row]"];
     for (const id of ["index-best", "index-all", "real-generated", "traps", "translation", "index-time"]) {
       if (id !== "translation") scopes.push(chart(id) + " svg [data-row]");
       scopes.push(chart(id) + " table tr[data-row]");
@@ -660,6 +696,8 @@ it("Pair labels distinguish first runs, cross-run means and ranges", async () =>
   expect(await oneText(html, section("mxH"))).toMatch(/document-resampled interval: not measured yet/i);
   const high = committed.pairs.filter(p => p.a.endsWith("/high") && p.b.endsWith("/high"));
   const cells = await elements(html, heat + " td[data-pair]");
+  expect.soft(cssValues(styles["../public/assets/v1/benchmark.css"], ".benchmark td[data-pair]", "white-space"))
+    .toContain("pre-line");
   const highByPair = new Map(high.map(p => [pairKey(p), p]));
   expect(new Set(cells.map(el => el.attrs["data-pair"]))).toEqual(new Set(highByPair.keys()));
   for (const cell of cells) {
@@ -680,11 +718,17 @@ it("Pair labels distinguish first runs, cross-run means and ranges", async () =>
   const hidden = pagePair(opus, astra, 10.4, 9.6);
   const measured = [...frontier, hidden, pagePair(sonnet, sol, 20, 20), pagePair(astra, sol, 15, 13)];
   const small = [pagePair(opus, grok, 2, 1, 2999, 10), pagePair(sonnet, grok, 1, 2, 3000, 9)];
-  const data = fixture([opus, sonnet, sol, astra, grok], [...measured, ...small]);
+  const data = fixture([opus, sonnet, sol, astra, grok], [...small, ...measured]);
   const all = await render(data);
   const scatter = chart("pairs") + " svg";
-  const plotted = await elements(all, scatter + " [data-pair]");
-  expect(plotted.map(el => el.attrs["data-pair"]).sort()).toEqual(measured.map(pairKey).sort());
+  const plotted = await elements(all, scatter + " use");
+  const keys = plotted.map(({ attrs }) => {
+    expect(attrs).not.toHaveProperty("data-pair");
+    const i = attrs["data-i"];
+    expect(i).toMatch(/^\d+$/);
+    return pairKey(data.pairs[Number(i)]);
+  });
+  expect(keys.sort()).toEqual(measured.map(pairKey).sort());
   for (const p of small) {
     expect(await oneText(all, chart("pair-matrix") + ` td[data-pair="${pairKey(p)}"]`)).toMatch(/too few words yet/i);
   }
@@ -867,6 +911,7 @@ function checkSvgStyle(svg: string, id: ChartId) {
   const blocks = [...svg.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)];
   expect(blocks, id).toHaveLength(1);
   const css = blocks[0][1].replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(css, id).not.toContain("var(--action)");
   const names = Array.from(css.matchAll(/(--[\w-]+)\s*:/g), match => match[1]);
   expect(new Set(names), id).toEqual(new Set(svgTokens));
   const source = themes(styles["../public/assets/v2/tokens.css"]);
@@ -891,6 +936,8 @@ function checkSvgStyle(svg: string, id: ChartId) {
 }
 
 it("Each save link returns its own labelled SVG", async () => {
+  expect.soft(cssValues(styles["../public/assets/v1/benchmark.css"], ".bench-chart .frontier", "stroke"))
+    .toContain("var(--text)");
   const params = new URLSearchParams({ model: "gpt-6.2-astra" });
   const env = testEnv();
   for (const [theme, cookie] of [["light", undefined], ["dark", "theme=dark"]] as const) {
@@ -920,4 +967,7 @@ it("Each save link returns its own labelled SVG", async () => {
     }
   }
   expect((await request("/benchmark/chart/unknown.svg", env)).status).toBe(404);
+  for (const file of ["constructor.svg", "pairs", "PAIRS.svg"]) {
+    expect((await request("/benchmark/chart/" + file, env)).status, file).toBe(404);
+  }
 });

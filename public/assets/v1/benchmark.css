@@ -47,7 +47,7 @@
 .bench-chart .callout,.bench-chart .callout-key { fill:var(--text); font-weight:650 }
 .bench-chart .callout { stroke:var(--surface); stroke-width:3px; paint-order:stroke }
 .bench-chart .dim { opacity:.18 }
-.bench-chart .frontier { fill:none; stroke:var(--action); stroke-width:2; stroke-dasharray:5 3 }
+.bench-chart .frontier { fill:none; stroke:var(--text); stroke-width:2; stroke-dasharray:5 3 }
 .bench-chart .range,.bench-chart .run,.bench-chart .bar { fill:none; stroke:var(--text); stroke-width:1.5 }
 .bench-chart .bar,.bench-chart .bar-track { stroke-width:4 }
 .bench-chart .bar-track { stroke:var(--chart-rule) }
@@ -72,18 +72,19 @@ path.prov-meta { fill:var(--provider-meta) }
 .benchmark table { border-collapse:collapse; width:100%; font:13px/1.4 var(--mono) }
 .benchmark caption { text-align:left; padding:var(--space-3); color:var(--text-2); font:13px/1.45 var(--font) }
 .benchmark th,.benchmark td { padding:9px 12px; text-align:right; border-bottom:1px solid var(--chart-rule); vertical-align:middle }
+.benchmark td[data-pair] { white-space:pre-line }
 .benchmark thead th { font:600 12px/1.35 var(--font); background:var(--band) }
 .benchmark th[scope="row"],.benchmark thead th:first-child { text-align:left }
 .benchmark th[scope="row"],.benchmark [data-pair] [data-row] { font:550 13px var(--font); white-space:nowrap }
 .benchmark tbody tr:last-child > * { border-bottom:0 }
 .benchmark .grid-blank { background:var(--page); color:var(--text-2); text-align:center }
 .benchmark td.same-provider { outline:2px solid var(--text); outline-offset:-2px }
-.benchmark .heat-0,.benchmark .heat-1,.benchmark .heat-2 { color:var(--heat-ink) }
-.benchmark .heat-3,.benchmark .heat-4,.benchmark .heat-5 { color:var(--heat-ink-2) }
+.benchmark .heat-0,.benchmark .heat-1,.benchmark .heat-2,.benchmark .heat-3 { color:var(--heat-ink) }
+.benchmark .heat-4,.benchmark .heat-5 { color:var(--heat-ink-2) }
 .heat-0 { background:color-mix(in srgb, var(--heat-hi) 5%, var(--heat-lo)) }
 .heat-1 { background:color-mix(in srgb, var(--heat-hi) 20%, var(--heat-lo)) }
 .heat-2 { background:color-mix(in srgb, var(--heat-hi) 35%, var(--heat-lo)) }
-.heat-3 { background:color-mix(in srgb, var(--heat-hi) 50%, var(--heat-lo)) }
+.heat-3 { background:color-mix(in srgb, var(--heat-hi) 45%, var(--heat-lo)) }
 .heat-4 { background:color-mix(in srgb, var(--heat-hi) 67%, var(--heat-lo)) }
 .heat-5 { background:color-mix(in srgb, var(--heat-hi) 85%, var(--heat-lo)) }
 .bench-section[aria-labelledby="nowBandH"] { background:var(--band) }

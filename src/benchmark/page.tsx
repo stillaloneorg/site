@@ -140,7 +140,7 @@ function control(section: Heading, key: "effort" | "model", choices: string[], s
   </form>;
 }
 
-type PairEntry = { source: Pair; a: Row; b: Row; key: string; x: Measure; y: Measure; small: boolean; same: boolean };
+type PairEntry = { source: Pair; index: number; a: Row; b: Row; key: string; x: Measure; y: Measure; small: boolean; same: boolean };
 type Point = PairEntry & { x: number; y: number };
 function prepare(data: Data) {
   const rows = [...data.rows].sort((a, b) => compare(a.combined, b.combined, false) || a.row.localeCompare(b.row));
@@ -149,12 +149,12 @@ function prepare(data: Data) {
   for (const r of eligible) if (!best.has(r.model)) best.set(r.model, r);
   const byId = new Map(rows.map(r => [r.row, r]));
   const pairs: PairEntry[] = [];
-  for (const source of data.pairs) {
+  for (const [index, source] of data.pairs.entries()) {
     const a = byId.get(source.a), b = byId.get(source.b);
     if (!a || !b || a.model === b.model) continue;
     const run = source.run1;
     const small = (numeric(run?.positions) && run.positions < 3000) || (numeric(run?.documents) && run.documents < 10);
-    pairs.push({ source, a, b, key: source.a + " " + source.b, x: perThousand(run?.disagree),
+    pairs.push({ source, index, a, b, key: source.a + " " + source.b, x: perThousand(run?.disagree),
       y: perThousand(run?.both_wrong_same), small, same: !!provider(a) && provider(a) === provider(b) });
   }
   const points = pairs.filter((p): p is Point => !p.small && numeric(p.source.run1?.positions) &&
@@ -296,7 +296,7 @@ function pairsChart(b: Board, s: Selection) {
     <text x="355" y="454" text-anchor="middle">Disagreements per 1,000 words</text>
     <path class="frontier" data-points={vertices.map(p => Number(p.x.toPrecision(12)) + "," + Number(p.y.toPrecision(12))).join(" ")}
       d={vertices.map((p, i) => i ? `H${x(p)}V${y(p)}` : `M${x(p)} ${y(p)}`).join("")} />
-    {ordered.map(p => <use href={"#" + glyphs.get(glyphKey(p))!.id} x={x(p)} y={y(p)} data-pair={p.key}
+    {ordered.map(p => <use href={"#" + glyphs.get(glyphKey(p))!.id} x={x(p)} y={y(p)} data-i={p.index}
       class={s.model && !includesModel(p, s.model) ? "dim" : undefined} />)}
     {labels.map(({ title, pair }, i) => {
       const top = 35 + i * 83;
@@ -391,7 +391,8 @@ function ladder(b: Board, best: boolean) {
   const rows = best ? b.best : [...b.eligible, ...b.rows.filter(r => !b.ranks.has(r.row))];
   const positions = best ? ranks(rows) : b.ranks;
   const title = best ? "Highest ranked effort for each model" : "Index at every effort";
-  const caption = "Median index and 95% range, resampled documents. " + runBasis(rows) + " complete runs per row.";
+  const caption = "Median index and 95% range, resampled documents. " + runBasis(rows) + " complete runs per row."
+    + " Reading: weighted mean of the real and generated medians.";
   const x = (n: number) => round(350 + n * 3.5);
   const w = b.data.weights;
   const entries = rows.map(r => {
@@ -578,7 +579,7 @@ function imageStyle(css: ChartCss) {
     if (/^\.heat-\d$/.test(key)) {
       rules.push(key + " .grid-cell {" + declarations.replace("background:", "fill:") + "}");
     } else if (key !== ".bench-chart .bench-scroll" && plotSelectors.some(prefix => key.startsWith(prefix))) {
-      rules.push(key.replace("svg text.provider", "text.provider") + " {" + declarations.replace("var(--action)", "var(--text)") + "}");
+      rules.push(key.replace("svg text.provider", "text.provider") + " {" + declarations + "}");
     }
   }
   return [...themes, ...rules, `
