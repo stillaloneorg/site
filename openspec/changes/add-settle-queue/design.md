@@ -187,18 +187,22 @@ Revert the staging Worker: `/review` answers 404 again. Keep `0008` (two indexes
 | Readings A and B swapped at random on screen; both families named after the choice | mockup | Not built: A is always the first reading, so position bias cannot be told from first-reader quality later; families hidden (Question 4) |
 | Number tiles for handwritten digits, the Pause key, "Documents this session helped finish", the count of own-agent lines | mockup | Not built: the editor covers numbers; "Stop for now" ends a sitting; no extra queries |
 
+## Answers
+
+Fred approved the proposal on 2026-12-02 with every suggested answer (P100, "172a"), in the chat of S-033, recorded in `14-panel/decisoes.md`. Every suggested answer was option (a), the default this design already builds, so nothing above changes; each question is kept with its options and the chosen one marked.
+
+1. **How are equally near documents ordered?** (a) the oldest eligible line first, then document id; (b) document id only. **Chosen: (a)** ("172a").
+2. **Undo as a five-second wait in the browser, with no claims?** (a) yes: nothing is stored until the post, so a second settler can meet an already settled line (D-2, Risks); (b) a short server claim per line (a table and a sweep; not designed here). The five seconds are a design value [design: `data-inventory/sources.md`, E5]; R029 leaves claim length unset. **Chosen: (a)** ("172a").
+3. **What do Neither and Can't read commit?** (a) Neither records the text the person typed and Can't read records `[illegible]`, both closing the line like A or B (D-8); (b) both reopen the line as a bare Neither does today (row 03), with no text, for someone else. **Chosen: (a)** ("172a").
+4. **Does the settler see who read A and B?** Invariant 3 and decision 182 cover only the readers; REV-15 shows families after the fact. (a) No reader, owner, model or family shown, before or after the choice; attribution stays in the events; (b) show the model family after the choice. **Chosen: (a)** ("172a").
+5. **How are seconds per line recorded?** (a) the server time when the line was served, carried in the page, subtracted at the POST and stored in the E5 (D-9); (b) a browser timer posted with the decision. **Chosen: (a)** ("172a").
+6. **What checks a person's settling at launch?** P92 and P96 removed the known lines, hold and redo of people. Consequence of (a): any signed-in account earns 10 points a line, Can't read included, and an owner's second account can settle that owner's lines and trigger their reading pay, until rows 17 (rate limits) and 18 (disputes). (a) None at launch: disputes (row 18) correct wrong decisions, and checks on settlers are designed with the tests change after the first slice measurement (P96); (b) also let Fred block a person's settling by hand, like his agent hold (P92). **Chosen: (a)** ("172a").
+7. **May an agent above a measured accuracy settle some kinds of line, and what is published when nobody settles?** (a) No change now: every open line waits for a person; item 122 stays open (P70) and agents settling lines is its own later row (P75); the settle-without-people experiment licenses no kind yet (1 to 35 lines per kind, 95% upper error bounds of 7 to 95% [measured: `settle-exp/REPORT.md`]); (b) decide 122 now. **Chosen: (a)** ("172a").
+8. **May the scan be served as its original file?** P21 says scans are served at the size shown, never the original file; decision 201 asks for the whole page with zoom, which needs the full resolution, and the Worker has no image library. (a) Serve the original (62 to 517 KB a page [measured: `docs/scans-and-sync-cost.md`]) and report task 6.4's numbers; (b) also store a smaller copy of each page when scans are loaded (row 05's loader) and serve it until the person zooms. **Chosen: (a)** ("172a").
+
 ## Open Questions for Fred
 
-Answer as "1a, 2a"; option (a) is the default and the build uses it unless Fred says otherwise.
-
-1. **How are equally near documents ordered?** (a) the oldest eligible line first, then document id; (b) document id only.
-2. **Undo as a five-second wait in the browser, with no claims?** (a) yes: nothing is stored until the post, so a second settler can meet an already settled line (D-2, Risks); (b) a short server claim per line (a table and a sweep; not designed here). The five seconds are a design value [design: `data-inventory/sources.md`, E5]; R029 leaves claim length unset.
-3. **What do Neither and Can't read commit?** (a) Neither records the text the person typed and Can't read records `[illegible]`, both closing the line like A or B (D-8); (b) both reopen the line as a bare Neither does today (row 03), with no text, for someone else.
-4. **Does the settler see who read A and B?** Invariant 3 and decision 182 cover only the readers; REV-15 shows families after the fact. (a) No reader, owner, model or family shown, before or after the choice; attribution stays in the events; (b) show the model family after the choice.
-5. **How are seconds per line recorded?** (a) the server time when the line was served, carried in the page, subtracted at the POST and stored in the E5 (D-9); (b) a browser timer posted with the decision.
-6. **What checks a person's settling at launch?** P92 and P96 removed the known lines, hold and redo of people. Consequence of (a): any signed-in account earns 10 points a line, Can't read included, and an owner's second account can settle that owner's lines and trigger their reading pay, until rows 17 (rate limits) and 18 (disputes). (a) None at launch: disputes (row 18) correct wrong decisions, and checks on settlers are designed with the tests change after the first slice measurement (P96); (b) also let Fred block a person's settling by hand, like his agent hold (P92).
-7. **May an agent above a measured accuracy settle some kinds of line, and what is published when nobody settles?** (a) No change now: every open line waits for a person; item 122 stays open (P70) and agents settling lines is its own later row (P75); the settle-without-people experiment licenses no kind yet (1 to 35 lines per kind, 95% upper error bounds of 7 to 95% [measured: `settle-exp/REPORT.md`]); (b) decide 122 now.
-8. **May the scan be served as its original file?** P21 says scans are served at the size shown, never the original file; decision 201 asks for the whole page with zoom, which needs the full resolution, and the Worker has no image library. (a) Serve the original (62 to 517 KB a page [measured: `docs/scans-and-sync-cost.md`]) and report task 6.4's numbers; (b) also store a smaller copy of each page when scans are loaded (row 05's loader) and serve it until the person zooms.
+None. Questions 1 to 8 are answered above.
 
 ## What rows 12, 13, 18 and 23 can rely on
 
@@ -239,7 +243,7 @@ Answer as "1a, 2a"; option (a) is the default and the build uses it unless Fred 
 
 | Fable | Finding | Decision | Change |
 | --- | --- | --- | --- |
-| B1 | Serving the original scan departs from P21 ("at the size shown") without telling Fred | Accepted | Contradictions row and Question 8 (default: original, measured) |
+| B1 | Serving the original scan departs from P21 ("at the size shown") without telling Fred | Accepted | Contradictions row and Question 8 (decided: original, measured) |
 | S1 | Anyone signed in can settle; Fred not told | Accepted | Question 6, Risks, proposal |
 | S2 | Refusal reasons have no carrier | Accepted | `refused=<reason>` and one notice per code (D-2) |
 | S3 | `write` cannot tell a retry from a first write | Accepted | E5 read by id after every Review write; cost table (D-8) |

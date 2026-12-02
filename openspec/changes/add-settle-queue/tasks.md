@@ -13,7 +13,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 2. Gate: Fred approves the proposal
 
 - [ ] 2.1 Row 09 built and merged to `main` with `agreedText` and `excluded` exported from `compare.ts`, and row 10 built and merged; this proposal rebased on the merged names, differences listed in the pull request
-- [ ] 2.2 Fred answers the Open Questions (defaults apply where he does not)
+- [x] 2.2 Fred answers the Open Questions: option (a) on all (P100, "172a", 2026-12-02; `design.md` → Answers)
 - [ ] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
 
 ## 3. The decision write
