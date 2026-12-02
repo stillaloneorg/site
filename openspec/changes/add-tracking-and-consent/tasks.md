@@ -15,8 +15,8 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves (all eight Open Questions are answered and recorded in `design.md`, P100 and P101)
-- [ ] 2.2 Proposal merged into `feat/add-tracking-and-consent`; `main` merged in if it moved
+- [x] 2.1 Fred approves (all eight Open Questions are answered and recorded in `design.md`, P100 and P101) → checked against the decision log: the Answers table matches P100 ("176.1b" to "176.7a") and P101 ("176.8"); build ordered by P107 ("186a")
+- [x] 2.2 Proposal merged into `feat/add-tracking-and-consent`; `main` merged in if it moved → PR 48 merged as `3331bb9`; `origin/main` merged into the build branch as `e26182c`, no conflict
 
 ## 3. Choice and cookie (D-3, D-4)
 
