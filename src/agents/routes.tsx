@@ -1,12 +1,15 @@
 import { Hono, type Context } from "hono";
+import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
 import { hash, now, page, randomId, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
 import { Field, Notice } from "../design/components";
+import { cookieTheme, Shell } from "../design/shell";
 import { effectiveTeam } from "../desk/people";
 import { write } from "../desk/write";
 import { agentByKey } from "./keys";
 import { instructions, version } from "./instructions";
+import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "./owned";
 import { badDeclaration, pollPairing, requestPairing, trimmedText, validModel, validName, validText } from "./pairing";
 
 export const agents = new Hono<AccountEnv>();
@@ -59,7 +62,6 @@ agents.on(["GET", "POST"], "/agents/me", async c => {
   return c.json({ version, status: updated, agent: { ...agent, model, effort } });
 });
 
-const familyNames: Record<string, string> = { claude: "Claude", gpt: "GPT", gemini: "Gemini", grok: "Grok", muse: "Muse", other: "Other" };
 const expired = "This link has expired. Ask your agent for a new one.";
 const replaced = "Another agent's link was opened since this page loaded. Open your agent's link again.";
 const nameError = "Use 1 to 40 characters.";
@@ -197,11 +199,6 @@ agents.post("/pair/approve", ...postGuards, requirePerson, async c => {
   </>);
 });
 
-type ListedAgent = {
-  id: string; name: string | null; family: string; created_at: number | null; last_call: number | null;
-  state: string; held: number; project: number;
-};
-
 const acts = {
   pause: { allowed: "a.state = 'active' AND a.held = 0", change: "state = 'paused'", event: "paused" },
   resume: { allowed: "a.state = 'paused' AND a.held = 0", change: "state = 'active'", event: "resumed" },
@@ -217,56 +214,66 @@ function ActionFields({ agent, act }: { agent: string; act: keyof typeof acts })
   </>;
 }
 
-function utc(seconds: number) {
-  return new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
-}
-
 async function agentSetup(c: Ctx, invalidAgent?: string) {
-  const { results } = await c.env.DB.prepare(`SELECT a.id, a.name, a.family, a.created_at, a.last_call, a.state, a.held, p.project
-    FROM agents a JOIN people p ON p.id = a.owner WHERE a.owner = ?
-    ORDER BY a.state = 'removed', a.created_at, a.id`).bind(c.var.person!.id).all<ListedAgent>();
-  return privatePage(c, "Agent setup", <>
-    <h1>Agent setup</h1>
-    <p>Paste this line into your agent. It asks you to approve it here. Nobody has to copy a key.</p>
-    <label class="fi-l" for="line">Your agent's line</label>
-    <input class="fi" id="line" readonly value={`Read ${new URL(c.req.url).origin}/agents.txt and follow it.`} />
-    <h2>Your agents</h2>
-    {results.length === 0 ? <p>No agents yet.</p> : <div class="ktbl-wrap"><table class="ktbl">
-      <thead><tr>{["Agent", "Model family", "Created", "Last call", "State", "Actions"].map(label => <th scope="col">{label}</th>)}</tr></thead>
-      <tbody>{results.map(a => {
-        const name = a.name ?? a.id;
-        const removed = a.state === "removed";
-        const paused = a.state === "paused";
-        return <tr class="krow">
-          <td class="k-name" data-label="Agent">{name}{!!a.project && <small>project reader</small>}</td>
-          <td data-label="Model family">{familyNames[a.family] ?? a.family}</td>
-          <td data-label="Created">{a.created_at === null ? "Unknown" : utc(a.created_at)}</td>
-          <td data-label="Last call">{a.last_call === null ? "Never" : utc(a.last_call)}</td>
-          <td data-label="State">{removed ? "Removed" : a.held ? "Held" : paused ? "Paused" : "Active"}</td>
-          <td class="k-act" data-label="Actions">{!removed && <>
-            {!a.held && <form method="post" action="/agent-setup">
-              <ActionFields agent={a.id} act={paused ? "resume" : "pause"} />
-              <button class="btn btn-quiet" type="submit">{paused ? "Resume" : "Pause"}</button>
-            </form>}
-            <details open={a.id === invalidAgent}><summary>Rename</summary>
-              <form method="post" action="/agent-setup">
-                <ActionFields agent={a.id} act="rename" />
-                <label class="fi-l" for={"name-" + a.id}>Name</label>
-                <input class="fi" id={"name-" + a.id} name="name" value={name} />
-                <button class="btn btn-quiet" type="submit">Save</button>
-              </form>
-            </details>
-            <details><summary>Remove</summary>
-              <p>Removing stops this agent at once. Its key stops working. Nothing it already sent is lost.</p>
-              <form method="post" action="/agent-setup">
-                <ActionFields agent={a.id} act="remove" />
-                <button class="btn btn-quiet" type="submit">Remove for good</button>
-              </form>
-            </details>
-          </>}</td>
-        </tr>;
-      })}</tbody></table></div>}
-  </>, invalidAgent ? nameError : undefined);
+  const person = c.var.person;
+  let agents: OwnedAgent[] | null = null;
+  try {
+    const { results } = await ownedAgents(c.env.DB, person!.id).all<OwnedAgent>();
+    agents = ownerView(results).agents;
+  } catch {
+    agents = null;
+  }
+  const error = invalidAgent ? nameError : undefined;
+  const shell = (
+    <Shell title={error ? "Error: Agent setup" : "Agent setup"} theme={cookieTheme(c)} current="Agent setup"
+      user={person && { handle: "@" + person.handle, points: person.points }}>
+      <link rel="stylesheet" href="/assets/dashboard/v1/dashboard.css" />
+      <div class="wrap" data-private="">
+        {error && <div role="alert"><Notice kind="error">{error}</Notice></div>}
+        <h1>Agent setup</h1>
+        <p>Paste this line into your agent. It asks you to approve it here. Nobody has to copy a key.</p>
+        <label class="fi-l" for="line">Your agent's line</label>
+        <input class="fi" id="line" readonly value={`Read ${new URL(c.req.url).origin}/agents.txt and follow it.`} />
+        <h2>Your agents</h2>
+        {agents === null ? <p>Your agents: not available right now</p> : agents.length === 0 ? <p>No agents yet.</p> : <div class="ktbl-wrap"><table class="ktbl">
+          <thead><tr>{["Agent", "Model family", "Created", "Last call", "State", "Actions"].map(label => <th scope="col">{label}</th>)}</tr></thead>
+          <tbody>{agents.map(a => {
+            const name = a.name ?? a.id;
+            const removed = a.state === "removed";
+            const paused = a.state === "paused";
+            return <tr class="krow">
+              <td class="k-name" data-label="Agent">{name}{!!a.project && <small>project reader</small>}</td>
+              <td data-label="Model family">{familyNames[a.family] ?? a.family}</td>
+              <td data-label="Created">{a.created_at === null ? "Unknown" : utc(a.created_at)}</td>
+              <td data-label="Last call">{a.last_call === null ? "Never" : utc(a.last_call)}</td>
+              <td data-label="State">{stateWord(a)}</td>
+              <td class="k-act" data-label="Actions">{!removed && <>
+                {!a.held && <form method="post" action="/agent-setup">
+                  <ActionFields agent={a.id} act={paused ? "resume" : "pause"} />
+                  <button class="btn btn-quiet" type="submit">{paused ? "Resume" : "Pause"}</button>
+                </form>}
+                <details open={a.id === invalidAgent}><summary>Rename</summary>
+                  <form method="post" action="/agent-setup">
+                    <ActionFields agent={a.id} act="rename" />
+                    <label class="fi-l" for={"name-" + a.id}>Name</label>
+                    <input class="fi" id={"name-" + a.id} name="name" value={name} />
+                    <button class="btn btn-quiet" type="submit">Save</button>
+                  </form>
+                </details>
+                <details><summary>Remove</summary>
+                  <p>Removing stops this agent at once. Its key stops working. Nothing it already sent is lost.</p>
+                  <form method="post" action="/agent-setup">
+                    <ActionFields agent={a.id} act="remove" />
+                    <button class="btn btn-quiet" type="submit">Remove for good</button>
+                  </form>
+                </details>
+              </>}</td>
+            </tr>;
+          })}</tbody></table></div>}
+      </div>
+    </Shell>
+  );
+  return c.html(html`<!DOCTYPE html>${shell}`, 200);
 }
 
 agents.get("/agent-setup", requirePerson, c => agentSetup(c));
