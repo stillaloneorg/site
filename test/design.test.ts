@@ -8,6 +8,7 @@ import { Field } from "../src/design/components";
 import { Shell } from "../src/design/shell";
 
 const origin = "https://site.test";
+const eggNames = /venus|lgm-1|angel-hair|font-blue-book|motion-go-fast|ice-crystal-halo|green-fireball|twinkle|saucer-skip|setka/i;
 const menu = ["Archive", "Work", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
   .map(label => [label, `/${label.toLowerCase()}`]);
 const account = [
@@ -171,6 +172,12 @@ describe("gallery", () => {
       const html = await response.text();
       const [root] = await elements(html, "html");
       expect(root?.attrs["data-theme"], `query=${query} cookie=${cookie}`).toBe(theme);
+      expect(root.text, `${theme} gallery text`).not.toMatch(eggNames);
+      for (const { tag, attrs } of await elements(html, "*")) {
+        for (const [name, value] of Object.entries(attrs)) {
+          if (name !== "class") expect(value, `${theme} gallery ${tag}[${name}]`).not.toMatch(eggNames);
+        }
+      }
 
       const controls = await elements(html, "input, select, textarea");
       const labels = await elements(html, "label");
@@ -186,6 +193,38 @@ describe("gallery", () => {
     }
     expect((await app.request("/_gallery", {}, { ENVIRONMENT: "production" })).status).toBe(404);
   });
+});
+
+const repositoryText = import.meta.glob<string>([
+  "../{src,test,scripts,migrations,docs,openspec,.github}/**/*",
+  "../public/**/*.{css,txt,md}", "../public/**/_headers",
+  "../*.md", "../{package.json,wrangler.jsonc,tsconfig.json,vitest.config.ts}",
+  "!../**/{node_modules,.wrangler}/**", "!../**/.dev.vars*", "!../**/worker-configuration.d.ts",
+], { query: "?raw", import: "default", eager: true, exhaustive: true });
+
+function checkRepositoryText() {
+  expect(Object.keys(repositoryText)).toEqual(expect.arrayContaining([
+    "../src/index.tsx", "../wrangler.jsonc", "../docs/decisions.md", "../.github/workflows/ci.yml",
+  ]));
+}
+
+it("keeps agent keys, pairing claims and PEM private keys out of repository text", () => {
+  checkRepositoryText();
+  const agentSecret = /(?<![A-Za-z0-9_-])s[ac]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/;
+  const privateKey = /-----BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----\s*(?:[A-Za-z0-9+/]\s*){40}/;
+  for (const [path, source] of Object.entries(repositoryText)) {
+    expect(agentSecret.test(source), `${path} contains an agent key or pairing claim`).toBe(false);
+    expect(privateKey.test(source), `${path} contains PEM private key material`).toBe(false);
+  }
+});
+
+it("keeps easter-egg names in CSS, design source and the design test", () => {
+  checkRepositoryText();
+  const knowledge = /^\.\.\/(?:(?:openspec|docs)\/|(?:CLAUDE|AGENTS|README)\.md$)/;
+  const allowed = /^\.\.\/(?:public\/assets\/.*\.css$|src\/design\/|test\/design\.test\.ts$)/;
+  for (const [path, source] of Object.entries(repositoryText)) {
+    if (!knowledge.test(path) && eggNames.test(source)) expect(path).toMatch(allowed);
+  }
 });
 
 const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {

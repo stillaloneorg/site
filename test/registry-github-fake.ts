@@ -46,9 +46,14 @@ export class FakeGitHub {
   private trees = new Map<string, Files>();
   private blobs = new Map<string, string>();
 
-  // Paths are relative to projects/. Unchanged files come from the first parent.
+  // Paths are relative to projects/. Inherit files from all parents, with earlier parents winning ties.
   commit(changes: Record<string, string | null> = {}, merge: Merge | null = {}, parents = this.head ? [this.head] : []) {
-    const files = { ...this.commits.get(parents[0])?.files };
+    const files: Files = Object.create(null);
+    for (const parent of parents) {
+      for (const [path, blob] of Object.entries(this.commits.get(parent)?.files ?? {})) {
+        if (!(path in files)) files[path] = blob;
+      }
+    }
     for (const [path, content] of Object.entries(changes)) {
       if (content === null) delete files[path];
       else {
