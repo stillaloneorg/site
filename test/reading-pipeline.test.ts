@@ -1,7 +1,7 @@
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
-import { align, compare, normalize, rule, script, tokens, W, type Item, type Token } from "../src/desk/compare";
+import { agreedText, align, compare, excluded, normalize, rule, script, tokens, W, type Choice, type Item, type Token } from "../src/desk/compare";
 import { queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
@@ -646,25 +646,7 @@ const item = (a_start: number, a_end: number, b_start: number, b_end: number): I
   ({ a_start, a_end, b_start, b_end });
 // For an unmatched word or a group spanning the entire page, both spans cover all raw bytes.
 const whole = (a: string, b: string) => item(0, bytes(a), 0, bytes(b));
-type Side = "A" | "B";
-type Choice = { span: Item; side: Side };
-
-function splice(a: string, b: string, choices: Choice[]) {
-  const originalA = encoder.encode(a);
-  const originalB = encoder.encode(b);
-  let result = originalA;
-  for (const { span, side } of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
-    const part = side === "A"
-      ? originalA.subarray(span.a_start, span.a_end)
-      : originalB.subarray(span.b_start, span.b_end);
-    const next = new Uint8Array(result.length - (span.a_end - span.a_start) + part.length);
-    next.set(result.subarray(0, span.a_start));
-    next.set(part, span.a_start);
-    next.set(result.subarray(span.a_end), span.a_start + part.length);
-    result = next;
-  }
-  return normalize(decoder.decode(result));
-}
+type Side = Choice["side"];
 
 // Expected offsets and literal slices are independent of the comparison code.
 type ExpectedSpan = [number, number, number, number, string, string];
@@ -718,7 +700,7 @@ async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof rea
     // D-7 only persists open spans. Recompute automatic B choices from the two stored originals.
     const { fromB } = compare(rawA.text, rawB.text);
     expect(fromB).toHaveLength(example.fromB ?? 0);
-    expect(splice(rawA.text, rawB.text, [
+    expect(agreedText(rawA.text, rawB.text, [
       ...lines.map((span): Choice => ({ span, side: example.choose ?? "A" })),
       ...fromB.map((span): Choice => ({ span, side: "B" })),
     ])).toBe(example.agreed ?? normalize(example.a));
@@ -753,8 +735,8 @@ const comparisons: { title: string; pages: PageCase[] }[] = [
     }],
   }, {
     title: "Differences only in punctuation or case settle with the first reading's text",
-    pages: [{ a: 'REPORT no. 12\nObject seen, "bright" light at U.S.A. base',
-      b: "Report No 12\nobject seen “bright” light. at USA base." }],
+    pages: [{ a: 'REPORT no. XII\nObject seen, "bright" light at U.S.A. base',
+      b: "Report No XII\nobject seen “bright” light. at USA base." }],
   }, {
     title: "A checkbox difference goes to a person",
     pages: [{ a: "Yes ☐ No ☒\nApproved (x)", b: "☐ Yes ☑ No\nApproved ( x )",
@@ -854,7 +836,7 @@ describe("compare", () => {
   function agreed(a: string, b: string, choices: Side[]) {
     const { open, fromB }: { open: Item[]; fromB: Item[] } = compare(a, b);
     expect(choices).toHaveLength(open.length);
-    return splice(a, b, [
+    return agreedText(a, b, [
       ...open.map((span, i) => ({ span, side: choices[i] })),
       ...fromB.map((span): Choice => ({ span, side: "B" })),
     ]);
@@ -927,8 +909,8 @@ describe("compare", () => {
     const moved = item(3, 6, 3, 6);
     expect(script(tokens(a), tokens(b))).toEqual(["=", "=", "-", "=", "+", "="]);
     checkItem(a, b, moved, "A");
-    expect(splice(a, b, [{ span: moved, side: "A" }])).toBe(a);
-    expect(splice(a, b, [{ span: moved, side: "B" }])).toBe(b);
+    expect(agreedText(a, b, [{ span: moved, side: "A" }])).toBe(a);
+    expect(agreedText(a, b, [{ span: moved, side: "B" }])).toBe(b);
     expect(agreed(a, b, [])).toBe(a);
 
     const c = "o p\nq r s", d = "o\np q r s2";
@@ -974,6 +956,44 @@ describe("compare", () => {
     ]) checkItem(a, b, whole(a, b), "open");
   });
 
+  it("Signs beside digits across spaces and tabs keep the item open", () => {
+    for (const [a, b, span] of [
+      ["5 - 3 = 2", "5 3 = 2", item(1, 4, 1, 2)], ["21 . 40", "21 40", item(2, 5, 2, 3)],
+      ["21 : 40", "21 40", item(2, 5, 2, 3)], ["3 , 5", "3 5", item(1, 4, 1, 2)],
+      ["- 5", "5", item(0, 2, 0, 0)], ["1950 – 1952", "1950 1952", item(4, 9, 4, 5)],
+      ["item ( 1 ) here", "item 1 here", item(4, 11, 4, 7)], ["REPORT no. 12", "Report No 12", item(0, 11, 0, 10)],
+      ["word.\t𝟘", "word\t𝟘", item(0, 6, 0, 5)], ["Word+here", "word+here", item(0, 9, 0, 9)],
+      ["Price€", "price€", item(0, 8, 0, 8)],
+    ] as const) {
+      checkItem(a, b, span, "open");
+      checkItem(b, a, item(span.b_start, span.b_end, span.a_start, span.a_end), "open");
+    }
+    checkItem("field.", "field", whole("field.", "field"), "A");
+    checkItem("21.40 hrs.", "21.40 hrs", item(5, 10, 5, 9), "A");
+    checkItem("21 - 40\nfoo", "21 - 40 foo", item(7, 8, 7, 8), "A");
+  });
+
+  it("Excluded spans use raw UTF-8 offsets and same-line neighbours", () => {
+    for (const [prefix, span, suffix] of [
+      ["é ", "☑", ""], ["", "(\t X  )", ""], ["", "]", ""], ["[stamp: ", "word", "]"],
+      ["𝟘\t ", "©", ""], ["", ".", "\t٣"], ["", "×", ""], ["", "€", ""],
+    ]) expect(excluded(prefix + span + suffix, bytes(prefix), bytes(prefix + span))).toBe(true);
+    expect(excluded("3\r.", 2, 3)).toBe(false);
+    expect(excluded("[mark]\tfield.\n5", 7, 13)).toBe(false);
+  });
+
+  it("The runtime's Unicode tables give the sampled classes and lowercase mappings", () => {
+    for (const c of ["0", "٣", "𝟘", "\u{11F50}"]) expect(/\p{Nd}/u.test(c)).toBe(true);
+    for (const c of ["²", "½", "Ⅻ"]) expect(/\p{Nd}/u.test(c)).toBe(false);
+    for (const c of ["ß", "字", "\u0301", "\u{2EBF0}"]) expect(/[\p{L}\p{M}]/u.test(c)).toBe(true);
+    for (const [c, lower] of [["Σ", "σ"], ["ẞ", "ß"], ["\u13A0", "\uAB70"], ["\u{1E900}", "\u{1E922}"]]) {
+      expect(c.toLowerCase()).toBe(lower);
+    }
+    expect([..."İ".toLowerCase()]).toHaveLength(2);
+    // D-7 step 9 requires a new rule name if a runtime upgrade changes this mapping.
+    expect("\uA7CB".toLowerCase()).toBe("\u0264");
+  });
+
   it("Inner apostrophes and dashes survive while dotted initials and empty folded tokens settle", () => {
     for (const p of apostrophes + dashes) {
       const a = "well" + p + "known";
@@ -988,11 +1008,13 @@ describe("compare", () => {
   });
 
   it("Each checkbox glyph and typed stand-in prevents folding the surrounding item", () => {
-    for (const box of ["☐", "☑", "☒", "✓", "✔", "✗", "✘", "[]", "[ ]", "[x]", "[X]", "()", "( )", "(x)", "(X)"]) {
+    for (const box of ["☐", "☑", "☒", "✓", "✔", "✗", "✘", "[]", "[ ]", "[x]", "[X]", "()", "( )", "(x)", "(X)", "( x )", "[ x ]"]) {
       // Two changes on the same line enclose the otherwise shared checkbox.
       const a = "Yes " + box + " No", b = "yes " + box + " no";
       checkItem(a, b, whole(a, b), "open");
     }
+    checkItem("Yes x No", "Yes ( x ) No", item(3, 6, 3, 10), "open");
+    checkItem("Yes ( x ) No", "Yes x No", item(3, 10, 3, 6), "open");
     // The stand-in occurs on one side only. "Approved" ends at byte 8.
     const a = "Approved (x)", b = "Approved ( x )";
     checkItem(a, b, item(8, bytes(a), 8, bytes(b)), "open");
@@ -1021,6 +1043,19 @@ describe("compare", () => {
       checkItem(b, a, item(span.b_start, span.b_end, span.a_start, span.a_end), "A");
       expect(agreed(a, b, [])).toBe(a);
       expect(agreed(b, a, [])).toBe(b);
+    }
+  });
+
+  it("Splicing beside a lone CR preserves the chosen number of line breaks", () => {
+    for (const [a, b] of [["x\ry", "x\n\ny"], ["x\n\ny", "x\ry"]]) {
+      expect(agreed(a, b, [])).toBe(normalize(a));
+      for (const side of ["A", "B"] as const) {
+        expect(agreedText(a, b, align(a, b).map(span => ({ span, side })))).toBe(normalize(side === "A" ? a : b));
+      }
+    }
+    for (const [a, b] of [["x\ry", "x\n\nnew y"], ["x\n\nnew y", "x\ry"]]) {
+      expect(agreed(a, b, ["A"])).toBe(normalize(a));
+      expect(agreed(a, b, ["B"])).toBe(normalize(b));
     }
   });
 
@@ -1195,9 +1230,8 @@ describe("compare", () => {
       state ^= state << 5;
       return (state >>> 0) % size;
     }
-    const words = ["a", "b", "c", "A.", "b,"];
-    // No lone "\r": a kept "\r" before a spliced "\n" reads as one break (design.md, Risks).
-    const separators = [" ", "\t", "\n", "\n\n", "\r\n"];
+    const words = ["a", "b", "c", "A.", "b,", "21", "40", "-", ".", "(", "x", ")", "☐", "[a]", "O'B"];
+    const separators = [" ", "\t", "\n", "\n\n", "\r\n", "\r"];
     function page() {
       const count = pickIndex(10);
       let raw = "";
@@ -1212,6 +1246,8 @@ describe("compare", () => {
       // Shared suffix anchors protect a hyphenation difference on some pairs so the
       // agreed-text property also exercises settlements taking B among unrelated edits.
       if (i % 4 === 0) yield [a + "\nY abc Z", b + "\nY a-\nbc Z"];
+      else if (i % 8 === 1) yield [a + "\n21 . 40", b + "\n21 40"];
+      else if (i % 8 === 2) yield [a + "\nYes x No", b + "\nYes ( x ) No"];
       else yield [a, b];
     }
   }
@@ -1227,8 +1263,39 @@ describe("compare", () => {
     for (const [a, b] of randomPairs()) {
       const spans: Item[] = align(a, b);
       for (const side of ["A", "B"] as const) {
-        expect(splice(a, b, spans.map(span => ({ span, side }))), JSON.stringify([a, b, side]))
+        expect(agreedText(a, b, spans.map(span => ({ span, side }))), JSON.stringify([a, b, side]))
           .toBe(normalize(side === "A" ? a : b));
+      }
+    }
+  });
+
+  it("Every settled seeded item has equal independently folded word lists", () => {
+    function passage(raw: string, start: number, end: number) {
+      const data = encoder.encode(raw);
+      const prefix = decoder.decode(data.subarray(0, start));
+      const text = decoder.decode(data.subarray(start, end));
+      const suffix = decoder.decode(data.subarray(end));
+      const inMark = /\[[^\]\r\n]*$/u.test(prefix) && /^[^\r\n]/.test(text + suffix);
+      const literal = inMark || /[☐☑☒✓✔✗✘\[\]\p{Sm}\p{Sc}]|\([ \t]*[xX]?[ \t]*\)/u.test(text) ||
+        [...text.matchAll(/[\p{P}\p{S}]/gu)].some(({ 0: sign, index }) =>
+          /\p{Nd}[ \t]*$/u.test(prefix + text.slice(0, index)) ||
+          /^[ \t]*\p{Nd}/u.test(text.slice(index! + sign.length) + suffix));
+      return { text, literal };
+    }
+    for (const [a, b] of randomPairs()) {
+      const { open } = compare(a, b);
+      for (const span of align(a, b)) {
+        if (open.some(s => s.a_start === span.a_start && s.a_end === span.a_end &&
+          s.b_start === span.b_start && s.b_end === span.b_end)) continue;
+        const left = passage(a, span.a_start, span.a_end), right = passage(b, span.b_start, span.b_end);
+        function words(text: string) {
+          const list = text.split(/[ \t\r\n]+/).filter(Boolean);
+          return left.literal || right.literal ? list : list.map(foldWord).filter(Boolean);
+        }
+        if (JSON.stringify(words(left.text)) === JSON.stringify(words(right.text))) continue;
+        const join = /(?<=\p{L})[-‐‑][ \t]*(?:\r\n|[\r\n])[ \t]*(?=[^ \t\r\n])/gu;
+        expect(words(left.text.replace(join, "")), JSON.stringify([a, b, span]))
+          .toEqual(words(right.text.replace(join, "")));
       }
     }
   });

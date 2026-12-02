@@ -39,9 +39,10 @@ None in `openspec/specs/` (empty until earlier rows are archived, P61). The delt
 
 ## Impact
 
-- **New files:** `migrations/0007_reading_pipeline.sql`; `src/desk/compare.ts` (rule `layout-2`, `align`, `compare`, `normalize`); `src/desk/pairs.ts` (pinned pair table at every measured effort, `partners`, `projectWinners`); `test/reading-pipeline.test.ts`; `docs/reading-pipeline-cost.md`.
+- **New files:** `migrations/0007_reading_pipeline.sql`; `src/desk/compare.ts` (rule `layout-2`, `align`, `compare`, `normalize`, `agreedText`, `excluded`); `src/desk/pairs.ts` (pinned pair table at every measured effort, `partners`, `projectWinners`); `test/reading-pipeline.test.ts`; `docs/reading-pipeline-cost.md`.
 - **Edits, named, with the callers of changed interfaces:**
   - `src/desk/reading.ts`: `readingStatements` takes `at` and `comparison: {reading, items: Item[]}` (items with spans instead of line ids), adds the family test to the slot guard, records effort in E2, writes the `units` A and B columns, `lines.comparison` and the E4 rule and E2 ids; `decideLine`'s replacement copies collection, comparison and spans. Callers: `src/desk/leases.ts` (`send`), `recordReading`, `test/desk-fixtures.ts` (`first`, `second`, `waiting`, whose signatures stay, so `test/points-ledger.test.ts`, `test/event-log.test.ts`, `test/database-operations.test.ts` and `test/job-desk.test.ts` call them unchanged).
+  - `test/points-ledger.test.ts`: its expectations follow the new comparison (`lines` → `items`, line ids `a2:N`); nothing tested before goes untested [review of pull request 40, row 8].
   - `src/desk/leases.ts`: `secondChoiceSql` and `secondFallbackSql` (a volunteer's three calls: overdue, measured, oldest); `ask` order; `currentJob` (document for every kind but cutting; caller's family, model, effort, owner and project mark); the `taken` statement with a pass; `send` and `sendOutcome` for second reads; `returnLease` accepts `boundary` on every kind but cutting; the throttle in `queueChoiceSql` and the first-read guard; the holder-link predicate in `changedPage` (both reading kinds). Callers of `currentJob` and `returnLease`: `ask` and `src/desk/routes.ts` only.
   - `src/desk/cutting.ts`: the recut ends every non-cutting lease on a retired document.
   - `src/desk/routes.ts`: 409 `same_owner`, `same_family`, `reading_missing`.

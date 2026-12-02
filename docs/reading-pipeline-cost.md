@@ -125,7 +125,7 @@ FROM units u
 LEFT JOIN events e ON e.id = u.reading_a
 WHERE u.state = 'read_once'
 GROUP BY u.document
-HAVING min(u.a_at) < unixepoch() - 86400
+HAVING min(u.a_at) <= unixepoch() - 86400
 UNION ALL
 SELECT NULL, NULL, NULL, json_group_array(DISTINCT json_array(a.model, a.effort))
 FROM agents a JOIN people p ON p.id = a.owner

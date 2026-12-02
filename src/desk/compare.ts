@@ -1,6 +1,7 @@
 export const rule = "layout-2";
 export const W = 2_000_000;
 export type Item = { a_start: number; a_end: number; b_start: number; b_end: number };
+export type Choice = { span: Item; side: "A" | "B" };
 export type Token = { text: string; start: number; end: number; line: number; brk: boolean };
 type Edit = "=" | "-" | "+";
 
@@ -184,8 +185,18 @@ export function align(a: string, b: string): Item[] {
 }
 
 // D-7 step 7.1
-const checkbox = /[☐☑☒✓✔✗✘]|\[[ xX]?\]|\([ xX]?\)/;
+const checkbox = /[☐☑☒✓✔✗✘]|\[[ \t]*(?:[xX][ \t]*)?\]|\([ \t]*(?:[xX][ \t]*)?\)/;
 type Passage = { part: Token[]; previous?: Token; excluded: boolean };
+
+function hasExcludedSign(raw: string, from: number, text: string): boolean {
+  // At the sign's position, look left or consume the sign and look right in the full page.
+  const besideDigit = /(?<=\p{Nd}[ \t]*)|.[ \t]*\p{Nd}/uy;
+  for (const sign of text.matchAll(/[\p{P}\p{S}]/gu)) {
+    besideDigit.lastIndex = from + sign.index!;
+    if (/[\p{Sm}\p{Sc}]/u.test(sign[0]) || besideDigit.test(raw)) return true;
+  }
+  return false;
+}
 
 function spanReader(raw: string, page: Token[]) {
   let offset = 0, byte = 0, index = 0, inMark = false;
@@ -208,8 +219,12 @@ function spanReader(raw: string, page: Token[]) {
     const first = index;
     while (index < page.length && page[index].end <= end) index++;
     return { part: page.slice(first, index), previous: page[first - 1],
-      excluded: inside || text.includes("[") || text.includes("]") || checkbox.test(text) };
+      excluded: inside || text.includes("[") || text.includes("]") || checkbox.test(text) || hasExcludedSign(raw, from, text) };
   };
+}
+
+export function excluded(raw: string, start: number, end: number): boolean {
+  return spanReader(raw, [])(start, end).excluded;
 }
 
 // D-7 step 7.2
@@ -309,4 +324,21 @@ export function normalize(text: string): string {
     afterWord = !token.brk;
   }
   return result.join("");
+}
+
+export function agreedText(a: string, b: string, choices: Choice[]): string {
+  const encoder = new TextEncoder();
+  // Keep byte offsets while preventing a splice from turning two breaks into one CRLF.
+  let result = encoder.encode(a.replace(/\r(?!\n)/g, "\n"));
+  const originalB = encoder.encode(b.replace(/\r(?!\n)/g, "\n"));
+  for (const { span, side } of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
+    if (side === "A") continue;
+    const part = originalB.subarray(span.b_start, span.b_end);
+    const next = new Uint8Array(result.length - (span.a_end - span.a_start) + part.length);
+    next.set(result.subarray(0, span.a_start));
+    next.set(part, span.a_start);
+    next.set(result.subarray(span.a_end), span.a_start + part.length);
+    result = next;
+  }
+  return normalize(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(result));
 }
