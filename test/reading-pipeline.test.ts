@@ -1,3 +1,4 @@
+import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import { align, compare, normalize, rule, script, tokens, W, type Item, type Token } from "../src/desk/compare";
@@ -5,7 +6,8 @@ import { secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/lea
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
-import { app } from "../src/index";
+import { readTotals } from "../src/desk/totals";
+import worker, { app } from "../src/index";
 import { agent, db, decide, fileRow, first, firstReader, page, person, rows, second, secondReader } from "./desk-fixtures";
 import raw from "./fixtures/pairs.json?raw";
 import { origin, testEnv } from "./helpers/sign-in";
@@ -31,7 +33,16 @@ function shownPage(n: number, { document = n, source = file, sha256 = fingerprin
 
 async function readOnce(n: number, reader: string, at: number, document = n) {
   await shownPage(n, { document }).run();
-  await recordReading(db, { page: pageId(n), attempt: "first-" + n, agent: reader, at, result: "passed_checks" });
+  // Historical sends need both the original event time for ranking and the private text for a later B send.
+  const lease = randomId(16), page = pageId(n), text = "First sheet " + n;
+  const sha256 = await hash(text);
+  const json = JSON.stringify([{ page, text, sha256 }]);
+  const texts = "attempts/" + lease + "-" + await hash(json) + ".json";
+  await testEnv().SCANS.put(texts, json);
+  await db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
+    SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, 'archive', ?, ? FROM agents WHERE id = ?`)
+    .bind(at, lease + ":ended", lease, documentId(document), JSON.stringify({ texts, pages: { [page]: sha256 } }), reader).run();
+  await recordReading(db, { page, attempt: lease + ":" + page, agent: reader, at, result: "passed_checks" });
 }
 
 async function bearerFor(id: string) {
@@ -42,6 +53,7 @@ async function bearerFor(id: string) {
 
 type DeskReply = {
   version: number; status: string; lease: string; expires_at: number; kind: string; document: string;
+  receipts: { page: string; receipt: number }[]; page?: string; field?: string;
   project: string; language: string; pages: { page: string; holder_page: number; scan: string; scan_sha256: string }[];
 };
 
@@ -50,8 +62,8 @@ function post(bearer: string, path: string, fields: object, bindings = testEnv()
     headers: { Authorization: "Bearer " + bearer, "Content-Type": "application/json" } }, bindings);
 }
 
-async function reply(bearer: string, path: string, fields: object, http: number, status: string) {
-  const response = await post(bearer, path, fields);
+async function reply(bearer: string, path: string, fields: object, http: number, status: string, bindings = testEnv()) {
+  const response = await post(bearer, path, fields, bindings);
   expect(response.status).toBe(http);
   const body = await response.json<DeskReply>();
   expect(body.status).toBe(status);
@@ -66,9 +78,44 @@ async function offered(bearer: string, document: number, ...pages: number[]) {
   return job;
 }
 
-function finishOffer(bearer: string, lease: string) {
-  // Section 5 replaces this return with a send. Either removes this document from the caller's next choice.
-  return reply(bearer, "return", { lease, reason: "other" }, 200, "returned");
+function submission(job: DeskReply, texts = job.pages.map(p => "Sheet " + p.holder_page)) {
+  expect(texts).toHaveLength(job.pages.length);
+  return { lease: job.lease, pages: job.pages.map(({ page, scan_sha256 }, i) => ({ page, scan_sha256, text: texts[i] })) };
+}
+
+async function readingDesk() {
+  await openCollection();
+  await person("reader-a");
+  await agent("agent-a", "reader-a");
+  await secondReader();
+  return { firstKey: await bearerFor("agent-a"), secondKey: await bearerFor("agent-b") };
+}
+
+async function firstSend(bearer: string, texts: string[]) {
+  const job = await reply(bearer, "ask", {}, 201, "leased");
+  expect(job.kind).toBe("reading");
+  return reply(bearer, "send", submission(job, texts), 200, "received");
+}
+
+async function textObject(lease: string) {
+  const key = await db.prepare(`SELECT json_extract(detail, '$.texts') AS name FROM events
+    WHERE kind = 'lease' AND action = 'submitted' AND idem_key = ?`).bind(lease + ":ended").first<string>("name");
+  expect(key).toMatch(/^attempts\//);
+  return key!;
+}
+
+function countedGets() {
+  const bindings = testEnv(), gets: string[] = [];
+  const SCANS = new Proxy(bindings.SCANS, {
+    get(bucket, method: keyof R2Bucket) {
+      if (method === "get") return (key: string, options?: R2GetOptions) => {
+        gets.push(key);
+        return bucket.get(key, options);
+      };
+      return bucket[method].bind(bucket);
+    },
+  });
+  return { bindings: { ...bindings, SCANS }, gets };
 }
 
 it("Another account in the same family and another family on the same account cannot fill B", async () => {
@@ -110,6 +157,29 @@ it("Another account in the same family and another family on the same account ca
   const b = await second(a.id, [], 145);
   expect(await rows("SELECT reading_b, b_family, b_wait FROM units WHERE id = 'p1'"))
     .toEqual([{ reading_b: b.id, b_family: "gpt", b_wait: 45 }]);
+
+  await fileRow(file, "archive", { cut: 0 });
+  await agent("page-one-reader", "reader-a");
+  await readOnce(1, "page-one-reader", 150);
+  await readOnce(2, "agent-a", 151, 1);
+  await agent("independent", "reader-c", "gemini", "gemini");
+  const key = await bearerFor("independent");
+  const job = await offered(key, 1, 1, 2);
+  const body = submission(job);
+  body.pages.reverse(); // The eligible page comes first in the batch.
+  const before = await rows("SELECT id FROM events ORDER BY id");
+  for (const reason of ["same_owner", "same_family", "slot_taken"]) {
+    await db.prepare("UPDATE agents SET owner = ? WHERE id = 'page-one-reader'")
+      .bind(reason === "same_owner" ? "reader-c" : "reader-a").run();
+    const occupied = reason === "slot_taken" ? b.id : null;
+    await db.prepare("UPDATE units SET a_family = ?, reading_b = ? WHERE id = ?")
+      .bind(reason === "same_family" ? "gemini" : "claude", occupied, pageId(1)).run();
+    expect((await reply(key, "send", body, 409, reason)).page).toBe(pageId(1));
+    expect(await rows("SELECT reading_b FROM units WHERE file = ? ORDER BY id", file))
+      .toEqual([{ reading_b: occupied }, { reading_b: null }]);
+    expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
+    expect(await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease)).toEqual([{ ended_at: null }]);
+  }
 });
 
 it("An asking agent gets its best measured eligible second read at any measured effort, oldest first on ties", async () => {
@@ -132,7 +202,7 @@ it("An asking agent gets its best measured eligible second read at any measured 
     expect(JSON.parse(String(taken.detail))).toEqual({
       kind: "second_reading", expires_at: job.expires_at, pages: Object.fromEntries(pages.map(n => [pageId(n), "shown"])),
     });
-    await finishOffer(astra, job.lease);
+    await reply(astra, "send", submission(job), 200, "received");
   }
 });
 
@@ -150,7 +220,7 @@ it("A page that has waited a day goes first to any eligible agent", async () => 
   const astra = await bearerFor("agent-b");
   for (const n of [2, 1]) {
     const job = await offered(astra, n, n);
-    await finishOffer(astra, job.lease);
+    await reply(astra, "send", submission(job), 200, "received");
   }
   await reply(astra, "ask", {}, 200, "no_work");
 });
@@ -210,11 +280,126 @@ it("A repeated ask and a scan reveal nothing about the first reading", async () 
   expect(bytes).toBe(scanBytes);
   const bad = await reply(astra, "send", { lease: job.lease, pages: [] }, 400, "bad_submission");
   expect(bad).toEqual({ version: job.version, status: "bad_submission", field: "pages" });
+  const body = submission(job);
+  const sent = await reply(astra, "send", body, 200, "received");
+  expect(sent).toEqual({ version: job.version, status: "received", lease: job.lease,
+    receipts: [{ page: pageId(1), receipt: expect.any(Number) }] });
+  const retry = await reply(astra, "send", body, 200, "received");
+  expect(retry).toEqual(sent);
   const textHash = await hash(text);
-  for (const body of [JSON.stringify(job), JSON.stringify(held), bytes, JSON.stringify(bad)]) {
+  for (const body of [JSON.stringify(job), JSON.stringify(held), bytes, JSON.stringify(bad), JSON.stringify(sent), JSON.stringify(retry)]) {
     for (const secret of [marker, textHash, "attempts/", "private-agent", "private-owner"]) expect(body).not.toContain(secret);
   }
-  // Section 5 adds the full send and its retry to the same privacy checks.
+});
+
+it("Mixed pages after a recut keep their first receipts and the whole offer commits together", async () => {
+  const { firstKey, secondKey } = await readingDesk();
+  await db.batch([shownPage(1), shownPage(2), shownPage(3, { document: 2 })]);
+  const firstJob = await firstSend(firstKey, ["One"]);
+  const otherJob = await firstSend(firstKey, ["Two", "Three"]);
+  const [one] = firstJob.receipts;
+  const [two, three] = otherJob.receipts;
+  const priorB = await second(three.receipt, [], now(), pageId(3), "earlier-second");
+
+  // The recut joins the two consecutive page ranges into one document.
+  await db.prepare("UPDATE units SET document = ? WHERE document = ?").bind(documentId(1), documentId(2)).run();
+  const job = await offered(secondKey, 1, 1, 2);
+  const { bindings, gets } = countedGets();
+  const batches: number[][] = [];
+  const DB = new Proxy(db, {
+    get(target, method: keyof D1Database) {
+      if (method === "batch") return async (statements: D1PreparedStatement[]) => {
+        const result = await target.batch<{ id: number }>(statements);
+        batches.push(result.flatMap(statement => statement.results.map(row => row.id)));
+        return result;
+      };
+      return target[method].bind(target);
+    },
+  });
+  const sent = await reply(secondKey, "send", submission(job, ["One", "Changed"]), 200, "received", { ...bindings, DB });
+  expect(gets.sort()).toEqual([await textObject(firstJob.lease), await textObject(otherJob.lease)].sort());
+  const [end] = await rows("SELECT id FROM events WHERE kind = 'lease' AND action = 'submitted' AND idem_key = ?", job.lease + ":ended");
+  const [b1, b2] = sent.receipts;
+  expect(batches).toContainEqual(expect.arrayContaining([end.id, b1.receipt, b2.receipt]));
+  expect(await rows("SELECT DISTINCT at FROM events WHERE id IN (?, ?)", b1.receipt, b2.receipt))
+    .toEqual([{ at: expect.any(Number) }]);
+  expect(await rows("SELECT item, n FROM events WHERE kind = 'items' AND action = 'compared' AND item IN (?, ?) ORDER BY item",
+    one.page, two.page)).toEqual([{ item: one.page, n: 0 }, { item: two.page, n: 1 }]);
+  expect(await rows("SELECT id, reading_a, reading_b FROM units ORDER BY id")).toEqual([
+    { id: one.page, reading_a: one.receipt, reading_b: b1.receipt },
+    { id: two.page, reading_a: two.receipt, reading_b: b2.receipt },
+    { id: three.page, reading_a: three.receipt, reading_b: priorB.id },
+  ]);
+});
+
+it("A retry returns the original receipt and a later send with changed text fails", async () => {
+  const { firstKey, secondKey } = await readingDesk();
+  await db.batch([shownPage(1), shownPage(2, { document: 1 })]);
+  const a = await firstSend(firstKey, ["One", "Two"]);
+  const job = await offered(secondKey, 1, 1, 2);
+  const body = submission(job, ["First", "Second"]);
+  const { bindings, gets } = countedGets();
+  const sent = await reply(secondKey, "send", body, 200, "received", bindings);
+  expect(sent.receipts).toEqual([1, 2].map(n => ({ page: pageId(n), receipt: expect.any(Number) })));
+  const retry = await reply(secondKey, "send", body, 200, "received", bindings);
+  expect(retry).toEqual(sent);
+  body.pages[0].text = "Revised";
+  expect((await reply(secondKey, "send", body, 400, "bad_submission", bindings)).field).toBe("text");
+  expect(gets).toEqual([await textObject(a.lease)]);
+  for (const { page, receipt } of sent.receipts) {
+    expect(await rows("SELECT reading_b FROM units WHERE id = ?", page)).toEqual([{ reading_b: receipt }]);
+    expect(await rows("SELECT id FROM events WHERE kind = 'work' AND agent = 'agent-b' AND item = ?", page))
+      .toEqual([{ id: receipt }]);
+    expect(await rows("SELECT n FROM events WHERE kind = 'items' AND action = 'compared' AND item = ?", page))
+      .toEqual([{ n: 1 }]);
+    expect(await rows("SELECT id FROM lines WHERE unit = ?", page)).toEqual([{ id: job.lease + ":" + page + ":1" }]);
+  }
+});
+
+it("Missing first text, a bad digest or a changed scan leaves the second slot empty", async () => {
+  const { firstKey } = await readingDesk();
+  const bucket = testEnv().SCANS;
+  for (const [i, fault] of ["deleted", "digest", "json", "fingerprint", "holder"].entries()) {
+    const n = i + 1, page = pageId(n), privateText = "Private first sheet " + n;
+    await shownPage(n).run();
+    if (fault === "holder") await db.prepare(`UPDATE units SET scan_use = 'holder_link',
+      holder_url = 'https://holder.example/sheet', scan_sha256 = NULL WHERE id = ?`).bind(page).run();
+    const a = await firstSend(firstKey, [privateText]);
+    const object = await textObject(a.lease);
+    const original = await (await bucket.get(object))!.text();
+    const id = "second-" + n;
+    await agent(id, "reader-b", "gpt", "gpt-6.2-astra", "high");
+    const bearer = await bearerFor(id);
+    const job = await reply(bearer, "ask", {}, 201, "leased");
+    expect(job.kind).toBe("second_reading");
+    expect(job.pages.map(p => p.page)).toEqual([page]);
+    let damaged = "";
+    if (fault === "deleted") await bucket.delete(object);
+    if (fault === "digest") {
+      const text = "Damaged private text";
+      damaged = JSON.stringify([{ page, text, sha256: await hash(text) }]); // Internally consistent, but differs from E1.
+      await bucket.put(object, damaged);
+    }
+    if (fault === "json") {
+      damaged = "Private bytes outside JSON";
+      await bucket.put(object, damaged);
+    }
+    if (fault === "fingerprint") await db.prepare("UPDATE units SET scan_sha256 = ? WHERE id = ?").bind(fingerprint(99), page).run();
+    if (fault === "holder") await db.prepare("UPDATE units SET holder_url = NULL WHERE id = ?").bind(page).run();
+    const before = await rows("SELECT id FROM events ORDER BY id");
+    const status = i < 3 ? "reading_missing" : "scan_changed";
+    const refused = await reply(bearer, "send", submission(job), 409, status);
+    expect(refused).toEqual({ version: job.version, status, page });
+    for (const secret of [original, privateText, damaged, "Damaged private text"].filter(Boolean)) {
+      expect(JSON.stringify(refused)).not.toContain(secret);
+    }
+    expect(await rows("SELECT reading_b FROM units WHERE id = ?", page)).toEqual([{ reading_b: null }]);
+    expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
+    expect(await rows("SELECT id FROM lines WHERE unit = ?", page)).toEqual([]);
+    expect(await rows("SELECT ended_at, expires_at FROM leases WHERE id = ?", job.lease))
+      .toEqual([{ ended_at: null, expires_at: job.expires_at }]);
+    if (status === "reading_missing") expect((await bucket.list({ prefix: "attempts/" + job.lease })).objects).toEqual([]);
+  }
 });
 
 it("The second-read choice, the throttle and lines per document use indexes", async () => {
@@ -341,34 +526,218 @@ describe("pairs.ts", () => {
   });
 });
 
-describe("compare", () => {
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  const bytes = (s: string) => encoder.encode(s).length;
-  const item = (a_start: number, a_end: number, b_start: number, b_end: number): Item =>
-    ({ a_start, a_end, b_start, b_end });
-  // For an unmatched word or a group spanning the entire page, both spans cover all raw bytes.
-  const whole = (a: string, b: string) => item(0, bytes(a), 0, bytes(b));
-  type Side = "A" | "B";
-  type Choice = { span: Item; side: Side };
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const bytes = (s: string) => encoder.encode(s).length;
+const item = (a_start: number, a_end: number, b_start: number, b_end: number): Item =>
+  ({ a_start, a_end, b_start, b_end });
+// For an unmatched word or a group spanning the entire page, both spans cover all raw bytes.
+const whole = (a: string, b: string) => item(0, bytes(a), 0, bytes(b));
+type Side = "A" | "B";
+type Choice = { span: Item; side: Side };
 
-  function splice(a: string, b: string, choices: Choice[]) {
-    const originalA = encoder.encode(a);
-    const originalB = encoder.encode(b);
-    let result = originalA;
-    for (const { span, side } of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
-      const part = side === "A"
-        ? originalA.subarray(span.a_start, span.a_end)
-        : originalB.subarray(span.b_start, span.b_end);
-      const next = new Uint8Array(result.length - (span.a_end - span.a_start) + part.length);
-      next.set(result.subarray(0, span.a_start));
-      next.set(part, span.a_start);
-      next.set(result.subarray(span.a_end), span.a_start + part.length);
-      result = next;
-    }
-    return normalize(decoder.decode(result));
+function splice(a: string, b: string, choices: Choice[]) {
+  const originalA = encoder.encode(a);
+  const originalB = encoder.encode(b);
+  let result = originalA;
+  for (const { span, side } of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
+    const part = side === "A"
+      ? originalA.subarray(span.a_start, span.a_end)
+      : originalB.subarray(span.b_start, span.b_end);
+    const next = new Uint8Array(result.length - (span.a_end - span.a_start) + part.length);
+    next.set(result.subarray(0, span.a_start));
+    next.set(part, span.a_start);
+    next.set(result.subarray(span.a_end), span.a_start + part.length);
+    result = next;
   }
+  return normalize(decoder.decode(result));
+}
 
+// Expected offsets and literal slices are independent of the comparison code.
+type ExpectedSpan = [number, number, number, number, string, string];
+type PageCase = { a: string; b: string; spans?: ExpectedSpan[]; choose?: Side; agreed?: string; fromB?: number };
+
+async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof readingDesk>>, start = 1) {
+  const { firstKey, secondKey } = desk ?? await readingDesk();
+  const numbers = pages.map((_, i) => start + i);
+  await db.batch(numbers.map(n => shownPage(n, { document: start })));
+  const first = await firstSend(firstKey, pages.map(p => p.a));
+  const job = await offered(secondKey, start, ...numbers);
+  const body = submission(job, pages.map(p => p.b));
+  const sent = await reply(secondKey, "send", body, 200, "received");
+
+  type Stored = { page: string; text: string; sha256: string };
+  const stored: Stored[][] = [];
+  for (const lease of [first.lease, job.lease]) {
+    const object = await testEnv().SCANS.get(await textObject(lease));
+    expect(object).not.toBeNull();
+    stored.push(await object!.json<Stored[]>());
+  }
+  const readings = [];
+  for (const [i, example] of pages.entries()) {
+    const page = pageId(numbers[i]);
+    const a = first.receipts.find(r => r.page === page)!.receipt;
+    const b = sent.receipts.find(r => r.page === page)!.receipt;
+    const expected = example.spans ?? [];
+    const [rawA, rawB] = stored.map(entries => entries.find(entry => entry.page === page)!);
+    for (const [entry, text] of [[rawA, example.a], [rawB, example.b]] as const) {
+      expect(entry).toEqual({ page, text, sha256: await hash(text) });
+    }
+
+    const unit = await rows("SELECT state, settled_at, reading_a, reading_b FROM units WHERE id = ?", page);
+    expect(unit).toEqual([{ state: expected.length ? "waiting" : "read_twice",
+      settled_at: expected.length ? null : expect.any(Number), reading_a: a, reading_b: b }]);
+    const events = await rows("SELECT id, n, detail FROM events WHERE kind = 'items' AND action = 'compared' AND item = ?", page);
+    expect(events).toHaveLength(1);
+    const [e4] = events;
+    expect(e4.n).toBe(expected.length);
+    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-2", a, b });
+    const { results: lines } = await db.prepare(`SELECT id, status, comparison, a_start, a_end, b_start, b_end
+      FROM lines WHERE unit = ? ORDER BY id`).bind(page).all<Item & { id: string; status: string; comparison: number }>();
+    expect(lines).toHaveLength(expected.length);
+    for (const [j, [as, ae, bs, be, left, right]] of expected.entries()) {
+      const line = lines[j];
+      expect(line).toEqual({ id: job.lease + ":" + page + ":" + (j + 1), status: "open", comparison: e4.id,
+        ...item(as, ae, bs, be) });
+      expect(decoder.decode(encoder.encode(rawA.text).slice(line.a_start, line.a_end))).toBe(left);
+      expect(decoder.decode(encoder.encode(rawB.text).slice(line.b_start, line.b_end))).toBe(right);
+    }
+    // D-7 only persists open spans. Recompute automatic B choices from the two stored originals.
+    const { fromB } = compare(rawA.text, rawB.text);
+    expect(fromB).toHaveLength(example.fromB ?? 0);
+    expect(splice(rawA.text, rawB.text, [
+      ...lines.map((span): Choice => ({ span, side: example.choose ?? "A" })),
+      ...fromB.map((span): Choice => ({ span, side: "B" })),
+    ])).toBe(example.agreed ?? normalize(example.a));
+    readings.push({ page, a, b, lines });
+  }
+  return { readings, secondKey, body, sent };
+}
+
+const card = "RECORD CARD\n1. DATE: 14 May 1952";
+const blankCard = "RECORD CARD\n\n1. DATE: 14 May 1952";
+const hyphenated = "ALICANTE Y TENE-\nMOS UNA LUZ";
+
+const comparisons: { title: string; pages: PageCase[] }[] = [
+  {
+    title: "Accents, order, numbers, marks and a split word leave open lines while case and punctuation settle",
+    pages: [{
+      a: "Entry café end\nOrder red blue here\nTime 1952 today\nMark [illegible] here\nPilot saw air\ncraft at North base\nClear, sky above",
+      b: "Entry cafe end\nOrder blue red here\nTime 1953 today\nMark light here\nPilot saw aircraft at\nnorth base\nClear sky above",
+      spans: [
+        [5, 12, 5, 11, " café ", " cafe "], [21, 31, 20, 30, " red blue ", " blue red "],
+        [40, 46, 39, 45, " 1952 ", " 1953 "], [56, 69, 55, 62, " [illegible] ", " light "],
+        [83, 94, 76, 86, " air\ncraft ", " aircraft "],
+      ],
+    }],
+  }, {
+    title: "An insertion found only in B and repeated words keep both exact spans",
+    pages: [{
+      a: "the the report\nÍNDICE geral\nnorth field.", b: "the report\nnorth feild.\n[signature]",
+      spans: [[3, 8, 3, 4, " the ", " "], [15, 29, 11, 11, "ÍNDICE geral\n", ""],
+        [34, 41, 16, 35, " field.", " feild.\n[signature]"]],
+      choose: "B", agreed: "the report\nnorth feild.\n[signature]",
+    }],
+  }, {
+    title: "Differences only in punctuation or case settle with the first reading's text",
+    pages: [{ a: 'REPORT no. 12\nObject seen, "bright" light at U.S.A. base',
+      b: "Report No 12\nobject seen “bright” light. at USA base." }],
+  }, {
+    title: "A checkbox difference goes to a person",
+    pages: [{ a: "Yes ☐ No ☒\nApproved (x)", b: "☐ Yes ☑ No\nApproved ( x )",
+      spans: [[0, 14, 0, 14, "Yes ☐ No ☒", "☐ Yes ☑ No"], [23, 27, 23, 29, " (x)", " ( x )"]] }],
+  }, {
+    title: "A difference in or about a mark goes to a person",
+    pages: [{ a: "[stamp: Received.]\nMisc. [?Sighting?]\nseen over [illegible] field",
+      b: "[stamp: RECEIVED]\nMisc. [?sighting?]\nseen over field",
+      spans: [[7, 18, 7, 17, " Received.]", " RECEIVED]"], [24, 37, 23, 36, " [?Sighting?]", " [?sighting?]"],
+        [47, 60, 46, 47, " [illegible] ", " "]] }],
+  }, {
+    title: "A number that differs only by a separator goes to a person",
+    pages: [{ a: "time 21.40 hrs\ndated 31/05/1998\nin 1952.\ncost $25",
+      b: "time 21,40 hrs\ndated 31.05.1998\nin 1952\ncost 25",
+      spans: [[4, 11, 4, 11, " 21.40 ", " 21,40 "], [20, 31, 20, 31, " 31/05/1998", " 31.05.1998"],
+        [34, 40, 34, 39, " 1952.", " 1952"], [45, 49, 44, 47, " $25", " 25"]] }],
+  }, {
+    title: "An apostrophe or hyphen inside a word goes to a person",
+    pages: [{ a: "Officer O'Brien\na well-known light\n\"Light\" seen.", b: "Officer OBrien\na wellknown light\nlight seen",
+      spans: [[7, 15, 7, 14, " O'Brien", " OBrien"], [17, 29, 16, 27, " well-known ", " wellknown "]] }],
+  }, {
+    title: "A blank line on one side only settles with the first reading's lines",
+    pages: [{ a: card, b: blankCard }, { a: blankCard, b: card }],
+  }, {
+    title: "Lines joined or split with the same words settle with the first reading's lines",
+    pages: [{ a: "FROM (Agency): Intelligence Office\n61st Troop Carrier Group\n[stamp: DOWNGRADED AT 3 YEAR INTERVALS; DECLASSIFIED AFTER 12 YEARS]",
+      b: "FROM (Agency): Intelligence Office 61st Troop Carrier Group\n[stamp: DOWNGRADED AT 3 YEAR INTERVALS;\nDECLASSIFIED AFTER 12 YEARS]" }],
+  }, {
+    title: "A line break moved past a few words settles with the first reading's lines",
+    pages: [{ a: "Telephone No. Extension\nNo. 41 Operator", b: "Telephone No.\nExtension No. 41 Operator" }],
+  }, {
+    title: "A word hyphenated across a line end on one side keeps the hyphenated side",
+    pages: ["ALICANTE Y TENEMOS UNA LUZ", "ALICANTE Y TENE- MOS UNA LUZ"].map(a =>
+      ({ a, b: hyphenated, fromB: 1, agreed: hyphenated })),
+  }, {
+    title: "Lines in a different order go to a person",
+    pages: [{ a: "DOD DIR 5200.10\n0 INCLS.", b: "0 INCLS.\nDOD DIR 5200.10",
+      spans: [[0, 0, 0, 9, "", "0 INCLS.\n"], [15, 24, 24, 24, "\n0 INCLS.", ""]] }],
+  }, {
+    title: "A word split at a line end without a hyphen goes to a person",
+    pages: [{ a: "SE HAN PA\nRADO MUY POCO\nIN THE SKY\nType: SUSPICIOUS", b: "SE HAN PARADO MUY POCO\nIN THE SKYType: SUSPICIOUS",
+      spans: [[6, 15, 6, 14, " PA\nRADO ", " PARADO "], [30, 41, 29, 39, " SKY\nType: ", " SKYType: "]] }],
+  }, {
+    title: "A layout difference that comes with a different word goes to a person",
+    pages: [{ a: "Intelligence Office\n61st Troop", b: "Intelligence Officer 61st Troop",
+      spans: [[12, 20, 12, 21, " Office\n", " Officer "]] }],
+  },
+];
+
+for (const { title, pages } of comparisons) {
+  it(title, async () => { await sendPairs(pages); });
+}
+
+function readingCredits(page: string) {
+  return rows("SELECT person, source, points FROM ledger WHERE work = 'reading' AND unit = ? ORDER BY person", page);
+}
+
+it("A spacing-only page settles and pays each eligible reader once", async () => {
+  const desk = await readingDesk();
+  const pair = { a: " Field   notes \n bright\tsky ", b: "Field\tnotes\nbright  sky\n" };
+  const { readings: [first], secondKey, body, sent } = await sendPairs([pair], desk);
+  const both = [{ person: "reader-a", source: first.a, points: 10 }, { person: "reader-b", source: first.b, points: 10 }];
+  expect(await readingCredits(first.page)).toEqual(both);
+  expect(await reply(secondKey, "send", body, 200, "received")).toEqual(sent);
+  expect(await readingCredits(first.page)).toEqual(both);
+
+  await db.prepare("UPDATE people SET project = 1 WHERE id = 'reader-a'").run();
+  const { readings: [next] } = await sendPairs([pair], desk, 2);
+  expect(await readingCredits(next.page)).toEqual([{ person: "reader-b", source: next.b, points: 10 }]);
+});
+
+it("A waiting page counts as read twice and pays only after its last open line closes", async () => {
+  const { readings: [reading] } = await sendPairs([{ a: "red\neast", b: "blue\nwest",
+    spans: [[0, 3, 0, 4, "red", "blue"], [4, 8, 5, 9, "east", "west"]] }]);
+  await person("settler");
+  const at = now();
+  for (const [i, line] of reading.lines.entries()) {
+    const tick = at + 60 * i;
+    const ctx = createExecutionContext();
+    worker.scheduled(createScheduledController({ cron: "* * * * *", scheduledTime: tick * 1000 }),
+      { ...testEnv(), GITHUB_APP_KEY: "" }, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(await readTotals(db, ["pages_read_twice", "lines_waiting"])).toEqual({
+      as_of: tick, values: { pages_read_twice: 1, lines_waiting: 2 - i },
+    });
+    expect(await readingCredits(reading.page)).toEqual([]);
+    await decide(line.id, "decision-" + i, "settler");
+  }
+  expect(await rows("SELECT state, settled_at FROM units WHERE id = ?", reading.page))
+    .toEqual([{ state: "read_twice", settled_at: expect.any(Number) }]);
+  expect(await readingCredits(reading.page)).toEqual([
+    { person: "reader-a", source: reading.a, points: 10 }, { person: "reader-b", source: reading.b, points: 10 },
+  ]);
+});
+
+describe("compare", () => {
   function agreed(a: string, b: string, choices: Side[]) {
     const { open, fromB }: { open: Item[]; fromB: Item[] } = compare(a, b);
     expect(choices).toHaveLength(open.length);

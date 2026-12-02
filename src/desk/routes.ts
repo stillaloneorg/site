@@ -15,7 +15,8 @@ desk.onError((error, c) => {
 const codes = {
   leased: 201, kept: 200, received: 200, returned: 200, no_work: 200,
   unknown_key: 401, removed: 403, held: 403, paused: 403, project_paused: 409, lease_held: 409,
-  lease_expired: 410, not_your_lease: 404, slot_taken: 409, page_settled: 409, scan_changed: 409, scan_missing: 404, bad_submission: 400,
+  lease_expired: 410, not_your_lease: 404, slot_taken: 409, same_owner: 409, same_family: 409, reading_missing: 409,
+  page_settled: 409, scan_changed: 409, scan_missing: 404, bad_submission: 400,
 } as const;
 
 function reply(c: Context<DeskEnv>, body: { status: keyof typeof codes; [key: string]: unknown }) {

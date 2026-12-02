@@ -381,6 +381,17 @@ it("A submission with a changed scan fingerprint is refused scan_changed", async
   expect(await rows("SELECT reading_a FROM units")).toEqual([{ reading_a: null }]);
   expect(await rows("SELECT idem_key FROM events")).toEqual([{ idem_key: job.lease + ":taken" }]);
   expect(await rows("SELECT ended_at, expires_at FROM leases")).toEqual([{ ended_at: null, expires_at: job.expires_at }]);
+
+  const linked = await page(1, { source: "archive/linked", scan: "holder_link", link: holder });
+  const other = await agent("other");
+  const secondJob = await ask(other);
+  expect(secondJob.pages).toEqual([{ page: linked, holder_page: 1, holder_link: holder }]);
+  await db.prepare("UPDATE units SET holder_url = NULL WHERE id = ?").bind(linked).run();
+  expect((await reply("send", submission(secondJob), 409, "scan_changed", other)).page).toBe(linked);
+  expect(await rows("SELECT reading_a FROM units WHERE id = ?", linked)).toEqual([{ reading_a: null }]);
+  expect(await rows("SELECT action FROM events WHERE ref = ?", secondJob.lease)).toEqual([{ action: "taken" }]);
+  expect(await rows("SELECT ended_at, expires_at FROM leases WHERE id = ?", secondJob.lease))
+    .toEqual([{ ended_at: null, expires_at: secondJob.expires_at }]);
 });
 
 it("A submission missing a page that is now held names it in scan_changed", async () => {

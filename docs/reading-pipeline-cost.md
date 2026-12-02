@@ -14,3 +14,14 @@ On 2026-12-02 one collection held a backlog of read-once pages, all first read 2
 The first build grew with the square of the document size: SQLite ran the cut check, written as `EXISTS (… files …)`, after the owner-and-family check, which reads every page of the candidate's document, so each page of an uncut file cost two rows per page of its document (127,761 rows per choice at 250 pages per document) [measured: per-statement counts and `EXPLAIN QUERY PLAN` on the migrated schema]. The cut check is now a scalar subquery that the plan runs first, and a stepped-over page costs about 3.5 rows per choice call [measured: 10,571 / 1,000 / 3]. The plans still search `units_second_family` and `units_second_pair` with an `a_at` range and scan no `units`, `lines` or `events` (test "The second-read choice, the throttle and lines per document use indexes").
 
 A page in a document that is not barred, leased, returned or uncut is eligible and ends the walk. The owner-and-family check still reads the pages of a candidate's document until it finds a barred one, so its cost per candidate is at most the document's page count [estimated: `secondChoiceSql`].
+
+## Comparing a page (task 5.2)
+
+On 2026-12-02, in the local Workers test pool (workerd through Vitest, an Apple M-series laptop under other load), a throwaway test timed `compare` with `performance.now()`, which advanced during computation there (a 30-million-step loop read 31 ms), over 11 runs after 3 warm-ups [measured]:
+
+| Pair | N + M | D × (N + M) | Median | Max |
+| --- | ---: | ---: | ---: | ---: |
+| 707 words each, nothing in common (the worst shape at W) | 1,414 | 1,999,396 | 7 to 9 ms | 12 ms |
+| Two 64 KB pages, 42 words changed, D = 84 | 23,664 | 1,987,776 | 4 ms | 5 ms |
+
+One page stays well under the 50 ms budget of D-7 step 9, so W stays 2,000,000 and is fixed with `layout-2`. A whole second-read send of 20 such 64 KB pages through `/desk/send` took 115 ms wall time in the same pool, D1 and R2 included; it read one R2 object of 1,331,141 bytes (the first send's texts) and wrote one of 1,331,141 bytes [measured]. Peak memory was not measurable in the pool: the trace keeps (D + 1)(D + 2) / 2 integers, about 1 million (4 MB) at D = 1,414 and about 3,600 at D = 84, plus one small object per token, about 12,000 per 64 KB page [estimated: `compare.ts`]. A Worker's 128 MB holds the 20 pages' texts and one page's trace at a time.

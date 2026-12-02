@@ -34,7 +34,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 4.1.1 An asking agent gets its best measured eligible second read at any measured effort, oldest first on ties
 - [x] 4.1.2 Another account in the same family and another family on the same account cannot fill B (the `ask` half and the `taken` statement bound directly to a barred document, which proves the claim guard on its own [cross-review A16])
 - [x] 4.1.3 An unmeasured volunteer gets eligible work and the day-old project fallback respects both guards
-- [ ] 4.1.4 A repeated ask and a scan reveal nothing about the first reading (offer, repeated ask, scan and a bad send done in phase 4; the send and retry join in phase 5)
+- [x] 4.1.4 A repeated ask and a scan reveal nothing about the first reading (offer, repeated ask, scan and a bad send done in phase 4; the send and retry join in phase 5). Phase 5 part done: the test now sends the job and repeats the send; both 200 replies pass the same "contains none of" checks (green 15:02)
 - [ ] 4.1.5 The second-read choice, the throttle and lines per document use indexes (the overdue call explained with `?7` = now − 86400); in the same phase a throwaway counting test records D1 rows read by one ask over an all-ineligible backlog (leased, returned, uncut, owner-barred) of 100 and 1,000 pages, written to `docs/reading-pipeline-cost.md` [cross-review A5]. Phase 4 part done: the three second-choice plans search `units_second_family`/`units_second_pair` with an `a_at` range and scan no `units`, `lines` or `events`; backlog 1,121 rows at 100 pages and 10,571 at 1,000 [measured], after moving the cut check first (the first build read 383,323 at 1,000: see the cost note). Throttle and lines-per-document plans join in phase 6
 - [x] 4.1.6 A page that has waited a day goes first to any eligible agent
 - [x] 4.2 Implement D-3 to D-5; record the green run; mutations: removing the family test from the `taken` count turns 4.1.2 red; skipping the overdue call turns 4.1.6 red; a table filtered to `high` turns 4.1.1 red. Green 2026-12-02 14:06: typecheck clean, 17 files, 219 tests, 9.8 s [measured]. Mutations 14:04, each restored after: family test removed → 4.1.2 red; overdue call skipped → 4.1.6 red; table filtered to `high` → 4.1.1 red (and two `pairs.ts` unit tests) [measured]
@@ -43,30 +43,30 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/desk/compare.ts` (D-7), `src/desk/leases.ts` (`send` for `second_reading`: A resolution, grouped R2 reads, safe parse, digest check, comparison, items to `readingStatements`; `sendOutcome` for the B slot, `same_owner`, `same_family`; the holder-link predicate in `changedPage`), `src/desk/routes.ts` (409 `same_owner`, `same_family`, `reading_missing`), `test/reading-pipeline.test.ts` (with a `describe` of pure `compare` unit tests), `test/job-desk.test.ts` (its scan_changed test, line 375 at `24874f3`, gains the holder-link half of the `job-desk` delta) [second review 4].
 
-- [ ] 5.1 Write the tests below first; record the red run
-- [ ] 5.1.1 Mixed pages after a recut keep their first receipts and the whole offer commits together
-- [ ] 5.1.2 A retry returns the original receipt and a later send with changed text fails
-- [ ] 5.1.3 Missing first text, a bad digest or a changed scan leaves the second slot empty
-- [ ] 5.1.4 Accents, order, numbers, marks and a split word leave open lines while case and punctuation settle
-- [ ] 5.1.5 An insertion found only in B and repeated words keep both exact spans
-- [ ] 5.1.6 A spacing-only page settles and pays each eligible reader once
-- [ ] 5.1.7 A waiting page counts as read twice and pays only after its last open line closes
+- [x] 5.1 Write the tests below first; record the red run. Red 2026-12-02 14:55: 24 tests failed, every send scenario and the four extended tests answering 409 `slot_taken` (today's first-read path) and the holder-link half of `job-desk`'s scan_changed test answering 200
+- [x] 5.1.1 Mixed pages after a recut keep their first receipts and the whole offer commits together
+- [x] 5.1.2 A retry returns the original receipt and a later send with changed text fails
+- [x] 5.1.3 Missing first text, a bad digest or a changed scan leaves the second slot empty
+- [x] 5.1.4 Accents, order, numbers, marks and a split word leave open lines while case and punctuation settle
+- [x] 5.1.5 An insertion found only in B and repeated words keep both exact spans
+- [x] 5.1.6 A spacing-only page settles and pays each eligible reader once
+- [x] 5.1.7 A waiting page counts as read twice and pays only after its last open line closes
 - [x] 5.1.8 `compare` unit tests: the worked page of D-7 (offsets, the `hrs`/`hrs.` item and the line-2 break settled by step 7, and the agreed text after B); `red car`/`red fast car`; an insertion and a deletion at the start of the page; an earlier length-changing decision before a later one; accented text with UTF-8 offsets; two adjacent changed lines that need opposite choices; every worked case of D-7, including `the the report` (A `[3, 8)`), a break moved one word later (`x y\nz w`/`x y z\nw`, one item on line 1 from `align`, either choice restoring that side, settled with A by `compare`) and a join followed by a change (`a b\nc d`/`a b c e`, one item); step 7, one case each: every character of P dropped at a word's edge and every character outside P kept; case folding of `Field`, `ÍNDICE`/`índice` settled and `ÍNDICE`/`INDICE` kept, `İ` unchanged; a run touching a digit kept (`21.40`, `1952.`, `-5`, `5200,10`); an inner apostrophe and each inner dash kept, `U.S.A.`/`USA` settled; a token folding to nothing left out; `word,word`/`word, word` kept; each glyph and stand-in of exclusion (a); a span starting inside an unclosed `[` kept; a line-break difference inside an otherwise punctuation-only item kept; the fallback of step 9 settles nothing; a property test on random pairs: the script equals the reference pseudocode of D-7 step 3, and choosing A or B everywhere gives `normalize(A)` or `normalize(B)`; at D × (N + M) just above W the page gets one item per line pair, and just below it does not [cross-review A1, A2, G1, G9; second review 1, 2, 3]. Red 2026-12-02 14:38: the 24 `compare` tests failed (`align is not a function`); green 14:45 [measured]. The property test's random separators leave out a lone `\r`: a kept `\r` before a spliced `\n` reads as one break and loses a blank line, an accepted edge recorded in `design.md` → Risks
-- [ ] 5.1.9 Another account in the same family and another family on the same account cannot fill B (the send half: on a two-page job, `same_owner`, `same_family` and B-slot `slot_taken`, each naming the first page, and neither page filled) [cross-review G8; second review 4]
-- [ ] 5.1.10 Differences only in punctuation or case settle with the first reading's text
-- [ ] 5.1.11 A checkbox difference goes to a person
-- [ ] 5.1.12 A difference in or about a mark goes to a person
-- [ ] 5.1.13 A number that differs only by a separator goes to a person
-- [ ] 5.1.14 An apostrophe or hyphen inside a word goes to a person
-- [ ] 5.1.15 A blank line on one side only settles with the first reading's lines
-- [ ] 5.1.16 Lines joined or split with the same words settle with the first reading's lines
-- [ ] 5.1.17 A line break moved past a few words settles with the first reading's lines
-- [ ] 5.1.18 A word hyphenated across a line end on one side keeps the hyphenated side
-- [ ] 5.1.19 Lines in a different order go to a person
-- [ ] 5.1.20 A word split at a line end without a hyphen goes to a person
-- [ ] 5.1.21 A layout difference that comes with a different word goes to a person
+- [x] 5.1.9 Another account in the same family and another family on the same account cannot fill B (the send half: on a two-page job, `same_owner`, `same_family` and B-slot `slot_taken`, each naming the first page, and neither page filled) [cross-review G8; second review 4]
+- [x] 5.1.10 Differences only in punctuation or case settle with the first reading's text
+- [x] 5.1.11 A checkbox difference goes to a person
+- [x] 5.1.12 A difference in or about a mark goes to a person
+- [x] 5.1.13 A number that differs only by a separator goes to a person
+- [x] 5.1.14 An apostrophe or hyphen inside a word goes to a person
+- [x] 5.1.15 A blank line on one side only settles with the first reading's lines
+- [x] 5.1.16 Lines joined or split with the same words settle with the first reading's lines
+- [x] 5.1.17 A line break moved past a few words settles with the first reading's lines
+- [x] 5.1.18 A word hyphenated across a line end on one side keeps the hyphenated side
+- [x] 5.1.19 Lines in a different order go to a person
+- [x] 5.1.20 A word split at a line end without a hyphen goes to a person
+- [x] 5.1.21 A layout difference that comes with a different word goes to a person
 - [x] 5.1.22 `compare` unit tests of step 7.5 (P84): every worked example of D-7 step 7.5 with its spans and side; settled sides swapped for (i), (ii) and (iv); a hyphen break on both sides kept; `well-⏎known`/`well-known` kept and `well-⏎known`/`wellknown` settled with the hyphenated side; each of `-`, `‐`, `‑` makes a hyphen break and `–` does not; a hyphen after a digit (`12-⏎13`) makes none; an item with an exclusion settles layout only with words equal as written (`[stamp: A⏎B]`/`[stamp: A B]` settles, `[?Sighting?]⏎here`/`[?sighting?] here` stays); punctuation or case together with a layout change settles; the line-pair fallback settles no layout; the property test of 5.1.8 extended: with A chosen on every open item, the agreed text's folded words joined with no separator equal A's, so no settled item changes a word. Green with 5.1.8 at 14:45 [measured]
-- [ ] 5.2 Implement D-6 to D-9 (the greedy forward alignment of D-7 step 3; `align` exported for the tests and the measurement of 7.5; the rule `layout-2`); record the green run; in the Workers runtime, measure CPU time and peak memory of `compare` on one page at D × (N + M) = W (two texts with nothing in common, and two 64 KB texts) and of a whole 20-page send of 64 KB texts at W, with its R2 bytes; if one page takes more than 50 ms, lower W in the rule before the first comparison runs anywhere and record why; W is then fixed [cross-review A17, G11; second review 2]
+- [x] 5.2 Implement D-6 to D-9 (the greedy forward alignment of D-7 step 3; `align` exported for the tests and the measurement of 7.5; the rule `layout-2`); record the green run; in the Workers runtime, measure CPU time and peak memory of `compare` on one page at D × (N + M) = W (two texts with nothing in common, and two 64 KB texts) and of a whole 20-page send of 64 KB texts at W, with its R2 bytes; if one page takes more than 50 ms, lower W in the rule before the first comparison runs anywhere and record why; W is then fixed [cross-review A17, G11; second review 2]. Green 2026-12-02 15:02: typecheck clean, `npm test` 17 files, 262 tests, 7.4 s [measured]. Workers pool: one page at W 7 to 9 ms median, 12 ms max; two 64 KB pages at W 4 ms; a 20-page send of 64 KB texts 115 ms wall, one R2 get of 1,331,141 bytes and one put of 1,331,141 [measured]; W stays 2,000,000 (`docs/reading-pipeline-cost.md`)
 
 ## 6. Wrong cut, throttle and waits
 

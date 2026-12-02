@@ -1,4 +1,5 @@
 import { hash, now, randomId } from "../accounts/session";
+import { compare } from "./compare";
 import { cuttingChoiceSql, cuttingTaken, flagged, sendCut } from "./cutting";
 import { key, partners, projectWinners } from "./pairs";
 import { effectiveTeam } from "./people";
@@ -297,26 +298,74 @@ export async function sweepLeases(db: D1Database, at: number) {
 }
 
 // The offered use comes from the immutable taken event. Only the fingerprint comes from the caller.
+const missingLink = "(u.scan_use = 'holder_link' AND u.holder_url IS NULL)";
 const changedUse = `SELECT m.key FROM json_each(?) m LEFT JOIN units u ON u.id = m.key
-  WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT m.value LIMIT 1`;
+  WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT m.value OR ${missingLink} LIMIT 1`;
+const scanChanged = `u.text_use IS NOT 'publish' OR u.scan_use IS NOT (input.value ->> '$.scan_use')
+  OR ${missingLink} OR (u.scan_use = 'shown' AND u.scan_sha256 IS NOT (input.value ->> '$.scan_sha256'))`;
 const changedPage = `SELECT input.value ->> '$.page' FROM json_each(?3) input
-  LEFT JOIN units u ON u.id = input.value ->> '$.page'
-  WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT (input.value ->> '$.scan_use')
-    OR (u.scan_use = 'shown' AND u.scan_sha256 IS NOT (input.value ->> '$.scan_sha256')) LIMIT 1`;
+  LEFT JOIN units u ON u.id = input.value ->> '$.page' WHERE ${scanChanged} LIMIT 1`;
 
-async function sendOutcome(db: D1Database, lease: string, agent: string, checks: string,
+type FirstText = { reading: number; text: string };
+
+async function firstTexts(db: D1Database, bucket: R2Bucket, offered: string) {
+  const { results } = await db.prepare(`SELECT page.key AS page, u.reading_a AS reading,
+    e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> page.key AS digest
+    FROM json_each(?) page LEFT JOIN units u ON u.id = page.key
+    LEFT JOIN events w ON w.id = u.reading_a AND w.kind = 'work' AND w.action = 'reading' AND w.item = page.key
+    LEFT JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
+      -- Strip the attempt: prefix and the :<page> suffix to recover the first lease.
+      substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || page.key)) || ':ended'`)
+    .bind(offered).all<{ page: string; reading: number | null; object: string | null; digest: string | null }>();
+  const missing = (page: string) => ({ status: "reading_missing", page } as const);
+  const objects = new Map<string, { page: string; reading: number; digest: string }[]>();
+  for (const { page, reading, object, digest } of results) {
+    if (reading === null || !object || !digest) return missing(page);
+    const group = objects.get(object) ?? [];
+    group.push({ page, reading, digest });
+    objects.set(object, group);
+  }
+  const first = new Map<string, FirstText>();
+  for (const [object, group] of objects) {
+    let page = group[0].page;
+    try {
+      const body = await bucket.get(object);
+      const entries = await body?.json<unknown>();
+      if (!Array.isArray(entries) || !entries.every(entry => typeof entry?.page === "string"
+        && typeof entry.text === "string" && typeof entry.sha256 === "string")) return missing(page);
+      for (const source of group) {
+        page = source.page;
+        const matches = entries.filter(entry => entry.page === page);
+        if (matches.length !== 1 || await hash(matches[0].text) !== source.digest) return missing(page);
+        first.set(page, { reading: source.reading, text: matches[0].text });
+      }
+    } catch {
+      return missing(page);
+    }
+  }
+  return first;
+}
+
+async function sendOutcome(db: D1Database, lease: string, agent: string, kind: string, checks: string,
   receipt: number | null, hashes: Map<string, string>) {
   const { results } = await db.prepare(`SELECT ${jobFailure} AS refusal, e.action, e.agent,
-    CASE WHEN e.id IS NULL THEN (${changedPage}) END AS changed,
-    CASE WHEN e.id IS NULL THEN (SELECT u.id FROM json_each(?3) input JOIN units u ON u.id = input.value ->> '$.page'
-      WHERE u.reading_a IS NOT NULL LIMIT 1) END AS occupied,
+    input.value ->> '$.page' AS checked_page, CASE WHEN input.key IS NULL THEN NULL
+      WHEN ${scanChanged} THEN 'scan_changed'
+      WHEN ?5 = 'second_reading' THEN CASE
+        WHEN u.reading_b IS NOT NULL OR u.reading_a IS NOT (input.value ->> '$.reading') THEN 'slot_taken'
+        WHEN first_agent.owner = a.owner THEN 'same_owner' WHEN u.a_family = a.family THEN 'same_family' END
+      WHEN u.reading_a IS NOT NULL THEN 'slot_taken' END AS page_failure,
     sent.key AS page, sent.value AS hash, w.id AS receipt
     ${leaseFrom} LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = ?1 || ':ended' AND (?4 IS NULL OR e.id = ?4)
+    LEFT JOIN json_each(?3) input ON e.id IS NULL
+    LEFT JOIN units u ON u.id = input.value ->> '$.page'
+    LEFT JOIN events first ON first.id = u.reading_a
+    LEFT JOIN agents first_agent ON first_agent.id = first.agent
     LEFT JOIN json_each(e.detail, '$.pages') sent ON true
     LEFT JOIN events w ON w.kind = 'work' AND w.idem_key = 'attempt:' || ?1 || ':' || sent.key
-    ORDER BY sent.key`).bind(lease, agent, checks, receipt).all<{
-      refusal: LeaseFailure | null; action: string | null; agent: string; changed: string | null;
-      occupied: string | null; page: string; hash: string; receipt: number;
+    ORDER BY sent.key`).bind(lease, agent, checks, receipt, kind).all<{
+      refusal: LeaseFailure | null; action: string | null; agent: string; checked_page: string;
+      page_failure: "scan_changed" | "slot_taken" | "same_owner" | "same_family" | null; page: string; hash: string; receipt: number;
     }>();
   const row = results[0];
   if (row.action) {
@@ -328,8 +377,10 @@ async function sendOutcome(db: D1Database, lease: string, agent: string, checks:
     return { status: "received", lease, receipts: results.map(({ page, receipt }) => ({ page, receipt })) } as const;
   }
   if (row.refusal) return { status: row.refusal };
-  if (row.changed) return { status: "scan_changed", page: row.changed } as const;
-  if (row.occupied) return { status: "slot_taken", page: row.occupied } as const;
+  for (const status of ["scan_changed", "slot_taken", "same_owner", "same_family"] as const) {
+    const failed = results.find(r => r.page_failure === status);
+    if (failed) return { status, page: failed.checked_page };
+  }
   return null;
 }
 
@@ -375,21 +426,29 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     checks.push({ page, scan_use: offered[page], scan_sha256: offered[page] === "shown" ? scan_sha256 : null });
   }
   // A submitted event and its receipts are immutable.
-  if (submitted) return (await sendOutcome(db, lease, agent, "[]", row.ending, hashes))!;
+  if (submitted) return (await sendOutcome(db, lease, agent, row.kind, "[]", row.ending, hashes))!;
 
+  const first = row.kind === "second_reading" ? await firstTexts(db, bucket, row.offered) : new Map<string, FirstText>();
+  if ("status" in first) return first;
+  const at = now();
+  const readings = texts.flatMap(({ page, text }) => {
+    const a = first.get(page);
+    return readingStatements(db, {
+      page, attempt: lease + ":" + page, agent, result: "passed_checks", at,
+      comparison: a && { reading: a.reading, items: compare(a.text, text).open },
+    }).statements;
+  });
   const json = JSON.stringify(texts);
   const object = "attempts/" + lease + "-" + await hash(json) + ".json";
   await bucket.put(object, json);
-  const checked = JSON.stringify(checks);
+  const checked = JSON.stringify(checks.map(input => ({ ...input, reading: first.get(input.page)?.reading })));
   const statements = [
     db.prepare(`INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'submitted', CASE WHEN ${jobFailure} IS NULL AND NOT EXISTS (${changedPage})
         THEN ?1 || ':ended' END, p.id, ${actor}, l.collection, l.document, l.id, ?4
       ${leaseFrom} RETURNING id, at`).bind(lease, agent, checked, JSON.stringify({ texts: object, pages: Object.fromEntries(hashes) })),
     db.prepare(endLease).bind(lease),
-    ...texts.flatMap(({ page }) => readingStatements(db, {
-      page, attempt: lease + ":" + page, agent, result: "passed_checks",
-    }).statements),
+    ...readings,
   ];
   let receipt;
   try {
@@ -397,7 +456,7 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   } catch (error) {
     if (!refusedGuard(error)) throw error;
   }
-  const outcome = await sendOutcome(db, lease, agent, checked, receipt?.id ?? null, hashes);
+  const outcome = await sendOutcome(db, lease, agent, row.kind, checked, receipt?.id ?? null, hashes);
   if (outcome) return outcome;
   throw new Error("Refused desk write without a named reason");
 }
