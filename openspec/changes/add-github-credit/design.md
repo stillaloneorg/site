@@ -12,6 +12,8 @@ Facts read on `main` at `a763e22` (rows 01 to 10, 22, 24, 25 and 26) and on row 
 | `deleteAccount` clears `github_id` with the other identifying fields in one batch, so no deleted row keeps a GitHub id. | `src/desk/people.ts`; row 04 D-12 |
 | Terms version `"1"`; its last line says a deleted account's handle stays in past commits "with a project no-reply address". Row 04's rule: a change of Terms text raises the version in the same commit. | `src/accounts/terms.tsx`; `add-accounts-and-sign-in/design.md` |
 | Row 13 D-4: one `Co-authored-by: <handle> <<handle>@users.noreply.stillalone.org>` trailer per credited person who is not a project account and not deleted; no GitHub call. A retry whose branch exists reuses that branch's commit (D-5 step 4). | `add-git-publication/design.md` |
+| `GET /auth/github/callback` hands a new GitHub person to `finishSignIn`, which writes `pending_sign_ups` (`person`, `email`, `github_id`, `next`; 30 minutes) and redirects to `/sign-up`. `signupPage` shows the handle field (new accounts only), the Terms and "I accept these Terms."; the same page titled "The Terms have changed" serves an existing account. `POST /sign-up` creates the person in one batch with the `joined` event; a re-render after an error keeps the submitted handle. `pending_sign_ups` is not in the nightly export. | `src/accounts/routes.tsx`, `src/accounts/github.ts`, `migrations/0003_accounts_and_sign_in.sql`, `src/desk/export.ts` |
+| The Privacy text on `/terms` repeats the deletion line: past commits keep the handle "with a project no-reply address". The Docs page lists its sections in `contents`; Agent setup shows "Three steps" and a tinted `Notice` after them. Row 22's Notices take entries only from a dated fact recorded by the row that owns it (row 22 D-7). | `src/pages/terms.tsx`, `src/pages/docs.tsx`, `src/agents/routes.tsx`, `add-dashboard-and-agent-setup/design.md` |
 | The approved account mockup has a GitHub row: "Connect GitHub. Optional. So your name appears as co-author on the commits of documents you worked on." | `13-design/round2/account.html` (row 21) |
 
 GitHub facts [measured: GitHub Docs, read 2026-12-03]:
@@ -23,18 +25,22 @@ GitHub facts [measured: GitHub Docs, read 2026-12-03]:
 
 ## Goals / Non-Goals
 
-Goals: a person can choose, and later stop, having their GitHub account credited on the archive's future commits; one click for a person who signed in with GitHub; the choice and its permanence said in one sentence; row 13's commit step uses it with no GitHub call.
+Goals: a person can choose, and later stop, having their GitHub account credited on the archive's future commits; one click for a person who signed in with GitHub; one unticked box for a person who signs up with GitHub, so credit can start with their first commit; the choice, its permanence and the one step left on GitHub (forking the archive) said wherever a volunteer meets the choice; row 13's commit step uses it with no GitHub call.
 
-Non-goals: a profile or account page and its "Disconnect GitHub" control (row 21); badges; any change to past commits; a history of the choice; crediting deleted or project accounts; anything in sign-in or sign-up beyond the callback branch below.
+Non-goals: a profile or account page and its "Disconnect GitHub" control (row 21); badges; any change to past commits; a history of the choice; crediting deleted or project accounts; checking whether a person has forked the archive; a Dashboard notice for the first credited commit (D-12); anything in sign-in or sign-up beyond the callback branch and the sign-up box below.
+
+## Out of scope
+
+- Reminder emails about the fork step: options are with the owner (P136), and nothing about email is built or changed here.
 
 ## Decisions
 
-### D-1. Where the switch lives
+### D-1. Where the switch lives, and its states
 
-A section "GitHub credit" on `/dashboard`, in the third column after "My points". It is not shown on a project account. Two states, read from the session (D-2):
+A section "GitHub credit" (`id="github-credit"`) on `/dashboard`, in the third column after "My points". It is not shown on a project account. Two states, read from the session (D-2); their words are in "Copy" below:
 
-- **Off.** "Optional. Commits of documents you worked on can name your GitHub account, and GitHub can count them on your profile. This shows publicly, and permanently, which GitHub account is @<handle>." For an account with no GitHub link, one more sentence (Question 1 (a)): "This also connects your GitHub account for signing in; stopping credit leaves it connected." A form `POST /account/github-credit` with `on=1` and the button "Credit my GitHub account".
-- **On.** "On: new commits credit GitHub account <login>. Commits already made keep what they say." Then (Question 4 (a)): "GitHub counts them on your profile once you have forked the archive." with the link "Fork the archive on GitHub" to `https://github.com/stillaloneorg/<archive>/fork` (`archive-staging` on staging, `archive` in production, as row 13's `archiveFor`). A form `POST /account/github-credit` with `on=0` and the button "Stop crediting".
+- **Off.** The Off words, which name the public, permanent disclosure and the fork step that follows. For an account with no GitHub link, the connect sentence (answer 1 (a)). A form `POST /account/github-credit` with `on=1` and the button "Credit my GitHub account".
+- **On.** The login, the On words and the fork line with the link "Fork the archive on GitHub" to `https://github.com/stillaloneorg/<archive>/fork` (`archive-staging` on staging, `archive` in production, as row 13's `archiveFor`; the same rule from `ENVIRONMENT` if that helper is not on `main` when this is built) (answer 4 (a)). A form `POST /account/github-credit` with `on=0` and the button "Stop crediting". The site cannot tell a person who has forked from one who has not (D-12), so the fork line stays for as long as credit is on, worded to be true either way.
 
 The section shows On only when `github_credit` matches `CREDIT_ADDRESS` (D-4), and takes the login from that match. After an attempt that changed nothing it shows one fixed line from `?github_credit=<code>` (D-3) in a `Notice` of kind `error`. Existing classes (`btn btn-quiet`, `Notice`) only: no new stylesheet, no script, no colour. When row 21 builds the account page, its GitHub row takes over this control; that is row 21's work.
 
@@ -44,7 +50,7 @@ The stored identity is not enough: `people` keeps `github_id` but not the login,
 
 | Way | Verdict |
 | --- | --- |
-| Send the person once through the existing OAuth app when they turn credit on | **Chosen.** One code path for everyone (Question 1). For a person who signed in with GitHub, GitHub normally returns at once (G3): one click, no typing. It also proves, at the moment of consent, that the person controls that GitHub account. |
+| Send the person once through the existing OAuth app when they turn credit on | **Chosen.** One code path for everyone (answer 1 (a)). For a person who signed in with GitHub, GitHub normally returns at once (G3): one click, no typing. It also proves, at the moment of consent, that the person controls that GitHub account. |
 | `GET /user/<id>` without a token | Refused: 60 calls an hour per IP, shared by every Worker on that IP (G4); a failure would be common and unexplainable. |
 | `GET /user/<id>` with the Publisher App's token | Refused: ties sign-in data to the publishing secret, which decision 14 keeps apart. |
 | Store the login at every GitHub sign-in | Refused: a write on every sign-in, and the OAuth pass is still needed for email accounts and for accounts linked before this lands. |
@@ -68,7 +74,7 @@ In this order, each step ending the branch with a 303:
 | Person's `github_id` | Write | Result when exactly one row changed | Otherwise |
 | --- | --- | --- | --- |
 | equals `id` | `UPDATE people SET github_credit = ?1 WHERE id = ?2 AND github_id = ?3 AND project = 0 AND deleted_at IS NULL` | credit on | `failed` |
-| null | `UPDATE people SET github_id = ?3, github_credit = ?1 WHERE id = ?2 AND github_id IS NULL AND project = 0 AND deleted_at IS NULL` | GitHub linked and credit on (Question 1 (a)) | a `people.github_id` unique-index error → `taken`; any other → `failed` |
+| null | `UPDATE people SET github_id = ?3, github_credit = ?1 WHERE id = ?2 AND github_id IS NULL AND project = 0 AND deleted_at IS NULL` | GitHub linked and credit on (answer 1 (a)) | a `people.github_id` unique-index error → `taken`; any other → `failed` |
 | another id | none | | `linked_other` |
 
 Lines shown on the Dashboard, by code: `linked_other` "GitHub signed in as another account than the one linked to @<handle>. Nothing changed."; `taken` "That GitHub account belongs to another Still Alone account. Nothing changed."; `cancelled` "GitHub credit was not turned on."; `failed` "GitHub credit could not be turned on. Try again." Success answers 303 to `/dashboard` with no query. Deleted accounts hold no `github_id` (`deleteAccount`), so the unique index is only ever held by a live account and `taken` is accurate.
@@ -103,30 +109,69 @@ A deleted account gets no trailer (row 13). `deleteAccount` in `src/desk/people.
 
 Row 04's `accounts` spec and row 13's `git-publication` spec are not archived (`openspec/specs/` is empty, P61), and neither has a requirement that names a GitHub setting or the commit trailer: row 13 fixes the trailer only in its design (D-4). A MODIFIED delta would have to copy a requirement unrelated to the trailer. So both deltas are ADDED requirements on those capabilities, and this design replaces row 13 D-4's sentence "no GitHub call is made" only in this sense: still no call at commit time, and a chosen GitHub address in place of the project address.
 
-### D-9. Terms
+### D-9. Terms and Privacy (answer 2 (a))
 
-One sentence added to `src/accounts/terms.tsx`, after the handle line: "If you choose GitHub credit on your Dashboard, commits made after that name your GitHub account's no-reply address with your handle, which shows publicly and permanently which GitHub account is yours; turning it off changes only later commits." The deletion line gains "or, if you chose GitHub credit, your GitHub no-reply address". Row 04's rule raises `TERMS_VERSION` to `"2"` with this text; Question 2 puts that to Fred because it makes every existing account accept again.
+One sentence added to `src/accounts/terms.tsx`, after the handle line, and the deletion line extended; `TERMS_VERSION` rises to `"2"` in the same commit (row 04's rule), so each existing account sees "The Terms have changed" once at its next sign-in. The Privacy text in `src/pages/terms.tsx` gets the same extension of its deletion sentence, so the two never disagree. The words are in "Copy" below. A person already signed in can turn credit on before accepting version 2; the switch's own words give the same notice.
 
 ### D-10. Migration
 
-`migrations/<next>_github_credit.sql`, numbered with the next free number at build time: `ALTER TABLE people ADD COLUMN github_credit TEXT;`. No index (it is read by person id). `people` is already in the nightly export, so the column goes with it to the private bucket; it holds an address that is public on commits once used.
+`migrations/<next>_github_credit.sql`, numbered with the next free number at build time: `ALTER TABLE people ADD COLUMN github_credit TEXT;` and `ALTER TABLE pending_sign_ups ADD COLUMN github_credit TEXT;` (D-11). No index (both are read by their key). `people` is already in the nightly export, so its column goes with it to the private bucket; it holds an address that is public on commits once used. `pending_sign_ups` is not exported and its rows live 30 minutes.
+
+### D-11. The box at GitHub sign-up (answer 3 (b))
+
+- **Where.** On `/sign-up`, only for a new account (`existing` null) whose pending row holds a credit address matching `CREDIT_ADDRESS`, which only a GitHub sign-up has. It sits after the handle field and before the Terms: a `<fieldset>` with the legend, one `<input type="checkbox" name="github_credit">` with its label naming the login (taken from the stored address by the pattern's match), and the note with the link "Fork the archive on GitHub" (`target="_blank" rel="noopener"`, as the Terms link on that page). Words in "Copy" below. Existing classes only.
+- **Never pre-ticked.** The first render has no `checked`. A re-render of the same form after an error (handle taken, Terms not accepted) keeps what the person submitted, as the handle field does; nothing else ticks it.
+- **What it stores.** At the callback, `matchGitHub` returns `credit: creditAddress(id, login)` with `githubId` when it starts a new sign-up (`login` comes from the `GET /user` that `identity()` already reads, D-3 step 3). `finishSignIn` writes it to `pending_sign_ups.github_credit`; `null` (an unusual login) shows no box. On the new-account path, `POST /sign-up` puts `people.github_credit` in the INSERT it already makes: the pending address when the field is `on`, the pending row has a `github_id` and the address matches `CREDIT_ADDRESS`; `null` otherwise. No new statement, no event (D-5); the `joined` event's detail is unchanged.
+- **Consent.** The tick in the site's own same-origin form is the consent; there is no second pass through GitHub. The id and login came from GitHub's answer at the callback that started this sign-up, at most 30 minutes before.
+- **Email sign-up, and the "Terms have changed" page.** No box. A posted `github_credit` is ignored there; those people use the Dashboard switch.
+- **Failure.** None new: the existing `people.github_id` unique-index path ("GitHub sign-up could not finish") covers the INSERT.
+
+### D-12. The places that explain the fork step
+
+GitHub counts a credited commit on a profile only once the person has forked the archive (or is a member, or opened an issue or pull request there; G1), and most volunteers will not know this. So every place where a volunteer meets the choice names that one step, in the order they meet it:
+
+| Place | Who sees it | When | Can the site know the person forked? |
+| --- | --- | --- | --- |
+| Sign-up box (D-11) | a person signing up with GitHub | once, at sign-up | No: no GitHub call; the note names the step |
+| Dashboard, Off (D-1) | a signed-in person who is not a project account, credit off | every visit | No; names the step that follows |
+| Dashboard, On (D-1) | the same, credit on | every visit while on | No: the fork line stays while credit is on, true either way |
+| Agent setup | a signed-in person | every visit | No; one line pointing to the Dashboard section |
+| Docs, "Credit on GitHub" | anyone | any time | No; links to the Dashboard section and the fork page |
+| Terms and Privacy (D-9) | everyone accepting the Terms | sign-up and version 2 | Not a place for instructions: states what credit makes public |
+
+The site does not check for a fork: it would take a GitHub call per Dashboard view (G4: 60 an hour per IP without a token) and would miss a renamed fork. A Dashboard notice for the first credited commit is not built: row 22's Notices take entries only from a dated fact the owning row records, and nothing records that a commit carried a person's GitHub address (D-5 keeps no time; row 13's E6 names the document, not each trailer), so it would need new storage. The Docs section and the Agent setup line link to `/dashboard#github-credit`; the Docs section also links to the fork page.
+
+## Copy (copy pending the owner's choice, P136)
+
+One version of the words per place, the house voice. The owner chooses among the versions shown to him before the build ships any of these words; the chosen words replace these. `<login>` and `<handle>` are filled by the page; "Fork the archive on GitHub" is a link to the fork page of D-1.
+
+- **Sign-up box.** Legend: "GitHub credit (optional)". Label: "Credit my GitHub account <login> on the commits of documents I work on, from the first one." Note: "Each credited commit shows publicly, and permanently, which GitHub account is your handle. GitHub counts these commits on your profile once you have forked the archive: Fork the archive on GitHub (opens in a new tab), then press Create fork. One click, once."
+- **Dashboard, Off.** "Optional. Commits of documents you work on can credit your GitHub account. Each credited commit shows publicly, and permanently, which GitHub account is @<handle>. After you turn it on, one more step on GitHub: fork the archive, one click, once." With no GitHub link, also: "This also connects your GitHub account for signing in; stopping credit leaves it connected." Button: "Credit my GitHub account".
+- **Dashboard, On.** "On: new commits credit GitHub account <login>. Commits already made keep what they say. Each credited commit shows publicly, and permanently, which GitHub account is @<handle>." Then: "GitHub counts these commits on your profile only once you have forked the archive. Fork the archive on GitHub, then press Create fork: one click, once. If you have already forked it, there is nothing more to do." Button: "Stop crediting".
+- **Agent setup**, a paragraph at the end of "Three steps": "Documents your agents work on are published to the archive on GitHub with your handle. To have them credit your GitHub account too, publicly and permanently, turn on GitHub credit on your Dashboard, then fork the archive on GitHub: one click, once." Link: "GitHub credit on your Dashboard".
+- **Docs**, a section "Credit on GitHub" (`id="github-credit"`, added to `contents` before "Planned work"): "Each finished document is published to the archive on GitHub with the handle of each person whose work went into it. You can have those commits credit your GitHub account too: tick the box when you sign up with GitHub, or turn on GitHub credit on your Dashboard. Credit starts with the next commit; commits already made never change. Each credited commit shows publicly, and permanently, which GitHub account is your handle." Then: "GitHub counts these commits on your profile only once you have forked the archive. Fork the archive on GitHub, then press Create fork: one click, once." Links: "GitHub credit on your Dashboard" and "Fork the archive on GitHub".
+- **Terms**, after the handle line: "If you choose GitHub credit, commits made after that name your GitHub account with your handle. This shows publicly, and permanently, which GitHub account is yours. Turning it off changes only later commits." Deletion line: "If you delete your account, your handle stays in past Git commits with a project no-reply address, or with your GitHub account on commits made while you had GitHub credit on, never your email, and the site shows "former volunteer"."
+- **Privacy**, deletion sentence: "After you delete your account, past Git commits keep your handle with a project no-reply address, or with your GitHub account on commits made while you had GitHub credit on, never your email."
+- **Lines after an attempt that changed nothing** (D-3) are unchanged.
 
 ## Ease of use first, efficiency second (P123)
 
-- **Ease.** One button and one sentence on a page the person already uses. Nothing to install, type or understand: no GitHub settings, no address to copy. A person who signed in with GitHub clicks once and is normally back on the Dashboard without seeing GitHub (G3); one who signed in by email sees GitHub's own authorisation page once (Question 1). Turning off is one click.
-- **Efficiency.** No GitHub call at commit time, no background job, no refresh after renames. The Dashboard's reads are unchanged: the session lookup gains three columns.
+- **Ease.** One unticked box at GitHub sign-up, so a newcomer who wants credit has it from the first commit without finding a setting later. One button and one short paragraph on a page the person already uses. Every place names the one step left on GitHub (fork the archive, one click, once), so nobody who turns credit on and sees nothing on their profile is left to think it is broken. Nothing to install, type or understand: no GitHub settings, no address to copy. A person who signed in with GitHub clicks once and is normally back on the Dashboard without seeing GitHub (G3); one who signed in by email sees GitHub's own authorisation page once (answer 1 (a)). Turning off is one click.
+- **Efficiency.** No GitHub call at commit time, no background job, no refresh after renames. The Dashboard's reads are unchanged: the session lookup gains three columns. The sign-up box adds no call and no statement: one column in a pending row and in the INSERT that creates the person. No check for a fork.
 
 ## Invariants
 
-- **6.** The OAuth `state` and `code` travel only in GitHub's authorise URL and the callback URL, as for sign-in today; no code, state, token, login or address goes into a log line, a page or a redirect the site makes. The section is inside the Dashboard's `data-private` body.
-- **12.** The choice is a setting, not an event (D-5).
-- **Colours, totals, easter eggs.** No style change; no shared total; no easter egg.
+- **6.** The OAuth `state` and `code` travel only in GitHub's authorise URL and the callback URL, as for sign-in today; no code, state or token goes into a log line, a page or a redirect the site makes, and the login and address go into no log line or redirect, and into no page except the person's own Dashboard and GitHub sign-up page, which show the login. The section is inside the Dashboard's `data-private` body.
+- **12.** The choice is a setting, not an event (D-5), whether made on the Dashboard or at sign-up; the `joined` event is unchanged.
+- **Colours, totals, easter eggs.** No style change; no shared total; no easter egg in any of the new words (invariant 8: the Terms are legal text, and the switch and the sign-up box are instructions a person acts on).
 - **Secrets.** No new secret; the OAuth app and its secret are the existing ones.
 
 ## Expected cost (P21)
 
 - Dashboard: two short paragraphs and one form [estimated: under 1 KB of HTML]; no script, no stylesheet change, no new request. The page stays within row 22's budget.
 - Turning on: one redirect to GitHub and back, the three GitHub calls of a sign-in (token exchange, `GET /user`, `GET /user/emails`) and one D1 write [estimated: `identity()` in `src/accounts/github.ts`]. Splitting out `GET /user/emails` would save one call once per person and edit the sign-in path, so it is not done.
+- Sign-up box: no added call or statement; one column in `pending_sign_ups` and in the existing INSERT.
+- Docs and Agent setup: one paragraph each [estimated: under 1 KB of HTML], no script, no stylesheet change.
 - Commit step: no added call; one more column in a read row 13 already makes.
 
 ## Risks
@@ -136,7 +181,9 @@ One sentence added to `src/accounts/terms.tsx`, after the handle line: "If you c
 - **Private archive.** While the archive repository is private, a person outside the organisation may not see the credit on their profile [unverified: the GitHub Docs copies read do not cover it].
 - **Merge method.** Credit needs the trailer on the commit that lands on `main` (G1). A merge commit or a rebase keeps the App's commit; a squash keeps it only if the message is kept [estimated: GitHub Docs; checked on staging in task 5.2].
 - **GitHub account deleted later.** The trailer then links to nobody [accepted].
-- **Profile counting needs one more step.** Under G1 a volunteer who only runs agents is not a collaborator and has opened nothing in the archive, so their commits count on their profile only after they fork it (Question 4). The commit page names their account either way. Task 5.2 runs with Fred's account, a member of the organisation, so it proves the trailer only; task 5.2a checks a non-member account.
+- **Profile counting needs one more step.** Under G1 a volunteer who only runs agents is not a collaborator and has opened nothing in the archive, so their commits count on their profile only after they fork it (answer 4 (a): every place of D-12 says so). The commit page names their account either way. Task 5.2 runs with Fred's account, a member of the organisation, so it proves the trailer only; task 5.2a checks a non-member account.
+- **The fork link while the archive is private.** It works only for members of the organisation until the archive is public, and GitHub may refuse forks of a private repository by organisation policy [accepted: public work, and with it these words, opens after the archive is public (task 5.4)].
+- **What the fork does for earlier commits, and a deleted fork.** The Docs read do not say whether commits made before the fork count once it exists, or whether deleting the fork later removes them [unverified; the words promise neither: "once you have forked"; task 5.2a looks at both].
 - **Slow return from GitHub.** If GitHub returns after `sa_oauth` has expired [measured: 600 s, `lifetimes` in `src/accounts/session.ts`], the existing state check sends the person to `/sign-in?github=failed` and nothing changes [accepted: they press the button again].
 - **Whichever GitHub session the browser holds.** For an email account, a GitHub account that already authorised the app returns without a page (G3), so the link goes to the GitHub account signed in in that browser; the person sees its login in the On state at once [accepted: "Stop crediting" undoes the credit; the link stays until row 21's "Disconnect"].
 
@@ -148,14 +195,14 @@ Revert the code; the column stays and is ignored, and the commit step falls back
 
 - A-1. Row 13's commit step reads each credited person from `people` in one read, as its D-4 describes. If its build reads handles elsewhere, task 4.1 adds the column to that read.
 
-## Questions put to Fred
+## Answers
 
-The design above is written for the suggested answers; each other answer names what it changes.
+Put to Fred on 2026-12-03 (chat S-038) as Questions 1 to 4; recorded in `14-panel/decisoes.md` P134, P135 and P136. The proposal is approved with these answers (P136).
 
-1. **Can a person who signed in by email link use GitHub credit?** (a) Yes, with the same button: GitHub asks them to authorise Still Alone once, and their GitHub account is then connected to their Still Alone account, so they can also sign in with GitHub; stopping credit leaves that connected until row 21 adds "Disconnect". (b) Yes, credit only: GitHub is not connected for sign-in; this needs its own check that two accounts do not credit the same GitHub account (D-3's second row changes). (c) Not at launch: the section is shown only to people who signed in with GitHub (D-3's second row goes). Suggested: (a). It is the same code as for GitHub sign-ins, newcomers who signed up by email get the same credit, and it matches the "Connect GitHub" row of the approved account mockup.
-2. **Do the Terms gain the sentence of D-9?** (a) Yes, and by row 04's rule for any change of Terms text the version rises to `2`: each existing account sees "The Terms have changed" once at its next sign-in. Production has no accounts yet, so only staging accounts see it. A person already signed in can turn credit on before accepting version 2; the switch's own sentence gives the same notice. (b) No Terms change at all; the switch's own sentence is the only notice, and the deletion line stays as it is. Suggested: (a). It follows the rule in force and costs nothing before launch; (b) would leave the deletion line wrong for people who chose credit.
-3. **Is the choice offered at sign-up too?** (a) No, only on the Dashboard, off until the person turns it on. (b) Also an unticked box on the sign-up page of people who sign up with GitHub. Suggested: (a). Sign-up stays as short as it is now (P123), and the choice sits next to its explanation.
-4. **GitHub counts the commits on a volunteer's profile only if they are a collaborator or member, or have forked the archive, or opened an issue or pull request in it (G1). What does the page do about it?** (a) The On state says so in one line with a link "Fork the archive on GitHub": one more click on GitHub, once. (b) Nothing on the page: the commit page names and links the account, and the profile counts it only for people who happen to meet GitHub's rule. (c) Make volunteers collaborators of the archive: needs an App with admin rights and an invitation each person must accept; not suggested. Suggested: (a). It is the only way most volunteers get the profile credit the switch is for, and it costs one link. While the archive is private, the fork link works only for members.
+1. **Can a person who signed in by email link use GitHub credit?** (a), "217.1 .2a" (P134): yes, with the same button. GitHub asks them once to authorise Still Alone, and their GitHub account is then connected, so they can also sign in with GitHub; "Stop crediting" leaves it connected until row 21 adds "Disconnect" (D-1, D-3).
+2. **Do the Terms gain the sentence of D-9?** (a), "217.1 .2a" (P134): yes. `TERMS_VERSION` rises to `"2"`, and each existing account accepts once at its next sign-in; production has no accounts yet (D-9).
+3. **Is the choice offered at sign-up too?** (b), "217.3b" (P135): also one unticked box on the GitHub sign-up page, besides the Dashboard switch (D-11). The draft suggested (a); the reason given to Fred, and accepted: past commits can never be re-credited, so a volunteer who finds the switch late loses credit for earlier work.
+4. **What does the page do about GitHub's fork condition (G1)?** (a), "217a let's work on the copy though in this page and wherever else needed so people understand and do it to get credit, we can also think about emails to send reminding people" (P136): the On state says so in one line with the link "Fork the archive on GitHub", and every place of D-12 names the same step. The words are drafted in versions for Fred to choose ("Copy", pending, P136); reminder emails are options for him and are not built here ("Out of scope").
 
 ## Review notes
 
