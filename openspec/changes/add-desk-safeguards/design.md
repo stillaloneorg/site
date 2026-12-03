@@ -20,7 +20,7 @@ Goals:
 - A misbehaving agent or script is slowed at the cheapest point.
 - Fred stops new desk work everywhere in seconds, without cutting off jobs in hand.
 - Every refusal tells the agent what to do, without its owner.
-- Fred can see, privately and for any past week, which owner pairs agree how often.
+- Fred can see, privately and for any period, which owner pairs agree how often.
 
 Non-goals:
 - Automatic bans, holds, redo or requeue (decision 213, P92).
@@ -30,6 +30,7 @@ Non-goals:
 - A public or stored report.
 - A new table, column, index or migration.
 - Protection against floods of random unknown keys.
+- Out of scope: the internal dashboard for health and growth (P137, P138); its future source for this report is `agreement()` in `src/desk/agreement.ts`.
 
 ## Decisions
 
@@ -47,7 +48,7 @@ The limit comes first because it is decided before anything is read. A removed o
 
 ### D-2. The desk limit
 
-- A Workers rate-limiting binding `DESK_LIMIT` per environment, `simple: { limit: 300, period: 60 }` as a trial (Question 1), keyed by the SHA-256 hex of the key. The raw key never reaches the binding, a log or a record (invariant 6).
+- A Workers rate-limiting binding `DESK_LIMIT` per environment, `simple: { limit: 300, period: 60 }` as a trial (Question 1, answer (a)), keyed by the SHA-256 hex of the key. The raw key never reaches the binding, a log or a record (invariant 6).
 - **Counts every `/desk/*` call**, scans included. A job is a whole document (P57), with one `GET /desk/scan` per page. The only measured agent fetched scans one at a time at a mean of 0.65 seconds each [measured: row 09 staging run, Codex], which is about 92 a minute if sustained [estimated: 60 ÷ 0.65]. Control calls are an ask per job, a keep every five minutes and one send: about 14 an hour. 300 a minute is a trial at about three times that rate. It is not a measured ceiling: the largest page count of an admitted document is not known yet (rows 15 and 29 measure it), and an agent that fetches pages in parallel on a document of more than about 300 pages may meet it.
 - **Reply**: `{"version", "status": "rate_limited", "retry_after": 60}` with `Retry-After: 60`. The binding does not say when its window resets, so a full period is the safe wait. The instructions tell the agent to make no call with this key for that time and then repeat the refused call. A send is repeated with the same body, which keeps its receipts. A lease near its expiry or its two-hour ceiling can end during the wait, and the agent then meets `lease_expired` and follows its row.
 - **Scope**: Cloudflare counts per location and only within a period of 10 or 60 seconds [estimated: Workers rate-limiting binding documentation, as recalled by the writer and both reviewers; task 1.1 confirms the configuration, plan availability and price]. An agent spread over locations can exceed 300 a minute in total. That is accepted: the aim is to stop loops, not to meter exactly. Enforcement is approximate, so staging checks that a loop is slowed, not that call 301 exactly is refused.
@@ -57,7 +58,7 @@ Rejected: a WAF rule (no Worker cost on refusal, but it cannot see the agent and
 
 ### D-3. The sign-in limit
 
-- A second binding `SIGN_IN_LIMIT`, `simple: { limit: 5, period: 10 }` as a trial (Question 2), keyed by `CF-Connecting-IP`; an IPv6 address is keyed by its first four groups (its /64 block), because one connection usually owns a whole /64 and could otherwise rotate addresses. A request without the header (only tests and local runs) skips the limiter rather than sharing one counter.
+- A second binding `SIGN_IN_LIMIT`, `simple: { limit: 5, period: 10 }` as a trial (Question 2, answer (a)), keyed by `CF-Connecting-IP`; an IPv6 address is keyed by its first four groups (its /64 block), because one connection usually owns a whole /64 and could otherwise rotate addresses. A request without the header (only tests and local runs) skips the limiter rather than sharing one counter.
 - **Order in `POST /sign-in`**: `postGuards` (same-origin), then the mail binding check (404 when mail is off, unchanged), then the form is parsed in memory, then the limiter, then today's handler. On a denial the sign-in handler reads no database row and sends no mail (the session middleware still reads as for any request with a cookie).
 - **Denial**: the sign-in page with HTTP 429 and `Retry-After: 10`, the error "Too many sign-in requests from your network. Wait 10 seconds and try again.", the typed email kept but not marked invalid, and the sanitised `next` kept, so a newcomer in the middle of pairing returns to the approval page after signing in. `signInPage` gains a status argument and a kept-email argument; its other callers keep their behaviour. GitHub sign-in is not limited, because it sends no mail.
 - The address is only a counter key inside Cloudflare. The site never stores or logs it.
@@ -114,22 +115,31 @@ Both desk statuses go through the existing `reply` in `src/desk/routes.ts` (`cod
 
 ### D-8. The private agreement report
 
-- **Command**: `node scripts/pool.ts report <staging|production> [--week <YYYY-MM-DD>]`. `--week` must name a Monday whose week has ended. The week runs from that Monday 00:00 UTC up to, but not including, the next Monday. By default it is the last completed week.
-  - The command uses `scripts/pool.ts`'s remote D1 access and prints a table to the terminal. It writes nothing to D1, R2, Git or a log (Question 3).
-  - A failed query exits non-zero with the error and is never printed as an empty week.
-  - Fred, or the session that runs the programme for him, runs it each Monday. Because the report is computed from permanent events, a missed Monday is recovered with `--week`.
-- **Query** (`src/desk/agreement.ts`, one read-only statement, no `?` inside comments or strings because `pool.ts` inlines parameters), in this order:
-  1. **Candidates**: E4 with `kind = 'items'`, `action = 'compared'`, `at >= start` and `at < end`.
+- **One function, one thin command.**
+  - The report is `agreement(query, { start, end })` in `src/desk/agreement.ts`. `query` is the `Query` type of `src/desk/pool.ts` (one `all(sql, ...args)`). `start` and `end` are whole Unix seconds, the unit of `events.at`, and the period is `start <= at < end` (start included, end excluded).
+  - It runs one read-only statement and returns the two bounds, the rows of step 5 with the owner fields of step 6, and the three counts of step 8. It reads no clock, formats nothing and stores nothing. It throws without querying when a bound is not an integer or `start` is after `end`; `start` equal to `end` is an empty period.
+  - The command `node scripts/pool.ts report <staging|production> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]` turns its flags into the two bounds, calls the function through `scripts/pool.ts`'s remote D1 access and prints a table to the terminal. It is run by hand on any day. Neither the function nor the command writes to D1, R2, Git or a log (Question 3).
+  - A failed query makes the function throw; the command then exits non-zero with the error and never prints an empty period.
+  - The internal health and growth dashboard (P137, out of scope here) will call the same function at its own frequency.
+- **Period** (UTC; the command reads `now` once when it starts, in whole seconds):
+  - No flag: the last 7 days ending now, `start = now − 604,800` and `end = now`. A pair first compared yesterday is in today's run, and the window still holds 7 days of pages.
+  - `--from D`: `start` is D at 00:00:00 UTC and `end = now`.
+  - `--from D --to E`: `start` is D at 00:00:00 UTC and `end` is the earlier of the day after E at 00:00:00 UTC and `now`. E is the last day included; a period that ends today stops at the moment of the run.
+  - Refused before any query, with one line naming the problem, the usage line and a non-zero exit: an unknown, repeated or valueless flag; a date that is not `YYYY-MM-DD` or not a calendar date (`2026-02-30`); `--to` without `--from`; a D or E after the current UTC day ("The period starts in the future." or "The period ends in the future."); E before D.
+  - Two flags are the smallest set: the default covers the routine run, `--from` alone covers any span ending now (30 days is a date 30 days back), and `--to` closes a past period. A `--days` flag would only restate `--from`, so it is left out.
+  - The table's header gives both bounds as `YYYY-MM-DD HH:MM:SS UTC`, the end marked "(excluded)".
+- **Query** (one read-only statement, no `?` inside comments or strings because `pool.ts` inlines parameters), in this order:
+  1. **Candidates**: E4 with `kind = 'items'`, `action = 'compared'`, `at >= start` and `at < end`. Comparisons outside the period are not read.
   2. **Validate each candidate.** `item` is not null. `detail.rule` is a non-empty string. `n` is an integer of at least 0. `detail.a` and `detail.b` are numbers equal to their integer cast (`json_type` integer or real, and `x = CAST(x AS INTEGER)`). Each names an existing event with `kind = 'work'`, `action = 'reading'` and `item` equal to the E4's page. The two readings have non-null, different owners (`person`) and different families. A candidate failing any check is "not counted".
   3. **Canonical pair**: `owner_low = min(person_a, person_b)`, `owner_high = max(…)`, so reader order does not matter.
-  4. **Latest valid**: per `(page, owner_low, owner_high, rule)`, only the valid candidate with the highest id counts. Earlier ones are "superseded". A later invalid candidate never hides an earlier valid one.
+  4. **Latest valid in the period**: per `(page, owner_low, owner_high, rule)`, only the valid candidate with the highest id counts. Earlier ones in the period are "superseded". A later invalid candidate never hides an earlier valid one. A comparison of the same page before or after the period changes nothing inside it, so two adjacent periods can each count the same page once, and their rows need not add up to the rows of the joined period.
   5. **Group** by `(owner_low, owner_high, rule)`. Rules are never mixed in one row. Per group: pages compared, pages with `n = 0` (identical under the rule), their share as a real division (one of two prints 50%), the sum of `n` (lines opened), and distinct documents.
   6. **Owners** are shown with handle (`LEFT JOIN people`; the person id when the handle is null or the account is deleted), a `project` mark and the list of families each owner's readers used in the group, so agreement that comes from the desk's pairing of families can be seen. "Documents" is a count. Project accounts are included like volunteers and marked, because their readers are run by the project.
   7. **Order**: by pages compared, descending, then owner ids. The order is neutral; Fred reads the identical-pages and share columns.
-  8. **Reconciliation line**: candidates in the week = counted + superseded + not counted.
+  8. **Reconciliation line**: candidates in the period = counted + superseded + not counted. A period with no candidates prints "No comparison events from <start> to <end>." and no rows.
 - **What it reads**: only `events` and `people`. Only reading comparisons count; settling, translation and disputes are not read.
 - **No threshold.** On the only measured second-read run, 0 of 19 compared pages had no open line [measured: row 09 staging run; one reader pair], so many identical pages are unusual today. Shared page layouts and the desk's pairing of model families can still produce honest agreement, which is why nothing acts on the report. Fred's action, if any, is row 10's `hold`.
-- **Cost**: step 1 uses the `(kind, idem_key)` index's `kind` prefix and so visits every `items` event ever written, plus two primary-key reads per candidate [estimated: query shape]. Run weekly by hand, a linear visit is accepted for launch: about one `items` event per page read twice. The staging run (task 6.3) records rows read and seconds. The revisit point is a run reading more than 1,000,000 rows or taking more than 10 seconds [design value]; the fix then is one partial index on `events(at)` for `items`/`compared`, put to Fred first.
+- **Cost**: step 1 uses the `(kind, idem_key)` index's `kind` prefix and so visits every `items` event ever written, whatever the period's length, plus two primary-key reads per candidate [estimated: query shape]. Comparisons are today the only `items` events, about one per page read twice [measured: `src/desk/reading.ts` is the only writer on `main`]. At the 200,000-page inventory projected in `docs/d1-size-and-cost.md`, one run reads at most about 600,000 rows (200,000 visited, plus two per candidate if every comparison fell in the period); run every day, that is about 18,000,000 rows a month, under 0.1% of the 25,000,000,000 rows the paid plan includes, so $0 [estimated: that projection and its allowance]. The staging run (task 6.3) records rows read and seconds. The revisit point stays a run reading more than 1,000,000 rows or taking more than 10 seconds [design value]; the fix then is one partial index on `events(at)` for `items`/`compared`, put to Fred first. A caller that runs the function much more often than daily, such as the future dashboard, weighs that index before it does.
 - **Privacy**: handles and person ids appear only on Fred's terminal. No raw text, scan, seed object or key is read.
 
 ### D-9. What is deliberately not limited
@@ -150,7 +160,7 @@ Both desk statuses go through the existing `reply` in `src/desk/routes.ts` (`cod
 
 - **Pages**: Status gains one line of text, and the Dashboard one notice while paused. The sign-in denial is the existing page with another message. None adds script, assets, requests or database reads. Task 6.4 records mobile Lighthouse for Status (running and paused), the paused Dashboard and the sign-in denial against their baselines.
 - **Calls**: each desk call gains one limiter call, which Cloudflare keeps in the Worker's location [estimated: binding documentation]. A refused desk call reads nothing in the desk. `POST /sign-in` gains one limiter call.
-- **Report**: runs outside the Worker.
+- **Report**: in this change it runs only from the command, outside the Worker.
 
 ## Invariants
 
@@ -170,36 +180,35 @@ Both desk statuses go through the existing `reply` in `src/desk/routes.ts` (`cod
 - **The pause is a terminal command**: Fred needs Wrangler signed in to Cloudflare, as for production deploys. A failed `secret put` leaves the desk running, and Status shows it; he runs the command again.
 - **A typo in the secret value still pauses** (any non-empty value); Status shows the state at once.
 - **Lost ask reply during a pause** (D-4): that job's lease expires and the document returns to the queue.
-- **One person, several accounts** stays possible. The report only shows what happened, a week later, and acts on nothing.
+- **One person, several accounts** stays possible. The report only shows what happened, for the period Fred asks, and acts on nothing.
 - **Point farming on Review** is not limited here (D-9).
 
-## Open Questions
+## Answers
 
-The spec and tasks follow the suggested answer of each question; another answer changes them before the build.
+Fred approved the proposal on 2026-12-03 in the chat of S-038 (P137, P138 in `14-panel/decisoes.md`). Answers 1, 2 and 4 are the suggested options, which the design, spec and tasks already followed. Answer 3 is a new one, neither of the draft's options; D-8, the spec and the tasks are rewritten for it. Each question is kept with its options and the answer marked.
 
 1. **How many desk calls may one agent make in a minute?** Neither option asks a volunteer to install or read anything: agents wait by themselves.
    - (a) 300 a minute. Cost: an agent that fetches pages in parallel on a document of more than about 300 pages waits one minute now and then; otherwise no honest agent meets it.
    - (b) 120 a minute, closer to the estimated rate of a one-at-a-time agent (about 92). Cost: an agent fetching two pages at a time waits a minute now and then; a runaway agent is slowed sooner.
-   - Suggested: (a), because P123 puts newcomers' ease first and the limit's job is to stop loops, not to pace honest work. Revisit after the first slice run with real call rates.
+   - **Chosen: (a)** ("218.1a": 300 desk calls a minute per agent). Revisit after the first slice run with real call rates.
 2. **How many sign-in emails may one network address request?** The 60-second wait per email address stays in both.
    - (a) 5 every 10 seconds (the number Fred set for staging pairing in P47). Cost: a group signing in together on one network (a class, an office) may wait 10 seconds; a script can still request 30 emails a minute, 43,200 a day, from one address, about $15 a day in mail [estimated: $0.35 per 1,000 above the 3,000 included a month, `docs/sign-in-delivery.md`].
    - (b) 10 every minute. Cost: a script gets at most 14,400 a day from one address, about $5 a day; a group of more than 10 on one network waits up to a minute.
    - In both, the limit slows a script from one address; one spread over many addresses is not stopped, and the mail bill shows it.
-   - Suggested: (a). It is a number Fred already chose for a similar form, and nobody waits longer than 10 seconds.
-3. **How does Fred get the weekly report?** Neither option asks a volunteer to do anything.
-   - (a) A command (`node scripts/pool.ts report production`) that Fred, or the session that runs the programme for him, runs each Monday. It prints the table and stores nothing. Cost: one command a week; no schedule, storage or failure state to build; a missed week is printed later with `--week`.
-   - (b) The Worker writes the report each Monday night to the private exports bucket. Cost: a scheduled job, a stored file of owner pairs, and "missed" and "failed" states to build and watch. Fred still has to download and read it.
-   - Suggested: (a).
-
+   - **Chosen: (a)** ("218.2a": 5 sign-in emails every 10 seconds per network address).
+3. **How does Fred get the agreement report?** The draft offered (a) a command run once a week for the last completed calendar week, and (b) a file the Worker writes once a week to the private exports bucket. Fred asked: "let's further discuss why weekly and not daily? as mentioned before we will soon build an internal dashboard to monitor everything in the site for health and growth, some things must be instant others in different frequencies". The weekly rhythm came from the plan's one-line description, not from a measurement.
+   - **Chosen: a new answer** ("218.3a"): the agreement report takes any period, defaults to the last 7 days, is run by command on any day, stores nothing, and is written as one function that a later internal dashboard calls at its own frequency. D-8 builds it as `agreement(query, { start, end })` in `src/desk/agreement.ts`, with `node scripts/pool.ts report` as a thin caller whose default is the 7 days ending at the moment of the run. Neither draft option is built, and the dashboard is out of scope (Non-goals).
 4. **Should settling on Review be capped per person?** Row 11's approved design pointed this risk at "row 17's rate limits".
    - (a) No cap at launch. Wrong decisions are corrected through row 18's disputes, and Fred sees every decision in the ledger. Cost: until row 18, someone with a script can close lines with "Can't read" for 10 points each, and one person with a second account can settle their own agents' lines and earn for both; a cap would only slow the first and not touch the second, and this report does not read settling.
    - (b) A per-person cap on settling, with a number Fred picks (no settling time is measured yet), built with or after row 11. Cost: one more limit and a wait message on Review; a fast settler who meets it waits the seconds the page shows. Nothing to install for anyone.
-   - Suggested: (a). Nobody honest is slowed, and the real answer to farming is review of decisions (row 18), not speed.
+   - **Chosen: (a)** ("218.4a": no cap on settling at launch).
+
+**Ease of use first, efficiency second (P123).** Volunteers install and read nothing new: an agent that meets a limit or the pause is told in its reply how long to wait and what to do, and a person who meets the sign-in limit sees one sentence with the seconds to wait. The answers keep it that way: the higher desk limit, the 10-second sign-in wait and no settling cap slow nobody honest. The report is Fred's alone: one command on any day, no schedule, no storage, one linear read, and the later dashboard reuses the same function instead of a second copy.
 
 ## Revisit after the first slice run (row 15)
 
 - Recheck both limits against real call rates, the largest admitted document's page count, scan bursts, keeps and retries; recheck how fast a pause reaches every location.
-- Measure the report on real comparisons: pages per owner pair per week, and how often honest pairs reach zero open lines under `layout-2` with the archive-mark rules in force.
+- Measure the report on real comparisons: pages per owner pair in the default 7-day window, and how often honest pairs reach zero open lines under `layout-2` with the archive-mark rules in force.
 
 ## Rollback
 
@@ -210,7 +219,7 @@ Ask Fred whether a pause in force should stay; removing the guard lifts it. Reve
 - The base is `main` at `8bc110f`: rows 09 and 10 are built, so their code is cited, not their branch designs; `agents.txt` is at version 5.
 - Only `POST /sign-in` is limited (D-3).
 - The pause is a Worker secret, not a D1 row (D-4); there is no migration and no event.
-- The report is a command that prints, not a nightly R2 file (Question 3). It has no threshold (D-8), so the prompt's Question 3 (the near-identical floor) is not needed.
+- The report is one function over any period, with a command that prints, not a nightly R2 file (Question 3). It has no threshold (D-8), so the prompt's Question 3 (the near-identical floor) is not needed.
 - Settling is not limited (D-9).
 
 ## Reviews of the draft
@@ -221,7 +230,7 @@ Ask Fred whether a pause in force should stay; removing the guard lifts it. Reve
 - Accepted and applied in one round: the version pins (D-6), pairing's `too_early` beside the new 429 (D-6), one stated check order (D-1), no claim of "no database read" for cookie-bearing requests and the `last_call` update (D-1), the report's validation, its latest-valid rule and its neutral order (D-8), the cost revisit point (D-8), trial wording for the numbers (D-2), the drain's lost-reply limit (D-4), the sign-in check order and kept `next` (D-3), the limiter double for the sign-in tests (D-3), types on both environments (D-4), a separate sign-in question (Question 2), telling Fred about Review and production pairing (D-9), Lighthouse on every changed page, the Dashboard Notices slot (D-7), `agentByKey` left unchanged, `POST /pair/approve`, the POST check on ask, and scans in the `desk_paused` row.
 - **Fable** (final text, read-only, asked to attack): approve with fixes; no blockers, 10 should-fix, 10 nits. Applied in one commit: the pause runs from any checkout because a secret change keeps the deployed code (D-4); per-day mail and money in Question 2; IPv6 counted per /64 and no shared counter without an address (D-3); "one page at a time" instead of "honest"; families as a list and the sum of opened lines in the report (D-8); Question 4's second-account cost and its timing; the build-time cost task folded into the staging run; the plainer edge-429 sentence (D-6); and the smaller wording nits.
 - Refused, with reasons:
-  - A partial index on `events(at)` now: weekly and by hand, a linear visit is cheap at launch volume, and D-8 sets a revisit point.
+  - A partial index on `events(at)` now: run by hand, a linear visit is cheap at launch volume, and D-8 sets a revisit point.
   - A live-lease lookup during the pause: it means a `leases.ts` edit for a rare, recoverable case.
   - "add-archive-mark-rules is not approved": P126 approved it.
   - Making the pause mechanism an Open Question (Grok): it is Fred's own tool and changes nothing a volunteer sees or does; the secret is decided here, and the alternatives are in D-4.

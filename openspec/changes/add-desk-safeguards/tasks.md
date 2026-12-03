@@ -12,19 +12,21 @@
 - [ ] 2.6 Paused desk: `POST /desk/ask` gets 503 `desk_paused` with `retry_after` 300 and `Retry-After: 300` and writes no lease, receipt or event; `GET /desk/ask` stays 404 `not_found`; keep, scan, send and return on a live lease behave as running; unknown, removed and held keep their replies; a personally paused agent gets `desk_paused`; a project-paused lease still gets `project_paused` on keep and send.
 - [ ] 2.7 Resume: a lease expired during the pause ends once in the sweep; the next ask gets work or `no_work`; a repeated send of an earlier job returns its receipts.
 - [ ] 2.8 Status: open and paused lines with totals at zero, with no totals row, with stale totals and with a failed run; the Dashboard shows the notice in the Notices slot, inside the private wrapper, only while paused; neither page adds a script or asset.
-- [ ] 2.9 Report SQL (`src/desk/agreement.ts`) on fixtures, with expected counts written by hand before the code:
+- [ ] 2.9 `agreement()` (`src/desk/agreement.ts`) on fixtures, called with explicit bounds, with expected counts written by hand before the code:
   - reversed reader order;
   - a page compared twice for one pair and rule;
   - a later broken comparison after a valid one;
   - a page re-compared with a different pair;
+  - a page compared for one pair and rule before the period and again inside it;
   - two rules;
   - a missing E2 id, a fractional or text `detail.a`, a reading of another page, same owner or same family;
   - `detail.a` stored as `14.0`;
   - a project owner and a deleted owner without a handle;
-  - events just before the week's start and exactly at its end;
-  - an empty week, and one identical page of two printing 50%;
-  - the reconciliation line adding up.
-- [ ] 2.10 The report writes nothing (`events`, `ledger`, `agents`, `leases`, `units` unchanged); no route serves it; `--week` refuses a non-Monday and an unfinished week; a failing query exits non-zero.
+  - events one second before `start`, exactly at `start` and exactly at `end`;
+  - an empty period (including `start` equal to `end`), and one identical page of two printing 50%;
+  - the reconciliation line adding up;
+  - a non-integer bound or `start` after `end` throwing before any query.
+- [ ] 2.10 The report writes nothing (`events`, `ledger`, `agents`, `leases`, `units` unchanged); no route serves it; a failing query exits non-zero. The command's bounds, with `now` passed in so the test fixes the clock: no flag gives `[now − 604800, now)`; `--from` alone ends at `now`; `--from`/`--to` ends at the day after `--to`, or at `now` when `--to` is today; a malformed or impossible date, a repeated or unknown flag, `--to` without `--from`, a future date and a `--to` before its `--from` are refused with no query run.
 
 ## 3. Limits
 
@@ -41,8 +43,8 @@
 
 ## 5. Report
 
-- [ ] 5.1 `src/desk/agreement.ts`: D-8's query, with no `?` inside comments or strings, and the table formatting.
-- [ ] 5.2 `scripts/pool.ts report <env> [--week]`, with a case in `scripts/pool-test.ts` (`node --test scripts/pool-test.ts`).
+- [ ] 5.1 `src/desk/agreement.ts`: `agreement(query, { start, end })` with D-8's query, no `?` inside comments or strings, returning the bounds, the rows and the reconciliation counts (no formatting, no clock).
+- [ ] 5.2 `scripts/pool.ts report <env> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]`: D-8's period rules and refusals, one call to `agreement()`, the table with both bounds in UTC; with a case in `scripts/pool-test.ts` (`node --test scripts/pool-test.ts`).
 
 ## 6. Checks and staging run (owed, staging only)
 
@@ -54,7 +56,7 @@
   - an ordinary CI deploy while paused keeps the pause;
   - `secret delete`: record the seconds until the next ask is served;
   - record Worker calls, D1 rows and refusal headers.
-- [ ] 6.3 The report printed for the staging week of row 09's second reads; its counts reconciled by hand with the comparison events; rows read and seconds recorded in `docs/desk-safeguards-cost.md` with D-8's revisit point.
+- [ ] 6.3 The report printed with `--from`/`--to` around row 09's staging second reads, and once with no flag; its counts reconciled by hand with the comparison events; rows read and seconds recorded in `docs/desk-safeguards-cost.md` with D-8's revisit point.
 - [ ] 6.4 Mobile Lighthouse, against each page's baseline: `/status` running and paused, the paused Dashboard, the sign-in denial (score, LCP, CLS, bytes).
 
 ## 7. Names and knowledge layer

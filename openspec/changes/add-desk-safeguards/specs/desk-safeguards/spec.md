@@ -85,31 +85,52 @@ The Worker SHALL treat a non-empty `DESK_PAUSED` environment value as a desk-wid
 - **THEN** the instructions still tell the agent to wait and check again
 
 ### Requirement: Private agreement report
-`node scripts/pool.ts report <env> [--week <Monday>]` SHALL print, for one completed UTC week `[Monday 00:00, next Monday 00:00)`, one row per unordered owner pair and comparison rule with: compared pages, pages with no item opened, their share as a real division, the sum of items opened and the count of distinct documents, each owner's handle (or person id when the handle is missing), project mark and the families of that owner's readers, ordered by compared pages descending then owner ids, and a line reconciling the week's comparison events into counted, superseded and not counted. A comparison SHALL count only when its page, rule and count are present, both reading references are integral and name reading events of that page, and the two readings have different owners and families; per page, owner pair and rule only the latest valid comparison SHALL count. The command SHALL reject a `--week` that is not a Monday of an ended week, SHALL exit non-zero on a failed query, SHALL read only `events` and `people`, SHALL write nothing anywhere, and SHALL trigger no hold, score, pay, queue change or notice. No route SHALL serve it.
+`agreement(query, { start, end })` in `src/desk/agreement.ts` SHALL return, for any period given in whole Unix seconds with `start` included and `end` excluded, one row per unordered owner pair and comparison rule with: compared pages, pages with no item opened, their share as a real division, the sum of items opened and the count of distinct documents, each owner's handle (or person id when the handle is missing), project mark and the families of that owner's readers, ordered by compared pages descending then owner ids, and the period's comparison events reconciled into counted, superseded and not counted. It SHALL throw without querying when a bound is not an integer or `start` is after `end`, SHALL throw on a failed query, and SHALL read no clock. A comparison SHALL count only when its page, rule and count are present, both reading references are integral and name reading events of that page, and the two readings have different owners and families; per page, owner pair and rule only the latest valid comparison inside the period SHALL count, and comparisons outside the period SHALL NOT be read. `node scripts/pool.ts report <env> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]` SHALL call that function once and print its rows with both bounds in UTC: with no flag for the 7 days ending at the moment of the run (`start = now − 604800`, `end = now`), with `--from` alone from that date at 00:00 UTC up to now, and with both from the `--from` date at 00:00 UTC up to the earlier of the day after the `--to` date at 00:00 UTC and now. The command SHALL refuse, before any query and with a non-zero exit and the reason, an unknown, repeated or valueless flag, a date that is not a calendar date written `YYYY-MM-DD`, `--to` without `--from`, a date after the current UTC day, and a `--to` before the `--from`, and SHALL exit non-zero on a failed query. The function and the command SHALL read only `events` and `people`, SHALL write nothing anywhere, SHALL store no report, and SHALL trigger no hold, score, pay, queue change or notice. No route SHALL serve it.
+
+#### Scenario: Default window is the last 7 days ending now
+- **WHEN** the command runs with no flag at 2026-12-10 09:30:00 UTC
+- **THEN** the period runs from 2026-12-03 09:30:00 UTC, included, to 2026-12-10 09:30:00 UTC, excluded
+- **AND** a comparison at exactly 2026-12-03 09:30:00 UTC is read and one at 2026-12-10 09:30:00 UTC is not
+
+#### Scenario: A closed period includes its last day
+- **WHEN** the command runs with `--from 2026-12-01 --to 2026-12-07` after 2026-12-07
+- **THEN** the period runs from 2026-12-01 00:00:00 UTC, included, to 2026-12-08 00:00:00 UTC, excluded
+
+#### Scenario: A period that ends today stops now
+- **WHEN** the command runs with `--from 2026-12-01 --to 2026-12-10` at 2026-12-10 09:30:00 UTC
+- **THEN** the period ends at 2026-12-10 09:30:00 UTC, excluded
+
+#### Scenario: A bad or future period is refused
+- **WHEN** the command gets `--from 2026-02-30`, a `--from` or `--to` after the current UTC day, a `--to` before its `--from`, or `--to` without `--from`
+- **THEN** it exits non-zero with the reason and runs no query
 
 #### Scenario: Reader order does not matter
 - **WHEN** owner X read A and owner Y read B on one page, and Y read A and X read B on another page
 - **THEN** both pages count in one row for the pair X and Y
 
 #### Scenario: Repeated comparison of a page
-- **WHEN** one page has two valid comparison events for the same pair and rule in the week
+- **WHEN** one page has two valid comparison events for the same pair and rule in the period
 - **THEN** only the later one is counted and the earlier one is reported as superseded
+
+#### Scenario: A comparison outside the period changes nothing inside it
+- **WHEN** a page was compared for a pair and rule before the period and again inside it
+- **THEN** the comparison inside the period counts and the earlier one is neither counted nor reported as superseded
 
 #### Scenario: A later broken record does not hide a valid one
 - **WHEN** a page's later comparison event names a reading id that does not exist
 - **THEN** the earlier valid comparison counts and the broken one is reported as not counted
 
 #### Scenario: Different rules stay apart
-- **WHEN** a pair's pages were compared under two rules in the week
+- **WHEN** a pair's pages were compared under two rules in the period
 - **THEN** the report prints one row per rule
 
 #### Scenario: Share is exact
 - **WHEN** a pair has two compared pages and one has no item opened
 - **THEN** its share prints as 50%
 
-#### Scenario: Empty week
-- **WHEN** the week has no comparison events
-- **THEN** the report says so and prints no rows
+#### Scenario: Empty period
+- **WHEN** the period has no comparison events
+- **THEN** the report says so with the period's bounds and prints no rows
 
 #### Scenario: Failed query
 - **WHEN** the query fails
