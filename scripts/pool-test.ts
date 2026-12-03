@@ -91,6 +91,26 @@ test("verify prints the set and a changed byte stays off stderr", async (t: Test
   assert.equal(bad.stderr.includes(record), false);
   assert.equal(bad.stderr.includes(mutated), false);
   assert.equal(bad.stderr.includes(token), false);
+
+  objects.set(pageKey, "\uFEFF" + record);
+  const bom = await run(dir, ["verify", "staging", "sample", digest], endpoint);
+  assert.equal(bom.status, 1, bom.stderr);
+  assert.equal(bom.stdout, "");
+  assert.match(bom.stderr, /record hash differs/);
+  assert.equal(bom.stderr.includes(record), false);
+  assert.equal(bom.stderr.includes(token), false);
+});
+
+test("verify rejects a multiline credential without printing it", async (t: TestContext) => {
+  const dir = mkdtempSync(join(tmpdir(), "pool-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "cred"), "#!/bin/sh\nprintf 'invented-first-half\\ninvented-second-half\\n'\n", { mode: 0o755 });
+  const result = await run(dir, ["verify", "staging", "sample", "0".repeat(64)], "http://127.0.0.1:9");
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /R2 credential has a control character/);
+  assert.equal(result.stderr.includes("invented-first-half"), false);
+  assert.equal(result.stderr.includes("invented-second-half"), false);
 });
 
 test("bad arguments exit before reading a credential", (t: TestContext) => {

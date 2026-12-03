@@ -77,6 +77,7 @@ function d1(env: Env, inline: (sql: string, args: unknown[]) => string) {
       try {
         output = execFileSync(process.execPath, [wranglerBin, "d1", "execute", database, "--env", env, "--remote", "--json", "--command", command], {
           cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024,
+          env: { ...process.env, WRANGLER_WRITE_LOGS: "false" },
         });
       } catch {
         throw new Error("D1 query failed");
@@ -104,6 +105,7 @@ async function r2Client(api: string, env: Env) {
     throw new Error("Could not read the R2 credential");
   }
   if (!token) throw new Error("Empty R2 credential");
+  if (/[\x00-\x1f\x7f]/.test(token)) throw new Error("R2 credential has a control character");
   const response = await fetch(`${api}/accounts/${ACCOUNT_ID}/tokens/verify`, {
     headers: { Authorization: `Bearer ${token}` }, redirect: "error",
   });
@@ -140,7 +142,7 @@ function store(client: FetchClient, endpoint: string, bucket: string) {
         await response.body?.cancel();
         throw new Error(`GET returned HTTP ${response.status}`);
       }
-      return response.text();
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await response.arrayBuffer());
     },
     async head(key: string) {
       const response = await client.fetch(objectUrl(endpoint, bucket, key), { method: "HEAD", redirect: "error" });
@@ -190,6 +192,7 @@ async function applyHold(holding: boolean, args: string[]) {
     writeFileSync(file, statements.join(";\n") + ";\n");
     execFileSync(process.execPath, [wranglerBin, "d1", "execute", targets[env].database, "--env", env, "--remote", "--file", file], {
       cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024,
+      env: { ...process.env, WRANGLER_WRITE_LOGS: "false" },
     });
   } catch {
     throw new Error("D1 query failed");
