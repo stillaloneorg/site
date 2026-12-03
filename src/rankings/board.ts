@@ -264,9 +264,9 @@ export async function placing(db: D1Database, target: Target): Promise<Placing> 
       ).bind(target.person).first<string>("id");
     }
   } catch {
-    return blank(scope, "unavailable", target.at, fresh(target.at)?.asOf ?? null);
+    return blank(scope, "unavailable", target.at, (target.kept !== undefined ? target.kept : fresh(target.at))?.asOf ?? null);
   }
-  if (!id) return blank(scope, "unknown", target.at, fresh(target.at)?.asOf ?? null);
+  if (!id) return blank(scope, "unknown", target.at, (target.kept !== undefined ? target.kept : fresh(target.at))?.asOf ?? null);
 
   const kept = target.kept !== undefined ? target.kept : await readBoards(db, target.at);
   if (!kept) return blank(scope, "unavailable", target.at, null);
