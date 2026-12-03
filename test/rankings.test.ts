@@ -429,11 +429,6 @@ it("The lookup counts kinds only in the chosen collection", async () => {
   const everywhere = await placing(db, { ...choice, collection: null, person: "reader-a", at: at + 30 });
   expect(everywhere.kinds.reading).toEqual({ points: 20, units: 2 });
   expect(everywhere.url).toBe("/rankings");
-  const closed = { ...choice, collection: "closed-one", person: "reader-a", at: at + 30 };
-  expect(await placing(db, closed)).toEqual(everywhere);
-  expect(await placing(failingDb(/FROM projects/i), closed)).toEqual({
-    ...everywhere, status: "no_place", boards: {}, kinds: {}, url: "/rankings?collection=closed-one",
-  });
 });
 
 it("The lookup ignores kept rows from a different UTC month", async () => {
@@ -697,6 +692,25 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   expect(rejected).toContain("@alice");
   expect(rejected).toContain("@cara");
   expect(rejected).not.toContain("Z&lt;b&gt;");
+
+  function finder(html: string) {
+    const found = html.match(/<p\b[^>]*role="status"[^>]*>[\s\S]*?<\/p>/);
+    expect(found, "finder").not.toBeNull();
+    return found![0];
+  }
+
+  for (const collection of ["absent-one", "draft-one"]) {
+    const found = await body(await app.request(`https://site.test/rankings?collection=${collection}&find=cara`, undefined, testEnv()));
+    const sentence = finder(found);
+    expect(sentence).toContain("@cara");
+    expect(sentence).toContain("Overall 1st");
+    expect(sentence).not.toContain("No place in this choice yet");
+    expect(anchor(found, "Teams")).not.toContain("collection=");
+  }
+
+  const paused = await body(await app.request("https://site.test/rankings?collection=paused-one&find=cara", undefined, testEnv()));
+  expect(finder(paused)).toContain("No place in this choice yet");
+  expect(anchor(paused, "Teams")).toContain("collection=paused-one");
 });
 
 it("Teams with no team awards and tied leaders", async () => {

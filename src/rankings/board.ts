@@ -248,16 +248,6 @@ export async function placing(db: D1Database, target: Target): Promise<Placing> 
     period: target.period,
     collection: target.collection,
   };
-  if (scope.collection !== null) {
-    try {
-      const collection = await db.prepare(
-        "SELECT id FROM projects WHERE id = ? AND kind = 'collection' AND state IN ('open', 'paused')",
-      ).bind(scope.collection).first<string>("id");
-      if (!collection) scope.collection = null;
-    } catch {
-      // Keep the requested collection when the registry is unavailable, as the page does.
-    }
-  }
   const provided = target.kept && target.kept.month !== utcMonth(target.at) ? undefined : target.kept;
   const opened = target.opened ?? openedKinds;
   let id: string | null = null;
