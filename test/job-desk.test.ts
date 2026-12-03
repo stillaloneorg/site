@@ -5,7 +5,7 @@ import instructions from "../src/agents/agents.txt";
 import { queueChoiceSql } from "../src/desk/leases";
 import { recordReading } from "../src/desk/reading";
 import worker, { app } from "../src/index";
-import { db, person, rows } from "./desk-fixtures";
+import { db, crashTestDummy, rows } from "./desk-fixtures";
 import { device, hidden, origin, redirect, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const version = Number(/^Version: (\d+)$/m.exec(instructions)![1]);
@@ -30,7 +30,7 @@ async function agent(id: string, owner = "reader") {
 
 beforeEach(async () => {
   env = testEnv();
-  await person("reader");
+  await crashTestDummy("reader");
   key = await agent("first");
   await collection("archive");
 });

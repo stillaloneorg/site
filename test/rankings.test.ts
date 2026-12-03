@@ -9,7 +9,7 @@ import {
   buildBoards, clearKept, leader, normaliseHandle, openedKinds, placing, readBoards,
   type Board, type BoardId, type Kind, type Scope,
 } from "../src/rankings/board";
-import { agent, db, first, page, second } from "./desk-fixtures";
+import { fooFighter, db, first, page, second } from "./desk-fixtures";
 import { countingDb, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const december = Date.UTC(2026, 11, 1) / 1000;
@@ -53,8 +53,8 @@ function markProject(id: string) {
 async function readers(teamA: string | null = null, teamB: string | null = null) {
   await addPerson("reader-a", "alice", teamA);
   await addPerson("reader-b", "blair", teamB);
-  await agent("agent-a", "reader-a");
-  await agent("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
+  await fooFighter("agent-a", "reader-a");
+  await fooFighter("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
   await page();
 }
 
@@ -626,8 +626,8 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   await second(denmark.id, [], t);
   await addPerson("reader-c", "cara");
   await addPerson("reader-d", "drew");
-  await agent("agent-c", "reader-c");
-  await agent("agent-d", "reader-d", "gpt", "gpt-6.2-astra", "high");
+  await fooFighter("agent-c", "reader-c");
+  await fooFighter("agent-d", "reader-d", "gpt", "gpt-6.2-astra", "high");
   await page("p2");
   await db.exec("UPDATE units SET collection = 'other' WHERE id = 'p2'");
   const other = await recordReading(db, {

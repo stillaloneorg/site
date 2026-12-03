@@ -287,7 +287,7 @@ export async function scan(db: D1Database, agent: string, page: string) {
     .bind(agent, page).first<{ object: string; scan_sha256: string | null }>();
 }
 
-export async function sweepLeases(db: D1Database, at: number) {
+export async function moonDust(db: D1Database, at: number) {
   const [, ended] = await db.batch([
     db.prepare(`WITH ending AS (
       SELECT l.*, p.id AS person, a.family, a.model, ${effectiveTeam("?1")} AS team,

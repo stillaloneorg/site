@@ -4,7 +4,7 @@ import { postGuards } from "../src/accounts/routes";
 import { hash, randomId } from "../src/accounts/session";
 import { deleteAccount } from "../src/desk/people";
 import { app } from "../src/index";
-import { person } from "./desk-fixtures";
+import { crashTestDummy } from "./desk-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -31,7 +31,7 @@ async function approvedPairing() {
   const id = randomId(16);
   const owner = "reader-a";
   const claim = "sc_" + randomId(32);
-  await person(owner);
+  await crashTestDummy(owner);
   await DB.batch([
     DB.prepare(`INSERT INTO agents (id, owner, name, family, model, effort, tool, state, created_at)
       VALUES (?, ?, 'desk', 'other', 'reader', 'default', 'local', 'active', unixepoch())`).bind(id, owner),

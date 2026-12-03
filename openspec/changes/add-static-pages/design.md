@@ -174,7 +174,7 @@ Support answers 404 until row 28 and Removal requests until row 27 (row 02 D-11)
 | `Film` | new, `src/design/film.tsx` | Roadmap; row 28 Support; row 23 Home | row 25 section, "Film", with `planFilm` |
 | `Card` | existing | Docs Start cards | existing |
 | `Notice` | existing | Terms draft label (tinted); Status stale (tinted) and failed run (error) | existing |
-| `Readout`, `LiveDot` | existing | Status totals | existing |
+| `Readout`, `GreenFireball` | existing | Status totals | existing |
 | Buttons (`.btn`) | existing styles | error pages' Home and Status; Docs Copy | existing |
 | `Field` | existing, not used | the Docs line needs `readonly`, which `Field` does not take; it uses Agent setup's `.fi` markup instead, and `components.tsx` is unchanged | — |
 | `NotFoundBody`, `ServerErrorBody` | new, `src/pages/errors.tsx`, the page text and buttons without the `h1` | `notFoundHandler` and `errorHandler`, which add the `h1` | row 25 section, under the gallery's own headings "404 page" and "500 page", so the gallery keeps one `h1` |
