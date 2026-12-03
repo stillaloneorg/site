@@ -27,11 +27,11 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/tracking/consent.tsx`, `public/assets/tracking/v2/measure.js` (new; `v1` untouched), `src/pages/terms.tsx` (one sentence, D-11).
 
-- [ ] 4.1 Replace `eligible` with the left-out lists and `eligiblePath()` (D-1); widen the middleware to status 200, 404 and 500; no notice on `/terms` or on a response that sends `no-referrer`; on 404 and 500 the loader only for GA4, with `data-label` and without `data-route` or `data-clarity` (D-3); the notice's `back` with its query and `destination()` per D-10; the loader tag points to `v2`
-- [ ] 4.2 Write `v2/measure.js` as `v1` plus `data-label` and the referrer check (D-9); record its raw and gzip bytes
-- [ ] 4.3 Change the privacy sentence (D-11); `TERMS_VERSION` stays "1" (Answer 3)
-- [ ] 4.4 Green: `npm run typecheck`, the full suite, `openspec validate widen-measured-pages --strict`; one mutation each for the left-out list (drop `/sign-in/confirm`), the label (send `data-route` on a 404), `back` (accept `//`; drop the query) and the referrer check, each turning its test red
-- [ ] 4.5 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the left-out list in `src/tracking/consent.tsx`, `v2` loader; "State": every page a person browses can be measured after consent, except the sign-in link's and pairing pages), `docs/decisions.md` (Fred's answers)
+- [x] 4.1 Replace `eligible` with the left-out lists and `eligiblePath()` (D-1); widen the middleware to status 200, 404 and 500; no notice on `/terms` or on a response that sends `no-referrer`; on 404 and 500 the loader only for GA4, with `data-label` and without `data-route` or `data-clarity` (D-3); the notice's `back` with its query and `destination()` per D-10; the loader tag points to `v2`
+- [x] 4.2 Write `v2/measure.js` as `v1` plus `data-label` and the referrer check (D-9); record its raw and gzip bytes (3,318 raw and 1,311 gzip at level 9, against `v1`'s 3,115 and 1,235 measured the same way)
+- [x] 4.3 Change the privacy sentence (D-11); `TERMS_VERSION` stays "1" (Answer 3)
+- [x] 4.4 Green: `npm run typecheck`, the full suite, `openspec validate widen-measured-pages --strict`; one mutation each for the left-out list (drop `/sign-in/confirm`), the label (send `data-route` on a 404), `back` (accept `//`; drop the query) and the referrer check, each turning its test red (all red, with four more for the `no-referrer` rule, `/terms`, `/pair` and a notice on error pages; suite 405 passed)
+- [x] 4.5 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the left-out list in `src/tracking/consent.tsx`, `v2` loader; "State": every page a person browses can be measured after consent, except the sign-in link's and pairing pages), `docs/decisions.md` (Fred's answers)
 
 ## 5. Row 33's owed checks, with the wider page list
 
