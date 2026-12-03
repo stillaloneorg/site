@@ -1,9 +1,14 @@
+/// <reference types="vite/client" />
+
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import { version } from "../src/agents/instructions";
 import { deskPaused, networkKey } from "../src/desk/safeguards";
+import { agreement, DAY, period, type Agreement } from "../src/desk/agreement";
+import { inline, type Query } from "../src/desk/pool";
 import worker, { app } from "../src/index";
+import indexSource from "../src/index.tsx?raw";
 import { counts, crashTestDummy, db, fooFighter, rows } from "./desk-fixtures";
 import { acceptTerms, device, hidden, origin, redirect, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -652,4 +657,473 @@ it("Dashboard shows the pause notice and Status link only inside private Notices
   }
   expect(await rows("SELECT id, state, held FROM agents ORDER BY id")).toEqual(agents);
   expect(await workState()).toEqual(before);
+});
+
+describe("agreement report", () => {
+  const bounds = { start: 100, end: 200 };
+  const a = { person: "owner-a", family: "alpha" };
+  const b = { person: "owner-b", family: "beta" };
+  const c = { person: "owner-c", family: "gamma" };
+  type Reader = { person: string | null; family: string | null };
+
+  beforeEach(async () => {
+    for (const id of ["owner-a", "owner-b", "owner-c"]) await crashTestDummy(id);
+    await db.prepare("UPDATE people SET handle = 'alice' WHERE id = 'owner-a'").run();
+    await db.prepare("UPDATE people SET handle = 'bob' WHERE id = 'owner-b'").run();
+    await db.prepare("UPDATE people SET handle = 'carol' WHERE id = 'owner-c'").run();
+  });
+
+  async function rawComparison({ detail, item, n, at = 150, document = "d1" }: {
+    detail: string; item: string | null; n: number | null; at?: number; document?: string;
+  }) {
+    const row = await db.prepare(`INSERT INTO events
+      (at, kind, action, idem_key, collection, document, item, n, detail)
+      VALUES (?, 'items', 'compared', ?, 'archive', ?, ?, ?, ?) RETURNING id`)
+      .bind(at, randomId(), document, item, n, detail).first<{ id: number }>();
+    return row!.id;
+  }
+
+  async function washington1952({ page, document = "d1", at, rule = "layout-2", n, a, b, aId, bId }: {
+    page: string; document?: string; at: number; rule?: string; n: number;
+    a: Reader; b: Reader; aId?: number; bId?: number;
+  }) {
+    async function reading(reader: Reader, id?: number) {
+      const row = await db.prepare(`INSERT INTO events
+        (id, at, kind, action, idem_key, person, family, collection, document, item, detail)
+        VALUES (?, ?, 'work', 'reading', ?, ?, ?, 'archive', ?, ?, '{"effort":"default"}') RETURNING id`)
+        .bind(id ?? null, at, randomId(), reader.person, reader.family, document, page).first<{ id: number }>();
+      return row!.id;
+    }
+    const first = await reading(a, aId);
+    const second = await reading(b, bId);
+    const comparison = await rawComparison({
+      at, document, item: page, n, detail: JSON.stringify({ rule, a: first, b: second }),
+    });
+    return { a: first, b: second, comparison };
+  }
+
+  async function report(expected: Agreement, range = bounds) {
+    const all = vi.fn(async (sql: string, ...args: unknown[]) =>
+      (await db.prepare(inline(sql, args)).all()).results as never);
+    const result = await agreement({ all }, range);
+    expect(all).toHaveBeenCalledTimes(1);
+    expect(result).toEqual(expected);
+    expect(result.candidates).toBe(result.counted + result.superseded + result.notCounted);
+    return result;
+  }
+
+  it("Reader order does not matter", async () => {
+    await washington1952({ page: "p1", at: 150, n: 0, a, b });
+    await washington1952({ page: "p2", at: 151, n: 0, a: b, b: a });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 2, identical: 2, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 2, counted: 2, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it("Repeated comparison of a page", async () => {
+    // The highest id wins even when its event timestamp is earlier.
+    await washington1952({ page: "p1", document: "old", at: 180, n: 7, a, b });
+    await washington1952({ page: "p1", document: "new", at: 120, n: 0, a, b });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 2, counted: 1, superseded: 1, notCounted: 0,
+    });
+  });
+
+  it("A later broken record does not hide a valid one", async () => {
+    const reading = await washington1952({ page: "p1", at: 150, n: 3, a, b });
+    await rawComparison({
+      item: "p1", n: 0, detail: JSON.stringify({ rule: "layout-2", a: reading.a, b: 999999 }),
+    });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 0, share: 0, opened: 3, documents: 1,
+      }],
+      candidates: 2, counted: 1, superseded: 0, notCounted: 1,
+    });
+  });
+
+  it("A page compared with different pairs counts once for each pair", async () => {
+    await washington1952({ page: "p1", at: 150, n: 0, a, b });
+    await washington1952({ page: "p1", at: 151, n: 2, a: c, b: a });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }, {
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-c", name: "carol", project: false, families: ["gamma"] },
+        pages: 1, identical: 0, share: 0, opened: 2, documents: 1,
+      }],
+      candidates: 2, counted: 2, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it("A comparison outside the period changes nothing inside it", async () => {
+    await washington1952({ page: "p1", at: 99, n: 9, a, b });
+    await washington1952({ page: "p1", at: 150, n: 0, a, b });
+    // A higher id outside the period must not suppress the in-period record either.
+    await washington1952({ page: "p1", at: 200, n: 8, a, b });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 1, counted: 1, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it("Different rules stay apart", async () => {
+    await washington1952({ page: "p1", at: 150, rule: "layout-3", n: 2, a, b });
+    await washington1952({ page: "p1", at: 151, rule: "layout-2", n: 0, a, b });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }, {
+        rule: "layout-3",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 0, share: 0, opened: 2, documents: 1,
+      }],
+      candidates: 2, counted: 2, superseded: 0, notCounted: 0,
+    });
+  });
+
+  const validDetail = '{"rule":"layout-2","a":14,"b":15}';
+  const invalid: {
+    problem: string; detail?: string; item?: string | null; n?: number | null;
+    a?: Reader; b?: Reader; readingItem?: string; referenceKind?: string; referenceAction?: string;
+  }[] = [
+    { problem: "a missing reading id", detail: '{"rule":"layout-2","a":999999,"b":15}' },
+    { problem: "a fractional first reading id", detail: '{"rule":"layout-2","a":14.5,"b":15}' },
+    { problem: "a text first reading id", detail: '{"rule":"layout-2","a":"14","b":15}' },
+    { problem: "a reading of another page", readingItem: "p2" },
+    { problem: "the same owner", b: { person: "owner-a", family: "beta" } },
+    { problem: "the same family", b: { person: "owner-b", family: "alpha" } },
+    { problem: "a negative opened count", n: -1 },
+    { problem: "a null opened count", n: null },
+    { problem: "a fractional opened count", n: 0.5 },
+    { problem: "an empty rule", detail: '{"rule":"","a":14,"b":15}' },
+    { problem: "a numeric rule", detail: '{"rule":2,"a":14,"b":15}' },
+    { problem: "a missing rule", detail: '{"a":14,"b":15}' },
+    { problem: "invalid JSON", detail: '{"rule":' },
+    { problem: "a null item", item: null },
+    { problem: "a null first owner", a: { person: null, family: "alpha" } },
+    { problem: "a null second owner", b: { person: null, family: "beta" } },
+    { problem: "a null first family", a: { person: "owner-a", family: null } },
+    { problem: "a null second family", b: { person: "owner-b", family: null } },
+    { problem: "a fractional second reading id", detail: '{"rule":"layout-2","a":14,"b":15.5}' },
+    { problem: "a text second reading id", detail: '{"rule":"layout-2","a":14,"b":"15"}' },
+    { problem: "a missing first reference", detail: '{"rule":"layout-2","b":15}' },
+    { problem: "a missing second reference", detail: '{"rule":"layout-2","a":14}' },
+    { problem: "a referenced event of another kind", referenceKind: "note" },
+    { problem: "a referenced event of another action", referenceAction: "translation" },
+  ];
+
+  it.each(invalid)("A comparison with $problem is not counted", async fixture => {
+    await washington1952({
+      page: "p1", at: 99, n: 0,
+      a: fixture.a ?? a, b: fixture.b ?? b, aId: 14, bId: 15,
+    });
+    let detail = fixture.detail ?? validDetail;
+    if (fixture.readingItem || fixture.referenceKind || fixture.referenceAction) {
+      await db.prepare(`INSERT INTO events (id, at, kind, action, idem_key, person, family, item)
+        VALUES (17, 99, ?, ?, ?, 'owner-a', 'alpha', ?)`)
+        .bind(fixture.referenceKind ?? "work", fixture.referenceAction ?? "reading", randomId(), fixture.readingItem ?? "p1").run();
+      detail = '{"rule":"layout-2","a":17,"b":15}';
+    }
+    await rawComparison({
+      detail, item: fixture.item === undefined ? "p1" : fixture.item,
+      n: fixture.n === undefined ? 0 : fixture.n,
+    });
+    await report({ rows: [], candidates: 1, counted: 0, superseded: 0, notCounted: 1 });
+  });
+
+  it("An integral real reading reference is counted", async () => {
+    await washington1952({ page: "p1", at: 99, n: 0, a, b, aId: 14, bId: 15 });
+    await rawComparison({ item: "p1", n: 0, detail: '{"rule":"layout-2","a":14.0,"b":15}' });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 1, counted: 1, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it("Project accounts are marked and deleted or missing handles use person ids", async () => {
+    await db.prepare("UPDATE people SET project = 1 WHERE id = 'owner-a'").run();
+    await db.prepare("UPDATE people SET handle = NULL, deleted_at = 1 WHERE id = 'owner-b'").run();
+    // A retained handle on a deleted account must be hidden too.
+    await db.prepare("UPDATE people SET deleted_at = 1 WHERE id = 'owner-c'").run();
+    await washington1952({ page: "p1", at: 150, n: 0, a, b });
+    await washington1952({ page: "p2", at: 150, n: 0, a, b: c });
+    await washington1952({ page: "p3", at: 150, n: 0, a, b: { person: "reader", family: "delta" } });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: true, families: ["alpha"] },
+        high: { id: "owner-b", name: "owner-b", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }, {
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: true, families: ["alpha"] },
+        high: { id: "owner-c", name: "owner-c", project: false, families: ["gamma"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }, {
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: true, families: ["alpha"] },
+        high: { id: "reader", name: "reader", project: false, families: ["delta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 3, counted: 3, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it("The start is included and the end is excluded", async () => {
+    await washington1952({ page: "before", at: 99, n: 9, a, b });
+    await washington1952({ page: "start", at: 100, n: 0, a, b });
+    await washington1952({ page: "end", at: 200, n: 8, a, b });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 1, counted: 1, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it("Only items compared events are candidates", async () => {
+    const reading = await washington1952({ page: "p1", at: 150, n: 0, a, b });
+    for (const [kind, action] of [["note", "compared"], ["items", "opened"]]) {
+      await db.prepare("INSERT INTO events (at, kind, action, idem_key, item, document, n, detail) VALUES (150, ?, ?, ?, 'p2', 'd1', 0, ?)")
+        .bind(kind, action, randomId(), JSON.stringify({ rule: "layout-2", a: reading.a, b: reading.b })).run();
+    }
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 1, counted: 1, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it("Empty period", async () => {
+    await washington1952({ page: "p1", at: 99, n: 0, a, b });
+    await report({ rows: [], candidates: 0, counted: 0, superseded: 0, notCounted: 0 });
+    await washington1952({ page: "p2", at: 150, n: 0, a, b });
+    await report({ rows: [], candidates: 0, counted: 0, superseded: 0, notCounted: 0 }, { start: 150, end: 150 });
+  });
+
+  it("Share is exact", async () => {
+    await washington1952({ page: "p1", document: "d1", at: 150, n: 0, a, b });
+    await washington1952({ page: "p2", document: "d2", at: 150, n: 5, a, b });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 2, identical: 1, share: 0.5, opened: 5, documents: 2,
+      }],
+      candidates: 2, counted: 2, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it("Families are sorted and distinct among counted comparisons only", async () => {
+    await washington1952({ page: "p1", at: 150, n: 9,
+      a: { person: "owner-a", family: "obsolete" }, b });
+    await washington1952({ page: "p1", at: 150, n: 0,
+      a: { person: "owner-a", family: "zeta" }, b: { person: "owner-b", family: "theta" } });
+    await washington1952({ page: "p2", at: 150, n: 1, a, b });
+    await washington1952({ page: "p3", document: "d2", at: 150, n: 2, a, b });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha", "zeta"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta", "theta"] },
+        pages: 3, identical: 1, share: 0.3333333333333333, opened: 3, documents: 2,
+      }],
+      candidates: 4, counted: 3, superseded: 1, notCounted: 0,
+    });
+  });
+
+  it("Rows sort by pages descending then low id then high id", async () => {
+    await washington1952({ page: "p1", at: 150, n: 0, a: c, b });
+    await washington1952({ page: "p2", at: 150, n: 0, a: c, b });
+    await washington1952({ page: "p3", at: 150, n: 0, a, b: c });
+    await washington1952({ page: "p4", at: 150, n: 0, a, b });
+    await washington1952({ page: "p5", at: 150, rule: "layout-3", n: 0, a: b, b: c });
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        high: { id: "owner-c", name: "carol", project: false, families: ["gamma"] },
+        pages: 2, identical: 2, share: 1, opened: 0, documents: 1,
+      }, {
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }, {
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-c", name: "carol", project: false, families: ["gamma"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }, {
+        rule: "layout-3",
+        low: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        high: { id: "owner-c", name: "carol", project: false, families: ["gamma"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 5, counted: 5, superseded: 0, notCounted: 0,
+    });
+  });
+
+  it.each([
+    { start: 1.5, end: 200 }, { start: 100, end: 200.5 },
+    { start: NaN, end: 200 }, { start: 100, end: NaN },
+    { start: 201, end: 200 },
+    { start: -9007199254740992, end: 200 }, { start: 100, end: 9007199254740992 },
+    { start: -Infinity, end: 200 }, { start: 100, end: Infinity },
+  ])("Invalid bounds $start to $end fail before querying", async range => {
+    const all = vi.fn(async () => []);
+    const query: Query = { all };
+    await expect(agreement(query, range)).rejects.toBeInstanceOf(Error);
+    expect(all).not.toHaveBeenCalled();
+  });
+
+  it("Failed query", async () => {
+    const failure = new Error("invented D1 failure");
+    const all = vi.fn(async () => { throw failure; });
+    await expect(agreement({ all }, bounds)).rejects.toThrow("invented D1 failure");
+    expect(all).toHaveBeenCalledTimes(1);
+  });
+
+  it("The report writes nothing", async () => {
+    await pages();
+    const job = await ask();
+    const sent = await reply("send", submission(job), 200, "received");
+    await db.prepare(`INSERT INTO ledger
+      (event, source, person, work, collection, unit, points, month, at, status)
+      VALUES (?1, ?1, 'reader', 'reading', 'archive', ?2, 1, '2026-12', 150, 'counted')`)
+      .bind(sent.receipts[0].receipt, job.pages[0].page).run();
+    await washington1952({ page: "p1", at: 150, n: 0, a, b });
+    async function snapshot() {
+      return {
+        events: await rows("SELECT * FROM events ORDER BY id"),
+        ledger: await rows("SELECT * FROM ledger ORDER BY id"),
+        agents: await rows("SELECT * FROM agents ORDER BY id"),
+        leases: await rows("SELECT * FROM leases ORDER BY id"),
+        units: await rows("SELECT * FROM units ORDER BY id"),
+        people: await rows("SELECT * FROM people ORDER BY id"),
+      };
+    }
+    const before = await snapshot();
+    await report({
+      rows: [{
+        rule: "layout-2",
+        low: { id: "owner-a", name: "alice", project: false, families: ["alpha"] },
+        high: { id: "owner-b", name: "bob", project: false, families: ["beta"] },
+        pages: 1, identical: 1, share: 1, opened: 0, documents: 1,
+      }],
+      candidates: 1, counted: 1, superseded: 0, notCounted: 0,
+    });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("No route serves it", async () => {
+    for (const path of ["/report", "/agreement", "/desk/report"]) {
+      expect((await app.request(origin + path, { method: "GET" }, env)).status, path).not.toBe(200);
+    }
+    expect(indexSource).not.toContain("agreement");
+  });
+
+  describe("period", () => {
+    // Verified with Date.UTC(2026, 11, 10, 9, 30) / 1000.
+    const fixedNow = 1796895000;
+
+    it("Default window is the last 7 days ending now", () => {
+      expect(DAY).toBe(86400);
+      expect(period([], fixedNow)).toEqual({ start: 1796290200, end: 1796895000 });
+    });
+
+    it("A closed period includes its last day", () => {
+      expect(period(["--from", "2026-12-01", "--to", "2026-12-07"], fixedNow))
+        .toEqual({ start: 1796083200, end: 1796688000 });
+    });
+
+    it("A period that ends today stops now", () => {
+      expect(period(["--from", "2026-12-01", "--to", "2026-12-10"], fixedNow))
+        .toEqual({ start: 1796083200, end: 1796895000 });
+    });
+
+    it("A from date alone ends now", () => {
+      expect(period(["--from", "2026-12-01"], fixedNow))
+        .toEqual({ start: 1796083200, end: 1796895000 });
+    });
+
+    it("Date flags accept equals forms", () => {
+      expect(period(["--from=2026-12-01"], fixedNow))
+        .toEqual({ start: 1796083200, end: 1796895000 });
+      expect(period(["--from=2026-12-01", "--to=2026-12-07"], fixedNow))
+        .toEqual({ start: 1796083200, end: 1796688000 });
+    });
+
+    it("Today at midnight is an empty period", () => {
+      expect(period(["--from", "2026-12-10"], 1796860800))
+        .toEqual({ start: 1796860800, end: 1796860800 });
+    });
+
+    it("A bad or future period is refused", () => {
+      const cases: { args: string[]; problem: RegExp | string }[] = [
+        { args: ["--from", "2026-02-30"], problem: /date|calendar|2026-02-30/i },
+        { args: ["--from", "2026-13-01"], problem: /date|calendar|2026-13-01/i },
+        { args: ["--from", "2026-1-01"], problem: /date|YYYY-MM-DD|2026-1-01/i },
+        { args: ["--from", "2026-12-11"], problem: "The period starts in the future." },
+        { args: ["--from", "2026-12-01", "--to", "2026-12-11"], problem: "The period ends in the future." },
+        { args: ["--to", "2026-12-07"], problem: /from/i },
+        { args: ["--from", "2026-12-07", "--to", "2026-12-01"], problem: /before|after|order/i },
+        { args: ["--days", "7"], problem: /days|unknown/i },
+        { args: ["--from"], problem: /from|value|argument/i },
+        { args: ["stray"], problem: /stray|positional|argument/i },
+      ];
+      for (const { args, problem } of cases) {
+        let failure: unknown;
+        try { period(args, fixedNow); } catch (error) { failure = error; }
+        expect(failure, args.join(" ")).toBeInstanceOf(Error);
+        const message = (failure as Error).message;
+        expect(message).not.toMatch(/[\r\n]/);
+        if (typeof problem === "string") expect(message).toBe(problem);
+        else expect(message).toMatch(problem);
+      }
+    });
+  });
 });
