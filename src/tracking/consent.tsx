@@ -103,8 +103,8 @@ const noticeCss = ".consent{position:fixed;left:0;right:0;bottom:0;z-index:10;ba
 const dockCss = "body{padding-bottom:16rem}html{scroll-padding-bottom:16rem}@media (min-width:48rem){body{padding-bottom:8rem}html{scroll-padding-bottom:8rem}}";
 
 export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back: string; sample?: boolean }) {
-  return (
-    <aside class={sample ? "consent consent-sample" : "consent"} aria-label="Visit measurement" inert={sample || undefined}>
+  const notice = (
+    <>
       <p>May this site measure your visit? Nothing is sent unless you tick a box. <a href="/terms#cookie-choices">Details</a></p>
       <form method="post" action="/terms">
         {offer.map(name => {
@@ -124,8 +124,11 @@ export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back
         <button class="btn btn-outline btn-sm" name="decline" value="all">Decline</button>
       </form>
       <style>{noticeCss + (sample ? ".consent-sample{position:static}" : dockCss)}</style>
-    </aside>
+    </>
   );
+  return sample
+    ? <div class="consent consent-sample" aria-label="Visit measurement" inert>{notice}</div>
+    : <aside class="consent" aria-label="Visit measurement">{notice}</aside>;
 }
 
 function measureScript(path: string, ga?: string, clarity?: string) {

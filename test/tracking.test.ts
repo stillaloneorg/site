@@ -579,6 +579,7 @@ describe("row 33: tracking and consent", () => {
       for (const mark of ["measure.js", 'class="consent"', "G-TEST123", "clarity-test"]) {
         expect(body, path).not.toContain(mark);
       }
+      expect(await consentNotices(body), path).toHaveLength(0);
     }
     const posted = await app.request(origin + "/sign-up", {
       method: "POST",
@@ -589,6 +590,7 @@ describe("row 33: tracking and consent", () => {
     for (const mark of ["measure.js", 'class="consent"', "G-TEST123", "clarity-test"]) {
       expect(body, "POST /sign-up").not.toContain(mark);
     }
+    expect(await consentNotices(body), "POST /sign-up").toHaveLength(0);
   });
 
   it("An error on an eligible path gets nothing", async () => {
@@ -604,6 +606,7 @@ describe("row 33: tracking and consent", () => {
       const body = await response.text();
       expect(body).not.toContain("measure.js");
       expect(body).not.toContain('class="consent"');
+      expect(await consentNotices(body)).toHaveLength(0);
     } finally {
       error.mockRestore();
     }
@@ -621,6 +624,16 @@ describe("row 33: tracking and consent", () => {
       expect(html.split('<script defer src="' + measureSrc + '"').length - 1, path).toBe(1);
       await expectLoader(html, path, "G-TEST123", "clarity-test");
       expect(response.headers.get("Cache-Control"), path).toContain("private, no-store");
+    }
+  });
+
+  it("Signed-out /benchmark with test IDs is private", async () => {
+    const cookies = [undefined, "__Host-sa_analytics=denied; __Host-sa_recordings=denied"];
+    for (const cookie of cookies) {
+      const label = cookie ?? "no cookie";
+      const response = await get("/benchmark", cookie);
+      expect(response.status, label).toBe(200);
+      expect(response.headers.get("Cache-Control"), label).toContain("private");
     }
   });
 
