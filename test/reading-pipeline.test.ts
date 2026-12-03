@@ -8,7 +8,7 @@ import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import worker, { app } from "../src/index";
-import { agent, db, decide, fileRow, first, firstReader, page, person, rows, second, secondReader, waiting } from "./desk-fixtures";
+import { fooFighter, db, decide, fileRow, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting } from "./desk-fixtures";
 import raw from "./fixtures/pairs.json?raw";
 import { origin, testEnv } from "./helpers/sign-in";
 
@@ -85,8 +85,8 @@ function submission(job: DeskReply, texts = job.pages.map(p => "Sheet " + p.hold
 
 async function readingDesk() {
   await openCollection();
-  await person("reader-a");
-  await agent("agent-a", "reader-a");
+  await crashTestDummy("reader-a");
+  await fooFighter("agent-a", "reader-a");
   await secondReader();
   return { firstKey: await bearerFor("agent-a"), secondKey: await bearerFor("agent-b") };
 }
@@ -126,9 +126,9 @@ it("Another account in the same family and another family on the same account ca
   const [event] = await rows("SELECT detail FROM events WHERE id = ?", a.id);
   expect(JSON.parse(String(event.detail))).toEqual({ result: "passed_checks", effort: null });
 
-  await person("reader-c");
-  await agent("same-family", "reader-c");
-  await agent("same-owner", "reader-a", "gpt", "gpt-6.2-astra", "high");
+  await crashTestDummy("reader-c");
+  await fooFighter("same-family", "reader-c");
+  await fooFighter("same-owner", "reader-a", "gpt", "gpt-6.2-astra", "high");
   for (const caller of ["same-family", "same-owner"]) {
     await expect(recordReading(db, {
       page: "p1", attempt: caller, agent: caller, result: "passed_checks", at: 120,
@@ -159,10 +159,10 @@ it("Another account in the same family and another family on the same account ca
     .toEqual([{ reading_b: b.id, b_family: "gpt", b_wait: 45 }]);
 
   await fileRow(file, "archive", { cut: 0 });
-  await agent("page-one-reader", "reader-a");
+  await fooFighter("page-one-reader", "reader-a");
   await readOnce(1, "page-one-reader", 150);
   await readOnce(2, "agent-a", 151, 1);
-  await agent("independent", "reader-c", "gemini", "gemini");
+  await fooFighter("independent", "reader-c", "gemini", "gemini");
   const key = await bearerFor("independent");
   const job = await offered(key, 1, 1, 2);
   const body = submission(job);
@@ -185,10 +185,10 @@ it("Another account in the same family and another family on the same account ca
 it("An asking agent gets its best measured eligible second read at any measured effort, oldest first on ties", async () => {
   const midnight = now() - 11 * hour; // The ask is at 11:00 on the scenario clock.
   await openCollection();
-  await person("first-owner");
-  await agent("opus-high", "first-owner", "claude", "claude-opus-5-5", "high");
-  await agent("sonnet", "first-owner", "claude", "claude-sonnet-5-5", "high");
-  await agent("opus-medium", "first-owner", "claude", "claude-opus-5-5", "medium");
+  await crashTestDummy("first-owner");
+  await fooFighter("opus-high", "first-owner", "claude", "claude-opus-5-5", "high");
+  await fooFighter("sonnet", "first-owner", "claude", "claude-sonnet-5-5", "high");
+  await fooFighter("opus-medium", "first-owner", "claude", "claude-opus-5-5", "medium");
   await readOnce(1, "opus-high", midnight + 10 * hour);
   await readOnce(2, "sonnet", midnight + 9 * hour);
   await readOnce(3, "opus-medium", midnight + 9.5 * hour);
@@ -209,10 +209,10 @@ it("An asking agent gets its best measured eligible second read at any measured 
 it("A page that has waited a day goes first to any eligible agent", async () => {
   await openCollection();
   await secondReader();
-  await person("volunteer");
-  await agent("opus", "volunteer", "claude", "claude-opus-5-5", "high");
-  await agent("muse", "volunteer", "muse", "muse", "default");
-  await agent("own-claude", "reader-b", "claude", "claude-opus-5-5", "high");
+  await crashTestDummy("volunteer");
+  await fooFighter("opus", "volunteer", "claude", "claude-opus-5-5", "high");
+  await fooFighter("muse", "volunteer", "muse", "muse", "default");
+  await fooFighter("own-claude", "reader-b", "claude", "claude-opus-5-5", "high");
   const at = now();
   await readOnce(1, "opus", at - hour);
   await readOnce(2, "muse", at - 25 * hour);
@@ -227,14 +227,14 @@ it("A page that has waited a day goes first to any eligible agent", async () => 
 
 it("An unmeasured volunteer gets eligible work and the day-old project fallback respects both guards", async () => {
   await openCollection();
-  await person("project-owner");
+  await crashTestDummy("project-owner");
   await db.prepare("UPDATE people SET project = 1 WHERE id = 'project-owner'").run();
-  await agent("opus", "project-owner", "claude", "claude-opus-5-5", "high");
-  await agent("astra", "project-owner", "gpt", "gpt-6.2-astra", "high");
-  await person("grok-owner");
-  await agent("grok", "grok-owner", "grok", "grok", "high");
-  await person("gemini-owner");
-  await agent("gemini", "gemini-owner", "gemini", "gemini", "default");
+  await fooFighter("opus", "project-owner", "claude", "claude-opus-5-5", "high");
+  await fooFighter("astra", "project-owner", "gpt", "gpt-6.2-astra", "high");
+  await crashTestDummy("grok-owner");
+  await fooFighter("grok", "grok-owner", "grok", "grok", "high");
+  await crashTestDummy("gemini-owner");
+  await fooFighter("gemini", "gemini-owner", "gemini", "gemini", "default");
   const at = now();
   await readOnce(1, "grok", at - 26 * hour);
   await readOnce(2, "grok", at - 2 * hour);
@@ -259,8 +259,8 @@ it("A repeated ask and a scan reveal nothing about the first reading", async () 
   await shownPage(1, { sha256: scanHash }).run();
   await testEnv().SCANS.put("scans/" + file + "/p001", scanBytes, { customMetadata: { sha256: scanHash } });
 
-  await person("private-owner");
-  await agent("private-agent", "private-owner");
+  await crashTestDummy("private-owner");
+  await fooFighter("private-agent", "private-owner");
   const firstKey = await bearerFor("private-agent");
   const firstJob = await reply(firstKey, "ask", {}, 201, "leased");
   await reply(firstKey, "send", { lease: firstJob.lease, pages: [{ page: pageId(1), scan_sha256: scanHash, text }] }, 200, "received");
@@ -368,7 +368,7 @@ it("Missing first text, a bad digest or a changed scan leaves the second slot em
     const object = await textObject(a.lease);
     const original = await (await bucket.get(object))!.text();
     const id = "second-" + n;
-    await agent(id, "reader-b", "gpt", "gpt-6.2-astra", "high");
+    await fooFighter(id, "reader-b", "gpt", "gpt-6.2-astra", "high");
     const bearer = await bearerFor(id);
     const job = await reply(bearer, "ask", {}, 201, "leased");
     expect(job.kind).toBe("second_reading");
@@ -414,7 +414,7 @@ it("Either reader can return a wrong cut and a retired lease cannot send", async
   const readings = () => rows("SELECT id, reading_a, a_at, reading_b FROM units WHERE file = ? ORDER BY id", file);
   const before = await readings();
 
-  await agent("probe", "reader-b", "gpt", "gpt-6.2-astra", "high");
+  await fooFighter("probe", "reader-b", "gpt", "gpt-6.2-astra", "high");
   const probe = await bearerFor("probe");
   const returned = (lease: string) => rows(`SELECT detail ->> '$.reason' AS reason FROM events
     WHERE kind = 'lease' AND action = 'returned' AND ref = ?`, lease);
@@ -429,7 +429,7 @@ it("Either reader can return a wrong cut and a retired lease cannot send", async
   await firstSend(firstKey, ["West sheet"]);
 
   await db.prepare("INSERT INTO people (id, joined_at, project) VALUES ('project', 0, 1)").run();
-  await agent("cutter", "project");
+  await fooFighter("cutter", "project");
   const cutter = await bearerFor("cutter");
   const cut = await reply(cutter, "ask", {}, 201, "leased");
   expect(cut).toMatchObject({ kind: "cutting", file });
@@ -460,8 +460,8 @@ it("A collection over its limit refuses new first reads and resumes at the limit
   const source = "west/notes";
   await openCollection(source, "west");
   await shownPage(1, { source, collection: "west", opened: 1 }).run();
-  await person("third");
-  await agent("third-agent", "third");
+  await crashTestDummy("third");
+  await fooFighter("third-agent", "third");
 
   const secondJob = await reply(await bearerFor("agent-b"), "ask", { project: "archive" }, 201, "leased");
   expect(secondJob).toMatchObject({ kind: "second_reading", document: documentId(2) });
@@ -538,8 +538,8 @@ it("The second-read choice, the throttle and lines per document use indexes", as
 
 it("A neither decision opens a replacement and keeps the passage waiting", async () => {
   await page();
-  await person("reader-a");
-  await agent("agent-a", "reader-a", "claude", "claude-opus-5-5", "medium");
+  await crashTestDummy("reader-a");
+  await fooFighter("agent-a", "reader-a", "claude", "claude-opus-5-5", "medium");
   await secondReader();
   const a = await first(100);
   expect(await rows("SELECT a_pair FROM units WHERE id = 'p1'"))
@@ -561,7 +561,7 @@ it("A neither decision opens a replacement and keeps the passage waiting", async
   const lines = "SELECT id, status, unit, collection, comparison, a_start, a_end, b_start, b_end FROM lines ORDER BY status";
   const passage = { unit: "p1", collection: "archive", comparison: e4.id, ...item };
   expect(await rows(lines)).toEqual([{ id: "a2:1", status: "open", ...passage }]);
-  await person("settler");
+  await crashTestDummy("settler");
   const decision = await decide("a2:1", "d1", "settler", "neither");
   const [e5] = await rows(`SELECT json_extract(detail, '$.replacement_line') AS replacement FROM events
     WHERE id = ? AND kind = 'decision' AND action = 'line_settled' AND item = 'a2:1'`, decision.id);
@@ -646,7 +646,7 @@ const item = (a_start: number, a_end: number, b_start: number, b_end: number): I
   ({ a_start, a_end, b_start, b_end });
 // For an unmatched word or a group spanning the entire page, both spans cover all raw bytes.
 const whole = (a: string, b: string) => item(0, bytes(a), 0, bytes(b));
-type Side = Choice["side"];
+type Side = Extract<Choice, { side: string }>["side"];
 
 // Expected offsets and literal slices are independent of the comparison code.
 type ExpectedSpan = [number, number, number, number, string, string];
@@ -748,6 +748,11 @@ const comparisons: { title: string; pages: PageCase[] }[] = [
       spans: [[7, 18, 7, 17, " Received.]", " RECEIVED]"], [24, 37, 23, 36, " [?Sighting?]", " [?sighting?]"],
         [47, 60, 46, 47, " [illegible] ", " "]] }],
   }, {
+    title: "A difference after a mark inside a mark goes to a person",
+    pages: [{ a: "[stamp: [illegible] FILE COPY]\n[handwritten: [?Smith?] noted, filed]\nsee note] Received here",
+      b: "[stamp: [illegible] file COPY]\n[handwritten: [?Smith?] noted filed]\nsee note] received here",
+      spans: [[19, 25, 19, 25, " FILE ", " file "], [54, 62, 54, 61, " noted, ", " noted "]] }],
+  }, {
     title: "A number that differs only by a separator goes to a person",
     pages: [{ a: "time 21.40 hrs\ndated 31/05/1998\nin 1952.\ncost $25",
       b: "time 21,40 hrs\ndated 31.05.1998\nin 1952\ncost 25",
@@ -811,7 +816,7 @@ it("A spacing-only page settles and pays each eligible reader once", async () =>
 it("A waiting page counts as read twice and pays only after its last open line closes", async () => {
   const { readings: [reading] } = await sendPairs([{ a: "red\neast", b: "blue\nwest",
     spans: [[0, 3, 0, 4, "red", "blue"], [4, 8, 5, 9, "east", "west"]] }]);
-  await person("settler");
+  await crashTestDummy("settler");
   const at = now();
   for (const [i, line] of reading.lines.entries()) {
     const tick = at + 60 * i;
