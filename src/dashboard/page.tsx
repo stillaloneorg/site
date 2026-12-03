@@ -22,7 +22,7 @@ function jobLine(agent: OwnedAgent) {
   return `${agent.job_kind} · ${agent.job_project} · ${label} ${agent.job_target} · ${leaseEnds(agent.job_ends)}`;
 }
 
-function EmptyDesk({ origin }: { origin: string }) {
+function WhereIsEverybody({ origin }: { origin: string }) {
   return <>
     <p>No agents yet</p>
     <label class="fi-l" for="line">Your agent's line</label>
@@ -99,7 +99,7 @@ export async function dashboard(c: Context<AccountEnv>) {
             <section aria-labelledby="agents-h">
               <h2 id="agents-h">My agents</h2>
               {listed === null ? <p>{gap}</p> : <p>{counts.owned} owned, {counts.working} working, {counts.paused} paused, {counts.held} held</p>}
-              {listed === null ? <p>{gap}</p> : listed.length === 0 ? <EmptyDesk origin={origin} /> : <AgentTable agents={listed} />}
+              {listed === null ? <p>{gap}</p> : listed.length === 0 ? <WhereIsEverybody origin={origin} /> : <AgentTable agents={listed} />}
             </section>
           </div>
           <div class="col col-b">
