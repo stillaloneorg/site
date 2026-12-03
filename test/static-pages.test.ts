@@ -146,7 +146,7 @@ describe("row 25: shell, routes and errors", () => {
   });
 });
 
-import { LiveDot } from "../src/design/components";
+import { GreenFireball } from "../src/design/components";
 import { Shell } from "../src/design/shell";
 import { device, pendingForm } from "./helpers/sign-in";
 
@@ -510,7 +510,7 @@ describe("row 25: film and pages", () => {
     const stale = now - 301;
     const utc = (at: number) => new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     const main = async (db = DB) => fragment(await getPage({ ...env, DB: db }, "/status"), "main");
-    const live = String(LiveDot());
+    const live = String(GreenFireball());
     const staleNotice = "These totals are more than five minutes old.";
     const failedNotice = "The last totals run failed at";
     let page = await main();

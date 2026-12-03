@@ -6,7 +6,7 @@ import { compare, type Item } from "../src/desk/compare";
 import { deleteAccount } from "../src/desk/people";
 import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
-import { agent, fileRow, person } from "./desk-fixtures";
+import { crashTestDummy, fileRow, fooFighter } from "./desk-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -33,7 +33,7 @@ async function approvedPairing() {
   const id = randomId(16);
   const owner = "reader-a";
   const claim = "sc_" + randomId(32);
-  await person(owner);
+  await crashTestDummy(owner);
   await DB.batch([
     DB.prepare(`INSERT INTO agents (id, owner, name, family, model, effort, tool, state, created_at)
       VALUES (?, ?, 'desk', 'other', 'reader', 'default', 'local', 'active', unixepoch())`).bind(id, owner),
@@ -467,10 +467,10 @@ it("No page holding a guarded form sends no-referrer", async () => {
   await DB.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at,
     scan_use, scan_sha256, text_use) VALUES (?, ?, ?, ?, 1, 'not_started', 0, 0, 'shown', ?, 'publish')`)
     .bind(page, collection, document, file, sha).run();
-  await person("lantern-reader-a");
-  await person("lantern-reader-b");
-  await agent("lantern-agent-a", "lantern-reader-a", "grok");
-  await agent("lantern-agent-b", "lantern-reader-b", "gemini");
+  await crashTestDummy("lantern-reader-a");
+  await crashTestDummy("lantern-reader-b");
+  await fooFighter("lantern-agent-a", "lantern-reader-a", "grok");
+  await fooFighter("lantern-agent-b", "lantern-reader-b", "gemini");
   async function read(text: string, reader: string, at: number, comparison?: { reading: number; items: Item[] }) {
     const lease = randomId(16), digest = await hash(text);
     const json = JSON.stringify([{ page, text, sha256: digest }]);

@@ -50,7 +50,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 7. Checks and knowledge layer
 
 - [x] 7.1 `npm run typecheck`, `npm test`, `openspec validate add-settle-queue --strict` [measured: 2026-12-03, typecheck clean; 21 files, 336 Workers tests in 11.8 s and 4 Node tests; the change is valid]
-- [x] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": Review routes, `settle.ts`, `0008`, review assets; "State"), `docs/decisions.md` [rows 138 to 145; 101 to 137 are reserved for rows 24, 22, 19 and 33]
+- [x] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": Review routes, `settle.ts`, `0008`, review assets; "State"), `docs/decisions.md` [rows 139 to 146; 101 to 138 are reserved for rows 24, 22, 19, 33 and `widen-easter-eggs`]
 - [ ] 7.3 Pull request into `feat/add-settle-queue` with the results; the callers of `decideLine` and `agreedText` listed
 
 ## 8. Staging run (owed, on Fred's word)

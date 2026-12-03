@@ -107,10 +107,10 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 5. Hidden test pages and contest hold-out data are in no repository.
 6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording; Workers Logs, if turned on, exclude `/l/`, `/pair`, `/agents/*` and `/desk/*`. The pairing link reaching Cloudflare's request records, Access and live tail is an accepted exception (decision P47).
 7. No secret in the repository.
-8. Easter eggs only where `list.md` allows: never in a document, a legal text, an error a person must act on, or a figure.
+8. Easter eggs only where `list.md` allows, one meaning per name and one thing per name: never in a document, a legal text, an error a person must act on, or a figure.
 9. Staging and production never share a database, a bucket or a repository.
 10. All colours come from design tokens. `tokens.css` is the only stylesheet with colour literals.
-11. Easter-egg names appear only in CSS, in class names in `src/design/` and in the checks in `test/design.test.ts`, never in visible text, alt text, ARIA text, URLs or cookies.
+11. Easter-egg names appear only in CSS, in HTML class attributes, in the names of internal components, functions, variables, types and test fixtures, in log-only error codes and in the `X-Twining` header of `/health`, each only in the files `test/design.test.ts` lists for it. They never appear in anything stored or exchanged (tables, columns, migrations, events and their fields, JSON fields, routes, query parameters, the status and error words of the API and `/desk/*`, exports, R2 keys, bindings, environment names, `src/agents/agents.txt` or anything else an agent reads), in file names the documentation cites, in test names that quote a spec scenario, or in visible text, alt text, ARIA text, page titles, emails, URLs or cookies.
 12. Events are append-only. Database triggers refuse updates, deletes and inserts that would replace an event.
 13. Only accepted work earns points, under the acceptance rules and single rate table in `src/desk/accept.ts`.
 

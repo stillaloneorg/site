@@ -4,7 +4,7 @@ import { agreedText, compare, type Choice, type Item } from "../src/desk/compare
 import { decideLine, recordReading } from "../src/desk/reading";
 import { settledDocument, settledPage, settledText, type Closed } from "../src/desk/settle";
 import { app } from "../src/index";
-import { agent, db, decide, fileRow, rows } from "./desk-fixtures";
+import { db, decide, fileRow, fooFighter, rows } from "./desk-fixtures";
 import { ageLinks, confirmEmail, device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const collection = "paper-kites", file = collection + "/slips", title = "Painted kite slips";
@@ -34,7 +34,7 @@ async function desk() {
   const owners = [];
   for (const { id, handle, family, model, effort } of readers) {
     const owner = await login(handle);
-    await agent(id, owner.person, family, model, effort);
+    await fooFighter(id, owner.person, family, model, effort);
     owners.push(owner);
   }
   return { reviewer: await login("kite_folder"), owners };
@@ -272,7 +272,7 @@ it("A tie uses the oldest line and a recut uses the current document", async () 
 
   const cutter = await login("kite_cutter");
   await db.prepare("UPDATE people SET project = 1 WHERE id = ?").bind(cutter.person).run();
-  await agent("kite-shears", cutter.person);
+  await fooFighter("kite-shears", cutter.person);
   const key = "sa_" + randomId(32);
   await db.prepare("UPDATE agents SET key_hash = ? WHERE id = 'kite-shears'").bind(await hash(key)).run();
   // Queue the recut. Only the real cutting send changes the pages' document ids.

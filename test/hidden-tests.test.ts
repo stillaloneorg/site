@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { hash, now } from "../src/accounts/session";
 import { agreedText, compare } from "../src/desk/compare";
 import { exportDesk } from "../src/desk/export";
-import { sweepLeases } from "../src/desk/leases";
+import { moonDust } from "../src/desk/leases";
 import { canonical, holdStatements, inline, lineKind, seedSet, sha256, verifySet, type Hold, type Query, type Store } from "../src/desk/pool";
 import { decideLine, recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
-import { agent, fileRow, person } from "./desk-fixtures";
+import { fooFighter, fileRow, crashTestDummy } from "./desk-fixtures";
 import { device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const { DB: db, SCANS, EXPORTS } = testEnv();
@@ -32,9 +32,9 @@ async function collection(...files: string[]) {
   await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
     VALUES ('sample', 'collection', 'open', '{"language":"pt"}', 'sample', 0)`).run();
   for (const file of files) await fileRow(file, "sample", { cut: 0 });
-  for (const id of ["owner-a", "owner-b", "decider"]) await person(id);
-  await agent("agent-a", "owner-a", "claude", "sample-amber", "high");
-  await agent("agent-b", "owner-b", "gpt", "sample-blue", null);
+  for (const id of ["owner-a", "owner-b", "decider"]) await crashTestDummy(id);
+  await fooFighter("agent-a", "owner-a", "claude", "sample-amber", "high");
+  await fooFighter("agent-b", "owner-b", "gpt", "sample-blue", null);
 }
 
 async function addPage(file: string, n: number, a: string, b: string | null = a, shown = true) {
@@ -399,10 +399,10 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   const claudeA = await pairAgent(env, browser, "claude");
   const claudeB = await pairAgent(env, browser, "claude");
   const gpt = await pairAgent(env, browser, "gpt");
-  await person("owner-nils");
-  await agent("agent-nils", "owner-nils", "grok", "grok-built", null);
-  await agent("agent-nils-claude", "owner-nils", "claude", "claude-built", null);
-  await agent("agent-nils-gone", "owner-nils", "gemini", "gemini-built", null);
+  await crashTestDummy("owner-nils");
+  await fooFighter("agent-nils", "owner-nils", "grok", "grok-built", null);
+  await fooFighter("agent-nils-claude", "owner-nils", "claude", "claude-built", null);
+  await fooFighter("agent-nils-gone", "owner-nils", "gemini", "gemini-built", null);
   await db.prepare("UPDATE agents SET state = 'removed' WHERE id = ?").bind("agent-nils-gone").run();
   expect(await db.prepare("SELECT count(*) AS n FROM agents WHERE owner = ? AND family = 'muse'")
     .bind("owner-nils").first<number>("n")).toBe(0);
@@ -445,7 +445,7 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   const beforeMuse = await eventCount();
   await run({ action: "held", owner: "owner-nils", family: "muse", command: "hold-muse", at: now(), note: null });
   expect(await eventCount()).toBe(beforeMuse);
-  expect(await sweepLeases(db, now())).toBe(1);
+  expect(await moonDust(db, now())).toBe(1);
   const ended = await db.prepare("SELECT action, detail FROM events WHERE kind = 'lease' AND idem_key = ?")
     .bind(job.lease + ":ended").first<{ action: string; detail: string }>();
   expect(ended?.action).toBe("returned");
@@ -507,8 +507,8 @@ it("The hold SQL builder refuses a bad owner id, an unknown family, a note over 
   expect(() => holdStatements({ ...base, note: "bad\u0007note" })).toThrow();
   expect(holdStatements({ ...base, note: "a".repeat(200) })).toHaveLength(2);
 
-  await person("quote-owner");
-  await agent("quote-agent", "quote-owner", "claude", "reader", null);
+  await crashTestDummy("quote-owner");
+  await fooFighter("quote-agent", "quote-owner", "claude", "reader", null);
   const sql = holdStatements({ ...base, note: "Fred's note" });
   expect(sql).toHaveLength(2);
   expect(sql.join("\n")).toContain("'Fred''s note'");
