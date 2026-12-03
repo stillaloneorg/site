@@ -51,6 +51,11 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Document cutting: cutting choice, cut send and recut | `src/desk/cutting.ts` |
 | Document cutting schema | `migrations/0006_document_cutting.sql` |
 | Document cutting cost | `docs/document-cutting-cost.md` |
+| Reading comparison rule (`layout-2`) | `src/desk/compare.ts` |
+| Pinned pair table and benchmark fixture | `src/desk/pairs.ts`, `test/fixtures/pairs.json` |
+| Reading pipeline schema | `migrations/0007_reading_pipeline.sql` |
+| Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
+| Reading pipeline tests | `test/reading-pipeline.test.ts` |
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
 | D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
@@ -113,4 +118,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before first reads. First reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. The Worker serves `/benchmark` from the committed scoreboard, labels the results preliminary and offers an SVG download of each chart. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before reading jobs. Reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. New first reads in a collection stop above 174 open lines on pages that are not held. The minute totals show second-read waits by family. The Worker serves `/benchmark` from the committed scoreboard, labels the results preliminary and offers an SVG download of each chart. Production deployment is manual.
