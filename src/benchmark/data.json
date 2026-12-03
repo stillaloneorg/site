@@ -3,15 +3,15 @@
   "sources": [
     {
       "name": "rows.json",
-      "sha256": "ccf008ac28282219b2c0e3b548605c00739d1eee57694c7956173d74617c51d8"
+      "sha256": "163f42145ec09f8d87fa2ede97f1c01dc93b06a37fed9b28ac8e02e84adb3f52"
     },
     {
       "name": "pairs.json",
-      "sha256": "6bd478718ebb06190ffa7bd287e0ec9ed4bb45c5d95d80b2bb46c54ebac32c38"
+      "sha256": "25537ec886beaf06fea7639865e3e8bb37dafcd5903b20c58b73fba804445f03"
     },
     {
       "name": "status.md",
-      "sha256": "5f2c0c7b3df85474270675a1a86bf6855ebcb3b0812511d8f0c7658eaa2e0bd7"
+      "sha256": "f93b477bc30c4c4741d71700dda66a7b236446ccdb4682ad963ff26ac1a0ea11"
     }
   ],
   "weights": {
@@ -1387,6 +1387,120 @@
           },
           "cost": {
             "price_source": "UNKNOWN: not checked; claude CLI reports total_cost_usd"
+          }
+        }
+      ]
+    },
+    {
+      "row": "project/gemini-4-neon/medium",
+      "model": "gemini-4-neon",
+      "effort": "medium",
+      "runs": 3,
+      "combined": 36.8138,
+      "combined_ci95": [
+        27.1684,
+        52.379
+      ],
+      "combined_min": 36.6947,
+      "combined_max": 37.8492,
+      "parts": {
+        "reading_real": 0,
+        "reading_generated": 83.7663,
+        "faithfulness": 56.3588,
+        "translation": 97.7153,
+        "tags": 85.944,
+        "form_order": 100
+      },
+      "invents_text": true,
+      "trap_failures_by_kind": {
+        "gap": [
+          37,
+          216
+        ],
+        "cutoff": [
+          12,
+          93
+        ],
+        "spelling": [
+          56,
+          396
+        ],
+        "label": [
+          43,
+          174
+        ]
+      },
+      "usd_list_price_per_run": null,
+      "usd_reported_per_run": null,
+      "minutes_per_page_median": 0.4967,
+      "per_run": [
+        {
+          "run": 1,
+          "combined": 37.8492,
+          "missing_parts": [],
+          "complete": true,
+          "translation": {
+            "fact_pass_rate_by_lang": {
+              "fr": 0.92,
+              "es": 1,
+              "pt": 1,
+              "de": 0.963,
+              "it": 0.96,
+              "no": 1,
+              "da": 1,
+              "ru": 0.9677,
+              "zh": 0.9286,
+              "nl": 1
+            }
+          },
+          "cost": {
+            "price_source": "unknown model: no price"
+          }
+        },
+        {
+          "run": 2,
+          "combined": 36.6947,
+          "missing_parts": [],
+          "complete": true,
+          "translation": {
+            "fact_pass_rate_by_lang": {
+              "fr": 0.92,
+              "es": 1,
+              "pt": 1,
+              "de": 0.963,
+              "it": 1,
+              "no": 1,
+              "da": 1,
+              "ru": 1,
+              "zh": 0.9286,
+              "nl": 1
+            }
+          },
+          "cost": {
+            "price_source": "unknown model: no price"
+          }
+        },
+        {
+          "run": 3,
+          "combined": 36.8138,
+          "missing_parts": [],
+          "complete": true,
+          "translation": {
+            "fact_pass_rate_by_lang": {
+              "fr": 0.92,
+              "es": 0.96,
+              "pt": 1,
+              "de": 0.963,
+              "it": 1,
+              "no": 1,
+              "da": 1,
+              "ru": 1,
+              "zh": 0.9286,
+              "nl": 1
+            }
+          },
+          "cost": {
+            "price_source": "unknown model: no price"
           }
         }
       ]
@@ -3672,6 +3786,31 @@
     },
     {
       "a": "project/claude-fable-5-2/high",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.24776,
+        "both_wrong_same": 0.01382,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0143,
+        "disagree": 0.2469
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01306,
+          0.01619
+        ],
+        "disagree": [
+          0.24085,
+          0.25024
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/high",
       "b": "project/gpt-6-luna/high",
       "run1": {
         "disagree": 0.11357,
@@ -4341,6 +4480,31 @@
         "disagree": [
           0.03185,
           0.03843
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/low",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.25186,
+        "both_wrong_same": 0.01339,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0153,
+        "disagree": 0.2454
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01339,
+          0.01706
+        ],
+        "disagree": [
+          0.24042,
+          0.25186
         ]
       },
       "run_pairs": 9
@@ -5022,6 +5186,31 @@
     },
     {
       "a": "project/claude-fable-5-2/medium",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.24765,
+        "both_wrong_same": 0.01436,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0145,
+        "disagree": 0.246
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01317,
+          0.01598
+        ],
+        "disagree": [
+          0.23966,
+          0.25111
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/medium",
       "b": "project/gpt-6-luna/high",
       "run1": {
         "disagree": 0.11281,
@@ -5616,6 +5805,31 @@
         "disagree": [
           0.0583,
           0.06585
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/high",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.26892,
+        "both_wrong_same": 0.01695,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0198,
+        "disagree": 0.2627
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01533,
+          0.02667
+        ],
+        "disagree": [
+          0.25197,
+          0.26892
         ]
       },
       "run_pairs": 9
@@ -6222,6 +6436,31 @@
     },
     {
       "a": "project/claude-haiku-5-5/low",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.27561,
+        "both_wrong_same": 0.02062,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0232,
+        "disagree": 0.2776
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01717,
+          0.02969
+        ],
+        "disagree": [
+          0.2578,
+          0.29872
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/low",
       "b": "project/gpt-6-luna/high",
       "run1": {
         "disagree": 0.11379,
@@ -6822,6 +7061,31 @@
     },
     {
       "a": "project/claude-haiku-5-5/medium",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.25974,
+        "both_wrong_same": 0.02645,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0213,
+        "disagree": 0.2635
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01663,
+          0.02818
+        ],
+        "disagree": [
+          0.25586,
+          0.27097
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/medium",
       "b": "project/gpt-6-luna/high",
       "run1": {
         "disagree": 0.10137,
@@ -7341,6 +7605,31 @@
         "disagree": [
           0.03066,
           0.03962
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/high",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.24949,
+        "both_wrong_same": 0.01241,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0135,
+        "disagree": 0.2485
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.0122,
+          0.01652
+        ],
+        "disagree": [
+          0.24366,
+          0.25478
         ]
       },
       "run_pairs": 9
@@ -7872,6 +8161,31 @@
     },
     {
       "a": "project/claude-opus-5-5/low",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.24981,
+        "both_wrong_same": 0.01349,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0148,
+        "disagree": 0.2475
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01349,
+          0.01641
+        ],
+        "disagree": [
+          0.2402,
+          0.25305
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/low",
       "b": "project/gpt-6-luna/high",
       "run1": {
         "disagree": 0.11314,
@@ -8397,6 +8711,31 @@
     },
     {
       "a": "project/claude-opus-5-5/medium",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.25327,
+        "both_wrong_same": 0.01155,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.014,
+        "disagree": 0.2484
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01155,
+          0.01717
+        ],
+        "disagree": [
+          0.24387,
+          0.25327
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/medium",
       "b": "project/gpt-6-luna/high",
       "run1": {
         "disagree": 0.11292,
@@ -8841,6 +9180,31 @@
         "disagree": [
           0.03671,
           0.0991
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/high",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.26352,
+        "both_wrong_same": 0.01339,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0148,
+        "disagree": 0.2559
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01339,
+          0.01609
+        ],
+        "disagree": [
+          0.25003,
+          0.26352
         ]
       },
       "run_pairs": 9
@@ -9297,6 +9661,31 @@
     },
     {
       "a": "project/claude-sonnet-5-5/low",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.25316,
+        "both_wrong_same": 0.01436,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0154,
+        "disagree": 0.2536
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01403,
+          0.01878
+        ],
+        "disagree": [
+          0.24636,
+          0.25791
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/low",
       "b": "project/gpt-6-luna/high",
       "run1": {
         "disagree": 0.11659,
@@ -9747,6 +10136,31 @@
     },
     {
       "a": "project/claude-sonnet-5-5/medium",
+      "b": "project/gemini-4-neon/medium",
+      "run1": {
+        "disagree": 0.25348,
+        "both_wrong_same": 0.01555,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0159,
+        "disagree": 0.2525
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01425,
+          0.01824
+        ],
+        "disagree": [
+          0.24506,
+          0.2592
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/medium",
       "b": "project/gpt-6-luna/high",
       "run1": {
         "disagree": 0.11519,
@@ -10191,6 +10605,456 @@
         "disagree": [
           0.04513,
           0.10623
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6-luna/high",
+      "run1": {
+        "disagree": 0.29137,
+        "both_wrong_same": 0.03206,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0288,
+        "disagree": 0.2893
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.02407,
+          0.03206
+        ],
+        "disagree": [
+          0.27583,
+          0.29882
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6-luna/low",
+      "run1": {
+        "disagree": 0.29191,
+        "both_wrong_same": 0.03034,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0284,
+        "disagree": 0.3096
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.02386,
+          0.03217
+        ],
+        "disagree": [
+          0.28835,
+          0.34686
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6-luna/medium",
+      "run1": {
+        "disagree": 0.29375,
+        "both_wrong_same": 0.0299,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0282,
+        "disagree": 0.3064
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.0244,
+          0.03271
+        ],
+        "disagree": [
+          0.28749,
+          0.33164
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.1-terra/high",
+      "run1": {
+        "disagree": 0.25273,
+        "both_wrong_same": 0.02764,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.024,
+        "disagree": 0.2715
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.02019,
+          0.02872
+        ],
+        "disagree": [
+          0.25057,
+          0.30735
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.1-terra/low",
+      "run1": {
+        "disagree": 0.25111,
+        "both_wrong_same": 0.02904,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0276,
+        "disagree": 0.2683
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.02407,
+          0.03044
+        ],
+        "disagree": [
+          0.24808,
+          0.30692
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.1-terra/medium",
+      "run1": {
+        "disagree": 0.25327,
+        "both_wrong_same": 0.02753,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0264,
+        "disagree": 0.2611
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.02353,
+          0.02915
+        ],
+        "disagree": [
+          0.25121,
+          0.27766
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.2-astra/high",
+      "run1": {
+        "disagree": 0.25003,
+        "both_wrong_same": 0.01047,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0101,
+        "disagree": 0.2501
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.00853,
+          0.01166
+        ],
+        "disagree": [
+          0.24646,
+          0.25435
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.2-astra/low",
+      "run1": {
+        "disagree": 0.24938,
+        "both_wrong_same": 0.01263,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0119,
+        "disagree": 0.2492
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.0109,
+          0.01306
+        ],
+        "disagree": [
+          0.24506,
+          0.25327
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.2-astra/medium",
+      "run1": {
+        "disagree": 0.24592,
+        "both_wrong_same": 0.01717,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0152,
+        "disagree": 0.2469
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01015,
+          0.01824
+        ],
+        "disagree": [
+          0.24258,
+          0.25381
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.2-sol/high",
+      "run1": {
+        "disagree": 0.24754,
+        "both_wrong_same": 0.0176,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0161,
+        "disagree": 0.2496
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01306,
+          0.01997
+        ],
+        "disagree": [
+          0.2469,
+          0.25489
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.2-sol/low",
+      "run1": {
+        "disagree": 0.25791,
+        "both_wrong_same": 0.01349,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0137,
+        "disagree": 0.254
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01209,
+          0.01565
+        ],
+        "disagree": [
+          0.2496,
+          0.25888
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/gpt-6.2-sol/medium",
+      "run1": {
+        "disagree": 0.25629,
+        "both_wrong_same": 0.01015,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.012,
+        "disagree": 0.2526
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01004,
+          0.01511
+        ],
+        "disagree": [
+          0.24981,
+          0.25629
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/grok/high",
+      "run1": {
+        "disagree": 0.26093,
+        "both_wrong_same": 0.01522,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0186,
+        "disagree": 0.2574
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01468,
+          0.02591
+        ],
+        "disagree": [
+          0.2496,
+          0.26374
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/grok/low",
+      "run1": {
+        "disagree": 0.26223,
+        "both_wrong_same": 0.02893,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0263,
+        "disagree": 0.263
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.02332,
+          0.0299
+        ],
+        "disagree": [
+          0.25251,
+          0.27281
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/grok/medium",
+      "run1": {
+        "disagree": 0.26255,
+        "both_wrong_same": 0.02289,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0208,
+        "disagree": 0.2583
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01684,
+          0.02569
+        ],
+        "disagree": [
+          0.25435,
+          0.26255
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/muse-wonder-full-1.0/high",
+      "run1": {
+        "disagree": 0.25089,
+        "both_wrong_same": 0.01641,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0181,
+        "disagree": 0.2489
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01576,
+          0.02148
+        ],
+        "disagree": [
+          0.24538,
+          0.25489
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/muse-wonder-full-1.0/low",
+      "run1": {
+        "disagree": 0.25683,
+        "both_wrong_same": 0.01565,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0173,
+        "disagree": 0.2525
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01457,
+          0.02224
+        ],
+        "disagree": [
+          0.24798,
+          0.25877
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/gemini-4-neon/medium",
+      "b": "project/muse-wonder-full-1.0/medium",
+      "run1": {
+        "disagree": 0.31253,
+        "both_wrong_same": 0.01457,
+        "positions": 9263,
+        "documents": 18
+      },
+      "mean_over_run_pairs": {
+        "both_wrong_same": 0.0179,
+        "disagree": 0.2693
+      },
+      "range_over_run_pairs": {
+        "both_wrong_same": [
+          0.01457,
+          0.02192
+        ],
+        "disagree": [
+          0.2456,
+          0.31253
         ]
       },
       "run_pairs": 9
