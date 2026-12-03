@@ -8,13 +8,13 @@ Every commit carries `Signed-off-by:`.
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-8, Open Questions 1 to 3) and the `design-system` delta
 - [x] 1.3 `openspec validate widen-easter-eggs --strict` green (2026-12-02)
 - [x] 1.4 Fable reviews the final text (P107, P110: the instruction files' rule changes). Done 2026-12-02: "approve with fixes", 1 blocker, 8 should-fix and 7 nits. Fixed in one commit: the blocker, should-fix 1 to 5, 7 and 8, and nits 1 to 4. Should-fix 6 (cut the HTML diffs to one page) was refused, because the integrator's brief asks for one diff per page; the task is a scripted loop, now in one theme
-- [ ] 1.5 Astra reviews the final text after the Codex quota resets; accepted findings applied before the proposal merges into its base
+- [x] 1.5 Astra reviews the final text after the Codex quota resets; accepted findings applied before the proposal merges into its base. Done 2026-12-03: "approve-with-fixes", should-fix 1 to 5 and nits 6 to 9 applied in one commit; nit 10 (a CSS `content:` check) left out as a new check for a gap that predates this change
 
 ## 2. Gate: Fred approves
 
-- [ ] 2.1 Fred answers Open Questions 1 to 3. Record the answers in `design.md`, and adjust D-4, D-6 and the delta if an answer differs from its default
+- [x] 2.1 Fred answers Open Questions 1 to 3. Record the answers in `design.md`, and adjust D-4, D-6 and the delta if an answer differs from its default. Done: P112, all three (a), recorded in `design.md` → Answers
 - [ ] 2.2 Proposal merged into `feat/widen-easter-eggs`
-- [ ] 2.3 The build pull requests of rows 10, 19 and 22 are merged on `main`, each with its one rename (`mj12`, `tic-tac`, `WhereIsEverybody`) (D-6, Open Question 3). The build starts from that `main`
+- [ ] 2.3 The build pull requests of rows 10, 19 and 22 are merged on `main`, each with its one rename (`mj12`, `tic-tac`, `WhereIsEverybody`) (D-6, answer 3). The build starts from that `main`
 
 ## 3. Build
 
@@ -33,9 +33,9 @@ Every commit carries `Signed-off-by:`.
   - `CLAUDE.md`, `AGENTS.md`, `openspec/project.md`, `docs/decisions.md`.
 
 - [ ] 3.1 **Tests first.** In `test/design.test.ts`:
-  - replace `eggNames` with the D-3 table, including the rows `mj12`, `tic-tac` (`public/assets/rankings/**/*.css`, `src/rankings/page.tsx`) and `where-is-everybody` (`src/dashboard/page.tsx`), and the files rows 10, 24 and 33 brought (D-6);
-  - write the default-deny check over contents and paths, the every-row-is-used check, the page and header check, and the `/health` header check;
-  - move the gallery egg check out of "renders the staging theme from query, cookie or default…" into its own test "The rendered gallery carries no egg", using the table and reading `class` inside `svg` and `figure`;
+  - replace `eggNames` with the D-3 table, including the rows `mj12` (`test/hidden-tests.test.ts`), `tic-tac` (`public/assets/rankings/**/*.css`, `src/rankings/page.tsx`) and `where-is-everybody` (`src/dashboard/page.tsx`), and the files rows 10, 24 and 33 brought (D-6);
+  - write the default-deny check over contents and paths (and over the path of every file under `public/`, where no name is allowed), the every-row-is-used check, the page and header check, and the `/health` header check;
+  - move the gallery egg check out of "renders the staging theme from query, cookie or default…" into its own test "The rendered gallery carries no egg", using the table and reading `class` on or inside `svg` and `figure`;
   - in "Eggs live only in the files the table lists", assert that the shell's footer carries `foot-grid setka` and the container keeps `wrap`, and do not count `test/design.test.ts` as a use;
   - retitle the old test to "Eggs live only in the files the table lists".
 
@@ -62,9 +62,9 @@ Every commit carries `Signed-off-by:`.
   Then run `git grep -n -w -e LiveDot -e sweepLeases -- src test scripts openspec/changes docs ':!openspec/changes/widen-easter-eggs'`. It returns nothing. Reading each amended line shows `fooFighter` and `fataMorgana` where `agent` and `stale` were.
 - [ ] 3.6 **Instruction files.**
   - New invariants 8 and 11 (D-2) in `CLAUDE.md` and `AGENTS.md`, which stay identical (`diff` is empty), and invariant 8 in `openspec/project.md`.
-  - One `docs/decisions.md` row for P109 to P111 and this change.
+  - One `docs/decisions.md` row for P109 to P112 and this change.
   - `README.md` is unchanged (it names none of these symbols).
 - [ ] 3.7 **Checks.** Run `npm run typecheck`, then `npm test` (green, with the count of tests), then `openspec validate widen-easter-eggs --strict`. Record each [measured].
 - [ ] 3.8 **HTML diff.** Render each page on the local Worker before and after the renames: `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, a missing page, `/_gallery`, `/benchmark`, and `/rankings` and `/dashboard` as merged. Each diff is empty, because no class or text changed. For `/health`, the headers differ only by `X-Twining` and the body is identical. Attach the diffs to the pull request.
-- [ ] 3.9 **Review the diff.** `git diff` against `main` changes identifier tokens, the test table and checks, the header line and the documents only. No JSON key, SQL string, route, test title or stored name changes.
+- [ ] 3.9 **Review the diff.** `git diff` against `main` changes identifier tokens, the test table and checks, the header line and the documents only. No JSON key, SQL string, route, stored name or test title changes, except the test titles listed in 3.1. In `src/desk/leases.ts`, which builds the lease replies agents read, only the function name changes.
 - [ ] 3.10 **Pull request** `feat/widen-easter-eggs` → `main`, with the results above and the list of renames.

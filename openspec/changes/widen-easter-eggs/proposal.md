@@ -47,4 +47,4 @@ None.
 - **Documents:** `CLAUDE.md`, `AGENTS.md`, `openspec/project.md` and `docs/decisions.md`. `README.md` names none of these symbols.
 - **Performance:** no page gains a byte. Every rename is an identifier that never reaches HTML. `/health` gains one header line of 35 bytes [measured on the string `X-Twining: real-and-not-visionary` with its CRLF; on-the-wire size with HTTP/2 header compression estimated until built] (D-7).
 - **Process:** the standing easter-egg paragraph of the build briefs (`14-panel/prompts/review-fixes/easter-eggs-brief-line.md`, in the planning folder outside the repository) is how future builds pick names. It is cited here and is not copied into the repository.
-- **Review:** written by Opus 5.5. Fable reviews the final text because the rule in the instruction files changes (P107, P110). An Astra review of the final text is owed after the Codex quota resets.
+- **Review:** written by Opus 5.5. Fable reviews the final text because the rule in the instruction files changes (P107, P110). Fred approved it with all three suggested answers (P112). Astra reviewed the final text on 2026-12-03 (approve-with-fixes), and the fixes are applied.

@@ -32,6 +32,7 @@ Non-goals:
 
 - The requirement keeps its title. It drops the ten-name list and states the rule of invariant 11 below: one meaning and one thing per name, in any spelling. It names the places a name may appear and makes the table in `test/design.test.ts` the in-repository registry of the files each name may appear in. The pull request that first uses a name adds its row.
 - Every exclusion stays, word for word where the old text had one: page text, alt text, ARIA, URLs, cookie names and values, and the theme values `light` and `dark`. From the list and invariant 8: nothing stored or exchanged; never in a document, a legal text, an error a person must act on or a figure.
+- The rule governs the names the project writes: identifiers, classes and copy. People's data, such as handles, and the text of transcribed documents are outside it and are never reworded to meet it (Astra, should-fix 5).
 - Meanings stay in the list and the map, outside the repository. Fable's should-fix 6 on the map: the repository must not cite a file it does not hold as its registry.
 - Rejected: listing all 18 names in the spec. Every build that picks a name would then have to modify the design-system spec.
 
@@ -68,9 +69,9 @@ const squash = (text: string) => text.toLowerCase().replace(/[-_]/g, "");
 
 The build adds the rows of rows 10, 19 and 22 (`mj12`, `tic-tac`, `where-is-everybody`), and the files that rows 10, 24 and 33 bring to existing rows (D-6). Checks:
 
-1. **Default deny.** For every path in `repositoryText` outside the knowledge paths (`openspec/`, `docs/`, `CLAUDE.md`, `AGENTS.md`, `README.md`) and `test/design.test.ts`: if `squash(source)` or `squash(path)` contains `squash(name)`, the path must match one of that name's patterns. It covers every file type that `repositoryText` reads (`src/**/*.json`, `test/fixtures/**`, `scripts/*.sh`, config files), and file paths too (Fable blocker 3 on the map). Matching ignores case, `-` and `_`, so `crashTestDummy`, `crash-test-dummy` and `CRASH_TEST_DUMMY` are one name.
+1. **Default deny.** For every path in `repositoryText` outside the knowledge paths (`openspec/`, `docs/`, `CLAUDE.md`, `AGENTS.md`, `README.md`) and `test/design.test.ts`: if `squash(source)` or `squash(path)` contains `squash(name)`, the path must match one of that name's patterns. It covers every file type that `repositoryText` reads (`src/**/*.json`, `test/fixtures/**`, `scripts/*.sh`, config files), and file paths too (Fable blocker 3 on the map). The path check also reads the key of every file under `public/`, so fonts and images count, and allows no name in any `public/` path whatever its row: a served path is a URL (Astra, should-fix 3). Matching ignores case, `-` and `_`, so `crashTestDummy`, `crash-test-dummy` and `CRASH_TEST_DUMMY` are one name.
 2. **Every row is used.** Each name occurs in at least one file its row allows, `test/design.test.ts` not counting (it holds the table). A stale row fails, and so does a rename that never happened. This is the check that is red before the renames.
-3. **Rendered pages.** The gallery check uses the table instead of the old regex. The same check (text, every attribute except `class`, and `class` too inside `svg` and `figure` elements, so no egg reaches a figure) also runs over the staging HTML of `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status` and a missing page. Each later build adds its page to that list.
+3. **Rendered pages.** The gallery check uses the table instead of the old regex. The same check (text, every attribute except `class`, and `class` too on or inside `svg` and `figure` elements, so no egg reaches a figure) also runs over the staging HTML of `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, `/benchmark`, `/rankings`, `/dashboard` (signed in) and a missing page, and over one chart download `/benchmark/chart/<id>.svg`. Each later build adds its page to that list.
 4. **Headers.** The check covers `/health` and the pages in item 3. No response header contains a name, except `X-Twining` on `/health` (so `Set-Cookie` is covered). `/health` must send `X-Twining: real-and-not-visionary`, and its JSON body stays `{ ok: true, environment: "staging" }`.
 5. The benchmark's own check that "`benchmark.css` names no easter-egg token" stays as it is.
 
@@ -95,8 +96,8 @@ All five are identifiers inside the Worker or the tests. None is rendered, store
 - **Paths.** Every path in the last column is under `openspec/changes/`. Only the symbol token changes in those lines. The words "live dot" and "stale totals" are English and stay, and so does every scenario title (none names a symbol above). So does `STALE_AFTER_SECONDS`, which `CLAUDE.md` names.
 - **Left out, with the reason:**
   - `hasExcludedSign` → `keepOriginalSign`: a loose fit. The function flags any punctuation beside a digit and any currency sign, and keeps nothing.
-  - The `// foo, as in fighter` comment: invariant 11 has no place for comments (Open Question 1).
-  - `ERR_701_UNIDENTIFIED` on the unhandled-error log: not a rename. It changes logged text that the static-pages spec fixes and two tests assert, and it is the one error line an operator must act on (Open Question 2).
+  - The `// foo, as in fighter` comment: invariant 11 has no place for comments (answer 1, P112).
+  - `ERR_701_UNIDENTIFIED` on the unhandled-error log: not a rename. It changes logged text that the static-pages spec fixes and two tests assert, and it is the one error line an operator must act on (answer 2, P112).
   - `seedSet`, `verifySet` and `readPublication`: no list name fits.
 
 ### D-5. `X-Twining` on `/health`
@@ -112,7 +113,7 @@ All five are identifiers inside the Worker or the tests. None is rendered, store
 - **Then.** This change's build starts from `main` after those merges. It adds their three rows to the table. It renames the `main` symbols wherever `main` then uses them, with the language service, so every use is found. The uses the map found:
   - row 10, `test/hidden-tests.test.ts`: `person` at 9, 35, 324 and 402; `agent` at 9, 36, 37, 325 and 403; `sweepLeases` at 5 and 349, and in the text `add-hidden-tests-and-holds/design.md:20`. Rows `crash-test-dummy` and `foo-fighter` already cover `test/`; `moon-dust` gains `test/hidden-tests.test.ts`.
   - row 19, `test/rankings.test.ts`: `agent` at 12, 46, 47, 541 and 542.
-  - row 24, if merged by then: `LiveDot` in `src/analytics/page.tsx:3,69` and `test/analytics.test.ts:2,259`; `stale`, which becomes a field of `readPublication`'s in-process result, in `src/pages/status.tsx:22,23,27,35,38` and `src/analytics/page.tsx:41,69,70`; texts `add-analytics-page/design.md:68,128`. Rows `green-fireball` and `fata-morgana` gain those two source files.
+  - row 24, if merged by then: `LiveDot` in `src/analytics/page.tsx:3,69` and `test/analytics.test.ts:2,259`; `stale`, which becomes a field of `readPublication`'s in-process result, in `src/pages/status.tsx:22,23,27,35,38` and `src/analytics/page.tsx:41,69,70`; texts `add-analytics-page/design.md:68,128`. Row `green-fireball` gains `src/analytics/page.tsx` and `test/analytics.test.ts`; row `fata-morgana` gains `src/analytics/page.tsx`.
   - row 33, if merged by then: `LiveDot` in `test/static-pages.test.ts:505`.
   - `site-fixes`: no symbol. Its 11 lines in `test/design.test.ts` are merged by hand.
   - A build that lands after this change (row 24, row 33 or any other) renames the symbols it calls in its own merge from `main`, amends its own design lines, and adds its files to the rows.
@@ -134,11 +135,13 @@ The site-shell budget is unchanged. No class, stylesheet, script, font or text c
 - Substring matching can hit by chance, for example `mj12` inside a hash in a fixture. The test then fails loudly and the name's row or the fixture is fixed. Fable simulated 21 names over seven trees and found no false positive.
 - Amended approved texts read differently from what Fred approved, though only by symbol tokens. The pull request lists every amended line.
 - The design test and `site-fixes` conflict in `test/design.test.ts`, merged by hand.
-- A row grants a whole file. In `src/index.tsx` (the `moon-dust` and `x-twining` rows), the test cannot tell an identifier from a route, a JSON key or a job name. Accepted: the build's `git diff` review (task 3.9) covers it, and an exact-spelling count was judged more machinery than the risk.
+- A row grants a whole file. In `src/index.tsx` (the `moon-dust` and `x-twining` rows) and in `src/desk/leases.ts` (the `moon-dust` row; it builds the `/desk` lease replies that agents read), the test cannot tell an identifier from a route, a JSON key, a status word or a job name. Accepted: the build's `git diff` review (task 3.9) covers both files, and in `src/desk/leases.ts` only the function name changes, and an exact-spelling count was judged more machinery than the risk.
 - Squash matching also refuses real words in visitor copy and fixtures, such as "Venus", "Project Twinkle", "MJ-12" or "Tic-Tac". Nothing fails today. A later page that needs such a word must reword it, because adding the file to the row would open it to the egg.
 - A later list name that contains an allocated one (`project-twinkle`, `tic-tac-lease`) can be used only where the shorter name's row allows it.
 
-## Open Questions
+## Answers
+
+Answered by P112 (2026-12-02): 1 (a), 2 (a), 3 (a). The options stay below for the record.
 
 1. **The `// foo, as in fighter` comment.**
    - (a) Leave it out, so invariant 11 keeps no place for comments.
@@ -154,4 +157,4 @@ The site-shell budget is unchanged. No class, stylesheet, script, font or text c
    - (a) Wait for all three.
    - (b) Land without it. The late build then renames the `main` symbols it calls in its own merge from `main`, and adds its own row.
 
-   Default: (a). It is one rename pass, and no build branch has to chase renamed symbols. Take (b) only if a row is blocked for more than a day.
+   Default: (a). It is one rename pass, and no build branch has to chase renamed symbols.
