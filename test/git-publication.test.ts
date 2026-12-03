@@ -613,6 +613,15 @@ describe("archive publication ticks", () => {
     await tick(501); expect((await row())!.state).toBe("closed"); expect(await finished()).toHaveLength(0);
     expect(await publicationState(db, document)).toEqual({ state: "stopped", reason: null, pr: 1 });
   });
+  it("opens a new pull request when only an older closed one exists for the branch", async () => {
+    await sourceDocument(); archive.lose("POST", "pulls"); await expect(tick()).rejects.toThrow(); archive.close(1);
+    await tick(501); expect((await row())!.state).toBe("closed");
+    archive.pulls.get(1)!.created_at = new Date(500_000).toISOString();
+    await db.prepare("DELETE FROM publications WHERE document = ? AND revision = 1 AND state IN ('closed','withdrawn','changed','failed')").bind(document).run();
+    archive.status("POST", "pulls", 502); await expect(tick(4000)).rejects.toThrow();
+    await tick(4001); expect((await row())!.state).toBe("open"); expect((await row())!.pr).not.toBe(1);
+    expect(archive.pulls.size).toBe(2);
+  });
   it("moves an opening row to the changed bundle's branch", async () => {
     await sourceDocument(); archive.status("POST", "git/trees", 502); await expect(tick()).rejects.toThrow(); const old = (await row())!.branch;
     await db.prepare("UPDATE registry_files SET blob = ?").bind("e".repeat(40)).run(); await tick(501);
@@ -729,6 +738,13 @@ describe("archive publication ticks", () => {
     expect(archive.writes.slice(before)).toHaveLength(0);
     expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'publication'").first("outcome")).toBe("ok");
   });
+  it("does not claim another document while an opening row fails to read", async () => {
+    await sourceDocument(); archive.status("POST", "pulls", 502); await expect(tick()).rejects.toThrow();
+    const other = await english(); archive.status("GET", "pulls", 502);
+    await expect(tick(501)).rejects.toThrow(`Archive GitHub HTTP 502 (document ${(await hash(document)).slice(0, 16)})`);
+    expect(await db.prepare("SELECT count(*) AS n FROM publications").first("n")).toBe(1);
+    expect(await row(other.document)).toBeNull();
+  });
   it("retries a forbidden tree without rate limit headers", async () => {
     await sourceDocument(); archive.status("POST", "git/trees", 403);
     const note = `Archive GitHub HTTP 403 (document ${(await hash(document)).slice(0, 16)})`;
@@ -784,6 +800,23 @@ describe("archive publication ticks", () => {
     expect(archive.pulls.get(1)!.state).toBe("closed"); expect(archive.writes.filter(r => r.method === "PATCH")).toHaveLength(1);
     expect(await row()).toMatchObject({ state: "withdrawn", reason: "ineligible" }); expect(await finished()).toHaveLength(0);
   });
+  it("does not close the pull request its own row holds after an overlapping recovery", async () => {
+    await sourceDocument(); archive.status("POST", "git/trees", 502); await expect(tick()).rejects.toThrow(); await fresh(501);
+    let reachedRef!: () => void, releaseRef!: () => void;
+    const reached = new Promise<void>(resolve => { reachedRef = resolve; });
+    const release = new Promise<void>(resolve => { releaseRef = resolve; });
+    const waiting: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === "POST" && new URL(request.url).pathname.endsWith("/git/refs")) { reachedRef(); await release; }
+      return archive.fetch(input, init);
+    };
+    const opening = runJob(db, "publication", 501, () => publish(environment, 501, waiting, 0));
+    await reached;
+    try { await tick(501); } finally { releaseRef(); }
+    await opening;
+    expect(archive.writes.filter(r => r.method === "PATCH")).toHaveLength(0); expect(archive.pulls.get(1)!.state).toBe("open");
+    expect(await row()).toMatchObject({ state: "open", pr: 1 });
+  });
   it("withdraws an open pull when its project becomes a contest", async () => {
     await sourceDocument(); await tick(); await db.prepare("UPDATE projects SET kind = 'contest'").run();
     await tick(501); expect(archive.pulls.get(1)!.state).toBe("closed");
@@ -824,6 +857,16 @@ describe("archive publication ticks", () => {
     expect(pull.body).toContain("node scripts/verify.ts " + quoted);
     expect(pull.body).toContain(`https://github.com/stillaloneorg/archive-staging/tree/${pull.head.sha}/br/br-test/${encoded}`);
     expect(pull.body.replace(/`[^`]*`/g, "")).not.toContain("@");
+  });
+  it("keeps a backtick in a holder file name inside the code span of the pull request body", async () => {
+    await sourceDocument({ blank: true }); const renamed = collection + "/INVENTED`@name", renamedDocument = renamed + "/d001";
+    await db.prepare("UPDATE files SET id = ? WHERE id = ?").bind(renamed, file).run();
+    await db.prepare("UPDATE units SET file = ?, document = ? WHERE document = ?").bind(renamed, renamedDocument, document).run();
+    await db.prepare("UPDATE english SET document = ? WHERE document = ?").bind(renamedDocument, document).run();
+    await db.prepare("UPDATE leases SET document = ? WHERE document = ? AND kind = 'cutting'").bind(renamed, file).run();
+    await db.prepare("UPDATE registry_files SET path = ? WHERE path = ?").bind("projects/" + renamed + ".yaml", "projects/" + file + ".yaml").run();
+    await tick(); const pull = archive.pulls.get(1)!;
+    expect(pull.body).toContain("`` " + renamedDocument + " ``"); expect(pull.body).not.toContain("`" + renamedDocument + "`");
   });
   it("ignores a live row belonging to the production archive", async () => {
     await sourceDocument();

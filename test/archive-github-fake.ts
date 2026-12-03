@@ -4,6 +4,7 @@ type Files = Record<string, string>;
 type Tree = { path: string; type: "tree" | "blob"; sha: string; mode: string }[];
 type Commit = { sha: string; tree: { sha: string }; parents: { sha: string }[]; message: string };
 type Pull = { number: number; state: "open" | "closed"; merged: boolean; merge_commit_sha: string | null;
+  created_at: string; merged_at: string | null;
   head: { ref: string; sha: string }; base: { ref: string; repo: { full_name: string } }; title: string; body: string };
 
 async function objectId(kind: string, bytes: Uint8Array) {
@@ -87,7 +88,7 @@ export class FakeArchive {
       if (text === null) delete files[path]; else files[path] = await this.blob(text);
     }
     const sha = await this.commit(await this.tree(files), [this.refs.get("main")!, pull.head.sha], "Fred merges");
-    this.refs.set("main", sha); pull.merged = true; pull.state = "closed"; pull.merge_commit_sha = sha; return sha;
+    this.refs.set("main", sha); pull.merged = true; pull.merged_at = new Date().toISOString(); pull.state = "closed"; pull.merge_commit_sha = sha; return sha;
   }
   async push(pr: number) {
     const pull = this.pulls.get(pr)!, head = pull.head.sha;
@@ -147,9 +148,10 @@ export class FakeArchive {
       return Response.json([...this.pulls.values()].filter(p => this.ignoreHead || "stillaloneorg:" + p.head.ref === url.searchParams.get("head")));
     }
     if (method === "POST" && route === "pulls") {
-      if ([...this.pulls.values()].some(p => p.head.ref === body.head)) return new Response(null, { status: 422 });
+      if ([...this.pulls.values()].some(p => p.head.ref === body.head && p.state === "open")) return new Response(null, { status: 422 });
       const number = this.pulls.size + 1;
       const pull: Pull = { number, title: body.title, body: body.body, state: "open", merged: false, merge_commit_sha: null,
+        created_at: new Date().toISOString(), merged_at: null,
         head: { ref: body.head, sha: this.refs.get(body.head)! }, base: { ref: body.base, repo: { full_name: this.repository } } };
       this.pulls.set(number, pull); return Response.json(pull);
     }
