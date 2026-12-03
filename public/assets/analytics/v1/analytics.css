@@ -1,0 +1,10 @@
+.analytics{padding-block:var(--space-7) var(--space-8)}
+.analytics>*+*{margin-top:var(--space-5)}
+.seg{display:inline-flex;padding:3px;gap:3px;background:var(--band);border:1px solid var(--angel-hair);border-radius:12px;box-shadow:inset 0 1px 2px var(--shadow)}
+.seg a,.seg span{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 16px;border-radius:9px;font-weight:600;font-size:14px;text-decoration:none}
+.seg a{color:var(--action)}
+.seg a:hover{background:var(--tint);color:var(--action-hover)}
+.seg a:focus-visible{outline-offset:2px}
+.seg span{background:var(--text);color:var(--page);box-shadow:0 1px 2px var(--shadow-2)}
+.analytics .state{color:var(--text-2);font-size:14px;margin-left:var(--space-2)}
+@media (max-width:640px){.seg{display:flex}.seg a,.seg span{flex:1 1 0;padding:0 8px;font-size:13px;text-align:center}}

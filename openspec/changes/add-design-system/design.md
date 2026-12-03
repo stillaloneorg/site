@@ -147,7 +147,7 @@ Taken from the prompt's out-of-scope list:
 
 **D-10 Components are CSS classes first.** JSX components exist only where markup carries structure or accessibility wiring:
 - `Field`, which wires the label, hint and error;
-- `Readout`, `Notice`, `Card` and `LiveDot`;
+- `Readout`, `Notice`, `Card` and `GreenFireball`;
 - the shell.
 
 Buttons and the table are classes used on plain elements. That keeps rows 04, 06 and 11 free to write their own markup.
