@@ -167,6 +167,7 @@ The privacy section is outside the accepted Terms (row 25 static-pages requireme
 - An error page reached by a visitor who has not chosen asks nothing, so it is counted only for visitors who said yes elsewhere.
 - A secret placed by a later row in an attribute (a hidden input, a link target) on a measured page would not be masked by text masking; invariant 6 forbids such a page and the marker run checks attributes.
 - Pages reached from a search or a filtered view are not recorded (Answer 2); GA4 still counts them.
+- A measured page sets no Referrer-Policy of its own: on a browser whose default is no-referrer-when-downgrade, requests to the measurement tools from an address with a query (for example /rankings?find=<handle>) carry that address in Referer. It can hold a public handle or a next path, never a secret link. Accepted (review row 8); current Chrome, Firefox and Safari default to strict-origin-when-cross-origin.
 
 ## Rollback
 
