@@ -335,7 +335,9 @@ describe("row 25: film and pages", () => {
       expect(pageText(later)).not.toMatch(/Fundo OVNI/i);
       if (state !== "open") continue;
       await expectLabel(next, /Bitcoin/i, "Planned", /stamp job/i);
-      await expectLabel(later, /Algorand/i, "Later");
+      await expectLabel(next, /A post-quantum stamp for the record, on Algorand/, "Planned", /nightly stamp to be running first/);
+      await expectLabel(later, /From every night to every event/, "Later", /an Algorand developer to check the design/);
+      expect(pageText(main)).not.toContain("An Algorand stamp for every event");
       expect(pageText(now)).toMatch(/Science\s*[:.]?\s*Nothing open yet\./);
       for (const id of ["vp-timeline", "vp-map", "vp-search"]) {
         expect(await elements(main, `[id="${id}"]`)).toHaveLength(1);
