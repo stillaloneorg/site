@@ -1,38 +1,38 @@
 ## ADDED Requirements
 
-### Requirement: One manifest per night lists every changed archive file
-The archive's nightly workflow SHALL list every path changed on `main` between the head covered by the previous manifest (none for the first) and `main`'s head at the run, leaving out every path under `proofs/`, one line per path sorted by its UTF-8 bytes: the SHA-256 of the file's bytes at the head and `A` for an added or changed path, or the SHA-256 of its bytes at the base and `D` for a removed one, after a header naming the format, repository, date, base and head, with LF line ends and a final newline. A run with no changed path SHALL write no manifest and SHALL still upgrade pending proofs. A failed run SHALL write nothing, and the next run SHALL cover its changes.
+### Requirement: One manifest per date lists every changed archive file
+The archive's nightly workflow SHALL list every path changed on `main` between the head covered by the previous manifest (none for the first) and `main`'s head at the run's start, read as NUL-separated path bytes and leaving out every path under `proofs/`, one line per path sorted by its bytes: the SHA-256 of the blob's bytes at the head and `A` for an added or changed path, or the SHA-256 of its bytes at the base and `D` for a removed one, after a header naming the format, repository, date, start time, base and head, with LF line ends and a final newline. It SHALL stop when the base is not an ancestor of the head. It SHALL write at most one manifest per UTC date and SHALL never overwrite one. A run with no changed path SHALL write no manifest and SHALL still upgrade pending proofs. A failed run SHALL write nothing, and the next run SHALL cover its changes.
 
 #### Scenario: The manifest bytes match the fixture
-- **GIVEN** a fixture repository whose base commit has `a.md` and `b.md` and whose head changes `b.md`, removes `a.md`, adds `c/d.md` and adds `proofs/2026-12-03/manifest.txt`
+- **GIVEN** a fixture repository whose base commit has `a.md` and `b.md` and whose head changes `b.md`, removes `a.md`, adds `c/ação.md` and adds `proofs/2026-12-03/manifest.txt`
 - **WHEN** `scripts/manifest.ts` runs for the date 2026-12-04
-- **THEN** its output equals the fixture manifest byte for byte: the header, then `D` for `a.md` with the base bytes' hash, `A` for `b.md` and `c/d.md`, and nothing under `proofs/`
+- **THEN** its output equals the fixture manifest byte for byte: the header, then `D` for `a.md` with the base bytes' hash, `A` for `b.md` and for `c/ação.md` written as its UTF-8 bytes, and nothing under `proofs/`
 
 #### Scenario: A day without change writes no stamp and proof-only commits cannot start another
 - **GIVEN** a repository whose only commit since the last manifest's head adds an upgraded proof under `proofs/`
 - **WHEN** `scripts/manifest.ts` runs
 - **THEN** it reports no change and writes no file
 
-#### Scenario: A missed night is covered by the next
-- **GIVEN** a last manifest covering head H1, a failed run on the next night, and two merges since H1
-- **WHEN** the following night's run builds its manifest
-- **THEN** its base is H1 and it lists the paths of both merges
+#### Scenario: A missed night is covered by the next and a date is stamped once
+- **GIVEN** a last manifest covering head H1, a failed run on the next night, two merges since H1, and then a second run on the same date after a third merge
+- **WHEN** the following night's run builds its manifest, and the second run that date starts
+- **THEN** the first manifest's base is H1 and it lists the paths of both merges, and the second run writes no manifest and leaves the first unchanged
 
 ### Requirement: Proofs live in the archive and are upgraded until confirmed
-The workflow SHALL stamp each new manifest with the pinned reference client, keep the proof beside it as `manifest.txt.ots`, upgrade every pending proof each night, record each night's state, calendars that answered, and for a confirmed proof the block height and the block time with its source in `proofs/<date>/status.json`, and SHALL put all of it in one pull request touching only `proofs/`. It SHALL never write to `main` directly and SHALL never change a path outside `proofs/`.
+The workflow SHALL run one at a time per repository, only in `archive-staging` until launch, SHALL stamp each new manifest with the pinned reference client, keep the proof beside it as `manifest.txt.ots` and record its submission time and the calendars that answered in `proofs/<date>/status.json`, SHALL try to upgrade every pending proof each night, each on its own, and SHALL mark a proof confirmed only when the Merkle root it commits to at the named height equals that block header's root from the recorded source, recording height, block time and source. It SHALL commit only the named files, SHALL make no commit when nothing changed, and SHALL put its commits in one pull request touching only `proofs/`, pushed against the branch tip it read. It SHALL never write to `main` directly.
 
 #### Scenario: Status is read from the client's own output
-- **GIVEN** `ots info` outputs recorded from the pinned client for a pending proof with two calendars and for an upgraded proof with a Bitcoin attestation
+- **GIVEN** recorded outputs of the pinned client for a pending proof with two calendars, for an upgrade that is still pending, and for an upgraded proof with a Bitcoin attestation whose root matches the recorded header
 - **WHEN** `scripts/stamp-status.ts` reads them
-- **THEN** it writes `pending` with the two calendar URLs, and `confirmed` with the recorded height
+- **THEN** it keeps `pending` for the first two without failing the run, and writes `confirmed` with the recorded height for the third
 
 ### Requirement: The desk mirrors written and confirmed stamps once each
-The desk SHALL read the archive's `proofs/` once an hour through a read-only token for the environment's archive repository, and SHALL append, through one guarded batch each, an E9 `written` keyed `<night>/written` together with the manifest's lines in `stamp_files` when a night's manifest is on `main`, and an E9 `confirmed` keyed `<night>/confirmed` with height, block time and its source when that night's status is confirmed. A manifest naming another repository SHALL be refused. A GitHub failure SHALL record a failed run and SHALL write no E9.
+The desk SHALL read the archive's `proofs/` tree at a pinned `main` head once an hour through a read-only token for the environment's archive repository, treating an absent `proofs/` as nothing to mirror, and SHALL, night by night, append through one guarded batch each an E9 `written` keyed `<night>/written` together with the manifest's lines in `stamp_files` when the night's manifest, proof and status are all present and the manifest's SHA-256 matches its status, and an E9 `confirmed` keyed `<night>/confirmed` with height, block time and source when that night's status is confirmed with a changed proof. A manifest naming another repository SHALL be refused. A GitHub failure on a night SHALL write no E9 for that night and SHALL record a failed run. The run SHALL fail with `stamp overdue` while a recently published file has stayed in no manifest for over 36 hours, and with `proof overdue` while a written night has stayed unconfirmed for over 72 hours.
 
 #### Scenario: A night is written once and confirmed later
-- **GIVEN** a fake archive whose `main` holds one night's manifest, pending proof and pending status
-- **WHEN** the mirror runs twice, the fake status changes to confirmed with a height, and the mirror runs again
-- **THEN** one E9 `written` and its `stamp_files` rows exist after the first run and nothing more after the second, and one E9 `confirmed` with the height exists after the third
+- **GIVEN** a fake archive whose `main` holds one night's manifest of 60 lines, pending proof and pending status
+- **WHEN** the mirror runs twice, the fake proof and status change to confirmed with a height, and the mirror runs again
+- **THEN** one E9 `written` with `n` = 60 and its 60 `stamp_files` rows exist after the first run and nothing more after the second, and one E9 `confirmed` with the height exists after the third
 
 #### Scenario: Overlapping mirror runs leave one event per key
 - **GIVEN** a night ready to be mirrored
@@ -40,32 +40,37 @@ The desk SHALL read the archive's `proofs/` once an hour through a read-only tok
 - **THEN** exactly one E9 `written` exists and `stamp_files` holds each line once
 
 #### Scenario: Staging reads only archive-staging and a failure shows in R8
-- **GIVEN** the staging environment and a fake GitHub that answers 502 to the directory listing
+- **GIVEN** the staging environment, a fake archive with no `proofs/` folder, and then a fake GitHub that answers 502 to the second of two nights' trees
+- **WHEN** the mirror runs on each
+- **THEN** every token request names only `archive-staging` with read permission; the first run ends `ok` with nothing written; the second writes the first night's E9 only and records outcome `failed` with a note naming only the status
+
+#### Scenario: A manifest naming another repository is refused
+- **GIVEN** a staging archive whose night's manifest says `repository stillaloneorg/archive`
 - **WHEN** the mirror runs
-- **THEN** the token request names only `archive-staging` with read permission, the `stamps` run records outcome `failed` with a note naming only the status, and no E9 is written
+- **THEN** no E9 is written and the run records outcome `failed` with the note `stamp manifest`
 
 #### Scenario: A dead stamp is a failure, not idle
-- **GIVEN** an E6 written 40 hours ago and no E9 `written` since
+- **GIVEN** an E6 written 40 hours ago whose files are in no manifest, while an older night was just written for other files
 - **WHEN** the mirror runs and finds no new night
 - **THEN** the `stamps` run records outcome `failed` with the note `stamp overdue`
 
 ### Requirement: A document is stamped only when every file of its revision is
-`stampState` SHALL return "stamped" with the latest block among confirmed nights only when every file in the document's latest E6 is listed with the same path and SHA-256 in a confirmed night, except that `file.yaml` may match any listing of its path in a night at or after the E6's; otherwise "pending" with reason `nightly` while a file is unlisted or `bitcoin` while a listing night is only written; and nothing for an unpublished document. A failed read SHALL raise.
+`stampState` SHALL find the document's latest E6 by its key and return "stamped" only when every file in it matches an `A` line in a confirmed night, each file by its lowest confirmed height, with the highest of those heights and the later night on a tie; `file.yaml` SHALL also match a later `A` listing of its path in a night started after the publication and not before the document's own files' night; `D` lines SHALL never match. Otherwise it SHALL return "pending" with reason `nightly` while a file is unmatched or `bitcoin` while a matching night is only written, each with its start time; and nothing for an unpublished document. A failed read SHALL raise.
 
 #### Scenario: A revision stays pending until every file matches, then shows the latest block across nights
-- **GIVEN** a published document whose five own files are in a night confirmed at height 100 and whose `file.yaml` is listed only in a later night, first written and then confirmed at height 105
+- **GIVEN** a published document whose five own files are in a night confirmed at height 100 and whose `file.yaml` was superseded by a sibling's publication and is listed only, with the sibling's bytes, in a later night, first written and then confirmed at height 105
 - **WHEN** `stampState` reads it after each step
 - **THEN** it returns pending with reason `bitcoin`, then stamped at height 105
 
-#### Scenario: Two nightly manifests can verify against the same Bitcoin block
-- **GIVEN** two nights both confirmed at height 200 covering a document's files between them
-- **WHEN** `stampState` reads it
-- **THEN** it returns stamped at height 200 with the later night
+#### Scenario: The lowest confirmed height of each file decides, and a removal never matches
+- **GIVEN** a document's file listed in a night confirmed at height 200 and again with the same bytes in a later night still written, another file listed only as `D`, and two nights confirmed at the same height
+- **WHEN** `stampState` reads it before and after that file gets an `A` line in a night confirmed at height 200
+- **THEN** it returns pending with reason `nightly`, then stamped at height 200 with the later of the two nights
 
 ### Requirement: A stranger checks the stamp from a clean checkout
-Row 13's verifier SHALL, with `--stamp`, find for each of the document's files a manifest listing its exact SHA-256, check that the manifest's proof commits to the manifest's SHA-256 and that its status is confirmed, and print the `ots verify` command to run; it SHALL exit 0 when all hold, 1 when a hash or digest differs, 2 on a usage error or missing file, and 3 when the stamp is pending.
+Row 13's verifier SHALL, with `--stamp` and the pinned client installed, find for each of the document's files a manifest by the same matching rule, preferring a confirmed one, check with `ots info` that the manifest's proof commits to the manifest's SHA-256 and that its status is confirmed, and print the `ots verify` command to run; it SHALL exit 0 when all hold, 1 when a hash or digest differs, 2 on a usage error or missing file, and 3 when the stamp is pending.
 
-#### Scenario: The verifier fails when one byte of a listed file changes and reports pending with its own code
-- **GIVEN** the fixture document with a confirmed night listing its files, a copy where one byte of `d001.md` differs, and a copy whose night is still pending
+#### Scenario: The verifier fails on a changed digest and reports pending with its own code
+- **GIVEN** the valid fixture document with a confirmed night listing its files, a copy where one byte of the manifest line for `d001.md` differs, a copy whose proof belongs to another manifest, and a copy whose night is still pending
 - **WHEN** `verify.ts --stamp` runs on each
-- **THEN** it exits 0, 1 and 3, and prints the pending reason for the last
+- **THEN** it exits 0, 1, 1 and 3, and prints the pending reason for the last

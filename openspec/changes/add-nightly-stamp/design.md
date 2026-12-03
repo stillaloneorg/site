@@ -4,73 +4,73 @@ Row 14 stamps, once a night, the list of archive files that changed, keeps the B
 
 | Fact | Where | Consequence here |
 | --- | --- | --- |
-| The crons are `* * * * *` (totals, registry, lease sweep; row 13 adds publication) and `0 2 * * *` (the export); each job runs through `runJob`, which writes R8 (`job_runs`). | `wrangler.jsonc`, `src/index.tsx`, `src/desk/jobs.ts` | The desk's mirror runs inside the minute case once an hour; no new cron (D-6). |
-| `events` admits `kind = 'stamp'` with any `action` and `UNIQUE (kind, idem_key)`; triggers refuse update, delete and replacement. The data inventory names E9 `written` and `confirmed`, with the manifest of changed-file hashes, block height and block time. | `migrations/0001_desk.sql`, `12-plan/data-inventory/sources.md` E9 | Two actions, one key each per night (D-6). |
-| Row 13: one folder per holder file, `<country>/<project>/<file>/` with `file.yaml`, `dNNN.md`, `dNNN.en.md`, `dNNN.raw-1.md`, `dNNN.raw-2.md`, `dNNN.audit.json`; E6 `finished` keyed `publication:<document>:<revision>` with `detail.files` = path → SHA-256 of the bytes it landed; a published document's range cannot change (row 08 D-6); there are no corrections before row 18 (row 13 Question 4); `file.yaml` in an E6's `files` is shared by the file's documents and a sibling's publication may supersede it the same day (row 13 hand-off); `archiveFor(environment)` gives `archive-staging` or `archive`, and `installationToken(env, repository, permissions, label, fetchFn)` mints a token for one `stillaloneorg/` repository; every error the job throws is a fixed message (row 13 D-6); the archive's `.gitattributes` holds `* -text`; `scripts/verify.ts` exits 0, 1 or 2; Fred merges every archive pull request while private and turns on automatic deletion of merged branches (row 13 task 2.7). Row 13 keeps no cursor over the archive's history. | row 13 `design.md` D-2 to D-8 | The manifest lists those files; F-23 matches E6 `files` against stamped lines (D-7); `verify.ts` gains the stamp check (D-8). |
-| The archive repositories are private and hold the skeleton; their rule is that Fred merges every change; GitHub's free plan does not enforce merge rules on private repositories (221). | archive `CLAUDE.md`, decision 221 | The nightly pull request is Fred's to merge, as every archive change (D-4). |
+| The crons are `* * * * *` (totals, registry, lease sweep; row 13 adds publication) and `0 2 * * *` (the export); each job runs through `runJob`, which writes R8 (`job_runs`) and clears the note at each attempt. `/status` (row 25, on `main`) reads only the `totals` job. | `wrangler.jsonc`, `src/index.tsx`, `src/desk/jobs.ts`, `src/pages/status.tsx` | The desk's mirror runs inside the minute case once an hour; no new cron (D-6). Showing `stamps` on `/status` is a page change left to a later row. |
+| `events` admits `kind = 'stamp'` with any `action` and `UNIQUE (kind, idem_key)`; triggers refuse update, delete and replacement. The data inventory names E9 `written` and `confirmed`, with the manifest of changed-file hashes, block height and block time; F-23 shows block height, time and files stamped. | `migrations/0001_desk.sql`, `12-plan/data-inventory/sources.md` E9, F-23 | Two actions, one key each per night (D-6). |
+| D1 allows 100 bound parameters per statement and 1,000 queries per Worker invocation on the paid plan. | `platform-facts.md` section 2, `docs/scans-and-sync-cost.md` | A night's lines go in multi-row inserts of at most 25 rows (D-6). |
+| Row 13: one folder per holder file, `<country>/<project>/<file>/` with `file.yaml`, `dNNN.md`, `dNNN.en.md`, `dNNN.raw-1.md`, `dNNN.raw-2.md`, `dNNN.audit.json`; E6 `finished` keyed `publication:<document>:<revision>` with `detail.files` = path → SHA-256 of the bytes it landed; a published document's range cannot change (row 08 D-6); there are no corrections before row 18 (row 13 Question 4); `file.yaml` in an E6's `files` is shared by the file's documents and a sibling's publication may supersede it the same day (row 13 hand-off); `archiveFor(environment)` gives `archive-staging` or `archive`, and `installationToken(env, repository, permissions, label, fetchFn)` mints a token for one `stillaloneorg/` repository; every error the job throws is a fixed message (row 13 D-6); the archive's `.gitattributes` holds `* -text`; `scripts/verify.ts` exits 0, 1 or 2; `verify.yml` runs on pull requests to `main`; Fred merges every archive pull request while private and turns on automatic deletion of merged branches (row 13 task 2.7); the operator's `Signed-off-by:` line is Fred's (row 13 task 2.5). Row 13 keeps no cursor over the archive's history. | row 13 `design.md` D-2 to D-8, tasks | The manifest lists those files; F-23 matches E6 `files` against stamped lines (D-7); `verify.ts` gains the stamp check (D-8). |
+| The archive repositories are private and hold the skeleton; their rule is that Fred merges every change; GitHub's free plan does not enforce merge rules on private repositories (221). A pull request opened with a workflow's `GITHUB_TOKEN` starts no other workflow run [estimated: GitHub Actions documentation, cited by both reviewers]. | archive `CLAUDE.md`, decision 221 | The nightly pull request is Fred's to merge, as every archive change; `verify.yml` does not run on it (D-4). |
 | OpenTimestamps: free public calendars, no account or wallet, no node needed to stamp; a proof is pending first and is upgraded "a few hours" later with `ots upgrade`; full verification needs a Bitcoin node, a pruned one is enough. | `08-brainstorm/platform-facts.md` section 8 [read 2026-11-29] | The reference client does both steps (Question 1); the stranger's check names the node (D-8). |
-| The reference client's default calendars, its minimum number of answers, the random nonce it adds before submitting, the binary layout of a `.ots` file and the text of `ots info` are not in the planning sources. | — | Not relied on as facts: each is read from the pinned client at build and recorded (task 3.1); the design depends only on the client's commands and exit codes. |
+| Client 0.7.2 (the newest tag the Astra review read) submits to four calendar endpoints and needs two answers; `ots stamp` refuses to overwrite an existing `.ots`; `ots upgrade` exits non-zero while a proof is still incomplete and keeps a `.bak` of a changed proof. | the client's source at tag `opentimestamps-client-v0.7.2`, `otsclient/args.py` and `cmds.py` [estimated: read by the Astra review, not by this author] | Pinned and confirmed at build (task 3.1); each proof is handled on its own and only named files are committed (D-4). |
 
-Planning sources read: `12-plan/14-prompt-add-nightly-stamp.md` (written 2026-12-02, before row 13's design; every difference is in the Contradictions table), `00-brief.md`, `plan-final.md` rows 13 to 16 and 25; `data-inventory/sources.md` (E6, E9, R8, F-23, the proof files), `freshness.md`; walkthrough R070, R071 and R099; `08-brainstorm/decisions-2026-11-28.md` (71, 73, 97, 101, 182, 210, 214) and `platform-facts.md` sections 2, 7 and 8; `14-panel/decisoes.md` through P121 (P8, P19, P21, P24, P118); `comum-executoras.md` (Performance).
+Planning sources read: `12-plan/14-prompt-add-nightly-stamp.md` (written 2026-12-02, before row 13's design; every difference is in the Contradictions table), `00-brief.md`, `plan-final.md` rows 13 to 16 and 25; `data-inventory/sources.md` (E6, E9, R8, F-23, the proof files), `freshness.md`; walkthrough R070, R071 and R099; `08-brainstorm/decisions-2026-11-28.md` (71, 73, 97, 101, 182, 210, 214) and `platform-facts.md` sections 2, 7 and 8; `14-panel/decisoes.md` through P121 (P8, P19, P21, P24, P87, P118); `comum-executoras.md` (Performance).
 
 ## Goals / Non-Goals
 
 Goals: every archive file that changes is listed by its path and the SHA-256 of its bytes in one nightly manifest whose Bitcoin proof is in the archive; proofs are upgraded until confirmed; the desk knows, without reading Git on a page request, which manifests are written and confirmed and which files they list; a document's revision is "stamped" only when every file it landed is in a confirmed manifest; a stranger checks it all from a clean checkout with the reference client and their own node.
 
-Non-goals: Algorand and per-event stamps (97); the Document and Status pages that show the state (16, 25); removals (27); stamps of anything outside the archive repository; production writes before launch.
+Non-goals: Algorand and per-event stamps (97); the Document and Status pages that show the state (16, 25's later extension); removals (27); stamps of anything outside the archive repository; a stamp of the production archive before launch.
 
 ## Decisions
 
 ### D-1. Where the stamp runs (Question 1)
 
-A scheduled workflow in each archive repository, `.github/workflows/stamp.yml`, at `30 2 * * *` UTC and on manual dispatch, runs the OpenTimestamps reference client at a version pinned in the workflow (`pip install opentimestamps-client==<version>` with its hash, read at build). It needs a full checkout of the repository (`fetch-depth: 0`), Node.js 24 for the archive's scripts and Python for the client. No secret: it uses the workflow's own `GITHUB_TOKEN` with `contents: write` and `pull-requests: write`, which needs the repository setting "Allow GitHub Actions to create and approve pull requests" (Fred, task 2.4) [estimated: GitHub Actions documentation, to confirm at build]. Staging and production each run their own copy on their own repository (invariant 9).
+A scheduled workflow, `.github/workflows/stamp.yml`, at `30 2 * * *` UTC and on manual dispatch, in `archive-staging` only until launch: the same file reaches `archive` with the launch (task 7.4), so the production skeleton is never stamped before there is anything to stamp. It runs one at a time per repository (`concurrency: {group: stamp, cancel-in-progress: false}`). It needs a full checkout (`fetch-depth: 0`), Node.js 24 for the archive's scripts and Python 3 for the OpenTimestamps reference client, installed from `scripts/stamp-requirements.txt`, which pins the client and every dependency with hashes (`pip install --require-hashes -r scripts/stamp-requirements.txt` in a virtual environment).
 
-Why not the Worker: the Worker would need its own OpenTimestamps serialiser and parser, kept compatible with the reference client by fixtures, and the full list of changed files with one GitHub call per changed blob to hash its bytes; the workflow has the files on disk and the reference client itself. The Worker keeps only a read-only mirror (D-6).
+No secret: it uses the workflow's own `GITHUB_TOKEN` with `contents: write` and `pull-requests: write`, which needs the repository setting "Allow GitHub Actions to create and approve pull requests" (Fred, task 2.4) [estimated: GitHub Actions documentation, to confirm at build]. Commits carry author and committer `github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>` and the operator's `Signed-off-by:` line from row 13 task 2.5. Staging and production each run their own copy on their own repository (invariant 9).
+
+Why not the Worker: the Worker would need its own OpenTimestamps serialiser and parser, kept compatible with the reference client by fixtures, and one GitHub call per changed blob to hash its bytes; the workflow has the files on disk and the reference client itself. The Worker keeps only a read-only mirror (D-6), and row 13's writer is unchanged.
 
 ### D-2. What a night covers (Question 3)
 
-- **Base:** the `head` line of the newest manifest under `proofs/` on the branch the workflow writes to (D-4); for the first manifest, none.
-- **Covered head:** `main`'s head when the workflow starts.
-- **Changed paths:** `git diff --name-status --no-renames <base> <head>`, or every path at the head when there is no base; any path under `proofs/` is left out, so proof commits never cause a stamp. A path changed and changed back inside the range is not listed, and its intermediate bytes are not stamped; they stay in Git history.
-- **Name:** `proofs/<YYYY-MM-DD>/`, the UTC date of the run. A night whose workflow fails writes nothing; the next run's base is still the last manifest's head, so its manifest covers both nights. There is no frozen range to retry.
+- **Base:** the `head` line of the newest manifest under `proofs/` on the branch the run starts from (D-4); for the first manifest, none.
+- **Covered head:** `main`'s head when the run starts (a delayed or manual run covers up to its own start). The base must be an ancestor of the head (`git merge-base --is-ancestor`), else the run stops.
+- **Changed paths:** `git diff -z --name-status --no-renames <base> <head>`, or `git ls-tree -r -z --name-only <head>` when there is no base; paths are read as NUL-separated bytes, never Git's quoted form. Any path under `proofs/` is left out, so proof commits never cause a stamp. A path that is not a regular file at its side, or that holds a control character, stops the run (row 13 never writes one). A path changed and changed back inside the range is not listed; its intermediate bytes stay in Git history.
+- **Name:** `proofs/<YYYY-MM-DD>/`, the UTC date of the run. A date's manifest is written once: if `proofs/<date>/manifest.txt` exists on `main` or on the branch, a later run that date only upgrades, and the newer changes wait for the next date. A night whose run fails writes nothing; the next run's base is still the last manifest's head, so its manifest covers both nights.
 - **No change:** no manifest, no proof; the run still upgrades pending proofs.
 
-A merge between midnight and 02:30 UTC belongs to the manifest dated that morning (R071's cutoff at the job hour). Truncated history cannot occur: the workflow reads the local clone, and `git diff` fails if the base commit is not in it, which stops the run.
+### D-3. The manifest bytes
 
-### D-3. The manifest bytes (Question 6)
-
-UTF-8, LF line ends, final newline, no trailing spaces:
+UTF-8 framing, LF line ends, final newline:
 
 ```
 stillalone-manifest 1
 repository stillaloneorg/archive-staging
 date 2026-12-04
-base 3f2c…(40 hex)
-head 9a1d…(40 hex)
-4be1…(64 hex) A br/br-an/ARX.0.0.197/d001.audit.json
-77c0…(64 hex) A br/br-an/ARX.0.0.197/d001.md
-0d3a…(64 hex) D br/br-an/ARX.0.0.197/d004.md
+started 2026-12-04T02:31:07Z
+base <40 hex>
+head <40 hex>
+<64 hex> A br/br-an/ARX.0.0.197/d001.audit.json
+<64 hex> A br/br-an/ARX.0.0.197/d001.md
+<64 hex> D br/br-an/ARX.0.0.197/d004.md
 ```
 
-- `base` is `none` for the first manifest. Hex is lowercase. The archive uses SHA-1 Git object ids [estimated: GitHub's default object format, checked at build with `git rev-parse --show-object-format`]; a commit names a whole tree, so `base` and `head` locate every listed file.
-- Bytes are the Git blob's, read with `git cat-file blob <commit>:<path>`, never the working tree (row 13's `* -text` makes them equal anyway).
-- One line per changed path: the SHA-256 of the file's bytes at `head`, `A`, the path, for a path added or changed; the SHA-256 of its bytes at `base`, `D`, the path, for a path removed (the stranger checks the old bytes at `base` and their absence at `head`). A rename is a removal and an addition (`--no-renames`).
-- Lines sorted by the path's UTF-8 bytes; each path once. A path with a control character, a tab or a newline stops the run (row 13 never writes one).
+- `base` is `none` for the first manifest. Hex is lowercase. The archive uses SHA-1 Git object ids [estimated: GitHub's default object format, checked at build with `git rev-parse --show-object-format`]; a commit names a whole tree, so `base` and `head` locate every listed file. `started` is the run's start, so the desk and the verifier can tell a manifest built before a publication from one built after it (D-7).
+- Bytes are the Git blob's, read with `git cat-file blob <commit>:<path>`, never the working tree.
+- One line per changed path: the SHA-256 of the file's bytes at `head`, `A`, the path, for a path added or changed; the SHA-256 of its bytes at `base`, `D`, the path, for a path removed, so a stranger can check what was withdrawn (row 27). A rename is a removal and an addition. The path is written as its bytes, a trailing space included.
+- Lines sorted by the path's bytes (`Buffer.compare`), each path once.
 - The manifest's SHA-256 is what the proof commits to. `scripts/manifest.ts` builds it; its test compares a fixture byte for byte.
 
-For the 20-page dossier: each document adds 6 lines at about 64 + 3 + 40 = 107 bytes each [estimated: row 13's paths for `br/br-an/ARX.0.0.197/`], so four documents and `file.yaml` about 2.7 KB with the header; a launch night with 200 documents published about 130 KB [estimated: 200 a night is a design figure, not a measured rate; 00-brief's 200,000 pages over months].
+For the 20-page dossier: each document adds 6 lines at about 64 + 3 + 40 = 107 bytes each [estimated: row 13's paths for `br/br-an/ARX.0.0.197/`], so four documents and `file.yaml` about 2.7 KB with the header; a launch night with 200 documents published about 1,200 lines and 130 KB [estimated: 200 a night is a design figure, not a measured rate].
 
 ### D-4. The nightly run and its pull request
 
-1. Check out the branch `stamp/nightly` if a pull request from it is open; else start it from `main`, replacing any leftover branch of that name (automatic deletion removes it after each merge).
-2. Build the manifest (D-2, D-3). If there is one: `ots stamp proofs/<date>/manifest.txt`, which writes `manifest.txt.ots` with the client's default calendars (Question 2). A run where no calendar answers fails, writes nothing for that night, and is reported by GitHub's failed-run notice; the next night covers it (D-2).
-3. `ots upgrade` every `proofs/*/manifest.txt.ots` whose `status.json` says `pending`, oldest first, at most 30 [estimated: a design choice; one night a month of backlog]. A proof is replaced at its own path; the client keeps the calendar branches it does not upgrade.
-4. Write `proofs/<date>/status.json` for each night stamped or upgraded: `{"state": "pending" | "confirmed", "calendars": [the pending calendars' URLs], "height": n | null, "block_time": unix seconds | null, "block_time_source": "Blockstream Explorer" | null, "checked_at": unix seconds}`, from the client's `ots info` and, for a new height, the block header time read from Blockstream Explorer's public API (Question 4). `scripts/stamp-status.ts` parses `ots info` with fixtures recorded from the pinned client (task 3.1).
-5. Commit what changed under `proofs/` (signed off by the operator, as row 13's commits) and push `stamp/nightly`; open its pull request if none is open, titled "Stamp <date>" (or "Upgrade proofs <date>" on a night with only upgrades). One pull request carries every night not yet merged, so Fred merges at most one at a time.
+1. **Branch.** Read the open pull request from `stamp/nightly`, if any. With one, continue from its branch. Without one: if `stamp/nightly` exists and holds commits not on `main` (a run whose pull request creation failed), continue from it and open the pull request; else start it from `main`.
+2. **Stamp.** Build the manifest (D-2, D-3). If there is one: `ots stamp proofs/<date>/manifest.txt`, which writes `manifest.txt.ots` with the pinned client's calendars (Question 2), and `status.json` with `{"state": "pending", "manifest_sha256", "submitted_at", "calendars": [the URLs that answered]}`. A stamp that does not get the client's minimum of answers fails the run, writes nothing for that date, and is reported by GitHub's failed-run notice; the next date covers it (D-2).
+3. **Upgrade.** `ots upgrade` each pending `proofs/*/manifest.txt.ots` on its own: a non-zero exit with the client's "still pending" output leaves the proof as it is; any other failure is logged by night and does not stop the others or the new stamp. Every pending proof is tried every night. A proof that names a Bitcoin block becomes `confirmed` in its `status.json` only when the Merkle root it commits to at that height equals the root of the block header at that height read from Blockstream Explorer, whose block time is recorded with it: `"height"`, `"block_time"`, `"block_time_source": "Blockstream Explorer"`, `"confirmed_at"` (Question 4). With two Bitcoin attestations the lowest height is kept. If the explorer does not answer, or the roots differ, the proof stays `pending` and is tried again the next night [estimated: the root is read with the pinned client's own Python library; confirmed at build, task 3.1, and if it cannot be read, `confirmed` waits for Fred's decision].
+4. **Commit.** Stage only the named files (`manifest.txt`, `manifest.txt.ots`, `status.json` of the nights that changed); delete the client's `.bak` files. `status.json` changes only when a night is stamped or confirmed, so a night with nothing new makes no commit, no push and no pull request.
+5. **Push and pull request.** Push `stamp/nightly` with `--force-with-lease` against the tip read in step 1; open its pull request if none is open, titled "Stamp <date>" (or "Upgrade proofs <date>"). One pull request carries every night not yet merged. If the lease fails (Fred merged or the branch moved), the run stops and the next night starts again from step 1, reusing any proof that is on `main` or on the branch.
 
-Fred merges the pull request, as every archive change while private (the archive's rule; row 13 Question 1). The workflow never writes to `main` and never touches a path outside `proofs/`; row 13's verify workflow finds no document in it and runs only the script tests.
-
-**Overdue (Question 5):** a proof still pending 24 hours after its night is listed as overdue in `status.json` (`"overdue": true`) and stays pending; it is upgraded again every night.
+Fred merges the pull request, as every archive change while private (the archive's rule; row 13 Question 1). The workflow never writes to `main` and never touches a path outside `proofs/`. Because the pull request is opened with `GITHUB_TOKEN`, row 13's `verify.yml` does not run on it; `stamp.yml` runs `node --test scripts/` before committing, and a proofs-only pull request must not be gated by `verify.yml` when merge rules are switched on at launch (221; task 7.4).
 
 ### D-5. Migration `0011_nightly_stamp.sql`
 
@@ -87,55 +87,58 @@ CREATE TABLE stamp_files (
 CREATE INDEX stamp_files_path ON stamp_files(path, sha256);
 ```
 
-The table mirrors manifest lines already in Git; it is rebuilt from the archive at any time. It goes into `export.ts`'s `tables`.
+The table mirrors manifest lines already in Git, written in the same batch as the night's E9 `written`. It goes into `export.ts`'s `tables`.
 
 ### D-6. The desk's mirror and E9
 
-`mirrorStamps(env, at)` in `src/desk/stamps.ts` runs as `runJob(env.DB, "stamps", at, …)` in the minute case when the minute of `at` is 7, so once an hour; its failure is recorded in R8 and logged as one fixed line, as row 13's job, and every error it throws is a fixed message (`Archive GitHub HTTP <status>`, `Archive GitHub reply`, `stamp manifest`, `stamp overdue`), so no text of a file reaches `job_runs.note`.
+`mirrorStamps(env, at)` in `src/desk/stamps.ts` runs as `runJob(env.DB, "stamps", at, …)` in the minute case when the minute of `at` is 7, so once an hour; its failure is recorded in R8 and logged as one fixed line, as row 13's job, and every error it throws is a fixed message (row 13's `Archive GitHub HTTP <status>` and token messages, `archiveFor`'s `unknown environment`, `Archive GitHub reply`, `stamp manifest`, `stamp overdue`, `proof overdue`), so no text of a file reaches `job_runs.note`.
 
-1. Mint a token with `installationToken` for `archiveFor(env.ENVIRONMENT)` with `contents: read`; `GET git/ref/heads/main`. No cursor is kept: the next step is one listing an hour.
-2. `GET contents/proofs?ref=<head>` lists the nights. For each night without an E9 `confirmed`: read `status.json`; if the night has no E9 `written`, read `manifest.txt`, check that its `repository` line names this environment's repository, and write in one batch through `write(db, "stamp", "<night>/written", …)` the E9 `written` (`item` = night, `ref` = the commit that added the manifest, from `GET commits?path=proofs/<night>/manifest.txt&sha=<head>&per_page=1`, `detail` = `{"manifest_sha256", "base", "head", "calendars"}`) and the manifest's lines in `stamp_files`. If `status.json` says `confirmed`: `write(db, "stamp", "<night>/confirmed", …)` with `ref` = the commit that last changed the `.ots` and `detail` = `{"height", "block_time", "block_time_source"}`.
-3. Count the events written.
+1. Mint a token with `installationToken` for `archiveFor(env.ENVIRONMENT)` with `contents: read`; `GET git/ref/heads/main` gives the pinned head; `GET git/commits/<head>` and `GET git/trees/<root>` find `proofs`. No `proofs` entry → nothing to mirror (healthy idle). Else `GET git/trees/<proofs sha>`, refused if `truncated`, lists the nights (`YYYY-MM-DD` trees only).
+2. For each night without an E9 `confirmed`, on its own (a failure on one night is recorded and stops the run after the nights already written): read the night's tree and its `status.json` blob, which must parse with the fields of D-4 (`stamp manifest` otherwise).
+   - No E9 `written`: `manifest.txt`, `manifest.txt.ots` and `status.json` must all be in the night's tree. Read `manifest.txt` with `GET git/blobs/<sha>`; its `repository` line must name this environment's repository and its SHA-256 must equal `status.json`'s `manifest_sha256`. Then one `write(db, "stamp", "<night>/written", …)`: the E9 `written` (`item` = night, `n` = lines, `ref` = the pinned head, `detail` = `{"manifest_sha256", "manifest_blob", "proof_blob", "base", "head", "started", "submitted_at", "calendars"}`) and the manifest's lines in `stamp_files`, as multi-row inserts of at most 25 rows.
+   - `status.json` says `confirmed` and the proof's blob differs from the one in `written`: `write(db, "stamp", "<night>/confirmed", …)` with `ref` = the pinned head and `detail` = `{"proof_blob", "height", "block_time", "block_time_source", "confirmed_at"}`.
+3. The count is the number of nights the run wrote for.
 
-Idle cost: 1 token and 1 ref read and 1 directory listing an hour; reading only when a night is unconfirmed [estimated: count of the calls above]. Overlap and retries are safe: each E9 key admits one event, `write` returns the first receipt, and `stamp_files` rows are written in the same batch as their `written` event, so a failed batch writes neither.
+The desk mirrors the workflow's reading; it does not check the proof against Bitcoin (the stranger's node does, D-8). Idle cost: 1 token and 4 reads an hour, plus 1 tree and 1 blob read for each unconfirmed night [estimated: count of the calls above]. Overlap and retries are safe: each E9 key admits one event, `write` returns the first receipt, and `stamp_files` rows are written in the same batch as their `written` event, so a failed batch writes neither.
 
-R8 for `stamps`: last attempt, last success, outcome. When an E6 is more than 36 hours old and no E9 `written` has been appended after it, the run ends `failed` with the note `stamp overdue`, so the Status page (25) shows a dead stamp as a failure, not as idle [estimated: 36 h is a design choice, one missed night plus margin].
-
-E9 has two actions, `written` and `confirmed` (the inventory's E9). A failed night writes no E9: there is nothing in Git to mirror; GitHub's failed-run notice and R8's `stamp overdue` carry it (Question 5); the note is recomputed every hour, so it stays while the condition lasts.
+**Health in R8**, recomputed each hour, so a note stays while its cause lasts: the run fails with `stamp overdue` when an E6 written in the last 7 days and more than 36 hours ago still has a file without a match (D-7's rule, any night); with `proof overdue` when a night has been `written` for more than 72 hours without `confirmed` (Question 5). A failed night writes no E9: there is nothing in Git to mirror; GitHub's failed-run notice and `stamp overdue` carry it.
 
 ### D-7. The stamp state of a document (F-23)
 
-`stampState(db, document)` in `stamps.ts`, D1 only:
+One matching rule, used by `stampState` and by the verifier (D-8), from Git facts only. For each `path`, `sha256` in the document's latest E6 `detail.files`:
+
+- **A document file** (`dNNN.*`) matches an `A` line with that path and SHA-256.
+- **`file.yaml`** matches an `A` line with that path and SHA-256, or any `A` line of that path in a night whose manifest `started` after the publication and at or after the latest night matching the document's own files: a sibling's publication may supersede it (row 13 hand-off), and a published document's range cannot change (row 08 D-6). `D` lines never match.
+
+`stampState(db, document)` in `stamps.ts`, D1 only: it finds the E6 by its key `publication:<document>:1` (row 13's lookup), then:
 
 - No E6 → `null` (not published).
-- For each `path`, `sha256` in the latest E6's `detail.files`: a match is a `stamp_files` row with that path and SHA-256 and `removed = 0`. For `file.yaml` only, a row with that path in a night at or after the E6's night also matches, because a published document's range and pages cannot change while the file's other documents change `file.yaml` (row 08 D-6, row 13 D-3).
-- Every file matched in nights that have E9 `confirmed` → `{state: "stamped", night, height, block_time, block_time_source}` for the latest block among those nights (two nights may name one block).
-- Otherwise `{state: "pending", reason}`: `nightly` while some file has no match ("waiting for the nightly stamp"), `bitcoin` while every file matches but some night is only `written` ("waiting for Bitcoin"), with the oldest such night's age.
+- Each file takes, among its matches in nights with E9 `confirmed`, the lowest height (the earliest confirmation); a pending copy never hides a confirmed one. Every file with such a match → `{state: "stamped", night, height, block_time, block_time_source, files}` for the highest of those heights, the later night on a tie.
+- Otherwise `{state: "pending", reason, since}`: `nightly` while some file has no match ("waiting for the nightly stamp"; `since` = the E6's time), `bitcoin` while every file matches but some only in a `written` night ("waiting for Bitcoin"; `since` = that night's `submitted_at`).
 - A failed query raises; the page shows "—" and a reason, never a state (invariant 2).
 
-An older block of a revision never shows as current; with one revision per document at launch (row 13 Question 4) a document cannot change after its stamp, and the row that builds corrections extends the rule to later revisions (each E6 names its own files).
+With one revision per document at launch (row 13 Question 4) a document cannot change after its stamp; the row that builds corrections extends the rule to later revisions (each E6 names its own files).
 
 ### D-8. The stranger's check
 
-Row 13's `scripts/verify.ts <document> --stamp` adds, after its text checks:
+Row 13's `scripts/verify.ts <document> --stamp` adds, after its text checks, at the checked-out commit:
 
-1. For each of the document's files at the checked-out commit, the SHA-256 of its bytes; find under `proofs/` a manifest with an `A` line for that path and hash (`file.yaml`: as D-7).
-2. For each manifest found: its SHA-256 equals the digest its `.ots` file commits to (read from the file's header by the layout recorded from the pinned client, task 3.1), and its `status.json` says `confirmed`.
-3. Print each manifest path and the next command.
+1. Each of the document's files hashed from its blob; for each, a matching manifest under `proofs/` by D-7's rule (for `file.yaml`, `started` is compared with the commit time of the document's own files' latest change).
+2. For each manifest used: `manifest.txt.ots` and `status.json` exist (else exit 2); `ots info manifest.txt.ots` (the pinned client, which `--stamp` requires) names the manifest's SHA-256 as the file digest (else exit 1); `status.json` says `confirmed` (else exit 3). Among several matches of one file, a confirmed manifest is used before a pending one.
+3. Print each manifest used and its `ots verify` command.
 
 Exit codes: `0` every file is in a manifest whose proof commits to it and whose status is confirmed; `1` a hash or digest differs; `2` usage or a missing file (unchanged); `3` pending: a file in no manifest yet, or a manifest not yet confirmed, with the reason printed.
 
-The recipe in the archive's README, which row 16 and About link (R070):
+The recipe in the archive's README, which row 16 and About link (R070); the stranger checks out `main`, or any commit holding the confirmed proofs:
 
 ```
 git clone https://github.com/stillaloneorg/archive && cd archive
-git checkout <commit of the document's revision or later>
+python3 -m venv .ots && .ots/bin/pip install --require-hashes -r scripts/stamp-requirements.txt
 node scripts/verify.ts br/br-an/ARX.0.0.197/d001 --stamp
-pip install opentimestamps-client==<pinned version>
-ots verify proofs/2026-12-04/manifest.txt.ots
+.ots/bin/ots verify proofs/2026-12-04/manifest.txt.ots
 ```
 
-`ots verify` checks the proof against the stranger's own Bitcoin node and prints the block and its time; without a node it can say only that a node is needed, and an explorer would ask the stranger to trust its view of the chain [estimated: `platform-facts.md` section 8].
+`ots verify` checks each proof against the stranger's own Bitcoin node and prints the block and its time; without a node it can say only that a node is needed, and an explorer would ask the stranger to trust its view of the chain [estimated: `platform-facts.md` section 8]. The staging run follows the same recipe on `archive-staging` (task 7.3).
 
 ## Expected cost (P21)
 
@@ -143,62 +146,101 @@ ots verify proofs/2026-12-04/manifest.txt.ots
 
 | Night | Workflow | Calendars | Desk (hourly) |
 | --- | --- | --- | --- |
-| Idle (nothing changed, nothing pending) | one short run | 0 | 3 GitHub calls, 1 D1 read |
-| Stamp | `git diff`, hashing the changed files, 1 commit, 1 pull request | the client's submissions | +1 read of `status.json`, 1 of the manifest, 1 commit lookup, 1 batch |
-| Upgrade | 1 commit | 1 request per pending calendar branch [estimated: OpenTimestamps protocol, to confirm] | +1 read of `status.json`, 1 commit lookup, 1 event |
+| Idle (nothing changed, nothing pending) | one short run, no commit | 0 | 1 token, 4 GitHub reads, 1 D1 read |
+| Stamp | `git diff`, hashing the changed files, 1 commit, 1 pull request | the client's submissions (four endpoints in 0.7.2) | + per unconfirmed night 1 tree and 1 blob read; once, the manifest and 1 batch of about `lines / 25` inserts |
+| Upgrade | 1 commit when a proof is confirmed; 1 explorer request per new height | 1 request per pending calendar branch [estimated: OpenTimestamps protocol, to confirm] | + 1 event |
 
 - **Hashing.** Row 13's 20-page document is about 290 KB of files [estimated: row 13 Expected cost]; hashing it takes milliseconds on the runner.
-- **Actions minutes.** One run a night of about a minute, mostly installing the client; private repositories on the free plan have a monthly allowance [estimated: GitHub's plan page, not read today], so about 30 minutes a month per repository; at launch the repositories are public.
-- **Waiting for Bitcoin** is reported apart from cost: the time from submission to an upgradable proof, measured on staging (task 8.2).
+- **D1 per night written.** 1,200 lines are 48 inserts and 1 event in one batch, far under 1,000 queries [estimated: D-3's launch figure].
+- **Actions minutes.** One run a night of about a minute, mostly installing the client; private repositories on the free plan have a monthly allowance [estimated: GitHub's plan page, not read today], so about 30 minutes a month for `archive-staging`; at launch the repositories are public.
+- **Waiting for Bitcoin** is reported apart from cost: the time from submission to a confirmed proof, measured on staging (task 7.2).
 - **Pages.** None changes: 0 bytes added to any page, script or style [measured: file boundary of this change]. Nothing runs on a page request; F-23 is one D1 query per document page (row 16).
 
 ## Risks
 
 - **Fred's nightly merge.** Until he merges, a night's proof is not on `main` and the desk shows "waiting for the nightly stamp"; nights accumulate on one pull request, so a late merge loses nothing.
-- **The client and calendars change.** The client is pinned; a calendar that stops answering is absent from that night's `calendars`; with none answering the night fails and the next one covers it.
-- **The explorer's block time** is a claim of one third party; it is labelled and the stranger's own node is the check (Question 4).
-- **`status.json` is the workflow's reading** of the proof, not proof itself; the desk shows it, and `ots verify` is what a stranger trusts.
-- **`file.yaml`'s exception** in D-7 relies on row 08's refusal to recut a document with a settled page; a scan fingerprint changed in the registry after publication would make a later `file.yaml` match anyway [accepted: rare; the document's own five files must match exactly].
-- **Actions on private repositories** depend on the free plan's allowance until launch.
+- **The client and calendars change.** The client is pinned with its dependencies; a calendar that stops answering is absent from that night's `calendars`; below the client's minimum the night fails and the next one covers it.
+- **The explorer's header and block time** are one third party's; they are labelled, and the stranger's own node is the check (Question 4).
+- **`status.json` and E9 are the workflow's reading** of the proof, not proof itself; `ots verify` is what a stranger trusts.
+- **`file.yaml`'s rule** accepts a later listing of the path; a scan fingerprint changed in the registry and written by a sibling's publication would then match [accepted: rare; the document's own files must match exactly, and the index history shows any reload].
+- **R8 is last-writer-wins.** `runJob` updates by job name, so two overlapping runs can leave the older one's outcome [accepted: as every job on `main`; the hourly run corrects it].
+- **A same-date manual run** after the night's manifest waits a day for its changes (D-2).
 
 ## Rollback
 
-Disable the workflow in each archive repository (or merge a pull request that removes it); remove the `stamps` line from the minute case and deploy. Keep `proofs/`, E9 and `stamp_files`. Pending proofs resume from their own files when the workflow returns. No archive history rewrite.
+Disable the workflow in `archive-staging` (or merge a pull request that removes it); remove the `stamps` line from the minute case and deploy. Keep `proofs/`, E9 and `stamp_files`. Pending proofs resume from their own files when the workflow returns. No archive history rewrite.
 
 ## Contradictions between sources, and how each ends
 
 | Topic | Sources | Ends as |
 | --- | --- | --- |
 | Worker cron submits, combines and upgrades proofs with `fetch` and `crypto.subtle` | Prompt items 4 and Question 1 (default Worker; an archive Action only "if reference-client interoperability or the paid limits rule it out") | Question 1: the default is the archive workflow with the reference client, because the Worker path needs a hand-written proof format that no source has checked and one GitHub call per changed file; the Worker keeps a mirror |
-| Close the preceding UTC civil day; retry each missed day's frozen range | Prompt item 1 and Question 3 | Question 3: R071's cutoff at the run; a night covers everything since the previous manifest's head; a missed night folds into the next |
+| Close the preceding UTC civil day; retry each missed day's frozen range | Prompt item 1 and Question 3 | Question 3: a night covers everything since the previous manifest's head up to the run's start; a missed night folds into the next |
 | E9 `failed` with key `…/failed/<scheduled-at>` | Prompt item 5 | The inventory names E9 `written` and `confirmed`; a failed night leaves nothing in Git to mirror; R8 and GitHub's run notice carry it (D-6) |
 | Keys `<env>/<day>/…` | Prompt item 5 | `<night>/…`: each environment has its own database (invariant 9) |
 | Reuse row 13's range of merged commits | Prompt "Facts to check" | Row 13 keeps no cursor; the range is the previous manifest's head (D-2) |
 | E6 `revised`, an English correction with an unchanged raw | Prompt items 3 and 7 | No corrections before row 18 (row 13 Question 4); D-7's rule is per E6 and extends to revisions unchanged |
-| The verifier in Python | Prompt items 6 and 9 of row 13 | Row 13's `verify.ts` (row 13 Question 2) gains `--stamp` |
+| The verifier in Python | Prompt items 6 and 9 of row 13 | Row 13's `verify.ts` (row 13 Question 2) gains `--stamp` and uses the pinned client for the proof |
 | Row 14 opens its nightly pull request the way row 13's writer does | Row 13's hand-off table | The archive workflow opens it with its own `GITHUB_TOKEN` (Question 1); the Worker only reads, with `installationToken` |
-| The workflow merges its own `proofs/` pull request | Prompt Question 4 | Not offered: the archive's rule is that Fred merges every change while private, as row 13 Question 1 keeps for documents |
+| Who merges the nightly pull request | Prompt Question 4 (default: Fred) | A decision, not a question: the archive's rule is that Fred merges every change while private, as row 13 Question 1 keeps for documents |
+| How removed paths appear | Prompt Question 7 (default: old path, last hash, deletion marker) | A decision, not a question: every changed path is listed, a removal by its last bytes (D-3), so row 27's withdrawals are stamped |
 | `src/desk/stamp.ts` with the calendars, a new cron if needed | Prompt "Boundary of files" | `src/desk/stamps.ts` mirrors only; no new cron |
-| Overdue at "the next nightly upgrade" | Prompt Question 6 | 24 hours after the night, marked in `status.json`; 36 hours without a manifest fails R8 (D-4, D-6) |
+| Overdue at "the next nightly upgrade" | Prompt Question 6 | Question 5: 36 hours for a published file without a manifest, 72 hours for a written night without confirmation, both in R8 |
+| Status page shows the stamp | Plan row 25 | Row 25 is on `main` and reads only `totals`; R8 `stamps` is ready for a later change to `/status` |
 
 ## Open Questions for Fred
 
 Each has a proposed default, (a), which this design builds.
 
-1. **Where does the stamp run?** (a) A nightly workflow in each archive repository with the OpenTimestamps reference client at a pinned version; it writes the manifest and proofs and opens the pull request; the Worker only reads what landed. (b) The Worker's cron submits to the calendars and upgrades proofs itself, as the prompt proposed. (a) uses the reference client itself, so no proof format has to be rewritten and checked, and hashes files on disk instead of downloading each one through the API; it needs Actions on the private repositories and one setting. (b) needs no Actions but a serialiser and parser kept compatible with the client by fixtures.
-2. **Which calendars, and how many answers suffice?** (a) The pinned client's default calendars and its default minimum; each night's `status.json` lists those that answered. (b) A list chosen by you. (a): the client's list is what strangers' clients trust.
-3. **What does a night cover?** (a) Everything merged to `main` since the head the previous manifest covered, up to the run at 02:30 UTC; the folder is named by the run's date (R071). (b) Exactly the preceding UTC calendar day, which needs `main`'s head at midnight recorded by the desk, because a merge's commit date does not say when it reached `main`. (a) needs nothing recorded outside Git, and a failed night folds into the next.
-4. **How is block time shown?** (a) The height from the upgraded proof and the time of that block from Blockstream Explorer, labelled "Block time from Blockstream Explorer"; a stranger's own node is the check. (b) Height only. (a) answers "when" for readers without a node.
-5. **When is a pending proof overdue?** (a) 24 hours after its night it is marked overdue and keeps being upgraded every night; 36 hours with archive changes and no manifest fails the desk's `stamps` job. (b) Other limits. (a) sits above the "few hours" the client documents [estimated: `platform-facts.md` section 8].
-6. **How does the manifest show removed and renamed paths?** (a) A removal is a line with the SHA-256 of the last bytes and `D`; a rename is a removal and an addition. (b) Removals are not listed. (a) lets a stranger see what was withdrawn and check its old bytes (row 27).
+1. **Where does the stamp run?** (a) A nightly workflow in the archive repository with the OpenTimestamps reference client at a pinned version, using the workflow's own token; it writes the manifest and proofs and opens the pull request; the Worker only reads what landed; `verify.yml` does not run on that pull request. (b) The Worker's cron submits to the calendars and upgrades proofs itself, as the prompt proposed, and opens the pull request with the Publisher App like row 13. (a) uses the reference client itself, so no proof format has to be rewritten and checked, and hashes files on disk instead of downloading each one; it needs Actions on the private repository and one setting. (b) needs no Actions but a serialiser and parser kept compatible with the client by fixtures.
+2. **Which calendars, and how many answers suffice?** (a) The pinned client's defaults: in 0.7.2, four calendar endpoints and two answers [estimated: client source read by the Astra review; confirmed at pin, task 3.1]; each night's `status.json` lists those that answered; only the manifest's digest, blinded by the client, leaves the runner. (b) A list and minimum chosen by you. (a): the client's list is what strangers' clients trust.
+3. **What does a night cover?** (a) Everything merged to `main` since the head the previous manifest covered, up to the run's actual start (02:30 UTC, later if GitHub delays it or you start it by hand); the folder is named by the run's date. (b) Exactly up to a fixed cutoff (for example midnight UTC), which needs `main`'s head at that moment recorded by the desk, because a merge's commit date does not say when it reached `main`. (a) needs nothing recorded outside Git, and a failed night folds into the next.
+4. **How is block time shown?** The proof's height, the explorer's header check and its block time are stored either way. (a) The Document page shows the height and the time, labelled "Block time from Blockstream Explorer"; a stranger's own node is the check. (b) Height only. (a) answers "when" for readers without a node.
+5. **When is a stamp overdue?** (a) A published file still in no manifest 36 hours after its E6, or a written night not confirmed 72 hours after it, fails the desk's `stamps` job in R8 and keeps being retried. (b) 24 and 48 hours. (c) 72 hours and 7 days. (a) gives one missed night plus margin, and three times the "few hours" the client documents for confirmation [estimated: `platform-facts.md` section 8].
 
 ## What rows 15, 16, 25 and 27 can rely on
 
 | Name | File | Use |
 | --- | --- | --- |
 | `proofs/<date>/manifest.txt`, `.ots`, `status.json` | archive | 15's and 34's stranger check; 27's withdrawals appear as `D` lines |
-| E9 `stamp` `written`, `confirmed` | `events` | key `<night>/written`, `<night>/confirmed`; `item` = night; `confirmed` carries height, block time and source |
+| E9 `stamp` `written`, `confirmed` | `events` | key `<night>/written`, `<night>/confirmed`; `item` = night; `n` = lines; `confirmed` carries height, block time and source |
 | `stamp_files` | `0011` | the files each manifest lists |
 | `stampState(db, document)` | `src/desk/stamps.ts` | F-23 on the Document page (16) |
-| R8 `stamps` | `job_runs` | the Status page (25): last mirror, `stamp overdue` |
+| R8 `stamps` | `job_runs` | a later change to `/status` (25): last mirror, `stamp overdue`, `proof overdue` |
 | `verify.ts --stamp`, exit 3 | archive | the recipe (R070) |
+
+## Review notes
+
+Draft `8ab1001` was reviewed by Astra (Codex, high, read-only) and Gemini Neon (high, plan mode). Both: not ready. One fix round applied both; where both raised the same point it is listed once.
+
+| Finding | Source | Decision |
+| --- | --- | --- |
+| The mirror trusts `status.json`; a missing or swapped proof can be marked confirmed | Astra 1, Neon 14 | Partly: the manifest, proof and status must be present together, the manifest's SHA-256 must match `status.json`, blob ids are recorded, `confirmed` needs a changed proof blob (D-6). Parsing the proof in the Worker refused: the stranger's `ots verify` is the check |
+| A height plus a block time does not prove the block commits to the manifest | Astra 2 | Accepted: `confirmed` needs the proof's root at that height to equal the explorer header's (D-4), confirmed at build |
+| `file.yaml` exception too loose; lives only in D1 | Astra 3, Neon 3 | Accepted: one Git-only rule for desk and verifier, `A` lines only, a manifest started after the publication and not before the document's own files' night (D-7). Comparing fingerprints at both commits refused (accepted risk) |
+| The first production run stamps the skeleton | Astra 4 | Accepted: the workflow goes to `archive-staging` only; `archive` at launch (task 7.4) |
+| A same-date run overwrites the manifest | Astra 5, Neon 2 | Accepted: a date's manifest is written once (D-2) |
+| Branch races, deletion after merge, lost pull request creation | Astra 6, Neon 10 | Accepted: `concurrency`, `--force-with-lease`, a leftover branch with unmerged proofs is reused (D-4) |
+| The recipe checks out a commit without proofs | Astra 7, Neon 3 | Accepted: check out `main` or a commit holding the proofs; staging follows it on `archive-staging`. A separate `--at` commit refused: one revision per document at launch |
+| `ots upgrade` exits non-zero while pending; `.bak` files; empty commits | Astra 8, Neon 5 | Accepted (D-4) |
+| Overdue measured by event order, not coverage; upgrade stalls unseen | Astra 9, Neon 8 | Accepted: coverage-based `stamp overdue` and `proof overdue` (D-6, Question 5) |
+| Contents listing absent before the first proof, capped at 1,000 | Astra 10, Neon 4 | Accepted: tree reads, absent `proofs` is idle |
+| "A GitHub failure writes no E9" cannot hold across nights | Astra 11 | Accepted: per night |
+| Overlapping runs: shared receipts, R8 last writer | Astra 12 | Partly: the count is nights written; R8's last-writer behaviour is `main`'s, a Risks line |
+| Cap of 30 upgrades starves later proofs | Astra 13, Neon 13 | Accepted: every pending proof every night |
+| Submission time and calendars lost on a late merge | Astra 14 | Accepted: `submitted_at` and answering calendars written at submission; `ref` is the pinned head |
+| Path bytes, quoting, ancestry, sorting | Astra 15, Neon 7 | Accepted (D-2, D-3); trailing spaces allowed and written as bytes |
+| Q1 bundles where hashing runs and who publishes; `GITHUB_TOKEN` starts no checks | Astra 16, Neon 1 | Partly: the no-checks fact and the launch rule stated (D-4, Question 1); row 13's writer is unchanged; a second writer path refused |
+| Q2 has no named default | Astra 17 | Accepted: 0.7.2's defaults named, labelled as read by the reviewer |
+| Verifier tests do not exercise the stamp checks | Astra 18 | Accepted: tests change only a digest, a proof or a status; the same-block test renamed to what it measures |
+| No rule among several matching nights | Astra 19, Neon 12, Neon 23 | Accepted (D-7, D-8) |
+| One insert per line exceeds D1 limits | Astra 20, Neon 6 | Accepted: inserts of at most 25 rows; the "rebuilt at any time" claim removed |
+| Options do not match the build | Astra 21, Neon 15 | Accepted: Question 3 names the actual start, Question 4 is display only, Question 5 has concrete options, the removal question became a decision |
+| A second proof reader in Node; noisy `status.json` rewrites | Astra 22, Neon 15 | Accepted: `--stamp` uses `ots info`; `status.json` changes only on stamp or confirmation; `overdue` and `checked_at` cut |
+| Explorer failure undefined | Neon 9 | Accepted: the proof stays pending |
+| `pip` hash syntax, dependencies, PEP 668 | Neon 11 | Accepted: hashed requirements file, virtual environment |
+| `stampState` E6 lookup, tie-break, `since` | Neon 12 | Accepted |
+| Git identity and sign-off on a fresh runner | Neon 16 | Accepted (D-1, task 4.1) |
+| Missing scenarios | Neon 17 | Accepted for wrong repository, absent `proofs`, sibling `file.yaml`, `D` lines; the rest as untitled tests |
+| Status page already on `main` | Neon 18 | Accepted: stated; wiring `stamps` into `/status` left to a later change |
+| Call counts, task number, easter-egg task placement, `n`, error list | Neon 19 to 22 | Accepted |
