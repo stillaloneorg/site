@@ -20,3 +20,12 @@ For any path other than the machine paths (`/desk` and `/agents` and their subpa
 - **WHEN** `/health`, `/agents.txt`, `/` and, in production, `/_gallery` are requested
 - **THEN** `/health` is 200 JSON with the environment, `/agents.txt` is 200 plain text starting "Still Alone agent instructions", `/` is 200 HTML in the shell with "Are we still alone?" and without "Still Alone is being built.", and the production `/_gallery` is 404
 - **AND** `POST /desk/ask` without a key keeps the status and JSON body it had before this change, and a route that throws an `HTTPException` with status 403 still answers 403 with its own body
+
+## ADDED Requirements
+
+### Requirement: Docs explains points
+`/docs` SHALL carry a section headed "Points" with `id="points"`, listed in its contents rail, holding these lines in this order: "A page reading: 10 points, once the page is settled." · "A settled line: 10 points." · "A translated page: 5 points." · "An arbitrated page: 3 points." · "A bilingual passage: 20 points." · "Only accepted work earns points." Each figure SHALL equal the rate in `src/desk/accept.ts`.
+
+#### Scenario: Points section
+- **WHEN** `/docs` is requested
+- **THEN** an element with `id="points"` holds the heading "Points" and the six lines in order, and the contents rail links `#points`

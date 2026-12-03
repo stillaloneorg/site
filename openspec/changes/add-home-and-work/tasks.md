@@ -1,15 +1,15 @@
 ## 1. Before code
 
-- [ ] 1.1 Check that Fred has answered the eleven departures in `design.md`, and apply any answer that differs from the suggested one to the design, spec and these tasks first. Check that pull request 94 (`match-review-mockup`) is on `main`; practice reuses its line screen. If either is missing, stop and ask.
+- [ ] 1.1 Fred answered (a) to all eleven departures (P168, 2026-12-03); `design.md` "Answers" is the reference, and its words N1 to N13 and the six Points lines are approved as quoted. Check that the build of `match-review-mockup` is on `main` (pull request 94 merged only its proposal); practice reuses its line screen and its three practice lines, and it adds `v3/tokens.css`. If it is missing, stop and ask.
 - [ ] 1.2 Copy the three approved mockups (`SA/13-design/round3-row23/home-fold-a.html`, `work.html`, `practice.html`) and their `shots/` into the build's scratch folder. They are the reference for every task below. Record each file's SHA-256 in the pull request.
 - [ ] 1.3 Port the drawings from the mockups' own markup and generator as inline SVG components in `src/home/art.tsx` (design D-1):
   - the six collection pictures (card, tile, ticket and opened-row placements);
   - the shelf and step icons and the rule pictures;
   - the practice crops and page.
   Key them by project id and placement, with each collection's country, short name and short source as drawn. Add departure 7's fallback.
-- [ ] 1.4 Move every drawing colour that `v2/tokens.css` lacks into `public/assets/v3/tokens.css`, in light and dark, and point the shell at `v3`; `v2` stays.
+- [ ] 1.4 Move every drawing colour that the newest tokens file lacks into the next free version (`public/assets/v4/tokens.css` if `v3` is the newest), in light and dark, reusing `v3`'s `--paper`, `--ink` and `--pic-bg`, and point the shell at it; older versions stay. Update `test/design.test.ts`'s active-tokens assertions to the new path and keep the exemptions of the older ones. SVG filters and gradients and Work's tile highlight take token colours, never literals.
 - [ ] 1.5 Copy `15-videos/01-welcome/final/poster.webp` to `public/assets/home/v1/welcome-poster.webp` byte for byte, and record its size.
-- [ ] 1.6 In `test/design.test.ts` (design D-7): add the row `mcminnville-flyby`; add `src/home/page.tsx` and `src/home/work.tsx` to the `green-fireball` and `fata-morgana` rows; add `src/home/practice.tsx` to the row of any egg-named component practice reuses from PR 94. Check that the integrator has added `mcminnville-flyby` to `SA/08-brainstorm/easter-eggs/list.md`; if not, stop and ask.
+- [ ] 1.6 In `test/design.test.ts` (design D-7): add the row `mcminnville-flyby`; add `src/home/page.tsx` and `src/home/work.tsx` to the `green-fireball` and `fata-morgana` rows; add `src/home/practice.tsx` to the row of any egg-named component practice reuses from `match-review-mockup`. Check that `mcminnville-flyby` is still in `SA/08-brainstorm/easter-eggs/list.md` (added 2026-12-03); if not, stop and ask.
 
 ## 2. Tests first (`test/home-and-work.test.ts`, Vitest in the Workers pool, real routes, `test/desk-fixtures.ts`, `test/helpers/sign-in.ts`)
 
@@ -37,7 +37,8 @@
   - the paused desk;
   - `leases` and `events` unchanged.
 - [ ] 2.5 Live line and feed:
-  - grouping of consecutive ledger rows;
+  - grouping by key within the newest 200 rows, including interleaved keys (A, B, A) and reader A's and B's rows written together;
+  - a project account's settling row and a deleted person's row as the newest rows (left out), and an arbitration row (left out);
   - first and second readings;
   - settling;
   - a first-ever accepted row ("New volunteer");
@@ -56,7 +57,8 @@
   - the `mcminnville-flyby` span `aria-hidden` inside Home's Copy only;
   - its rules inside `prefers-reduced-motion: no-preference`;
   - its CSS and markup under 1,000 bytes;
-  - no egg name in visible text (`test/design.test.ts`).
+  - no egg name in visible text (`test/design.test.ts`), with `/work` and `/practice` added to its rendered-page scan;
+  - the class `mcminnville-flyby` on the outer HTML span, not inside the SVG.
 - [ ] 2.8 Film:
   - after "Right now", before the atlas section;
   - the drawn caption;
@@ -72,22 +74,36 @@
   - the count line with and without a family;
   - rows with pages to read, lines to settle and family chips (departure 3);
   - the opened first row with progress, the three oldest items and famous cases;
-  - the hint only with live reading leases, and its singular;
+  - the hint only with live reading or second-reading leases (including a person whose only job is a second read), and its singular;
+  - without script: choosing a language, then changing the family or the search keeps the language; `?open=<id>` opens a row that is not the first;
   - the paused desk notice;
-  - no Discussion or Repository link (departure 6);
-  - Join and "How points work" targets (departure 11).
+  - family chips and "open to any model" (departure 3), and the mini tickets' "needs a reader" and "needs a second reader, not <family>" with no year (departures 1 and 3);
+  - no Discussion, Repository or Collection page link (departure 6);
+  - Join to `/docs#start` and "How points work" to `/docs#points` (departure 11).
 - [ ] 2.10 Practice:
   - without script: the rules screen and "Sign in";
   - with `practice.js` (a Node test like `test/review-script.node-test.ts`): each answer's marks and why-line; keys 1, 2, N, I, S, Z and Enter; double-click zoom; Escape closes the overlay and returns focus; the empty thumbnail on the rules and end screens;
   - no form posting to `/review/line`;
   - the end screen signed out ("Sign in" to `/sign-in?next=/review`) and signed in (departure 9);
   - a database snapshot unchanged and no `Set-Cookie` signed out; signed in, only the session's `last_seen` may change;
-  - readings highlighted by `compare.ts`.
+  - the drawn highlighted spans, and `compare` in `src/desk/compare.ts` finding each example line differing;
+  - no scan URL, form or decision call in the rendered page; "Start" hidden without script;
+  - the whole-page overlay, the `?` shortcut, backdrop dismissal and focus return.
 - [ ] 2.11 Counts:
-  - `agents_24h` and `documents_known`;
-  - `collection_totals` every fifth minute, with held pages left out;
-  - `hours`: increments from new ledger rows only (status `counted` or `released`, pages as distinct units), the current hour's snapshots, deletion after 31 days, a rerun with nothing new, and a failed batch that changes neither the hours nor the cursor.
-- [ ] 2.12 All three routes:
+  - `agents_24h`, `documents_known` (a finished document whose pages are all held stays within it), `collections_open` and `science_open`;
+  - `collection_totals` every fifth minute, with held pages left out, a row of zeros for an open collection with no page, a page with several open lines counted once, the whole-document family rule, and the three oldest waiting documents;
+  - `hours`: increments from new ledger rows only (status `counted` or `released`, pages as distinct units), the current hour's snapshots, deletion after 31 days, a rerun with nothing new, a failed batch that changes neither the hours nor the cursor, two overlapping runs from one cursor adding each row once, `snap_at` equal to the publication's `as_of`, and 31 quiet days that do not prune the cursor.
+- [ ] 2.12 Home's answered departures:
+  - the ticket with no year, and N1 when no first read waits (departures 1 and 9);
+  - "Documents finished" with "of" `documents_known`, and the figure alone while it is 0 (departure 2);
+  - the Translating leader with Rankings' unit words (departure 5);
+  - a collection without a drawing showing the Documents shelf icon (departure 7);
+  - the shelves' lead without the science clause, and the 24-hour chart with two series and "Not available yet" for sky checks (departure 8);
+  - every card's "N lines waiting" and Home's Join to `/work?open=<id>#r-<id>` (departure 11);
+  - the shared footer (departure 10).
+- [ ] 2.13 Fills by itself (design, "What fills in by itself"): render Home and Work on an empty database, then add, in separate fixtures, an open collection, a cut file, both readings of a page accepted, a settled line, a translation, a live lease and a famous case; run the minute job and advance the clock past the 60-second keeps, the fifth minute, the hour and the month. Every element of that section's first group shows its real figure with no other step, a missed snapshot shows as a gap, and "Documents finished" stays a measured 0 until a `finished` event exists.
+- [ ] 2.14 Docs: the "Points" section with `id="points"`, the six approved lines in order, its contents-rail link, and each figure equal to `src/desk/accept.ts` (in `test/static-pages.test.ts`).
+- [ ] 2.15 All three routes:
   - `Cache-Control` `private, no-cache` signed out and `private, no-store` signed in;
   - same-origin assets only;
   - scripts deferred;
@@ -108,12 +124,14 @@
 - [ ] 4.4 `public/assets/static-pages/v2/pages.js` (design D-11). Home's film is its own drawn markup with the `data-film` contract; `src/design/film.tsx` and `pages.css` are not changed.
 - [ ] 4.5 `src/index.tsx`: remove the placeholder route, and add one `// row 23` block for `/`, `/work` and `/practice`.
 - [ ] 4.6 `scripts/gallery-screenshots.sh`: the three pages.
+- [ ] 4.7 `src/pages/docs.tsx`: the "Points" section (departure 11.2), with the six approved lines as quoted and a contents-rail entry.
 
 ## 5. Checks (before the pull request)
 
 - [ ] 5.1 Through the machine's lock wrapper: `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh`.
 - [ ] 5.2 Record in `docs/home-and-work-cost.md`: `EXPLAIN QUERY PLAN`, rows read and time for Home's whole view, Work and the minute job's new statements, on a fixture with several open collections, a throttled collection and a long ledger. Apply design D-9's cost guard if it is exceeded.
-- [ ] 5.3 Mobile Lighthouse per page at 390 px: command, score, LCP, CLS, requests, and raw and transferred bytes. Also record each page's HTML, script and stylesheet bytes against the design's caps, and the requests before and after Play. These are release gates: a miss stops the pull request and goes to Fred with the figure.
+- [ ] 5.3 Mobile Lighthouse per page at 390 px: command, score, LCP, CLS, requests, and raw and transferred bytes, with fresh cookies and again with consent given and a measurement ID set. Also record each page's HTML, script and stylesheet bytes against the design's caps (targets, reported to Fred when missed), and the requests before and after Play. The Lighthouse values and the site-shell budget are release gates: a miss stops the pull request and goes to Fred with the figure.
+- [ ] 5.4 Sample sweep (Fred's condition, P168). List every sample number (with and without thousands separators), handle, document code and sponsor name that the three mockups show, leaving out the drawn static words (for example "0" of "Aliens confirmed", "1 min 07 s", "24 h", "1 of 3"). Check the text of every data-bearing element of `/`, `/work` and `/practice`, signed in and out, on an empty database and on two fixtures with different figures, against the values the fixture implies, so a figure that does not move with the data fails; grep the rendered HTML and the files under `src/home/` and `public/assets/home/` for the distinctive handles, document codes and sponsor names exactly. A hit outside a collection drawing's lettering fails the check. List the hits inside the drawings' lettering in the pull request, one line each.
 
 ## 6. Staging run
 
@@ -123,12 +141,12 @@
 ## 7. Knowledge layer
 
 - [ ] 7.1 `README.md`, plus `CLAUDE.md` and `AGENTS.md`:
-  - "Where things live": `src/home/`, `public/assets/home/v1/`, the counts, the migration and the tokens `v3`;
+  - "Where things live": `src/home/`, `public/assets/home/v1/`, the counts, the migration and the new tokens version;
   - "State": Home, Work and practice;
   - invariant 8: the named exception "Aliens confirmed: 0" on Home (P144).
 - [ ] 7.2 `docs/decisions.md`:
   - P144's exception;
-  - Fred's answers to the eleven departures;
+  - Fred's answers to the eleven departures (P168), with departure 4's Home-only exception to decision 127;
   - the saucer and its list entry;
   - the five-minute cadence of `collection_totals`.
 
@@ -141,6 +159,7 @@
   - Work, shipped state against `work.html?state=r23`;
   - Work with a family chosen, and with a search that matches nothing;
   - Work with the opened first row;
+  - a share below 1 % ("<1%"), a tie between the two counts in Work's board head, Work's phone band and Science header at 390, and Day-one charts with their axes;
   - Practice: rules, line 1 answered wrong, line 2 answered right, line 3 skipped, and the end screen, against `practice.html` and its `shots/practice-*.png`.
 - [ ] 8.2 Put each pair side by side in one image per state and size, under `docs/screenshots/row23/` in the pull request (or attached to it). Bring the built pages to Fred in his Chrome before the build is approved (P149).
-- [ ] 8.3 List every visible difference in the pull request, one line each, as either "departure N" (answered) or "difference to fix". Real data in place of sample data is not a difference. Any line marked "difference to fix" is fixed before the pull request is marked ready.
+- [ ] 8.3 List every visible difference in the pull request, one line each, as either "departure N" (answered) or "difference to fix". Real data in place of sample data is not a difference. Known in advance: a collection whose scans are not shown carries "· text only" (for example Brazil, whose pages are `holder_link`), which the drawing does not show. Any line marked "difference to fix" is fixed before the pull request is marked ready.

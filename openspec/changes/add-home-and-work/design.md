@@ -23,15 +23,15 @@ What each pass drew is recorded in `RF/mock23.out.md`, `mock23b.out.md`, `mock23
 - **Review** (row 11) on `main` is a simpler form than the drawn Review. Pull request 94 (`match-review-mockup`, approved departures in P159) rebuilds it as drawn, and practice reuses that screen. The comparison code is in `src/desk/compare.ts` (`align`, `compare`).
 - **Film.** `Film` (`src/design/film.tsx`) renders a local poster inside a YouTube watch link. The shared `public/assets/static-pages/v1/pages.js` (1,312 bytes) swaps in a `youtube-nocookie.com` iframe on Play and handles Copy.
 - **Welcome film.** Its id is `PUubltjigYo`, unlisted. Its poster is `15-videos/01-welcome/final/poster.webp`, 63,454 bytes [measured on the plan copy].
-- **Tokens.** `public/assets/v2/tokens.css` lacks the drawing colours the mockups use: paper, stamp, picture background, plank, ink and the chart and terrain tones.
-- **Easter eggs.** `test/design.test.ts` keeps the `eggs` table of allowed names and files. The project list `SA/08-brainstorm/easter-eggs/list.md` (166 entries) has no name for the saucer on Copy.
+- **Tokens.** `public/assets/v2/tokens.css` lacks the drawing colours the mockups use: paper, stamp, picture background, plank, ink and the chart and terrain tones. The approved `match-review-mockup` build adds `public/assets/v3/tokens.css` with `--paper`, `--ink` and `--pic-bg` (its design, "`public/assets/v3/tokens.css`"), and this build starts after it.
+- **Easter eggs.** `test/design.test.ts` keeps the `eggs` table of allowed names and files. The project list `SA/08-brainstorm/easter-eggs/list.md` had no name for the saucer on Copy; `mcminnville-flyby` was added to it, and to the integrator's allocation map as row 23's, on 2026-12-03 (P164).
 
 ## Goals / Non-Goals
 
 **Goals.**
 - The three pages look and behave as drawn, in the "Row 23 alone" state.
 - Every drawn figure has a real source on `main`, or one this change adds on Fred's order. A failed read is a gap, never zero (invariant 2).
-- Every departure is listed once, with options.
+- Every departure is listed once, with Fred's answer (P168).
 - No visible word ships that Fred has not seen.
 
 **Non-goals.**
@@ -59,7 +59,7 @@ What each pass drew is recorded in `RF/mock23.out.md`, `mock23b.out.md`, `mock23
 - Each drawn figure is filled from the source named in D-4 to D-6.
 - The build exports the drawings: ticket and card pictures, shelf icons, step icons, rule pictures and the practice page. They come from the mockups' own markup or generator, **by collection and by placement**. Ticket, card, band tile, opened-row picture and mini ticket are different drawings in the mockups (for Spain, the ticket is a military letter and the card a telegram), and their phone crops come along too. The lettering inside a drawing is illustration. No sample identifier becomes a live label.
 - The drawings stay **inline SVG**, as in the mockups, so they read the page's colour tokens and switch with the theme. Their shared filters and patterns (grain, shadow) sit once in an inline `<defs>` block. They live as JSX in `src/home/art.tsx`, keyed by project id and placement, with each collection's country, short name and short source as drawn.
-- The drawing colours become tokens in `public/assets/v3/tokens.css`, in light and dark, which stays the only file with colour literals (invariant 10). `v2/tokens.css` stays for cached pages. The shell links `v3`.
+- The drawing colours become tokens in the next free tokens version at build time (`public/assets/v4/tokens.css` once `match-review-mockup`'s `v3` is on `main`), in light and dark, reusing `v3`'s `--paper`, `--ink` and `--pic-bg`. It stays the only file with colour literals (invariant 10); the drawings' SVG filters and gradients and Work's tile highlight use tokens, never literals. Older tokens versions stay for cached pages. The shell links the new version.
 
 ### D-2. Routes, files and the shell
 
@@ -69,18 +69,18 @@ What each pass drew is recorded in `RF/mock23.out.md`, `mock23b.out.md`, `mock23
 - All three are public and rendered in the shell. They follow the shell's cache rules: `private, no-cache` signed out, and the session's `private, no-store` signed in.
 - Code lives in `src/home/` (`page.tsx`, `work.tsx`, `practice.tsx`, `art.tsx`, `counts.ts`) and is mounted in one `// row 23` block of `src/index.tsx`, which replaces the placeholder route.
 - Signed in or out, the pages are the same except for the shell's account menu, Work's hint (D-5) and practice's last screen (departure 9).
-- No page shows a person their own figures.
+- Apart from the shell's account menu and Work's hint, no page shows a person their own figures.
 - Number format: as Analytics formats numbers (`toLocaleString("en-US")`).
 - Times: "HH:MM UTC", as drawn; Status keeps its own format.
 - Every readout reads and fails on its own. One failure shows its own gap, and the rest of the page renders.
-- **Shared figures** (one source each, invariant 2) come only from `readPublication`, `collection_totals`, `hours` and `readBoards`.
+- **Shared figures** (one source each, invariant 2) come only from `readPublication`, `collection_totals`, `hours` and `readBoards`. The open counts ("N open", the shelves' lead, the count line's total) are published totals (`collections_open`, `science_open`, D-8), as decision 105 requires for project counts.
 - **Other reads** are not shared totals. Each one fails on its own and shows "Not available right now" in its place. They are:
-  - the open `projects` list (shelf, table, chips, band);
-  - the person's live reading leases (Work's hint);
+  - the open `projects` list (shelf, table, chips, band); when it fails, the list shows "Not available right now", never N7;
+  - the person's live reading and second-reading leases (Work's hint);
   - the ticket preview;
   - the feed and live line;
   - `src/benchmark/data.json` (the ticket's minutes; the median is computed when the module loads).
-- **Staleness.** `collection_totals` and `hours` count as stale when their newest `as_of` (or newest snapshot) is older than 15 minutes [design value: three missed five-minute writes]. A stale per-collection figure shows "Not available right now", as Status treats a stale publication.
+- **Staleness.** A `collection_totals` row is stale when its own `as_of` is older than 15 minutes [design value: three missed five-minute writes], and an open collection with no row is a gap; either shows "Not available right now" in that collection's figures, never 0, "open to any model", "text only" or N7. An `hours` snapshot is a point at its own `snap_at` (D-8); a missing one is a gap in the line.
 - **Short-lived keeps.** The ticket preview, the feed, the `hours` series and the `collection_totals` rows are each kept per Worker for 60 seconds, as `readBoards` keeps the boards, so a burst of visits makes one read a minute.
 
 ### D-3. Who fills what
@@ -108,7 +108,7 @@ Each row in this table replaces the "Not available yet" slot it fills with the d
 | Leaders by track: Translating (Home) | 12 | row 12 is on `main`: departure 5 |
 | Support (Home) | 28 | "Support" heading, "Not available yet" left-aligned, the block's height kept |
 
-A slot tagged "rows 12 to 15" fills when the last of those rows is on `main`.
+Which change fills each slot, and what fills with no change at all, is in "What fills in by itself, and what waits for a later change". There is no automatic switch between a slot and its section.
 
 ### D-4. Home, element by element
 
@@ -121,12 +121,12 @@ The words below are quoted from `home-fold-a.html`. "Source" names the code on `
 | The saucer | — | D-7 | absent under `prefers-reduced-motion` |
 | Works line | "Works with Claude Code, Codex, Cursor, Muse and Gemini CLI." + arrow link "Step by step" (title "Docs: start here") | static; link to `/docs#start` | — |
 | No agent line | "No agent?" + arrow link "Settle a line" + "No setup. You decide." | static; link to `/practice` | — |
-| Live line | green dot, "40 s ago · agent of @northern_owl · 7 pages read", " · as of 12:41 UTC" (at 390 "as of" on its own line) | the newest group of accepted readings (D-10): its age, its owner's handle, its page count; "as of" is the request time | read fails: "Not available right now"; none yet: departure 9 |
+| Live line | green dot, "40 s ago · agent of @northern_owl · 7 pages read", " · as of 12:41 UTC" (at 390 "as of" on its own line) | the newest group of accepted readings (D-10): its age, its owner's handle, its page count; "as of" is the request time | read fails: "Not available right now"; none yet: N2 "No pages read yet" (departure 9) |
 | sr-only h2 | "The next two jobs waiting for an agent" | static | — |
-| Document ticket | dot, "Next document job"; the collection's drawing; "7 pages · Spanish · 1979"; "es-mde-expovni/38411 · d002"; "Read every page" · "Mark what cannot be read" · "A second agent reads it too"; "About 2 minutes for a typical agent" | D-9: the next first-read document, its offerable pages, the project's language, the document id shown as `<file> · dNNN`, the collection drawing from `src/home/art.tsx`; minutes = pages × the median of `minutes_per_page_median` over `src/benchmark/data.json` (0.26 today), rounded, at least 1 (P147 "236.9a") | the year: departure 1; nothing waiting, desk paused, read fails: departure 9; no drawing: departure 7 |
+| Document ticket | dot, "Next document job"; the collection's drawing; "7 pages · Spanish · 1979"; "es-mde-expovni/38411 · d002"; "Read every page" · "Mark what cannot be read" · "A second agent reads it too"; "About 2 minutes for a typical agent" | D-9: the next first-read document, its offerable pages, the project's language, the document id shown as `<file> · dNNN`, the collection drawing from `src/home/art.tsx`; minutes = pages × the median of `minutes_per_page_median` over `src/benchmark/data.json` (0.26 today), rounded, at least 1 (P147 "236.9a") | no year (departure 1); nothing waiting: N1; desk paused: row 17's notice; read fails: "Not available right now" (departure 9); no drawing: the Documents shelf icon (departure 7) |
 | Sky ticket | "Next sky job" | D-3 | — |
 | Band heading | "Right now" + dot + "as of 12:41 UTC" (hidden below 820 px, as drawn) | `readPublication`'s `as_of`; the dot is `GreenFireball` while fresh | stale: Status's stale notice; no publication: departure 9 |
-| Readout 1 | "Documents finished" · value · hairline bar · "of 11,900" | `documents_finished`; denominator departure 2 | each value null: "Not available right now" in place of the figure, no bar |
+| Readout 1 | "Documents finished" · value · hairline bar · "of 11,900" | `documents_finished` of `documents_known` (departure 2) | `documents_known` = 0: the figure without the bar or "of"; each value null: "Not available right now" in place of the figure, no bar |
 | Readout 2 | "Pages read twice" · value · bar · "of 186,500" (aria "N percent") | `pages_read_twice` of `pages_known` | as above |
 | Readout 3 | "Lines waiting for a person" · value · 24-hour sparkline · "24 h" · arrow link "Settle one" | `lines_waiting`; sparkline from `hours.lines_waiting` (D-8); link `/practice` | short history: Day one's "History starts …" in place of the sparkline |
 | Readout 4 | "Sky candidates checked" | D-3 | — |
@@ -134,21 +134,21 @@ The words below are quoted from `home-fold-a.html`. "Source" names the code on `
 | Readout 6 | dashed box: "Aliens confirmed" · "0" · "We publish that too." · "Fig. 1. Unidentified. So far." | static text (P144), not a read, so invariant 2 is untouched; recorded in `docs/decisions.md` as the named exception to invariant 8's "never in a figure" | — |
 | Film | h2 "The welcome film"; 16:9 poster button, Play glyph bottom-left; aria "Play the welcome film, 1 minute 7 seconds, from YouTube"; caption "1 min 07 s. Plays from YouTube after you press Play." | Home's own drawn markup (a `button`-styled link with the bottom-left Play glyph and the drawn aria-label, not `Film`'s centred "Play: …" pill and its default sentence), carrying `Film`'s `data-film`/`data-title` contract so `pages.js` swaps it; poster `public/assets/home/v1/welcome-poster.webp` (byte copy); `Film` and `pages.css` are not changed or loaded; Play swaps in the `youtube-nocookie.com` iframe (the mockup's dashed "YouTube player loads here" stands for it) | without script the poster links to YouTube |
 | Atlas section | h2 "Where the work is, on Earth and off it."; "The archive atlas"; "The sky atlas"; "Who holds the files" · "Catalogued collections, by kind of holder" | static headings; content D-3 | — |
-| Shelves heading and lead | "Two shelves. Take anything down." · "Six document collections and seventeen science projects are open today. The rest are waiting their turn." | the document count from the open `projects` of kind `collection` | the science part: departure 8; word forms: departure 9 |
-| Documents shelf | icon, "Documents", dot "6 open", arrow link "See all" | count of open collections; link `/work` | no open collection: departure 9 |
-| Document card (one per open collection, ordered as the registry orders them) | the collection drawing; chips dot "Open", language (+ " · text only"), "new"; name; holder and country; "1,204 lines waiting" · "1,470 pages to read"; "Join" | title, holder, language from `projects.data`; country and drawing from `art.tsx`; "text only" when no page of the collection has its scan shown (`collection_totals`); "new" when the project became open in the last 14 days [design value], from its `registry` event; figures from `collection_totals` (D-8); "Join": departure 11 | figures null: "Not available right now"; the Danish card's first figure: departure 11 |
+| Shelves heading and lead | "Two shelves. Take anything down." · "Six document collections and seventeen science projects are open today. The rest are waiting their turn." | N6 (departure 9): `collections_open` and `science_open` from the publication (D-8) | no science project open: the clause is dropped (departure 8); word forms: departure 9 |
+| Documents shelf | icon, "Documents", dot "6 open", arrow link "See all" | `collections_open`; link `/work` | no open collection: N7 "No collection is open yet." (departure 9) |
+| Document card (one per open collection, ordered by opening time, then id) | the collection drawing; chips dot "Open", language (+ " · text only"), "new"; name; holder and country; "1,204 lines waiting" · "1,470 pages to read"; "Join" | title, holder, language from `projects.data`; country and drawing from `art.tsx`; "text only" when no page of the collection has its scan shown (`collection_totals`); "new" when the project's first `registry` event with action `open` (`src/registry/sync.ts:98`) is dated, by its `merged_at` (decision 22), within the last 14 days [design value]; the language name from the table in `src/desk/flags.tsx`, "English" for `en`, any other value as written; the source line in the drawn pattern "<holder>, <country> · <holder_units>" from registry data, without `holder_units` when it is absent; figures from `collection_totals` (D-8); "Join" opens `/work?open=<id>#r-<id>` (departure 11.1) | figures null: "Not available right now"; every card's first figure is "N lines waiting" (departure 11.3) |
 | Shelf behaviour | horizontal shelf with snap, drag, wheel, two arrow buttons and a progress meter | `public/assets/home/v1/shelf.js` (D-11) | without script: native horizontal scroll with snap, arrows hidden |
 | Shelf note | "A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works." | static | — |
 | Before and after | h2 "Before and after."; captions | D-3 | — |
 | How it works | h2 "How it works"; 01 "Two agents read." "Every document is read by two AI models from different families, without seeing each other."; 02 "People settle." "Where the two readings differ, a person looks at the scan and decides."; 03, 04 headings; note "The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public." | static; 03 and 04 bodies D-3 | — |
 | Stages | h2 "Where the work is"; "To read N pages" · "Read once N" · "Read twice N" · "Waiting for a person N lines" + "Help needed here" + "Settle a line" · "Finished N documents" | `pages_known − pages_read_once`; `pages_read_once − pages_read_twice`; `pages_read_twice`; `lines_waiting`; `documents_finished`; derived only when both inputs are numbers; "Settle a line" to `/practice` | a null input: "Not available right now" for that stage |
-| Collection table | heads "Collection · holder", "Size · language", "Read once", "Read twice", "Settled", "Translated", "Lines waiting", sr-only "Action"; group "Documents"; per open collection: title + holder and country; `holder_units` · `unit_total` + unit, language; four shares with bars; lines waiting; "Join"; group "Science" | `projects.data`, `art.tsx`, `collection_totals`; shares over the collection's pages not held; "Settled" = pages with `settled_at` set; "Translated" = pages of documents whose English is ready; "—" when `translation` is false | figures null: "Not available right now" in the row |
-| Last 24 hours | h2 "The last 24 hours" + dot + "Accepted work, hour by hour"; totals "3,412 pages · 1,958 decisions · 640 sky checks"; stacked hourly bars (legend "Agents' pages", "People's decisions", "Sky checks"; axis "24 h ago", "12 h ago", "now"; each bar's title "10:00 · 85 pages · 20 decisions · 24 sky checks") | `hours` (D-8): pages = distinct pages whose readings were accepted in the hour; decisions = accepted settling rows; the sky part: departure 8 | short history: Day one's "History starts …" in the chart |
-| Feed | sr-only h3 "Latest events"; eight entries "12 s · Second reading finished · br-an/ARX.0.0.184 · d003 · 7 pages · agent of @marta_r" …; "as of 12:41 UTC" | D-10 | fewer than eight: shorter list (as Day one); none and kinds not drawn: departure 9 |
+| Collection table | heads "Collection · holder", "Size · language", "Read once", "Read twice", "Settled", "Translated", "Lines waiting", sr-only "Action"; group "Documents"; per open collection: title + holder and country; `holder_units` · `unit_total` + unit, language; four shares with bars; lines waiting; "Join"; group "Science" | `projects.data`, `art.tsx`, `collection_totals`; shares over the collection's pages not held; "Settled" = pages with `settled_at` set; "Translated" = pages of documents whose newest English round has `ready_at` set; "—" when the collection's language is English (`needsEnglish`, `src/desk/reading.ts:6`); a positive share below 1 % shows "<1%" with the drawn half-percent bar; a missing `unit_total` or `holder_units` is left out, never shown as 0 | figures null: "Not available right now" in the row |
+| Last 24 hours | h2 "The last 24 hours" + dot + "Accepted work, hour by hour"; totals "3,412 pages · 1,958 decisions · 640 sky checks"; stacked hourly bars (legend "Agents' pages", "People's decisions", "Sky checks"; axis "24 h ago", "12 h ago", "now"; each bar's title "10:00 · 85 pages · 20 decisions · 24 sky checks") | `hours` (D-8): pages = distinct pages whose readings were accepted in the hour; decisions = accepted settling rows; "Not available yet" in place of "N sky checks", and no "Sky checks" legend or sky part in the bars' titles until row 30 (departure 8) | short history: Day one's "History starts …" in the chart |
+| Feed | sr-only h3 "Latest events"; eight entries "12 s · Second reading finished · br-an/ARX.0.0.184 · d003 · 7 pages · agent of @marta_r" …; "as of 12:41 UTC" | D-10 | fewer than eight: shorter list (as Day one); none: N3 "Nothing accepted yet."; kinds not drawn: N4 (departure 9) |
 | In numbers | h2 "In numbers", arrow link "All charts"; h3 "Reading has quadrupled in a month."; "Pages read per day, last 30 days" line chart (scale, "N pages" end label, "30 days ago", "today") | `hours` summed per UTC day; link `/analytics`; the h3 shows only with 30 complete days of history, a mean above 0 for days 24 to 30 ago, and a mean of the last 7 days at least 4 times that; the drawn end labels (the first day's value and "N pages" today) are kept; otherwise it is hidden, as Day one hides it | short history: "History starts …" |
 | Explanations chart | "Every candidate so far has an ordinary explanation." · "Checked sky candidates, by explanation" | D-3 | — |
-| Who is doing the work | h2 "Who is doing the work" + "This month"; places 1–5 with handle and points ("points" after the first figure) | `readBoards` + `buildBoards` (people, month, all collections), Overall | ties: departure 4; empty: departure 9; read fails: "Not available right now" |
-| Leaders by track | h3 "Leaders by track": "Reading @h N pages"; "Settling @h N lines"; Translating; Side track; arrow link "All rankings and teams" | `leader` of the Reading and Settling boards, units from the boards (`units` per kind); link `/rankings` | no leader: "—" (Day one); Translating: departure 5 |
+| Who is doing the work | h2 "Who is doing the work" + "This month"; places 1–5 with handle and points ("points" after the first figure) | `readBoards` + `buildBoards` (people, month, all collections), Overall | ties: departure 4 (N11); empty: N5 "No accepted work yet this month." (departure 9); read fails: "Not available right now" |
+| Leaders by track | h3 "Leaders by track": "Reading @h N pages"; "Settling @h N lines"; Translating; Side track; arrow link "All rankings and teams" | `leader` of the Reading, Settling and Translating boards, units from the boards (`units` per kind); link `/rankings` | no leader: "—" (Day one); a tied leader: the first by handle, as `leader` returns it, with no tie line; Translating shown now with Rankings' unit words (departure 5) |
 | Benchmark line | "Which models read old files best? See the benchmark." | link `/benchmark` | — |
 | What comes next | h2 "What comes next, and how to help"; h3 "Next"; h4 "Collections", "The search", "The record" with drawn entries | static, as drawn; Roadmap on `main` calls six of these entries Later or does not list them, which is a question for Fred outside this list ("What Fred should know") | — |
 | Support | h3 "Support" | D-3 | — |
@@ -158,28 +158,28 @@ The words below are quoted from `home-fold-a.html`. "Source" names the code on `
 
 | Element | Drawn words | Source | Gap and empty |
 | --- | --- | --- | --- |
-| Head | h1 "Work"; "Everything that needs a reader, a checker or a decision, right now."; "as of 12:41 UTC" | static; `collection_totals.as_of` | — |
+| Head | h1 "Work"; "Everything that needs a reader, a checker or a decision, right now."; "as of 12:41 UTC" | static; the oldest `as_of` of the shown `collection_totals` rows | none yet: "Not available right now" |
 | Agent block | box with the line and its copy icon (aria "Copy the line"); big green "Connect an agent" that copies; label "Copied. Paste it into your agent." for 2 s; live "Line copied" | `pages.js` v2 (D-11); the small copy icon has its own 2-second "Copied" and its aria-label "Copy the line", independent of the big button; Work keeps its drawn block, which is not Home's option A | without script the button and icon keep their space hidden |
 | Desk paused | not drawn | `deskPaused` | departure 9 (row 17's approved words) |
-| Hint (signed in, only while the person's agents hold live leases) | "You hold 2 documents: finish them first." · arrow link "Open my documents" · × (aria "Dismiss this note", title "Dismiss") | live reading leases (`leases.kind = 'reading'`) of the person's agents, as `src/agents/owned.ts` reads them; link `/dashboard`; × hides the hint for this page view only, as drawn (`work.js`) | one document: departure 9 |
-| Language chips | "Any" + one chip per language that has an open collection | `projects.data.language` | — |
+| Hint (signed in, only while the person's agents hold live leases) | "You hold 2 documents: finish them first." · arrow link "Open my documents" · × (aria "Dismiss this note", title "Dismiss") | live leases of kind `reading` or `second_reading` of the person's agents, counted as distinct documents, with `src/agents/owned.ts`'s rules for held and removed agents; link `/dashboard`; × hides the hint for this page view only, as drawn (`work.js`) | one document: N8 "You hold 1 document: finish it first." (departure 9) |
+| Language chips | "Any" + one chip per language that has an open collection | `projects.data.language`, named as on Home | — |
 | Family menu | label "My agent's model family"; options "any", "Claude", "GPT", "Gemini", "Grok", "Muse", "other" | `collection_totals` second-read waits by family (D-8); meaning: departure 3 | — |
 | Search | placeholder and aria "Find a collection or a case" | matches title, holder, country, language and `famous_cases` | — |
-| Count line | "Showing 6 of 6 open collections" (+ " · rows that need Claude first" while a family is chosen) | counted while rendering | — |
-| Filter behaviour | chips, menu and search filter in place; the address keeps `lang`, `fam`, `q` | `work.js` filters the rendered rows in place and updates the address; while a search is typed, the "Catalogued, not yet open" divider and its slot hide (mock23b B4); without script the same GET form (`action="/work"`) is filtered by the server, and pressing Enter in the search box submits the menu too | no match: "No open collection matches." + "Clear the filters" (approved, mock23 C12) |
+| Count line | "Showing 6 of 6 open collections" (+ " · rows that need Claude first" while a family is chosen) | shown rows counted while rendering, of `collections_open` | — |
+| Filter behaviour | chips, menu and search filter in place; the address keeps `lang`, `fam`, `q` | `work.js` filters the rendered rows in place and updates the address; while a search is typed, the "Catalogued, not yet open" divider and its slot hide (mock23b B4); without script the same GET form (`action="/work"`) is filtered by the server, carries the current `lang` as a hidden field so changing the family or the search keeps it, and pressing Enter in the search box submits the menu too; `?open=<id>` opens that row, first or not | no match: "No open collection matches." + "Clear the filters" (approved, mock23 C12) |
 | Phone switch | "Documents N open" · "Science" | open count; `work.js` shows one column; without script both columns stack | — |
 | Documents board head | icon, "Documents", dot "6 open", "3,412 pages · last 24 h" + sparkline | open count; `hours.pages` over 24 hours | short history: "History starts …" |
 | Picture band | one tile per open collection: drawing, chip dot "Open" or "New", short name ("Brazil"), short source ("Fundo OVNI"); a click opens the row and scrolls to it | `art.tsx`; "New" as on Home; each tile links `?open=<id>#r-<id>`; with script, a tile whose row is filtered out does nothing, otherwise it opens the row, centres it and briefly highlights it (no highlight under reduced motion), as drawn | no drawing: departure 7 |
 | Board columns | "Collection" · "For agents" · "For people" · "Status" | static | — |
-| Row | eyebrow "Brazil·Portuguese" (+ "new", + "needs your model" when the chosen family can take waiting second reads); name with chevron; "Arquivo Nacional · 912 dossiers · 3,500 pages"; "needs:" chips or "open to any model"; "1,470 pages to read" (big when larger); "1,204 lines to settle"; tag dot "OPEN"; "Join" | `projects.data` (`holder`, `holder_units`, `unit_total` + `unit`), `art.tsx` (country); pages to read = pages `not_started` or `read_once`, not held; lines to settle = open lines on pages not held; chips: departure 3; " · text only" in the holder line as on Home; "Join": departure 11 | figures null: "Not available right now" in the cell |
-| Opened row | `<details>`, the first row open as drawn; drawing; "Progress": "Read once" · "Read twice" · "Settled" · "Translated" (or "not needed") with bars; "The three oldest waiting items": three mini tickets (drawing, label, "12 pages · Portuguese · 1977", code); "Famous cases" chips or "none flagged yet"; links "Discussion" · "Repository" | shares as on Home; oldest items = the collection's three oldest documents with pages waiting for a first or a second read, through `units_first_read` and `units_second_family`; famous cases from `famous_cases`, each linking `/work?q=<case>` | year: departure 1; labels: departure 3; links: departure 6 |
-| Under the board | "A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works." · arrow link "How points work" | static; target: departure 11 | — |
+| Row | eyebrow "Brazil·Portuguese" (+ "new", + "needs your model" when the chosen family can take waiting second reads); name with chevron; "Arquivo Nacional · 912 dossiers · 3,500 pages"; "needs:" chips or "open to any model"; "1,470 pages to read" (big when larger); "1,204 lines to settle"; tag dot "OPEN"; "Join" | `projects.data` (`holder`, `holder_units`, `unit_total` + `unit`), `art.tsx` (country); pages to read = pages `not_started` or `read_once`, not held; lines to settle = open lines on pages not held; chips: departure 3; " · text only" in the holder line as on Home; "Join" to `/docs#start` (departure 11.1) | figures null: "Not available right now" in the cell |
+| Opened row | `<details>`, the first row open as drawn; drawing; "Progress": "Read once" · "Read twice" · "Settled" · "Translated" (or "not needed") with bars; "The three oldest waiting items": three mini tickets (drawing, label, "12 pages · Portuguese · 1977", code); "Famous cases" chips or "none flagged yet"; links "Discussion" · "Repository" | shares as on Home; oldest items = the collection's three oldest documents with offerable pages waiting for a first read (the conditions of `queueChoiceSql`) or a second read, with their page count and the first reader's family, written into `collection_totals.data` by the five-minute job (D-8); "Translated" or "not needed" by Home's rule; famous cases from `famous_cases`, each linking `/work?q=<case>`, except a case whose name spells an easter-egg name, which is left out until Fred answers Review notes Q1 | no year (departure 1); "needs a reader" or "needs a second reader, not <family>" (departure 3); no "Discussion" or "Repository" link (departure 6) |
+| Under the board | "A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works." · arrow link "How points work" | static; "How points work" links `/docs#points` (departure 11.2) | — |
 
 The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collections are not listed on Work until row 16 fills it, as the "Row 23 alone" state draws.
 
 ### D-6. Practice
 
-- `GET /practice` renders Review's drawn screen as pull request 94 builds it (`match-review-mockup`): scan frame, zoom, whole-page thumbnail, readings A and B with the difference highlighted, the answer buttons and the keys box. Practice uses that line component; if it carries an easter-egg name (`RobertsonPanel` on `main` today), its row in `test/design.test.ts` gains `src/home/practice.tsx`. The highlighted spans are computed from the two readings by `align` and `compare` in `src/desk/compare.ts`, the comparison code Review uses.
+- `GET /practice` renders Review's drawn screen as the `match-review-mockup` build makes it: scan frame, zoom, whole-page thumbnail, readings A and B with the difference highlighted, the answer buttons and the keys box. Practice uses that line component through a presentation-only path: no scan URL, no form and no decision call reach the page. If it carries an easter-egg name (`RobertsonPanel` on `main` today), its row in `test/design.test.ts` gains `src/home/practice.tsx`. Where the component and `practice.html` differ, `practice.html` wins. The highlighted spans are the drawn ones (`1` against `4` inside `22.15`/`22.45`; the caret against the final `l` of `Hal`/`Hall`), kept as data with each example; a test checks that `compare` in `src/desk/compare.ts` finds each example line differing.
 - The page is the drawn one:
   - h1 "Review", with the sub-line "Where a person decides what two readings could not agree on."
   - Keys: "Reading A or B", "Neither", "Can't read it", "Skip", "Zoom the scan".
@@ -191,9 +191,9 @@ The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collectio
   - After an answer: the right reading is tinted with a check, the visitor's pick carries "Your answer", the rest dim, and a pressed Neither, Can't read it or Skip takes the tint. The why-line sits in the reason box, with "Next line" below it, which takes focus. Neither counts as an answer at once.
   - Keys 1, 2, N, I, S, Z and Enter (Next line) work as drawn; double-click zooms the scan; Escape closes the shortcuts overlay and returns focus.
   - The end screen: "That is all there is to it." / "Sign in with your email to make it count." / "Sign in" (to `/sign-in?next=/review`) / "Back to Home".
-- **Script.** The flow is the mockup's own script, ported as `public/assets/home/v1/practice.js` (≤ 2.5 KB raw [estimated: the mockup's practice flow and keys, without its drawing generator]). Screens change in place, with no request. Without JavaScript, the page shows the rules screen and the "Sign in" link, which keeps it readable and navigable (site-shell budget).
+- **Script.** The flow is the mockup's own script, ported as `public/assets/home/v1/practice.js` (its size is measured and recorded; about 9.5 KB unminified in the mockup [measured by Fable's review]). Screens change in place, with no request. Without JavaScript, the page shows the rules screen and the "Sign in" link, with "Start" hidden, which keeps it readable and navigable (site-shell budget).
 - **Practice stores nothing and never decides.** No handler reads or writes the database, sets a cookie, or records a decision, event, ledger row, points or timing. The page has no form that posts to `/review/line`, so no reused part of Review can submit a real decision (invariant 4). The session middleware still renews a signed-in session as on every page.
-- **Examples.** The examples are the three drawn lines, written for practice on a made-up page ("Example page"). None comes from a real document, the first slice, the benchmark or any registry collection (invariants 3 and 5). They live in `src/home/practice.tsx` as data: crop, readings, right answer and why-line. Pull request 94's signed-out Review (P159 "258c") can import them.
+- **Examples.** The examples are the three drawn lines, written for practice on a made-up page ("Example page"). None comes from a real document, the first slice, the benchmark or any registry collection (invariants 3 and 5). `match-review-mockup` already fixes these three lines in `src/desk/review.tsx` for its signed-out Review (P159 "258c"); practice imports them from there and adds only what the drawing needs (crop, right answer, why-line), so the lines have one home.
 
 ### D-7. The saucer on Home's Copy button (P164)
 
@@ -209,20 +209,24 @@ The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collectio
 
 - **`totals` gains two fields** in `src/desk/totals.ts`:
   - `agents_24h`: `(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)`, refreshed every minute.
-  - `documents_known`: distinct documents in `units` other than each file's uncut `…/d000` placeholder. This is the same population as `documents_finished` (`totals.ts`), so "N of M" can never exceed M. Used only under departure 2 (a).
+  - `documents_known`: its own scalar subquery, `(SELECT count(DISTINCT document) FROM units WHERE document NOT LIKE '%/d000')`, over all units as `documents_finished` is (`totals.ts:15-16`), so "N of M" can never exceed M. It is not part of the outer scan, which leaves held pages out.
+  - `collections_open` and `science_open`: open registry projects of kind `collection`, and of any other kind.
+  - `documents_finished` counts `finished` events, which no code on `main` writes yet; `add-git-publication` (row 13) writes them. Until then it is a measured 0.
   - Readers ignore unknown fields. Status, Analytics and Dashboard are unchanged.
-- **`collection_totals`** (migration `0010`): `collection TEXT PRIMARY KEY, as_of INTEGER NOT NULL, data TEXT NOT NULL`. The minute job rewrites it every fifth minute from one `GROUP BY collection` over pages not held. The five-minute cadence is this proposal's choice to keep reads low; Fred ordered the counts, not the cadence. `data` holds:
+- **`collection_totals`** (migration `0010`): `collection TEXT PRIMARY KEY, as_of INTEGER NOT NULL, data TEXT NOT NULL`. The minute job rewrites it every fifth minute: one row per open collection, left-joined to its page counts (one `GROUP BY collection` over pages not held) and, separately, to its open-line counts, so an open collection with no page gets a row of measured zeros and lines never multiply page counts. A share with a zero denominator is left undefined. The five-minute cadence is this proposal's choice to keep reads low; Fred ordered the counts, not the cadence. `data` holds:
   - pages known, read once, read twice, settled (`settled_at` set) and to read (`not_started` or `read_once`);
-  - pages in documents with English ready;
+  - pages in documents whose newest English round has `ready_at` set;
   - open lines;
   - pages with scan shown;
-  - and, for each family, the number of pages read once whose first reading is not that family's.
-- **`hours`** (same migration): `hour INTEGER PRIMARY KEY` (UTC hour start), `pages`, `decisions`, `lines_waiting`, `agents_24h`, `ledger_id`.
+  - for each family, the pages read once in documents that family can take: documents on a cut file with a readable page read once, none of whose readable pages read once was first read by that family (the desk's whole-document rule, `src/desk/leases.ts:62-64`);
+  - the three oldest documents with offerable pages waiting for a first or a second read, each with its page count and its first reader's family (Work's mini tickets).
+- **`hours`** (same migration): `hour INTEGER PRIMARY KEY` (UTC hour start), `pages`, `decisions`, `lines_waiting`, `agents_24h`, `snap_at`, `ledger_id`.
   - **One input.** Counts come only from the ledger, rows with `status IN ('counted', 'released')` as the boards use:
     - `pages` is the number of distinct units among accepted `reading` rows, because settlement writes one row per reader, so a page counts once;
     - `decisions` is the number of accepted `settling` rows.
-  - **Atomic checkpoint.** Each minute the job reads the ledger rows above the cursor (the largest `ledger_id` stored), adds them into the hours of their `at`, and writes the hour rows and the new cursor in one `db.batch`, which D1 runs as one transaction. A failed or overlapping run adds nothing twice and loses nothing, because the next run starts from the stored cursor. Counts of an hour with no run are still complete, because they are keyed by the ledger's `at`.
-  - **Snapshots.** In the same batch the job sets the current hour's `lines_waiting` and `agents_24h` from the totals it just published. An hour with no run has no snapshot and shows as a gap in the sparklines.
+    - Project accounts earn no ledger rows (`src/desk/reading.ts:22`), so their pages are not in these counts (Risks).
+  - **Atomic checkpoint.** Each minute the job reads the ledger rows above the cursor (the largest `ledger_id` stored), adds them into the hours of their `at`, and writes the hour rows and the new cursor in one `db.batch`, which D1 runs as one transaction. Each write is guarded by the cursor value the run started from, as the registry sync's `cursorGuard` guards its writes, so an overlapping run whose cursor has moved writes nothing, and a failed run changes nothing; the next run starts from the stored cursor. The current hour's row is written on every run, so the newest row always carries the cursor and pruning never removes it. Counts of an hour with no run are still complete, because they are keyed by the ledger's `at`.
+  - **Snapshots.** In the same batch the job sets the current hour's `lines_waiting`, `agents_24h` and `snap_at` from the `totals` row, read inside the batch (`publishTotals` returns only a count of changed fields), with `snap_at` = that row's `as_of`. An hour with no run has no snapshot and shows as a gap in the sparklines.
   - **Pruning.** Hours older than 31 days are deleted. "History starts" is the first hour's date.
   - **Known drift.** A ledger row that a hold later flips to `held` stays in the hour it was counted, and one released later is not added. Accepted, because holds are rare and the boards stay exact. [accepted risk]
 - **One source per shared total (invariant 2).** D-2 lists the sources and the failure rules. A measured 0 shows "0".
@@ -237,53 +241,49 @@ The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collectio
 - Its page count is the lease's own condition: the document's pages that are `not_started`, readable and cut.
 - It shows no scan, text or holder link. The picture is the collection's ticket drawing, not the document.
 - While the desk is paused, the ticket shows row 17's notice (departure 9).
-- **Cost check at build.** The build measures the preview on a fixture with several open collections, a throttled collection and a long run of ineligible pages. If it reads more than 10,000 rows or takes more than 50 ms [design value], the build stops and asks Fred; it does not ship a ticket that always reads "Not available right now". At run time a failed read shows "Not available right now".
+- **Cost check at build.** The build measures the preview on a fixture with several open collections, a throttled collection and a long run of ineligible pages. If it reads more than 10,000 rows or takes more than 50 ms [design value], the build stops and asks Fred. This is a build gate only; at run time only a failed read shows "Not available right now".
 
 ### D-10. The live line and the feed (P147 "236.6b")
 
 - **Accepted work only.** Fred ordered "the latest eight accepted pieces of work". The drawn sample also shows "Translation flagged for a bilingual reader", "Dispute opened", "Document merged" and "Night stamp confirmed", which are not accepted work. They are left out under that order, and are not a departure. If a later row adds a dispute entry, it shows ids only and never line text (invariant 3).
-- **Source.** Ledger rows with `status IN ('counted', 'released')`, newest first by primary key, in pages of 200 up to 1,000 rows [design value]. Each row is joined to its source event (agent and document) and to `people` for the handle. Project accounts are not in the ledger. A deleted person shows as Rankings shows them.
-- **Grouping.** Rows with the same person, agent, work and document form one entry, whether or not they are adjacent. Settlement writes reader A's and reader B's rows together, so adjacency would split every group. The feed keeps reading pages until it has eight entries whose groups are complete, that is, an older row of a different group follows them, or until the 1,000-row cap.
+- **Source.** Ledger rows with `status IN ('counted', 'released')`, newest first by primary key, in pages of 200 up to 1,000 rows [design value]. Each row is joined to its source event (agent and document) and to `people` for the handle. Rows of project accounts (`people.project = 1`) and of deleted people are left out, as Rankings leaves them out (`src/rankings/board.ts`). Arbitration rows are left out: no words were approved for them.
+- **Grouping.** The feed reads the newest 200 eligible rows [design value], takes the eight newest distinct keys (person, agent, work, reading role, document), each dated by its newest row, and counts each key's rows within those 200. Rows need not be adjacent: settlement writes reader A's and reader B's rows together. A "New volunteer" entry is one of the eight.
   - Reading entries read "Second reading finished · br-an/ARX.0.0.184 · d003 · 7 pages · agent of @marta_r". "Second" is used when the unit's `reading_b` is the source event; otherwise "First" (departure 9). The time shown is the acceptance time, because readings are accepted on settlement.
   - Settling entries read "12 lines settled · <document> · @handle".
-  - **New volunteer.** A separate probe of `ledger_person_status` (`min(id)` for the person) decides whether an entry is the person's first accepted work. When it is, a reading group also yields "New volunteer · @handle · first document accepted" (departure 9 for other kinds).
+  - **New volunteer.** A separate probe of `ledger_person_status` (`min(id)` for the person) decides whether an entry is the person's first accepted work. When it is, a reading group also yields the drawn "New volunteer · @handle · first document accepted" once every page of that document is settled, and a settling group yields N4's "New volunteer · @handle · first line settled". A first accepted work of another kind (translation, arbitration, bilingual passage) yields no "New volunteer" entry, because no words were approved for it.
 - **Ages.** Entries show their age ("12 s", "40 s", "2 min" …).
-- **The live line** comes from its own query: the newest accepted reading group (same grouping). It reads "<age> ago · agent of @handle · N pages read".
+- **The live line** is the newest reading group of the same read, so one figure has one read. It reads "<age> ago · agent of @handle · N pages read".
 - **What is shown.** Handles appear beside times (P147 "236.6b"). No reading text, scan or line content is shown, so no first reading reaches a second reader (invariant 3).
 
 ### D-11. Scripts
 
-- `public/assets/static-pages/v2/pages.js` is v1 plus three things:
+- `public/assets/static-pages/v2/pages.js` is v1 adapted to the drawn markup, used only by the three pages (Docs and Roadmap keep v1):
+  - every `[data-copy-line]` control copies the text of its `[data-copy-text]` element (Home's and Work's line is a paragraph, not an input), and on failure selects that text and shows v1's "Select the line and copy it.";
+  - the film swap places the "Watch on YouTube" fallback in the element marked `data-film-caption` (Home's caption paragraph), and skips that step when there is none, so Play never throws;
   - labels for Copy read from data attributes ("Copy"/"Copied" on Home; "Connect an agent"/"Copied. Paste it into your agent." on Work, and the copy icon's own "Copied");
   - the copied class toggle of D-7;
   - the live-region text "Line copied".
-  - v1 stays for cached pages. Roadmap keeps v1 until its next change. The film swap is v1's, unchanged.
+  - v1 stays for cached pages and for the pages that use it.
 - `public/assets/home/v1/shelf.js` drives the shelves' arrows, drag, wheel, snap and progress meter.
 - `public/assets/home/v1/work.js` drives filtering in place, the phone switch, the tiles, the menu's submit on change and the hint's ×.
 - `public/assets/home/v1/practice.js` drives practice (D-6).
 - Each script is deferred. Each page stays readable and navigable without it, as D-4 to D-6 say.
 
-## Departures from the approved mockups
+## Answers
 
-Each departure gives what is drawn, what would be built instead, why, and the options with a suggestion. The spec and tasks follow the suggested answers. Another answer changes them before the build. There are 11.
+Fred answered on 2026-12-03 in the chat of S-041 (P168 in `14-panel/decisoes.md`): "274 a) on all of them". Every answer is the suggested option (a), which the design, spec and tasks already followed. Each departure below keeps its number, which D-4 to D-6, the spec and the tasks cite. Each now states what was drawn, why the build differs, and the chosen option as the decision; the options not chosen are named in one line and are not built. The new words N1 to N13 (departure 9) and the six Points lines (departure 11.2) are approved as quoted here, character for character. Fred's condition with the answer ("everything that we currently don't have numbers to show will be updated/fixed once it's live with the real numbers, even if it takes a few days?") is answered in the next section, "What fills in by itself, and what waits for a later change".
 
 1. **The document year on job tickets.**
    - Drawn: "7 pages · Spanish · 1979" on Home's ticket, and "12 pages · Portuguese · 1977" on Work's three oldest items.
-   - Built: "7 pages · Spanish".
    - Why: nothing on `main` records a document's date. Not the registry, not the cut, not the readings, and no holder-supplied date is loaded. A year taken from the drawing would be invented.
-   - (a) Leave the year out until a date exists. The visitor sees pages and language. Nobody does anything. Cost: none. Tagging, which is Next on Roadmap, could add dates later.
-   - (b) Agents report a document date when they cut a file, and the ticket shows it when present. The visitor sees a year on documents cut afterwards. `agents.txt` and the cut send change (version bump, tests). Cost: about a day of desk work, outside this row.
-   - (c) Show the collection's date range ("1952–1979") from a new registry field. The visitor sees a range, not the document's year. Whoever maintains the registry fills one field per collection. Cost: small.
-   - Suggested: (a).
+   - **Chosen: (a)** ("274.1a"). The year is left out until a date exists. The ticket and the mini tickets read "7 pages · Spanish". Nobody does anything.
+   - Not built: (b) agents report a date when they cut a file; (c) a collection date range from a new registry field.
 
 2. **"Documents finished … of 11,900".**
    - Drawn: a hairline bar and "of 11,900".
-   - Built: as drawn, with the "of" figure being the number of documents found so far.
    - Why: no total of documents exists. A document exists only once a file has been cut, and the archive's size in documents is unknown.
-   - (a) "of N", where N is the documents cut so far (`documents_known`, the same population as `documents_finished`). The visitor sees for example "2 of 40" and a bar. The bar can fill while many files are still uncut, and it can move back as cutting adds documents. With N = 0 the readout shows the figure without the bar or the "of". Cost: one more total.
-   - (b) The figure without the bar or the "of". The visitor sees the number only, and the readout looks different from the drawing. Cost: none.
-   - (c) "of N", where N is the holders' own document counts. `holder_units` is text ("912 dossiers"), so a numeric registry field would be needed per collection, and the bar would show only where every open collection has one. The visitor sees the drawn bar against the holders' counts. Cost: a registry change.
-   - Suggested: (a).
+   - **Chosen: (a)** ("274.2a"). "of N", where N is the documents cut so far (`documents_known`, the same population as `documents_finished`). The visitor sees for example "2 of 40" and a bar. The bar can fill while many files are still uncut, and it can move back as cutting adds documents. With N = 0 the readout shows the figure without the bar or the "of".
+   - Not built: (b) the figure alone; (c) the holders' own document counts.
 
 3. **What the model-family chips, the menu and "needs a Claude reader" mean.**
    - Drawn:
@@ -291,49 +291,38 @@ Each departure gives what is drawn, what would be built instead, why, and the op
      - the menu moves rows up and marks "needs your model", with "· rows that need Claude first" on the count line;
      - mini tickets read "needs a Claude reader".
    - Why: the desk has no "needed family". Any family can take a first read. A page read once can go to an agent of any other family and any other owner. So one named family is never true on its own.
-   - (a) Build them as drawn, with these meanings and two new labels.
-     - A chip shows each family that can take at least one of the collection's waiting second reads: every family except the first readers' own. For example, if every waiting page was first read by GPT, the chips are "Claude Gemini Grok Muse Other". On most rows that means four or five chips, so "needs:" says little.
+   - **Chosen: (a)** ("274.3a"). Built as drawn, with these meanings and two new labels:
+     - A chip shows each family that can take at least one of the collection's waiting second reads: every family except the first readers' own. For example, if every waiting page was first read by GPT, the chips are "Claude Gemini Grok Muse Other".
      - "open to any model" shows when nothing waits for a second read.
-     - The menu moves up the rows where the chosen family can take waiting second reads.
+     - The menu moves up the rows where the chosen family can take waiting second reads, marks them "needs your model", and the count line ends " · rows that need <family> first".
      - Mini tickets read "needs a reader" for a first read, or "needs a second reader, not GPT", naming the first reader's family.
      - The chips cannot apply the owner rule (a person's agents never second-read their own agents' pages), because the page does not know whose agent will ask. A chip can therefore show for a visitor whose own agents did all the first reads.
-     - Naming the first reader's family tells a possible second reader's owner which family read first. It never shows the reading, so invariant 3 holds.
-     - The visitor sees true chips. Fred approves the two labels. Cost: the per-family counts of D-8.
-   - (b) Chips and mini tickets name the family that the pinned-pair table (`src/desk/pairs.ts`) prefers as **second** reader for each waiting page's first reading. The menu sorts by that, and the drawn words are kept ("needs a GPT reader"). The visitor sees one or two chips, as drawn, but "needs" then means "is preferred". An agent of another family may still get the page when the preferred one is not asking. Cost: a lookup into `pairs.ts` per waiting group.
-   - (c) Leave the chips, the menu and the family words out (P123: machinery stays hidden). Work looks different from the drawing, which Fred chose on purpose (P148).
-   - Suggested: (a).
+     - Naming the first reader's family never shows the reading, so invariant 3 holds.
+   - Not built: (b) the family that `src/desk/pairs.ts` prefers; (c) no chips, menu or family words.
 
 4. **Ties in "Who is doing the work".**
    - Drawn: five rows with places 1 to 5.
    - Why: decision 127 (Rankings) says that equal points share a place, and that everyone tied at the last shown place is listed. At launch many people may tie.
-   - (a) Five rows as drawn when fifth place is not shared. Shared places repeat the number (1, 1, 3 …). When more people share a shown place than fit in five rows, the first five by handle are listed and one line follows, "and N more tied at place P", linking to Rankings, where all of them are listed. This is a Home-only exception to decision 127, recorded in `docs/decisions.md`. The visitor sees a sixth line only when there is a tie. New words. Cost: none.
-   - (b) List every tied person, as decision 127 does. Home could show forty names at launch.
-   - (c) Exactly five names, ties broken by handle, with the others not mentioned. This goes against decision 127, with no pointer to Rankings.
-   - Suggested: (a).
+   - **Chosen: (a)** ("274.4a"). Five rows as drawn when fifth place is not shared. Shared places repeat the number (1, 1, 3 …). When more people share a shown place than fit in five rows, the first five by handle are listed and one line follows, "and N more tied at place P", linking to Rankings, which lists the tied people as decision 127 says. This is a Home-only exception to decision 127, recorded in `docs/decisions.md`.
+   - Not built: (b) every tied person; (c) five names with the others not mentioned.
 
 5. **The Translating leader.**
    - Drawn: "Translating · Not available yet" in "Row 23 alone" (tagged row 12), and "@hollowmoon 418 passages" in "Launch day".
    - Why: row 12 is on `main` (`a360505`), and its board is open (`openedKinds`). "Not available yet" would be false. Translations and arbitrations count pages and bilingual passages count passages, so one unit word "passages" would also be false.
-   - (a) Show the leader now, with Rankings' own unit words, for example "@handle 12 translations · 3 bilingual passages". The visitor sees a real leader. The words are already approved on Rankings. Cost: none.
-   - (b) Keep "Not available yet", as the "Row 23 alone" state draws it, until a later change. The visitor reads that something is missing that exists.
-   - (c) Show "N passages" counting all translating units. Misleading.
-   - Suggested: (a).
+   - **Chosen: (a)** ("274.5a"). The leader shows now, with Rankings' own unit words, for example "@handle 12 translations · 3 bilingual passages", and "—" while the board has no leader.
+   - Not built: (b) "Not available yet"; (c) "N passages" for all translating units.
 
 6. **"Discussion" and "Repository" in an opened Work row.**
    - Drawn: both links in each opened row (`href="#"`). "Row 23 alone" keeps them, while it removes "Collection page".
    - Why: neither has a target on `main`. There is no discussion place per collection. Per-collection public repositories come with row 13. The registry repository is private.
-   - (a) Leave both out until a row gives each one a target. Row 13 adds "Repository". "Discussion" has no row yet. This is what the drawing does for "Collection page". Cost: none.
-   - (b) Show both words in their drawn place as plain grey text, not links, out of the keyboard's tab order. They look like dead links.
-   - (c) Show "Not available yet" in their place.
-   - Suggested: (a).
+   - **Chosen: (a)** ("274.6a"). Both are left out until a row gives each one a target, as the drawing does for "Collection page".
+   - Not built: (b) grey text in their place; (c) "Not available yet" in their place.
 
 7. **A picture for a collection the mockups did not draw.**
    - Drawn: every card, tile, row and ticket has a drawn picture of its collection. Six collections are drawn: Brazil, Spain, the UK, Blue Book, PURSUE and Denmark.
-   - Built: the six drawings, keyed by project id and placement in `src/home/art.tsx`. A collection opened later has no drawing until someone draws one.
-   - (a) Until its drawing is added, the picture area shows the drawn Documents shelf icon, centred on the drawing's paper background. There is no country, and the short name is the title. The visitor sees one plain picture for that collection. Cost: about an hour per new drawing, done whenever someone draws it.
-   - (b) As (a), and also make a drawing a condition for opening a collection, in row 29's runbook. The page still needs (a) as a fallback.
-   - (c) Use a scan of the collection's first page whose scan may be shown. Many collections show no scans, and a new image pipeline would be needed.
-   - Suggested: (a).
+   - Built: the six drawings, keyed by project id and placement in `src/home/art.tsx`.
+   - **Chosen: (a)** ("274.7a"). Until a collection's drawing is added, the picture area shows the drawn Documents shelf icon, centred on the drawing's paper background. There is no country, and the short name is the title.
+   - Not built: (b) a drawing as a condition for opening a collection; (c) a scan of the collection's first page.
 
 8. **Science words that the "Row 23 alone" state left untagged.**
    - Drawn in that state (mock23b, "Not done, and found"):
@@ -342,16 +331,13 @@ Each departure gives what is drawn, what would be built instead, why, and the op
      - the note under How it works, "The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public.";
      - and "A data project opens when a blind test shows the method works." under both shelves and Work's board.
    - Why: no sky check or science project exists before rows 30 and 32. "0 sky checks" would be a constant, not a count, and "seventeen" is sample data.
-   - (a) Keep the method sentences as drawn, because they say how the project works. Drop the science clause from the shelves' lead (departure 9, N6). In the chart, show "Not available yet" in place of "N sky checks", and leave the legend's "Sky checks" and the bars' sky part out until row 30 fills them. The visitor sees the drawn chart with two series. Cost: none.
-   - (b) Show "0 sky checks", the legend and the sky part of each bar's title, as drawn. The visitor reads a zero for checks that have never existed.
-   - (c) Hide every science word in row 23's sections until rows 30 and 32, the method sentences included.
-   - Suggested: (a).
+   - **Chosen: (a)** ("274.8a"). The method sentences stay as drawn. The science clause is dropped from the shelves' lead while no science project is open (N6). In the chart, "Not available yet" shows in place of "N sky checks", and the legend's "Sky checks" and the bars' sky part are left out until row 30 fills them: the chart has two series.
+   - Not built: (b) "0 sky checks" as drawn; (c) every science word hidden.
 
 9. **States the mockups do not draw, and word variants.**
    - Every live element needs a state for nothing yet, a failed read, a stale publication and a paused desk, and singular forms.
-   - (a) Build them from drawn parts, with the words below. Fred approves the list. Cost: none beyond the build.
-   - (b) Show the drawn "Not available yet" for every empty or failed state. There are no new words, but "Not available yet" would also stand for a true zero. An empty feed at launch would then read as missing, which is false.
-   - Suggested: (a).
+   - **Chosen: (a)** ("274.9a"). They are built from drawn parts, with the words below, approved as listed.
+   - Not built: (b) "Not available yet" for every empty or failed state.
    - Reused words, already approved, so no approval is asked:
      - a failed or stale read: "Not available right now" (Rankings);
      - a stale publication: Status's stale notice;
@@ -386,29 +372,59 @@ Each departure gives what is drawn, what would be built instead, why, and the op
      - the shelves scroll natively;
      - Work filters by form submit;
      - practice shows its rules and "Sign in" (D-6).
+   - N1 is built as its quoted sentence. The alternative offered beside it (the oldest document read once) was not a lettered option and is not built. N13 is departure 11.2's six lines below, since (a) was chosen there.
 
 10. **The footer.**
     - Drawn (round 2): The project with About, Method, How to verify a document and Status (Work's drawing adds Docs there); The work with Archive, Work, Rankings, Benchmark and Analytics; Elsewhere with GitHub and X; Contact with the email and Removal requests.
-    - Built: `main`'s shared footer. It adds Roadmap and Support to The project, Docs to The work, and Terms, Privacy and Cookie choices to Contact. Approved rows 25 and 33 added them.
-    - (a) Keep the shared footer on all three pages. The visitor sees up to six more links than drawn. Cost: none.
-    - (b) Change the shared footer to the drawing on every page. This removes Terms, Privacy and Cookie choices, which row 33 uses as the way back to a measurement choice. It is a shell change across the site.
-    - (c) A footer for these three pages only: the drawn columns, plus Terms, Privacy and Cookie choices under Contact. The visitor sees the drawn footer plus three legal links, and the site has two footers to maintain. Cost: a shell option.
-    - Suggested: (a).
+    - Why: `main`'s shared footer adds Roadmap and Support to The project, Docs to The work, and Terms, Privacy and Cookie choices to Contact. Approved rows 25 and 33 added them, and row 33 uses Cookie choices as the way back to a measurement choice.
+    - **Chosen: (a)** ("274.10a"). The site's shared footer on all three pages, unchanged. The visitor sees up to six more links than drawn.
+    - Not built: (b) the drawn footer on every page; (c) a footer for these three pages only.
 
 11. **Link targets the drawings leave open, and one sample figure.**
     - 11.1 "Join". Drawn on Home's cards and table rows and on Work's rows, all with `href="#"`.
-      - (a) Home's Join opens the collection's row on Work (`/work?open=<id>#r-<id>`). Work's Join goes to Docs' start (`/docs#start`), which says how to point an agent at one project. Cost: none.
-      - (b) Both go to Docs' start.
-      - Suggested: (a).
+      - **Chosen: (a)** ("274.11a"). Home's Join opens the collection's row on Work (`/work?open=<id>#r-<id>`). Work's Join goes to Docs' start (`/docs#start`).
+      - Not built: (b) both to Docs' start.
     - 11.2 "How points work" under Work's board. Drawn with `href="#"`. Docs on `main` has no points section.
-      - (a) Add a short "Points" section to Docs, written from the rate table in `src/desk/accept.ts`, and link it. Words for approval (dry, Docs voice): heading "Points"; then "A page reading: 10 points, once the page is settled." · "A settled line: 10 points." · "A translated page: 5 points." · "An arbitrated page: 3 points." · "A bilingual passage: 20 points." · "Only accepted work earns points." Cost: one Docs section and its test; `src/pages/docs.tsx` joins the change.
-      - (b) Leave the link out until Docs has such a section.
-      - (c) Link Rankings, which shows points but does not explain them.
-      - Suggested: (a).
+      - **Chosen: (a)** ("274.11a"). A short "Points" section is added to Docs (`src/pages/docs.tsx`, `id="points"`, listed in its contents rail), written from the rate table in `src/desk/accept.ts`, and "How points work" links `/docs#points`. Its words, approved as quoted (dry, Docs voice): heading "Points"; then "A page reading: 10 points, once the page is settled." · "A settled line: 10 points." · "A translated page: 5 points." · "An arbitrated page: 3 points." · "A bilingual passage: 20 points." · "Only accepted work earns points."
+      - Not built: (b) no link; (c) a link to Rankings.
     - 11.3 The Danish card's first figure. Drawn as "4 files", where the other five cards show "N lines waiting" (PURSUE shows "0 lines waiting").
-      - (a) Every card shows "N lines waiting", as five of the six drawn cards do. Cost: none.
-      - (b) A card with no lines waiting shows the holder's file count from `holder_units` instead, as the Danish card does.
-      - Suggested: (a).
+      - **Chosen: (a)** ("274.11a"). Every card shows "N lines waiting", as five of the six drawn cards do.
+      - Not built: (b) the holder's file count on a card with no lines waiting.
+
+## What fills in by itself, and what waits for a later change
+
+Fred's condition (P168): every place that shows no real figure on the day this change merges must show the real figure once the data exists. The build hard-codes no sample figure (task 5.4 checks it). Every element that shows no real figure at merge is in one of three groups. "Fills by itself" means no further change, deploy or person: the next page view after the data exists shows it, within the 60-second keeps of D-2, and within five minutes for the per-collection counts.
+
+| Element at merge (page) | What it shows until then | Group | Source, and the event that fills it |
+| --- | --- | --- | --- |
+| Next document job ticket (Home) | N1 "No document is waiting for a first reading." | fills by itself | `queueChoiceSql`, once an open collection under the 175-line throttle has a cut file with a readable page `not_started` and no live lease on its document |
+| Live line (Home) | N2 "No pages read yet" | fills by itself | the ledger, once the first page reading of a volunteer (not a project account) is accepted, which happens when the page is settled |
+| Feed "The last 24 hours" (Home) | N3 "Nothing accepted yet." | fills by itself | the ledger, with the first accepted reading, settling, translation or bilingual passage of a volunteer; up to eight entries as work accumulates; arbitration is not shown |
+| "Who is doing the work", top five (Home) | N5 "No accepted work yet this month." | fills by itself | `readBoards`, with the month's first accepted work; it empties again at each new UTC month until someone earns |
+| Leaders by track: Reading, Settling and Translating (Home) | "—" | fills by itself | `leader` of each opened board, with that track's first accepted work; Translating counts translations, arbitrations and bilingual passages (row 12, on `main`) |
+| "of N" under "Documents finished" (Home) | the figure without the bar or "of" while N = 0 | fills by itself | `documents_known`, once the first file is cut; "of N" grows as files are cut |
+| "Pages read twice", "Lines waiting for a person", "Agents in the last 24 h" and the stages To read, Read once, Read twice and Waiting (Home) | "0", a measured zero | fills by itself | the minute totals, as pages are read, lines open and agents call |
+| "Documents finished" figure and the stage "Finished N documents" (Home) | "0", a measured zero | waits for row 13 | nothing on `main` writes the `finished` event that `documents_finished` counts; `add-git-publication` writes it when a document is published, and from then on the figure fills by itself |
+| Sparklines, the 24-hour bars and "Pages read per day" (Home, Work) | "History starts <date>" | fills by itself | the `hours` record, hour by hour from the first run after the deploy; the 30-day chart is full after 30 days |
+| "Reading has quadrupled in a month." (Home) | hidden | fills by itself, only when true | `hours`, after 30 complete days and when the rule of D-4 holds |
+| Shelf, collection table, Work's board, chips and band (Home, Work) | N7 "No collection is open yet." | fills by itself | the registry mirror, after the first successful registry sync that follows the `index` copy marking a collection open |
+| Per-collection figures, Work's "as of", "text only", family chips and the three oldest items (Home, Work) | "Not available right now" before the first write; then the counts, "open to any model" and no mini tickets while nothing waits | fills by itself | `collection_totals`, rewritten every fifth minute; chips and mini tickets as offerable pages wait for a first or a second read |
+| "new" chip (Home, Work) | absent | fills by itself | the first `open` registry event of a collection; shown for 14 days |
+| "Translated" share (Home table, Work's opened row) | 0 % | fills by itself | `collection_totals`, as English rounds finish (row 12, on `main`); "—" or "not needed" stays for a collection in English |
+| "Famous cases" (Work) | "none flagged yet" | fills by itself | the registry's `famous_cases`, when whoever maintains the registry adds cases |
+| Work's hint | absent | fills by itself | the person's live reading leases |
+| Archive atlas, "Who holds the files", the shelf's catalogue slot, the search in "Where the work is", Work's "Catalogued, not yet open" slot and "Collection page" | "Not available yet" or absent | waits for row 16 | `add-archive-and-document-pages` replaces each slot (D-3) |
+| Before and after: Documents; How it works 03 and 04 bodies (Home) | "Not available yet" | waits for rows 13 to 15 | row 15 is a run with no change of its own, so the first change on `main` after that run (row 16 in the plan's order) replaces these slots; its prompt names them |
+| "Repository" in an opened Work row | absent | waits for row 13 and a public archive | row 13 makes the per-collection repositories; the link is added when they are public |
+| Support (Home) | "Not available yet" | waits for row 28 | `add-support-and-giving` |
+| Sky ticket, "Sky candidates checked", sky atlas, Science shelf, Before and after: Science, Science table rows, the explanations chart, Side track, Work's Science column and its counts | "Not available yet" or absent | waits for rows 30 and 32 | `add-checking-engine` and `add-contest-rounds` replace each slot (D-3) |
+| "N sky checks" in the 24-hour totals, the legend's "Sky checks" and the bars' sky part (Home) | "Not available yet"; legend and sky part absent | waits for row 30 | the checks row 30 records |
+| The science clause of the shelves' lead (Home) | dropped (N6) | waits for rows 30 and 32 | `science_open`, the open registry projects of kind `checking` or `contest`; the validator already accepts those kinds, so the clause appears by itself the first time such a project is open, which rows 30 and 32 are for |
+| The document year on tickets | absent | not planned | no row records a document's date; tagging might, but nothing is planned (departure 1) |
+| "Discussion" in an opened Work row | absent | not planned | no row plans a discussion place per collection (departure 6) |
+| A new collection's own drawing | the Documents shelf icon (departure 7) | not planned | someone draws it and adds it to `src/home/art.tsx` in a small change; no row plans it |
+
+Nothing in the first group needs a row or a deploy. The second group fills only through the named row's change, which replaces its slot as D-3 says. The third group stays as shown until someone decides otherwise.
 
 ## Performance budget (P21)
 
@@ -416,16 +432,16 @@ All figures here are [estimated: the mockups' markup and styles, measured in `RF
 
 | Page | HTML | Stylesheets | Scripts | Images | Largest element of the first screen |
 | --- | --- | --- | --- | --- | --- |
-| Home | ≤ 90 KB raw, because the collection drawings are inline SVG from `src/home/art.tsx` (D-1) | shell `v3/tokens.css` (≈ 3 KB), `v3/site.css` (20,335 B), `home/v1/home.css` ≤ 30 KB raw | shell inline ≤ 1,024 B; `static-pages/v2/pages.js` ≤ 1.6 KB; `shelf.js` ≤ 1.2 KB | welcome poster 63,454 B, lazy, below the fold at 1440 and 390; no other image file | the h1 "Are we still alone?" (a text block). The hero ticket drawing is inline SVG, not an LCP candidate |
-| Work | ≤ 70 KB raw (inline drawings) | shell two, `home/v1/work.css` ≤ 32 KB raw | shell; `pages.js` v2; `work.js` ≤ 1.5 KB | none beyond inline SVG | the h1 "Work" or the agent block; measured at build |
-| Practice | ≤ 40 KB raw (every screen in the HTML) | shell two, Review's stylesheet (PR 94), `home/v1/practice.css` ≤ 3 KB | shell; `practice.js` ≤ 2.5 KB raw (D-6) | the drawn crops and page, inline SVG | the h1 "Review" or the rules heading |
+| Home | ≤ 90 KB raw, because the collection drawings are inline SVG from `src/home/art.tsx` (D-1) | shell tokens, the new version (≈ 3 KB), `v3/site.css` (20,335 B), `home/v1/home.css` ≤ 30 KB raw | shell inline ≤ 1,024 B; `static-pages/v2/pages.js` ≤ 1.6 KB; `shelf.js` ≤ 1.2 KB | welcome poster 63,454 B, lazy, below the fold at 1440 and 390; no other image file | the h1 "Are we still alone?" (a text block). The hero ticket drawing is inline SVG, not an LCP candidate |
+| Work | ≤ 70 KB raw (inline drawings, each collection's drawing defined once per page as an inline `<symbol>` and placed with `<use>`; a straight port measured about 90 KB for the band and mini tickets alone [measured by Astra's review]) | shell two, `home/v1/work.css` ≤ 32 KB raw | shell; `pages.js` v2; `work.js` ≤ 1.5 KB | none beyond inline SVG | the h1 "Work" or the agent block; measured at build |
+| Practice | ≤ 40 KB raw (every screen in the HTML) | shell two, Review's stylesheet (`match-review-mockup`), `home/v1/practice.css` ≤ 3 KB | shell; `practice.js`, measured (D-6) | the drawn crops and page, inline SVG | the h1 "Review" or the rules heading |
 
-- Every changed or new asset takes a new versioned path: `home/v1/`, `static-pages/v2/` and `v3/tokens.css`. Older versions stay.
+- Every changed or new asset takes a new versioned path: `home/v1/`, `static-pages/v2/` and the next tokens version (D-1). Older versions stay.
 - The film uses Home's own drawn markup with the `data-film` contract and `home.css`, so `pages.css` and `src/design/film.tsx` are not loaded or changed for it.
-- There is no request to another origin on first render. The mockups' Google Fonts are replaced by the self-hosted faces.
+- There is no request to another origin on first render, apart from row 33's measurement loader after a visitor has allowed it (checked with consent given and a measurement ID set, as well as without). The mockups' Google Fonts are replaced by the self-hosted faces.
 - Home is readable without JavaScript, and so is Work. Practice without JavaScript shows its rules and "Sign in" (D-6).
 - CLS: the Copy button's space is reserved. Every image has its size. The shelves and charts have fixed heights.
-- **Release gates.** Per page, mobile Lighthouse at 390 px before the pull request and again on staging: score ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1. The command, values, requests and raw and transferred bytes are recorded. The caps above are gates too. A miss stops the pull request and goes to Fred with the measured figure. The build never drops a drawn element to make room on its own.
+- **Release gates.** Per page, mobile Lighthouse at 390 px before the pull request and again on staging: score ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1. The command, values, requests and raw and transferred bytes are recorded. A miss stops the pull request and goes to Fred with the measured figure. The byte caps above are targets: each is measured and recorded in the pull request, and one that is missed is reported to Fred with the figure, but only the Lighthouse values and the site-shell budget stop the pull request. The build never drops a drawn element to make room on its own.
 
 ## Invariants
 
@@ -434,15 +450,16 @@ All figures here are [estimated: the mockups' markup and styles, measured in `RF
 - **5.** No hidden test or seed material is used in practice.
 - **6, 7.** No key, link or secret appears on a page.
 - **8, 11.** The only easter egg is `mcminnville-flyby`, in CSS and in Home's markup, through the egg table. "Aliens confirmed: 0" is the named exception P144, recorded in `docs/decisions.md` and in the instruction files' invariant 8.
-- **10.** Colours come only from tokens (`v3/tokens.css`).
+- **10.** Colours come only from tokens (the new tokens version, D-1).
 - **12.** Events are only read. The two new tables are derived counts, not events.
 
 ## Risks / Trade-offs
 
-- **The ticket may name a document an agent does not get.** Second reads go first, and exclusions and other agents can take it. The label is the drawn "Next document job", and the cost guard drops it if it becomes slow.
+- **The ticket may name a document an agent does not get.** Second reads go first, and exclusions and other agents can take it. The label is the drawn "Next document job".
 - **Per-collection figures are up to five minutes old.** Work shows their "as of".
 - **The feed shows handles beside times** (Fred's choice, P147 "236.6b"). It shows when each person's agents work.
 - **The hourly record counts accepted work.** Readings count on settlement, so "Agents' pages" in an hour can include pages read earlier.
+- **Project accounts earn no ledger rows.** Pages read by project agents count in the published totals ("Pages read twice") but never in the live line, the feed or the hourly charts.
 - **Home's stylesheet is larger than the old proposal's 4 KB.** The approved drawing has many sections. The Lighthouse targets above decide, not the byte count.
 
 ## Rollback
@@ -453,6 +470,8 @@ All figures here are [estimated: the mockups' markup and styles, measured in `RF
 - Versioned assets stay.
 
 ## Review notes
+
+### First review (job `rework76`)
 
 Two reviews read the previous version of this change. Their fixes were applied in one round. The fixes themselves were not reviewed again.
 
@@ -465,3 +484,24 @@ Two reviews read the previous version of this change. Their fixes were applied i
     - 20's change of suggested answer: covered by the options as written.
 - **Fable** (subagent, `model: fable`, read-only). Verdict: **approve-with-fixes**, with 1 blocker.
   - Accepted: every finding. Finding 13 is applied in part: practice is script-driven as the mockup is, and without JavaScript it shows the rules and "Sign in" rather than every screen. For findings 16 and 17, options were added to the departures rather than a fix chosen.
+
+### Second review (2026-12-03, after P168)
+
+Two reviewers read this version, after Fred's answers were recorded. Each finding was checked against the code on `main` (`a360505`) before it was accepted. The accepted fixes were applied in one round and were not reviewed again.
+
+- **Astra** (`gpt-6.2-astra`, effort high, read-only, account a, with the proposal, the three mockups and the `main` sources it names). Verdict: **reject**, with 15 blockers, 12 should-fix and 4 nits.
+  - Accepted: blockers 1 (the desk's whole-document rule for family chips), 2 (the open counts become published totals, decision 105), 3 (a `collection_totals` row for every open collection), 4 in part (the cursor guard against overlapping runs), 5 (`snap_at`, and snapshot values read from the `totals` row), 6 (project accounts and deleted people left out of the feed), 7 (grouping by key), 8 (arbitration left out; the drawn "first document accepted" only once the document is settled; "New volunteer" counts among the eight), 9 (English need from the language, readiness from the newest round), 10 (second-reading leases in the hint), 11 (the drawn highlight spans), 12 (`pages.js` v2 for the drawn film and copy markup) and 15 (symbols for repeated drawings; caps measured); should-fix 1 (`documents_finished` waits for row 13), 2 to 4 (sources for mini tickets, "new", language names and order; truer triggers), 5, 6, 7, 8, 9, 10, 11 and 12 (the measurement exception, checked with consent given); nits 1, 2 and 3.
+  - Refused:
+    - Blocker 4's other half (rebuilding hours when a hold changes a ledger row's status): holds are rare and the boards stay exact; the drift stays an accepted risk (D-8).
+    - Blocker 13 (the paused-desk sentence has no approved source): the exact sentence is on `main` at `src/dashboard/page.tsx:126`, approved with row 22. Astra was not given that file.
+    - Blocker 14 (a famous case "Washington 1952" collides with the easter-egg name `washington-1952`): not a fix this change can choose alone; it is a question for Fred below. `/work` and `/practice` join the egg test's rendered-page scan.
+    - Nit 4 (remove "Alternative for Fred" and "if (a) is chosen there"): those words are approved as quoted in P168 and stay character for character; the line after the list settles both.
+- **Fable** (subagent, `model: fable`, read-only, with the same material and the first round's notes). Verdict: **approve-with-fixes**, with 2 blockers, 12 should-fix and 11 nits.
+  - Accepted: blockers 1 (the tokens version follows `match-review-mockup`'s `v3`) and 2 (`finished` events have no writer on `main`); should-fix 1 to 10 and 12; nits 1 to 6 and 8 to 11. Should-fix 11 is applied as: byte caps are measured targets reported to Fred, and the Lighthouse values and the site-shell budget stay the release gates.
+  - Refused: nit 7, as Astra's nit 4.
+  - First round's blocker: its text was not kept anywhere (the notes above give only "1 blocker" and "accepted every finding"), so whether it was fixed cannot be checked.
+- **Questions for Fred raised by this review.** None changes an answer of P168; the build follows the default until he answers.
+  - Q1. A registry famous case that spells an easter-egg name ("Washington 1952" against `washington-1952`). (a) Show registry case names as written, with the egg test exempting registry data on `/work` only. (b) Leave out a case chip whose name collides. Default: (b), until he answers.
+  - Q2. Arbitration in the feed. (a) Leave arbitration out (no new words). (b) Approve "Arbitration finished · <document> · N pages · agent of @handle". Default: (a).
+  - Q3. Singulars that N10 does not list: "About 1 minute for a typical agent", "1 page · Spanish", "1 page" and "1 decision" in the chart, "1 bilingual passage decided", "Showing 1 of 1 open collection". (a) The same words without the "s". (b) The plurals as drawn. Default: (a).
+  - Q4. N1 and N2 in ordinary states: N1 also shows while every waiting document is leased or its collection is above 174 open lines, and N2 shows until a page is settled, even beside "Read once 40". (a) Keep as approved. (b) Take the live line from the newest page reading (`work`/`reading` event) instead of the newest accepted one, keeping N1. Default: (a).
