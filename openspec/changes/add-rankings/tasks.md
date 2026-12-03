@@ -15,22 +15,22 @@
 
 ## 2. Page
 
-- [ ] 2.1 Tests:
+- [x] 2.1 Tests [7 HTTP tests in `test/rankings.test.ts`, red 7 of 7 with 404 before the route (921da1f), green after 2.2 to 2.5]:
   - "Empty, unopened, failed and as-of have distinct output", by field: empty ledger (no leader or Overall parts; rates, season and time shown), an unopened board, an open board with nothing in the choice, a failed grouped read with no kept rows (gap, no zero) followed by recovery on the next request.
   - Collections: an admitted collection with no awards and a paused one are selectable; a failed `projects` read never widens a well-formed chosen collection; a malformed id falls back to all collections and is never printed unescaped.
   - Teams view with no team awards reads "No team has accepted work yet. Teams open with the team pages."; tied leaders read "@first and N more tied".
   - "Filters work without script and sessions never share personal results": every control is a link or GET form; unknown values fall back to the defaults; "You" only in People view and only for the signed-in volunteer; `private, no-store` signed in, `private, no-cache` for a visitor.
   - "Launch shows no sample data": with an empty ledger, no handle, leader or Overall parts.
   - Escaped handles; no email, internal id or accuracy in the HTML; no page script; same-origin resources only; the existing design checks cover invariants 8, 10 and 11 for the new stylesheet.
-- [ ] 2.2 `src/rankings/page.tsx` in `Shell` with `current="Rankings"` (D-1, D-4, D-5, D-7, D-8, D-10).
-- [ ] 2.3 `public/assets/rankings/v1/rankings.css` from tokens, kind colours with `color-mix()` (D-11); record its bytes.
-- [ ] 2.4 `src/index.tsx`: one `// row 19` block registering `GET /rankings`.
-- [ ] 2.5 `scripts/gallery-screenshots.sh`: one `/rankings` capture.
+- [x] 2.2 `src/rankings/page.tsx` in `Shell` with `current="Rankings"` (D-1, D-4, D-5, D-7, D-8, D-10). [19 of 19 rankings tests green, 2.0 s]
+- [x] 2.3 `public/assets/rankings/v1/rankings.css` from tokens, kind colours with `color-mix()` (D-11); record its bytes. [6,142 bytes raw, 1,639 gzipped; no colour literal (design tests pass)]
+- [x] 2.4 `src/index.tsx`: one `// row 19` block registering `GET /rankings`. [one block after `// end row 26`]
+- [x] 2.5 `scripts/gallery-screenshots.sh`: one `/rankings` capture. [one line after `/about`; not run here (needs the dev server)]
 
 ## 3. Checks before the pull request
 
-- [ ] 3.1 Locally, on a local D1, never on the shared staging database: `EXPLAIN QUERY PLAN`, rows read, duration and result bytes for the grouped read (This month, All time) on synthetic ledgers of 100,000 and 1,000,000 award rows (chosen test sizes), plus the finder's `people` scan and a below-list lookup; project them to 2.14 million rows and compare with the minute job's projected reads at the same size (`docs/d1-size-and-cost.md`), for Question 3. "All time stays bounded at projected load" is this task's gate, decided by Fred, not a test of this change.
-- [ ] 3.2 Local throttled mobile Lighthouse for `/rankings`; HTML and CSS bytes raw and gzipped; 0 bytes of page script.
+- [x] 3.1 Locally, on a local D1, never on the shared staging database: `EXPLAIN QUERY PLAN`, rows read, duration and result bytes for the grouped read (This month, All time) on synthetic ledgers of 100,000 and 1,000,000 award rows (chosen test sizes), plus the finder's `people` scan and a below-list lookup; project them to 2.14 million rows and compare with the minute job's projected reads at the same size (`docs/d1-size-and-cost.md`), for Question 3. "All time stays bounded at projected load" is this task's gate, decided by Fred, not a test of this change. [measured on a local D1 file (sqlite3 3.54 `.scanstats`, `wrangler d1 execute --local`): plan `SCAN g USING INDEX ledger_person_status`, `SEARCH p`, `SEARCH t`, `USE TEMP B-TREE FOR GROUP BY`; 100,000 rows: 100K ledger + 98K people + 98K teams rows visited, 118 to 134 ms; 1,000,000 rows: 1.00M + 980K + 980K, 1,308 to 1,328 ms; result 11,050 grouped rows (1,250 this month), 1.74 to 1.76 MB as JSON, set by 5,000 people × 20 collections, not by ledger size; finder `SCAN people` 5,000 rows, under 1 ms; lookup by id 1 row; projected to 2.14 million rows: about 6.3 million rows visited and about 2.8 s per read [estimated: linear], against the minute job's 69 rows per run (`docs/d1-size-and-cost.md`); Fred's budget and latency limit still owed]
+- [ ] 3.2 Local throttled mobile Lighthouse for `/rankings`; HTML and CSS bytes raw and gzipped; 0 bytes of page script. [bytes measured, empty ledger: HTML 8,976 raw, 2,685 gzipped; CSS 6,142 raw, 1,639 gzipped; 0 bytes of page script (the shell's one inline script only). Lighthouse owed: not run in this build]
 - [ ] 3.3 `npm run typecheck`, `npm test` (with the points-ledger, shared-totals, design and site tests), `openspec validate add-rankings --strict`; signed-off commits.
 
 ## 4. Staging run (owed, behind Access)

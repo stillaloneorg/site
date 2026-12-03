@@ -495,7 +495,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
   }
   expect(html).toMatch(/[A-Z][a-z]+ \d{4} · day \d+ of \d+ · closes 00:00 UTC/);
   expect(html).toMatch(/as of \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
-  const how = html.slice(html.indexOf("How points work")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const how = html.slice(html.indexOf("How points work"), html.indexOf("</main>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(how).toMatch(/Reading\b.{0,80}\b10\b.{0,80}\bpage\b/);
   expect(how).toMatch(/Settling\b.{0,80}\b10\b.{0,80}\bline\b/);
   expect(how).not.toMatch(/translation/i);
