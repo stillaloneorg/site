@@ -9,7 +9,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.3 `openspec validate add-translation-pipeline --strict` green
 - [x] 1.4 Reviews of the draft (Gemini Neon high; Grok, read-only; an independent Opus reviewer), each finding accepted or refused with a reason, one fix round. Astra's review of the final text followed after the Codex reset (P105, P106)
 - [x] 1.5 Review of the final text by Fable; its findings fixed in one commit
-- [x] 1.6 Astra's review of the final text (approve-with-fixes); its should-fix rows and one-line nits fixed in one commit; Fable checked the fix (P107)
+- [x] 1.6 Astra's review of the final text (approve-with-fixes); its should-fix rows and one-line nits fixed in one commit; Fable checked the fix (P107) and its findings were fixed in a second
 - [x] 1.7 Pull request `feat/add-translation-pipeline--proposal` → `feat/add-translation-pipeline`
 
 ## 2. Gate: Fred approves the proposal
@@ -27,30 +27,30 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 4. Passages, pin and offers
 
-- **Files:** `src/desk/translation.ts`, `src/desk/leases.ts`, `test/translation-pipeline.test.ts`.
+- **Files:** `src/desk/translation.ts`, `src/desk/leases.ts`, `src/desk/routes.ts`, `test/translation-pipeline.test.ts`.
 
-- [ ] 4.1 Tests first: "Agreement yields numbered source text and an English original skips translation", "Second reads precede English and English precedes first reads, oldest eligible first", "A resumed translator sees only settled text in the chosen project and gets no scan", "A different model in the same family cannot fill the other slot or arbitrate", "Only a third family sees both drafts and it cannot amend the source"; unit tests of the block cut (blank lines, a 9-line run cut 4 + 4 + 1, a mark-only line, the last line of a page); tests without a scenario title for: a missing source object, and for an arbitration a missing or changed translation object, skipped before any lease with newer rounds and first reads still offered, also with four broken rounds older than a healthy one; a resumed lease whose page was held answered `source_changed` with no passages; the per-round return bar; `boundary` refused on English; a document with no text marked ready; a `translation: false` project's round waiting; record the red run
-- [ ] 4.2 The block cut and due set; `englishChoiceSql` and its place in `ask`, with the skip list for a broken round and the drafts checked before an arbitration's `taken`; the fourth `taken` arm with the pin (and the plain update for a document with no text); the bucket parameter of `ask` and `currentJob` and its callers; `currentJob`'s English reply and its resume rechecks; `returnLease` refusing `boundary` on English kinds; record the green run
+- [ ] 4.1 Tests first: "Agreement yields numbered source text and an English original skips translation", "Second reads precede English and English precedes first reads, oldest eligible first", "A resumed translator sees only settled text in the chosen project and gets no scan", "A different model in the same family cannot fill the other slot or arbitrate", "Only a third family sees both drafts and it cannot amend the source" (their sends are fixture writes until 5.2); unit tests of the block cut (blank lines, a 9-line run cut 4 + 4 + 1, a mark-only line, the last line of a page); tests without a scenario title for: a missing source object, and for an arbitration a missing or changed translation object, skipped before any lease with newer rounds and first reads still offered, also with four broken rounds older than a healthy one; a resumed lease whose page was held answered `source_changed` with no passages; the per-round return bar; `boundary` refused on English; a document with no text marked ready; a `translation: false` project's round waiting; record the red run
+- [ ] 4.2 The block cut and due set; `englishChoiceSql` and its place in `ask`, with the skip list for a broken round and the drafts checked before an arbitration's `taken`; the fourth `taken` arm with the pin (and the plain update for a document with no text); the bucket parameter of `ask` and `currentJob` and its callers; `currentJob`'s English reply and its resume rechecks; `source_changed` in `routes.ts`; `returnLease` refusing `boundary` on English kinds; record the green run
 
 ## 5. Sends and points
 
 - **Files:** `src/desk/translation.ts`, `src/desk/leases.ts`, `src/desk/routes.ts`, `test/translation-pipeline.test.ts`.
 
 - [ ] 5.1 Tests first: "A missing, extra or repeated id rejects the whole send", "An identical retry gets its receipt", "Checked agent work earns page rates while flags wait and project agents earn nothing"; untitled: an arbitration's flag stays open with its `opened_at` after the lease sweep, and a send on a held page gets `source_changed` with nothing written; record the red run
-- [ ] 5.2 The checks of D-6; `send`'s English branch and its `passages` parameter, passed by `routes.ts`; the send batch with its guards and named refusals; `source_changed` in `routes.ts`; record the green run
+- [ ] 5.2 The checks of D-6; `send`'s English branch and its `passages` parameter, passed by `routes.ts`; the send batch with its guards and named refusals; record the green run
 
 ## 6. Flags in Review
 
 - **Files:** `src/desk/flags.tsx`, row 11's `src/desk/review.tsx` (start state), `src/index.tsx`, `public/assets/review/v2/review.css` only if needed, `test/translation-pipeline.test.ts`.
 
-- [ ] 6.1 Tests first: "Wrong language and own work bar a direct decision POST", "Two answers produce one bilingual decision and award", "The last flag makes English ready without E6 or a finished count"; untitled: a decision on a held page gets `changed`; a whitespace-only written answer gets `bad_answer`; a flag whose object is missing is skipped; record the red run
+- [ ] 6.1 Tests first: "Wrong language and own work bar a direct decision POST", "Two answers produce one bilingual decision and award"; untitled: the last decision of a round sets `ready_at`; a decision on a held page gets `changed`; a whitespace-only written answer gets `bad_answer`; a flag whose object is missing is skipped; record the red run
 - [ ] 6.2 The declare, flag, own-work-only and empty states; `decideFlag` with its guards, refusals and the receipt check; every control without scripts; record the green run
 
 ## 7. Corrections, the pair, totals and export
 
 - **Files:** `src/desk/translation.ts`, `src/desk/totals.ts`, `src/desk/export.ts`, `test/translation-pipeline.test.ts`, `test/shared-totals.test.ts`, `test/database-operations.test.ts`.
 
-- [ ] 7.1 Tests first: "Only changed passages get new work and carried English keeps its source revision" (`dueBlocks`, with a second unit case where two earlier ready rounds exist and a carried block names the later), "The document wait starts before the first ask and failed totals show a gap" (totals half), "A flag survives the sweep, ages and leaves source-line counts alone" and "Changed rights or a reopened original block send, decision and readiness" (they need Review's Skip, the totals and `englishDocument`); `englishDocument` refusing a changed object; export and restore of `english` and `flags`; record the red run
+- [ ] 7.1 Tests first: "Only changed passages get new work and carried English keeps its source revision" (`dueBlocks`, with a second unit case where two earlier ready rounds exist and a carried block names the later), "The document wait starts before the first ask and failed totals show a gap" (totals half), "A flag survives the sweep, ages and leaves source-line counts alone", "Changed rights or a reopened original block send, decision and readiness" and "The last flag makes English ready without E6 or a finished count" (they need Review's Skip, the totals and `englishDocument`); `englishDocument` refusing a changed object; export and restore of `english` and `flags`; record the red run
 - [ ] 7.2 `dueBlocks`; `englishDocument`; the four totals; `english` and `flags` in the export, in foreign-key order (`events`, then `english`, then `flags` on restore); record the green run
 
 ## 8. Agent instructions
