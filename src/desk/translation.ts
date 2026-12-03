@@ -345,3 +345,74 @@ export async function sendEnglish(db: D1Database, bucket: R2Bucket, agent: strin
   if (outcome) return outcome;
   throw new Error(row.round);
 }
+
+// Bind ?1 to the deciding person. Removed agents still identify their owner.
+export const flagEligible = `NOT EXISTS (SELECT 1 FROM events w JOIN agents a ON a.id = w.agent
+  WHERE w.id IN (e.translation_a, e.translation_b, e.arbitration) AND a.owner = ?1)`;
+
+type FlagDecision = {
+  flag: string; decision: string; person: string; lang: string;
+  answer: "a" | "b" | "arbiter" | "text"; text?: string; at?: number;
+};
+type FlagRefusal = "unknown_flag" | "already_decided" | "changed" | "own_work" | "wrong_language" | "project_paused" | "decision_reused";
+
+export async function decideFlag(db: D1Database, { flag, decision, person, lang, answer, text,
+  at = Math.floor(Date.now() / 1000) }: FlagDecision) {
+  if (typeof decision !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(decision)) throw new TypeError("bad_answer");
+  if (answer === "text") {
+    if (typeof text !== "string") throw new TypeError("bad_answer");
+    text = text.replace(/\r\n?/g, "\n");
+    if (!text.trim() || new TextEncoder().encode(text).length > 65_536 || /(?![\t\n])\p{Cc}/u.test(text)) {
+      throw new TypeError("bad_answer");
+    }
+    const pin = await db.prepare(`SELECT passage.value ->> '$.marks' AS marks FROM flags f
+      LEFT JOIN english e ON e.id = f.round LEFT JOIN json_each(e.passages) passage ON passage.value ->> '$.id' = f.passage
+      WHERE f.id = ?`).bind(flag).first<{ marks: number | null }>();
+    if (pin && markCount(text) !== pin.marks) throw new TypeError("bad_answer");
+  } else if (text !== undefined || !["a", "b", "arbiter"].includes(answer)) {
+    throw new TypeError("bad_answer");
+  }
+  const key = "decision:" + decision;
+  const refusal = `CASE WHEN f.id IS NULL THEN 'unknown_flag'
+    WHEN f.status <> 'open' THEN 'already_decided'
+    WHEN e.pages IS NULL OR NOT (${englishSourceUnchanged}) THEN 'changed'
+    WHEN NOT (${flagEligible}) THEN 'own_work'
+    WHEN f.language IS NOT ?3 THEN 'wrong_language'
+    WHEN j.state IS NOT 'open' THEN 'project_paused' END`;
+  const from = `FROM (SELECT 1) LEFT JOIN flags f ON f.id = ?2
+    LEFT JOIN english e ON e.id = f.round LEFT JOIN projects j ON j.id = f.collection
+    LEFT JOIN people p ON p.id = ?1`;
+  const statements = [
+    db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, team, collection, document, item, ref, detail)
+      SELECT ?4, 'decision', 'passage_decided', CASE WHEN p.id IS NOT NULL AND p.deleted_at IS NULL
+        AND (${refusal}) IS NULL THEN ?5 END, p.id, ${effectiveTeam("?4")}, f.collection, e.document, f.id, e.id, ?6
+      ${from} RETURNING id, at`).bind(person, flag, lang, at, key, JSON.stringify({ answer, text, lang })),
+  ];
+  if (acceptance("bilingual_passage", { kind: "decision", action: "passage_decided" }) === "now") {
+    statements.push(db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
+      SELECT id, id, person, team, 'bilingual_passage', collection, item, ?, strftime('%Y-%m', at, 'unixepoch'), at, 'counted'
+      FROM events WHERE kind = 'decision' AND idem_key = ?`).bind(pointsPerUnit("bilingual_passage"), key));
+  }
+  statements.push(
+    db.prepare(`UPDATE flags SET status = 'decided', closed_at = ?1,
+      decision = (SELECT id FROM events WHERE kind = 'decision' AND idem_key = ?2)
+      WHERE id = ?3 AND status = 'open'`).bind(at, key, flag),
+    db.prepare(`UPDATE english SET ready_at = ?1 WHERE id = (SELECT round FROM flags WHERE id = ?2)
+      AND arbitration IS NOT NULL AND NOT EXISTS (SELECT 1 FROM flags WHERE round = english.id AND status = 'open')`)
+      .bind(at, flag),
+  );
+  let receipt: Awaited<ReturnType<typeof write>>;
+  try {
+    receipt = await write(db, "decision", key, statements);
+  } catch (error) {
+    if (!refusedGuard(error)) throw error;
+    const row = await db.prepare(`SELECT ${refusal} AS reason, p.id AS person, p.deleted_at ${from}`)
+      .bind(person, flag, lang).first<{ reason: FlagRefusal | null; person: string | null; deleted_at: number | null }>();
+    if (row?.person && row.deleted_at === null && row.reason) return { status: "refused", reason: row.reason } as const;
+    throw error;
+  }
+  const match = await db.prepare(`SELECT 1 FROM events WHERE id = ? AND person = ? AND item = ?
+    AND detail ->> '$.answer' = ? AND detail ->> '$.text' IS ? AND detail ->> '$.lang' = ?`)
+    .bind(receipt.id, person, flag, answer, text ?? null, lang).first();
+  return match ? { status: "decided", ...receipt } as const : { status: "refused", reason: "decision_reused" } as const;
+}

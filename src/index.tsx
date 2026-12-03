@@ -135,6 +135,8 @@ app.get("/rankings", jsxRenderer(), rankingsPage);
 
 // row 11: settle queue
 import { review } from "./desk/review";
+import { flagRoutes } from "./desk/flags";
+flagRoutes(review);
 app.route("/review", review);
 // end row 11
 

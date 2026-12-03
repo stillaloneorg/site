@@ -2,17 +2,17 @@ import type { D1Migration } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
-import { compare, type Item } from "../src/desk/compare";
-import { decideLine, recordReading } from "../src/desk/reading";
-import { blocks, englishChoiceSql, markCount, prepareEnglish, readTranslation, type EnglishChoice, type Translation } from "../src/desk/translation";
+import { decideLine } from "../src/desk/reading";
+import { blocks, decideFlag, englishChoiceSql, markCount, prepareEnglish, readTranslation, type EnglishChoice, type Translation } from "../src/desk/translation";
 import { moonDust } from "../src/desk/leases";
 import { app } from "../src/index";
-import { crashTestDummy, db, fileRow, fooFighter, rows } from "./desk-fixtures";
-import { origin, signedInPerson, testEnv } from "./helpers/sign-in";
+import { crashTestDummy, db, fooFighter, rows } from "./desk-fixtures";
+import { device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
+import { readers, translationFixtures, type Job } from "./translation-fixtures";
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
-const readers = ["reader-a", "reader-b"];
 let testBindings: ReturnType<typeof testEnv>;
+const { project, document, addPage, agent, deskReply, translator, settled, flaggedRound } = translationFixtures(() => testBindings);
 
 beforeEach(async () => {
   testBindings = testEnv();
@@ -21,66 +21,6 @@ beforeEach(async () => {
     await fooFighter(reader, reader + "-owner", i === 0 ? "grok" : "gemini", "invented-reader-" + i);
   }
 });
-
-async function project(id: string, language: string) {
-  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
-    VALUES (?, 'collection', 'open', ?, 'sample', 0)`)
-    .bind(id, JSON.stringify({ title: "Painted paper slips", language, translation: true })).run();
-  const file = id + "/slips";
-  await fileRow(file, id, { cut: 0 });
-  return { collection: id, file };
-}
-
-type Page = { page: string; document: string; collection: string; file: string; sha: string };
-
-async function document(source: Awaited<ReturnType<typeof project>>, number: number, count: number) {
-  const document = source.file + "/d" + String(number).padStart(3, "0");
-  const pages: Page[] = [];
-  // Insert the whole document before settling any page: an absent page cannot block its round.
-  for (let n = 1; n <= count; n++) {
-    const holderPage = number * 10 + n;
-    const page = source.file + "/p" + String(holderPage).padStart(3, "0");
-    const bytes = "Invented scan of " + page, sha = await hash(bytes);
-    await bindings.SCANS.put("scans/" + page, bytes,
-      { httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: sha } });
-    await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at,
-      scan_use, scan_sha256, text_use) VALUES (?, ?, ?, ?, ?, 'not_started', 0, 0, 'shown', ?, 'publish')`)
-      .bind(page, source.collection, document, source.file, holderPage, sha).run();
-    pages.push({ page, document, ...source, sha });
-  }
-  return { document, pages };
-}
-
-async function addPage(page: Page, [a, b]: readonly [string, string | null], openCount = 0, at = 100) {
-  async function read(text: string, agent: string, time: number, comparison?: { reading: number; items: Item[] }) {
-    const lease = randomId(16), digest = await hash(text);
-    const json = JSON.stringify([{ page: page.page, text, sha256: digest }]);
-    const object = `attempts/${lease}-${await hash(json)}.json`;
-    await bindings.SCANS.put(object, json);
-    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
-      SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, ?, ?, ? FROM agents WHERE id = ?`)
-      .bind(time, lease + ":ended", lease, page.collection, page.document,
-        JSON.stringify({ texts: object, pages: { [page.page]: digest } }), agent).run();
-    return recordReading(db, { page: page.page, agent, attempt: lease + ":" + page.page,
-      at: time, result: "passed_checks", comparison });
-  }
-  const first = await read(a, readers[0], at - 1);
-  if (b !== null) {
-    const items = compare(a, b).open;
-    expect(items).toHaveLength(openCount);
-    await read(b, readers[1], at, { reading: first.id, items });
-  }
-  const lines = await rows("SELECT id, status FROM lines WHERE unit = ? ORDER BY a_start, id", page.page);
-  expect(lines.map(l => l.status)).toEqual(Array(openCount).fill("open"));
-  return { ...page, lines };
-}
-
-async function agent(id: string, owner: string, family = "other", model = "invented-translator") {
-  const key = "sa_" + randomId(32);
-  await fooFighter(id, owner, family, model);
-  await db.prepare("UPDATE agents SET key_hash = ? WHERE id = ?").bind(await hash(key), id).run();
-  return key;
-}
 
 function rounds(document: string) {
   return rows("SELECT document, opened_at, ready_at, passages FROM english WHERE document = ? ORDER BY opened_at, id", document);
@@ -164,35 +104,6 @@ it("opens one round per settled document when the migration's backfill runs agai
   await db.prepare(backfill!).run();
   expect(await rows("SELECT id, document, collection, opened_at, ready_at, passages FROM english")).toEqual(opened);
 });
-
-type Job = {
-  version: number; status: string; lease: string; expires_at: number; kind: string; document: string;
-  project: string; language: string; round: string; receipt: number; field?: string; passage?: string;
-  passages: { id: string; text: string; a?: string; b?: string }[];
-  pages?: { page: string; scan_sha256: string }[];
-};
-
-async function deskReply(key: string, path = "ask", body: object = {}, http = 201, status = "leased") {
-  const response = await app.request(origin + "/desk/" + path, {
-    method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }, testBindings);
-  expect(response.status).toBe(http);
-  const reply = await response.json<Job>();
-  expect(reply.status).toBe(status);
-  return reply;
-}
-
-async function translator(id = "translator", family = "gpt", owner = id + "-owner") {
-  if (!(await rows("SELECT id FROM people WHERE id = ?", owner)).length) await crashTestDummy(owner);
-  return agent(id, owner, family);
-}
-
-async function settled(source: Awaited<ReturnType<typeof project>>, number = 1, text = "Papel cobre", at = 100) {
-  const doc = await document(source, number, 1);
-  await addPage(doc.pages[0], [text, text], 0, at);
-  return doc;
-}
 
 async function pin(round: string) {
   const result = await db.prepare("SELECT source, passages, pages FROM english WHERE id = ?").bind(round)
@@ -813,4 +724,327 @@ it("rechecks project, source, slot, owner and family in the English send guard",
     await db.prepare(`UPDATE english SET ${side} = ? WHERE id = ?`).bind(side === "a_family" ? "gpt" : "claude", a.round).run();
   }
   await sendJob(cKey, c, "Paper final ");
+});
+
+async function flagReviewer(handle: string) {
+  const signed = await signedInPerson(testBindings, { handle, email: handle + "@example.org" });
+  return { ...signed, browser: device(testBindings, signed.cookie) };
+}
+
+async function flagOffer(browser: Device, path = "/review/flag?lang=pt") {
+  const response = await browser.get(path);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  const html = await response.text();
+  const fields = { flag: hidden(html, "flag"), decision: hidden(html, "decision"), lang: hidden(html, "lang") };
+  expect(fields.decision).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  return { html, fields };
+}
+
+function flagResult(response: Response) {
+  expect(response.status).toBe(303);
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  const url = new URL(redirect(response), origin);
+  expect(url.pathname).toBe("/review/flag");
+  return url;
+}
+
+async function flagSnapshot() {
+  return {
+    events: await rows("SELECT * FROM events ORDER BY id"), ledger: await rows("SELECT * FROM ledger ORDER BY id"),
+    flags: await rows("SELECT * FROM flags ORDER BY id"), english: await rows("SELECT * FROM english ORDER BY id"),
+  };
+}
+
+it("Wrong language and own work bar a direct decision POST", async () => {
+  const owners = [await flagReviewer("paper_x"), await flagReviewer("paper_y"), await flagReviewer("paper_w")];
+  const outsider = await flagReviewer("paper_z");
+  const { flags, source } = await flaggedRound({ owners: owners.map(o => o.person) });
+  await db.prepare("UPDATE agents SET state = 'removed' WHERE owner = ?").bind(owners[1].person).run();
+  const before = await flagSnapshot();
+  const fields = { flag: flags[0], decision: randomId(16), lang: "es", answer: "a" };
+  const wrong = flagResult(await outsider.browser.post("/review/flag", fields));
+  expect(wrong.searchParams.get("refused")).toBe("wrong_language");
+  expect(await (await outsider.browser.get(wrong.href)).text()).toContain("This flag is in another language.");
+  for (const { browser } of owners) {
+    const page = await browser.get("/review/flag?lang=pt");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("These flags are on work your agents did. Someone else decides them.");
+    const result = flagResult(await browser.post("/review/flag", { ...fields, decision: randomId(16), lang: "pt" }));
+    expect(result.searchParams.get("refused")).toBe("own_work");
+    expect(await (await browser.get(result.href)).text()).toContain("Your agents worked on this document. Someone else decides it.");
+  }
+  expect(await flagSnapshot()).toEqual(before);
+  expect(await rows("SELECT id FROM events WHERE action = 'passage_decided'")).toEqual([]);
+  expect(await rows("SELECT id FROM ledger WHERE work = 'bilingual_passage'")).toEqual([]);
+  expect(await rows("SELECT status FROM flags WHERE collection = ?", source.collection)).toEqual([{ status: "open" }]);
+});
+
+it("Two answers produce one bilingual decision and award", async () => {
+  const { flags, job } = await flaggedRound();
+  const people = [await flagReviewer("paper_first"), await flagReviewer("paper_second")];
+  await db.prepare("INSERT INTO teams (id, name) VALUES ('past-folders', 'Paper folders'), ('current-folders', 'Paper painters')").run();
+  for (const { person } of people) {
+    await db.prepare("UPDATE people SET team = 'past-folders', team_next = 'current-folders', team_next_from = 0 WHERE id = ?")
+      .bind(person).run();
+  }
+  const offers = await Promise.all(people.map(p => flagOffer(p.browser)));
+  expect(offers.map(o => o.fields.flag)).toEqual([flags[0], flags[0]]);
+  const answers = ["a", "b"];
+  const results = await Promise.all(people.map((p, n) => p.browser.post("/review/flag", { ...offers[n].fields, answer: answers[n] })));
+  const urls = results.map(flagResult);
+  const winner = urls.findIndex(url => url.searchParams.get("done") === "decided");
+  expect(winner).toBeGreaterThanOrEqual(0);
+  expect(urls[1 - winner].searchParams.get("refused")).toBe("already_decided");
+  expect(await (await people[1 - winner].browser.get(urls[1 - winner].href)).text()).toContain("Someone decided this flag first.");
+  expect(await (await people[winner].browser.get(urls[winner].href)).text()).toContain("Recorded. +20");
+  const events = await rows("SELECT id, at, person, item, ref, detail FROM events WHERE action = 'passage_decided'");
+  expect(events).toEqual([{ id: expect.any(Number), at: expect.any(Number), person: people[winner].person,
+    item: flags[0], ref: job.round, detail: JSON.stringify({ answer: answers[winner], lang: "pt" }) }]);
+  expect(await rows("SELECT event, source, person, team, collection, work, unit, points, month, at, status FROM ledger WHERE work = 'bilingual_passage'"))
+    .toEqual([{ event: events[0].id, source: events[0].id, person: people[winner].person,
+      team: "current-folders", collection: job.project, work: "bilingual_passage", unit: flags[0], points: 20,
+      month: new Date(Number(events[0].at) * 1000).toISOString().slice(0, 7), at: events[0].at, status: "counted" }]);
+  expect(await rows("SELECT status, decision, closed_at FROM flags WHERE id = ?", flags[0]))
+    .toEqual([{ status: "decided", decision: events[0].id, closed_at: events[0].at }]);
+  const before = await flagSnapshot();
+  const retry = flagResult(await people[winner].browser.post("/review/flag", { ...offers[winner].fields, answer: answers[1 - winner] }));
+  expect(retry.searchParams.get("refused")).toBe("decision_reused");
+  expect(await flagSnapshot()).toEqual(before);
+  const identical = flagResult(await people[winner].browser.post("/review/flag", { ...offers[winner].fields, answer: answers[winner] }));
+  expect(identical.searchParams.get("done")).toBe("decided");
+  expect(await flagSnapshot()).toEqual(before);
+});
+
+it("makes a round ready only after its last open flag is decided", async () => {
+  const { flags, job } = await flaggedRound({ text: "Papel cobre\n\nPapel prata" });
+  const { person } = await flagReviewer("paper_finisher");
+  expect(flags).toHaveLength(2);
+  for (const [n, flag] of flags.entries()) {
+    const result = await decideFlag(db, { flag, decision: randomId(16), person, lang: "pt", answer: "arbiter", at: 1000 + n });
+    expect(result.status).toBe("decided");
+    expect(await rows("SELECT ready_at FROM english WHERE id = ?", job.round)).toEqual([{ ready_at: n === 0 ? null : 1001 }]);
+  }
+  expect(await rows("SELECT points FROM ledger WHERE work = 'bilingual_passage' ORDER BY unit")).toEqual([{ points: 20 }, { points: 20 }]);
+});
+
+it("refuses a flag decision after a document page is held without writing anything", async () => {
+  const { doc } = await flaggedRound(), reviewer = await flagReviewer("paper_guard");
+  const { fields } = await flagOffer(reviewer.browser);
+  await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(doc.pages[0].page).run();
+  const before = await flagSnapshot();
+  const url = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: "arbiter" }));
+  expect(url.searchParams.get("refused")).toBe("changed");
+  expect(await (await reviewer.browser.get(url.href)).text()).toContain("The original changed after it was shown.");
+  expect(await flagSnapshot()).toEqual(before);
+});
+
+it("checks written flag answers against the pinned marks and normalises line endings", async () => {
+  const { flags } = await flaggedRound({ text: "Selo [outer [inner] tail]" });
+  const reviewer = await flagReviewer("paper_writer"), { fields } = await flagOffer(reviewer.browser);
+  const before = await flagSnapshot();
+  for (const text of [" \t\r\n", "Seal", "Seal [mark]\u0000", "é".repeat(32_769) + "[mark]"]) {
+    const url = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: "text", text }));
+    expect(url.searchParams.get("refused")).toBe("bad_answer");
+    expect(await (await reviewer.browser.get(url.href)).text()).toContain("That answer was not recorded. A written answer keeps the original&#39;s number of marks.");
+    expect(await flagSnapshot()).toEqual(before);
+  }
+  const text = "Seal [outer [inner] tail]\r\nEnd\r\tKept";
+  const url = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: "text", text }));
+  expect(url.searchParams.get("done")).toBe("decided");
+  expect(await rows("SELECT detail FROM events WHERE action = 'passage_decided' AND item = ?", flags[0]))
+    .toEqual([{ detail: JSON.stringify({ answer: "text", text: "Seal [outer [inner] tail]\nEnd\n\tKept", lang: "pt" }) }]);
+});
+
+it("skips a flag with a missing source object and logs only its id", async () => {
+  const broken = await flaggedRound({ collection: "broken-flag-slips" });
+  const healthy = await flaggedRound({ collection: "healthy-flag-slips" });
+  await db.prepare("UPDATE flags SET opened_at = 1 WHERE id = ?").bind(broken.flags[0]).run();
+  await bindings.SCANS.delete((await pin(broken.job.round)).source);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const reviewer = await flagReviewer("paper_skipper");
+    const { fields } = await flagOffer(reviewer.browser);
+    expect(fields.flag).toBe(healthy.flags[0]);
+    expect(warn.mock.calls).toEqual([[broken.flags[0]]]);
+    const empty = await reviewer.browser.get("/review/flag?lang=pt&skip=" + encodeURIComponent(healthy.flags[0]));
+    expect(await empty.text()).toContain("No more flags for you in this language now.");
+    expect(warn.mock.calls).toEqual([[broken.flags[0]], [broken.flags[0]]]);
+    expect(await rows("SELECT status FROM flags ORDER BY id")).toEqual([{ status: "open" }, { status: "open" }]);
+  } finally { warn.mockRestore(); }
+});
+
+it("shows the shared flag total and a gap on Review when the snapshot is missing", async () => {
+  const reviewer = await flagReviewer("paper_counter");
+  await db.prepare("INSERT OR REPLACE INTO totals (id, as_of, data) VALUES (1, ?, ?)")
+    .bind(now(), '{"lines_waiting":3,"flags_waiting":27}').run();
+  let html = await (await reviewer.browser.get("/review")).text();
+  expect(html).toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">27<\/div>/);
+  expect(html).toContain('<a href="/review/flags">Decide translation flags</a>');
+  await db.prepare("DELETE FROM totals WHERE id = 1").run();
+  html = await (await reviewer.browser.get("/review")).text();
+  expect(html).toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">–<\/div>/);
+  expect(html).not.toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">0<\/div>/);
+});
+
+it("declares distinct enabled languages and protects the flag routes", async () => {
+  const reviewer = await flagReviewer("paper_languages");
+  let response = await reviewer.browser.get("/review/flags");
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain("No collection needs English now.");
+  for (const [n, language] of ["pt", "pt", "es", "fr", "de", "it", "ru", "ja", "zz", "en", "EN-us"].entries()) {
+    await project("language-slips-" + n, language);
+  }
+  await project("disabled-slips", "nl");
+  await db.prepare("UPDATE projects SET data = json_set(data, '$.translation', json('false')) WHERE id = 'disabled-slips'").run();
+  await project("paused-slips", "sv");
+  await db.prepare("UPDATE projects SET state = 'paused' WHERE id = 'paused-slips'").run();
+  response = await reviewer.browser.get("/review/flags");
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  const html = await response.text();
+  expect(html).toContain("Which language do you read well, besides English?");
+  expect(html).toContain('<form method="get" action="/review/flag"');
+  expect(html).toContain('<select name="lang" id="lang">');
+  expect([...html.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m => [m[1], m[2]]))
+    .toEqual([["de", "German"], ["es", "Spanish"], ["fr", "French"], ["it", "Italian"],
+      ["ja", "Japanese"], ["pt", "Portuguese"], ["ru", "Russian"], ["zz", "zz"]]);
+  expect(html).toContain('type="submit">Start</button>');
+  redirect(await reviewer.browser.get("/review/flag"), "/review/flags");
+  const before = await flagSnapshot();
+  for (const path of ["/review/flags", "/review/flag?lang=pt"]) {
+    expect(await (await device(testBindings).get(path)).text()).toContain("Sign in to continue");
+  }
+  expect(await (await device(testBindings).post("/review/flag")).text()).toContain("Sign in to continue");
+  const forbidden = await app.request(origin + "/review/flag", {
+    method: "POST", headers: { Cookie: reviewer.cookie, Origin: "https://other.test" },
+  }, testBindings);
+  expect(forbidden.status).toBe(403);
+  expect(await flagSnapshot()).toEqual(before);
+});
+
+it("shows the source, three anonymous texts, age and script-free flag controls", async () => {
+  const { flags, job } = await flaggedRound(), reviewer = await flagReviewer("paper_viewer");
+  await db.prepare("UPDATE flags SET opened_at = ? WHERE id = ?").bind(now() - 3 * 3600 - 12 * 60, flags[0]).run();
+  const skips = Array.from({ length: 22 }, (_, n) => "skipped-" + n);
+  const query = new URLSearchParams({ lang: "pt" });
+  skips.forEach(id => query.append("skip", id));
+  const { html, fields } = await flagOffer(reviewer.browser, "/review/flag?" + query);
+  expect(fields.flag).toBe(flags[0]);
+  for (const text of ["Which paper colour is written?", "Waiting 3 h 12 min", "Settled original", "Papel cobre",
+    "Translation A", "Papel cobre A", "Translation B", "Papel cobre B", "The arbiter&#39;s English", "Papel cobre English"]) {
+    expect(html).toContain(text);
+  }
+  expect(html).toContain('<details class="neither"><summary>Write it</summary>');
+  expect(html).toContain('<textarea name="text" id="text">Papel cobre English</textarea>');
+  expect(html).toContain('name="answer" value="text">Record English</button>');
+  expect(html).not.toContain("/assets/review/v1/review.js");
+  expect(html).not.toMatch(/\sstyle=/);
+  for (const word of ["gpt", "claude", "gemini", "flagged-slips-owner", "flag-agent-", "invented-translator"]) {
+    expect(html).not.toContain(word);
+  }
+  expect([...html.matchAll(/name="skip" value="([^"]*)"/g)].map(m => m[1])).toEqual(skips.slice(-20));
+  const href = html.match(/href="([^"]*)">Skip<\/a>/)?.[1].replaceAll("&amp;", "&");
+  expect(href).toBeDefined();
+  const skipUrl = new URL(href!, origin);
+  expect(skipUrl.searchParams.getAll("skip")).toEqual([...skips, flags[0]].slice(-20));
+  expect(await (await reviewer.browser.get(skipUrl.href)).text()).toContain("No more flags for you in this language now.");
+  for (const [seconds, label] of [[12 * 60, "Waiting 12 min"], [48 * 3600, "Waiting 48 h 0 min"], [49 * 3600, "Waiting 2 d 1 h"]] as const) {
+    await db.prepare("UPDATE flags SET opened_at = ? WHERE id = ?").bind(now() - seconds, flags[0]).run();
+    expect((await flagOffer(reviewer.browser)).html).toContain(label);
+  }
+  const response = await reviewer.browser.post("/review/flag", { ...fields, answer: "arbiter", text: "Unused textarea",
+    skip: "kept-skip" });
+  const url = flagResult(response);
+  expect(url.searchParams.get("done")).toBe("decided");
+  expect(url.searchParams.get("lang")).toBe("pt");
+  expect(url.searchParams.getAll("skip")).toEqual(["kept-skip"]);
+  expect(await rows("SELECT detail FROM events WHERE action = 'passage_decided' AND ref = ?", job.round))
+    .toEqual([{ detail: '{"answer":"arbiter","lang":"pt"}' }]);
+});
+
+it("checks every flag object hash and stops after three broken flags", async () => {
+  const { flags, job } = await flaggedRound({ text: "Papel um\n\nPapel dois\n\nPapel três\n\nPapel quatro" });
+  const reviewer = await flagReviewer("paper_hashes");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const round = await db.prepare("SELECT translation_a, translation_b, arbitration FROM english WHERE id = ?")
+      .bind(job.round).first<{ translation_a: number; translation_b: number; arbitration: number }>();
+    const objects = [(await pin(job.round)).source];
+    for (const event of [round!.translation_a, round!.translation_b, round!.arbitration]) {
+      objects.push((await db.prepare(`SELECT s.detail ->> '$.texts' AS object FROM events w JOIN events s
+        ON s.kind = 'lease' AND s.idem_key = substr(w.idem_key, length('attempt:') + 1) || ':ended'
+        WHERE w.id = ?`).bind(event).first<string>("object"))!);
+    }
+    for (const object of objects) {
+      const original = await (await bindings.SCANS.get(object))!.text();
+      const changed = JSON.parse(original);
+      if (Array.isArray(changed)) changed[0].text = "Changed English";
+      else changed.passages[0].text = "Changed original";
+      await bindings.SCANS.put(object, JSON.stringify(changed));
+      warn.mockClear();
+      const response = await reviewer.browser.get("/review/flag?lang=pt");
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("No more flags for you in this language now.");
+      expect(warn.mock.calls).toEqual(flags.slice(0, 3).map(id => [id]));
+      await bindings.SCANS.put(object, original);
+    }
+    expect((await flagOffer(reviewer.browser)).fields.flag).toBe(flags[0]);
+    expect(await rows("SELECT status FROM flags ORDER BY id")).toEqual(Array(4).fill({ status: "open" }));
+  } finally { warn.mockRestore(); }
+});
+
+it("rechecks flag source and project guards and refuses unknown flags", async () => {
+  const { flags, doc, source } = await flaggedRound(), reviewer = await flagReviewer("paper_rechecks");
+  const { fields } = await flagOffer(reviewer.browser);
+  async function refused(reason: string) {
+    const before = await flagSnapshot();
+    const url = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: "a" }));
+    expect(url.searchParams.get("refused")).toBe(reason);
+    expect(await flagSnapshot()).toEqual(before);
+  }
+  await db.prepare("UPDATE units SET settled_at = settled_at + 1 WHERE id = ?").bind(doc.pages[0].page).run();
+  await refused("changed");
+  await db.prepare("UPDATE units SET settled_at = settled_at - 1 WHERE id = ?").bind(doc.pages[0].page).run();
+  await db.prepare("INSERT INTO lines (id, unit, collection, status, opened_at) VALUES ('reopened-source', ?, ?, 'open', 0)")
+    .bind(doc.pages[0].page, source.collection).run();
+  await refused("changed");
+  await db.prepare("DELETE FROM lines WHERE id = 'reopened-source'").run();
+  await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(source.collection).run();
+  await refused("project_paused");
+  const before = await flagSnapshot();
+  const result = await decideFlag(db, { flag: flags[0] + "-absent", decision: randomId(16), person: reviewer.person, lang: "pt", answer: "a" });
+  expect(result).toEqual({ status: "refused", reason: "unknown_flag" });
+  expect(await flagSnapshot()).toEqual(before);
+});
+
+it("matches a flag receipt to the person, flag, answer, text and language", async () => {
+  const { flags } = await flaggedRound({ text: "Papel cobre\n\nPapel prata" });
+  const reviewer = await flagReviewer("paper_receipt"), other = await flagReviewer("paper_other");
+  const input = { flag: flags[0], decision: randomId(16), person: reviewer.person, lang: "pt", answer: "text" as const, text: "Copper paper" };
+  const receipt = await decideFlag(db, input);
+  expect(receipt.status).toBe("decided");
+  const before = await flagSnapshot();
+  for (const change of [{ person: other.person }, { flag: flags[1] }, { answer: "arbiter" as const, text: undefined },
+    { text: "Silver paper" }, { lang: "es" }]) {
+    expect(await decideFlag(db, { ...input, ...change })).toEqual({ status: "refused", reason: "decision_reused" });
+    expect(await flagSnapshot()).toEqual(before);
+  }
+  expect(await decideFlag(db, input)).toEqual(receipt);
+  expect(await flagSnapshot()).toEqual(before);
+});
+
+it("rejects malformed flag answers and aborts for missing or deleted people", async () => {
+  const { flags } = await flaggedRound(), reviewer = await flagReviewer("paper_invalid");
+  const input = { flag: flags[0], decision: randomId(16), person: reviewer.person, lang: "pt", answer: "a" as const };
+  const before = await flagSnapshot();
+  for (const change of [{ answer: "unknown" }, { decision: "short" }, { decision: "x".repeat(23) },
+    { answer: "text", text: 12 }, { answer: "text", text: undefined }, { text: "Extra text" }]) {
+    await expect(decideFlag(db, { ...input, ...change } as Parameters<typeof decideFlag>[1])).rejects.toThrow("bad_answer");
+    expect(await flagSnapshot()).toEqual(before);
+  }
+  await expect(decideFlag(db, { ...input, person: "absent-person" })).rejects.toThrow("NOT NULL constraint failed: events.idem_key");
+  expect(await flagSnapshot()).toEqual(before);
+  await db.prepare("UPDATE people SET deleted_at = 123 WHERE id = ?").bind(reviewer.person).run();
+  await expect(decideFlag(db, input)).rejects.toThrow("NOT NULL constraint failed: events.idem_key");
+  expect(await flagSnapshot()).toEqual(before);
 });
