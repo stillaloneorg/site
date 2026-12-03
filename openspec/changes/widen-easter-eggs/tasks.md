@@ -74,7 +74,13 @@ Every commit carries `Signed-off-by:`.
   - `README.md` is unchanged (it names none of these symbols).
 
   Done: decision row 138; `diff CLAUDE.md AGENTS.md` is empty [measured]
-- [ ] 3.7 **Checks.** Run `npm run typecheck`, then `npm test` (green, with the count of tests), then `openspec validate widen-easter-eggs --strict`. Record each [measured].
-- [ ] 3.8 **HTML diff.** Render each page on the local Worker before and after the renames: `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, a missing page, `/_gallery`, `/benchmark`, and `/rankings` and `/dashboard` as merged. Each diff is empty, because no class or text changed. For `/health`, the headers differ only by `X-Twining` and the body is identical. Attach the diffs to the pull request.
-- [ ] 3.9 **Review the diff.** `git diff` against `main` changes identifier tokens, the test table and checks, the header line and the documents only. No JSON key, SQL string, route, stored name or test title changes, except the test titles listed in 3.1. In `src/desk/leases.ts`, which builds the lease replies agents read, only the function name changes.
+- [x] 3.7 **Checks.** Run `npm run typecheck`, then `npm test` (green, with the count of tests), then `openspec validate widen-easter-eggs --strict`. Record each [measured].
+
+  Done [measured, 2026-12-03]: typecheck green; `npm test` 24 files, 397 tests green (394 before, plus three new); `openspec validate --all --strict` 17 passed, 0 failed
+- [x] 3.8 **HTML diff.** Render each page on the local Worker before and after the renames: `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, a missing page, `/_gallery`, `/benchmark`, and `/rankings` and `/dashboard` as merged. Each diff is empty, because no class or text changed. For `/health`, the headers differ only by `X-Twining` and the body is identical. Attach the diffs to the pull request.
+
+  Done [measured, `wrangler dev --local --env staging`]: every page body is byte-identical before and after the renames, with `/status` and `/analytics` (both views) captured with no totals, fresh totals (live dot) and stale totals (notice); `/rankings` differs only by its wall-clock "as of" line, identical once masked. `/dashboard` was fetched signed out; the signed-in page is covered by "Rendered pages and their headers carry no egg". `/health`: body identical (35 bytes), headers differ only by `X-Twining: real-and-not-visionary` (35 bytes with CRLF)
+- [x] 3.9 **Review the diff.** `git diff` against `main` changes identifier tokens, the test table and checks, the header line and the documents only. No JSON key, SQL string, route, stored name or test title changes, except the test titles listed in 3.1. In `src/desk/leases.ts`, which builds the lease replies agents read, only the function name changes.
+
+  Done: `git diff origin/main` changes the five identifiers, the test table and checks, the header line and the documents; no migration, JSON, public asset or `agents.txt` line changes; the only test titles changed are the four of 3.1; `src/desk/leases.ts` changes the function name only
 - [ ] 3.10 **Pull request** `feat/widen-easter-eggs` → `main`, with the results above and the list of renames.
