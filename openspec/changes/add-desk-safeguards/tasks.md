@@ -23,10 +23,10 @@
   - `detail.a` stored as `14.0`;
   - a project owner and a deleted owner without a handle;
   - events one second before `start`, exactly at `start` and exactly at `end`;
-  - an empty period (including `start` equal to `end`), and one identical page of two printing 50%;
+  - an empty period (including `start` equal to `end`), and one identical page of two giving a share of 0.5;
   - the reconciliation line adding up;
   - a non-integer bound or `start` after `end` throwing before any query.
-- [ ] 2.10 The report writes nothing (`events`, `ledger`, `agents`, `leases`, `units` unchanged); no route serves it; a failing query exits non-zero. The command's bounds, with `now` passed in so the test fixes the clock: no flag gives `[now − 604800, now)`; `--from` alone ends at `now`; `--from`/`--to` ends at the day after `--to`, or at `now` when `--to` is today; a malformed or impossible date, a repeated or unknown flag, `--to` without `--from`, a future date and a `--to` before its `--from` are refused with no query run.
+- [ ] 2.10 The report writes nothing (`events`, `ledger`, `agents`, `leases`, `units` unchanged); no route serves it; a failing query exits non-zero; the command prints a share of 0.5 as 50%. `period(flags, now)`, with `now` passed in so the test fixes the clock: no flag gives `[now − 604800, now)`; `--from` alone ends at `now`; `--from`/`--to` ends at the day after `--to`, or at `now` when `--to` is today; a malformed or impossible date, an unknown or valueless flag, `--to` without `--from`, a future date and a `--to` before its `--from` are refused with no query run.
 
 ## 3. Limits
 
@@ -43,8 +43,8 @@
 
 ## 5. Report
 
-- [ ] 5.1 `src/desk/agreement.ts`: `agreement(query, { start, end })` with D-8's query, no `?` inside comments or strings, returning the bounds, the rows and the reconciliation counts (no formatting, no clock).
-- [ ] 5.2 `scripts/pool.ts report <env> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]`: D-8's period rules and refusals, one call to `agreement()`, the table with both bounds in UTC; with a case in `scripts/pool-test.ts` (`node --test scripts/pool-test.ts`).
+- [ ] 5.1 `src/desk/agreement.ts`: `agreement(query, { start, end })` with D-8's query, no `?` inside comments or strings, returning the rows and the reconciliation counts (no formatting, no clock); and the pure `period(flags, now)` with D-8's period rules and refusals.
+- [ ] 5.2 `scripts/pool.ts report <env> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]`: reads `now` once, calls `period(flags, now)`, then one call to `agreement()`, the table with both bounds in UTC; with a case in `scripts/pool-test.ts` (`node --test scripts/pool-test.ts`).
 
 ## 6. Checks and staging run (owed, staging only)
 

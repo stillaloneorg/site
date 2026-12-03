@@ -38,7 +38,7 @@ None in `openspec/specs/` (empty until earlier rows are archived). Row 07's desk
 
 ## Impact
 
-- **New files:** `src/desk/safeguards.ts` (limiter check, pause flag, replies), `src/desk/agreement.ts` (the report's function: its query and rows; the command prints the table), `src/desk/env.d.ts` (the `DESK_PAUSED` type, as `src/registry/env.d.ts` does for `GITHUB_APP_KEY`), `test/desk-safeguards.test.ts`, `docs/desk-safeguards-cost.md`.
+- **New files:** `src/desk/safeguards.ts` (limiter check, pause flag, replies), `src/desk/agreement.ts` (the report's function `agreement()`, its query and rows, and the pure flag rules `period()`; the command prints the table), `src/desk/env.d.ts` (the `DESK_PAUSED` type, as `src/registry/env.d.ts` does for `GITHUB_APP_KEY`), `test/desk-safeguards.test.ts`, `docs/desk-safeguards-cost.md`.
 - **Edits, with the callers of changed interfaces:**
   - `src/desk/routes.ts`: the guard calls the limiter first and checks the pause on ask; `codes` gains `rate_limited` (429) and `desk_paused` (503); `reply` sends their waits. No exported interface changes.
   - `src/accounts/routes.tsx`: `POST /sign-in` checks the sign-in limiter after its origin and mail checks; the private `signInPage` gains a status and a kept-email argument (callers in the same file only).
