@@ -67,7 +67,11 @@ export async function readTranslation(db: D1Database, scans: R2Bucket, event: nu
       AND w.idem_key LIKE 'attempt:%'`).bind(event).first<{ object: string; passages: string }>();
   if (!row?.object) return null;
   try {
-    const body = await scans.get(row.object), entries: unknown = await body?.json();
+    const body = await scans.get(row.object);
+    if (!body) return null;
+    const text = await body.text(), digest = /-([0-9a-f]{64})\.json$/.exec(row.object)?.[1];
+    if (!digest || await hash(text) !== digest) return null;
+    const entries: unknown = JSON.parse(text);
     const hashes: unknown = JSON.parse(row.passages);
     if (!hashes || typeof hashes !== "object" || Array.isArray(hashes) || !Array.isArray(entries)
       || entries.length !== Object.keys(hashes).length) return null;
@@ -101,6 +105,86 @@ export async function readSource(scans: R2Bucket, source: string | null): Promis
   } catch {
     return null;
   }
+}
+
+type SlotEvidence = {
+  event: number; object: string; sha256: string;
+  agent: string | null; family: string | null; model: string | null; person: string | null;
+};
+type DecisionEvidence = { event: number; person: string; answer: "a" | "b" | "arbiter" | "text"; text: string | null };
+type EnglishBlock = {
+  id: string; page: string; lines: [number, number]; source: string; sha256: string;
+  english: string; round: string; revision: number;
+  evidence: { source: { object: string; sha256: string }; a: SlotEvidence; b: SlotEvidence; arbiter: SlotEvidence;
+    decision?: DecisionEvidence };
+};
+
+export async function englishDocument(db: D1Database, scans: R2Bucket, document: string): Promise<EnglishBlock[] | null> {
+  const pages = await settledDocument(db, scans, document);
+  if (!pages) return null;
+  const { results: rounds } = await db.prepare(`SELECT id AS round, passages, source, translation_a, translation_b,
+    arbitration, ready_at FROM english WHERE document = ? ORDER BY opened_at, id`).bind(document).all<{
+      round: string; passages: string | null; source: string | null; translation_a: number | null;
+      translation_b: number | null; arbitration: number | null; ready_at: number | null;
+    }>();
+  if (rounds.some(r => r.ready_at === null)) return null;
+  const current = await blocks(pages);
+  const { due, carried } = dueBlocks(rounds.map(r => ({ round: r.round, passages: JSON.parse(r.passages ?? "[]") })), current);
+  if (due.length) return null;
+  const checked = new Map<string, {
+    source: Source; object: string; slots: { evidence: Omit<SlotEvidence, "sha256">; hashes: Record<string, string>; texts: Translation[] }[];
+    decisions: (DecisionEvidence & { passage: string })[];
+  }>();
+  const result: EnglishBlock[] = [];
+  for (const { block, round } of carried) {
+    if (!checked.has(round)) {
+      const pinned = rounds.find(r => r.round === round)!;
+      const source = await readSource(scans, pinned.source);
+      if (!source || source.document !== document) throw new Error(round);
+      const slots = [];
+      for (const event of [pinned.translation_a, pinned.translation_b, pinned.arbitration]) {
+        const texts = event === null ? null : await readTranslation(db, scans, event);
+        const row = await db.prepare(`SELECT w.id AS event, w.agent, w.family, w.model, w.person,
+            s.detail ->> '$.texts' AS object, s.detail ->> '$.passages' AS hashes
+          FROM events w JOIN events s ON s.kind = 'lease' AND s.action = 'submitted'
+            AND s.idem_key = substr(w.idem_key, length('attempt:') + 1) || ':ended'
+          WHERE w.id = ? AND w.kind = 'work' AND w.action IN ('translation', 'arbitration')`)
+          .bind(event).first<Omit<SlotEvidence, "sha256"> & { hashes: string }>();
+        if (!texts || !row || texts.length !== source.passages.length
+          || source.passages.some(p => !texts.some(t => t.id === p.id))) throw new Error(round);
+        const { hashes, ...evidence } = row;
+        slots.push({ evidence, hashes: JSON.parse(hashes) as Record<string, string>, texts });
+      }
+      const { results: decisions } = await db.prepare(`SELECT f.passage, d.id AS event, d.person,
+          d.detail ->> '$.answer' AS answer, d.detail ->> '$.text' AS text
+        FROM flags f LEFT JOIN events d ON d.id = f.decision AND d.kind = 'decision' AND d.action = 'passage_decided'
+        WHERE f.round = ? AND f.status = 'decided'`).bind(round).all<DecisionEvidence & { passage: string }>();
+      if (decisions.some(d => d.event === null)) throw new Error(round);
+      checked.set(round, { source, object: pinned.source!, slots, decisions });
+    }
+    const { source, object, slots, decisions } = checked.get(round)!;
+    const original = source.passages.find(p => p.id === block.id && p.sha256 === block.sha256);
+    const revision = source.pages.find(p => p.page === block.page)?.revision;
+    if (!original || revision === undefined || await hash(original.text) !== block.sha256) throw new Error(round);
+    const [a, b, arbiter] = slots.map(s => ({ ...s.evidence, sha256: s.hashes[block.id] }));
+    const texts = slots.map(s => s.texts.find(p => p.id === block.id)!.text);
+    const decision = decisions.find(d => d.passage === block.id);
+    let english = texts[2];
+    if (decision) {
+      if (decision.answer === "text") {
+        if (decision.text === null) throw new Error(round);
+        english = decision.text;
+      } else {
+        const slot = { a: 0, b: 1, arbiter: 2 }[decision.answer];
+        if (slot === undefined) throw new Error(round);
+        english = texts[slot];
+      }
+    }
+    result.push({ id: block.id, page: block.page, lines: block.lines, source: block.text, sha256: block.sha256,
+      english, round, revision, evidence: { source: { object, sha256: object.slice(-69, -5) }, a, b, arbiter,
+        ...(decision ? { decision: { event: decision.event, person: decision.person, answer: decision.answer, text: decision.text } } : {}) } });
+  }
+  return result;
 }
 
 // The same page checks apply to choice, take and resume. A pin also detects pages removed from the document.

@@ -3,7 +3,8 @@ import { env } from "cloudflare:workers";
 import { beforeEach, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import { decideLine } from "../src/desk/reading";
-import { blocks, decideFlag, englishChoiceSql, markCount, prepareEnglish, readTranslation, type EnglishChoice, type Translation } from "../src/desk/translation";
+import { blocks, decideFlag, dueBlocks, englishChoiceSql, englishDocument, markCount, prepareEnglish, readTranslation, type EnglishChoice, type Translation } from "../src/desk/translation";
+import { publishTotals, readTotals } from "../src/desk/totals";
 import { moonDust } from "../src/desk/leases";
 import { app } from "../src/index";
 import { crashTestDummy, db, fooFighter, rows } from "./desk-fixtures";
@@ -76,7 +77,22 @@ it("The document wait starts before the first ask and failed totals show a gap",
   await addPage(uncut.pages[0], ["Papel solto", "Papel solto"], 0, at);
   expect(await rounds(uncut.document)).toEqual([]);
   expect(await rows("SELECT count(*) AS n FROM leases")).toEqual([{ n: 0 }]);
-  // totals half: task 7.1
+  const held = await document(source, 2, 1);
+  await addPage(held.pages[0], ["Papel retido", "Papel retido"], 0, at - 100);
+  await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(held.pages[0].page).run();
+  await publishTotals(db, at + 600);
+  expect(await readTotals(db, ["english_waiting", "english_oldest_wait", "flags_waiting", "flags_oldest_wait"]))
+    .toEqual({ as_of: at + 600, values: {
+      english_waiting: 1, english_oldest_wait: 600, flags_waiting: 0, flags_oldest_wait: null,
+    } });
+  expect(await rows("SELECT count(*) AS n FROM leases")).toEqual([{ n: 0 }]);
+  const reviewer = await flagReviewer("paper_waits");
+  await db.prepare("DELETE FROM totals WHERE id = 1").run();
+  const response = await reviewer.browser.get("/review");
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect(html).toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">–<\/div>/);
+  expect(html).not.toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">0<\/div>/);
 });
 
 it("opens one round per settled document when the migration's backfill runs again", async () => {
@@ -1047,4 +1063,187 @@ it("rejects malformed flag answers and aborts for missing or deleted people", as
   await db.prepare("UPDATE people SET deleted_at = 123 WHERE id = ?").bind(reviewer.person).run();
   await expect(decideFlag(db, input)).rejects.toThrow("NOT NULL constraint failed: events.idem_key");
   expect(await flagSnapshot()).toEqual(before);
+});
+
+it("Only changed passages get new work and carried English keeps its source revision", async () => {
+  const page = "invented-page";
+  const lines = ["Um", "Dois", "Três", "Quatro", "", "Seis", "Sete", "", "Nove", "Dez"];
+  const original = await blocks([{ page, text: lines.join("\n") }]);
+  expect(original.map(({ id, lines }) => ({ id, lines }))).toEqual([
+    { id: page + "/l1", lines: [1, 4] }, { id: page + "/l6", lines: [6, 7] }, { id: page + "/l9", lines: [9, 10] },
+  ]);
+  const previous = [{ round: "earlier", passages: original }];
+  const edit = await blocks([{ page, text: lines.map((line, n) => n === 1 ? "Dois editado" : line).join("\n") }]);
+  expect(dueBlocks(previous, edit)).toEqual({ due: [edit[0]], carried: [
+    { block: edit[1], round: "earlier" }, { block: edit[2], round: "earlier" },
+  ] });
+  const inserted = await blocks([{ page, text: [...lines.slice(0, 7), "Oito novo", ...lines.slice(7)].join("\n") }]);
+  expect(inserted.map(b => [b.id, b.text])).toEqual([
+    [page + "/l1", "Um\nDois\nTrês\nQuatro"], [page + "/l6", "Seis\nSete\nOito novo"], [page + "/l10", "Nove\nDez"],
+  ]);
+  expect(dueBlocks(previous, inserted)).toEqual({ due: inserted.slice(1), carried: [{ block: inserted[0], round: "earlier" }] });
+  const removed = await blocks([{ page, text: lines.filter((_, n) => n !== 5).join("\n") }]);
+  expect(removed.map(b => [b.id, b.text])).toEqual([
+    [page + "/l1", "Um\nDois\nTrês\nQuatro"], [page + "/l6", "Sete"], [page + "/l8", "Nove\nDez"],
+  ]);
+  const result = dueBlocks(previous, removed);
+  expect(result).toEqual({ due: removed.slice(1), carried: [{ block: removed[0], round: "earlier" }] });
+  expect([...result.due, ...result.carried.map(c => c.block)].map(b => b.id)).not.toContain(page + "/l9");
+  expect(dueBlocks([...previous, { round: "later", passages: original }], original))
+    .toEqual({ due: [], carried: original.map(block => ({ block, round: "later" })) });
+});
+
+it("A flag survives the sweep, ages and leaves source-line counts alone", async () => {
+  const { key, job, source } = await arbitrationJob();
+  const pending = await document(source, 2, 1);
+  await addPage(pending.pages[0], ["Papel azul", "Papel verde"], 1, 200);
+  const throttleCount = () => rows(`SELECT count(*) AS n FROM lines ln JOIN units w ON w.id = ln.unit
+    WHERE ln.collection = ? AND ln.status = 'open' AND w.text_use <> 'held'`, source.collection);
+  await publishTotals(db, now());
+  const before = (await readTotals(db, ["lines_waiting"])).values;
+  expect(before).toEqual({ lines_waiting: 1 });
+  expect(await throttleCount()).toEqual([{ n: 1 }]);
+  const sent = await deskReply(key, "send", { lease: job.lease, passages: job.passages.map(({ id }) => ({
+    id, text: "Copper paper", question: "Which colour?",
+  })) }, 200, "received");
+  const opened = (await db.prepare("SELECT at FROM events WHERE id = ?").bind(sent.receipt).first<number>("at"))!;
+  const flag = job.round + ":" + job.passages[0].id;
+  const held = await flaggedRound({ collection: "held-hour-slips" });
+  await db.prepare("UPDATE flags SET opened_at = ? WHERE id = ?").bind(opened - 100, held.flags[0]).run();
+  await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(held.doc.pages[0].page).run();
+  await moonDust(db, opened + 3600);
+  await publishTotals(db, opened + 3600);
+  const reviewer = await flagReviewer("paper_hour");
+  const offer = await flagOffer(reviewer.browser);
+  expect(offer.fields.flag).toBe(flag);
+  const skip = offer.html.match(/href="([^"]*)">Skip<\/a>/)?.[1].replaceAll("&amp;", "&");
+  expect(typeof skip).toBe("string");
+  const skipped = await reviewer.browser.get(skip!);
+  expect(skipped.status).toBe(200);
+  expect(await skipped.text()).toContain("No more flags for you in this language now.");
+  expect(await rows("SELECT status, opened_at, closed_at, decision FROM flags WHERE id = ?", flag))
+    .toEqual([{ status: "open", opened_at: opened, closed_at: null, decision: null }]);
+  expect((await readTotals(db, ["flags_waiting", "flags_oldest_wait", "english_waiting", "english_oldest_wait", "lines_waiting"])).values)
+    .toEqual({ flags_waiting: 1, flags_oldest_wait: 3600, english_waiting: 1, english_oldest_wait: opened + 3500, ...before });
+  expect(await throttleCount()).toEqual([{ n: 1 }]);
+});
+
+it("Changed rights or a reopened original block send, decision and readiness", async () => {
+  const flagged = await flaggedRound({ collection: "rights-flag-slips" });
+  const source = await project("rights-lease-slips", "pt"), doc = await settled(source);
+  const key = await translator(), job = await deskReply(key, "ask", { project: source.collection });
+  const reviewer = await flagReviewer("paper_rights"), { fields } = await flagOffer(reviewer.browser);
+  for (const page of [doc.pages[0].page, flagged.doc.pages[0].page]) {
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(page).run();
+  }
+  const before = await flagSnapshot();
+  expect(await deskReply(key, "ask", {}, 409, "source_changed")).toEqual({
+    version: job.version, status: "source_changed", lease: job.lease, kind: "translation", document: doc.document, round: job.round,
+  });
+  expect(await deskReply(key, "send", { lease: job.lease, passages: job.passages }, 409, "source_changed"))
+    .toEqual({ version: job.version, status: "source_changed" });
+  expect(flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: "b" })).searchParams.get("refused"))
+    .toBe("changed");
+  expect(await flagSnapshot()).toEqual(before);
+  await noEnglishSend(job);
+  expect(await rows("SELECT ready_at FROM english ORDER BY id")).toEqual([{ ready_at: null }, { ready_at: null }]);
+  expect(await englishDocument(db, bindings.SCANS, doc.document)).toBeNull();
+  expect(await englishDocument(db, bindings.SCANS, flagged.doc.document)).toBeNull();
+});
+
+it("The last flag makes English ready without E6 or a finished count", async () => {
+  const { key, job, doc } = await arbitrationJob("Papel cobre\n\nPapel prata\n\nPapel azul");
+  await deskReply(key, "send", { lease: job.lease, passages: job.passages.map(({ id }, n) => ({
+    id, text: "Arbiter paper " + n, ...(n < 2 ? { question: "Which paper?" } : {}),
+  })) }, 200, "received");
+  const reviewer = await flagReviewer("paper_pair");
+  await publishTotals(db, now());
+  const finished = (await readTotals(db, ["documents_finished"])).values;
+  expect(finished).toEqual({ documents_finished: 0 });
+  const first = await flagOffer(reviewer.browser);
+  expect(first.fields.flag).toBe(job.round + ":" + job.passages[0].id);
+  expect(flagResult(await reviewer.browser.post("/review/flag", { ...first.fields, answer: "b" })).searchParams.get("done"))
+    .toBe("decided");
+  expect(await englishDocument(db, bindings.SCANS, doc.document)).toBeNull();
+  const second = await flagOffer(reviewer.browser);
+  expect(second.fields.flag).toBe(job.round + ":" + job.passages[1].id);
+  expect(flagResult(await reviewer.browser.post("/review/flag", { ...second.fields, answer: "text", text: "Silver paper written" }))
+    .searchParams.get("done")).toBe("decided");
+  const ready = await rows("SELECT ready_at FROM english WHERE id = ?", job.round);
+  expect(ready).toEqual([{ ready_at: expect.any(Number) }]);
+  const before = await flagSnapshot();
+  const pair = await englishDocument(db, bindings.SCANS, doc.document);
+  const original = await blocks([{ page: doc.pages[0].page, text: "Papel cobre\n\nPapel prata\n\nPapel azul" }]);
+  const pinned = await pin(job.round);
+  const revision = await db.prepare("SELECT reading_b FROM units WHERE id = ?").bind(doc.pages[0].page).first<number>("reading_b");
+  const { results: slots } = await db.prepare(`SELECT w.id AS event, w.agent, w.family, w.model, w.person,
+      s.detail ->> '$.texts' AS object, s.detail ->> '$.passages' AS hashes
+    FROM english e JOIN events w ON w.id IN (e.translation_a, e.translation_b, e.arbitration)
+    JOIN events s ON s.kind = 'lease' AND s.idem_key = substr(w.idem_key, length('attempt:') + 1) || ':ended'
+    WHERE e.id = ? ORDER BY w.id`).bind(job.round).all<{
+      event: number; agent: string; family: string; model: string; person: string; object: string; hashes: string;
+    }>();
+  const decisions = await rows(`SELECT id AS event, person, detail ->> '$.answer' AS answer, detail ->> '$.text' AS text
+    FROM events WHERE action = 'passage_decided' ORDER BY id`);
+  expect(pair).toEqual(original.map(({ text, marks, ...block }, n) => ({
+    ...block, source: text, english: ["Copper sheet 0", "Silver paper written", "Arbiter paper 2"][n], round: job.round, revision,
+    evidence: {
+      source: { object: pinned.source, sha256: pinned.source.slice(-69, -5) },
+      ...Object.fromEntries(slots.map(({ hashes, ...slot }, i) => [["a", "b", "arbiter"][i], {
+        ...slot, sha256: JSON.parse(hashes)[block.id],
+      }])),
+      ...(n < 2 ? { decision: decisions[n] } : {}),
+    },
+  })));
+  expect(await flagSnapshot()).toEqual(before);
+  expect(await rows("SELECT id FROM events WHERE kind = 'finished'")).toEqual([]);
+  await publishTotals(db, now());
+  expect((await readTotals(db, ["documents_finished"])).values).toEqual(finished);
+});
+
+it("throws when a ready round's source or slot object is missing or changed", async () => {
+  const { key, job, doc } = await arbitrationJob();
+  await sendJob(key, job, "Final paper ");
+  const events = await rows("SELECT translation_a, translation_b, arbitration FROM english WHERE id = ?", job.round);
+  const objects = [(await pin(job.round)).source];
+  for (const event of Object.values(events[0])) {
+    objects.push((await db.prepare(`SELECT s.detail ->> '$.texts' AS object FROM events w JOIN events s
+      ON s.kind = 'lease' AND s.idem_key = substr(w.idem_key, length('attempt:') + 1) || ':ended'
+      WHERE w.id = ?`).bind(event).first<string>("object"))!);
+  }
+  const before = await flagSnapshot();
+  for (const object of objects) {
+    const bytes = await (await bindings.SCANS.get(object))!.text();
+    await bindings.SCANS.put(object, bytes + " ");
+    await expect(englishDocument(db, bindings.SCANS, doc.document)).rejects.toThrow(job.round);
+    await bindings.SCANS.delete(object);
+    await expect(englishDocument(db, bindings.SCANS, doc.document)).rejects.toThrow(job.round);
+    await bindings.SCANS.put(object, bytes);
+  }
+  expect((await englishDocument(db, bindings.SCANS, doc.document))?.map(p => p.english)).toEqual(["Final paper 0"]);
+  expect(await flagSnapshot()).toEqual(before);
+});
+
+it("uses the latest ready round's source revision and waits for any unfinished round", async () => {
+  const { key, job, doc } = await arbitrationJob();
+  await sendJob(key, job, "Final paper ");
+  const later = "eeeeeeeeeeeeeeeeeeeeee", pinned = await pin(job.round);
+  const source = await (await bindings.SCANS.get(pinned.source))!.json<{ pages: { revision: number }[] }>();
+  source.pages[0].revision = 4321;
+  const json = JSON.stringify(source), object = `english/${later}-${await hash(json)}.json`;
+  await bindings.SCANS.put(object, json);
+  await db.prepare(`INSERT INTO english (id, document, collection, opened_at, passages, pages, source,
+      translation_a, translation_b, arbitration, ready_at)
+    SELECT ?, document, collection, opened_at + 1, passages, pages, ?, translation_a, translation_b, arbitration, ready_at
+    FROM english WHERE id = ?`).bind(later, object, job.round).run();
+  const pair = await englishDocument(db, bindings.SCANS, doc.document);
+  expect(pair?.map(({ round, revision, english, evidence }) => ({ round, revision, english, source: evidence.source })))
+    .toEqual([{ round: later, revision: 4321, english: "Final paper 0", source: { object, sha256: await hash(json) } }]);
+  await db.prepare("INSERT INTO english (id, document, collection, opened_at) VALUES ('ffffffffffffffffffffff', ?, ?, 300)")
+    .bind(doc.document, job.project).run();
+  expect(await englishDocument(db, bindings.SCANS, doc.document)).toBeNull();
+  await db.prepare("UPDATE english SET ready_at = 301 WHERE id = 'ffffffffffffffffffffff'").run();
+  expect(await englishDocument(db, bindings.SCANS, doc.document)).toEqual(pair);
+  await db.prepare("UPDATE english SET passages = '[]' WHERE document = ?").bind(doc.document).run();
+  expect(await englishDocument(db, bindings.SCANS, doc.document)).toBeNull();
 });
