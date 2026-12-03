@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { pointsPerUnit } from "../src/desk/accept";
 import { setHold } from "../src/desk/holds";
 import { deleteAccount } from "../src/desk/people";
@@ -23,6 +23,16 @@ const everyKind: Kind[] = [
 ];
 
 beforeEach(() => clearKept());
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// December 2026, after `at` (december + 3600), so a run across 00:00 UTC cannot change the month.
+function pinClock() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(Date.UTC(2026, 11, 15, 12)));
+}
 
 function addTeam(id: string, name: string) {
   // plain insert: no writer yet (row 20)
@@ -236,6 +246,7 @@ it("Overall reconciles with its parts for every filter", async () => {
 });
 
 it("Boundary ties, handles below the list and You use the same ranks", async () => {
+  pinClock();
   await readers();
   const settlers = Array.from({ length: 55 }, (_, i) => ({
     id: "id-" + String(54 - i).padStart(2, "0"),
@@ -428,6 +439,7 @@ it("The lookup matches the page", async () => {
 });
 
 it("The lookup matches the page over HTTP", async () => {
+  pinClock();
   const t = Math.floor(Date.now() / 1000);
   await readers();
   await addPerson("s", "settler");
@@ -539,6 +551,10 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
     expect(block).toContain("Not open yet");
   }
   expect(html).toMatch(/[A-Z][a-z]+ \d{4} · day \d+ of \d+ · closes 00:00 UTC/);
+  const seasonAt = html.indexOf('class="tic-tac"');
+  const controlsAt = html.indexOf('class="rk-controls"');
+  expect(seasonAt).toBeGreaterThanOrEqual(0);
+  expect(controlsAt).toBeGreaterThan(seasonAt);
   expect(html).toMatch(/as of \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
   const how = html.slice(html.indexOf("How points work"), html.indexOf("</main>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(how).toMatch(/Reading\b.{0,80}\b10\b.{0,80}\bpage\b/);
@@ -566,6 +582,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
 });
 
 it("Collections: admitted, paused, failed read and malformed id", async () => {
+  pinClock();
   const t = Math.floor(Date.now() / 1000);
   // plain insert: no writer yet (row 08)
   for (const [id, kind, state, data] of [
@@ -600,6 +617,12 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   expect(html).toContain('<option value="paused-one">');
   expect(html).not.toContain("draft-one");
   expect(html).not.toContain("check-one");
+
+  const chosen = await body(await app.request("https://site.test/rankings?collection=denmark", undefined, testEnv()));
+  const side = section(chosen, "side_track");
+  expect(side).toContain('data-state="not-open"');
+  expect(side).toContain("Not open yet");
+  expect(side).not.toContain("Side track counts every project");
 
   clearKept();
   const filtered = await body(await app.request("https://site.test/rankings?collection=denmark", undefined, {
@@ -646,6 +669,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
 });
 
 it("Teams with no team awards and tied leaders", async () => {
+  pinClock();
   const t = Math.floor(Date.now() / 1000);
   const handles = ["bruno", "anna"];
   await readers();
@@ -664,9 +688,28 @@ it("Teams with no team awards and tied leaders", async () => {
   }
   const peopleHtml = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
   expect(peopleHtml).toContain("First in Settling · @" + [...handles].sort()[0] + " and 1 more tied");
+
+  const teamNames = ["Bravo", "Alpha"];
+  await addTeam("tb", teamNames[0]);
+  await addTeam("ta", teamNames[1]);
+  await addPerson("m-bravo", "member_b", "tb");
+  await addPerson("m-alpha", "member_a", "ta");
+  await page("p2");
+  const tied = await first(t, "p2", "first-p2");
+  await second(tied.id, ["one", "two"], t, "p2", "second-p2");
+  await settle("second-p2:1", "m-bravo", t);
+  await settle("second-p2:2", "m-alpha", t);
+  clearKept();
+  const tiedTeams = await body(await app.request("https://site.test/rankings?view=teams", undefined, testEnv()));
+  const overall = section(tiedTeams, "overall").replace(/\s+/g, "");
+  for (const name of teamNames) expect(overall).toContain(`<td>1</td><td>${name}</td>`);
+  const leader = [...tiedTeams.matchAll(/<p class="rk-leader">([\s\S]*?)<\/p>/g)].map(match => match[1])
+    .find(line => line.startsWith("First in Overall"));
+  expect(leader).toContain("First in Overall · " + [...teamNames].sort()[0] + " and 1 more tied");
 });
 
 it("Filters work without script and sessions never share personal results", async () => {
+  pinClock();
   const t = Math.floor(Date.now() / 1000);
   await addTeam("t", "Team T");
   await readers("t", "t");
@@ -734,6 +777,7 @@ it("Launch shows no sample data", async () => {
 });
 
 it("Escaped handles, no private fields, no page script, same-origin resources", async () => {
+  pinClock();
   const t = Math.floor(Date.now() / 1000);
   await readers();
   const awarded = await first(t);
@@ -766,6 +810,7 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
 });
 
 it("Team names and collection titles are escaped", async () => {
+  pinClock();
   const t = Math.floor(Date.now() / 1000);
   await addTeam("tb", "A<b>");
   // plain insert: no writer yet (row 08)
@@ -802,6 +847,7 @@ it("Team names and collection titles are escaped", async () => {
 });
 
 it("A handle below the list and You show the same place through the page", async () => {
+  pinClock();
   const t = Math.floor(Date.now() / 1000);
   const env = testEnv();
   const { person, cookie } = await signedInPerson(env);
@@ -842,6 +888,11 @@ it("A handle below the list and You show the same place through the page", async
   expect(finder(nobody)).toContain("No volunteer with that handle");
   const malformed = await body(await app.request("https://site.test/rankings?find=bad%20handle", undefined, env));
   expect(finder(malformed)).toContain("No volunteer with that handle");
+  for (const query of ["find=", "find=%20%20"]) {
+    const blank = await body(await app.request("https://site.test/rankings?" + query, undefined, env));
+    expect(blank).not.toMatch(/role="status"/);
+    expect(blank).not.toContain("No volunteer with that handle");
+  }
   const failed = await body(await app.request("https://site.test/rankings?find=quiet_one", undefined, {
     ...testEnv(), DB: failingDb(/FROM people/),
   }));
@@ -856,6 +907,7 @@ it("A handle below the list and You show the same place through the page", async
 }, 120_000);
 
 it("A failed board read is not retried for the finder or You", async () => {
+  pinClock();
   const t = Math.floor(Date.now() / 1000);
   const env = testEnv();
   const { person, cookie } = await signedInPerson(env);
