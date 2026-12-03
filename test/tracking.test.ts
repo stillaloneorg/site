@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
-import { countingDb, origin, testEnv } from "./helpers/sign-in";
+import { countingDb, origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
 function trackingEnv(ga4 = "G-TEST123", clarity = "clarity-test") {
   // The generated binding types make empty vars the literal "", so assign the test IDs.
@@ -75,6 +75,197 @@ function pageText(html: string) {
   return html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/<[^>]+>/g, " ").replace(/&#39;|&#x27;|&apos;/gi, "'").replace(/&amp;/g, "&")
     .replace(/\s+/g, " ").replace(/ ([.,;:!?])/g, "$1").trim();
+}
+
+const toolFields = {
+  analytics: { id: "consent-analytics", label: "Count page views (Google Analytics)" },
+  recordings: { id: "consent-recordings", label: "Record clicks and scrolls with all text hidden (Microsoft Clarity)" },
+} as const;
+type ToolName = keyof typeof toolFields;
+const choiceStates = ["absent", "granted", "denied", "maybe"] as const;
+type ChoiceState = (typeof choiceStates)[number];
+const grantedBoth = "__Host-sa_analytics=granted; __Host-sa_recordings=granted";
+const measureSrc = "/assets/tracking/v1/measure.js";
+
+async function get(path: string, cookie?: string, vars: { ga4?: string; clarity?: string } = {}) {
+  const env = trackingEnv(vars.ga4 ?? "G-TEST123", vars.clarity ?? "clarity-test");
+  const headers = new Headers();
+  if (cookie) headers.set("Cookie", cookie);
+  return app.request(new URL(path, origin).href, { headers }, env);
+}
+
+async function elements(html: string, selector: string) {
+  const found: { tag: string; attrs: Record<string, string> }[] = [];
+  await new HTMLRewriter().on(selector, { element(el) {
+    found.push({ tag: el.tagName, attrs: Object.fromEntries(el.attributes) });
+  } }).transform(new Response(html)).text();
+  return found;
+}
+
+function namesOtherOrigin(value: string | undefined) {
+  if (value === undefined) return false;
+  const url = value.toLowerCase();
+  return url.startsWith("http:") || url.startsWith("https:") || url.startsWith("//");
+}
+
+async function expectLocalAssets(html: string) {
+  const imported = new Set(["stylesheet", "preload", "preconnect", "dns-prefetch"]);
+  for (const el of await elements(html, "*")) {
+    expect(namesOtherOrigin(el.attrs.src), el.tag + " src").toBe(false);
+    if (el.tag !== "link") continue;
+    const rels = (el.attrs.rel ?? "").toLowerCase().split(/\s+/);
+    if (rels.some(rel => imported.has(rel))) expect(namesOtherOrigin(el.attrs.href), el.attrs.href).toBe(false);
+  }
+}
+
+function consentNotices(html: string) {
+  return pieces(html, "aside.consent");
+}
+
+async function consentFollowsMain(html: string) {
+  let mainEnded = false;
+  let follows = false;
+  await new HTMLRewriter()
+    .on("main", { element(el) { el.onEndTag(() => { mainEnded = true; }); } })
+    .on("aside.consent", { element() { follows = mainEnded; } })
+    .transform(new Response(html)).text();
+  return follows;
+}
+
+async function inputsOf(html: string) {
+  const found: { attrs: Record<string, string>; checked: boolean }[] = [];
+  await new HTMLRewriter().on("input", { element(el) {
+    found.push({ attrs: Object.fromEntries(el.attributes), checked: el.hasAttribute("checked") });
+  } }).transform(new Response(html)).text();
+  return found;
+}
+
+async function measureScripts(html: string) {
+  const found: { attrs: Record<string, string>; defer: boolean }[] = [];
+  await new HTMLRewriter().on("script", { element(el) {
+    if (el.getAttribute("src") !== measureSrc) return;
+    found.push({ attrs: Object.fromEntries(el.attributes), defer: el.hasAttribute("defer") });
+  } }).transform(new Response(html)).text();
+  return found;
+}
+
+function labelTags(html: string) {
+  return [...html.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/gi)].map(([, attrs, text]) => ({
+    forId: attr(attrs, "for"),
+    text: text.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(),
+  }));
+}
+
+function buttonTags(html: string) {
+  return [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)].map(([, attrs, text]) => ({
+    attrs,
+    text: text.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(),
+  }));
+}
+
+async function expectNotice(html: string, offers: readonly ToolName[], back: string) {
+  const label = offers.join("+") || "none";
+  const found = await consentNotices(html);
+  expect(found, label).toHaveLength(1);
+  expect(await consentFollowsMain(html), label).toBe(true);
+  const block = found[0];
+  expect(block.attrs.class, label).toBe("consent");
+  expect(block.attrs["aria-label"], label).toBe("Visit measurement");
+  expect(pageText(block.html), label).toContain("May this site measure your visit? Nothing is sent unless you tick a box.");
+  const details = [...block.html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].some(([, attrs, text]) =>
+    attr(attrs, "href") === "/terms#cookie-choices" && text.replace(/<[^>]+>/g, "").trim() === "Details");
+  expect(details, label).toBe(true);
+  const forms = await pieces(block.html, "form");
+  expect(forms, label).toHaveLength(1);
+  expect(forms[0].attrs.method?.toLowerCase(), label).toBe("post");
+  expect(forms[0].attrs.action, label).toBe("/terms");
+  const inputs = await inputsOf(forms[0].html);
+  const hiddenOffers = inputs.filter(input => input.attrs.type === "hidden" && input.attrs.name === "offer");
+  expect(hiddenOffers.map(input => input.attrs.value), label).toEqual([...offers]);
+  const boxes = inputs.filter(input => input.attrs.type === "checkbox");
+  expect(boxes.map(input => input.attrs.name), label).toEqual([...offers]);
+  for (const box of boxes) {
+    const name = box.attrs.name as ToolName;
+    expect(box.checked, name).toBe(false);
+    expect(box.attrs.value, name).toBe("granted");
+    expect(box.attrs.id, name).toBe(toolFields[name].id);
+  }
+  const backs = inputs.filter(input => input.attrs.name === "back");
+  expect(backs, label).toHaveLength(1);
+  expect(backs[0].attrs.type, label).toBe("hidden");
+  expect(backs[0].attrs.value, label).toBe(back);
+  expect(inputs, label).toHaveLength(offers.length * 2 + 1);
+  const labels = labelTags(forms[0].html);
+  expect(labels.map(item => item.forId), label).toEqual(offers.map(name => toolFields[name].id));
+  for (const name of offers) expect(labels.find(item => item.forId === toolFields[name].id)?.text, name).toBe(toolFields[name].label);
+  const buttons = buttonTags(forms[0].html);
+  expect(buttons, label).toHaveLength(2);
+  expect(buttons.filter(button => button.text === "Save choices"), label).toHaveLength(1);
+  const decline = buttons.filter(button => button.text === "Decline");
+  expect(decline, label).toHaveLength(1);
+  expect(attr(decline[0].attrs, "name"), label).toBe("decline");
+  expect(attr(decline[0].attrs, "value"), label).toBe("all");
+  for (const button of buttons) {
+    expect((attr(button.attrs, "class") ?? "").split(/\s+/), button.text).toEqual(expect.arrayContaining(["btn", "btn-outline", "btn-sm"]));
+  }
+  expect(await elements(block.html, "style"), label).toHaveLength(1);
+}
+
+async function expectLoader(html: string, route: string, ga?: string, clarity?: string) {
+  const scripts = await measureScripts(html);
+  expect(scripts, route).toHaveLength(1);
+  expect(html.split('src="' + measureSrc + '"').length - 1, route).toBe(1);
+  const [script] = scripts;
+  expect(script.defer, route).toBe(true);
+  expect(script.attrs.src, route).toBe(measureSrc);
+  expect(script.attrs["data-route"], route).toBe(route);
+  expect(script.attrs["data-ga"], route).toBe(ga);
+  expect(script.attrs["data-clarity"], route).toBe(clarity);
+  expect(html.lastIndexOf("</main>"), route).toBeGreaterThan(-1);
+  expect(html.indexOf('src="' + measureSrc + '"'), route).toBeGreaterThan(html.lastIndexOf("</main>"));
+}
+
+function choiceCookie(analytics: ChoiceState, recordings: ChoiceState) {
+  const parts = [
+    analytics === "absent" ? "" : "__Host-sa_analytics=" + analytics,
+    recordings === "absent" ? "" : "__Host-sa_recordings=" + recordings,
+  ].filter(part => part !== "");
+  return parts.length ? parts.join("; ") : undefined;
+}
+
+function expectedChoice(analytics: ChoiceState, recordings: ChoiceState) {
+  const open = (state: ChoiceState) => state === "absent" || state === "maybe";
+  const offers: ToolName[] = [];
+  if (open(analytics)) offers.push("analytics");
+  if (open(recordings)) offers.push("recordings");
+  return {
+    offers,
+    loader: analytics === "granted" || recordings === "granted",
+    ga: analytics === "granted",
+    clarity: recordings === "granted",
+  };
+}
+
+const stated = [
+  ["absent", "absent", "both", "no", "no", "no"],
+  ["absent", "granted", "analytics", "yes", "no", "yes"],
+  ["absent", "denied", "analytics", "no", "no", "no"],
+  ["granted", "absent", "recordings", "yes", "yes", "no"],
+  ["granted", "granted", "no notice", "yes", "yes", "yes"],
+  ["granted", "denied", "no notice", "yes", "yes", "no"],
+  ["denied", "absent", "recordings", "no", "no", "no"],
+  ["denied", "granted", "no notice", "yes", "no", "yes"],
+  ["denied", "denied", "no notice", "no", "no", "no"],
+] as const satisfies readonly (readonly [ChoiceState, ChoiceState, "both" | ToolName | "no notice", "yes" | "no", "yes" | "no", "yes" | "no"])[];
+
+function offersFromLabel(label: (typeof stated)[number][2]): ToolName[] {
+  if (label === "both") return ["analytics", "recordings"];
+  if (label === "no notice") return [];
+  return [label];
+}
+
+function wantFromRow(row: (typeof stated)[number]) {
+  return { offers: offersFromLabel(row[2]), loader: row[3] === "yes", ga: row[4] === "yes", clarity: row[5] === "yes" };
 }
 
 describe("row 33: tracking and consent", () => {
@@ -169,6 +360,173 @@ describe("row 33: tracking and consent", () => {
         return offer;
       });
       expect(offers.slice().sort()).toEqual(["analytics", "recordings"]);
+    }
+  });
+
+  it("Excluded paths and responses get nothing", async () => {
+    const paths = [
+      "/l/abc", "/pair", "/pair/approve", "/agents", "/agents/me", "/desk", "/desk/jobs",
+      "/sign-in", "/sign-up", "/auth/github/callback", "/terms", "/_gallery",
+      "/benchmark/chart/pairs.svg", "/health", "/agents.txt", "/no-such-page",
+    ];
+    for (const path of paths) {
+      const body = await (await get(path, grantedBoth)).text();
+      for (const mark of ["measure.js", 'class="consent"', "G-TEST123", "clarity-test"]) {
+        expect(body, path).not.toContain(mark);
+      }
+    }
+    const posted = await app.request(origin + "/sign-up", {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded", Cookie: grantedBoth },
+      body: new URLSearchParams({ email: "x@example.org" }),
+    }, trackingEnv());
+    const body = await posted.text();
+    for (const mark of ["measure.js", 'class="consent"', "G-TEST123", "clarity-test"]) {
+      expect(body, "POST /sign-up").not.toContain(mark);
+    }
+  });
+
+  it("An error on an eligible path gets nothing", async () => {
+    const env = trackingEnv();
+    const fail = () => { throw new Error("database down"); };
+    const broken = { ...env, DB: { prepare: fail, batch: fail, exec: fail } as unknown as D1Database };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await app.request(origin + "/status", {
+        headers: { Cookie: "__Host-sa_session=abc; " + grantedBoth },
+      }, broken);
+      expect(response.status).toBe(500);
+      const body = await response.text();
+      expect(body).not.toContain("measure.js");
+      expect(body).not.toContain('class="consent"');
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("A signed-in page is eligible and private", async () => {
+    const env = trackingEnv();
+    const { cookie } = await signedInPerson(env);
+    for (const path of ["/agent-setup", "/roadmap"]) {
+      const response = await app.request(origin + path, {
+        headers: { Cookie: cookie + "; " + grantedBoth },
+      }, env);
+      expect(response.status, path).toBe(200);
+      const html = await response.text();
+      expect(html.split('<script defer src="' + measureSrc + '"').length - 1, path).toBe(1);
+      await expectLoader(html, path, "G-TEST123", "clarity-test");
+      expect(response.headers.get("Cache-Control"), path).toContain("private, no-store");
+    }
+  });
+
+  it("No IDs, no measurement", async () => {
+    for (const cookie of [undefined, grantedBoth]) {
+      for (const path of ["/roadmap", "/benchmark"]) {
+        const body = await (await get(path, cookie, { ga4: "", clarity: "" })).text();
+        expect(body, path).not.toContain('class="consent"');
+        expect(body, path).not.toContain("measure.js");
+      }
+    }
+  });
+
+  it("Every combination of the two choices", async () => {
+    for (const row of stated) expect(expectedChoice(row[0], row[1]), row[0] + "/" + row[1]).toEqual(wantFromRow(row));
+    const plain = await get("/about", undefined, { ga4: "", clarity: "" });
+    expect(plain.status).toBe(200);
+    const plainLinks = (await elements(await plain.text(), "link")).length;
+    const statedWant = new Map(stated.map(row => [row[0] + "/" + row[1], wantFromRow(row)]));
+    for (const analytics of choiceStates) {
+      for (const recordings of choiceStates) {
+        const label = analytics + "/" + recordings;
+        const fromRule = expectedChoice(analytics, recordings);
+        const fromTable = statedWant.get(label);
+        if (fromTable) expect(fromRule, label).toEqual(fromTable);
+        const want = fromTable ?? fromRule;
+        const response = await get("/about", choiceCookie(analytics, recordings));
+        expect(response.status, label).toBe(200);
+        expect(response.headers.get("Cache-Control"), label).toContain("private");
+        const html = await response.text();
+        expect((await consentNotices(html)).length, label).toBeLessThanOrEqual(1);
+        expect((await measureScripts(html)).length, label).toBeLessThanOrEqual(1);
+        if (want.offers.length) await expectNotice(html, want.offers, "/about");
+        else expect(await consentNotices(html), label).toHaveLength(0);
+        if (want.loader) await expectLoader(html, "/about", want.ga ? "G-TEST123" : undefined, want.clarity ? "clarity-test" : undefined);
+        else expect(await measureScripts(html), label).toHaveLength(0);
+        expect(html.includes("G-TEST123"), label).toBe(want.ga);
+        expect(html.includes("clarity-test"), label).toBe(want.clarity);
+        expect((await elements(html, "link")).length, label).toBe(plainLinks);
+        await expectLocalAssets(html);
+        expect(html, label).not.toContain("googletagmanager.com");
+        expect(html, label).not.toContain("clarity.ms");
+      }
+    }
+  });
+
+  it("Only configured tools are offered and loaded", async () => {
+    async function about(cookie: string | undefined, ga4: string, clarity: string) {
+      const response = await get("/about", cookie, { ga4, clarity });
+      expect(response.status).toBe(200);
+      return response.text();
+    }
+    const analyticsOnly = await about(undefined, "G-TEST123", "");
+    await expectNotice(analyticsOnly, ["analytics"], "/about");
+    expect(await measureScripts(analyticsOnly)).toHaveLength(0);
+    const analyticsDenied = await about("__Host-sa_analytics=denied", "G-TEST123", "");
+    expect(await consentNotices(analyticsDenied)).toHaveLength(0);
+    expect(await measureScripts(analyticsDenied)).toHaveLength(0);
+    const analyticsGranted = await about(grantedBoth, "G-TEST123", "");
+    expect(await consentNotices(analyticsGranted)).toHaveLength(0);
+    await expectLoader(analyticsGranted, "/about", "G-TEST123", undefined);
+
+    const recordingsOpen = await about(undefined, "", "clarity-test");
+    await expectNotice(recordingsOpen, ["recordings"], "/about");
+    expect(await measureScripts(recordingsOpen)).toHaveLength(0);
+    const recordingsStillOpen = await about("__Host-sa_analytics=denied", "", "clarity-test");
+    await expectNotice(recordingsStillOpen, ["recordings"], "/about");
+    expect(await measureScripts(recordingsStillOpen)).toHaveLength(0);
+    const recordingsGranted = await about(grantedBoth, "", "clarity-test");
+    expect(await consentNotices(recordingsGranted)).toHaveLength(0);
+    await expectLoader(recordingsGranted, "/about", undefined, "clarity-test");
+
+    const termsGa = await get("/terms", undefined, { ga4: "G-TEST123", clarity: "" });
+    expect(termsGa.status).toBe(200);
+    const termsHtml = await termsGa.text();
+    const forms = await pieces(termsHtml, 'form[action="/terms"]');
+    expect(forms).toHaveLength(1);
+    const offers = (await inputsOf(forms[0].html)).filter(input => input.attrs.type === "hidden" && input.attrs.name === "offer");
+    expect(offers.map(input => input.attrs.value)).toEqual(["analytics"]);
+    expect(termsHtml).not.toContain("Recording visits:");
+
+    const termsNone = await get("/terms", undefined, { ga4: "", clarity: "" });
+    expect(termsNone.status).toBe(200);
+    const noneHtml = await termsNone.text();
+    expect(noneHtml).toContain("This site measures no visits now.");
+    expect(await elements(noneHtml, 'form[action="/terms"]')).toHaveLength(0);
+  });
+
+  it("A consenting visitor gets one loader with the path only", async () => {
+    const benchmark = await (await get("/benchmark?model=x", grantedBoth)).text();
+    await expectLoader(benchmark, "/benchmark", "G-TEST123", "clarity-test");
+    expect(benchmark).not.toContain('class="consent"');
+    const roadmap = await (await get("/roadmap", grantedBoth)).text();
+    expect((await elements(roadmap, "img")).some(img => (img.attrs.src ?? "").startsWith("/"))).toBe(true);
+    for (const el of await elements(roadmap, "*")) {
+      expect((el.attrs.src ?? "").toLowerCase(), el.tag).not.toContain("youtube");
+    }
+  });
+
+  it("The measurement loader appears only after consent", async () => {
+    const cases: [string | undefined, boolean][] = [
+      [undefined, false],
+      ["__Host-sa_analytics=denied; __Host-sa_recordings=denied", false],
+      [grantedBoth, true],
+    ];
+    for (const [cookie, loads] of cases) {
+      const label = cookie ?? "no choice";
+      const html = await (await get("/about", cookie)).text();
+      expect(html.includes('<script') && html.includes('src="' + measureSrc + '"'), label).toBe(loads);
+      expect(await measureScripts(html), label).toHaveLength(loads ? 1 : 0);
+      await expectLocalAssets(html);
     }
   });
 });
