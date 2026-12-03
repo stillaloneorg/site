@@ -12,8 +12,9 @@ app.use("*", async (c, next) => {
 
 // row 33: tracking and consent
 import { postGuards } from "./accounts/routes";
-import { choose } from "./tracking/consent";
+import { choose, measurement } from "./tracking/consent";
 
+app.use("*", measurement);
 app.post("/terms", ...postGuards, choose);
 // end row 33
 

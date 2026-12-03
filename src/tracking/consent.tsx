@@ -1,5 +1,6 @@
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
+import { html } from "hono/html";
 import type { AccountEnv } from "../accounts/session";
 
 export const eligible = new Set(["/roadmap", "/docs", "/about", "/status", "/benchmark", "/agent-setup"]);
@@ -10,6 +11,7 @@ const tools = [
 ] as const;
 
 type Tool = (typeof tools)[number];
+type ToolName = Tool["name"];
 const names = new Set<string>(tools.map(tool => tool.name));
 const choiceCookie = { prefix: "host", secure: true, sameSite: "Lax", path: "/", maxAge: 15552000 } as const;
 const clearCookie = { secure: true, path: "/", maxAge: 0 } as const;
@@ -91,3 +93,69 @@ export function CookieChoices({ c }: { c: Context<AccountEnv> }) {
     </>
   );
 }
+
+const noticeFields: Record<ToolName, { id: string; label: string }> = {
+  analytics: { id: "consent-analytics", label: "Count page views (Google Analytics)" },
+  recordings: { id: "consent-recordings", label: "Record clicks and scrolls with all text hidden (Microsoft Clarity)" },
+};
+
+const noticeCss = ".consent{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--surface);color:var(--text);border-top:1px solid var(--text-2);box-shadow:var(--shadow);padding:var(--space-3) var(--gutter)}.consent p{margin:0 0 var(--space-2)}.consent form{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}.consent-choice{display:inline-flex;align-items:center;gap:var(--space-2)}.consent input:focus{outline:2px solid var(--text)}";
+const dockCss = "body{padding-bottom:16rem}html{scroll-padding-bottom:16rem}@media (min-width:48rem){body{padding-bottom:8rem}html{scroll-padding-bottom:8rem}}";
+
+export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back: string; sample?: boolean }) {
+  return (
+    <aside class={sample ? "consent consent-sample" : "consent"} aria-label="Visit measurement" inert={sample || undefined}>
+      <p>May this site measure your visit? Nothing is sent unless you tick a box. <a href="/terms#cookie-choices">Details</a></p>
+      <form method="post" action="/terms">
+        {offer.map(name => {
+          const field = noticeFields[name];
+          return (
+            <>
+              {sample ? null : <input type="hidden" name="offer" value={name} />}
+              <span class="consent-choice">
+                <input type="checkbox" id={field.id} name={name} value="granted" />
+                <label for={field.id}>{field.label}</label>
+              </span>
+            </>
+          );
+        })}
+        {sample ? null : <input type="hidden" name="back" value={back} />}
+        <button class="btn btn-outline btn-sm">Save choices</button>{" "}
+        <button class="btn btn-outline btn-sm" name="decline" value="all">Decline</button>
+      </form>
+      <style>{noticeCss + (sample ? ".consent-sample{position:static}" : dockCss)}</style>
+    </aside>
+  );
+}
+
+function measureScript(path: string, ga?: string, clarity?: string) {
+  return html`<script defer src="/assets/tracking/v1/measure.js" data-route="${path}"${ga ? html` data-ga="${ga}"` : ""}${clarity ? html` data-clarity="${clarity}"` : ""}></script>`;
+}
+
+export const measurement: MiddlewareHandler<AccountEnv> = async (c, next) => {
+  await next();
+  const type = c.res.headers.get("Content-Type");
+  if (c.req.method !== "GET" || !eligible.has(c.req.path) || c.res.status !== 200 || !type?.startsWith("text/html")) return;
+  const configured = tools.flatMap(tool => {
+    const id = configuredId(c, tool);
+    return id ? [{ tool, id }] : [];
+  });
+  if (configured.length === 0) return;
+  if (!c.res.headers.get("Cache-Control")?.includes("no-store")) c.header("Cache-Control", "private, no-cache");
+  const offer: ToolName[] = [];
+  let ga: string | undefined;
+  let clarity: string | undefined;
+  for (const { tool, id } of configured) {
+    const choice = savedChoice(c, tool);
+    if (choice === "granted") {
+      if (tool.name === "analytics") ga = id;
+      else clarity = id;
+    } else if (choice !== "denied") offer.push(tool.name);
+  }
+  if (offer.length === 0 && ga === undefined && clarity === undefined) return;
+  const markup = (offer.length ? String(<ConsentNotice offer={offer} back={c.req.path} />) : "")
+    + ((ga !== undefined || clarity !== undefined) ? String(measureScript(c.req.path, ga, clarity)) : "");
+  c.res = new HTMLRewriter().on("body", {
+    element(el) { el.append(markup, { html: true }); },
+  }).transform(c.res);
+};
