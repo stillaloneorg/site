@@ -25,6 +25,7 @@ const eggs: Record<string, RegExp[]> = {
   "mj12": [hiddenTests],
   "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
+  "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
 };
 const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
 
@@ -266,9 +267,9 @@ it("Rendered pages and their headers carry no egg", async () => {
   const findings: string[] = [];
   for (const path of [
     "/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
-    "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/missing", "/health",
+    "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
   ]) {
-    const response = path === "/dashboard" ? await browser.get(path) : await exports.default.fetch(origin + path);
+    const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);
     if (path !== "/health") {
       findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg")))
