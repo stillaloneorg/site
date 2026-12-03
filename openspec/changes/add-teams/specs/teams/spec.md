@@ -79,8 +79,46 @@ Each team that is not closed and has a founder SHALL have an invite link `/join/
 - **WHEN** a member who is not the founder posts "Remove", or a page on another origin posts "Leave"
 - **THEN** nothing changes and no event is written
 
+### Requirement: Asking to join an invite-only team
+A signed-in person SHALL be able to ask to join a team that is not closed, is open by invite link only and has a founder, with one button, when they could join or switch to it under the timing rule apart from the invite, and SHALL be able to cancel the request. The confirmation SHALL say in one sentence that the founder accepts or declines and that the answer appears on the Dashboard, and when an accepted request would take effect. A person SHALL hold at most one open request per team and at most three open requests, and SHALL NOT ask a team that declined them again before 00:00 UTC on the first of the next month. Only the team's founder SHALL be able to accept or decline, with one button each, from a list of live askers on the founder view ("No one is waiting." when empty). An accepted request SHALL make exactly the change a join by the asker at the moment of acceptance would make under "Team membership timing", including a booking for the first of next month. A person's open requests SHALL be withdrawn when they create, join or book any team or their account is deleted, and a team's open requests SHALL end when it closes or its founder opens it to anyone; each of these SHALL happen in the batch of the write that causes it. Ask, cancel, accept and decline SHALL each be one write with the guards of every other team write and SHALL append one `account` event (`team_asked`, `team_ask_cancelled`, `team_ask_accepted`, `team_ask_declined`); no event SHALL be changed. The asker's Dashboard SHALL list each answer given in the last 30 days as the entry "A team request answered" of the Dashboard's Notices slot, dated at the answer and linking to the team page, and a failed read SHALL show "Not available right now" in its place.
+
+#### Scenario: Ask, cancel and accept at once
+- **GIVEN** a person with no team who has not left a team this month, and an invite-only team X
+- **WHEN** they press "Ask to join" on X's page
+- **THEN** the page reads "You asked to join X. Its founder accepts or declines; the answer appears on your Dashboard." and "If they accept, you join at once."
+- **AND** X's founder sees them under "Asked to join" with Accept and Decline, and after Cancel request the founder's list reads "No one is waiting."
+- **AND** after they ask again and the founder presses Accept, they are a member of X at once, and their Dashboard lists "X accepted your request." linking to `/team/x`
+
+#### Scenario: An accepted switch waits for the first of next month
+- **GIVEN** a member of team Y who asked to join invite-only team X
+- **WHEN** X's founder accepts on 20 December
+- **THEN** the person is booked for X from 00:00 UTC on 1 January and stays in Y until then
+- **AND** the founder reads "Accepted @a. They join X on 1 January 2027 (00:00 UTC), as anyone changing team mid-month does."
+- **AND** the person's Dashboard reads "X accepted your request. You join it on 1 January 2027 (00:00 UTC)." and their Team tab shows "Moving to X on 1 January 2027 (00:00 UTC) · Cancel"
+- **AND** the event `team_ask_accepted` names the founder, X, the asker and the instant 00:00 UTC on 1 January
+
+#### Scenario: Limits stop flooding
+- **WHEN** a person with three open requests asks a fourth team, or asks a team that declined them this month
+- **THEN** nothing changes, no event is written, and the page says why in one sentence ("You have asked three teams. Cancel a request to ask another." or "You can ask again from 1 January 2027.")
+- **AND** submitting the same ask form twice leaves one open request and one event
+
+#### Scenario: Requests end with the team or with another join
+- **GIVEN** a person with open requests to invite-only teams X and Z
+- **WHEN** X's founder opens X to anyone, and then the person joins team W with one button
+- **THEN** their Dashboard lists "X is now open to everyone. Join it from its page.", and their request to Z is gone from Z's founder's list
+- **AND** when a founder closes a team with open requests, each asker's Dashboard lists "<team> closed, so your request ended."
+- **AND** when an asker's account is deleted, their requests leave every founder's list and a later Accept of theirs changes nothing
+
+#### Scenario: Only the founder answers
+- **WHEN** a member who is not the founder, a signed-out visitor or a page on another origin posts Accept or Decline
+- **THEN** nothing changes and no event is written
+
+#### Scenario: No answer yet
+- **WHEN** a person with no answered request opens the Dashboard
+- **THEN** the team request read adds no entry, and with no other producer the panel still reads "No notices yet"
+
 ### Requirement: Team links and deletion
-Team names on the Rankings Teams boards SHALL link to `/team/<id>`, and the Teams view's empty line SHALL read "No team has accepted work yet." followed by a "Create or join a team" link to `/account/team`, so the Team tab is reachable from the menu at a clean launch. Deleting an account SHALL be refused while the person founds a team that is not closed and has another effective member; otherwise it SHALL clear the person's team, booking, join date and last departure in the same batch, close a team whose only member was its founder, and leave every award's team unchanged.
+Team names on the Rankings Teams boards SHALL link to `/team/<id>`, and the Teams view's empty line SHALL read "No team has accepted work yet." followed by a "Create or join a team" link to `/account/team`, so the Team tab is reachable from the menu at a clean launch. Deleting an account SHALL be refused while the person founds a team that is not closed and has another effective member; otherwise it SHALL clear the person's team, booking, join date and last departure and delete their requests to join in the same batch, close a team whose only member was its founder, and leave every award's team unchanged.
 
 #### Scenario: Deleting a sole founder
 - **GIVEN** a founder who is the only member of a team with past awards
