@@ -83,7 +83,7 @@ function counts(text: string, owned: number, working: number, paused: number, he
 
 async function points(html: string, expected: number) {
   const header = await elements(html, ".pts b");
-  expect(header.map(el => el.text)).toEqual([String(expected)]);
+  expect(header.map(el => el.text)).toEqual([expected.toLocaleString("en-US")]);
   const panel = between(visible(html), "My points", "Notices");
   expect(panel).toMatch(new RegExp(`\\b${header[0].text}\\b`));
   expect(panel).toContain("this month (UTC)");
@@ -230,17 +230,21 @@ it("Agents and their jobs are shown as stored", async () => {
   await addAgent(id, "South cutter", "paused", { called: now() });
   await addAgent(id, "West reader", "paused", { held: 1 });
   await addAgent(id, "East reader");
+  await addAgent(id, "Second reader", "active", { called: now() });
+  await addAgent(id, "Idle reader", "paused", { called: now() });
   await addAgent(id, "Former reader", "removed");
   await lease("North reader", "field-notes/d001", "reading", ends);
   await lease("South cutter", "cut-bundle", "cutting", ends - 180);
   await lease("West reader", "held-document");
   await lease("Former reader", "removed-document");
+  await lease("Second reader", "blind-notes/d002", "second_reading", ends - 60);
   const html = await get(dashboard);
-  counts(visible(html), 4, 2, 1, 1);
+  counts(visible(html), 6, 3, 2, 1);
   const hands = between(visible(html), "In my hands now", accepted);
   for (const [name, state, kind, label, target, end] of [
     ["North reader", "Active", "reading", "Document", "field-notes/d001", ends],
     ["South cutter", finishing, "cutting", "File", "cut-bundle", ends - 180],
+    ["Second reader", "Active", "second_reading", "Document", "blind-notes/d002", ends - 60],
   ] as const) {
     const entry = await row(between(html, "My agents", "In my hands now"), name);
     expect(entry.text).toContain(state);
@@ -251,23 +255,34 @@ it("Agents and their jobs are shown as stored", async () => {
       expect(hands.toLowerCase()).toContain(detail.toLowerCase());
     }
   }
+  expect((await row(between(html, "My agents", "In my hands now"), "Second reader")).text).not.toContain("File");
   const held = await row(html, "West reader");
   expect(held.text).toContain("Held");
   expect(held.text).toContain("No current job");
   expect(held.html).toContain('href="/agent-setup#held"');
   expect((await row(html, "East reader")).text).toContain("Never");
   for (const excluded of ["held-document", "removed-document", "Former reader"]) expect(html).not.toContain(excluded);
-  for (const excluded of ["West reader", "East reader"]) expect(hands).not.toContain(excluded);
+  for (const excluded of ["West reader", "East reader", "Idle reader"]) expect(hands).not.toContain(excluded);
 });
 
 it("An expired lease is not in hand", async () => {
-  await addAgent(await owner(), "Late reader");
+  const id = await owner();
+  await addAgent(id, "Late reader");
   await lease("Late reader", "expired-document", "reading", now() - 60);
+  await addAgent(id, "Done reader");
+  const insertLease = db.prepare(`INSERT INTO leases (id, agent, collection, document, kind, taken_at, expires_at, ended_at) VALUES (?, ?, 'archive', ?, 'reading', ?, ?, ?)`);
+  await insertLease.bind("lease-done", "Done reader", "ended-document", now() - 600, now() + 600, now() - 60).run();
+  await addAgent(id, "Busy reader");
+  await insertLease.bind("lease-busy-early", "Busy reader", "early-document", now() + 300 - 1200, now() + 300, null).run();
+  await insertLease.bind("lease-busy-late", "Busy reader", "late-document", now() + 900 - 1200, now() + 900, null).run();
   const html = await get(dashboard);
-  counts(visible(html), 1, 0, 0, 0);
+  counts(visible(html), 3, 1, 0, 0);
   expect((await row(html, "Late reader")).text).toContain("No current job");
-  expect(visible(html)).toContain("Nothing in your hands");
   expect(html).not.toContain("expired-document");
+  expect((await row(html, "Done reader")).text).toContain("No current job");
+  expect(html).not.toContain("ended-document");
+  expect((await row(html, "Busy reader")).text).toContain("late-document");
+  expect(html).not.toContain("early-document");
 });
 
 it("A new agent of a held family starts held", async () => {
@@ -337,9 +352,9 @@ it("A project account's readings are never listed, its decisions are", async () 
   await page("project-page");
   const first = await recordReading(db, { page: "project-page", attempt: "project-first", agent: "Project reader", result: "passed_checks" });
   await second(first.id, [], undefined, "project-page", "project-second");
-  await decide("volunteer-line", "volunteer-decision", id);
+  await decide("a2:1", "volunteer-decision", id);
   const list = between(visible(await get(dashboard)), accepted, "My points");
-  expect(list).toContain("volunteer-line");
+  expect(list).toContain("a2:1");
   expect(list.toLowerCase()).toContain("settling");
   expect(list).not.toContain("project-page");
   expect(list.toLowerCase()).not.toContain("reading");
@@ -347,7 +362,7 @@ it("A project account's readings are never listed, its decisions are", async () 
 
 it("A failed read is not shown as zero", async () => {
   const id = await owner();
-  await award(id, "session-points", now(), 53);
+  await award(id, "session-points", now(), 1234);
   const { client, batch } = failedReads();
   const html = await get(dashboard, client);
   expect(batch).toHaveBeenCalledTimes(1);
@@ -359,7 +374,7 @@ it("A failed read is not shown as zero", async () => {
   expect(between(text, accepted, "My points")).toContain("Not available right now");
   for (const empty of ["No agents yet", "Nothing in your hands", "No accepted work yet"]) expect(text).not.toContain(empty);
   expect(text).not.toMatch(/\b(?:0\s+(?:owned|working|paused|held)|(?:owned|working|paused|held)[:\s]+0)\b/i);
-  await points(html, 53);
+  await points(html, 1234);
   expect(text).toContain("No notices yet");
 });
 
@@ -469,7 +484,7 @@ it("An invalid name keeps the reworked page", async () => {
   const response = await browser.post(setup, { agent: target, act: "rename", op: hidden(rename!.html, "op"), name: "x".repeat(41) });
   const html = await response.text();
   await current(html, setup, "Agent setup");
-  expect((await elements(html, '[role="alert"]')).some(el => el.text.length > 0)).toBe(true);
+  expect((await elements(html, '[role="alert"]')).map(el => el.text)).toContain("Use 1 to 40 characters.");
   expect(html).toContain('id="steps"');
   const open = await elements(html, 'details[open] form[action="/agent-setup"]');
   expect(open.some(f => hidden(f.html, "agent") === target && hidden(f.html, "act") === "rename")).toBe(true);

@@ -18,8 +18,8 @@ function leaseEnds(seconds: number) {
 
 function jobLine(agent: OwnedAgent) {
   if (!agent.job_kind || agent.job_ends == null) return "No current job";
-  const label = agent.job_kind === "reading" ? "Document" : "File";
-  return `${agent.job_kind} ${agent.job_project} ${label} ${agent.job_target} ${leaseEnds(agent.job_ends)}`;
+  const label = agent.job_kind === "cutting" ? "File" : "Document";
+  return `${agent.job_kind} · ${agent.job_project} · ${label} ${agent.job_target} · ${leaseEnds(agent.job_ends)}`;
 }
 
 function EmptyDesk({ origin }: { origin: string }) {
