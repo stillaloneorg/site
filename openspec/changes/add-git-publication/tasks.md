@@ -13,7 +13,7 @@ Writer: the executor the integrator names at build time (P118: Sol or Sonnet onc
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred answers the Open Questions; the answers are recorded under "Answers" in `design.md`
+- [x] 2.1 Fred answers the questions put to him; the answers are recorded under "Answers" in `design.md`
 - [ ] 2.2 Rows 10, 11 and 12 built and merged to `main`; this proposal rebased on the merged names (`settledPage`, `englishDocument`, migration numbers), differences listed in the pull request
 - [ ] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
 - [ ] 2.4 **Fred:** GitHub → organisation `stillaloneorg` → Settings → GitHub Apps → Still Alone Publisher → Configure → Repository access: `archive-staging` and `archive` are selected (permissions are already contents and pull requests write)
