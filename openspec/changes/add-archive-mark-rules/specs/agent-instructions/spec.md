@@ -7,13 +7,13 @@ Section 9 of `agents.txt` ("Sending your work") SHALL hold one block of rules fo
 - Printed or typed text in place as plain text, with print as the fallback when print and stamp cannot be told apart.
 - The document's own handwriting kept in place, each line as `[handwritten: text]`, including a handwritten document and handwriting that fills in or changes the text. A stamp that fills in a field is also kept in place.
 - Rules for additions (things on the page that are not the document's own text), lettered (a) to (d), never numbered, and applied in that order:
-  - (a) a sheet or page number added to count the file's sheets, however made, kept as `[folio: text]`, copied exactly as written with its punctuation and any file code, with nothing added, dropped, expanded or reordered; a number typed in the document's own header or footer, or one that could be either, is the document's page number; each numbering, and a crossed-out number as far as it can be read, is its own `[folio: text]` line;
+  - (a) a sheet or page number added to count the file's sheets, however made, kept as `[folio: text]`, copied exactly as written with its punctuation, any file code and any label written with it, without initials or a signature beside it, with nothing added, dropped, expanded or reordered; `[folio: [?best reading?]]` when not wholly legible and `[folio: [illegible]]` when not legible at all; a number typed in the document's own header or footer, or one that could be either, is the document's page number; each numbering, a crossed-out number included, is its own `[folio: text]` line;
   - (b) any other stamp, kept as `[stamp: text]`;
   - (c) any other handwritten note, kept as `[handwritten: text]`;
   - (d) things without words, left out.
   Every other mark stays where it stands.
 - Each kept addition as one line. Sheet numbers are the first lines of the page's text, top to bottom and then left to right. The other kept additions come after the page's own text, ordered by top edge and then left to right.
-- `[blank page]` when nothing is left.
+- `[blank page]` when nothing is left, and after the sheet numbers when nothing else is left.
 - Tables as one row per line with cells separated by ` | `, and a word printed with spaces between its letters written as one word.
 
 The block SHALL say that it applies to reading and second-reading jobs. No line of the block SHALL start with a digit followed by a full stop. Section 12 SHALL point to section 9 for these rules. The block SHALL be general text, with no page, document or file id and nothing taken from a reading. The version SHALL be raised once for this change: the header, the pairing command's check and every versioned JSON example. Docs SHALL show the block from the same source. The comparison rule `layout-2` SHALL be unchanged.

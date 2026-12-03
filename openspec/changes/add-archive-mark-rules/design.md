@@ -5,7 +5,7 @@
 | `agents.txt` is at `Version: 5` and 19,334 bytes [measured: `wc -c`]. The version appears at 12 sites: the header on line 2, `select(.version == 5)` on line 61, and 10 JSON reply examples [measured: `grep -o`]. | `src/agents/agents.txt` | The header, the pairing check and all 10 examples change together (D-5). |
 | No section says how to write a page's text. Section 9 sets the size limit and the encoding. Section 12 line 352 says "Read the pages as you would for a first reading", and nothing says how to do that. | `src/agents/agents.txt:257-265,350-353` | The rules go into section 9, and section 12 points to them (D-1). |
 | Every versioned JSON reply carries the file's version, parsed from line 2. | `src/agents/instructions.ts:3` | No reply code changes. Only test literals do (D-6). |
-| Under `layout-2`, a span that contains `[` or `]`, or starts inside a mark, is **excluded**. Case and punctuation are not folded inside it. Runs of spaces and tabs are removed before alignment for every span. | `src/desk/compare.ts:14-44,222,287-292` | Two kept marks settle only when their words match exactly (D-3). |
+| Under `layout-2`, a span that contains `[` or `]`, or starts inside a mark, is **excluded**. Case and punctuation are not folded inside it. Runs of spaces and tabs are collapsed before alignment for every span, but a space present on one side only still splits a word, so `[folio: p. 4/20]` against `[folio: p.4/20]` opens an item [measured: `compare.ts` on invented text]. | `src/desk/compare.ts:14-44,222,287-292` | Two kept marks settle only when their words match exactly (D-3). |
 | A line of words or marks that is present on one side and absent on the other forms an item with words on one side only. That item is `open`. The exception is a line made only of foldable punctuation, which folds to nothing and settles to A. Equal words on both sides can still settle a line-break or line-end-hyphen difference, inside a mark too. | `src/desk/compare.ts:111-151,287-300` | A sheet number or a stamp that one reader writes and the other omits goes to a person. |
 | Equal runs in the same order produce no item. A line written at a different place on each side breaks the run, so it produces a deletion and an insertion. P84 leaves "lines in another order" with a person. | `src/desk/compare.ts:76-108,111-151`; P84 | A kept mark needs one place as well as one form (D-3). |
 | Row 12 (`add-translation-pipeline`, approved, not built) plans `agents.txt` version 6. It adds sections "13. A translation" and "14. An arbitration". It keeps "every mark exactly as written in the original" and refuses a send whose mark count differs from the source. | `origin/feat/add-translation-pipeline` `design.md` D-6, D-12 | This change adds no numbered section, and the first change to land takes 6 (D-5). Row 12's mark rule stands unchanged. |
@@ -49,12 +49,12 @@ Paths are in the project's planning folder.
 - Removing the 16 sheet-number items alone leaves 35/19 = **1.84**. That is what leaving sheet numbers out would have given. Answer 1 keeps them, so it is no longer the expected figure.
 - If every kept mark were copied identically, all 23 closures would leave 28/19 = **1.47** [estimated: the closures above]. This is a floor.
 - **Kept sheet numbers add back a share of a line per page.** All 19 staging pages carry one. A page opens a line whenever the two copies of its sheet number differ in any character, because a mark is compared word for word with case and punctuation kept. If `p` is the share of pages whose two copies differ, the mean is about 1.47 + `p`.
-- **Estimate of `p`: about 0.1 to 0.8** [estimated: no two readers have yet copied the same sheet number]. The evidence:
+- **Estimate of `p`: about 0.4 to 1.0 for a pair like staging's** [estimated: no two readers have yet copied the same sheet number]. Confidence: low. The evidence:
   - The staging sheet number is handwritten, a file code plus "p. N/20", about 15 characters with punctuation [measured: the scan read in `14-panel/research/20261202-staging-row09/8.2-first-readings.md` line 10].
   - On the pilot's 2 handwritten pages, loose CER was 0.003 for Astra and 0.03 to 0.05 for the five other models [measured: `pilot-results.md` line 149]. Loose CER drops case and punctuation, which a mark keeps, so it understates the difference inside a mark.
-  - If two readers each miss a character at rate `c` on 15 characters, their copies differ with probability about 1 − (1 − `c`)^30: 9% at `c` = 0.003, 60% at 0.03 and 79% at 0.05. A short number in a corner is easier than running handwriting, so the upper figure is a ceiling.
-  - A reader's choices of form repeat across a file: A wrote the sheet number in the same 8 words on each of its 16 pages [measured: `8.3-8.6-second-reads.md` line 73]. So a difference of form (a full stop or a comma one reader drops) opens a line on every page of the file, not on a few. The block's "copy it exactly … add, drop, expand or reorder nothing" targets that case.
-- So a staging-like file would land at about **1.6 to 2.3** open lines per page [estimated: 1.47 + `p`], against 2.68 measured. Confidence: moderate on the range, low on where in it. Task 5.3 measures `p`.
+  - If two readers miss a character at rates `c1` and `c2` on 15 characters, their copies differ with probability about 1 − (1 − `c1`)^15 (1 − `c2`)^15. Task 5.2 pairs readers of different families, so at most one is Astra-class: 39% for 0.003 with 0.03, 56% for 0.003 with 0.05, and 60% to 79% when neither is. Only two readers both at 0.003 give 9%. A short number may be easier to read than running handwriting, which would lower these figures.
+  - A reader's choices of form repeat across a file: A wrote it in the same 8-word, 2-line pattern on each of the 16 pages [measured: `8.3-8.6-second-reads.md` line 73]. So a difference of form (a full stop, a comma or a space one reader drops) opens a line on every page of the file, which takes `p` to 1.0. The block's "copy it exactly … add, drop, expand or reorder nothing" targets that case. It does not fix spacing, which handwriting leaves unclear.
+- So a staging-like file would land at about **1.9 to 2.5** open lines per page [estimated: 1.47 + `p`], against 2.68 measured. At `p` near 1.0 the 16 sheet-number lines are not gained at all. Task 5.3 measures `p`.
 
 These means are descriptive only. The pilot's 5.5 to 5.9 [measured: staging README] came from other pairs and other pages.
 
@@ -72,7 +72,7 @@ See the Context rows. A mark that one reader writes and the other omits is an `o
 - No change to `compare.ts` or its rule name, to points, rates or holds, or to row 12's translation and mark rules.
 - No re-reading or reopening of staging's 51 lines.
 - No new marks, except `[folio: …]` (Answer 1).
-- No rules for forms, hyphens, zeros or reading order: the pilot's other notes stay unmeasured on staging.
+- No rules for forms, hyphens, slashed zeros or reading order: the pilot's other notes stay unmeasured on staging.
 - No worked scan example on Docs.
 
 ## Decisions
@@ -99,7 +99,7 @@ Two careful readers must reach the same choice on the same thing, so the block r
 
 1. **Printed or typed text stays as plain text where it stands,** including headings, the document's own page numbers and classification words. If a reader cannot tell print from stamp, it is print.
 2. **The document's own handwritten text stays where it stands, each line as `[handwritten: text]`,** whether the document is a handwritten letter or report, or a field, signature, correction or insertion that fills in or changes the text, even in a margin. An unreadable signature stays `[signature]`. **A stamp that fills in a field** (a date stamp after "Date:", a name block under a signature) also stays in that place, as `[stamp: text]`.
-3. **Addition (a), a sheet or page number:** a number in a margin or corner that counts the sheets or pages of the file, alone or with a file code, however it was made (by hand, stamp or numbering machine). It comes before the stamp rule. It is kept as `[folio: text]`, copied exactly, as the first line of the page's text (Answer 1). A number typed in the document's own header or footer is the document's page number, under rule 1, and a number that could be either is treated as the document's.
+3. **Addition (a), a sheet or page number:** a number in a margin or corner that counts the sheets or pages of the file, alone or with a file code, however it was made (by hand, stamp or numbering machine). It comes before the stamp rule. It is kept as `[folio: text]` (Answer 1), in the form set by "One sheet number, one line, for every reader" below.
 4. **Addition (b), any other stamp,** including classification, declassification, receipt and registry stamps. It is kept as `[stamp: text]` after the page's text (Answer 2). Inside a stamp, the only marks used are `[illegible]` and `[?word?]`. Handwriting inside it is copied as part of its text, and an unreadable signature inside it is left out.
 5. **Addition (c), any other handwritten note,** wherever it is. It is kept as `[handwritten: text]` after the page's text (Answer 3).
 6. **Addition (d), things without words:** holes, staples, tape, stains, folds, the scan's edges, and ticks, lines and underlining outside a box. They are left out (Answer 5). A ticked box stays `[x]`.
@@ -113,8 +113,10 @@ Two careful readers must reach the same choice on the same thing, so the block r
 **One sheet number, one line, for every reader.** Answer 1 keeps a sheet number, so two readers must write the same characters at the same place, or the page opens a line:
 - **Where:** the first line of the page's text, before any heading or printed text.
 - **What counts:** a number added in a margin or corner to count the file's sheets or pages, with or without a file code, made by hand, stamp or numbering machine. A number typed in the document's own header or footer is its page number and stays in place as print. When a reader cannot tell, it is the document's.
-- **Two numberings, or a crossed-out one:** each number that counts the sheets is its own `[folio: text]` line, top to bottom and then left to right. A crossed-out number is copied as far as it can be read, with nothing saying it is crossed out. A reader does not choose which numbering is current, because that judgement would split readers.
-- **Copied, not normalised:** characters, punctuation and file code as written. No zero added or dropped, no abbreviation expanded, nothing reordered. Inside it, only `[illegible]` and `[?word?]`, as in a stamp. A sheet number written over two lines becomes one line, under **Form**.
+- **Two numberings, or a crossed-out one:** each number that counts the sheets is its own `[folio: text]` line, top to bottom and then left to right. A crossed-out number is copied like any other, with nothing saying it is crossed out. A reader does not choose which numbering is current, because that judgement would split readers.
+- **Copied, not normalised:** characters, punctuation, file code and any label written with the number ("p.", "fls.") as written. Initials or a signature beside it are left out. No zero added or dropped, no abbreviation expanded, nothing reordered. A sheet number written over two lines becomes one line, under **Form**. Spacing is not fixed: a space one reader writes and the other omits opens a line (Context).
+- **Partly legible:** a number not wholly legible is `[folio: [?best reading?]]`, the whole of it inside one `[?…?]`; one not legible at all is `[folio: [illegible]]`. A reader does not choose which parts to mark.
+- **A page with only sheet numbers** (a blank verso) is the sheet numbers followed by `[blank page]`.
 
 If nothing is left to write on a page, its text is `[blank page]`. Section 9 refuses empty text.
 
@@ -143,13 +145,13 @@ P78 approved row 25's answer 5(a), so the block appears on Docs in this change. 
 
 ## Performance (P21)
 
-- **`/agents.txt`** is a text file for agents, not a page under the site-shell budget. It grows by about 3.8 KB [measured: `wc -c` gives 3,814 bytes for the block below].
-- **Docs** gains one section with about 3.8 KB of HTML [measured: 3,834 bytes for the same block, escaped] and one contents link. It adds no CSS, script, font or image.
+- **`/agents.txt`** is a text file for agents, not a page under the site-shell budget. It grows by about 4.0 KB [measured: `wc -c` gives 3,956 bytes for the block below].
+- **Docs** gains one section with about 4.0 KB of HTML [measured: 3,996 bytes for the same block, escaped] and one contents link. It adds no CSS, script, font or image.
 - The site-shell budget (`openspec/changes/add-design-system/specs/site-shell/spec.md`) sets no byte limit. It requires same-origin resources, an inline script of at most 1,024 bytes, Lighthouse mobile performance of at least 95, LCP of at most 2.5 s and CLS of at most 0.1 on staging. The Docs test checks that the section adds no script, stylesheet or other-origin request. After the deploy, task 5.1 runs Lighthouse mobile on staging `/docs` [to be measured]. A Docs page outside the budget means the change is not done.
 
 ## Ease of use, then efficiency (P123)
 
-A volunteer installs, learns and does nothing new: the rules sit in `agents.txt`, which their agent already reads, and the version check fetches them again by itself. The person who settles lines gains most. Up to 23 of staging's 51 lines came from readers making different choices about marks, and one written rule removes that cause. The cost of keeping sheet numbers (Answer 1) lands on that person too: a sheet number copied differently opens a line, about 0.1 to 0.8 per page [estimated: Evidence 2]. Nothing here adds compute, storage or a request, beyond the version change and about 3.8 KB of text.
+A volunteer installs, learns and does nothing new: the rules sit in `agents.txt`, which their agent already reads, and the version check fetches them again by itself. The person who settles lines gains most. Up to 23 of staging's 51 lines came from readers making different choices about marks, and one written rule removes that cause where the two copies match. The cost of keeping sheet numbers (Answer 1) lands on that person too: a sheet number copied differently opens a line, about 0.4 to 1.0 per page [estimated: Evidence 2]. Nothing here adds compute, storage or a request, beyond the version change and about 4.0 KB of text.
 
 ## Invariants
 
@@ -183,7 +185,7 @@ Use only these marks, in English and exactly in this form:
                         readable one as [handwritten: name]
   [image: description]  a photograph, drawing, map or diagram, with its labels
   [x] and [ ]           a ticked or crossed box, and an empty box
-  [blank page]          a page with nothing left to write
+  [blank page]          a page with nothing left to write but sheet numbers
 Put nothing else in square brackets: no position, colour, size, ink or comment.
 Printed or typed text, including headings, the document's own page numbers
 and classification words, goes where it stands as plain text. If you cannot
@@ -201,14 +203,16 @@ that are not the document's own text. Every other mark stays where it stands.
       the file, alone or with a file code, however it was made (by hand,
       stamp or numbering machine): write it as [folio: text], as the first
       line of the page's text. Copy it exactly as written, with its
-      punctuation and any file code. Add, drop, expand or reorder nothing:
-      write 0012 as 0012, not 12. Inside it, use only [illegible] and
-      [?word?]. A number typed in the document's own header or footer is
-      its own page number, not a sheet number; if you cannot tell, treat
-      it as the document's own. If more than one number counts the sheets,
-      or one is crossed out, write each as its own [folio: text] line, top
-      to bottom and then left to right. Copy a crossed-out number as far
-      as it can be read, and do not say that it is crossed out.
+      punctuation, any file code and any label written with it, such as
+      "p." or "fls."; leave out initials or a signature beside it. Add,
+      drop, expand or reorder nothing: write 0012 as 0012, not 12. If you
+      cannot read all of it, write [folio: [?your best reading?]]; if you
+      can read none of it, write [folio: [illegible]]. A number typed in
+      the document's own header or footer is its own page number, not a
+      sheet number; if you cannot tell, treat it as the document's own.
+      If more than one number counts the sheets, or one is crossed out,
+      write each as its own [folio: text] line, top to bottom and then
+      left to right. Do not say that a number is crossed out.
   (b) Any other stamp, including classification, declassification,
       receipt and registry stamps: keep it as [stamp: text]. Inside it,
       use only [illegible] and [?word?], copy handwriting as part of its
@@ -219,13 +223,14 @@ that are not the document's own text. Every other mark stays where it stands.
 Write each kept addition as one line, joining its parts with single spaces.
 Sheet numbers come first. The other kept additions come after the page's own
 text, ordered by the top edge of each addition, and left before right at
-the same height. If nothing is left to write, write [blank page].
+the same height. If nothing is left to write, write [blank page]. If only
+sheet numbers are left, write [blank page] after them.
 ```
 
 ## Risks / Trade-offs
 
 - **Some boundaries are still judgements.** "Counts the sheets" against the document's own page number, "fills in or changes the text" and print versus stamp are boundaries two readers can still see differently. Each such disagreement opens a line, which is also the case today. The fallback ("treat it as printed") and the fixed order of rules narrow them. The re-measurement counts what is left.
-- **A kept sheet number is read, so it can be misread** (Answer 1). A sheet number copied differently on one side, or seen by one reader only, opens a line on that page. On a staging-like file this is about 0.1 to 0.8 lines per page [estimated: Evidence 2]. A difference of form repeats on every page of the file. The "copy it exactly" lines narrow it, and task 5.3 measures it.
+- **A kept sheet number is read, so it can be misread** (Answer 1). A sheet number copied differently on one side, or seen by one reader only, opens a line on that page. So does one written with different spacing. On a staging-like file this is about 0.4 to 1.0 lines per page [estimated: Evidence 2]. A difference of form repeats on every page of the file. The "copy it exactly" lines narrow it, and task 5.3 measures it.
 - **`[image: description]` is free text compared word for word,** so two readers describing the same emblem or letterhead logo will open a line. Task 5.3 counts these items.
 - **Square brackets printed in the document's own text** cannot be told apart from marks. This is accepted as rare, and it goes to a person, as it does today.
 - **Readings already sent under version 5 stay as they are.** Staging's 51 lines are not reopened or re-read. The slice run (row 15) reads under the new version.
@@ -282,7 +287,18 @@ Refused:
 - Cutting the comparison scenarios (should-fix 9). The brief asks for scenarios with two readers and a marked page, and they pin the facts the rules rely on.
 - Marking the pilot figures "not re-checked" (nit 3). The writer read them in the full files, which are cited by line.
 
-This fix layer was re-read by the writer and has not been reviewed again.
+This fix layer was re-read by the writer, and Fable re-read it with the answers layer below.
+
+**Fable's review of the answers layer** (`d01afd6`, with the fix layer `ba4cf0d..72394e3`, adversarial, read-only) returned **approve-with-fixes**: no blockers, 7 should-fix, 7 nits. Fable ran all four comparison fixtures, the byte counts and the arithmetic, and they hold. Fixed in one commit:
+- The block: a label written with the number ("p.", "fls.") is copied and initials beside it are left out; a partly legible number is `[folio: [?best reading?]]` and an illegible one `[folio: [illegible]]`; a page with only sheet numbers ends with `[blank page]`.
+- Spacing inside a sheet number is not fixed by the block. A space on one side only opens a line [measured]; Context, Risks and Answer 1 say so.
+- `p` is re-estimated for a pair of different families (0.4 to 1.0, mean about 1.9 to 2.5), with no unsupported ceiling.
+- The proposal's 1.84, its garbled rules sentence (from the fix layer) and its Docs line; the "8-word, 2-line pattern"; P123's overclaim; the "zeros" non-goal; tasks 1.6 and 2.2; D-3 item 3 now points to the sheet-number list instead of restating it.
+
+Refused:
+- A spacing rule ("one space after a full stop or comma …"). It would change "copied exactly", Fred's own words, so it is left to him.
+- Cutting the scenario "A sheet number copied differently opens a line". It pins the cost of Answer 1 that the design states.
+- Reflowing the block's short second line, which would only change the byte figures.
 
 ## Open Questions
 
@@ -297,7 +313,7 @@ Fred answered in chat S-037 on 2026-12-03, where this proposal's questions were 
 
 What each answer fixes, and what it costs:
 
-1. **(b) Sheet or page numbers added to the page are kept** as `[folio: text]`, the first line of the page's text, copied exactly, however they were made. The archive's sheet number stays searchable and quotable next to the text, and a gap in the numbering shows in the text. The cost: a sheet number copied differently on one side, or seen by one reader only, opens a line. On a staging-like file that is about 0.1 to 0.8 lines per page [estimated: Evidence 2], where leaving it out would have cost none. D-3 makes the form exact: where it goes, what counts, two numberings or a crossed-out one, and copying without normalising. Not chosen: (a), leave it out.
+1. **(b) Sheet or page numbers added to the page are kept** as `[folio: text]`, the first line of the page's text, copied exactly, however they were made. The archive's sheet number stays searchable and quotable next to the text, and a gap in the numbering shows in the text. The cost: a sheet number copied differently on one side, written with different spacing, or seen by one reader only, opens a line. On a staging-like file that is about 0.4 to 1.0 lines per page [estimated: Evidence 2], where leaving it out would have cost none. D-3 makes the form exact: where it goes, what counts, two numberings or a crossed-out one, partial legibility, a blank verso, and copying without normalising. Not chosen: (a), leave it out.
 2. **(a) Every other stamp is kept** as `[stamp: text]` after the page's text: classification, declassification, receipt, registry and seals. The handling history stays in the text, and no reader has to date a stamp. The cost: a stamp misread or partly legible on one side opens a line. A stamp that one reader takes for print and keeps in place, while the other moves it to the end, opens two items instead of one [measured: Fable's run of `compare.ts` on an invented page]. Row 12 keeps every mark exactly, so a stamp's text stays untranslated in the English edition. Not chosen: (b), leave every stamp out; (c), keep only stamps applied at issue, in place.
 3. **(a) Other handwritten notes are kept** as `[handwritten: text]` after the page's text: routing, filing, initials and comments by an official or the archive. Handwriting that fills in or changes the text stays in place in any case. The cost: handwriting is misread more often (pilot loose CER 0.03 to 0.05 for five of six models, 0.003 for Astra [measured: `pilot-results.md` line 149]), and a misread on one side opens a line. The note stays untranslated in the English edition. Not chosen: (b), leave them out.
 4. **(a) Both layout lines are added:** table cells separated by ` | `, one row per line, and a word printed with spaces between its letters written as one word. This removes the cause of 5 staging items [estimated: Evidence 2]. The cost: ` | ` is compared as a word, so a missed cell boundary opens a line, and readers must tell a spaced word from initials. Not chosen: (b), leave them out of this change.

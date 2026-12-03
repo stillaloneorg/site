@@ -20,12 +20,12 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 - [x] 1.3 `openspec validate add-archive-mark-rules --strict` is green
 - [x] 1.4 Get draft reviews from Astra high (read-only) and Gemini Neon high. Accept or refuse each finding with a reason, in one fix round
 - [x] 1.5 Get Fable's review of the final text. Fix its blockers in one commit
-- [ ] 1.6 Open the pull request `feat/add-archive-mark-rules--proposal` → `feat/add-archive-mark-rules`
+- [x] 1.6 Open the pull request `feat/add-archive-mark-rules--proposal` → `feat/add-archive-mark-rules`
 
 ## 2. Gate: Fred approves
 
 - [x] 2.1 Fred answers Questions 1 to 5. Record the answers under "Answers" in `design.md`
-- [x] 2.2 In one commit, fit the block in `design.md` (its "Alternatives by answer") and the spec's requirement text to the answers
+- [x] 2.2 In one commit, fit the block in `design.md` and the spec's requirement text to the answers
 
 ## 3. The file and its tests
 
@@ -59,8 +59,8 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
   - Use SELECT only on staging D1.
 - [ ] 5.3 Write the run's research note, with no page text, private name, key or lease id. It reports:
   - The pages that carry each kind of mark.
-  - For sheet numbers (Answer 1): the pages that carry one, and how many of them open a line because the two `[folio: …]` copies differ or only one reader wrote one. This measures `p` in `design.md` Evidence 2, estimated at 0.1 to 0.8.
-  - Open lines per page, including zeros, and their mean, with row 09's 2.68 and the 1.6 to 2.3 estimate of `design.md` Evidence 2 beside it as description only.
+  - For sheet numbers (Answer 1): the pages that carry one, and how many of them open a line because the two `[folio: …]` copies differ or only one reader wrote one. This measures `p` in `design.md` Evidence 2, estimated at 0.4 to 1.0.
+  - Open lines per page, including zeros, and their mean, with row 09's 2.68 and the 1.9 to 2.5 estimate of `design.md` Evidence 2 beside it as description only.
   - The items by the kinds of `design.md` Evidence 2.
   - For each item that touches an addition or a mark, its cause: recognition (a different kind chosen), print-or-stamp disagreement, placement, transcription (different words in the same mark), an `[image: …]` description, or real uncertainty on the image.
   - Whether a wording fix is needed. A fix raises the version again.
