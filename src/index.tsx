@@ -116,5 +116,11 @@ app.get("/benchmark", jsxRenderer(), benchmarkPage);
 app.get("/benchmark/chart/:file", benchmarkChart);
 // end row 26
 
+// row 19: rankings
+import { rankingsPage } from "./rankings/page";
+
+app.get("/rankings", jsxRenderer(), rankingsPage);
+// end row 19
+
 export { app };
 export default { fetch: app.fetch, scheduled };

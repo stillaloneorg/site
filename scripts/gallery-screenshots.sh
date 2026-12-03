@@ -113,6 +113,7 @@ const paths = [
   ["roadmap", "/roadmap"],
   ["docs", "/docs"],
   ["about", "/about"],
+  ["rankings", "/rankings"],
   ["terms", "/terms"],
   ["status", "/status"],
   ["analytics", "/analytics"],
