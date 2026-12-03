@@ -62,8 +62,9 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v2/tokens.css", "/assets/v2/site.css",
+    "/assets/v2/tokens.css", "/assets/v3/site.css",
   ]));
+  expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
   expect(preloads.length).toBeLessThanOrEqual(1);
   for (const { attrs } of preloads) {
@@ -256,10 +257,10 @@ const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
 const tokensPath = "../public/assets/v2/tokens.css";
-const sitePath = "../public/assets/v2/site.css";
+const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -382,6 +383,10 @@ describe("tokens and contrast", () => {
     }
     checkFonts(stripComments(cssFiles[sitePath]));
   });
+});
+
+it("underlines links inside paragraphs of the main content", () => {
+  expect(cssFiles[sitePath]).toContain("main p a,.film figcaption a{text-decoration:underline;text-underline-offset:3px}");
 });
 
 const namedColours = new Set(`
