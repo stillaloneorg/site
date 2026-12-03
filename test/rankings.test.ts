@@ -259,6 +259,14 @@ it("Boundary ties, handles below the list and You use the same ranks", async () 
   expect(november.moreTied).toBe(5);
   expect(leader(november)).toEqual({ first: november.entries[0], tied: 54 });
 
+  // December awards below would split this tie. All time still shows it; this month would not.
+  const observedAt = Math.floor(Date.now() / 1000);
+  const tied = board(buildBoards(await read(observedAt), { view: "people", period: "all", collection: null }), "settling");
+  const n = tied.moreTied;
+  expect(n).toBeGreaterThan(0);
+  const tiedPage = await body(await app.request("https://site.test/rankings?period=all", undefined, testEnv()));
+  expect(section(tiedPage, "settling")).toContain(`and ${n} more tied`);
+
   // Two leaders, seven at third and three at tenth. Ten more settlers score one line each.
   const linesPerPerson = [4, 4, ...Array(7).fill(3), 2, 2, 2, ...Array(10).fill(1)];
   await page("p2");
@@ -403,6 +411,28 @@ it("The lookup matches the page", async () => {
   expect(result.status).toBe("placed");
   expect(result.boards.settling).toEqual({ place: entry.place, points: entry.points });
   expect(result.asOf).toBe(kept.asOf);
+});
+
+it("The lookup matches the page over HTTP", async () => {
+  const t = Math.floor(Date.now() / 1000);
+  await readers();
+  await addPerson("s", "settler");
+  const a = await first(t);
+  await second(a.id, ["one"], t);
+  await settle("a2:1", "s", t);
+
+  const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const result = await placing(db, { period: "month", collection: null, person: "s", at: t });
+  expect(result.status).toBe("placed");
+  const settled = result.boards.settling;
+  expect(settled).toBeDefined();
+  if (!settled || result.asOf === null) throw new Error("lookup");
+  const row = `<td>${settled.place}</td><td>@settler</td><td>${settled.points}</td>`;
+  expect(section(html, "settling").replace(/\s+/g, "")).toContain(row);
+  expect(html).toContain("as of " + new Date(result.asOf * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC");
+
+  const again = await body(await app.request("https://site.test" + result.url, undefined, testEnv()));
+  expect(section(again, "settling").replace(/\s+/g, "")).toContain(row);
 });
 
 it("Reading counts credited readings, Settling counts lines and mixed boards keep units by kind", async () => {
@@ -573,6 +603,32 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   const malformed = await body(await app.request("https://site.test/rankings?collection=Z%3Cb%3E", undefined, testEnv()));
   expect(malformed).toContain("All collections");
   expect(malformed).not.toContain("Z<b>");
+
+  function captions(pageHtml: string) {
+    const found = [...pageHtml.matchAll(/<caption\b[^>]*>([\s\S]*?)<\/caption>/g)].map(match => match[1].trim());
+    expect(found.length).toBeGreaterThan(0);
+    return found;
+  }
+
+  const draft = await body(await app.request("https://site.test/rankings?collection=draft-one", undefined, testEnv()));
+  for (const caption of captions(draft)) {
+    expect(caption.endsWith("All collections")).toBe(true);
+    expect(caption).not.toContain("draft-one");
+  }
+  for (const id of ["overall", "reading"] as const) {
+    const block = section(draft, id);
+    expect(block).toContain("@alice");
+    expect(block).toContain("@cara");
+  }
+
+  clearKept();
+  const rejected = await body(await app.request("https://site.test/rankings?collection=Z%3Cb%3E", undefined, {
+    ...testEnv(), DB: failingDb(/FROM projects/),
+  }));
+  for (const caption of captions(rejected)) expect(caption.endsWith("All collections")).toBe(true);
+  expect(rejected).toContain("@alice");
+  expect(rejected).toContain("@cara");
+  expect(rejected).not.toContain("Z&lt;b&gt;");
 });
 
 it("Teams with no team awards and tied leaders", async () => {
@@ -725,6 +781,9 @@ it("A handle below the list and You show the same place through the page", async
   const you = yours.match(/<section\b[^>]*aria-label="You"[^>]*>[\s\S]*?<\/section>/);
   expect(you).not.toBeNull();
   expect(you![0]).toContain("Overall 25th");
+  const toNext = (await placing(db, { period: "all", collection: null, person, at: t })).boards.overall?.toNext;
+  expect(toNext).toBeGreaterThan(0);
+  expect(you![0]).toContain(`${toNext} points to the next place`);
 
   await addPerson("q", "quiet_one");
   const quiet = await body(await app.request("https://site.test/rankings?find=quiet_one", undefined, env));
@@ -737,6 +796,13 @@ it("A handle below the list and You show the same place through the page", async
     ...testEnv(), DB: failingDb(/FROM people/),
   }));
   expect(finder(failed)).toContain("Not available right now");
+
+  const youFailed = await body(await app.request("https://site.test/rankings", {
+    headers: { Cookie: cookie },
+  }, { ...testEnv(), DB: failingDb(/FROM people/) }));
+  const unavailable = youFailed.match(/<section\b[^>]*aria-label="You"[^>]*>[\s\S]*?<\/section>/);
+  expect(unavailable).not.toBeNull();
+  expect(unavailable![0]).toContain("Not available right now");
 }, 120_000);
 
 it("A failed board read is not retried for the finder or You", async () => {
