@@ -60,7 +60,7 @@ export function Header({ theme, current, user }: HeaderProps) {
               <>
                 <span class="pts" title="Points this month"><b>{points}</b> pts</span>
                 <details class="me">
-                  <summary class="me-btn" aria-label={`Account menu, ${user.handle}`}>
+                  <summary class="me-btn" aria-label="Account menu">
                     <span class="av" aria-hidden="true">{initials}</span>
                     <span class="hd">{user.handle}</span>
                     <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
