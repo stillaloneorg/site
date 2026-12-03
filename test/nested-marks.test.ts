@@ -16,6 +16,7 @@ const cases: [name: string, a: string, b: string, open: number][] = [
   ["case in the second of two marks side by side", "[stamp: X] [stamp: FILE COPY]", "[stamp: X] [stamp: file COPY]", 1],
   ["case after two closings of a mark in a mark in a mark", "[stamp: [note: [illegible] smudged] FILE COPY]", "[stamp: [note: [illegible] smudged] file COPY]", 1],
   ["case between the inner closings of a mark in a mark in a mark", "[stamp: [note: [illegible] Smudged] FILE]", "[stamp: [note: [illegible] smudged] FILE]", 1],
+  ["case on the line after a CR inside a mark", "[stamp: [x] B\rReceived here", "[stamp: [x] B\rreceived here", 0],
 ];
 
 describe("Nested marks (proof)", () => {
