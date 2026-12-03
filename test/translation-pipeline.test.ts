@@ -5,6 +5,7 @@ import { hash, now, randomId } from "../src/accounts/session";
 import { decideLine } from "../src/desk/reading";
 import { blocks, decideFlag, dueBlocks, englishChoiceSql, englishDocument, markCount, prepareEnglish, readTranslation, type EnglishChoice, type Translation } from "../src/desk/translation";
 import { publishTotals, readTotals } from "../src/desk/totals";
+import * as totals from "../src/desk/totals";
 import { moonDust } from "../src/desk/leases";
 import { app } from "../src/index";
 import { crashTestDummy, db, fooFighter, rows } from "./desk-fixtures";
@@ -91,8 +92,8 @@ it("The document wait starts before the first ask and failed totals show a gap",
   const response = await reviewer.browser.get("/review");
   expect(response.status).toBe(200);
   const html = await response.text();
-  expect(html).toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">–<\/div>/);
-  expect(html).not.toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">0<\/div>/);
+  expect(html).toContain('Translation flags waiting: – <a href="/review/flags">Decide translation flags</a>');
+  expect(html).not.toContain("Translation flags waiting: 0");
 });
 
 it("opens one round per settled document when the migration's backfill runs again", async () => {
@@ -682,7 +683,8 @@ it("marks an arbitration without questions ready at send time without a flag", a
 });
 
 it("refuses translation questions and arbiter questions over 500 characters", async () => {
-  await settled(await project("question-slips", "pt"));
+  const source = await project("question-slips", "pt");
+  await settled(source);
   const key = await translator(), job = await deskReply(key);
   expect(await deskReply(key, "send", { lease: job.lease,
     passages: job.passages.map(({ id }) => ({ id, text: "Paper", question: "Which paper?" })) }, 400, "bad_submission"))
@@ -708,6 +710,13 @@ it("refuses translation questions and arbiter questions over 500 characters", as
     passages: c.passages.map(({ id }) => ({ id, text: "Paper", question: "?".repeat(500) })) }, 200, "received");
   const at = await db.prepare("SELECT at FROM events WHERE id = ?").bind(accepted.receipt).first<number>("at");
   expect(await rows("SELECT status, opened_at FROM flags WHERE round = ?", c.round)).toEqual([{ status: "open", opened_at: at }]);
+  await settled(source, 2);
+  await sendJob(key, await deskReply(key), "Paper ");
+  await sendJob(bKey, await deskReply(bKey), "Sheet ");
+  const astral = await deskReply(cKey);
+  expect(astral.kind).toBe("arbitration");
+  await deskReply(cKey, "send", { lease: astral.lease,
+    passages: astral.passages.map(({ id }) => ({ id, text: "Paper", question: "😀".repeat(500) })) }, 200, "received");
 });
 
 it("checks passage shapes, whitespace, UTF-8 limits and entry order without reading R2", async () => {
@@ -943,13 +952,24 @@ it("shows the shared flag total and a gap on Review when the snapshot is missing
   const reviewer = await flagReviewer("paper_counter");
   await db.prepare("INSERT OR REPLACE INTO totals (id, as_of, data) VALUES (1, ?, ?)")
     .bind(now(), '{"lines_waiting":3,"flags_waiting":27}').run();
-  let html = await (await reviewer.browser.get("/review")).text();
-  expect(html).toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">27<\/div>/);
-  expect(html).toContain('<a href="/review/flags">Decide translation flags</a>');
-  await db.prepare("DELETE FROM totals WHERE id = 1").run();
-  html = await (await reviewer.browser.get("/review")).text();
-  expect(html).toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">–<\/div>/);
-  expect(html).not.toMatch(/Translation flags waiting<\/div>\s*<div class="ro-v">0<\/div>/);
+  const read = vi.spyOn(totals, "readTotals");
+  try {
+    let html = await (await reviewer.browser.get("/review")).text();
+    expect(html).toMatch(/Lines waiting<\/div>\s*<div class="ro-v">3<\/div>/);
+    expect(html).toContain('<p>Translation flags waiting: 27 <a href="/review/flags">Decide translation flags</a></p>');
+    expect(html.match(/Across all collections\./g)).toHaveLength(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith(testBindings.DB, ["lines_waiting", "flags_waiting"]);
+    await db.prepare("DELETE FROM totals WHERE id = 1").run();
+    read.mockClear();
+    html = await (await reviewer.browser.get("/review")).text();
+    expect(html).toMatch(/Lines waiting<\/div>\s*<div class="ro-v">–<\/div>/);
+    expect(html).toContain('<p>Translation flags waiting: – <a href="/review/flags">Decide translation flags</a></p>');
+    expect(html).not.toContain("Translation flags waiting: 0");
+    expect(html.match(/Across all collections\./g)).toHaveLength(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith(testBindings.DB, ["lines_waiting", "flags_waiting"]);
+  } finally { read.mockRestore(); }
 });
 
 it("declares distinct enabled languages and protects the flag routes", async () => {
@@ -972,7 +992,7 @@ it("declares distinct enabled languages and protects the flag routes", async () 
   expect(html).toContain('<select name="lang" id="lang">');
   expect([...html.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m => [m[1], m[2]]))
     .toEqual([["de", "German"], ["es", "Spanish"], ["fr", "French"], ["it", "Italian"],
-      ["ja", "Japanese"], ["pt", "Portuguese"], ["ru", "Russian"], ["zz", "zz"]]);
+      ["ja", "Japanese"], ["nl", "nl"], ["pt", "Portuguese"], ["ru", "Russian"], ["zz", "zz"]]);
   expect(html).toContain('type="submit">Start</button>');
   redirect(await reviewer.browser.get("/review/flag"), "/review/flags");
   const before = await flagSnapshot();
@@ -999,6 +1019,16 @@ it("shows the source, three anonymous texts, age and script-free flag controls",
     "Translation A", "Papel cobre A", "Translation B", "Papel cobre B", "The arbiter&#39;s English", "Papel cobre English"]) {
     expect(html).toContain(text);
   }
+  expect(html).toContain('<div class="review-reference"><span>Settled original</span><div class="reading-text">Papel cobre</div></div>');
+  let readings = 0, buttons = 0;
+  const readingTexts: string[] = [];
+  await new HTMLRewriter().on(".reading", { element(el) {
+    readings++;
+    if (el.tagName === "button") buttons++;
+  }, text(chunk) { readingTexts.push(chunk.text); } }).transform(new Response(html)).text();
+  expect(readings).toBe(3);
+  expect(buttons).toBe(3);
+  expect(readingTexts.join("")).not.toContain("Settled original");
   expect(html).toContain('<details class="neither"><summary>Write it</summary>');
   expect(html).toContain('<textarea name="text" id="text">Papel cobre English</textarea>');
   expect(html).toContain('name="answer" value="text">Record English</button>');
@@ -1027,8 +1057,12 @@ it("shows the source, three anonymous texts, age and script-free flag controls",
     .toEqual([{ detail: '{"answer":"arbiter","lang":"pt"}' }]);
 });
 
-it("checks every flag object hash and stops after three broken flags", async () => {
-  const { flags, job } = await flaggedRound({ text: "Papel um\n\nPapel dois\n\nPapel três\n\nPapel quatro" });
+it("checks every flag object hash and serves a healthy flag after three broken ones", async () => {
+  const { flags, job } = await flaggedRound({ text: "Papel um\n\nPapel dois\n\nPapel três" });
+  const healthy = await flaggedRound({ collection: "healthy-hash-slips", text: "Papel quatro" });
+  await db.prepare("UPDATE flags SET opened_at = 1 WHERE round = ?").bind(job.round).run();
+  await db.prepare("UPDATE flags SET opened_at = 2 WHERE round = ?").bind(healthy.job.round).run();
+  expect(flags).toHaveLength(3);
   const reviewer = await flagReviewer("paper_hashes");
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
@@ -1047,10 +1081,11 @@ it("checks every flag object hash and stops after three broken flags", async () 
       else changed.passages[0].text = "Changed original";
       await bindings.SCANS.put(object, JSON.stringify(changed));
       warn.mockClear();
-      const response = await reviewer.browser.get("/review/flag?lang=pt");
-      expect(response.status).toBe(200);
-      expect(await response.text()).toContain("No more flags for you in this language now.");
-      expect(warn.mock.calls).toEqual(flags.slice(0, 3).map(id => [id]));
+      const { html, fields } = await flagOffer(reviewer.browser);
+      expect(fields.flag).toBe(healthy.flags[0]);
+      expect(html).toContain("Which paper colour is written?");
+      expect(html).toContain("Papel quatro");
+      expect(warn.mock.calls).toEqual(flags.map(id => [id]));
       await bindings.SCANS.put(object, original);
     }
     expect((await flagOffer(reviewer.browser)).fields.flag).toBe(flags[0]);

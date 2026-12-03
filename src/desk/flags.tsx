@@ -48,7 +48,7 @@ type Flag = {
 
 async function nextFlag(db: D1Database, scans: R2Bucket, person: string, lang: string, skip: string[]) {
   const omitted = [...skip];
-  for (let tries = 0; tries < 3; tries++) {
+  for (;;) {
     const flag = await db.prepare(`SELECT f.id, f.passage, f.opened_at, e.source, e.translation_a, e.translation_b, e.arbitration
       FROM flags f INDEXED BY flags_open JOIN english e ON e.id = f.round JOIN projects j ON j.id = f.collection
       WHERE f.status = 'open' AND f.language = ?2 AND j.state = 'open' AND e.pages IS NOT NULL
@@ -73,7 +73,7 @@ async function nextFlag(db: D1Database, scans: R2Bucket, person: string, lang: s
 export function flagRoutes(review: Hono<AccountEnv>) {
   review.get("/flags", async c => {
     const { results } = await c.env.DB.prepare(`SELECT DISTINCT p.data ->> '$.language' AS language FROM projects p
-      WHERE p.kind = 'collection' AND p.state = 'open' AND p.data ->> '$.translation' = 1 AND ${needsEnglish}
+      WHERE p.kind = 'collection' AND p.state = 'open' AND ${needsEnglish}
       ORDER BY language`).all<{ language: string }>();
     return reviewPage(c, <>
       <h2>Translation flags</h2>
@@ -109,7 +109,7 @@ export function flagRoutes(review: Hono<AccountEnv>) {
       {offer ? <>
         <div class="review-bar"><div class="review-reference"><b>{offer.arbiter.question}</b>
           <span>{waitingAge(offer.flag.opened_at, now())}</span></div></div>
-        <div class="reading"><span class="reading-tag">O</span><div class="reading-text"><small>Settled original</small>{offer.original.text}</div></div>
+        <div class="review-reference"><span>Settled original</span><div class="reading-text">{offer.original.text}</div></div>
         <form method="post" action="/review/flag">
           <input type="hidden" name="flag" value={offer.flag.id} />
           <input type="hidden" name="decision" value={randomId(16)} />

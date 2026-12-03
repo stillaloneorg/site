@@ -63,16 +63,15 @@ async function waiting(db: D1Database) {
 
 review.get("/", async c => {
   const projects = await openProjects(c.env.DB);
-  const { values } = await readTotals(c.env.DB, ["flags_waiting"]);
+  const { values } = await readTotals(c.env.DB, ["lines_waiting", "flags_waiting"]);
   return reviewPage(c, <>
     <div class="rule-cards">
       <div class="rule"><p>The page is the authority: copy what is there, mistakes included.</p></div>
       <div class="rule"><p>Nothing from knowledge: if it is cut off, it stays cut off.</p></div>
       <div class="rule"><p>Not sure? Skip. A wrong answer costs more than no answer.</p></div>
     </div>
-    {await waiting(c.env.DB)}
-    <Readout label="Translation flags waiting" value={values.flags_waiting?.toLocaleString("en-US") ?? "–"} detail="Across all collections." />
-    <p><a href="/review/flags">Decide translation flags</a></p>
+    <Readout label="Lines waiting" value={values.lines_waiting?.toLocaleString("en-US") ?? "–"} detail="Across all collections." />
+    <p>Translation flags waiting: {values.flags_waiting?.toLocaleString("en-US") ?? "–"} <a href="/review/flags">Decide translation flags</a></p>
     <form method="get" action="/review/line" class="review-start">
       <label for="collection">Collection</label>
       <select name="collection" id="collection">

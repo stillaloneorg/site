@@ -365,7 +365,7 @@ export async function sendEnglish(db: D1Database, bucket: R2Bucket, agent: strin
       || markCount(text) !== pins.get(id)!.marks) return invalid("text", id);
     const question = Object.hasOwn(entry, "question");
     if (question && (row.slot !== "arbiter" || typeof entry.question !== "string"
-      || !entry.question.trim() || entry.question.length > 500)) return invalid("question", id);
+      || !entry.question.trim() || [...entry.question].length > 500)) return invalid("question", id);
     entries.set(id, { id, text, ...(question ? { question: entry.question } : {}) });
     hashes.set(id, await hash(JSON.stringify([text, entry.question ?? null])));
   }
@@ -407,11 +407,11 @@ export async function sendEnglish(db: D1Database, bucket: R2Bucket, agent: strin
   if (work === "arbitration") {
     statements.push(
       db.prepare(`INSERT INTO flags (id, round, passage, collection, language, status, opened_at)
-        SELECT e.id || ':' || (passage.value ->> '$.id'), e.id, passage.value ->> '$.id', e.collection,
+        SELECT e.id || ':' || passage.value, e.id, passage.value, e.collection,
           j.data ->> '$.language', 'open', w.at
         FROM english e JOIN projects j ON j.id = e.collection JOIN events w ON w.id = e.arbitration
-        JOIN json_each(?2) passage ON true WHERE e.id = ?1 AND passage.value ->> '$.question' IS NOT NULL`)
-        .bind(row.round, json),
+        JOIN json_each(?2) passage ON true WHERE e.id = ?1`)
+        .bind(row.round, JSON.stringify(texts.filter(p => p.question !== undefined).map(p => p.id))),
       db.prepare(`UPDATE english SET ready_at = (SELECT at FROM events WHERE id = english.arbitration)
         WHERE id = ? AND NOT EXISTS (SELECT 1 FROM flags WHERE round = english.id AND status = 'open')`)
         .bind(row.round),
