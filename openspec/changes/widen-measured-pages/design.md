@@ -32,20 +32,19 @@ Non-goals: new vendor settings, IDs, events, labels for person pages (Open Quest
 
 ```ts
 const underneath = ["/l", "/pair"];
-const exact = ["/sign-in/confirm", "/_gallery"];
 export function eligiblePath(path: string) {
-  return !exact.includes(path) && !underneath.some(p => path === p || path.startsWith(p + "/"));
+  return path !== "/sign-in/confirm" && !underneath.some(p => path === p || path.startsWith(p + "/"));
 }
 ```
 
-`/l` and `/pair` are left out with everything under them; `/sign-in/confirm` (Open Question 4) and `/_gallery` exactly. The middleware acts when the method is GET, `eligiblePath(c.req.path)` holds, the content type is HTML, the status is 200, 404 or 500, and at least one ID is set. `c.req.path` is the decoded path Hono routed on, so the check sees what the router saw.
+`/l` and `/pair` are left out with everything under them; `/sign-in/confirm` (Open Question 4) exactly. The middleware acts when the method is GET, `eligiblePath(c.req.path)` holds, the content type is HTML, the status is 200, 404 or 500, and at least one ID is set. `c.req.path` is the decoded path Hono routed on, so the check sees what the router saw.
 
 Row 33's D-2 rejected a denylist because "a new route would be tracked by inheritance". That is now what Fred asks for (P131, P132). What replaces the allowlist's safety:
 
-1. **By construction, nothing after the path leaves the site.** GA4 receives `origin + path` and the path as its title, never the query, the fragment or the referrer (row 33 D-5). Clarity does not start on an address with `?`, nor with a fragment that is not an `id` on the page, nor after a page whose address had `?` or `#` (D-9). A token in a query, like `/pair?t=…`, cannot reach either tool on any page.
+1. **By construction, nothing after the path leaves the site.** GA4 receives `origin + path` and the path as its title, never the query, the fragment or the referrer (row 33 D-5). Clarity does not start on an address with `?`, nor with a fragment that is not an `id` on the page, nor (Open Question 2 at (a)) after a page whose address had `?` or `#` (D-9). A token in a query, like `/pair?t=…`, cannot reach either tool on any page.
 2. **A secret in the path is caught by a test.** A new test reads Hono's `app.routes` and, for every route registered for GET or for all methods whose pattern has `:` or `*`, requires it to be left out (`eligiblePath` false) or listed in the test's reviewed list. `app.routes` also lists `app.use` middleware, which cannot be told apart from an `all()` handler, so the reviewed list holds today's wildcard entries with a reason each: `/*` (the site-wide middleware), `/agents/*` and `/desk/*` (JSON or text only), `/benchmark/chart/:file` (an SVG, or the HTML 404, which sends no path). `/l/:token` is left out. A row that adds `/@:handle` or `/team/:id` gets a failing test and must decide; a row that adds a page with a fixed path does nothing. This is one short array, not a page list.
 3. **Error pages never send their path** (D-3), so a pasted token or email in a mistyped address goes nowhere.
-4. **Page text and inputs stay masked** for Clarity on every page (D-6).
+4. **Page text and inputs stay masked** for Clarity on every page (D-6). Attribute values (hidden inputs, link targets) are the one other way, held back by invariant 6 and by the marker run (task 5.5).
 5. **The notice never sits where its form would fail.** It is added only to a 200 response that does not send `Referrer-Policy: no-referrer` (D-3), so a future page that sends `no-referrer` gets the loader only, without anyone remembering the rule.
 
 Rejected: a run-time detector of token-like path segments (a regular expression on every response; it guesses, and a handle of 20 characters looks like a token); keeping a list with the new pages added (Fred asked for no list).
@@ -54,11 +53,11 @@ Rejected: a run-time detector of token-like path segments (a regular expression 
 
 P132 leaves out "the two pages whose address is a secret link, `/l/…` and `/pair…`". Neither address answers a page: both redirect at once, unless an error makes it a 500 (Context). The pages a person actually sees there are `/sign-in/confirm` and `/pair/approve`. `/pair/approve` is under `/pair…`. `/sign-in/confirm` is the same step of the sign-in link: it exists only while the link's token sits in the `__Host-sa_link` cookie, and it shows the email address in its title and heading. GA4 would get only `/sign-in/confirm`, but whether Clarity's script sends `document.title` unmasked is not verified [to check in task 6.4]. P132 does not name it, so Open Question 4 puts it to Fred; the draft leaves it out (option a), which costs one count per email sign-in and needs no check. `/sign-in` and `/sign-up` are measured as Fred listed. GitHub's return, `/auth/github/callback`, only redirects; if it fails with a 500 that page counts as `/500`.
 
-`/_gallery` is the staging-only design page, left out as the integrator's brief lists it among things that are not pages. Staging holds no ID; production's 404 there is left out too.
+`/_gallery` is not left out: only staging serves it, and staging never holds an ID ("176.6a"); production answers 404 there, counted as `/404` like any other. The integrator's brief listed it with the things that stay out, and that holds in every environment that can measure, without an entry.
 
 ### D-3. Error pages: the loader only, under a fixed label
 
-A 404 or 500 HTML response on an eligible path gets the loader when a tool is granted, with `data-label` = `/404` or `/500` and no `data-route`: the static-pages requirement forbids an error page to echo the path, and the typed path may hold a pasted secret. With `data-label`, `v2` skips its path check and gives GA4 `origin + label` and the label as its title. With Open Question 1 at (a), Clarity does not start when `data-label` is present: Clarity reads the address itself, and no setting changes the URL it records.
+A 404 or 500 HTML response on an eligible path gets the loader only when GA4 is granted, with `data-label` = `/404` or `/500`, `data-ga`, and no `data-route` or `data-clarity`: the static-pages requirement forbids an error page to echo the path, and the typed path may hold a pasted secret. With `data-label`, `v2` skips its path check and gives GA4 `origin + label` and the label as its title. With Open Question 1 at (a), Clarity is not offered there (no `data-clarity`, and `v2` would not start it beside a label anyway): Clarity reads the address itself, and no setting changes the URL it records. A visitor who granted only Clarity gets no loader on an error page.
 
 No notice is shown on an error page. The rule is general: the notice is added only to a 200 response that does not send `Referrer-Policy: no-referrer`, because such a page posts its forms with `Origin: null` and `postGuards` answer 403. Error pages send `no-referrer` (row 25 keeps a mistyped link out of referrers), and a visitor on a broken address should not be asked about measurement there anyway.
 
@@ -75,13 +74,13 @@ Row 33 left `/terms` out because it is where a visitor withdraws. That reason ho
 | Any eligible 200 page | origin + path / path | masked recording, only on an address with no `?` and an empty or in-page fragment, reached from an address with no `?` or `#` |
 | `/sign-in?next=/dashboard`, `/analytics?view=work` | origin + `/sign-in`, origin + `/analytics` | does not start (query) |
 | 404, 500 | origin + `/404`, `/500` | does not start (Open Question 1) |
-| `/l/…`, `/pair…`, `/sign-in/confirm`, `/_gallery` | nothing | nothing |
+| `/l/…`, `/pair…`, `/sign-in/confirm` | nothing | nothing |
 
-No measured page on `main` has a path or title that names a person. Profiles (row 21, drawn as `stillalone.org/@marta_r`) and team pages (row 20) will. Handles are public under the Terms, but the privacy text says "The site sends no handle". Open Question 2 asks what such a page sends. The route check (D-1) makes rows 20 and 21 face it when they add the route. A handle typed into Rankings' finder stays in the query, which no tool receives (D-9 covers the referrer).
+No measured page on `main` has a path or title that names a person. Profiles (row 21, drawn as `stillalone.org/@marta_r`) and team pages (row 20) will. Handles are public under the Terms, but the privacy text says "The site sends no handle". Under this rule such a page is measured like any other: GA4 gets its path with the handle, and Clarity records it masked at its address. Its route has a parameter, so the route check (D-1) stops rows 20 and 21 until they decide, with Fred, whether to send the path, send a fixed label as error pages do, or leave the page out, and change the privacy sentence to match. A handle typed into Rankings' finder stays in the query, which GA4 never receives; Open Question 2 covers the referrer.
 
 ### D-6. Signed-in pages and masking
 
-`/dashboard`, `/agent-setup` and `/sign-out-everywhere` are measured signed in or out. Masking does not depend on the page: `measure.js` sets `data-clarity-mask="true"` on the root before adding Clarity's tag, on top of the project's Strict mode (row 33 D-1, D-5). Tests that prove it:
+`/dashboard`, `/agent-setup` and `/sign-out-everywhere` are measured signed in or out; signed out, the "Sign in to continue" card counts as a view of the page asked for, as row 33 already counts `/agent-setup`. Masking does not depend on the page: `measure.js` sets `data-clarity-mask="true"` on the root before adding Clarity's tag, on top of the project's Strict mode (row 33 D-1, D-5). Tests that prove it:
 
 - `test/tracking.test.ts` "Clarity starts masked, only on a clean address" (the root is masked before the tag is added; unchanged);
 - "A signed-in page is eligible and private", extended to `/dashboard`: a signed-in `/dashboard` with both cookies granted carries one loader with `data-clarity` and `private, no-store`.
@@ -90,7 +89,7 @@ What a real recording holds is proved only by row 33's marker run (task 6.4), no
 
 ### D-7. Sign-in and sign-up
 
-`/sign-in` and `/sign-up` are measured on GET. Their email field (`/sign-in`) is an input, masked like every input. `/sign-up` holds the email in a hidden input, whose masking is not verified [to check in task 6.4, which now visits `/sign-up`]. Nothing is measured after a form posts: every POST, whatever it answers, is outside the rule (method GET only), and the pages that hold a link's token are left out (D-2). `/sign-in?link=expired` and `/sign-in?next=…` count as `/sign-in` and are not recorded (query). The notice's `back` keeps the path only, so a visitor on `/sign-in?next=/dashboard` who answers the notice returns to `/sign-in` and lands on Home after signing in. Row 33 accepted the same loss of the query on `/benchmark?model=x`. Keeping a validated `next` across the choice was considered and not built: it needs a special case in `back` for one page, and the visitor is one click from the page they wanted (Risks).
+`/sign-in` and `/sign-up` are measured on GET. Their email field (`/sign-in`) is an input, masked like every input. `/sign-up` holds the email in a hidden input, whose masking is not verified [to check in task 6.4, which now visits `/sign-up`]. Nothing is measured after a form posts: every POST, whatever it answers, is outside the rule (method GET only), and the pages that hold a link's token are left out (D-2). `/sign-in?link=expired` and `/sign-in?next=…` count as `/sign-in` and are not recorded (query). The notice's `back` now keeps the query (D-10). Without that, a newcomer pairing an agent would break: `/pair/approve` sends them to `/sign-in?next=%2Fpair%2Fapprove`, the first page with the notice; answering it returned them to bare `/sign-in`, `safeNext` turned the referrer into `/`, and after signing in they never saw the approval screen.
 
 ### D-8. Caching (P21)
 
@@ -110,7 +109,7 @@ Nothing at the edge holds a Worker's HTML today: the Worker uses no Cache API, a
 `public/assets/tracking/v2/measure.js` is `v1` with two changes:
 
 - **`data-label`.** When present, the path check is skipped (there is no `data-route`), GA4 uses the label for `page_location` (origin + label) and `page_title`, and Clarity does not start.
-- **The referrer.** Clarity does not start when `document.referrer` contains `?` or `#`. A link from `/rankings?find=marta_r` or `/sign-in?next=…` to a clean page would otherwise hand Microsoft the previous address. Row 33 cut a referrer gate because only its six pages could be the previous page; now every page can be. GA4 already sends an empty referrer.
+- **The referrer (Open Question 2 at (a)).** Clarity does not start when `document.referrer` contains `?` or `#`. A link from `/rankings?find=marta_r` to a clean page would otherwise hand Microsoft the previous address with a handle in it, and the privacy text says the site sends no handle. Row 33 left the referrer unchecked because pages that carry a token send `no-referrer` and `next` is an allowlisted path; Rankings' finder (row 19) arrived after it, and Rankings is now measured. No query on `main` holds a secret, so this protects only a typed handle. GA4 already sends an empty referrer.
 
 Everything else is unchanged. `v1` stays for cached pages (repository rule for `public/assets/`). About 200 more bytes raw [estimated: five lines]; `v1` is 3,087 bytes raw and 1,220 gzip [measured: row 33 build, task R.14].
 
@@ -118,7 +117,7 @@ A visitor whose browser holds a page carrying `v1` keeps `v1`'s behaviour for th
 
 ### D-10. Where `back` can return
 
-`destination(back)` cuts the query and fragment, then returns the path when it starts with `/`, `URL.canParse(path, origin)` holds, `new URL(path, origin)` has the site's origin and exactly that pathname, and `decodeURI(path)` (inside `try`) is eligible (D-1); otherwise `/terms#cookie-choices`. This refuses `//other.example/`, `/\\other.example/` (another origin), `//[` (cannot be parsed), `/a/../l/x` (the pathname changes), `/%6c/x` (decodes to a left-out path), a malformed `%`, and the left-out paths. Before, only six exact paths could pass, so the check is new.
+The notice's hidden `back` is the request path with its query. `destination(back)` cuts the fragment, then returns the parsed pathname and query when `back` starts with `/`, `URL.canParse(back, origin)` holds, and `new URL(back, origin)` has the site's origin and the same pathname as `back` before its query; otherwise `/terms#cookie-choices`. This refuses `//other.example/`, `/\\other.example/` (another origin), `//[` (cannot be parsed) and `/a/../x` (the pathname changes). Keeping the query fixes the pairing break of D-7 and row 33's accepted loss on `/benchmark?model=x`; the query only travels inside the site's own redirect, and no tool receives it. A crafted same-origin post could send its author to a left-out page; that leaks nothing, and `postGuards` refuse other sites' posts. Before, only six exact paths could pass, so the check is new.
 
 ### D-11. Privacy text and the Terms version
 
@@ -134,7 +133,7 @@ The privacy section is outside the accepted Terms (row 25 static-pages requireme
 
 - First render, every visitor: unchanged except the notice, now also on `/`, `/analytics`, `/rankings`, `/dashboard`, `/sign-in`, `/sign-up` and `/sign-out-everywhere` while a choice is missing. The notice with both tools adds 1,555 to 1,559 bytes raw and 578 to 605 gzip, no request [measured: row 33 build, task 4.2, on `/about`, `/roadmap`, `/benchmark`]. It is fixed at the bottom and pads the body, so nothing shifts; on a short page it may be the LCP element. The lab run (task 5.1, row 33's 4.3) now also covers `/`, `/rankings`, `/analytics`, `/sign-in` and `/sign-up`, where the notice must cover no form control at 390 px.
 - JavaScript before consent: 0 bytes. After consent: the loader tag (128 to 132 bytes [measured, row 33 task 4.2]) and `v2` (about 3.2 KB raw [estimated]); vendor scripts unchanged and still unmeasured (row 33 task 6.4).
-- Ease of use first (P123): one notice, the same everywhere, asked once per tool on whichever page a newcomer reaches first; a newcomer who never answers can still use every page. No new control, cookie or step. Efficiency second: no database read, no new request; one comparison against four paths per response.
+- Ease of use first (P123): one notice, the same everywhere, asked once per tool on whichever page a newcomer reaches first; a newcomer who never answers can still use every page. No new control, cookie or step. Efficiency second: no database read, no new request; one comparison against three paths per response.
 
 ### D-13. Invariants
 
@@ -164,8 +163,8 @@ The privacy section is outside the accepted Terms (row 25 static-pages requireme
 - Whether Clarity sends `document.title` unmasked is not verified; no measured page's title names a person or holds a secret today. Task 6.4 checks it.
 - Home's placeholder shows the notice without the site's styles until row 23 replaces it. Accepted: no environment holding an ID serves it now.
 - An error page reached by a visitor who has not chosen asks nothing, so it is counted only for visitors who said yes elsewhere.
-- After answering the notice on `/sign-in?next=/dashboard`, a visitor signs in and lands on Home, not on the Dashboard. Accepted: rare and one click away.
-- Clarity's recording starts only on a page reached without a query in the previous address; pages reached from a search or a filtered view are not recorded. GA4 still counts them.
+- A secret placed by a later row in an attribute (a hidden input, a link target) on a measured page would not be masked by text masking; invariant 6 forbids such a page and the marker run checks attributes.
+- With Open Question 2 at (a), pages reached from a search or a filtered view are not recorded; GA4 still counts them.
 
 ## Rollback
 
@@ -196,22 +195,37 @@ Refused, with reasons:
 - Running the lab checks before the build pull request instead of before an ID (Astra 12): with no ID nothing changes on any page; row 33 set the same point.
 - Keeping `v1` (Neon 14): `v1` is deployed to staging, and the repository rule gives every changed asset a new path.
 
+## Final-text review
+
+Fable (read-only) read `042bad3` and said "approve-with-fixes": one blocker, nine should-fix, eight nits. It found no way for a link, token, key or email to reach either vendor. Fixed in one commit:
+
+- Blocker: answering the notice on `/sign-in?next=%2Fpair%2Fapprove` dropped `next`, so a newcomer pairing an agent landed on Home and never saw the approval screen. `back` now keeps the query (D-7, D-10). This also answers Astra 11 from the draft round, refused there as rare.
+- `destination()` is cut to the same-origin and same-pathname check; the left-out and decoding steps protected nothing.
+- `/_gallery` leaves the left-out list (D-2).
+- The Clarity referrer check becomes Open Question 2, with its cost; the former Question 2 (pages that name a person) becomes a rule for rows 20 and 21, stopped by the route check (D-5).
+- Error pages: the loader only for GA4, without `data-clarity`.
+- Dashboard and Analytics deltas say "on first render" for other origins; task 3.1 matches the spec's route check; Question 4 states the `/sign-up` hidden email and the notice mid-sign-in; task 5.5 names the referrer and hard-stop cases; row 33's referrer reasons are stated correctly; risks, markers and file lists.
+
+Refused: removing Question 3 (the integrator's brief asks for it); cutting the `no-referrer` notice rule (one condition that keeps a later page from showing a broken form); the `CLAUDE.md` nit (its "Where things live" row exists at line 89).
+
 ## Open Questions for Fred
+
+The spec is written at the suggested answers.
 
 1. **Clarity on error pages.** Clarity reads the page address itself, so on a 404 it would record whatever the visitor typed, which can be a pasted link or an email address.
    - (a) GA4 counts error pages as `/404` and `/500`; Clarity does not record them. Costs: no recordings of error pages.
    - (b) Clarity records error pages too. Costs: Microsoft receives the typed address, which breaks invariant 6 whenever a visitor pastes a sign-in or pairing link with a typo, and the privacy text can no longer say the site sends no email address.
    - Suggestion: (a). The address is the only thing on an error page that can hold a secret, and GA4's count already shows how often visitors hit one.
-2. **Pages that name a person** (profiles `/@handle`, row 21; team pages, row 20; none exists yet).
-   - (a) Measure them like any page. Costs: Google and Microsoft each receive the handle in the address, next to their own browser identifier, so they can tell which profiles one browser looked at; the privacy sentence "The site sends no handle" changes to say a page's address can name a public handle; the row adds one line to the route check.
-   - (b) Count them under a fixed label (for example `/@`) and do not record them. Costs: no per-profile counts and no recordings of profiles; that row adds the label (one attribute, as error pages do).
-   - Suggestion: (a). Handles are public, the page is public, and Fred asked for every page.
+2. **Clarity after a page whose address had a query.** Clarity records the previous address (`document.referrer`). Today only one query carries something personal: a handle typed into Rankings' finder (`/rankings?find=marta_r`). No query holds a secret.
+   - (a) Clarity does not record a page reached from an address with `?` or `#`. Costs: no recordings of pages reached from a Rankings search or filter, `/analytics?view=work`, `/benchmark?model=…` or `/sign-in?next=…`; GA4 still counts them.
+   - (b) Clarity records them. Costs: Microsoft can receive a typed handle in the previous address, and the privacy sentence "The site sends no handle" must say that a previous page's address may hold one.
+   - Suggestion: (a). Handles are public, but the privacy text promises none is sent, and the lost recordings are a small share of visits.
 3. **Terms version.** The privacy section sits outside the accepted Terms, and row 33 changed it without a new version.
    - (a) Keep `TERMS_VERSION` at "1". Costs: none; the privacy page changes as row 33's did.
    - (b) Raise it to "2". Costs: every person with an account must accept the Terms again at next sign-in (row 04's "The Terms have changed" page) for a change that is not in the Terms, and the privacy requirement's line "The accepted Terms text and its version SHALL NOT change" is changed here too.
    - Suggestion: (a). Nobody accepts the privacy section, and nothing is published yet.
-4. **`/sign-in/confirm`, the page the emailed sign-in link opens.** P132 leaves out `/l/…`, which only redirects there. This page lives only while the link's token sits in a cookie, and it shows the email address in its title and heading.
+4. **`/sign-in/confirm`, the page the emailed sign-in link opens.** P132 leaves out `/l/…`, which only redirects there. This page lives only while the link's token sits in a cookie, and it shows the email address in its title and heading. For comparison, `/sign-up` is measured by both tools under P132 and holds the same email in a hidden input, whose masking task 5.5 must prove.
    - (a) Leave it out of both tools. Costs: no count of confirmed email sign-ins.
-   - (b) GA4 counts it under its fixed path; Clarity does not record it. Costs: one more exception in the loader rule; Google learns nothing beyond the path.
-   - (c) Both tools, after its title becomes "Confirm sign-in" (the email stays in the masked heading). Costs: a change to row 04's page; Microsoft records a masked page that held an email address, which task 6.4 must check.
-   - Suggestion: (a). It is the sign-in link's own page in all but address, and its count adds nothing that `/sign-in` and the Dashboard do not show.
+   - (b) GA4 counts it under its fixed path; Clarity does not record it. Costs: one more exception in the loader rule; the notice can appear there in the middle of signing in.
+   - (c) Both tools, after its title becomes "Confirm sign-in" (the email stays in the masked heading). Costs: a change to row 04's page; the notice mid-sign-in; Microsoft records a masked page that held an email address, which task 5.5 must check.
+   - Suggestion: (a). It is the sign-in link's own page in all but address, it keeps the notice out of the middle of signing in, and its count adds nothing that `/sign-in` and the Dashboard do not show.

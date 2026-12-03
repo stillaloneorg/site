@@ -6,26 +6,28 @@
 ## MODIFIED Requirements
 
 ### Requirement: Every page a person browses can carry measurement, except the secret-link pages
-A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either followed by `/`, or is exactly `/sign-in/confirm` or `/_gallery`; no other path SHALL be left out by name. The Worker SHALL add the consent notice or the measurement loader only to a response to a GET request on an eligible path whose content type is HTML and whose status is 200, 404 or 500, and only when `GA4_MEASUREMENT_ID` or `CLARITY_PROJECT_ID` is a non-empty string; such a response is an *eligible page*. Every other response SHALL pass unchanged. Signed-in and signed-out requests SHALL be treated alike. The notice SHALL appear only on an eligible page with status 200 that is not `/terms` and does not send `Referrer-Policy: no-referrer`; every other eligible page SHALL carry at most the loader. On a 200 page the loader's `data-route` SHALL be the request path. On a 404 or 500 page the loader SHALL carry `data-label` equal to `/404` or `/500` and no `data-route`, and the response SHALL hold the requested path or query nowhere. Every eligible page, whatever the cookies, SHALL carry `Cache-Control` containing `private`, and SHALL keep any `no-store` already set. Every route registered for GET or for all methods whose path has a parameter or a wildcard SHALL either be left out by name or be named, with its reason, in the test suite's reviewed list, so that a route carrying a secret in its address cannot be measured by default.
+A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either followed by `/`, or is exactly `/sign-in/confirm`; no other path SHALL be left out by name. The Worker SHALL add the consent notice or the measurement loader only to a response to a GET request on an eligible path whose content type is HTML and whose status is 200, 404 or 500, and only when `GA4_MEASUREMENT_ID` or `CLARITY_PROJECT_ID` is a non-empty string; such a response is an *eligible page*. Every other response SHALL pass unchanged. Signed-in and signed-out requests SHALL be treated alike. The notice SHALL appear only on an eligible page with status 200 that is not `/terms` and does not send `Referrer-Policy: no-referrer`; every other eligible page SHALL carry at most the loader. The notice's hidden `back` SHALL be the request path with its query. On a 200 page the loader's `data-route` SHALL be the request path. On a 404 or 500 page the loader SHALL be added only when GA4 is granted, with `data-label` equal to `/404` or `/500`, `data-ga`, and no `data-route` or `data-clarity`, and the response SHALL hold the requested path or query nowhere. Every eligible page, whatever the cookies, SHALL carry `Cache-Control` containing `private`, and SHALL keep any `no-store` already set. Every route registered for GET or for all methods whose path has a parameter or a wildcard SHALL either be left out by name or be named, with its reason, in the test suite's reviewed list, so that a route carrying a secret in its address cannot be measured by default.
 
 #### Scenario: Pages a person browses carry measurement
 - **GIVEN** both vars hold test values
 - **WHEN** `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, `/benchmark`, `/analytics`, `/rankings`, `/sign-in`, `/dashboard` and `/agent-setup` are requested signed out with `__Host-sa_analytics=granted` and `__Host-sa_recordings=granted`, `/sign-up` with a pending sign-up and the same cookies, and `/sign-out-everywhere` signed in with the same cookies
 - **THEN** each response is 200 with one `<script defer src="/assets/tracking/v2/measure.js"` whose `data-route` is the request path, with `data-ga` and `data-clarity`, no `data-label` and no notice
 - **AND** the same requests with no choice cookie each carry one `aside.consent` whose hidden `back` is the request path, except `/terms`, which carries no notice
+- **AND** `/sign-in?next=%2Fpair%2Fapprove` with no choice cookie carries a notice whose hidden `back` is `/sign-in?next=%2Fpair%2Fapprove`
 - **AND** none of these responses sends `Referrer-Policy: no-referrer`
 
 #### Scenario: Secret-link pages and things that are not pages get nothing
 - **GIVEN** both vars hold test values and both choice cookies are `granted`
-- **WHEN** `/l/abc`, `/l/`, `/pair?t=abc`, `/pair/approve`, `/pair/approve?link=expired`, `/_gallery`, `/agents/me`, `/desk/scan`, `/benchmark/chart/pairs.svg`, `/health`, `/agents.txt` and `/auth/github/callback` are requested, `/sign-in/confirm` is requested with a valid sign-in link cookie and answers 200 HTML, and POSTs are sent to `/sign-in`, `/sign-up` and `/agent-setup`
+- **WHEN** `/l/abc`, `/l/`, `/pair?t=abc`, `/pair/approve`, `/pair/approve?link=expired`, `/agents/me`, `/desk/scan`, `/benchmark/chart/pairs.svg`, `/health`, `/agents.txt` and `/auth/github/callback` are requested, `/sign-in/confirm` is requested with a valid sign-in link cookie and answers 200 HTML, and POSTs are sent to `/sign-in`, `/sign-up` and `/agent-setup`
 - **THEN** no response contains `measure.js`, an `aside.consent` element or either test value
 - **AND** the same holds with no choice cookie
 
 #### Scenario: Error pages are counted under a fixed label, without the path or a notice
 - **GIVEN** both vars hold test values
-- **WHEN** `/no-such-page/marta@example.org?t=abc` (404) and, with a session cookie and a database whose reads throw, `/status?x=marta` (500) are requested with both choice cookies `granted`
-- **THEN** each response carries one `v2` loader with `data-label` equal to `/404` or `/500` respectively, `data-ga` and `data-clarity`, no `data-route` and no `aside.consent`
-- **AND** neither response contains `no-such-page`, `marta` or `abc`
+- **WHEN** `/no-such-page/zq7mail@example.org?t=zq7token` (404) and, with a session cookie and a database whose reads throw, `/status?x=zq7mail` (500) are requested with both choice cookies `granted`
+- **THEN** each response carries one `v2` loader with `data-label` equal to `/404` or `/500` respectively and `data-ga`, no `data-route`, no `data-clarity` and no `aside.consent`
+- **AND** neither response contains `no-such-page`, `zq7mail` or `zq7token`
+- **AND** with only `__Host-sa_recordings=granted`, neither response carries the loader
 - **AND** each keeps `Referrer-Policy: no-referrer` and carries `Cache-Control: private, no-store`
 - **AND** with no choice cookie neither response carries the notice or the loader
 
@@ -58,11 +60,11 @@ A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either fo
 - **AND** the same check, given the registered routes plus a GET route `/x/:token`, fails and names `/x/:token`
 
 ### Requirement: The choices are a form post to the Terms address
-`POST /terms` SHALL accept, with the account POST guards (same-origin check, `no-store`) and whether or not a var is set: `offer`, repeated, naming `analytics` or `recordings`; checkboxes `analytics` and `recordings` whose only value is `granted`; `decline`; and `back`. For each offered tool it SHALL set that tool's cookie to `granted` when its box was ticked and `decline` is absent, and to `denied` otherwise, and SHALL leave a tool that was not offered unchanged. Each cookie SHALL last 180 days, with Secure, SameSite=Lax and Path=/, and SHALL NOT be HttpOnly, so that the loader can recheck it. When analytics is set to `denied` it SHALL expire the request cookies `_ga` and every one whose name starts with `_ga_`; when recordings is set to `denied` it SHALL expire `_clck` and `_clsk`, host-only and for the request's host; it SHALL expire no other cookie. It SHALL answer 303 to `back` without its query or fragment when that path starts with `/`, can be parsed against the site's origin, resolves to that origin and that same pathname, and is eligible once percent-decoded; and to `/terms#cookie-choices` otherwise, including when any of these steps fails. No `offer`, an unknown `offer`, or a box value other than `granted` SHALL answer 400 and set nothing. Neither a GET nor a POST of `/terms` SHALL record an acceptance of the Terms.
+`POST /terms` SHALL accept, with the account POST guards (same-origin check, `no-store`) and whether or not a var is set: `offer`, repeated, naming `analytics` or `recordings`; checkboxes `analytics` and `recordings` whose only value is `granted`; `decline`; and `back`. For each offered tool it SHALL set that tool's cookie to `granted` when its box was ticked and `decline` is absent, and to `denied` otherwise, and SHALL leave a tool that was not offered unchanged. Each cookie SHALL last 180 days, with Secure, SameSite=Lax and Path=/, and SHALL NOT be HttpOnly, so that the loader can recheck it. When analytics is set to `denied` it SHALL expire the request cookies `_ga` and every one whose name starts with `_ga_`; when recordings is set to `denied` it SHALL expire `_clck` and `_clsk`, host-only and for the request's host; it SHALL expire no other cookie. It SHALL answer 303 to `back`, keeping its query and dropping its fragment, when `back` starts with `/`, can be parsed against the site's origin, and resolves to that origin and the same pathname; and to `/terms#cookie-choices` otherwise, including when parsing fails. No `offer`, an unknown `offer`, or a box value other than `granted` SHALL answer 400 and set nothing. Neither a GET nor a POST of `/terms` SHALL record an acceptance of the Terms.
 
 #### Scenario: Allowing one tool and returning
 - **WHEN** a same-origin form posts `offer=analytics`, `offer=recordings`, `recordings=granted` and `back=/benchmark?model=x`
-- **THEN** the reply is 303 to `/benchmark`, sets `__Host-sa_recordings=granted` and `__Host-sa_analytics=denied`, each with `Max-Age=15552000`, `Secure`, `SameSite=Lax` and `Path=/`, without `HttpOnly`
+- **THEN** the reply is 303 to `/benchmark?model=x`, sets `__Host-sa_recordings=granted` and `__Host-sa_analytics=denied`, each with `Max-Age=15552000`, `Secure`, `SameSite=Lax` and `Path=/`, without `HttpOnly`
 - **AND** no Terms acceptance is written
 
 #### Scenario: A tool that was not offered keeps its choice
@@ -72,17 +74,17 @@ A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either fo
 
 #### Scenario: Declining clears only the tools' own cookies
 - **GIVEN** `GA4_MEASUREMENT_ID` empty and a request carrying `_ga=GA1.1.1`, `_ga_ABC123=GS1.1`, `_clck=x`, `_clsk=y` and `_gat_other=1`
-- **WHEN** it posts `offer=analytics`, `offer=recordings`, `analytics=granted`, `decline=all` and `back=/l/token`
+- **WHEN** it posts `offer=analytics`, `offer=recordings`, `analytics=granted`, `decline=all` and `back=//other.example/x`
 - **THEN** the reply is 303 to `/terms#cookie-choices`, sets both choice cookies to `denied`, expires `_ga`, `_ga_ABC123`, `_clck` and `_clsk` with `Max-Age=0`, and leaves `_gat_other` alone
 
 #### Scenario: A cross-site post or a malformed form changes nothing
 - **WHEN** a post with a foreign `Origin` sends `offer=analytics` and `analytics=granted`, a same-origin post sends `offer=ads`, and a same-origin post sends `offer=analytics` and `analytics=yes`
 - **THEN** the first reply is 403, the others are 400, and none sets a cookie
 
-#### Scenario: The form returns only to an eligible path on the site
-- **WHEN** a same-origin form posts `offer=analytics` and `analytics=granted` with `back` set in turn to `/dashboard?x=1#y`, `/`, `//other.example/x`, `/\other.example/x`, `/.//other.example`, `//[`, `/a/../l/x`, `/%6c/x`, `/%E0%A4%A`, `/sign-in/confirm` and `/pair/approve`
-- **THEN** the first two replies are 303 to `/dashboard` and `/`, and every other reply is 303 to `/terms#cookie-choices`, none of them a 500
-- **AND** `/%2F%2Fx` and `/%5Cx` answer 303 to exactly those same-origin paths
+#### Scenario: The form returns to the same page on the site, query included
+- **WHEN** a same-origin form posts `offer=analytics` and `analytics=granted` with `back` set in turn to `/sign-in?next=%2Fpair%2Fapprove`, `/dashboard?x=1#y`, `/`, `/%2F%2Fx`, `/%5Cx`, `//other.example/x`, `/\other.example/x`, `/.//other.example`, `//[` and `/a/../x`
+- **THEN** the first five replies are 303 to `/sign-in?next=%2Fpair%2Fapprove`, `/dashboard?x=1`, `/`, `/%2F%2Fx` and `/%5Cx`, and every other reply is 303 to `/terms#cookie-choices`, none of them a 500
+- **AND** `GET /sign-in?next=%2Fpair%2Fapprove` then offers the sign-in form with `next` equal to `/pair/approve`
 
 
 
