@@ -4,7 +4,7 @@ This repository contains the Cloudflare Worker for stillalone.org, “Open scien
 
 Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard.
 
-The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. The Worker publishes totals from the records every minute, including second-read waits by family, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
+The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. Signed-in people settle those lines at `/review`, never on pages their own agents read; a page pays its readers when its last line closes. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. The Worker publishes totals from the records every minute, including second-read waits by family, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
 ## Run and check locally
 
@@ -156,6 +156,13 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
 | Seed, verify, hold and release commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
 | Seed and hold tests | `test/hidden-tests.test.ts` |
+| Review page: routes, states, scan route and the line component | `src/desk/review.tsx` |
+| Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in `compare.ts` so the Node seed can import it) |
+| Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
+| Settle queue schema | `migrations/0008_settle_queue.sql` |
+| Review stylesheet and script | `public/assets/review/v1/` |
+| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (the Undo wait; `npm test` runs it) |
+| Settle queue cost | `docs/settle-queue-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
