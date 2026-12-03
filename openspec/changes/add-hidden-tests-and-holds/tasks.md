@@ -20,29 +20,29 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/desk/pool.ts` (`seedSet`, `verifySet`), `scripts/pool.ts` (`seed`, `verify`), `test/hidden-tests.test.ts`.
 
-- [ ] 3.1 Write the tests below first; record the red run
-- [ ] 3.1.1 The seed keeps both readings and every decision of a settled page
-- [ ] 3.1.2 The seed reads back and a changed byte fails
-- [ ] 3.1.3 Nothing of the seed is in D1 or the nightly export
-- [ ] 3.1.4 Unit tests of `pool.ts`: canonical bytes and digest stable under key order; kind `same` for byte-equal spans of an invented line-pair fallback; `effort` and `scan_sha256` null when absent
-- [ ] 3.2 Implementation (export row 09's step 7.1 exclusion test from `compare.ts` if its build did not), with the thin `scripts/pool.ts` adapter and its `node --test` smoke test beside `scripts/load-scans-test.ts`; record the green run
+- [x] 3.1 Write the tests below first; record the red run [`0df7ff6`; red 20:10: the file fails with "Cannot find module '../src/desk/pool'"]
+- [x] 3.1.1 The seed keeps both readings and every decision of a settled page
+- [x] 3.1.2 The seed reads back and a changed byte fails
+- [x] 3.1.3 Nothing of the seed is in D1 or the nightly export
+- [x] 3.1.4 Unit tests of `pool.ts`: canonical bytes and digest stable under key order; kind `same` for byte-equal spans of an invented line-pair fallback; `effort` and `scan_sha256` null when absent
+- [x] 3.2 Implementation (export row 09's step 7.1 exclusion test from `compare.ts` if its build did not), with the thin `scripts/pool.ts` adapter and its `node --test` smoke test beside `scripts/load-scans-test.ts`; record the green run [`c7c92fe`: `compare.ts` exports `clause`; green 20:49: `test/hidden-tests.test.ts` 6 passed, `node --test scripts/pool-test.ts` 2 passed]
 
 ## 4. Fred's hold
 
 - **Files:** `src/desk/pool.ts` (the hold and release SQL), `scripts/pool.ts` (`hold`, `release`), `test/hidden-tests.test.ts`.
 
-- [ ] 4.1 Write the tests below first; record the red run
-- [ ] 4.1.1 Fred's hold stops one owner's agents of a family and his release restores them
-- [ ] 4.1.2 The hold SQL builder refuses a bad owner id, an unknown family, a note over 200 characters or with control characters, and doubles single quotes
-- [ ] 4.2 Implementation; record the green run
+- [x] 4.1 Write the tests below first; record the red run [`c9fe099`; red 21:07: 2 failed with "holdStatements is not a function", 6 passed]
+- [x] 4.1.1 Fred's hold stops one owner's agents of a family and his release restores them
+- [x] 4.1.2 The hold SQL builder refuses a bad owner id, an unknown family, a note over 200 characters or with control characters, and doubles single quotes
+- [x] 4.2 Implementation; record the green run [`af27988`; green 21:25: 8 passed; mutation without the command-key check: 1 failed]
 
 ## 5. Documents and checks
 
 - **Files:** `docs/decisions.md`, `README.md`, `CLAUDE.md`, `AGENTS.md`.
 
-- [ ] 5.1 `docs/decisions.md`, `README.md`, `CLAUDE.md` ("Where things live": `pool.ts`, `scripts/pool.ts`; "State") and `AGENTS.md`
-- [ ] 5.2 Record size per page record, `seed` run time and R2 operations of the staging run (6.2) in `docs/decisions.md`
-- [ ] 5.3 `npm run typecheck`, `npm test`, `openspec validate add-hidden-tests-and-holds --strict`; the site-shell budget unchanged (no file under `public/`, `src/design/`, `src/accounts/`)
+- [x] 5.1 `docs/decisions.md`, `README.md`, `CLAUDE.md` ("Where things live": `pool.ts`, `scripts/pool.ts`; "State") and `AGENTS.md` [`0609234`: decisions 96 to 100 and a row 10 section; README commands; the two instruction files identical]
+- [ ] 5.2 Record size per page record, `seed` run time and R2 operations of the staging run (6.2) in `docs/decisions.md` [owed with 6.2; `docs/decisions.md` names it as owed]
+- [x] 5.3 `npm run typecheck`, `npm test`, `openspec validate add-hidden-tests-and-holds --strict`; the site-shell budget unchanged (no file under `public/`, `src/design/`, `src/accounts/`) [21:35: tsc clean; 20 files, 309 tests passed in 8.6 s; `node --test` pool and load-scans 9 passed; valid; `git diff 76e45f0 -- public src/design src/accounts` empty, 0 bytes per page]
 
 ## 6. Staging (owed; each step on Fred's word)
 
