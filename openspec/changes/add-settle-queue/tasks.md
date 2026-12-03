@@ -31,7 +31,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 4.1 Tests first: the sign-in, nearest-first, tie and recut, own-work, scan, anonymous pair, second-person, Skip and Undo, no-script, and both timing scenarios; record the red run [measured: `e06bbc2`; red 2026-12-03, Workers tests failing on 404 and `safeNext`, `node --test test/review-script.node-test.ts` 4/4 failing on the missing script]
 - [x] 4.2 `0008`; the choice query, the eligibility guard shared by offer, scan and POST; the routes and states of D-2; the scan route; `safeNext` gains `/review`; record the green run [measured: `9dd951c`, `5e4c157`; `npm test` 334 + 4 green at `5e4c157` (336 from `2add7da`); one mutation per guard (offer owner, scan owner, scan, open, receipt, order, timing filter, readable) turned the suite red]
 - [x] 4.3 Stylesheet and script under the new versioned path; colours only through tokens; the design test still green (invariants 10 and 11) [measured: `5e4c157`, `public/assets/review/v1/`; `test/design.test.ts` green]
-  Cut: The two insert buttons did not fit the 2,048 B script budget; the required script measures 2,041 B, so D-7 uses the always-visible gap marks hint.
+  Cut, then built: the two insert buttons did not fit the 2,048 B script budget (the required script measured 2,041 B). On the owner's word (P149, 243a) the budget rose to 2,400 B and the buttons were built [measured: `review.js` 2,397 B, gzip -9 949 B, Brotli 786 B; Node tests for insert at the cursor, wrap, no selection and a held answer, one mutation each red]; without the script the hint reads "Gap marks: `[illegible]` `[?word?]`".
 
 ## 5. Settled original
 
@@ -52,6 +52,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 7.1 `npm run typecheck`, `npm test`, `openspec validate add-settle-queue --strict` [measured: 2026-12-03, typecheck clean; 21 files, 336 Workers tests in 11.8 s and 4 Node tests; the change is valid]
 - [x] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": Review routes, `settle.ts`, `0008`, review assets; "State"), `docs/decisions.md` [rows 140 to 147; 101 to 139 are reserved for rows 24, 22, 19, 33, `widen-easter-eggs` and `strengthen-algorand-roadmap`]
 - [ ] 7.3 Pull request into `feat/add-settle-queue` with the results; the callers of `decideLine` and `agreedText` listed
+- [x] 7.4 MODIFIED deltas `specs/dashboard/spec.md` and `specs/agent-keys/spec.md`: row 22's unarchived scenarios and requirement sentences that required "Settling is not open yet." now require the cards' links to `/review`, as the code and `test/dashboard.test.ts` already do; row 22's own files are left as approved (OpenSpec amends through deltas) [measured: `openspec validate --all --strict`]
 
 ## 8. Staging run (owed, on Fred's word)
 

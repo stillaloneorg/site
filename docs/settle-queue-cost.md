@@ -37,7 +37,7 @@ The offer stays under the design's 50 ms of D1 time at 10,000 open lines, so no 
 
 | File | Uncompressed | gzip -9 | Brotli q11 | Budget |
 | --- | ---: | ---: | ---: | --- |
-| `public/assets/review/v1/review.js` | 2,041 B | 790 B | 629 B | 2,048 B uncompressed |
+| `public/assets/review/v1/review.js` | 2,397 B | 949 B | 786 B | 2,400 B uncompressed (2,048 B until P149; 2,041 B, 790 B and 629 B before the insert buttons) |
 | `public/assets/review/v1/review.css` | 3,923 B | 1,207 B | 988 B | 4 KB uncompressed |
 
 Only Review loads them; the script only on the line state, with `defer`. The shell, tokens and shared stylesheet are unchanged, so every other page adds 0 bytes [measured: `git diff` of `src/design`, `public/assets/v1`, `v2`, `v3` and `public/_headers` is empty].
