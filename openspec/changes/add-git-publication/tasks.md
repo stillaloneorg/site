@@ -16,10 +16,10 @@ Writer: the executor the integrator names at build time (P118: Sol or Sonnet onc
 - [x] 2.1 Fred answers the questions put to him; the answers are recorded under "Answers" in `design.md`
 - [x] 2.2 Rows 10, 11 and 12 built and merged to `main`; this proposal rebased on the merged names (`settledPage`, `englishDocument`, migration numbers), differences listed in the pull request
 - [x] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
-- [ ] 2.4 **Fred:** GitHub → organisation `stillaloneorg` → Settings → GitHub Apps → Still Alone Publisher → Configure → Repository access: `archive-staging` and `archive` are selected (permissions are already contents and pull requests write)
-- [ ] 2.5 **Fred:** give the exact `Signed-off-by:` line the App's archive commits carry as operator (P8); it goes into `publication.ts` as a constant
+- [ ] 2.4 **Fred (the on-switch: last, after the merge and migration `0010` on staging):** GitHub → organisation `stillaloneorg` → Settings → GitHub Apps → Still Alone Publisher → Configure → Repository access → "Only select repositories" → add `archive-staging` → Save. Add `archive` only when production is deployed. Permissions stay as they are (contents write, pull requests write, metadata read)
+- [ ] 2.5 **Fred (blocks the merge):** open `src/desk/publication.ts` at the `signOff` constant, which reads `Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>`; reply "2.5 confirmed" or give the exact `Signed-off-by:` line to use instead (P8). It goes into every archive commit and cannot be changed afterwards
 - [x] 2.6 Row 11 merged: `scripts/rules/layout-2.ts` and its sum are taken from `compare.ts` as row 11 leaves it
-- [ ] 2.7 **Fred:** in `archive-staging` and `archive`, Settings → General → Pull Requests → "Automatically delete head branches" on (otherwise one branch per document accumulates against GitHub's branch limit)
+- [ ] 2.7 **Fred (blocks the staging run, not the merge):** in `archive-staging`, then `archive`, Settings → General → Pull Requests → tick "Automatically delete head branches" (otherwise one branch per document accumulates against GitHub's branch limit; both are `false` today). The command equivalent is `gh api -X PATCH repos/stillaloneorg/archive-staging -F delete_branch_on_merge=true`, then the same for `archive`
 
 ## 3. Token helper and migration
 
@@ -51,7 +51,7 @@ Writer: the executor the integrator names at build time (P118: Sol or Sonnet onc
 
 - [x] 6.1 Tests first: "The verifier reproduces the text and fails on one changed character", plus exit 2 for a missing file and an unknown rule, and exit 1 for an extra `d001.en.md` on an English document; record the red run. Built in a local clone and handed over as a patch (decision 180). The scenario is split into "shared fixture verifies without local scans" and one "one changed character in d001… fails …" test per file. Red: 32 of 34 fail with `verify.ts` set aside (the two sum tests do not need it).
 - [x] 6.2 `verify.ts` (D-8), the rule copy and its sum, the fixtures copied from the site with the same sums; `node --test scripts/` green on Node 24. Green 35 of 35, run locally on Node 26; the workflow pins 24. Rule and fixtures are `cmp`-identical to the site's. 12 hand mutations of `verify.ts` are all red.
-- [ ] 6.3 The workflow (the base commit's verifier, targets from `git diff -z`); one pull request in each archive repository; Fred merges them before the staging run. The workflow is written and in the patch. The two pull requests are owed: this build may not write to a real repository.
+- [ ] 6.3 The workflow (the base commit's verifier, targets from `git diff -z`); one pull request in each archive repository; Fred merges them before the staging run. The workflow is written and in the patch. The two pull requests are owed: this build may not write to a real repository. After the fix round the archive half is two patches on `c04b170`; the integrator opens one pull request in each repository from them. **Fred (blocks the first document pull request, not the site merge):** GitHub → `stillaloneorg/archive-staging` → Pull requests → "Add the document verifier, its workflow and licence…" → Files changed (check `scripts/`, `.github/workflows/verify.yml`, `LICENSE`) → Merge pull request; then the same in `stillaloneorg/archive`. The workflow must be on `main` before any document pull request opens, or that pull request gets no check
 
 ## 7. Cost note and knowledge layer
 
@@ -60,10 +60,10 @@ Writer: the executor the integrator names at build time (P118: Sol or Sonnet onc
 
 ## 8. Staging run (owed, on Fred's word)
 
-- [ ] 8.1 Before any slice publication (P97): Fred says whether "discarded" deletes `archive-staging` with its branches, pull requests and history, or only empties it; recorded in `docs/decisions.md`
+- [ ] 8.1 Before any slice publication (P97), and before the merge if `archive-staging` is already selected in 2.4: Fred chooses (a) after the slice, delete `stillaloneorg/archive-staging` with its branches, pull requests and history, and recreate it empty for later staging runs, or (b) only empty it with a later commit. Under invariant 5 only (a) removes the seed pages from Git: history and `refs/pull/*` keep them under (b). Recorded in `docs/decisions.md`
 - [ ] 8.2 Migration `0010` on `stillalone-staging`; the build deployed to staging; the archive pull requests of task 6.3 merged
 - [ ] 8.3 The settled, translated documents of ARX 0197 [measured: four documents, row 09's staging cut] published to `archive-staging` only, under P97's handling of the first slice; Fred merges each pull request after the workflow passes; nothing goes to `archive`
-- [ ] 8.4 Record, without names, readings or answers: pull requests, landed commits, E6, `documents_finished`, GitHub calls per step, bytes per file and per request, tick times; lost replies are covered by the tests, not drilled on staging
+- [ ] 8.4 Record, without names, readings or answers: pull requests, landed commits, E6, `documents_finished`, GitHub calls per step, bytes per file and per request, the tree request size, tick times, and the D1 calls and CPU of the opening tick of the largest document (`settledDocument` runs twice for a document not in English, and D1's 1,000 queries per invocation are shared with the other minute jobs; cut the double read only if a measured failure shows; review finding 14); lost replies are covered by the tests, not drilled on staging. Fred never presses "Update branch" on a `publish/` branch
 - [ ] 8.5 Someone with staging access runs the verifier on a clean machine at a landed commit, from the archive's README only, and records the commands, Node version and exit codes for row 15
 
 The pull request to `main` lists the staging results or marks each one owed.
