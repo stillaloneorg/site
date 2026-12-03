@@ -117,6 +117,8 @@ A visitor whose browser holds a page carrying `v1` keeps `v1`'s behaviour for th
 
 ### D-10. Where `back` can return
 
+Built from the raw request path and query: the notice must return the visitor to the address they typed, and the routed path is decoded (`/%61bout` routes as `/about`), so a decoded `back` would send them to a different spelling than the one they are on; the value is escaped and goes only back to that visitor.
+
 The notice's hidden `back` is the request path with its query. `destination(back)` cuts the fragment, then returns the parsed pathname and query when `back` starts with `/`, `URL.canParse(back, origin)` holds, and `new URL(back, origin)` has the site's origin and the same pathname as `back` before its query; otherwise `/terms#cookie-choices`. This refuses `//other.example/`, `/\other.example/` (another origin), `//[` (cannot be parsed) and `/a/../x` (the pathname changes). Keeping the query fixes the pairing break of D-7 and row 33's accepted loss on `/benchmark?model=x`; the query only travels inside the site's own redirect, and no tool receives it. A crafted same-origin post could send its author to a left-out page; that leaks nothing, and `postGuards` refuse other sites' posts. Before, only six exact paths could pass, so the check is new.
 
 ### D-11. Privacy text and the Terms version
