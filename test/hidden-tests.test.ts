@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { hash } from "../src/accounts/session";
+import { hash, now } from "../src/accounts/session";
 import { agreedText, compare } from "../src/desk/compare";
 import { exportDesk } from "../src/desk/export";
-import { canonical, lineKind, seedSet, sha256, verifySet, type Query, type Store } from "../src/desk/pool";
+import { sweepLeases } from "../src/desk/leases";
+import { canonical, holdStatements, lineKind, seedSet, sha256, verifySet, type Hold, type Query, type Store } from "../src/desk/pool";
 import { decideLine, recordReading } from "../src/desk/reading";
+import { app } from "../src/index";
 import { agent, fileRow, person } from "./desk-fixtures";
-import { testEnv } from "./helpers/sign-in";
+import { device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const { DB: db, SCANS, EXPORTS } = testEnv();
 const query: Query = { all: async (sql, ...args) => (await db.prepare(sql).bind(...args).all()).results as never };
@@ -242,4 +244,168 @@ describe("pool.ts", () => {
     expect(record).toMatchObject({ scan_use: "none", scan_sha256: null,
       readings: [{ slot: "a", effort: "high" }, { slot: "b", effort: null }] });
   });
+});
+
+type Env = ReturnType<typeof testEnv>;
+
+function run(hold: Hold) {
+  const sql = holdStatements(hold);
+  expect(sql).toHaveLength(2);
+  return db.batch(sql.map(statement => db.prepare(statement)));
+}
+
+async function sheet(file: string) {
+  await db.prepare(`INSERT OR IGNORE INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('bench', 'collection', 'open', '{"language":"pt"}', 'bench', 0)`).run();
+  await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, 'bench', 10, 10)").bind(file).run();
+  const id = file + "/p001";
+  await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, scan_use, text_use,
+    scan_sha256, opened_at, changed_at)
+    VALUES (?, 'bench', ?, ?, 1, 'not_started', 'shown', 'publish', ?, 10, 10)`)
+    .bind(id, file + "/d001", file, "cd".repeat(32)).run();
+  return id;
+}
+
+async function pairAgent(env: Env, browser: Device, family: string) {
+  const response = await app.request(origin + "/agents/pair", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "desk", family, model: "reader", effort: "default", tool: "local" }),
+  }, env);
+  expect(response.status).toBe(201);
+  const { link, claim } = await response.json<{ link: string; claim: string }>();
+  const screen = await (await browser.get(redirect(await browser.get(link), "/pair/approve"))).text();
+  const id = hidden(screen, "agent");
+  const approval = await browser.post("/pair/approve", { agent: id, name: "desk", act: "approve" });
+  expect((await approval.text()).includes("<h1>Approved</h1>")).toBe(true);
+  await db.prepare("UPDATE pairings SET polled_at = unixepoch() - 5 WHERE claim_hash = ?").bind(await hash(claim)).run();
+  const claimed = await app.request(origin + "/agents/pair/claim", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claim }),
+  }, env);
+  expect(claimed.status).toBe(200);
+  const reply = await claimed.json<{ status: string; key: string }>();
+  expect(reply.status).toBe("approved");
+  return { key: reply.key, id };
+}
+
+async function ask(env: Env, key: string) {
+  const response = await app.request(origin + "/desk/ask", {
+    method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: "{}",
+  }, env);
+  const body = await response.json<{ status: string; lease?: string }>();
+  return { http: response.status, status: body.status, lease: body.lease };
+}
+
+function heldOf(owner: string, family: string) {
+  return db.prepare("SELECT held FROM agents WHERE owner = ? AND family = ? ORDER BY created_at, id").bind(owner, family)
+    .all<{ held: number }>().then(rows => rows.results.map(row => row.held));
+}
+
+function manual() {
+  return db.prepare("SELECT action FROM events WHERE kind = 'hold' AND detail ->> '$.reason' = 'manual' ORDER BY id")
+    .all<{ action: string }>().then(rows => rows.results.map(row => row.action));
+}
+
+function eventCount() {
+  return db.prepare("SELECT count(*) AS n FROM events").first<number>("n");
+}
+
+function ledgerRows() {
+  return db.prepare("SELECT event, status FROM ledger ORDER BY event").all<{ event: number; status: string }>()
+    .then(rows => rows.results);
+}
+
+it("Fred's hold stops one owner's agents of a family and his release restores them", async () => {
+  const env = { ...testEnv(), DB: db };
+  const browser = device(env);
+  const { person: owner } = await signedInPerson(env, { handle: "ada_l", email: "ada@example.com" }, browser);
+  const claudeA = await pairAgent(env, browser, "claude");
+  const claudeB = await pairAgent(env, browser, "claude");
+  const gpt = await pairAgent(env, browser, "gpt");
+  await person("owner-nils");
+  await agent("agent-nils", "owner-nils", "grok", "grok-built", null);
+  expect(await db.prepare("SELECT count(*) AS n FROM agents WHERE owner = ? AND family = 'muse'")
+    .bind("owner-nils").first<number>("n")).toBe(0);
+
+  await sheet("bench/Leaves");
+  const slot = await sheet("bench/Slips");
+  const reading = await recordReading(db, { page: slot, agent: claudeB.id, attempt: "slip-a", at: now(), result: "passed_checks" });
+  expect(await db.prepare("SELECT reading_a FROM units WHERE id = ?").bind(slot).first<number>("reading_a")).toBe(reading.id);
+  const job = await ask(env, claudeA.key);
+  expect(job).toMatchObject({ http: 201, status: "leased" });
+  const ledgerBefore = await ledgerRows();
+
+  const claudeHold: Hold = { action: "held", owner, family: "claude", command: "hold-amber", at: now(), note: null };
+  const claudeRelease: Hold = { action: "released", owner, family: "claude", command: "release-amber", at: now(), note: null };
+  await run(claudeHold);
+  await run(claudeHold);
+  expect(await manual()).toEqual(["held"]);
+  for (const key of [claudeA.key, claudeB.key]) expect(await ask(env, key)).toMatchObject({ http: 403, status: "held" });
+  expect(await heldOf(owner, "claude")).toEqual([1, 1]);
+  expect(await heldOf(owner, "gpt")).toEqual([0]);
+
+  const beforeMuse = await eventCount();
+  await run({ action: "held", owner: "owner-nils", family: "muse", command: "hold-muse", at: now(), note: null });
+  expect(await eventCount()).toBe(beforeMuse);
+  expect(await sweepLeases(db, now())).toBe(1);
+  const ended = await db.prepare("SELECT action, detail FROM events WHERE kind = 'lease' AND idem_key = ?")
+    .bind(job.lease + ":ended").first<{ action: string; detail: string }>();
+  expect(ended?.action).toBe("returned");
+  expect(JSON.parse(ended!.detail)).toEqual({ reason: "held" });
+
+  const claudeC = await pairAgent(env, browser, "claude");
+  const me = await app.request(origin + "/agents/me", { headers: { Authorization: "Bearer " + claudeC.key } }, env);
+  expect(me.status).toBe(200);
+  expect(await me.json<{ status: string }>()).toMatchObject({ status: "held" });
+  expect(await ask(env, claudeC.key)).toMatchObject({ http: 403, status: "held" });
+  expect(await heldOf(owner, "claude")).toEqual([1, 1, 1]);
+  const working = await ask(env, gpt.key);
+  expect([200, 201]).toContain(working.http);
+  expect(["leased", "no_work"]).toContain(working.status);
+
+  await recordReading(db, {
+    page: slot, agent: "agent-nils", attempt: "slip-b", at: now(), result: "passed_checks",
+    comparison: { reading: reading.id, items: [] },
+  });
+  await run(claudeRelease);
+  await run(claudeRelease);
+  await run(claudeHold);
+  const beforeGpt = await eventCount();
+  await run({ action: "released", owner, family: "gpt", command: "release-blue", at: now(), note: null });
+  expect(await eventCount()).toBe(beforeGpt);
+  expect(await manual()).toEqual(["held", "released"]);
+
+  const unit = await db.prepare("SELECT reading_a, settled_at FROM units WHERE id = ?").bind(slot)
+    .first<{ reading_a: number; settled_at: number | null }>();
+  expect(unit).toMatchObject({ reading_a: reading.id, settled_at: expect.any(Number) });
+  expect((await db.prepare("SELECT work, status FROM ledger WHERE source = ?").bind(reading.id).all()).results)
+    .toEqual([{ work: "reading", status: "counted" }]);
+  const ledgerAfter = await ledgerRows();
+  for (const row of ledgerBefore) expect(ledgerAfter).toContainEqual(row);
+  expect(await heldOf(owner, "claude")).toEqual([0, 0, 0]);
+  expect(await heldOf(owner, "gpt")).toEqual([0]);
+  for (const key of [claudeA.key, claudeB.key, claudeC.key]) {
+    const again = await ask(env, key);
+    expect([200, 201]).toContain(again.http);
+    expect(["leased", "no_work"]).toContain(again.status);
+  }
+});
+
+it("The hold SQL builder refuses a bad owner id, an unknown family, a note over 200 characters or with control characters, and doubles single quotes", async () => {
+  const base: Hold = { action: "held", owner: "quote-owner", family: "claude", command: "note-cmd", at: now(), note: null };
+  expect(() => holdStatements({ ...base, owner: "owner'; DROP TABLE agents; --" })).toThrow();
+  expect(() => holdStatements({ ...base, family: "llama" })).toThrow();
+  expect(() => holdStatements({ ...base, note: "n".repeat(201) })).toThrow();
+  expect(() => holdStatements({ ...base, note: "bad\nnote" })).toThrow();
+  expect(() => holdStatements({ ...base, note: "bad\u0007note" })).toThrow();
+  expect(holdStatements({ ...base, note: "a".repeat(200) })).toHaveLength(2);
+
+  await person("quote-owner");
+  await agent("quote-agent", "quote-owner", "claude", "reader", null);
+  const sql = holdStatements({ ...base, note: "Fred's note" });
+  expect(sql).toHaveLength(2);
+  expect(sql.join("\n")).toContain("'Fred''s note'");
+  await db.batch(sql.map(statement => db.prepare(statement)));
+  const detail = await db.prepare("SELECT detail FROM events WHERE kind = 'hold' AND detail ->> '$.reason' = 'manual'")
+    .first<string>("detail");
+  expect(JSON.parse(detail!)).toEqual({ reason: "manual", note: "Fred's note", sources: [] });
 });
