@@ -3,7 +3,7 @@ import { publishTotals, readTotals } from "../src/desk/totals";
 import { recordReading } from "../src/desk/reading";
 import { setHold } from "../src/desk/holds";
 import {
-  agent, counts, db, decide, first, firstReader, page, person, rows, second, secondReader, waiting,
+  fooFighter, counts, db, decide, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting,
 } from "./desk-fixtures";
 
 const comparison = "SELECT action, idem_key, collection, document, item, n FROM events WHERE kind = 'items'";
@@ -56,8 +56,8 @@ it("Two first readings racing for one page fill the first slot once", async () =
 it("Two second readings racing for one page write one comparison", async () => {
   await firstReader();
   await secondReader();
-  await person("reader-c");
-  await agent("agent-c", "reader-c", "gemini");
+  await crashTestDummy("reader-c");
+  await fooFighter("agent-c", "reader-c", "gemini");
   const a = await first();
   const attempts = await Promise.allSettled([
     second(a.id, ["line-b"]),
@@ -85,7 +85,7 @@ it("A reading whose page has lines waiting for a person has earned nothing", asy
     .toEqual([{ id: "a2:1", status: "open" }, { id: "a2:2", status: "open" }]);
   expect(await rows("SELECT state, settled_at FROM units")).toEqual([{ state: "waiting", settled_at: null }]);
   expect(await rows(awards)).toEqual([]);
-  await person("s1");
+  await crashTestDummy("s1");
   const d1 = await decide("a2:1", "d1", "s1");
   expect(await rows(awards)).toEqual([settling("a2:1", d1.id)]);
   expect(await rows("SELECT person FROM ledger")).toEqual([{ person: "s1" }]);
@@ -97,8 +97,8 @@ it("A reading whose page has lines waiting for a person has earned nothing", asy
 
 it("Two people settle the last two open lines at the same moment", async () => {
   const { a, b } = await waiting(["l1", "l2"]);
-  await person("s1");
-  await person("s2");
+  await crashTestDummy("s1");
+  await crashTestDummy("s2");
   const [d1, d2] = await Promise.all([decide("a2:1", "d1", "s1"), decide("a2:2", "d2", "s2")]);
   const last = d1.id > d2.id ? d1 : d2;
   expect(await rows("SELECT id, status FROM lines ORDER BY id"))
@@ -111,7 +111,7 @@ it("Two people settle the last two open lines at the same moment", async () => {
 
 it("A returned line can be decided under a fresh line id", async () => {
   const { a, b } = await waiting(["l1"]);
-  await person("s1");
+  await crashTestDummy("s1");
   const d1 = await decide("a2:1", "d1", "s1", "neither");
   const lines = await rows("SELECT id, status FROM lines WHERE unit = 'p1' ORDER BY status");
   expect(lines).toEqual([{ id: expect.any(String), status: "open" }, { id: "a2:1", status: "returned" }]);
@@ -135,7 +135,7 @@ it("A returned line can be decided under a fresh line id", async () => {
 
 it("A second decision on the same line is refused", async () => {
   await waiting(["l1"]);
-  await person("s1");
+  await crashTestDummy("s1");
   const d1 = await decide("a2:1", "d1", "s1");
   await expect(decide("a2:1", "d2", "s1")).rejects.toThrow();
   expect(await rows("SELECT id FROM events WHERE kind = 'decision'")).toEqual([{ id: d1.id }]);
@@ -145,7 +145,7 @@ it("A second decision on the same line is refused", async () => {
 it("Work by the reader's own owner is refused", async () => {
   await firstReader();
   await secondReader();
-  await agent("also-a", "reader-a");
+  await fooFighter("also-a", "reader-a");
   const a = await first();
   async function state() {
     return [await counts(), await rows("SELECT * FROM units"), await rows("SELECT * FROM lines"), await rows(awards)];
@@ -175,7 +175,7 @@ it("An attempt that fails a hidden test is logged with no points", async () => {
 
 it("A skipped line writes nothing", async () => {
   await waiting(["l1", "l2"]);
-  await person("settler");
+  await crashTestDummy("settler");
   const skipped = db.prepare(`SELECT
     (SELECT count(*) FROM events WHERE item = 'a2:1') AS events,
     (SELECT count(*) FROM ledger WHERE unit = 'a2:1') AS awards`);

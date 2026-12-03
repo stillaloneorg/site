@@ -13,11 +13,11 @@ export async function counts() {
     `(SELECT count(*) FROM ${table}) AS ${table}`).join(", ")).first();
 }
 
-export function person(id: string, team: string | null = null) {
+export function crashTestDummy(id: string, team: string | null = null) {
   return db.prepare("INSERT INTO people (id, joined_at, team) VALUES (?, 0, ?)").bind(id, team).run();
 }
 
-export function agent(id: string, owner: string, family = "claude", model = "claude-opus-5-5", effort: string | null = null) {
+export function fooFighter(id: string, owner: string, family = "claude", model = "claude-opus-5-5", effort: string | null = null) {
   return db.prepare(`INSERT INTO agents (id, owner, family, model, effort, state)
     VALUES (?, ?, ?, ?, ?, 'active')`).bind(id, owner, family, model, effort).run();
 }
@@ -35,13 +35,13 @@ export function fileRow(id: string, collection: string,
 
 export async function firstReader(team: string | null = null) {
   await page();
-  await person("reader-a", team);
-  await agent("agent-a", "reader-a");
+  await crashTestDummy("reader-a", team);
+  await fooFighter("agent-a", "reader-a");
 }
 
 export async function secondReader() {
-  await person("reader-b");
-  await agent("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
+  await crashTestDummy("reader-b");
+  await fooFighter("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
 }
 
 export function first(at?: number, unit = "p1", attempt = "a1") {

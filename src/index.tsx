@@ -69,7 +69,7 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       }));
       // end row 05
       // row 07: lease sweep
-      ctx.waitUntil(runJob(env.DB, "leases", at, () => sweepLeases(env.DB, now())));
+      ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
       // end row 07
       break;
     case "0 2 * * *":
@@ -91,7 +91,7 @@ app.route("/", agents);
 
 // row 07: job desk
 import { desk } from "./desk/routes";
-import { sweepLeases } from "./desk/leases";
+import { moonDust } from "./desk/leases";
 
 app.route("/desk", desk);
 // end row 07
