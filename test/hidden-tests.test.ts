@@ -3,14 +3,14 @@ import { hash, now } from "../src/accounts/session";
 import { agreedText, compare } from "../src/desk/compare";
 import { exportDesk } from "../src/desk/export";
 import { sweepLeases } from "../src/desk/leases";
-import { canonical, holdStatements, lineKind, seedSet, sha256, verifySet, type Hold, type Query, type Store } from "../src/desk/pool";
+import { canonical, holdStatements, inline, lineKind, seedSet, sha256, verifySet, type Hold, type Query, type Store } from "../src/desk/pool";
 import { decideLine, recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
 import { agent, fileRow, person } from "./desk-fixtures";
 import { device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const { DB: db, SCANS, EXPORTS } = testEnv();
-const query: Query = { all: async (sql, ...args) => (await db.prepare(sql).bind(...args).all()).results as never };
+const query: Query = { all: async (sql, ...args) => (await db.prepare(inline(sql, args)).all()).results as never };
 function store(bucket: R2Bucket): Store {
   return {
     get: async key => (await bucket.get(key))?.text() ?? null,
@@ -128,7 +128,7 @@ it("The seed keeps both readings and every decision of a settled page", async ()
   });
 
   const put = vi.fn(output.put), observed = { ...output, put };
-  expect(await seedSet(query, scans, observed, "sample", [f2, f1, f2])).toEqual({ ...seed, bytes: 0 });
+  expect(await seedSet(query, scans, observed, "sample", [f2, f1, f2])).toEqual(seed);
   await expect(seedSet(query, scans, observed, "sample", [f3])).rejects.toThrow();
   await SCANS.delete(mj12.first.object);
   await expect(seedSet(query, scans, observed, "sample", [f3])).rejects.toThrow();
@@ -154,6 +154,14 @@ it("The seed reads back and a changed byte fails", async () => {
   await addPage(f1, 2, "Gold slip");
   const { pages, digest } = await seedSet(query, scans, output, "sample", [f1]);
   expect(await verifySet(output, "sample", digest)).toEqual({ pages, digest });
+  const fresh = await revision(digest);
+  const swapped = canonical({ ...fresh, pages: [
+    { page: fresh.pages[0].page, record: fresh.pages[1].record },
+    { page: fresh.pages[1].page, record: fresh.pages[0].record },
+  ] });
+  const swappedDigest = await hash(swapped);
+  await output.put(setKey(swappedDigest), swapped);
+  await expect(verifySet(output, "sample", swappedDigest)).rejects.toThrow("record page differs");
   const set = await revision(digest), entry = set.pages[1], key = recordKey(entry.record);
   const body = (await output.get(key))!;
   expect(body).toContain("Gold slip");
@@ -192,7 +200,7 @@ it("Nothing of the seed is in D1 or the nightly export", async () => {
   const { pages, digest } = await seedSet(query, scans, output, "sample", [f1]);
   expect(pages).toBe(1);
   const after = await snapshot();
-  expect(after.map(t => [t.name, t.rows.length])).toEqual(before.map(t => [t.name, t.rows.length]));
+  expect(after).toEqual(before);
   function checkPrivate(line: string) {
     for (const value of [text, "pool/", digest]) expect(line).not.toContain(value);
   }
@@ -243,6 +251,19 @@ describe("pool.ts", () => {
     const record = JSON.parse((await output.get(recordKey(pages[0].record)))!);
     expect(record).toMatchObject({ scan_use: "none", scan_sha256: null,
       readings: [{ slot: "a", effort: "high" }, { slot: "b", effort: null }] });
+  });
+
+  it("lines of an older comparison stay out of the record", async () => {
+    await collection(f1);
+    const { page } = await addPage(f1, 1, "Plain slip");
+    const comparison = (await db.prepare("SELECT id FROM events WHERE kind = 'items' AND action = 'compared' AND item = ?")
+      .bind(page).first<number>("id"))!;
+    await db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, a_start, a_end, b_start, b_end)
+      VALUES ('stale-line', ?, 'decided', 0, 'sample', ?, 0, 5, 0, 5)`).bind(page, comparison - 1000).run();
+    const { digest } = await seedSet(query, scans, output, "sample", [f1]);
+    const { pages } = await revision(digest);
+    const record = JSON.parse((await output.get(recordKey(pages[0].record)))!);
+    expect(record.lines).toEqual([]);
   });
 });
 
