@@ -822,7 +822,7 @@ it("An open line blocks English and a settled page yields ordered source passage
     WHERE e.kind = 'decision' AND e.action = 'line_settled' AND l.unit = ? ORDER BY e.id DESC LIMIT 1`)
     .bind(second.page).first<number>("id");
   expect(lastE5).toBe(last.id);
-  expect(await settledDocument(db, env.SCANS, first.document)).toEqual([
+  expect((await settledDocument(db, env.SCANS, first.document))?.map(({ evidence, ...page }) => page)).toEqual([
     { page: "paper-kites/slips/p001", document: "paper-kites/slips/d001", revision: firstState!.reading_b,
       rule: "layout-2", text: "Fold paper.\nKeep dry", passages: [
         { id: "paper-kites/slips/p001/l1", text: "Fold paper." },

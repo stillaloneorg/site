@@ -59,6 +59,7 @@ app.get("/_gallery", jsxRenderer(), (c) =>
 import { exportDesk } from "./desk/export";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
+import { publish } from "./desk/publication";
 
 function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv | Cloudflare.ProductionEnv, ctx: ExecutionContext) {
   const at = Math.floor(controller.scheduledTime / 1000);
@@ -69,7 +70,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       // R8 records the failure, and the registry must not fail the minute tick.
       ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch((error: unknown) => {
         console.error(error instanceof Error ? error.message : "Registry sync failed");
-      }));
+      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
+        console.error("Publication job failed");
+      })));
       // end row 05
       // row 07: lease sweep
       ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
