@@ -374,6 +374,14 @@ it("A project account's readings are never listed, its decisions are", async () 
   expect(list.toLowerCase()).not.toContain("reading");
 });
 
+it("Accepted English work names pages and passages", async () => {
+  const id = await owner();
+  await award(id, "translated-page", now(), 5, "counted", "translation");
+  await award(id, "bilingual-block", now(), 20, "counted", "bilingual_passage");
+  const cells = await elements(await get(dashboard), 'td[data-label="Unit"]');
+  expect(cells.map(cell => cell.text)).toEqual(["passage unit-bilingual-block", "page unit-translated-page"]);
+});
+
 it("A failed read is not shown as zero", async () => {
   const id = await owner();
   await award(id, "session-points", now(), 1234);

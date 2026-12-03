@@ -4,6 +4,14 @@ const counts = {
   pages_read_once: "count(*) FILTER (WHERE state <> 'not_started')",
   pages_read_twice: "count(*) FILTER (WHERE state IN ('read_twice', 'waiting', 'finished'))",
   lines_waiting: "(SELECT count(*) FROM lines JOIN units ON units.id = lines.unit WHERE status = 'open' AND text_use <> 'held')",
+  english_waiting: `(SELECT count(*) FROM english e WHERE e.ready_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
+  english_oldest_wait: `(SELECT ?1 - min(e.opened_at) FROM english e WHERE e.ready_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
+  flags_waiting: `(SELECT count(*) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open'
+    AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
+  flags_oldest_wait: `(SELECT ?1 - min(f.opened_at) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open'
+    AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   documents_finished: `(SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
     AND EXISTS (SELECT 1 FROM units WHERE document = e.document))`,
   volunteers: `(SELECT count(*) FROM people AS p WHERE EXISTS

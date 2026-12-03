@@ -3,6 +3,9 @@ import { rule, type Item } from "./compare";
 import { effectiveTeam } from "./people";
 import { write } from "./write";
 
+export const needsEnglish = `coalesce(lower(p.data ->> '$.language'), '') <> 'en'
+  AND coalesce(lower(p.data ->> '$.language'), '') NOT LIKE 'en-%'`;
+
 const readyToSettle = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND u.settled_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM lines WHERE unit = u.id AND status = 'open')`;
 
@@ -20,6 +23,15 @@ function settlePage(db: D1Database, kind: "work" | "decision", key: string, item
       .bind(pointsPerUnit("reading"), kind, key, item),
     db.prepare(`UPDATE units AS u SET state = 'read_twice', settled_at = ?, changed_at = ?
       WHERE u.id = ${page} AND ${readyToSettle}`).bind(at, at, item),
+    db.prepare(`INSERT INTO english (id, document, collection, opened_at)
+      SELECT lower(hex(randomblob(11))), u.document, u.collection, ?
+      FROM units u JOIN projects p ON p.id = u.collection
+      WHERE u.id = ${page} AND u.settled_at = ? AND p.kind = 'collection' AND ${needsEnglish}
+        AND u.document NOT LIKE '%/d000'
+        AND NOT EXISTS (SELECT 1 FROM units AS pending INDEXED BY units_document
+          WHERE pending.document = u.document AND pending.settled_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM english WHERE document = u.document AND ready_at IS NULL)`)
+      .bind(at, item, at),
   ];
 }
 
