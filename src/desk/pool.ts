@@ -34,6 +34,32 @@ export function literal(value: string | number | null): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
+function bind(value: unknown) {
+  if (typeof value !== "string" && typeof value !== "number" && value !== null) throw new Error("query argument type");
+  return literal(value);
+}
+
+// ?1 is one argument even when it repeats; each bare ? takes the next argument.
+export function inline(sql: string, args: unknown[]): string {
+  let bare = 0;
+  let numbered = false;
+  const used = new Set<number>();
+  const text = sql.replace(/\?(\d+)?/g, (_match, digits: string | undefined) => {
+    if (digits === undefined) {
+      if (numbered || bare >= args.length) throw new Error("query placeholder mismatch");
+      return bind(args[bare++]);
+    }
+    if (bare !== 0) throw new Error("query placeholder mismatch");
+    numbered = true;
+    const n = Number(digits);
+    if (n < 1 || n > args.length) throw new Error("query placeholder mismatch");
+    used.add(n);
+    return bind(args[n - 1]);
+  });
+  if (numbered ? used.size !== args.length : bare !== args.length) throw new Error("query placeholder mismatch");
+  return text;
+}
+
 export function lineKind(a: string, b: string, span: Item): "same" | "checkbox" | "mark" | "text" {
   const encode = new TextEncoder();
   const left = encode.encode(a).subarray(span.a_start, span.a_end);
@@ -102,15 +128,15 @@ async function scanEntries(scans: Store, cache: Map<string, ScanEntry[]>, object
   const cached = cache.get(object);
   if (cached) return cached;
   const body = await scans.get(object);
-  if (body == null) refuse(page, "scan missing");
+  if (body == null) refuse(page, "reading text missing");
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
   } catch {
-    refuse(page, "scan unreadable");
+    refuse(page, "reading text unreadable");
   }
   if (!Array.isArray(parsed) || parsed.some(entry => !entry || typeof entry.page !== "string" || typeof entry.text !== "string")) {
-    refuse(page, "scan unreadable");
+    refuse(page, "reading text unreadable");
   }
   const entries = parsed as ScanEntry[];
   cache.set(object, entries);
@@ -123,8 +149,8 @@ async function readingOf(query: Query, scans: Store, cache: Map<string, ScanEntr
   if (!row) refuse(page, "reading missing");
   if (!row.object || !row.digest) refuse(page, "submission missing");
   const matches = (await scanEntries(scans, cache, row.object, page)).filter(entry => entry.page === page);
-  if (matches.length !== 1) refuse(page, "scan entry missing");
-  if (await sha256(matches[0].text) !== row.digest) refuse(page, "scan hash differs");
+  if (matches.length !== 1) refuse(page, "reading text missing");
+  if (await sha256(matches[0].text) !== row.digest) refuse(page, "reading text differs");
   return {
     slot, event: row.event, agent: row.agent, owner: row.owner, family: row.family, model: row.model,
     effort: row.effort ?? null, at: row.at, sha256: row.digest, text: matches[0].text,
@@ -154,7 +180,7 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
       const page = unit.id;
       const slotA = await readingOf(query, scans, cache, page, "a", unit.reading_a);
       const slotB = await readingOf(query, scans, cache, page, "b", unit.reading_b);
-      const compared = await query.all<{ rule: string | null }>(`SELECT detail ->> '$.rule' AS rule FROM events
+      const compared = await query.all<{ id: number; rule: string | null }>(`SELECT id, detail ->> '$.rule' AS rule FROM events
         WHERE kind = 'items' AND action = 'compared' AND item = ?1
           AND detail ->> '$.b' = ?2`, page, unit.reading_b);
       if (compared.length !== 1 || compared[0].rule !== rule) refuse(page, compared.length === 0 ? "comparison missing" : "comparison rule");
@@ -163,8 +189,8 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
         d.detail ->> '$.replacement_line' AS replacement
         FROM lines l
         LEFT JOIN events d ON d.kind = 'decision' AND d.action = 'line_settled' AND d.item = l.id
-        WHERE l.unit = ?
-        ORDER BY l.a_start, l.opened_at, l.id`, page);
+        WHERE l.unit = ? AND l.comparison = ?
+        ORDER BY l.a_start, l.opened_at, l.id`, page, compared[0].id);
       const lines = lineRows.map(line => ({
         line: line.id,
         a: [line.a_start, line.a_end],
@@ -200,9 +226,9 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
   const digest = await sha256(revision);
   let bytes = 0;
   const written = async (key: string, body: string) => {
+    bytes += new TextEncoder().encode(body).length;
     if (await output.head(key)) return;
     await output.put(key, body);
-    bytes += new TextEncoder().encode(body).length;
   };
   for (const record of records) await written(`pool/${project}/pages/${record.digest}.json`, record.body);
   await written(`pool/${project}/sets/${digest}.json`, revision);

@@ -49,13 +49,13 @@ function endpointOverride(name: string, fallback: string) {
 }
 
 function usage(): never {
-  throw new Error("usage: node scripts/pool.ts seed <env> <project> <file>... | verify <env> <project> <digest> | hold <env> --owner <id> --family <family> --note <text> [--retry <command id>] | release <env> --owner <id> --family <family> [--retry <command id>]");
+  throw new Error("usage: node scripts/pool.ts seed <env> <project> <file>... | verify <env> <project> <digest> | hold <env> --owner=<person id> --family <family> --note <text> [--retry <command id>] | release <env> --owner=<person id> --family <family> [--retry <command id>]");
 }
 
 function holdUsage(holding: boolean): never {
   throw new Error(holding
-    ? "usage: node scripts/pool.ts hold <env> --owner <id> --family <family> --note <text> [--retry <command id>]"
-    : "usage: node scripts/pool.ts release <env> --owner <id> --family <family> [--retry <command id>]");
+    ? "usage: node scripts/pool.ts hold <env> --owner=<person id> --family <family> --note <text> [--retry <command id>]"
+    : "usage: node scripts/pool.ts release <env> --owner=<person id> --family <family> [--retry <command id>]");
 }
 
 function requireEnv(value: string | undefined): Env {
@@ -68,37 +68,11 @@ function requireProject(value: string | undefined) {
   return value;
 }
 
-function bind(value: unknown, asLiteral: (value: string | number | null) => string) {
-  if (typeof value !== "string" && typeof value !== "number" && value !== null) throw new Error("query argument type");
-  return asLiteral(value);
-}
-
-// ?1 is one argument even when it repeats; each bare ? takes the next argument.
-function inline(sql: string, args: unknown[], asLiteral: (value: string | number | null) => string) {
-  let bare = 0;
-  let numbered = false;
-  const used = new Set<number>();
-  const text = sql.replace(/\?(\d+)?/g, (_match, digits: string | undefined) => {
-    if (digits === undefined) {
-      if (numbered || bare >= args.length) throw new Error("query placeholder mismatch");
-      return bind(args[bare++], asLiteral);
-    }
-    if (bare !== 0) throw new Error("query placeholder mismatch");
-    numbered = true;
-    const n = Number(digits);
-    if (n < 1 || n > args.length) throw new Error("query placeholder mismatch");
-    used.add(n);
-    return bind(args[n - 1], asLiteral);
-  });
-  if (numbered ? used.size !== args.length : bare !== args.length) throw new Error("query placeholder mismatch");
-  return text;
-}
-
-function d1(env: Env, asLiteral: (value: string | number | null) => string) {
+function d1(env: Env, inline: (sql: string, args: unknown[]) => string) {
   const database = targets[env].database;
   return {
-    async all(sql: string, ...args: unknown[]) {
-      const command = inline(sql, args, asLiteral);
+    async all<T = Record<string, unknown>>(sql: string, ...args: unknown[]): Promise<T[]> {
+      const command = inline(sql, args);
       let output: string;
       try {
         output = execFileSync(process.execPath, [wranglerBin, "d1", "execute", database, "--env", env, "--remote", "--json", "--command", command], {
@@ -116,7 +90,7 @@ function d1(env: Env, asLiteral: (value: string | number | null) => string) {
       const first = Array.isArray(parsed) ? parsed[0] : undefined;
       const results = first && typeof first === "object" && "results" in first ? first.results : undefined;
       if (!Array.isArray(results)) throw new Error("D1 query failed");
-      return results;
+      return results as T[];
     },
   };
 }
@@ -204,7 +178,7 @@ function holdFlags(holding: boolean, args: string[]) {
 
 async function applyHold(holding: boolean, args: string[]) {
   const { env, owner, family, note, command } = holdFlags(holding, args);
-  const { literal, holdStatements } = await import("../src/desk/pool.ts");
+  const { inline, holdStatements } = await import("../src/desk/pool.ts");
   const statements = holdStatements({
     action: holding ? "held" : "released", owner, family, command, at: Math.floor(Date.now() / 1000), note,
   });
@@ -222,14 +196,18 @@ async function applyHold(holding: boolean, args: string[]) {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  const query = d1(env, literal);
+  const query = d1(env, inline);
   const agents = await query.all<{ id: string; held: number }>(
     "SELECT id, held FROM agents WHERE owner = ? AND family = ? ORDER BY id", owner, family);
+  if (agents.length === 0) throw new Error("no agent of that owner and family");
   console.log(`held=${agents.map(row => `${row.id}:${row.held}`).join(",")}`);
   const events = await query.all<{ action: string }>(
     "SELECT action FROM events WHERE kind = 'hold' AND person = ? AND family = ? AND detail ->> '$.reason' = 'manual' ORDER BY id DESC LIMIT 1",
     owner, family);
   console.log(`event=${events[0]?.action ?? "none"}`);
+  const counts = await query.all<{ n: number }>(
+    "SELECT count(*) AS n FROM events WHERE kind = 'hold' AND idem_key = ?", `manual:${command}`);
+  console.log(`command_event=${counts[0].n > 0 ? "present" : "absent"}`);
 }
 
 async function run() {
@@ -253,11 +231,11 @@ async function run() {
   const api = endpointOverride("POOL_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4");
   const endpoint = endpointOverride("POOL_R2_ENDPOINT", `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`);
   const started = performance.now();
-  const { literal, seedSet, verifySet } = await import("../src/desk/pool.ts");
+  const { inline, seedSet, verifySet } = await import("../src/desk/pool.ts");
   const client = await r2Client(api, env);
   const names = targets[env];
   if (command === "seed") {
-    const result = await seedSet(d1(env, literal), store(client, endpoint, names.scans), store(client, endpoint, names.exports), project, rest);
+    const result = await seedSet(d1(env, inline), store(client, endpoint, names.scans), store(client, endpoint, names.exports), project, rest);
     const seconds = ((performance.now() - started) / 1000).toFixed(2);
     console.log(`pages=${result.pages} skipped=${result.skipped} digest=${result.digest} bytes=${result.bytes} seconds=${seconds}`);
     return;
