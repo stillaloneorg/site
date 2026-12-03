@@ -15,8 +15,8 @@ The publication job SHALL run after the registry sync of the same tick and SHALL
 
 #### Scenario: One pull request per holder file at a time
 - **GIVEN** two finished documents of the same holder file and one of another file, and two ticks started at the same time
-- **WHEN** the job runs three times without a merge
-- **THEN** exactly two pull requests are open, one per file, one creation happened per tick, and the second document of the first file is opened only on the tick after the first one's pull request is merged
+- **WHEN** the job runs three times, and Fred's merge of the first file's pull request is reported before a fourth run
+- **THEN** after the third run exactly two pull requests are open, one per file, with one creation per tick, and the second document of the first file is opened only by the fourth run
 
 ### Requirement: The archive files reproduce the document from its evidence
 For each published document the job SHALL write, in one commit that changes only paths under `<country>/<project>/<holder file>/`, `file.yaml` with the file's pages, scan addresses, fingerprints, newest cut, every retired document id except `d000` and the index page list's commit and blob; `dNNN.md` with page markers and each non-empty line's id; `dNNN.en.md` for a project not in English; both raw readings byte for byte; and `dNNN.audit.json` built only from allow-listed fields: readers by owner handle, family, model and effort, each page's rule, raw lengths and hashes, each open item's final choice and decider's handle, the English source pages, drafts with their receipt hashes, arbiter's text, questions and flag decisions, and the settlers and deciders. Generated framing SHALL use LF while texts keep their own bytes. No scan byte, agent id, key, email, event id or attempt object SHALL be written. A missing or mismatched raw or English object, an unsafe path or a holder URL with credentials SHALL stop the document before any GitHub write.
@@ -42,7 +42,7 @@ The writer SHALL mint its token for `stillaloneorg/archive-staging` on staging a
 #### Scenario: Staging can write only archive-staging and registry tokens stay read-only
 - **GIVEN** a staging environment with a finished document and a registry change
 - **WHEN** the minute job runs
-- **THEN** the archive token request names only `archive-staging` with write permissions, the registry token request names only `index-staging` with read permissions, and an environment named `test` makes the publication job fail without an archive call
+- **THEN** the archive token request names only `archive-staging` with write permissions, the registry token request names only `index-staging` with read permissions, and `archiveFor` called with `test` throws before any call
 
 ### Requirement: A document is counted only after its merge is confirmed
 The job SHALL open the pull request for Fred to merge and SHALL write nothing to the event log when it opens it. On a later tick it SHALL read the pull request and, once merged into the environment's repository's `main` with the job's own commit as head, compare every candidate file's Git blob id in the landed tree with the candidate's and find no other file of the document; only when all match and the document is still publishable SHALL it write, in one batch, one E6 `finished` keyed by document and revision with the landed commit, the pull request, the pages and each file's stored SHA-256, and set the document's pages to `finished`. A closed, unmerged pull request, a merge whose files or head differ, and a GitHub failure SHALL never write an E6.
@@ -65,7 +65,7 @@ The job SHALL open the pull request for Fred to merge and SHALL write nothing to
 #### Scenario: A landed file that differs is not counted
 - **GIVEN** a merged pull request whose `d001.md` in the landed tree has a different blob id from the candidate
 - **WHEN** the job reads it
-- **THEN** no E6 is written, the row is `changed` with reason `changed`, and the run ends `ok`
+- **THEN** no E6 is written, the row is `changed`, and the run ends `ok`
 
 #### Scenario: A GitHub failure shows a gap and never marks the candidate published
 - **GIVEN** a finished document and a fake GitHub that answers 502 to the pull request creation
@@ -73,7 +73,7 @@ The job SHALL open the pull request for Fred to merge and SHALL write nothing to
 - **THEN** the job run records outcome `failed` with a note naming only the HTTP status, the row stays `opening`, no E6 exists and `publicationState` reads `publishing` with no pull request
 
 ### Requirement: Retries lead back to the same pull request
-The branch name SHALL be fixed by the document, the revision and the candidate's file digest. A tick that finds a row left in `opening` SHALL first look for a pull request of its branch in any state and use it; only when none exists SHALL it repeat the calls, using an existing branch only when its commit has the same tree. Two ticks SHALL NOT open two pull requests for one document.
+The branch name SHALL be fixed by the document, the revision and the candidate's file digest. A tick that finds a row left in `opening` SHALL first look for a pull request of its branch in any state and use it; when none exists and the branch exists, it SHALL open the pull request on that branch; otherwise it SHALL repeat the calls. Two ticks SHALL NOT open two pull requests for one document.
 
 #### Scenario: A lost PR creation reply leads back to the same PR
 - **GIVEN** a candidate whose pull request creation succeeds at the fake GitHub but whose reply is lost
@@ -81,7 +81,7 @@ The branch name SHALL be fixed by the document, the revision and the candidate's
 - **THEN** it finds the pull request by its branch before any write, records its number, opens no second pull request, and the row is `open`
 
 ### Requirement: A document that stops being publishable withdraws its pull request
-While a publication is open, each tick SHALL recheck in D1 that its pages still belong to the document with publishable text and no open line; when not, it SHALL read the pull request's state from the close reply and, if merged, write no E6, mark the row `withdrawn` with reason `landed` and record a failed run; otherwise mark it `withdrawn` with reason `ineligible`. A paused project or a sibling's `boundary` return SHALL not withdraw it. A row closed, withdrawn, changed or failed SHALL not be retried by the job.
+While a publication is open, each tick SHALL recheck in D1 that its pages still belong to the document with publishable text and no open line; when not, it SHALL read the pull request's state from the close reply and, if merged, write no E6 and mark the row `withdrawn` with reason `landed` and the landed commit; otherwise mark it `withdrawn` with reason `ineligible`. The E6 batch SHALL itself be guarded so that a row no longer `open` or a page held writes no E6. A paused project or a sibling's `boundary` return SHALL not withdraw it. A row closed, withdrawn, changed or failed SHALL not be retried by the job.
 
 #### Scenario: A rights change before merge blocks the checked head
 - **GIVEN** an open publication and a registry change that sets one of its pages to `text: held`
@@ -91,7 +91,7 @@ While a publication is open, each tick SHALL recheck in D1 that its pages still 
 #### Scenario: A merge that wins the race with the close is recorded, not counted
 - **GIVEN** an open publication whose page is set to `text: held` and a fake GitHub that reports the pull request merged in the close reply
 - **WHEN** the publication job runs
-- **THEN** no E6 exists, the row is `withdrawn` with reason `landed` and the landed commit, and the run records outcome `failed` with the note `landed held text`
+- **THEN** no E6 exists, the row is `withdrawn` with reason `landed` and the landed commit, and `publicationState` reads `stopped` with reason `landed`
 
 ### Requirement: A stranger can verify a document from Git alone
 The archive SHALL carry `scripts/verify.ts`, run with Node.js 24 and no dependency, which re-runs each page's recorded comparison rule from a byte copy of the site's comparison code on the two raw files, applies the recorded choices, and requires byte equality with `dNNN.md`; and for a project not in English checks the source pages and each draft's receipt, derives the blocks, applies the recorded English decisions and requires byte equality with `dNNN.en.md`. It SHALL exit 0 when everything matches, 1 when a check fails, and 2 on a usage error, a missing file or an unknown rule, and SHALL never print document text. The archive's workflow SHALL run the base commit's verifier on every document a pull request touches.

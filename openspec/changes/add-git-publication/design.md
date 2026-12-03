@@ -1,6 +1,6 @@
 ## Context
 
-Row 13 publishes each finished document to the archive repository and counts it once the merge is confirmed. It extends rows 03, 05, 07, 08, 09, 11 and 12 and rebuilds none of them. Facts were read on `main` at `5ea7a4c` (rows 01 to 09, 25 and 26), on the approved designs of rows 10 (`feat/add-hidden-tests-and-holds`, `e9f9caf`, P96 to P98), 11 (`feat/add-settle-queue`, `a8e688c`, P100) and 12 (`feat/add-translation-pipeline--proposal`, `a7e0eb9`, P108 and its review fixes), merged into this branch, and on the archive repositories. Rows 10 to 12 are not built; where this design calls their functions it names the signatures their designs fix. Nothing is archived yet (P61).
+Row 13 publishes each finished document to the archive repository and counts it once the merge is confirmed. It extends rows 03, 05, 07, 08, 09, 11 and 12 and rebuilds none of them. Facts were read on `main` at `5ea7a4c` (rows 01 to 09, 25 and 26; `main` has since taken only staging fixes, `6828230`, P121), on the approved designs of rows 10 (`feat/add-hidden-tests-and-holds`, `e9f9caf`, P96 to P98; its build is merged into that branch as `cc71643`, P119, not yet on `main`), 11 (`feat/add-settle-queue`, `a8e688c`, P100) and 12 (`feat/add-translation-pipeline--proposal`, `a7e0eb9`, P108 and its review fixes), merged into this branch, and on the archive repositories. Rows 10 to 12 are not on `main`; where this design calls their functions it names the signatures their designs fix. Nothing is archived yet (P61).
 
 | Fact | Where | Consequence here |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Row 13 publishes each finished document to the archive repository and counts it 
 | Row 10 builds only Fred's hold of an owner's agents of one family and the private seed export. No page is reserved, withheld or redone; a held agent's reading stays and is paid when its page settles (P92, P96). P97: the first slice publishes on the private staging copy, the seed is exported, then the copy is discarded. | row 10 `design.md` D-7, D-8; P97 | Nothing of row 10 blocks or changes a publication; the slice's disposal is checked before it runs (task 8.1). |
 | Sizes: the staging dossier ARX 0197 has 20 pages in four documents (pages 1, 2, 3 to 17, 18 to 20) [measured: row 09 `design.md`, staging cut]; its scan images total 3,917,574 bytes [measured: `docs/scans-and-sync-cost.md`]. | staging runs | The cost estimate (Expected cost); scans never enter Git. |
 
-Planning sources read: `12-plan/13-prompt-add-git-publication.md` (written 2026-12-02, before P92's rewrite of row 10 and before rows 11 and 12 were designed; every difference is in the Contradictions table), `00-brief.md`, `plan-final.md` rows 13 to 16; `data-inventory/sources.md` (E6, E9, R3, R8, F-04, F-23 and the files that are not tables); walkthrough R039, R044, R063, R067 to R073 and R104; `08-brainstorm/decisions-2026-11-28.md` (76, 80, 87, 88, 90, 97, 101, 177, 185, 205, 207, 210, 213, 214, 221), `repository-layout.md`, `platform-facts.md` sections 2 and 7; `14-panel/decisoes.md` through P118 (P8, P19, P21, P24, P57, P64, P66, P67, P80, P92, P96, P97, P108, P109, P118); `comum-executoras.md` (Performance).
+Planning sources read: `12-plan/13-prompt-add-git-publication.md` (written 2026-12-02, before P92's rewrite of row 10 and before rows 11 and 12 were designed; every difference is in the Contradictions table), `00-brief.md`, `plan-final.md` rows 13 to 16; `data-inventory/sources.md` (E6, E9, R3, R8, F-04, F-23 and the files that are not tables); walkthrough R039, R044, R063, R067 to R073 and R104; `08-brainstorm/decisions-2026-11-28.md` (76, 80, 87, 88, 90, 97, 101, 177, 185, 205, 207, 210, 213, 214, 221), `repository-layout.md`, `platform-facts.md` sections 2 and 7; `14-panel/decisoes.md` through P121 (P8, P19, P21, P24, P57, P64, P66, P67, P80, P92, P96, P97, P108, P109, P118); `comum-executoras.md` (Performance).
 
 ## Goals / Non-Goals
 
@@ -37,7 +37,7 @@ Three separate checks, all in D1:
 
 **Registry first.** The minute case runs the publication job in the same `ctx.waitUntil` as the registry sync, after it settles (`try … finally`). When the tick has work (D-6 step 1) and the registry job's last success is not this tick's, the job fails with `registry stale` before any GitHub call, so a rights change merged in the index reaches `units` before the job reads them. The job checks "ready" again immediately before its first GitHub write. What remains is the window between a tick and Fred's merge (Risks).
 
-**Evidence.** The bundle reads row 11's `settledDocument` and row 12's `englishDocument`. If either returns `null` although D1 says ready (a page held or reopened between the reads), the tick ends with no write and the next tick reads again. If either throws, or a hash does not match, the document stops as `failed` with reason `evidence` (D-6): its evidence is missing or damaged, and repairing it is Question 4 (i).
+**Evidence.** The bundle reads row 11's `settledDocument` and row 12's `englishDocument`. If either returns `null` although D1 says ready (a page held or reopened between the reads), the tick writes nothing and the run fails with `not ready`, so a lasting disagreement between D-1's query and rows 11 and 12 shows in R8 instead of repeating unseen. If either throws, or a hash does not match, the document stops as `failed` with reason `evidence` (D-6): its evidence is missing or damaged, and repairing it is Question 4 (i).
 
 Nothing of row 10 enters: no page is reserved or withheld at launch, and Fred's hold of agents changes no reading (P92, P96). A document's first and only revision at launch is revision 1: nothing in rows 09 to 12 can change a settled page (Question 4). The revision number is still part of every key, so the row that builds corrections adds revisions without renaming anything.
 
@@ -128,12 +128,12 @@ Written as JSON, which is valid YAML, so the verifier parses it with no library 
 
 `archiveFor(environment)` in `publication.ts`: `staging` → `stillaloneorg/archive-staging`, `production` → `stillaloneorg/archive`, anything else throws. The token is minted for that one repository with `contents: write, pull_requests: write`; no caller passes a repository (invariant 9). The `User-Agent` is `stillalone-publisher`.
 
-REST calls, each through `checked`. Writes go one at a time at least 1 s apart (the delay is a parameter, 0 in tests); a `403` or `429` with a rate-limit header stops the tick [estimated: platform facts 7c]:
+REST calls, each through `checked`. Writes go one at a time at least 1 s apart (the delay is a parameter, 0 in tests); a `403` or `429` with a rate-limit header stops the tick [estimated: platform facts 7c]; any other `4xx` on calls 2 to 5, beyond the `422`s handled below, stops the row as `failed` with reason `github`, so a document GitHub always refuses does not hold the tick's one creation:
 
 1. `GET git/ref/heads/main` → base commit; `GET git/commits/<base>` → base tree.
 2. `POST git/trees` with `base_tree` and the candidate's files as inline `content` entries (mode `100644`, type `blob`).
 3. `POST git/commits` with the tree, the base as parent, and the message: title `Publish <document id> (revision 1)`, a body naming the page count and the project, the co-author trailers and the sign-off (D-4).
-4. `POST git/refs` for `refs/heads/<branch>`. A `422` leads to `GET git/ref/heads/<branch>`: a ref whose commit has the same tree is used as it is; any other stops the row as `failed` with reason `branch`.
+4. `POST git/refs` for `refs/heads/<branch>`. A `422` leads to `GET git/ref/heads/<branch>`, and its commit becomes the head: only the job writes `publish/` branches, the name fixes the file digest, and confirmation checks the head and every blob.
 5. `POST pulls` with `head` = the branch and `base` = `main`, title as the commit, body: the document id, page count, language, the verifier command, the attribution line, and no text. A `422` leads to `GET pulls?head=stillaloneorg:<branch>&state=all`; no pull request found there is an error.
 6. On later ticks: `GET pulls/<number>`; to close, `PATCH pulls/<number>` with `state: closed`; to confirm a merge, the landed tree read one level at a time: `GET git/commits/<merge_commit_sha>`, then `GET git/trees/<sha>` for the root, the country, the project and the holder file's folder, each refused if `truncated` (as `github.ts` does).
 
@@ -141,7 +141,7 @@ The branch is `publish/<first 16 hex of SHA-256 of the document id>/r1-<first 12
 
 ### D-6. The publication job
 
-`publish(env, at)` runs in the minute case after the registry sync (D-1) as `runJob(env.DB, "publication", at, …)`; a failure is recorded in R8 and logged as one fixed line, and never fails the minute tick. Its count is the number of rows whose state changed. Every error leaving `publication.ts` or `installationToken` is one of a fixed set of messages (`github <status>`, `registry stale`, `github shape`, `rate limited`); a JSON parse error or any other exception is caught and replaced, so no text from a document, an object or a GitHub reply reaches `job_runs.note` or a log.
+`publish(env, at)` runs in the minute case after the registry sync (D-1) as `runJob(env.DB, "publication", at, …)`; a failure is recorded in R8 and logged as one fixed line, and never fails the minute tick. Its count is the number of rows whose state changed. Every error leaving `publication.ts` or `installationToken` is one of a fixed set of messages (`checked`'s `Archive GitHub HTTP <status>`, the token request's own fixed messages, `Archive GitHub reply`, `rate limited`, `registry stale`, `not ready`, and `archiveFor`'s `unknown environment`); a JSON parse error or any other exception is caught and replaced, so no text from a document, an object or a GitHub reply reaches `job_runs.note` or a log.
 
 `publications` (D-7) holds one row per document and revision. Its states, and the reason a stopped row carries:
 
@@ -150,10 +150,10 @@ The branch is `publish/<first 16 hex of SHA-256 of the document id>/r1-<first 12
 | `opening` | claimed; written before the first GitHub write | — |
 | `open` | pull request known | — |
 | `merged` | landed files checked, E6 written | — |
-| `closed` | closed without merge, by anyone | `closed` |
+| `closed` | closed without merge, by anyone | — |
 | `withdrawn` | the job closed it because the document stopped being publishable; or it landed after that (`landed` set) | `ineligible`, `landed` |
-| `changed` | merged, but the landed files or the head differ from the candidate | `changed` |
-| `failed` | refused before any GitHub write, or the branch held other content | `evidence`, `path`, `url`, `branch` |
+| `changed` | merged, but the landed files or the head differ from the candidate | — |
+| `failed` | refused before any GitHub write, or refused by GitHub | `evidence`, `path`, `url`, `github` |
 
 A stopped row is never retried by the job; the cost note gives the integrator's read-only status query and the one statement that deletes a stopped row once the cause is repaired, on Fred's word. Every update of a row is guarded by its expected state (and branch), so a late tick cannot overwrite a later state.
 
@@ -162,13 +162,13 @@ Each tick:
 1. **D1 first.** Read the rows in `opening` or `open`, oldest `checked_at` first, at most 10, and the oldest claimable document (D-1) through the partial index `units_publish`. With neither, stop: no GitHub call [estimated: an idle tick costs 2 D1 reads].
 2. **Registry fresh.** With any work, the registry job's last success must be this tick's (D-1), else the job fails with `registry stale` before any GitHub call.
 3. **Rows in progress**, each on its own: its `checked_at` is set first, so a row that keeps failing goes to the back, and its failure is recorded while the other rows go on.
-   - `open`: `GET pulls/<n>`. Open and still publishable → nothing more. Open and no longer publishable → `PATCH` it closed; if the reply says merged, or the call fails with `422`, read it again and take the merged branch below; else `withdrawn` (`ineligible`). Closed without merge → `closed`. Merged → check that its base is the environment's repository and `main` and that `head.sha` is the row's `head` (nothing was pushed onto the branch); read the landed tree (D-5 call 6); every candidate path must have the candidate's blob id and the folder must hold no other `dNNN.*` of this document. All equal and still publishable → the E6 batch (below). All equal but no longer publishable → no E6, `withdrawn` with `landed` and reason `landed`, and the run fails with `landed held text` so R8 shows it (row 27 removes such text). Anything different → `changed`, no E6.
-   - `opening` (a lost reply, a crash): first `GET pulls?head=stillaloneorg:<branch>&state=all`. A pull request found → record its number and head, set `open`, and treat it as above. None → if this tick's creation is still unused (step 4), check "still publishable" and rebuild the bundle: same files → repeat calls 1 to 5 on the same branch; different files → the old branch has no pull request, so the row takes the new branch and files (guarded by the old branch) and the calls follow. Not publishable → `withdrawn` (`ineligible`), no GitHub write.
-4. **One creation per tick**, shared with step 3's recovery. If unused: check the claimable document "ready" again, build its bundle (D-2 to D-4): read D1, read the R2 objects and check every hash, render the files, compute each file's Git blob id and SHA-256. A refused bundle → insert the row as `failed` with its reason. Otherwise insert the row in `opening` with branch and `files`; the primary key and the unique file index make a second tick's insert fail, which ends that tick's creation quietly. Then calls 1 to 5, and `open` with the pull request number and head.
+   - `open`: `GET pulls/<n>`. Open and still publishable → nothing more. Open and no longer publishable → `PATCH` it closed; if the reply says merged, or the call fails with `422`, read it again and take the merged branch below; else `withdrawn` (`ineligible`). Closed without merge → `closed`. Merged → check that its base is the environment's repository and `main` and that `head.sha` is the row's `head` (nothing was pushed onto the branch); read the landed tree (D-5 call 6); every candidate path must have the candidate's blob id and the folder must hold no other `dNNN.*` of this document. All equal and still publishable → the E6 batch (below). All equal but no longer publishable → no E6, `withdrawn` with `landed` and reason `landed`; the row and the status query are the lasting record (row 27 removes such text). Anything different → `changed`, no E6.
+   - `opening` (a lost reply, a crash): first `GET pulls?head=stillaloneorg:<branch>&state=all`. A pull request found → record its number and head, set `open`, and treat it as above. None → if this tick's creation is still unused (step 4), check "still publishable", then `GET git/ref/heads/<branch>`: the branch exists → call 5 on it, whatever `main` has become since; no branch → rebuild the bundle: same files → calls 1 to 5 on the same branch; different files → the row takes the new branch and files (guarded by the old branch) and the calls follow. Not publishable → `withdrawn` (`ineligible`), no GitHub write.
+4. **One creation per tick**, shared with step 3's recovery. If unused: check the claimable document "ready" again, build its bundle (D-2 to D-4): read D1, read the R2 objects and check every hash, render the files, compute each file's Git blob id and SHA-256. A refused bundle → insert the row as `failed` with its reason, `branch` and `files` empty. Otherwise insert the row in `opening` with branch and `files`; the primary key and the unique file index make a second tick's insert fail, which ends that tick's creation quietly. Then calls 1 to 5, and `open` with the pull request number and head.
 
-**The E6 batch**, one `write(db, "finished", "publication:<document>:1", …)`: the E6 with `action = 'finished'`, `collection`, `document`, `n` = pages, `ref` = the landed commit, `detail` = `{"revision": 1, "repository", "pr", "commit", "pages": [page ids], "files": {path: SHA-256 of the file's bytes}}`, the SHA-256s taken from the row's `files` (row 14 reads them); `UPDATE units SET state = 'finished', changed_at` for the document's pages; `UPDATE publications SET state = 'merged', landed, checked_at WHERE … AND state = 'open'`. D1 runs the batch as one transaction, so a failed write leaves the row `open` and the next tick redoes it; a tick that finds the E6 already written gets the first receipt from `write` and changes nothing. `documents_finished` counts the document from the next minute's totals.
+**The E6 batch**, one `write(db, "finished", "publication:<document>:1", …)`: the E6 with `action = 'finished'`, `collection`, `document`, `n` = pages, `ref` = the landed commit, `detail` = `{"revision": 1, "repository", "pr", "commit", "pages": [page ids], "files": {path: SHA-256 of the file's bytes}}`, the SHA-256s taken from the row's `files` (row 14 reads them); `UPDATE units SET state = 'finished', changed_at` for the document's pages; `UPDATE publications SET state = 'merged', landed, checked_at WHERE … AND state = 'open'`. The batch is guarded as `write` guards (a failed guard aborts it): the row still `open` and no page of the document held or reopened, so an overlapping tick that withdrew the row, or a hold landing between the check and the batch, writes no E6. D1 runs the batch as one transaction, so a failed write leaves the row `open` and the next tick redoes it; a tick that finds the E6 already written gets the first receipt from `write` and changes nothing. `documents_finished` counts the document from the next minute's totals.
 
-**Overlap.** Whether two minute invocations can overlap is not confirmed in Cloudflare's documentation [estimated: unconfirmed]; the design does not depend on it: the primary key and the unique file index admit one opener, updates are guarded by state, the branch name is the same for the same bytes, GitHub refuses a second ref and a second pull request for one head, and the E6 key admits one event.
+**Overlap.** Whether two minute invocations can overlap is not confirmed in Cloudflare's documentation [estimated: unconfirmed]; the design does not depend on it: the primary key and the unique file index admit one opener, updates and the E6 batch are guarded by state, the branch name is the same for the same bytes, GitHub refuses a second ref and a second pull request for one head, and the E6 key admits one event.
 
 **N.** One creation per tick and at most 10 rows read: at most 60 new pull requests an hour, 4 content-creating writes each, 240 an hour against GitHub's 500 an hour and 80 a minute [estimated: platform facts 7c]. One open pull request per holder file keeps `file.yaml` from conflicting between two pull requests. A `Retry-After` longer than a minute is not carried across ticks (Risks). Measured on staging (task 8.4).
 
@@ -184,24 +184,24 @@ CREATE TABLE publications (
   revision INTEGER NOT NULL,
   file TEXT NOT NULL,
   repository TEXT NOT NULL,
-  branch TEXT NOT NULL,
-  files TEXT NOT NULL,              -- JSON {path: {"blob": Git blob id, "sha256": SHA-256 of the bytes}} of the candidate
+  branch TEXT,                      -- NULL only for a row failed before rendering
+  files TEXT,                       -- JSON {path: {"blob": Git blob id, "sha256": SHA-256 of the bytes}} of the candidate; NULL as branch
   state TEXT NOT NULL CHECK (state IN ('opening', 'open', 'merged', 'closed', 'withdrawn', 'changed', 'failed')),
-  reason TEXT,                      -- D-6: closed, ineligible, landed, changed, evidence, path, url, branch
+  reason TEXT,                      -- D-6: ineligible, landed, evidence, path, url, github
   pr INTEGER,
   head TEXT,
   landed TEXT,
   opened_at INTEGER NOT NULL,
   checked_at INTEGER,
-  PRIMARY KEY (document, revision)
+  PRIMARY KEY (document, revision),
+  CHECK (state = 'failed' OR (branch IS NOT NULL AND files IS NOT NULL))
 );
 CREATE INDEX publications_live ON publications(checked_at) WHERE state IN ('opening', 'open');
 CREATE UNIQUE INDEX publications_file ON publications(file) WHERE state IN ('opening', 'open');
 CREATE INDEX units_publish ON units(document) WHERE settled_at IS NOT NULL AND state <> 'finished';
-CREATE INDEX events_finished_document ON events(document) WHERE kind = 'finished';
 ```
 
-- `units_publish` holds settled pages not yet finished, so the candidate query reads the backlog, not every page; `events_finished_document` serves `publicationState`, so a page of row 16 reads one index entry, not `events`. The query plans are recorded at build.
+- `units_publish` holds settled pages not yet finished, so the candidate query reads the backlog, not every page. `publicationState` finds the E6 by its key `publication:<document>:1` through `events`' existing `UNIQUE (kind, idem_key)`, so no index on `document` is needed until revisions exist (row 18). The query plans are recorded at build.
 - `publications` goes into `export.ts`'s `tables` (it references no other table); the export and restore tests list it.
 
 ### D-8. The verifier and the archive workflow
@@ -209,7 +209,7 @@ CREATE INDEX events_finished_document ON events(document) WHERE kind = 'finished
 In both archive repositories (Question 2):
 
 - `scripts/verify.ts`, run as `node scripts/verify.ts <country>/<project>/<file>/dNNN [--scans <dir>]` with Node.js 24, which runs TypeScript files directly as the site's own scripts do (`node scripts/import-benchmark.ts`) [measured: `CLAUDE.md`]. No dependency.
-- `scripts/rules/layout-2.ts`: a byte copy of the site's `src/desk/compare.ts` as row 11 leaves it (with typed-text choices), with its SHA-256 in `scripts/rules/SHA256SUMS`. The site's test checks that `compare.ts` still has that SHA-256 while its `rule` is `layout-2`, so a change to the comparison must take a new rule name and a new copy; the archive's test checks its copy against the same sum.
+- `scripts/rules/layout-2.ts`: a byte copy of the site's `src/desk/compare.ts` as row 11 leaves it (with typed-text choices), with its SHA-256 in `scripts/rules/SHA256SUMS`. The site's test checks that `compare.ts` still has that SHA-256 while its `rule` is `layout-2`. A change to the comparison's behaviour takes a new rule name and a new copy; an edit that keeps behaviour (a comment, a rename) may keep the name with a new copy and sum, in the same change on both sides, when every fixture of both suites still passes. The archive's test checks its copy against the same sum.
 - `LICENSE` (Apache 2.0) for the scripts, beside `LICENSE-CONTENT.md` for the documents (207); `.gitattributes` with `* -text`.
 
 Checks, in order; the first failure prints the check, the file and the page or block id, never text:
@@ -223,9 +223,9 @@ Checks, in order; the first failure prints the check, the file and the page or b
 
 Exit codes: `0` everything matches; `1` a check failed; `2` usage, a missing file or an unknown rule (Question 2). Row 14 adds the stamp check and its codes to the same script.
 
-Fixtures: one invented two-page Portuguese document (one item decided by typed text, one flag decided, one raw reading with CRLF, a trailing newline and a line that looks like a marker) in the site's `test/fixtures/archive/`, rendered by the Workers test and compared byte for byte; the same files, with the same `SHA256SUMS`, in the archive's `test/fixtures/`, verified by `scripts/verify.test.ts` (`node --test`), which also changes one character of each file, an unused draft and a question, and expects exit 1.
+Fixtures: one invented two-page Portuguese document (one item decided by typed text, one flag decided, one raw reading with CRLF, a trailing newline and a line that looks like a marker) in the site's `test/fixtures/archive/`, rendered by the Workers test and compared byte for byte; the same files, with the same fixture sums (`test/fixtures/archive/SHA256SUMS`, separate from the rule's), in the archive's `test/fixtures/`, verified by `scripts/verify.test.ts` (`node --test`), which also changes one character of each file, an unused draft and a question, and expects exit 1.
 
-`.github/workflows/verify.yml` runs on every pull request to `main`, with read-only permissions and no secret: Node 24; `node --test scripts/`; `cmp CLAUDE.md AGENTS.md`; and `verify.ts`, taken from the base commit (so a pull request cannot change the code that judges it), on each document the pull request touches, found with `git diff -z --name-only <base>...<head>`: a changed `dNNN.*` names its document, and a changed `file.yaml` names every document of its folder. Fred merges a document pull request only when it passes (Question 1).
+`.github/workflows/verify.yml` runs on every pull request to `main`, with read-only permissions and no secret: Node 24; `node --test scripts/`; `cmp CLAUDE.md AGENTS.md`; and `verify.ts`, taken from the base commit (so a pull request cannot change the code that judges it), on each document the pull request touches, found with `git diff -z --name-only <base>...<head>`: a changed `dNNN.*` names its document, and a changed `file.yaml` names every document of its folder. When the base has no verifier (the pull request that adds it), only the head's `node --test scripts/` runs. Fred merges a document pull request only when it passes (Question 1).
 
 **One recipe (R070).** The archive's README and row 16's Document page give the same commands: `git clone`, `git checkout <commit>`, `node scripts/verify.ts br/br-an/ARX.0.0.197/d001`, and the expected exit code; row 14 adds the stamp step; About's illustration (row 25) points there.
 
@@ -233,7 +233,7 @@ Fixtures: one invented two-page Portuguese document (one item decided by typed t
 
 `publicationState(db, document)` in `publication.ts` reads D1 only and returns one of:
 
-- `{state: "published", revision, commit, pr, at}` from the E6 (index `events_finished_document`);
+- `{state: "published", revision, commit, pr, at}` from the E6, found by its key;
 - `{state: "publishing", pr, since}` for a row in `opening` (`pr` may be `null`) or `open`;
 - `{state: "stopped", reason, pr}` for `closed`, `withdrawn`, `changed` or `failed`;
 - `{state: "queued", since}` when D1 says ready (D-1) and no row exists: waiting for a tick or for a sibling document's pull request; `since` is the time D-1 orders by;
@@ -256,10 +256,10 @@ Per published document of 20 pages [estimated: count of the calls in D-5 and D-6
 
 | Step | GitHub calls | D1 | R2 |
 | --- | --- | --- | --- |
-| Idle tick | 0 | 2 reads | 0 |
+| Idle tick | 0 | 2 reads, and `runJob`'s 2 writes to `job_runs` | 0 |
 | Opening | 1 token, 2 reads, 4 writes | the candidate, row 11's and row 12's reads, the insert | the raw objects (1 or 2 per send that read the document), row 12's 4 English objects |
 | Each tick while Fred has not merged | 1 token, 1 read | 1 update | 0 |
-| Confirmation | 1 token, 1 pull request read, 5 tree reads | 1 batch | 0 |
+| Confirmation | 1 token, 1 pull request read, 1 commit read, 4 tree reads | 1 batch | 0 |
 
 - **Bytes.** For 20 pages at about 2 KB a page for each text [estimated: `repository-layout.md`]: original 40 KB, two raw readings 80 KB, English 40 KB, and an audit holding two translations and the arbiter's text, about 130 KB with choices and credits, so about 290 KB of files and an inline tree request of about 300 to 400 KB [estimated: the same density]. No size limit is set: the largest valid document (64 KiB a raw page, P66) is measured at build against the request limits, and only a measured failure would add a path or a limit for Fred. No scan byte: the dossier's 3,917,574 bytes of images stay in R2 [measured: `docs/scans-and-sync-cost.md`]. The build reports the fixture's commit bytes, largest file and request size, and staging's.
 - **Limits.** A tick uses well under 100 subrequests and 1,000 D1 queries against the paid plan's limits [estimated: platform facts 2; `docs/d1-size-and-cost.md`]. GitHub: while a pull request waits for Fred, 2 calls a minute, 120 an hour, beside the registry's 120 an hour, against 5,000 an hour for the installation [estimated: `docs/scans-and-sync-cost.md`]. CPU: one comparison per page (row 11 already runs it) and hashing about 300 KB; measured on staging.
@@ -331,7 +331,7 @@ Each has a proposed default, (a), which this design builds.
 | Name | File | Use |
 | --- | --- | --- |
 | Archive layout and formats | D-2, D-3, D-4 | `<country>/<project>/<file>/file.yaml`, `dNNN.md`, `dNNN.en.md`, `dNNN.raw-1.md`, `dNNN.raw-2.md`, `dNNN.audit.json` (14, 16, 27) |
-| E6 `finished` | `events` | key `publication:<document>:<revision>`, `ref` = landed commit, `detail.files` = path → SHA-256 of the bytes at that revision, `pr`, `repository` (14's stamped check; 16's revision history) |
+| E6 `finished` | `events` | key `publication:<document>:<revision>`, `ref` = landed commit, `detail.files` = path → SHA-256 of the bytes at that revision, `pr`, `repository` (14's stamped check; 16's revision history). `file.yaml` in it is shared by the file's documents and a sibling's publication may supersede it, even the same day; row 14 must accept a later listing of that path |
 | `publications` | `0010` | the queue and each document's pull request and state; `files` holds each path's blob id and SHA-256 |
 | `publicationState(db, document)` | `src/desk/publication.ts` | published, publishing, queued, stopped, English pending (16, 24) |
 | `archiveFor`, `installationToken`, the writer's calls | `publication.ts`, `github.ts` | 14 opens its nightly pull request the same way |
@@ -377,3 +377,5 @@ Draft `bf5f8d2` was reviewed by Astra (Codex, high, read-only) and Gemini Neon (
 | D-10 misses D1 and export copies | Neon 18 | Accepted |
 | Order of candidates; `null` against a throw; one row's failure | Neon 19 | Accepted (D-1, D-6) |
 | Byte length, id prefixes and sorting, repository prefix, leading `-`, verifier claim, injectable delay | Neon 20 | Accepted (D-2, D-3, D-5, Question 4) |
+
+The final text (`f1c0e7b`) was reviewed by Fable: approve-with-fixes. Applied in one commit: `branch` and `files` nullable for a row failed before rendering (B1); tests moved to the phase that builds the tick (S1); recovery uses an existing branch, so a moved base cannot stop it (S2; reason `branch` removed); any other GitHub `4xx` on a write stops the row as `failed`/`github` (S3); a `null` from rows 11 or 12 fails the run with `not ready` (S4); the failed run for `landed` cut, since `runJob` clears it the next minute (S5, a new argument against the Astra 1 fix); the E6 index cut in favour of the key lookup (S6); the E6 batch guarded (S7); `file.yaml`'s sharing stated for row 14 (S8); `archiveFor("test")` tested directly (S9); a task for Fred to turn on automatic deletion of merged branches (S10); nits N1 to N9, N7 limited to edits that keep behaviour.
