@@ -679,3 +679,83 @@ describe("typed text splice", () => {
       .toBe("blue middle tip");
   });
 });
+
+import { settledDocument, settledPage, settledText, type Closed } from "../src/desk/settle";
+
+it("An open line blocks English and a settled page yields ordered source passage ids", async () => {
+  const { reviewer } = await desk();
+  const a = "Wrap raincoat here\n\nPin copper\nInk amber\nSeal intact";
+  const b = "Wrap rain-\ncoat here\n\nPin silver\nInk teal\nSeal intact";
+  const { open, fromB } = compare(a, b);
+  expect(fromB).toHaveLength(1);
+  expect(open).toHaveLength(2);
+  const decisions: Closed[] = [
+    { ...open[0], status: "decided", answer: "b", text: null },
+    { ...open[1], status: "decided", answer: "text", text: "faded ink" },
+  ];
+  expect(settledText(a, b, "layout-2", decisions)).toEqual({
+    text: "Wrap rain-\ncoat here\n\nPin silver\nInk faded ink\nSeal intact",
+    passages: [
+      { line: 1, text: "Wrap rain-" }, { line: 2, text: "coat here" },
+      { line: 4, text: "Pin silver" }, { line: 5, text: "Ink faded ink" }, { line: 6, text: "Seal intact" },
+    ],
+  });
+  expect(() => settledText(a, b, "layout-2", decisions.slice(0, 1))).toThrow();
+  expect(() => settledText(a, b, "layout-2", [...decisions,
+    { a_start: 0, a_end: 1, b_start: 0, b_end: 1, status: "decided", answer: "a", text: null },
+  ])).toThrow();
+  expect(() => settledText(a, b, "older-rule", decisions)).toThrow();
+  expect(() => settledText(a, b, "layout-2", [...decisions, decisions[0]])).toThrow();
+  expect(() => settledText(a, b, "layout-2", [decisions[0], { ...decisions[1], text: null }])).toThrow();
+  const returned: Closed = { ...open[0], status: "returned", answer: "neither", text: null };
+  expect(settledText(a, b, "layout-2", [returned, ...decisions])).toEqual(settledText(a, b, "layout-2", decisions));
+  expect(() => settledText(a, b, "layout-2", [returned, decisions[1]])).toThrow();
+
+  // Insert the second page first so insertion order cannot stand in for holder_page order.
+  const second = await addPage(2, [a, b], 2);
+  const firstPair = ["  Fold  paper.\nKeep dry", "fold paper\nKeep dry"] as const;
+  expect(compare(...firstPair).open).toHaveLength(0);
+  const first = await addPage(1, firstPair, 0);
+  const firstState = await db.prepare("SELECT reading_b, settled_at FROM units WHERE id = ?").bind(first.page)
+    .first<{ reading_b: number; settled_at: number | null }>();
+  expect(firstState?.settled_at).toBe(100);
+  expect(await settledDocument(db, env.SCANS, first.document)).toBeNull();
+  expect(await settledPage(db, env.SCANS, second.page)).toBeNull();
+
+  await decideLine(db, { line: second.lines[0].id, decision: "original-b", person: reviewer.person, answer: "b", at: 110 });
+  expect(await settledDocument(db, env.SCANS, first.document)).toBeNull();
+  const last = await decideLine(db, { line: second.lines[1].id, decision: "original-text", person: reviewer.person,
+    answer: "text", text: "faded ink", at: 111 });
+  const lastE5 = await db.prepare(`SELECT e.id FROM events e JOIN lines l ON l.id = e.item
+    WHERE e.kind = 'decision' AND e.action = 'line_settled' AND l.unit = ? ORDER BY e.id DESC LIMIT 1`)
+    .bind(second.page).first<number>("id");
+  expect(lastE5).toBe(last.id);
+  expect(await settledDocument(db, env.SCANS, first.document)).toEqual([
+    { page: "paper-kites/slips/p001", document: "paper-kites/slips/d001", revision: firstState!.reading_b,
+      rule: "layout-2", text: "Fold paper.\nKeep dry", passages: [
+        { id: "paper-kites/slips/p001/l1", text: "Fold paper." },
+        { id: "paper-kites/slips/p001/l2", text: "Keep dry" },
+      ] },
+    { page: "paper-kites/slips/p002", document: "paper-kites/slips/d001", revision: lastE5,
+      rule: "layout-2", text: "Wrap rain-\ncoat here\n\nPin silver\nInk faded ink\nSeal intact", passages: [
+        { id: "paper-kites/slips/p002/l1", text: "Wrap rain-" },
+        { id: "paper-kites/slips/p002/l2", text: "coat here" },
+        { id: "paper-kites/slips/p002/l4", text: "Pin silver" },
+        { id: "paper-kites/slips/p002/l5", text: "Ink faded ink" },
+        { id: "paper-kites/slips/p002/l6", text: "Seal intact" },
+      ] },
+  ]);
+
+  await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(second.page).run();
+  expect(await settledDocument(db, env.SCANS, first.document)).toBeNull();
+  expect(await settledPage(db, env.SCANS, second.page)).toBeNull();
+  await db.prepare("UPDATE units SET text_use = 'publish' WHERE id = ?").bind(second.page).run();
+  const rawObject = await db.prepare(`SELECT detail ->> '$.texts' AS object FROM events
+    WHERE kind = 'lease' AND action = 'submitted' AND detail -> '$.pages' ->> ? IS NOT NULL
+    ORDER BY id DESC LIMIT 1`).bind(second.page).first<string>("object");
+  expect(rawObject).toBeTypeOf("string");
+  await env.SCANS.put(rawObject!, JSON.stringify([{ page: second.page, text: "Changed raw text", sha256: await hash(b) }]));
+  await expect(settledPage(db, env.SCANS, second.page)).rejects.toThrow();
+  await env.SCANS.delete(rawObject!);
+  await expect(settledPage(db, env.SCANS, second.page)).rejects.toThrow();
+});
