@@ -174,7 +174,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
 | Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
 | Analytics tests | `test/analytics.test.ts` |
-| Visit measurement: allowlist, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (eligible pages in `eligible`), the `// row 33` block of `src/index.tsx` |
-| Measurement loader | `public/assets/tracking/v1/measure.js` |
+| Visit measurement: left-out paths, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (left-out paths in `eligiblePath()`), the `// row 33` block of `src/index.tsx` |
+| Measurement loader | `public/assets/tracking/v2/measure.js` (`v1` stays for cached pages) |
 | Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
 | Tracking and consent tests | `test/tracking.test.ts` |
