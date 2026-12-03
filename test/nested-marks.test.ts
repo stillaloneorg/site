@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compare } from "../src/desk/compare";
+import { clause, compare } from "../src/desk/compare";
 
 // Proof for fix-nested-marks: each case gives the number of open items the comparison should leave.
 const cases: [name: string, a: string, b: string, open: number][] = [
@@ -24,4 +24,9 @@ describe("Nested marks (proof)", () => {
       expect(compare(a, b).open.length, JSON.stringify([a, b])).toBe(open);
     });
   }
+
+  it("clause calls the words after an inner mark a mark line", () => {
+    expect(clause("[stamp: [illegible] FILE COPY]", 19, 25)).toBe("mark");
+    expect(clause("see note] Received here", 9, 19)).toBeNull();
+  });
 });
