@@ -21,6 +21,7 @@ const eggs: Record<string, RegExp[]> = {
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests],
   "fata-morgana": [status, analytics],
+  "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
   "x-twining": [index],
   "mj12": [hiddenTests],
   "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],

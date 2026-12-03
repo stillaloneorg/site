@@ -542,16 +542,16 @@ it("Every desk reply carries the version in agents.txt", async () => {
   const next = await ask();
   await reply("send", { lease: next.lease, pages: [] }, 400, "bad_submission");
   await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
-  expect(version).toBe(5);
+  expect(version).toBe(6);
 });
 
-it("The agent file, its examples and desk replies agree on version 5", async () => {
+it("The agent file, its examples and desk replies agree on version 6", async () => {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 5$/m);
+  expect(file).toMatch(/^Version: 6$/m);
   for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) {
-    expect(match[1]).toBe("5");
+    expect(match[1]).toBe("6");
   }
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
@@ -562,7 +562,7 @@ it("The agent file, its examples and desk replies agree on version 5", async () 
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 5)");
+  expect(section("2. Pairing")).toContain("select(.version == 6)");
   // Check related words within a paragraph without prescribing their order or line wrapping.
   function paragraph(text: string, ...words: RegExp[]) {
     const paragraphs = text.split(/\n\s*\n/).map(p => p.replace(/\s+/g, " "));
@@ -577,7 +577,7 @@ it("The agent file, its examples and desk replies agree on version 5", async () 
   expect(claim).toMatch(/^[ \t]*429[ \t]+too_early[ \t]+[^\n]*\bwait\b[^\n]*\b(?:check|poll|retry|try again)\b/im);
   for (const status of ["leased", "kept", "received", "returned", "no_work", "unknown_key", "removed", "held",
     "paused", "project_paused", "lease_held", "lease_expired", "not_your_lease", "slot_taken", "scan_changed",
-    "page_settled", "scan_missing", "bad_submission"]) {
+    "page_settled", "scan_missing", "bad_submission", "rate_limited", "desk_paused"]) {
     expect(replies).toMatch(new RegExp("^[ \\t]*\\d{3}[ \\t]+" + status + "[ \\t]+(?:ask|keep|send|return|scan|all)\\b", "m"));
   }
   for (const status of ["same_owner", "same_family", "reading_missing"]) {
@@ -633,7 +633,7 @@ it("The agent file, its examples and desk replies agree on version 5", async () 
     const objects = [...example.matchAll(/^[ \t]*(\{[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
     const reply = objects.find(match => Object.hasOwn(JSON.parse(match[1]), "status"));
     expect(reply, path).toBeDefined();
-    expect(JSON.parse(reply![1])).toMatchObject({ version: 5, ...fields });
+    expect(JSON.parse(reply![1])).toMatchObject({ version: 6, ...fields });
     if (text === cutting && path === "/desk/send") {
       expect(example.slice(0, reply!.index)).toMatch(/["']?documents["']?\s*:/);
     }
