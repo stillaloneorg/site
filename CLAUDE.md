@@ -72,7 +72,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Static page tests | `test/static-pages.test.ts` |
 | Visit measurement: allowlist, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (eligible pages in `eligible`), the `// row 33` block of `src/index.tsx` |
 | Measurement loader | `public/assets/tracking/v1/measure.js` |
-| Measurement IDs (public, empty on staging) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
+| Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
 | Tracking and consent tests | `test/tracking.test.ts` |
 
 ## Invariants

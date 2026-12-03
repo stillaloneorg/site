@@ -25,6 +25,7 @@ function expectChoice(lines: string[], name: string, value: "granted" | "denied"
   expect(line).toMatch(/(?:^|;\s*)SameSite=Lax(?:\s*;|$)/i);
   expect(line).toMatch(/(?:^|;\s*)Path=\/(?:\s*;|$)/i);
   expect(line).not.toMatch(/HttpOnly/i);
+  expect(attributes(line).some(part => /^Domain=/i.test(part)), name).toBe(false);
 }
 
 function expectExpired(lines: string[], name: string) {
@@ -509,8 +510,11 @@ describe("row 33: tracking and consent", () => {
     const lines = response.headers.getSetCookie();
     expectChoice(lines, "__Host-sa_analytics", "denied");
     expectChoice(lines, "__Host-sa_recordings", "denied");
-    expectExpired(lines, "_ga");
-    expectExpired(lines, "_ga_ABC123");
+    const ga = expectExpired(lines, "_ga");
+    const gaClient = expectExpired(lines, "_ga_ABC123");
+    for (const line of [...ga, ...gaClient]) {
+      expect(attributes(line).some(part => /^Domain=/i.test(part)), line).toBe(false);
+    }
     expectHostAndDomain(lines, "_clck");
     expectHostAndDomain(lines, "_clsk");
     expect(lines.some(line => lineName(line) === "_gat_other")).toBe(false);
@@ -782,6 +786,28 @@ describe("row 33: tracking and consent", () => {
     denied.frame();
     expect(denied.window.dataLayer ?? []).toHaveLength(0);
     expect(denied.appended).toHaveLength(0);
+  });
+
+  it("A prerendered page starts only after it is shown", async () => {
+    const page = fakePage({
+      url: "https://example.test/benchmark?model=x#top",
+      route: "/benchmark",
+      ga: "G-TEST123",
+      referrer: "https://other.test/page?secret=1",
+      cookie: "__Host-sa_analytics=granted",
+    });
+    page.document.prerendering = true;
+    await runMeasure(page);
+    page.fire("load");
+    page.frame();
+    page.frame();
+    expect(page.appended).toHaveLength(0);
+    expect(page.log).not.toContain("push");
+    page.document.prerendering = false;
+    page.fire("prerenderingchange");
+    page.frame();
+    page.frame();
+    expectGa(page);
   });
 
   it("Clarity starts masked, only on a clean address", async () => {

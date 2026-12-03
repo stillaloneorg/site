@@ -18,7 +18,7 @@ const clearCookie = { secure: true, path: "/", maxAge: 0 } as const;
 
 function configuredId(c: Context<AccountEnv>, tool: Tool) {
   const id = c.env[tool.env];
-  return typeof id === "string" && id !== "" ? id : "";
+  return typeof id === "string" && id.trim() !== "" ? id : "";
 }
 
 function savedChoice(c: Context, tool: Tool) {
@@ -99,7 +99,7 @@ const noticeFields: Record<ToolName, { id: string; label: string }> = {
   recordings: { id: "consent-recordings", label: "Record clicks and scrolls with all text hidden (Microsoft Clarity)" },
 };
 
-const noticeCss = ".consent{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--surface);color:var(--text);border-top:1px solid var(--text-2);box-shadow:var(--shadow);padding:var(--space-3) var(--gutter)}.consent p{margin:0 0 var(--space-2)}.consent form{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}.consent-choice{display:inline-flex;align-items:center;gap:var(--space-2)}.consent input:focus{outline:2px solid var(--text)}";
+const noticeCss = ".consent{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--surface);color:var(--text);border-top:1px solid var(--text-2);padding:var(--space-3) var(--gutter)}.consent p{margin:0 0 var(--space-2)}.consent form{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4)}.consent-choice{display:inline-flex;align-items:center;gap:var(--space-2)}.consent input:focus{outline:2px solid var(--text)}";
 const dockCss = "body{padding-bottom:16rem}html{scroll-padding-bottom:16rem}@media (min-width:48rem){body{padding-bottom:8rem}html{scroll-padding-bottom:8rem}}";
 
 export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back: string; sample?: boolean }) {

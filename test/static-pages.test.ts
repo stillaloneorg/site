@@ -482,8 +482,10 @@ describe("row 25: film and pages", () => {
     }
     expect(await elements(privacy, "#cookie-choices")).toHaveLength(1);
     const lists = await elements(privacy, "ul");
-    expect(lists[0].text).not.toContain("_ga");
-    expect(lists[0].text).not.toContain("_clck");
+    const siteList = lists.find(list => list.text.includes("__Host-sa_session"));
+    expect(siteList).toBeDefined();
+    expect(siteList!.text).not.toContain("_ga");
+    expect(siteList!.text).not.toContain("_clck");
     expect(text).toContain("_ga");
     expect(text).toContain("_clck");
     const viewList = lists.findIndex(list => list.text.includes("_ga"));

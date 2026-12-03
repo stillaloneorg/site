@@ -20,20 +20,24 @@
   }
 
   // After both frames, so a decline in another tab is visible. One start.
-  function begin() {
-    var loc = window.location;
-    if (loc.pathname !== route) return;
+  function beginGa() {
+    if (window.location.pathname !== route) return;
     if (ga && granted("__Host-sa_analytics")) {
       window.dataLayer = window.dataLayer || [];
       function gtag() { window.dataLayer.push(arguments); }
       gtag("js", new Date());
       gtag("config", ga, {
-        page_location: loc.origin + route, page_title: route, page_referrer: "",
+        page_location: window.location.origin + route, page_title: route, page_referrer: "",
         cookie_domain: "none", cookie_expires: 15552000,
         allow_google_signals: false, allow_ad_personalization_signals: false,
       });
       add("https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(ga));
     }
+  }
+
+  function beginClarity() {
+    if (window.location.pathname !== route) return;
+    var loc = window.location;
     var hash = loc.hash;
     if (!clarityId || !granted("__Host-sa_recordings") || loc.search !== "") return;
     if (hash !== "" && document.getElementById(decodeURIComponent(hash.slice(1))) === null) return;
@@ -67,7 +71,8 @@
       window.requestAnimationFrame(function () {
         if (started) return;
         started = true;
-        try { begin(); } catch (e) {}
+        try { beginGa(); } catch (e) {}
+        try { beginClarity(); } catch (e) {}
       });
     });
   }
