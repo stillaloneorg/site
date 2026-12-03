@@ -3,7 +3,6 @@ import { settledText, type Closed, type Item } from "./compare";
 import { readable } from "./leases";
 import { eligible } from "./reading";
 
-export { eligible };
 export { settledText, type Closed } from "./compare";
 
 export type Side = { before: string; span: string; after: string };
@@ -167,6 +166,7 @@ export async function settledPage(db: D1Database, scans: R2Bucket, page: string)
 export async function settledDocument(db: D1Database, scans: R2Bucket, document: string) {
   const { results } = await db.prepare(`SELECT id FROM units INDEXED BY units_document
     WHERE document = ? ORDER BY holder_page`).bind(document).all<{ id: string }>();
+  if (!results.length) return null;
   const pages = [];
   for (const { id } of results) {
     const page = await settledPage(db, scans, id);

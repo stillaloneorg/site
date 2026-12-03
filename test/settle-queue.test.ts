@@ -503,6 +503,7 @@ it("A corrected text reaches the original and a bare Neither keeps its replaceme
   for (const text of ["", "bad\u0085mark", "é".repeat(32769)]) {
     await refused(reviewer.browser, fields, "text", "bad_answer", { text });
   }
+  await refused(reviewer.browser, fields, "text", "bad_answer", { text: "   " });
   const typed = "faded\tink";
   const first = await settled(reviewer, fields, "text", { text: typed });
   const second = await offer(reviewer.browser, first.url.href);
@@ -782,6 +783,7 @@ it("An open line blocks English and a settled page yields ordered source passage
   const firstState = await db.prepare("SELECT reading_b, settled_at FROM units WHERE id = ?").bind(first.page)
     .first<{ reading_b: number; settled_at: number | null }>();
   expect(firstState?.settled_at).toBe(100);
+  expect(await settledDocument(db, env.SCANS, "paper-kites/slips/d999")).toBeNull();
   expect(await settledDocument(db, env.SCANS, first.document)).toBeNull();
   expect(await settledPage(db, env.SCANS, second.page)).toBeNull();
 
@@ -808,6 +810,12 @@ it("An open line blocks English and a settled page yields ordered source passage
         { id: "paper-kites/slips/p002/l6", text: "Seal intact" },
       ] },
   ]);
+
+  await db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, a_start, a_end, b_start, b_end)
+    SELECT 'original-open-line', unit, 'open', opened_at, collection, comparison, a_start, a_end, b_start, b_end
+    FROM lines WHERE id = ?`).bind(second.lines[0].id).run();
+  expect(await settledPage(db, env.SCANS, second.page)).toBeNull();
+  await db.prepare("DELETE FROM lines WHERE id = 'original-open-line'").run();
 
   await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(second.page).run();
   expect(await settledDocument(db, env.SCANS, first.document)).toBeNull();

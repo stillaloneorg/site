@@ -121,7 +121,7 @@ export function decideLine(db: D1Database, decision: Decision & { review?: undef
 export function decideLine(db: D1Database, decision: Decision): Promise<Receipt | ReviewResult>;
 export async function decideLine(db: D1Database, { line, decision, person, answer, text, review, at = Math.floor(Date.now() / 1000) }: Decision) {
   if (answer === "text") {
-    if (!text || new TextEncoder().encode(text).length > 65536) throw new TypeError("bad_answer");
+    if (!text?.trim() || new TextEncoder().encode(text).length > 65536) throw new TypeError("bad_answer");
     text = text.replace(/\r\n?/g, "\n");
     if (/(?![\t\n])\p{Cc}/u.test(text)) throw new TypeError("bad_answer");
   } else if (text !== undefined || !["a", "b", "neither"].includes(answer)) {
