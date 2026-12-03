@@ -486,13 +486,19 @@ describe("row 25: film and pages", () => {
     expect(siteList).toBeDefined();
     expect(siteList!.text).not.toContain("_ga");
     expect(siteList!.text).not.toContain("_clck");
-    expect(text).toContain("_ga");
-    expect(text).toContain("_clck");
-    const viewList = lists.findIndex(list => list.text.includes("_ga"));
-    const recordingList = lists.findIndex(list => list.text.includes("_clck"));
-    expect(viewList).toBeGreaterThan(0);
-    expect(recordingList).toBeGreaterThan(0);
-    expect(viewList).not.toBe(recordingList);
+    const blocks = await elements(privacy, "section#privacy > *");
+    const cookiesAfter = (heading: string) => blocks.find((block, i) =>
+      block.tag === "ul" && blocks[i - 1]?.tag === "p" && blocks[i - 1].text.startsWith(heading))?.text;
+    const google = cookiesAfter("Set by Google Analytics");
+    expect(google).toMatch(/\b_ga\b/);
+    expect(google).not.toContain("_clck");
+    const clarity = cookiesAfter("Set by Microsoft Clarity");
+    expect(clarity).toContain("_clck");
+    expect(clarity).toContain("_clsk");
+    expect(clarity).not.toContain("_ga");
+    for (const detail of ["2 months", "outside Brazil", "does not recall", "responsible", "firstcontact@stillalone.org"]) {
+      expect(text).toContain(detail);
+    }
     expect(text).toMatch(/play(?:ing)?[^.]*loads? YouTube \(Google\)/i);
   });
 

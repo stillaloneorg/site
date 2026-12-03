@@ -434,6 +434,12 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
   const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
+  for (const path of ["/roadmap", "/docs", "/about", "/status", "/benchmark"]) {
+    const response = await app.request(origin + path, undefined, mail);
+    expect(response.status, path).toBe(200);
+    expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
+    expect(response.headers.get("Referrer-Policy"), path).not.toBe("no-referrer");
+  }
   const pages: [string, Response][] = [];
   const keep = (label: string, response: Response) => {
     pages.push([label, response.clone()]);
