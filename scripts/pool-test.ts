@@ -43,7 +43,7 @@ test("verify prints the set and a changed byte stays off stderr", async (t: Test
   const dir = mkdtempSync(join(tmpdir(), "pool-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "cred"), `#!/bin/sh\n[ "$*" = "get stillalone/cloudflare-r2-pool/staging/site" ] || exit 1\nprintf '%s\\n' '${token}'\n`, { mode: 0o755 });
-  const record = `{"page":"sample/f1/p001"}`;
+  const record = `{"document":"sample/f1/d001","file":"sample/f1","lines":[],"page":"sample/f1/p001","readings":[],"rule":"layout-2","scan_sha256":null,"scan_use":"none","settled_at":1,"text":"Invented slip"}`;
   const recordHash = sha256(record);
   const revision = `{"files":["sample/f1"],"language":"pt","pages":[{"page":"sample/f1/p001","record":"${recordHash}"}],"project":"sample"}`;
   const digest = sha256(revision);

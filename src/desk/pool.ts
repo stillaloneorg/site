@@ -122,7 +122,7 @@ const readingSql = `SELECT e.id AS event, e.at AS at, e.agent AS agent, e.person
   LEFT JOIN events lease ON lease.kind = 'lease' AND lease.action = 'submitted'
     AND lease.idem_key = substr(e.idem_key, length('attempt:') + 1,
       length(e.idem_key) - length('attempt::' || ?1)) || ':ended'
-  WHERE e.id = ?2 AND e.kind = 'work' AND e.action = 'reading'`;
+  WHERE e.id = ?2 AND e.item = ?1 AND e.kind = 'work' AND e.action = 'reading'`;
 
 async function scanEntries(scans: Store, cache: Map<string, ScanEntry[]>, object: string, page: string): Promise<ScanEntry[]> {
   const cached = cache.get(object);
@@ -182,7 +182,7 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
       const slotB = await readingOf(query, scans, cache, page, "b", unit.reading_b);
       const compared = await query.all<{ id: number; rule: string | null }>(`SELECT id, detail ->> '$.rule' AS rule FROM events
         WHERE kind = 'items' AND action = 'compared' AND item = ?1
-          AND detail ->> '$.b' = ?2`, page, unit.reading_b);
+          AND detail ->> '$.b' = ?2 AND detail ->> '$.a' = ?3`, page, unit.reading_b, unit.reading_a);
       if (compared.length !== 1 || compared[0].rule !== rule) refuse(page, compared.length === 0 ? "comparison missing" : "comparison rule");
       const lineRows = await query.all<LineRow>(`SELECT l.id, l.status, l.a_start, l.a_end, l.b_start, l.b_end,
         d.detail ->> '$.answer' AS answer, d.person AS decider, d.at AS at,
@@ -248,20 +248,26 @@ export async function verifySet(store: Store, project: string, digest: string): 
   if (canonical(parsed) !== body) refuse(project, "set not canonical");
   if (parsed.project !== project) refuse(project, "set project differs");
   if (!Array.isArray(parsed.pages)) refuse(project, "set pages missing");
-  for (const entry of parsed.pages) {
-    if (!entry || typeof entry.page !== "string" || typeof entry.record !== "string") refuse(project, "set entry invalid");
-    const page = entry.page;
+  let previousPage: string | undefined;
+  for (const [index, entry] of parsed.pages.entries()) {
+    const name = `entry ${index}`;
+    if (!entry || typeof entry.page !== "string" || typeof entry.record !== "string") refuse(name, "set entry invalid");
+    if (previousPage !== undefined && entry.page <= previousPage) refuse(name, "set pages not in order");
+    previousPage = entry.page;
+    if (!/^[0-9a-f]{64}$/.test(entry.record)) refuse(name, "record reference invalid");
     const recordBody = await store.get(`pool/${project}/pages/${entry.record}.json`);
-    if (recordBody === null) refuse(page, "record missing");
-    if (await sha256(recordBody) !== entry.record) refuse(page, "record hash differs");
+    if (recordBody === null) refuse(name, "record missing");
+    if (await sha256(recordBody) !== entry.record) refuse(name, "record hash differs");
     let record: { page?: unknown };
     try {
       record = JSON.parse(recordBody);
     } catch {
-      refuse(page, "record unreadable");
+      refuse(name, "record unreadable");
     }
-    if (canonical(record) !== recordBody) refuse(page, "record not canonical");
-    if (record.page !== entry.page) refuse(page, "record page differs");
+    if (canonical(record) !== recordBody) refuse(name, "record not canonical");
+    if (record?.page !== entry.page) refuse(name, "record page differs");
+    if (!["page", "file", "document", "scan_use", "scan_sha256", "rule", "settled_at", "text", "readings", "lines"]
+      .every(key => key in record)) refuse(name, "record fields missing");
   }
   return { pages: parsed.pages.length, digest };
 }

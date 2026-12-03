@@ -155,13 +155,29 @@ it("The seed reads back and a changed byte fails", async () => {
   const { pages, digest } = await seedSet(query, scans, output, "sample", [f1]);
   expect(await verifySet(output, "sample", digest)).toEqual({ pages, digest });
   const fresh = await revision(digest);
+  async function storeRevision(pages: Revision["pages"]) {
+    const body = canonical({ ...fresh, pages }), digest = await hash(body);
+    await output.put(setKey(digest), body);
+    return digest;
+  }
+  const [first, second] = fresh.pages;
+  const duplicate = await storeRevision([first, first]);
+  await expect(verifySet(output, "sample", duplicate)).rejects.toThrow("entry 1: set pages not in order");
+  const reversed = await storeRevision([second, first]);
+  await expect(verifySet(output, "sample", reversed)).rejects.toThrow("entry 1: set pages not in order");
+  const uppercase = await storeRevision([{ page: first.page, record: first.record.toUpperCase() }]);
+  await expect(verifySet(output, "sample", uppercase)).rejects.toThrow("entry 0: record reference invalid");
+  const pageOnly = canonical({ page: first.page }), pageOnlyDigest = await hash(pageOnly);
+  await output.put(recordKey(pageOnlyDigest), pageOnly);
+  const incomplete = await storeRevision([{ page: first.page, record: pageOnlyDigest }]);
+  await expect(verifySet(output, "sample", incomplete)).rejects.toThrow("entry 0: record fields missing");
   const swapped = canonical({ ...fresh, pages: [
     { page: fresh.pages[0].page, record: fresh.pages[1].record },
     { page: fresh.pages[1].page, record: fresh.pages[0].record },
   ] });
   const swappedDigest = await hash(swapped);
   await output.put(setKey(swappedDigest), swapped);
-  await expect(verifySet(output, "sample", swappedDigest)).rejects.toThrow("record page differs");
+  await expect(verifySet(output, "sample", swappedDigest)).rejects.toThrow("entry 0: record page differs");
   const set = await revision(digest), entry = set.pages[1], key = recordKey(entry.record);
   const body = (await output.get(key))!;
   expect(body).toContain("Gold slip");
