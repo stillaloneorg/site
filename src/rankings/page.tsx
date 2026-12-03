@@ -3,7 +3,7 @@ import { now } from "../accounts/session";
 import { pointsPerUnit } from "../desk/accept";
 import { cookieTheme, Shell } from "../design/shell";
 import {
-  boards, buildBoards, leader, normaliseHandle, openedKinds, placing, readBoards,
+  boards, buildBoards, leader, normaliseHandle, openedKinds, placing, readBoards, rankingsUrl,
   type Board, type BoardId, type Entry, type Kind, type Part, type Placing, type Scope,
 } from "./board";
 
@@ -69,15 +69,6 @@ async function readCollections(db: D1Database): Promise<CollectionRow[] | null> 
   } catch {
     return null;
   }
-}
-
-function rankingsHref(scope: Scope, find: string | null): string {
-  const parts: string[] = [];
-  if (scope.view === "teams") parts.push("view=teams");
-  if (scope.period === "all") parts.push("period=all");
-  if (scope.collection !== null) parts.push("collection=" + encodeURIComponent(scope.collection));
-  if (find !== null && scope.view === "people") parts.push("find=" + encodeURIComponent(find));
-  return parts.length === 0 ? "/rankings" : "/rankings?" + parts.join("&");
 }
 
 function seasonLabel(at: number): string {
@@ -199,9 +190,9 @@ function BoardBlock({ def, built, teamsEmpty, scope, collectionName }: {
     ? <BoardTable board={built} scope={scope} collectionName={collectionName} />
     : state !== "listed" ? <p class="rk-state">{stateText[state]}</p> : null;
   const more = state === "listed" && built && built.moreTied > 0
-    ? <p class="rk-more">and {built.moreTied} more tied · use Find a volunteer</p>
+    ? <p class="rk-more">and {built.moreTied} more tied{scope.view === "teams" ? "" : " · use Find a volunteer"}</p>
     : null;
-  const note = def.id === "side_track" && scope.collection !== null
+  const note = def.id === "side_track" && scope.collection !== null && built?.open
     ? <p class="rk-every">Side track counts every project</p>
     : null;
   const inner = <>
@@ -249,10 +240,10 @@ function youSentence(result: Placing): string {
 }
 
 function Controls({ scope, find, collections }: { scope: Scope; find: string | null; collections: CollectionRow[] | null }) {
-  const peopleHref = rankingsHref({ ...scope, view: "people" }, find);
-  const teamsHref = rankingsHref({ ...scope, view: "teams" }, null);
-  const monthHref = rankingsHref({ ...scope, period: "month" }, find);
-  const allHref = rankingsHref({ ...scope, period: "all" }, find);
+  const peopleHref = rankingsUrl({ ...scope, view: "people" }, find);
+  const teamsHref = rankingsUrl({ ...scope, view: "teams" }, null);
+  const monthHref = rankingsUrl({ ...scope, period: "month" }, find);
+  const allHref = rankingsUrl({ ...scope, period: "all" }, find);
   const keptFind = scope.view === "people" ? find : null;
   return <div class="rk-controls">
     <div class="rk-seg">
@@ -320,7 +311,8 @@ export async function rankingsPage(c: Context) {
   const collection = wellFormed !== null && (collections === null || collections.some(item => item.id === wellFormed))
     ? wellFormed : null;
   const scope: Scope = { view, period, collection };
-  const findParam = view === "people" ? c.req.query("find") : undefined;
+  const findRaw = view === "people" ? c.req.query("find") : undefined;
+  const findParam = findRaw !== undefined && findRaw.trim() !== "" ? findRaw : undefined;
   const find = findParam !== undefined ? normaliseHandle(findParam) : null;
   const built = kept ? buildBoards(kept, scope) : null;
   const teamsEmpty = view === "teams" && kept !== null && kept.rows.every(row => row.team === null);
@@ -342,8 +334,8 @@ export async function rankingsPage(c: Context) {
         <h1>Rankings</h1>
         <p class="rk-intro">Four kinds of work, four boards, and one overall. Points for accepted work only.</p>
       </div>
-      <Controls scope={scope} find={find} collections={collections} />
       <p class="tic-tac">{seasonLabel(at)}</p>
+      <Controls scope={scope} find={find} collections={collections} />
       {lines.length > 0 && <div class="rk-leaders">{lines.map(line => <p class="rk-leader">{line}</p>)}</div>}
       {found && <p class="rk-status" role="status">{finderSentence(find, found)}</p>}
       {kept && <p class="rk-asof">{observedLabel(kept.asOf)}</p>}

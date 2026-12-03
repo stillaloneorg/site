@@ -219,12 +219,13 @@ function seasonOf(at: number): Season {
   return { month, start: Date.UTC(year, index, 1) / 1000, end: Date.UTC(year, index + 1, 1) / 1000 };
 }
 
-function rankingsUrl(scope: Scope): string {
+export function rankingsUrl(scope: Scope, find: string | null = null): string {
   const parts: string[] = [];
   if (scope.view === "teams") parts.push("view=teams");
   if (scope.period === "all") parts.push("period=all");
   if (scope.collection !== null) parts.push("collection=" + encodeURIComponent(scope.collection));
-  return parts.length ? "/rankings?" + parts.join("&") : "/rankings";
+  if (find !== null && scope.view === "people") parts.push("find=" + encodeURIComponent(find));
+  return parts.length === 0 ? "/rankings" : "/rankings?" + parts.join("&");
 }
 
 function gap(ranking: Entry[], points: number): number | undefined {
