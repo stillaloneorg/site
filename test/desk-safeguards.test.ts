@@ -679,7 +679,7 @@ describe("agreement report", () => {
     const row = await db.prepare(`INSERT INTO events
       (at, kind, action, idem_key, collection, document, item, n, detail)
       VALUES (?, 'items', 'compared', ?, 'archive', ?, ?, ?, ?) RETURNING id`)
-      .bind(at, randomId(), document, item, n, detail).first<{ id: number }>();
+      .bind(at, randomId(16), document, item, n, detail).first<{ id: number }>();
     return row!.id;
   }
 
@@ -691,7 +691,7 @@ describe("agreement report", () => {
       const row = await db.prepare(`INSERT INTO events
         (id, at, kind, action, idem_key, person, family, collection, document, item, detail)
         VALUES (?, ?, 'work', 'reading', ?, ?, ?, 'archive', ?, ?, '{"effort":"default"}') RETURNING id`)
-        .bind(id ?? null, at, randomId(), reader.person, reader.family, document, page).first<{ id: number }>();
+        .bind(id ?? null, at, randomId(16), reader.person, reader.family, document, page).first<{ id: number }>();
       return row!.id;
     }
     const first = await reading(a, aId);
@@ -851,7 +851,7 @@ describe("agreement report", () => {
     if (fixture.readingItem || fixture.referenceKind || fixture.referenceAction) {
       await db.prepare(`INSERT INTO events (id, at, kind, action, idem_key, person, family, item)
         VALUES (17, 99, ?, ?, ?, 'owner-a', 'alpha', ?)`)
-        .bind(fixture.referenceKind ?? "work", fixture.referenceAction ?? "reading", randomId(), fixture.readingItem ?? "p1").run();
+        .bind(fixture.referenceKind ?? "work", fixture.referenceAction ?? "reading", randomId(16), fixture.readingItem ?? "p1").run();
       detail = '{"rule":"layout-2","a":17,"b":15}';
     }
     await rawComparison({
@@ -923,7 +923,7 @@ describe("agreement report", () => {
     const reading = await washington1952({ page: "p1", at: 150, n: 0, a, b });
     for (const [kind, action] of [["note", "compared"], ["items", "opened"]]) {
       await db.prepare("INSERT INTO events (at, kind, action, idem_key, item, document, n, detail) VALUES (150, ?, ?, ?, 'p2', 'd1', 0, ?)")
-        .bind(kind, action, randomId(), JSON.stringify({ rule: "layout-2", a: reading.a, b: reading.b })).run();
+        .bind(kind, action, randomId(16), JSON.stringify({ rule: "layout-2", a: reading.a, b: reading.b })).run();
     }
     await report({
       rows: [{

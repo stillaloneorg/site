@@ -128,7 +128,7 @@ test("bad arguments exit before reading a credential", (t: TestContext) => {
 });
 
 function reportFixture(t: TestContext, populated: boolean) {
-  const dir = mkdtempSync(join(root, ".pool-report-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "pool-report-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "report.sqlite");
   const database = new DatabaseSync(path);
