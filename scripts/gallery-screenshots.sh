@@ -100,7 +100,13 @@ await send("Network.enable");
 const id = process.env.CF_ACCESS_CLIENT_ID || "";
 const secret = process.env.CF_ACCESS_CLIENT_SECRET || "";
 if (id && secret) {
-  await send("Network.setExtraHTTPHeaders", { headers: { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret } });
+  const originPattern = new URL(base).origin.replace(/[\\*?]/g, "\\$&");
+  messages.on("Fetch.requestPaused", async ({ params: { requestId, request } }) => {
+    const headers = Object.entries(request.headers).map(([name, value]) => ({ name, value }));
+    headers.push({ name: "CF-Access-Client-Id", value: id }, { name: "CF-Access-Client-Secret", value: secret });
+    await send("Fetch.continueRequest", { requestId, headers });
+  });
+  await send("Fetch.enable", { patterns: [{ urlPattern: originPattern + "/*", requestStage: "Request" }] });
 }
 const paths = [
   ["gallery", "/_gallery"],
