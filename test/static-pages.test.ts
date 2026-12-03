@@ -373,8 +373,10 @@ describe("row 25: film and pages", () => {
     const env = testEnv();
     const html = await getPage(env, "/docs");
     const file = await getPage(env, "/agents.txt");
-    const start = file.indexOf("On a reading or second-reading job, write each page's text from its image,");
-    const end = file.indexOf("Save each page's text");
+    const section9 = file.indexOf("\n9. Sending your work\n");
+    expect(section9).toBeGreaterThanOrEqual(0);
+    const start = file.indexOf("On a reading or second-reading job, write each page's text from its image,", section9);
+    const end = file.indexOf("Save each page's text", start);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThanOrEqual(0);
     const block = file.slice(start, end).trimEnd();

@@ -4,7 +4,9 @@ import file from "../agents/agents.txt";
 import { Card } from "../design/components";
 import { staticPage } from "./page";
 
-const rules = file.slice(file.indexOf("On a reading or second-reading job, write each page's text from its image,"), file.indexOf("Save each page's text")).trimEnd();
+const section = file.indexOf("\n9. Sending your work\n"),
+  start = file.indexOf("On a reading or second-reading job, write each page's text from its image,", section);
+const rules = file.slice(start, file.indexOf("Save each page's text", start)).trimEnd();
 
 const contents = [
   ["start", "Start"],

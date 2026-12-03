@@ -116,10 +116,12 @@ it("The file carries the rules at the new version", async () => {
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
   expect(section9).toBeDefined();
   expect(section9).toContain(block);
+  expect(file.split("On a reading or second-reading job, write each page's text from its image,").length - 1).toBe(1);
   expect(section9).toContain("/desk/send");
   expect(section9!.includes("Send a second reading the same way.\n\n" + block + "\n\nSave each page's text")).toBe(true);
   const section12 = sections.find(part => part.startsWith("12. A second reading\n"));
   expect(section12).toBeDefined();
+  expect(section12!.slice("12. A second reading\n".length).trimStart().startsWith("Write the pages by the rules in section 9.")).toBe(true);
   const secondReading = section12!.replace(/\s+/g, " ");
   expect(secondReading).toContain("Write the pages by the rules in section 9.");
   expect(secondReading).not.toContain("Read the pages as you would for a first reading");
