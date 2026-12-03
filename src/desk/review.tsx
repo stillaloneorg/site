@@ -41,7 +41,7 @@ function lineUrl(collection: string, sitting: number | string, skip: string[]) {
 
 function Timing({ median, count }: Awaited<ReturnType<typeof readSitting>>) {
   return <Readout label="Timing" value={median === null ? "No lines settled in this sitting"
-    : `This sitting: median ${median} s a line, ${count} lines`} detail="" />;
+    : `This sitting: median ${median} s a line, ${count} ${count === 1 ? "line" : "lines"}`} detail="" />;
 }
 
 const refusals: Record<string, string> = {
@@ -81,7 +81,9 @@ review.get("/", async c => {
 });
 
 function Reading({ side }: { side: Side }) {
-  return <>{side.before}<mark>{side.span || <span aria-label="nothing here">^ nothing here</span>}</mark>{side.after}</>;
+  return <>{side.before}<mark>{!side.span ? <span aria-label="nothing here">^ nothing here</span>
+    : /^\s+$/.test(side.span) ? /[\r\n]/.test(side.span) ? <span aria-label="line break">⏎</span>
+      : <span aria-label="space">␣</span> : side.span}</mark>{side.after}</>;
 }
 
 function RobertsonPanel({ line, collection, sitting, served_at, skip, timing }: {
@@ -112,25 +114,25 @@ function RobertsonPanel({ line, collection, sitting, served_at, skip, timing }: 
         {skip.map(id => <input type="hidden" name="skip" value={id} />)}
         <input type="hidden" name="answer" id="held" disabled />
         <div class="readings">
-          <button class="reading" name="answer" value="a" id="answer-a"><span class="reading-tag">A</span>
+          <button class="reading" name="answer" value="a" id="answer-a" formnovalidate><span class="reading-tag">A</span>
             <span class="reading-text"><small>Reading A</small><Reading side={line.a} /></span></button>
-          <button class="reading" name="answer" value="b" id="answer-b"><span class="reading-tag">B</span>
+          <button class="reading" name="answer" value="b" id="answer-b" formnovalidate><span class="reading-tag">B</span>
             <span class="reading-text"><small>Reading B</small><Reading side={line.b} /></span></button>
         </div>
         <div class="quiet-row">
           <details class="neither" id="neither"><summary>Neither</summary>
             <div class="editor"><label for="text">Text on the page</label>
-              <textarea name="text" id="text">{line.a.span.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "")}</textarea>
+              <textarea name="text" id="text" required>{line.a.span.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "")}</textarea>
               <button class="btn btn-primary" name="answer" value="text">Record text</button>
             </div>
           </details>
-          <button type="submit" name="answer" value="illegible" id="answer-i">Can't read</button>
+          <button type="submit" name="answer" value="illegible" id="answer-i" formnovalidate>Can't read</button>
           <a id="skip" href={skipUrl}>Skip</a>
         </div>
         <div id="undo" hidden role="status"><Notice kind="tinted">Sending in 5 s. <button type="button" id="undo-button">Undo</button></Notice></div>
       </form>
     </> : <><Notice kind="quiet">The scan for this page is unavailable.</Notice><a id="skip" href={skipUrl}>Skip</a></>}
-    <p class="review-stop"><a href={"/review/done?sitting=" + sitting}>Stop for now</a></p>
+    <p class="review-stop"><a href={"/review/done?" + new URLSearchParams({ collection, sitting: String(sitting) })}>Stop for now</a></p>
   </>;
 }
 
@@ -141,8 +143,8 @@ review.get("/line", async c => {
   const done = c.req.query("done"), refused = c.req.query("refused");
   const notice = refused && Object.hasOwn(refusals, refused) ? refusals[refused] : null;
   return reviewPage(c, <>
-    {done === "settled" && <Notice kind="tinted">Recorded. +{pointsPerUnit("settling")}</Notice>}
-    {notice && <Notice kind="quiet">{notice}</Notice>}
+    {notice ? <Notice kind="quiet">{refused === "already_settled" && offer.state !== "line" ? notice.split(" Here")[0] : notice}</Notice>
+      : done === "settled" && <Notice kind="tinted">Recorded. +{pointsPerUnit("settling")}</Notice>}
     {offer.state === "line" ? <RobertsonPanel line={offer.line} collection={collection} sitting={sitting}
       served_at={at} skip={skip} timing={await readSitting(c.env.DB, c.var.person!.id, sitting)} />
       : offer.state === "own_work" ? <Card title="The lines waiting here are on pages your agents read. Someone else settles them."
@@ -190,14 +192,15 @@ review.get("/scan", async c => {
     return c.notFound();
   }
   return c.body(object.body, 200, { "Content-Type": object.httpMetadata?.contentType ?? "application/octet-stream",
-    "Cache-Control": "private, no-store" });
+    "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
 });
 
 review.get("/done", async c => {
   const sitting = sittingTime(c.req.query("sitting"), now());
+  const collection = c.req.query("collection") ?? "";
   const timing = await readSitting(c.env.DB, c.var.person!.id, sitting);
   return reviewPage(c, <>
     <h2>Stop for now</h2><Timing {...timing} /><p>{timing.points} points</p>
-    <p><a href={"/review/line?sitting=" + sitting}>Resume</a></p><p><a href="/dashboard">Back to the dashboard</a></p>
+    <p><a href={lineUrl(collection, sitting, [])}>Resume</a></p><p><a href="/dashboard">Back to the dashboard</a></p>
   </>);
 });

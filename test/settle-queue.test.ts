@@ -275,6 +275,7 @@ it("Neither owner can fetch or decide the line, including by direct POST", async
   expect(fields.line).toBe(sheet.lines[0].id);
   const allowed = await reviewer.browser.get(sheet.scanUrl);
   expect(allowed.status).toBe(200);
+  expect(allowed.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(await allowed.text()).toBe(sheet.bytes);
   for (const { browser } of owners) {
     const before = await snapshot();
@@ -284,6 +285,9 @@ it("Neither owner can fetch or decide the line, including by direct POST", async
     expect((await browser.get(sheet.scanUrl)).status).toBe(404);
     expect(await snapshot()).toEqual(before);
     await refused(browser, fields, "a", "own_work");
+    const notice = visible(await htmlAt(browser, linePath + "&done=settled&refused=own_work"));
+    expect(notice).toContain(notices.own_work);
+    expect(notice).not.toContain("Recorded. +10");
   }
 });
 
@@ -347,10 +351,13 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   expect(html).toMatch(/<mark\b[^>]*> copper<\/mark>/);
   expect(html).toMatch(/<mark\b[^>]*> silver<\/mark>/);
   for (const label of ["Reading A", "Reading B", "Neither", "Can't read"]) expect(visible(html)).toContain(label);
-  expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*>copper<\/textarea>/);
+  expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*\brequired\b[^>]*>copper<\/textarea>/);
   for (const value of ["a", "b", "illegible", "text"]) {
-    expect(html.match(/<button\b[^>]*>/gi)?.some(tag =>
-      tag.includes('name="answer"') && tag.includes('value="' + value + '"'))).toBe(true);
+    const button = html.match(/<button\b[^>]*>/gi)?.find(tag =>
+      tag.includes('name="answer"') && tag.includes('value="' + value + '"'));
+    expect(button).toBeDefined();
+    if (value === "text") expect(button).not.toMatch(/\bformnovalidate\b/);
+    else expect(button).toMatch(/\bformnovalidate\b/);
   }
   expect(html).toContain("No lines settled in this sitting");
   const skip = link(html, "Skip");
@@ -362,6 +369,9 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   const { url } = await settled(reviewer, fields, "b");
   const recorded = await htmlAt(browser, url.href);
   expect(recorded).toContain("Recorded. +10");
+  const busy = visible(await htmlAt(browser, url.href + "&refused=already_settled"));
+  expect(busy).toContain("Someone settled this line first.");
+  expect(busy).not.toContain("Here is the next one.");
   expect((await browser.get(sheet.scanUrl)).status).toBe(404);
   for (const response of [html, empty, again, recorded]) {
     expect(response).not.toContain(privateText);
@@ -608,6 +618,8 @@ it("The server records seconds since the line was served in E5 detail, including
   expect(first.event.detail).toMatchObject({ seconds: 12, delay: 0, served_at: t, sitting: t });
   const second = await offer(reviewer.browser, first.url.href);
   expect(second.fields.served_at).toBe(String(t + 12));
+  expect(visible(second.html)).toContain("1 line");
+  expect(visible(second.html)).not.toContain("1 lines");
   clock.mockReturnValue((t + 29) * 1000);
   const last = await settled(reviewer, second.fields, "b", { delay: "5" });
   expect(last.event.detail).toMatchObject({ seconds: 17, delay: 5, served_at: t + 12, sitting: t });
@@ -648,12 +660,15 @@ it("Skipped, undone and repeated decisions do not enter session timing", async (
   const stop = new URL(link(undone.html, "Stop for now"), origin);
   expect(stop.pathname).toBe("/review/done");
   expect(stop.searchParams.get("sitting")).toBe(String(t));
+  expect(stop.searchParams.get("collection")).toBe(collection);
   const done = await htmlAt(reviewer.browser, stop.href);
   expect(visible(done)).toContain(readout);
   expect(visible(done)).toContain("20 points");
   const resume = new URL(link(done, "Resume"), origin);
   expect(resume.pathname).toBe("/review/line");
   expect(resume.searchParams.get("sitting")).toBe(String(t));
+  expect(resume.searchParams.get("collection")).toBe(collection);
+  expect(resume.searchParams.has("skip")).toBe(false);
   expect(new URL(link(done, "Back to the dashboard"), origin).pathname).toBe("/dashboard");
 });
 

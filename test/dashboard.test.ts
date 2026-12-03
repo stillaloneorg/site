@@ -218,8 +218,9 @@ it("A new account sees true zeros", async () => {
   const connect = await choiceCard(html, "Connect an agent", "Settle a line");
   expect(connect).toContain('href="/agent-setup#steps"');
   const hand = await choiceCard(html, "Settle a line", "Connect an agent");
-  expect(visible(hand)).toContain("Settling is not open yet.");
-  expect(hand).not.toMatch(/<a\b/i);
+  expect(visible(hand)).toContain("You read a scan, two readings, and decide.");
+  expect(hand).toContain('href="/review"');
+  expect(text).not.toContain("Settling is not open yet.");
   await points(html, 0);
 });
 
@@ -454,7 +455,7 @@ it("Nothing secret or hidden reaches the page or the log", async () => {
       const forms = await elements(html, "form");
       for (const { attr } of forms) expect(attr.action ?? "").not.toMatch(/settle|\/review/i);
       const links = await elements(html, "main a[href]");
-      expect(links.some(a => /^\/review(?:[/?#]|$)/.test(new URL(a.attr.href, origin).pathname))).toBe(false);
+      expect(links.some(a => /^\/review(?:[/?#]|$)/.test(new URL(a.attr.href, origin).pathname))).toBe(path === setup);
       if (path === dashboard) expect(forms.map(f => f.attr.action)).toEqual(["/sign-out"]);
     }
   } finally {
@@ -468,8 +469,9 @@ it("A newcomer sees the choice and the steps", async () => {
   await current(html, setup, "Agent setup");
   const choice = between(html, "Do you need this page?", 'id="steps"');
   expect(choice).toContain('href="#steps"');
-  const hand = await choiceCard(choice, "Settling is not open yet.", 'href="#steps"');
-  expect(hand).not.toMatch(/<a\b/i);
+  const hand = await choiceCard(choice, "I want to help by hand: no setup.", 'href="#steps"');
+  expect(hand).toContain('href="/review"');
+  expect(visible(html)).not.toContain("Settling is not open yet.");
   const anchor = html.lastIndexOf("<", html.indexOf('id="steps"'));
   const steps = html.slice(anchor, html.indexOf("You never have to see or copy that key", anchor));
   await line(steps);
