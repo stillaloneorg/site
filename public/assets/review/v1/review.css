@@ -29,6 +29,7 @@
 .neither summary{display:flex;width:max-content;margin:auto}
 .editor{padding:16px;border:1px solid var(--action);border-radius:12px;background:var(--surface);margin-top:8px}
 .editor label,.review-start label{display:block;margin-bottom:8px;font-weight:600}
+.editor label span{color:var(--text-2);font-weight:400}
 .editor textarea{display:block;width:100%;min-height:96px;padding:12px;resize:vertical;border:1px solid var(--angel-hair);border-radius:8px;background:var(--page);color:var(--text);font-size:20px;line-height:1.4;margin-bottom:12px}
 .rule-cards{display:grid;gap:16px;margin-bottom:24px}
 .rule{padding:16px;border:1px solid var(--angel-hair);border-radius:12px;background:var(--surface)}
@@ -38,4 +39,8 @@
 #undo{margin-top:16px}
 #undo[hidden]{display:none}
 .review-stop{margin-top:24px}
+.keys{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px}
+.keys[hidden]{display:none}
+.keys dd{margin:0}
+.keys kbd+kbd{margin-left:8px}
 @media(min-width:700px){.rule-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}

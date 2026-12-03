@@ -350,7 +350,15 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   expect(fields.line).toBe(sheet.lines[0].id);
   expect(html).toMatch(/<mark\b[^>]*> copper<\/mark>/);
   expect(html).toMatch(/<mark\b[^>]*> silver<\/mark>/);
-  for (const label of ["Reading A", "Reading B", "Neither", "Can't read"]) expect(visible(html)).toContain(label);
+  for (const label of ["Reading A", "Reading B", "Neither", "Can't read it"]) expect(visible(html)).toContain(label);
+  expect(visible(html)).toContain("Choose the reading that matches the page; the highlighted part is where they differ.");
+  const prompts = html.match(/<ul\b[^>]*class="review-prompts"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+  expect([...prompts.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(item => visible(item[1]))).toEqual([
+    "Choose reading A or B", "Neither: write the line yourself",
+    "Can't read it: records [illegible]", "Skip: no points, someone else gets the line",
+  ]);
+  expect(html).toMatch(/<dl\b[^>]*\bid="keys"[^>]*\bhidden\b[^>]*>/);
+  expect(html).toMatch(/<script\b[^>]*\bsrc="\/assets\/review\/v1\/review\.js"[^>]*>/);
   expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*\brequired\b[^>]*>copper<\/textarea>/);
   for (const value of ["a", "b", "illegible", "text"]) {
     const button = html.match(/<button\b[^>]*>/gi)?.find(tag =>

@@ -31,6 +31,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 4.1 Tests first: the sign-in, nearest-first, tie and recut, own-work, scan, anonymous pair, second-person, Skip and Undo, no-script, and both timing scenarios; record the red run [measured: `e06bbc2`; red 2026-12-03, Workers tests failing on 404 and `safeNext`, `node --test test/review-script.node-test.ts` 4/4 failing on the missing script]
 - [x] 4.2 `0008`; the choice query, the eligibility guard shared by offer, scan and POST; the routes and states of D-2; the scan route; `safeNext` gains `/review`; record the green run [measured: `9dd951c`, `5e4c157`; `npm test` 336 + 4 green; one mutation per guard (offer owner, scan owner, scan, open, receipt, order, timing filter, readable) turned the suite red]
 - [x] 4.3 Stylesheet and script under the new versioned path; colours only through tokens; the design test still green (invariants 10 and 11) [measured: `5e4c157`, `public/assets/review/v1/`; `test/design.test.ts` green]
+  Cut: The two insert buttons did not fit the 2,048 B script budget; the required script measures 2,041 B, so D-7 uses the always-visible gap marks hint.
 
 ## 5. Settled original
 

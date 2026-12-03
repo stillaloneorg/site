@@ -114,25 +114,41 @@ function RobertsonPanel({ line, collection, sitting, served_at, skip, timing }: 
         {skip.map(id => <input type="hidden" name="skip" value={id} />)}
         <input type="hidden" name="answer" id="held" disabled />
         <div class="readings">
-          <button class="reading" name="answer" value="a" id="answer-a" formnovalidate><span class="reading-tag">A</span>
+          <button class="reading" type="submit" name="answer" value="a" id="answer-a" data-name="Reading A" formnovalidate><span class="reading-tag">A</span>
             <span class="reading-text"><small>Reading A</small><Reading side={line.a} /></span></button>
-          <button class="reading" name="answer" value="b" id="answer-b" formnovalidate><span class="reading-tag">B</span>
+          <button class="reading" type="submit" name="answer" value="b" id="answer-b" data-name="Reading B" formnovalidate><span class="reading-tag">B</span>
             <span class="reading-text"><small>Reading B</small><Reading side={line.b} /></span></button>
         </div>
+        <p>Choose the reading that matches the page; the highlighted part is where they differ.</p>
         <div class="quiet-row">
           <details class="neither" id="neither"><summary>Neither</summary>
-            <div class="editor"><label for="text">Text on the page</label>
+            <div class="editor"><label for="text">Write the line as the page shows it <span>· pre-filled with reading A</span></label>
               <textarea name="text" id="text" required>{line.a.span.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "")}</textarea>
-              <button class="btn btn-primary" name="answer" value="text">Record text</button>
+              <p>Gap marks: <code>[illegible]</code> <code>[?…?]</code></p>
+              <button class="btn btn-primary" type="submit" name="answer" value="text" data-name="your text">Record text</button>
             </div>
           </details>
-          <button type="submit" name="answer" value="illegible" id="answer-i" formnovalidate>Can't read</button>
+          <button type="submit" name="answer" value="illegible" id="answer-i" data-name="[illegible]" formnovalidate>Can't read it</button>
           <a id="skip" href={skipUrl}>Skip</a>
         </div>
-        <div id="undo" hidden role="status"><Notice kind="tinted">Sending in 5 s. <button type="button" id="undo-button">Undo</button></Notice></div>
+        <ul class="review-prompts">
+          <li>Choose reading A or B</li>
+          <li>Neither: write the line yourself</li>
+          <li>Can't read it: records [illegible]</li>
+          <li>Skip: no points, someone else gets the line</li>
+        </ul>
+        <dl class="keys" id="keys" hidden>
+          <dt><kbd>1</kbd><kbd>2</kbd></dt><dd>Reading A or B</dd>
+          <dt><kbd>N</kbd></dt><dd>Neither: write it</dd>
+          <dt><kbd>I</kbd></dt><dd>Can't read it</dd>
+          <dt><kbd>S</kbd></dt><dd>Skip, no points</dd>
+          <dt><kbd>U</kbd></dt><dd>Undo, for 5 seconds</dd>
+          <dt><kbd>Z</kbd></dt><dd>Zoom the scan</dd>
+        </dl>
+        <div id="undo" hidden role="status"><Notice kind="tinted">Sending <span id="held-name"></span> in 5 s. <button type="button" id="undo-button">Undo</button></Notice></div>
       </form>
     </> : <><Notice kind="quiet">The scan for this page is unavailable.</Notice><a id="skip" href={skipUrl}>Skip</a></>}
-    <p class="review-stop"><a href={"/review/done?" + new URLSearchParams({ collection, sitting: String(sitting) })}>Stop for now</a></p>
+    <p class="review-stop"><a id="stop" href={"/review/done?" + new URLSearchParams({ collection, sitting: String(sitting) })}>Stop for now</a></p>
   </>;
 }
 
