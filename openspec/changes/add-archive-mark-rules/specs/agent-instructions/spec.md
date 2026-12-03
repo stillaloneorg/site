@@ -20,7 +20,7 @@ The block SHALL say that it applies to reading and second-reading jobs. No line 
 
 #### Scenario: The file carries the rules at the new version
 - **WHEN** `GET /agents.txt` is fetched
-- **THEN** the second line is `Version: ` followed by the number chosen at the build's last rebase (6, or 7 if row 12 landed first), the pairing command selects that number, and every JSON reply example carries it
+- **THEN** the second line is `Version: 6` (the number chosen at the build's last rebase: row 12 had not landed), the pairing command selects 6, and every JSON reply example carries 6
 - **AND** section 9 contains the rules block exactly, and section 12 says to write the pages by the rules in section 9
 - **AND** the existing section split of `test/job-desk.test.ts` still finds section 9 with its send example
 - **AND** the block contains no string of the form `<id>/<id>/p<digits>` or `<id>/<id>/d<digits>`
