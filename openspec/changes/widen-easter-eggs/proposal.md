@@ -40,6 +40,7 @@ None.
   - `add-reading-pipeline`: `design.md:18`, `proposal.md:54`, `tasks.md:20`;
   - `add-job-desk`: `design.md:130`;
   - `add-document-cutting`: `design.md:11,73,74`;
+  - `add-hidden-tests-and-holds` (row 10, merged first): `design.md:20`;
   - `add-design-system`: `design.md:150`, `tasks.md:36`;
   - `add-static-pages`: `design.md:177`;
   - `add-analytics-page`, if merged first: `design.md:68,128`.

@@ -6,8 +6,8 @@ Every commit carries `Signed-off-by:`.
 
 - [x] 1.1 Read decisions P109, P110 and P111, the allocation map and Fable's review of it, the easter-egg list, the design-system requirement "Easter eggs stay in the source", `test/design.test.ts` and the six build worktrees. Recorded in `design.md` → Context and D-4, D-6. Map updated for P111 (four held-back fits moved to `main`, four left out)
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-8, Open Questions 1 to 3) and the `design-system` delta
-- [ ] 1.3 `openspec validate widen-easter-eggs --strict` green
-- [ ] 1.4 Fable reviews the final text (P107, P110: the instruction files' rule changes); blockers fixed in one commit
+- [x] 1.3 `openspec validate widen-easter-eggs --strict` green (2026-12-02)
+- [x] 1.4 Fable reviews the final text (P107, P110: the instruction files' rule changes). Done 2026-12-02: "approve with fixes", 1 blocker, 8 should-fix and 7 nits. Fixed in one commit: the blocker, should-fix 1 to 5, 7 and 8, and nits 1 to 4. Should-fix 6 (cut the HTML diffs to one page) was refused, because the integrator's brief asks for one diff per page; the task is a scripted loop, now in one theme
 - [ ] 1.5 Astra reviews the final text after the Codex quota resets; accepted findings applied before the proposal merges into its base
 
 ## 2. Gate: Fred approves
@@ -21,7 +21,7 @@ Every commit carries `Signed-off-by:`.
 - **Scenarios** (`design-system`):
   - "The rendered gallery carries no egg";
   - "Rendered pages and their headers carry no egg";
-  - "Health carries the Twining header";
+  - "Health carries its extra header";
   - "Eggs live only in the files the table lists".
 - **Files:**
   - `test/design.test.ts`;
@@ -35,12 +35,12 @@ Every commit carries `Signed-off-by:`.
 - [ ] 3.1 **Tests first.** In `test/design.test.ts`:
   - replace `eggNames` with the D-3 table, including the rows `mj12`, `tic-tac` (`public/assets/rankings/**/*.css`, `src/rankings/page.tsx`) and `where-is-everybody` (`src/dashboard/page.tsx`), and the files rows 10, 24 and 33 brought (D-6);
   - write the default-deny check over contents and paths, the every-row-is-used check, the page and header check, and the `/health` header check;
-  - make the gallery check use the table;
-  - assert that the shell's footer carries `foot-grid setka` and the container keeps `wrap`;
+  - move the gallery egg check out of "renders the staging theme from query, cookie or default…" into its own test "The rendered gallery carries no egg", using the table and reading `class` inside `svg` and `figure`;
+  - in "Eggs live only in the files the table lists", assert that the shell's footer carries `foot-grid setka` and the container keeps `wrap`, and do not count `test/design.test.ts` as a use;
   - retitle the old test to "Eggs live only in the files the table lists".
 
   Record the red run. "Every row is used" fails for `crash-test-dummy`, `foo-fighter`, `moon-dust`, `fata-morgana` and `x-twining`, and the `/health` header test fails. Every other check is green.
-- [ ] 3.2 **Prove that default deny bites.** Write `moonDust` in a comment of `src/desk/export.ts`, see the test fail naming that path, and revert. Then put a list name into a file path under `test/`, see it fail, and revert. Record both [measured].
+- [ ] 3.2 **Prove that default deny bites.** Write `moonDust` in a comment of `src/desk/export.ts`, see the test fail naming that path, and revert. Record it [measured].
 - [ ] 3.3 **Renames.** Use the TypeScript language service for each symbol in D-4, one at a time, never a text replace:
   - `person` → `crashTestDummy`;
   - `agent` (in `test/desk-fixtures.ts` only) → `fooFighter`;
@@ -48,12 +48,13 @@ Every commit carries `Signed-off-by:`.
   - `LiveDot` → `GreenFireball`;
   - Status's `stale` → `fataMorgana`.
 
-  `test/job-desk.test.ts:24`'s own `agent()` stays.
+  `test/job-desk.test.ts:24`'s own `agent()` stays. For `stale`, rename the shorthand property too (D-8), then check that `git grep -n -w stale -- src/pages/status.tsx src/analytics/page.tsx` is empty.
 - [ ] 3.4 **`X-Twining`.** Add `c.header("X-Twining", "real-and-not-visionary")` to `/health` (D-5).
 - [ ] 3.5 **Amend the approved texts.** Change the symbol token only:
   - `add-reading-pipeline`: `design.md:18`, `proposal.md:54`, `tasks.md:20`;
   - `add-job-desk`: `design.md:130`;
   - `add-document-cutting`: `design.md:11,73,74`;
+  - `add-hidden-tests-and-holds` (merged with row 10): `design.md:20`;
   - `add-design-system`: `design.md:150`, `tasks.md:36`;
   - `add-static-pages`: `design.md:177`;
   - `add-analytics-page`, if merged: `design.md:68,128`.
@@ -64,6 +65,6 @@ Every commit carries `Signed-off-by:`.
   - One `docs/decisions.md` row for P109 to P111 and this change.
   - `README.md` is unchanged (it names none of these symbols).
 - [ ] 3.7 **Checks.** Run `npm run typecheck`, then `npm test` (green, with the count of tests), then `openspec validate widen-easter-eggs --strict`. Record each [measured].
-- [ ] 3.8 **HTML diff.** Render each page on the local Worker before and after the renames: `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, a missing page, `/_gallery` (both themes), `/benchmark`, and `/rankings` and `/dashboard` as merged. Each diff is empty, because no class or text changed. For `/health`, the headers differ only by `X-Twining` and the body is identical. Attach the diffs to the pull request.
+- [ ] 3.8 **HTML diff.** Render each page on the local Worker before and after the renames: `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, a missing page, `/_gallery`, `/benchmark`, and `/rankings` and `/dashboard` as merged. Each diff is empty, because no class or text changed. For `/health`, the headers differ only by `X-Twining` and the body is identical. Attach the diffs to the pull request.
 - [ ] 3.9 **Review the diff.** `git diff` against `main` changes identifier tokens, the test table and checks, the header line and the documents only. No JSON key, SQL string, route, test title or stored name changes.
 - [ ] 3.10 **Pull request** `feat/widen-easter-eggs` → `main`, with the results above and the list of renames.

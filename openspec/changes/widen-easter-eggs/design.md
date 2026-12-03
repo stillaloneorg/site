@@ -69,9 +69,9 @@ const squash = (text: string) => text.toLowerCase().replace(/[-_]/g, "");
 The build adds the rows of rows 10, 19 and 22 (`mj12`, `tic-tac`, `where-is-everybody`), and the files that rows 10, 24 and 33 bring to existing rows (D-6). Checks:
 
 1. **Default deny.** For every path in `repositoryText` outside the knowledge paths (`openspec/`, `docs/`, `CLAUDE.md`, `AGENTS.md`, `README.md`) and `test/design.test.ts`: if `squash(source)` or `squash(path)` contains `squash(name)`, the path must match one of that name's patterns. It covers every file type that `repositoryText` reads (`src/**/*.json`, `test/fixtures/**`, `scripts/*.sh`, config files), and file paths too (Fable blocker 3 on the map). Matching ignores case, `-` and `_`, so `crashTestDummy`, `crash-test-dummy` and `CRASH_TEST_DUMMY` are one name.
-2. **Every row is used.** Each name occurs in at least one file its row allows. A stale row fails, and so does a rename that never happened. This is the check that is red before the renames.
-3. **Rendered pages.** The gallery check uses the table instead of the old regex. The same check (text and every attribute except `class`) also runs over the staging HTML of `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status` and a missing page. Each later build adds its page to that list.
-4. **Headers.** The check covers `/health` and the pages in item 3. No response header contains a name, except `X-Twining` on `/health`, and no `Set-Cookie` value does either. `/health` must send `X-Twining: real-and-not-visionary`, and its JSON body stays `{ ok: true, environment: "staging" }`.
+2. **Every row is used.** Each name occurs in at least one file its row allows, `test/design.test.ts` not counting (it holds the table). A stale row fails, and so does a rename that never happened. This is the check that is red before the renames.
+3. **Rendered pages.** The gallery check uses the table instead of the old regex. The same check (text, every attribute except `class`, and `class` too inside `svg` and `figure` elements, so no egg reaches a figure) also runs over the staging HTML of `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status` and a missing page. Each later build adds its page to that list.
+4. **Headers.** The check covers `/health` and the pages in item 3. No response header contains a name, except `X-Twining` on `/health` (so `Set-Cookie` is covered). `/health` must send `X-Twining: real-and-not-visionary`, and its JSON body stays `{ ok: true, environment: "staging" }`.
 5. The benchmark's own check that "`benchmark.css` names no easter-egg token" stays as it is.
 
 The test "keeps easter-egg names in CSS, design source and the design test" is retitled to the modified scenario "Eggs live only in the files the table lists".
@@ -82,13 +82,13 @@ Rejected:
 
 ### D-4. The renames on `main`
 
-All five are identifiers inside the Worker or the tests. None is rendered, stored, sent or read by an agent. Nobody outside the source can see them.
+All five are identifiers inside the Worker or the tests. None is rendered, stored, sent or read by an agent. Only source readers see them, and an operator reading the stack trace of an uncaught sweep failure may see `moonDust`.
 
 | old → new | kind | file | other references on `main` | approved lines amended |
 | --- | --- | --- | --- | --- |
 | `person` → `crashTestDummy` | test fixture (inserts a placeholder `people` row) | `test/desk-fixtures.ts:16` | `test/desk-fixtures.ts:38,43`; imports in `test/points-ledger.test.ts:5-7`, `test/reading-pipeline.test.ts:11`, `test/registry-sync.test.ts:7`, `test/agent-pairing.test.ts:7`, `test/database-operations.test.ts:9`, `test/job-desk.test.ts:8` and their calls | none (every `` `person` `` in `openspec/` is the column or field, which stays) |
 | `agent` → `fooFighter` | test fixture (inserts an active placeholder agent) | `test/desk-fixtures.ts:20` | `test/desk-fixtures.ts:39,44`; imports in `test/points-ledger.test.ts:5-7` (calls 60, 148), `test/reading-pipeline.test.ts:11` (21 calls), `test/registry-sync.test.ts:7` (253), `test/document-cutting.test.ts:7` (23, 355). `test/job-desk.test.ts:24` keeps its own `agent()` | `add-reading-pipeline/design.md:18`, `proposal.md:54`, `tasks.md:20` |
-| `sweepLeases` → `moonDust` | function (the minute job that ends dead leases) | `src/desk/leases.ts:290` | `src/index.tsx:62,84` (the stored job name `"leases"` stays) | `add-job-desk/design.md:130`; `add-document-cutting/design.md:11,73,74` |
+| `sweepLeases` → `moonDust` | function (the minute job that ends dead leases) | `src/desk/leases.ts:290` | `src/index.tsx:62,84` (the stored job name `"leases"` stays) | `add-job-desk/design.md:130`; `add-document-cutting/design.md:11,73,74`; `add-hidden-tests-and-holds/design.md:20` once row 10 is merged |
 | `LiveDot` → `GreenFireball` | component (renders the `green-fireball` dot: the same thing, one name) | `src/design/components.tsx:46` | `src/design/components.tsx:53`, `src/pages/status.tsx:3,31`, `test/static-pages.test.ts:149,491` | `add-design-system/design.md:150`, `tasks.md:36`; `add-static-pages/design.md:177` |
 | Status's `stale` → `fataMorgana` | variable (published totals older than five minutes, still shown) | `src/pages/status.tsx:23` | `src/pages/status.tsx:31,34` | none on `main`; `add-analytics-page/design.md:68` if row 24 is merged first |
 
@@ -110,11 +110,12 @@ All five are identifiers inside the Worker or the tests. None is rendered, store
   - row 19: `.rk-season` → `tic-tac` in `public/assets/rankings/v1/rankings.css` and `src/rankings/page.tsx`, with the 2-byte size note in `add-rankings/tasks.md:26`;
   - row 22: `EmptyDesk` → `WhereIsEverybody` in `src/dashboard/page.tsx`.
 - **Then.** This change's build starts from `main` after those merges. It adds their three rows to the table. It renames the `main` symbols wherever `main` then uses them, with the language service, so every use is found. The uses the map found:
-  - row 10, `test/hidden-tests.test.ts`: `person` at 9, 35, 324 and 402; `agent` at 9, 36, 37, 325 and 403; `sweepLeases` at 5 and 349. Rows `crash-test-dummy` and `foo-fighter` already cover `test/`; `moon-dust` gains `test/hidden-tests.test.ts`.
+  - row 10, `test/hidden-tests.test.ts`: `person` at 9, 35, 324 and 402; `agent` at 9, 36, 37, 325 and 403; `sweepLeases` at 5 and 349, and in the text `add-hidden-tests-and-holds/design.md:20`. Rows `crash-test-dummy` and `foo-fighter` already cover `test/`; `moon-dust` gains `test/hidden-tests.test.ts`.
   - row 19, `test/rankings.test.ts`: `agent` at 12, 46, 47, 541 and 542.
   - row 24, if merged by then: `LiveDot` in `src/analytics/page.tsx:3,69` and `test/analytics.test.ts:2,259`; `stale`, which becomes a field of `readPublication`'s in-process result, in `src/pages/status.tsx:22,23,27,35,38` and `src/analytics/page.tsx:41,69,70`; texts `add-analytics-page/design.md:68,128`. Rows `green-fireball` and `fata-morgana` gain those two source files.
   - row 33, if merged by then: `LiveDot` in `test/static-pages.test.ts:505`.
   - `site-fixes`: no symbol. Its 11 lines in `test/design.test.ts` are merged by hand.
+  - A build that lands after this change (row 24, row 33 or any other) renames the symbols it calls in its own merge from `main`, amends its own design lines, and adds its files to the rows.
 - **Why this order.** The `main` renames touch symbols that the build branches call. Renaming before they merge would make each of them chase the new names, while renaming after costs one pass. Until this change lands, the three build renames break the letter of the current requirement and of invariant 11. The owner ordered them (P111), and reviewers judge them against the map (Risks).
 - **Later builds.** They follow the standing easter-egg paragraph of the build briefs, kept by the integrator outside the repository. When a build picks a name, it adds the name's row to the table in the same pull request. The integrator alone copies it into the map.
 
@@ -125,7 +126,7 @@ The site-shell budget is unchanged. No class, stylesheet, script, font or text c
 ### D-8. How to rename
 
 - Use the TypeScript language service (the editor's "Rename symbol", or tsserver's `rename` request), one symbol at a time, never a text replace: `person`, `agent` and `stale` are ordinary words elsewhere.
-- Watch object shorthand. Row 24's `return { as_of, values, run, stale }` becomes `fataMorgana`, an in-process field that is never serialised. No renamed symbol reaches `c.json` or a stored record. The build checks with `git diff` that only identifier tokens change.
+- Watch object shorthand. Renaming a shorthand local yields `stale: fataMorgana` by default, so rename the property as well: row 24's `return { as_of, values, run, stale }` and both destructurings become `fataMorgana`, an in-process field that is never serialised. Then `git grep -n -w stale -- src/pages/status.tsx src/analytics/page.tsx` is empty. No renamed symbol reaches `c.json` or a stored record. The build checks with `git diff` that only identifier tokens change.
 
 ## Risks / Trade-offs
 
@@ -133,6 +134,9 @@ The site-shell budget is unchanged. No class, stylesheet, script, font or text c
 - Substring matching can hit by chance, for example `mj12` inside a hash in a fixture. The test then fails loudly and the name's row or the fixture is fixed. Fable simulated 21 names over seven trees and found no false positive.
 - Amended approved texts read differently from what Fred approved, though only by symbol tokens. The pull request lists every amended line.
 - The design test and `site-fixes` conflict in `test/design.test.ts`, merged by hand.
+- A row grants a whole file. In `src/index.tsx` (the `moon-dust` and `x-twining` rows), the test cannot tell an identifier from a route, a JSON key or a job name. Accepted: the build's `git diff` review (task 3.9) covers it, and an exact-spelling count was judged more machinery than the risk.
+- Squash matching also refuses real words in visitor copy and fixtures, such as "Venus", "Project Twinkle", "MJ-12" or "Tic-Tac". Nothing fails today. A later page that needs such a word must reword it, because adding the file to the row would open it to the egg.
+- A later list name that contains an allocated one (`project-twinkle`, `tic-tac-lease`) can be used only where the shorter name's row allows it.
 
 ## Open Questions
 
