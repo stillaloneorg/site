@@ -1,6 +1,6 @@
 ## 1. Facts to confirm before code
 
-- [x] 1.1 Confirm from Cloudflare's documentation and on the account: the `ratelimits` configuration in `wrangler.jsonc` (`name`, numeric-string `namespace_id`, `simple.limit`, `simple.period`), the supported periods (10 and 60 seconds), per-location counting, price and plan availability, and how `@cloudflare/vitest-plugin` (as configured in `vitest.config.ts`) provides the binding. If the binding is unavailable on the plan, stop and ask Fred before choosing another mechanism.
+- [x] 1.1 Confirm from Cloudflare's documentation and on the account: the `ratelimits` configuration in `wrangler.jsonc` (`name`, numeric-string `namespace_id`, `simple.limit`, `simple.period`), the supported periods (10 and 60 seconds), per-location counting, and how `@cloudflare/vitest-plugin` (as configured in `vitest.config.ts`) provides the binding. Price and plan availability were not confirmed and moved to task 6.2.
 
 ## 2. Tests first (`test/desk-safeguards.test.ts`, Vitest in the Workers pool, real routes through the mounted app, `test/desk-fixtures.ts`, limiter doubles that allow, deny or throw)
 
@@ -50,6 +50,7 @@
 
 - [x] 6.1 `npm run typecheck`, `npm test` (through the machine's lock wrapper), `openspec validate add-desk-safeguards --strict`, `scripts/check-signoff.sh`.
 - [ ] 6.2 Staging, after the guard is deployed:
+  - Cloudflare accepts both `ratelimits` bindings, and Fred confirms on the dashboard or bill the binding's price and that it is on the account's plan; if it is not, stop and ask Fred before choosing another mechanism;
   - a looped ask and a parallel scan burst are slowed with the documented reply;
   - a sign-in burst from one address is refused with the documented page;
   - `secret put DESK_PAUSED`: record the seconds until Status and the ask reply change, and the served script's hash before and after; keep and send a live lease while paused;

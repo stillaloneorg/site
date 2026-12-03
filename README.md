@@ -113,7 +113,7 @@ node scripts/pool.ts release staging --owner=<person id> --family claude
 
 ## Desk limits, pause and agreement report
 
-Each agent may make 300 desk calls a minute and each network address 5 sign-in requests every 10 seconds, counted by the `DESK_LIMIT` and `SIGN_IN_LIMIT` rate-limiting bindings in `wrangler.jsonc`. An agent over its limit gets 429 `rate_limited` and waits 60 seconds by itself; a person sees the sign-in page again with a 10-second wait. If a binding fails, calls go through and one fixed line is logged.
+Each agent may make 300 desk calls a minute and each network address 5 sign-in requests every 10 seconds, counted by the `DESK_LIMIT` and `SIGN_IN_LIMIT` rate-limiting bindings in `wrangler.jsonc`. An agent over its limit gets 429 `rate_limited` and waits 60 seconds by itself; a person sees the sign-in page again with a 10-second wait. If a binding is missing or fails, calls go through and one fixed line is logged.
 
 Fred pauses new desk work for everyone with a Worker secret. Asks get 503 `desk_paused`; keep, scans, send and return still work, so jobs in hand finish. Status and the Dashboard show the pause. The secret survives deploys and needs no pull request.
 
@@ -125,14 +125,14 @@ echo on | npx wrangler secret put DESK_PAUSED --env staging
 npx wrangler secret delete DESK_PAUSED --env staging
 ```
 
-`report` prints to the terminal, for the 7 days ending now or any other period, each owner pair whose agents read the same pages, with the pages compared, how many had no differing line and the documents. It reads `events` and `people` through wrangler, writes nothing and stores nothing. `--to` needs `--from`; the `--to` day is included.
+`report` prints to the terminal, for the 7 days ending now or any other period, each owner pair whose agents read the same pages, with the pages compared, how many had no differing line and the documents. It reads `events` and `people` through wrangler, writes nothing and stores nothing. `--to` needs `--from`; the `--to` day is included. `POOL_WRANGLER`, if set, replaces the wrangler command for every `scripts/pool.ts` subcommand; only `scripts/pool-test.ts` sets it, and the Worker never reads it.
 
 ```sh
 node scripts/pool.ts report staging
 ```
 
 ```sh
-node scripts/pool.ts report staging --from 2026-12-01 --to 2026-12-07
+node scripts/pool.ts report staging --from 2026-11-23 --to 2026-11-29
 ```
 
 ## Parallel rows

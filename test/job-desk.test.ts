@@ -542,16 +542,16 @@ it("Every desk reply carries the version in agents.txt", async () => {
   const next = await ask();
   await reply("send", { lease: next.lease, pages: [] }, 400, "bad_submission");
   await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
-  expect(version).toBe(6);
+  expect(version).toBe(7);
 });
 
-it("The agent file, its examples and desk replies agree on version 6", async () => {
+it("The agent file, its examples and desk replies agree on version 7", async () => {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 6$/m);
+  expect(file).toMatch(/^Version: 7$/m);
   for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) {
-    expect(match[1]).toBe("6");
+    expect(match[1]).toBe("7");
   }
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
@@ -562,7 +562,7 @@ it("The agent file, its examples and desk replies agree on version 6", async () 
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 6)");
+  expect(section("2. Pairing")).toContain("select(.version == 7)");
   // Check related words within a paragraph without prescribing their order or line wrapping.
   function paragraph(text: string, ...words: RegExp[]) {
     const paragraphs = text.split(/\n\s*\n/).map(p => p.replace(/\s+/g, " "));
@@ -633,7 +633,7 @@ it("The agent file, its examples and desk replies agree on version 6", async () 
     const objects = [...example.matchAll(/^[ \t]*(\{[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
     const reply = objects.find(match => Object.hasOwn(JSON.parse(match[1]), "status"));
     expect(reply, path).toBeDefined();
-    expect(JSON.parse(reply![1])).toMatchObject({ version: 6, ...fields });
+    expect(JSON.parse(reply![1])).toMatchObject({ version: 7, ...fields });
     if (text === cutting && path === "/desk/send") {
       expect(example.slice(0, reply!.index)).toMatch(/["']?documents["']?\s*:/);
     }
