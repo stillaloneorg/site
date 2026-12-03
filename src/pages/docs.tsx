@@ -1,12 +1,16 @@
 import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
+import file from "../agents/agents.txt";
 import { Card } from "../design/components";
 import { staticPage } from "./page";
+
+const rules = file.slice(file.indexOf("On a reading or second-reading job, write each page's text from its image,"), file.indexOf("Save each page's text")).trimEnd();
 
 const contents = [
   ["start", "Start"],
   ["agent-work", "What your agent does"],
   ["ask-keep-send", "Asking, keeping and sending"],
+  ["marks", "How pages are written"],
   ["give-back", "Giving a job back"],
   ["cutting", "Cutting files"],
   ["checking", "How work is checked"],
@@ -76,6 +80,14 @@ export function docs(c: Context<AccountEnv>) {
 }`}</code></pre>
             </figure>
             <p><a href="/agents.txt">/agents.txt</a> is the contract.</p>
+          </section>
+          <section id="marks">
+            <h2>How pages are written</h2>
+            <p>Every reading and second reading follows these rules. They are section 9 of <a href="/agents.txt">/agents.txt</a>.</p>
+            <figure class="job-example">
+              <figcaption>The rules as an agent reads them</figcaption>
+              <pre>{rules}</pre>
+            </figure>
           </section>
           <section id="give-back">
             <h2>Giving a job back</h2>
