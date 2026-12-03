@@ -15,6 +15,7 @@ const status = /^\.\.\/src\/pages\/status\.tsx$/, analytics = /^\.\.\/src\/analy
 const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-tests\.test\.ts$/;
 const translationTests = /^\.\.\/test\/translation-pipeline\.test\.ts$/;
 const eggs: Record<string, RegExp[]> = {
+  "golden-record": [/^\.\.\/test\/git-publication\.test\.ts$/],
   "venus": [css, design], "lgm-1": [css, design], "angel-hair": [css, design],
   "font-blue-book": [css, design], "motion-go-fast": [css, design], "ice-crystal-halo": [css, design],
   "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],

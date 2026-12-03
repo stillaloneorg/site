@@ -44,7 +44,9 @@ it("The export can be read back into an empty database", async () => {
     VALUES ('export-round', 'portuguese-file/d001', 'archive', 30, ?)`).bind(a.id).run();
   await db.prepare(`INSERT INTO flags (id, round, passage, collection, language, status, opened_at, decision)
     VALUES ('export-round:p1/l1', 'export-round', 'p1/l1', 'archive', 'pt', 'open', 40, NULL)`).run();
-  const tables = ["teams", "people", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  await db.prepare(`INSERT INTO publications (document, revision, file, repository, state, reason, opened_at)
+    VALUES ('portuguese-file/d001', 1, 'portuguese-file', 'stillaloneorg/archive-staging', 'failed', 'evidence', 40)`).run();
+  const tables = ["publications", "teams", "people", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
