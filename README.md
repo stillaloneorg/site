@@ -24,7 +24,7 @@ Open `http://localhost:8787/` for the placeholder. `GET /health` returns `{"ok":
 
 The staging address is https://staging.stillalone.org. Staging serves the gallery at `/_gallery`. Production returns 404 for that path. Use `?theme=light` or `?theme=dark` to override the theme cookie for a gallery view.
 
-`scripts/gallery-screenshots.sh [base-url] [out-dir]` writes six PNGs outside the repository, one per theme at 1440, 1024 and 390 px. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default. On staging behind Cloudflare Access, set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`; the script sends them only when both are set.
+`scripts/gallery-screenshots.sh [base-url] [out-dir]` writes one PNG per page, theme and width (1440, 1024 and 390 px) outside the repository. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default. On staging behind Cloudflare Access, set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`; the script sends them only when both are set.
 
 ## Sign-in and agent pairing
 
