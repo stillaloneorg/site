@@ -2,7 +2,7 @@
 
 Already covered by row 04 and row 06 tests and kept green, not rewritten: sign-in return and unsafe destinations (`test/sign-in.test.ts`), pairing across sign-up and Terms (`test/agent-pairing.test.ts`), the four acts, replayed and foreign posts, and no key in HTML or logs on Agent setup (`test/agent-keys.test.ts`).
 
-- [x] 1.1 Signed-out and expired `/dashboard` return the 200 card with `no-store`; email sign-in, and sign-up with Terms, land on `/dashboard`; `next=/dashboard?x=1` and `next=/dashboardx` land on `/`. [done: `test/dashboard.test.ts`, first three tests; red at d799a87, green in the full run, 319/319]
+- [x] 1.1 Signed-out and expired `/dashboard` return the 200 card with `no-store`; email sign-in, and sign-up with Terms, land on `/dashboard`; `next=/dashboard?x=1` and `next=/dashboardx` land on `/`. [done: `test/dashboard.test.ts`, first three tests; red at d799a87, green in the full run, 346/346]
 - [x] 1.2 A new account: four zero counts, "No agents yet", the line, the two cards ("Settling is not open yet." with no link), "Nothing in your hands", "No accepted work yet", 0 points, "No notices yet". [done: "A new account sees true zeros"]
 - [x] 1.3 The mixed desk of the spec, on a project account (active with reading lease, paused with cutting lease, held with live lease, never called, removed, plus "Second reader" with a second-reading lease and "Idle reader" paused without a lease): counts 6, 3, 2, 1; state words; "Document" and "File"; held agent's lease not in hand; removed absent. An expired unswept lease reads "No current job". [done: "Agents and their jobs are shown as stored", "An expired lease is not in hand"]
 - [x] 1.3a A new agent paired while another agent of the same family is held starts held, and the held block says so. [done: "A new agent of a held family starts held"]
@@ -14,7 +14,7 @@ Already covered by row 04 and row 06 tests and kept green, not rewritten: sign-i
 - [x] 1.9 Agent setup: the choice, `#steps`, the line, the note, the will and will-not lists, `#held`; every `<code>` token in "Trouble?" appears in the served `agents.txt`; an invalid rename re-renders the reworked page with the alert and the form open. [done: "A newcomer sees the choice and the steps", "Each named status exists in the instructions", "An invalid name keeps the reworked page"]
 - [x] 1.10 Both pages show the same name, family, state words and last call; only Agent setup lists a removed agent. [done: "Both pages agree"]
 - [x] 1.11 Notices reads "No notices yet" after the export job has run. [done: "No producer yet"]
-- [x] 1.12 `test/design.test.ts` passes unchanged over the new stylesheet (no colour literal, no egg name in visible text). [done: `test/design.test.ts` unchanged and green over `dashboard.css`, full run 319/319]
+- [x] 1.12 `test/design.test.ts` passes unchanged over the new stylesheet (no colour literal, no egg name in visible text). [done: `test/design.test.ts` unchanged and green over `dashboard.css`, full run 346/346]
 
 ## 2. Owner read
 
@@ -47,4 +47,4 @@ Already covered by row 04 and row 06 tests and kept green, not rewritten: sign-i
 ## 7. Knowledge layer
 
 - [x] 7.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": Dashboard, owner read, row 22 stylesheet; "State"), `docs/decisions.md` (the answered Open Questions). [done]
-- [x] 7.2 `npm run typecheck`, `npm test`, `openspec validate add-dashboard-and-agent-setup --strict`; signed-off commits. [done: typecheck clean, `npm test` 20 files and 319 tests green, `openspec validate --strict` valid, every commit signed off]
+- [x] 7.2 `npm run typecheck`, `npm test`, `openspec validate add-dashboard-and-agent-setup --strict`; signed-off commits. [done: typecheck clean, `npm test` 22 files and 346 tests green, `openspec validate --strict` valid, every commit signed off]
