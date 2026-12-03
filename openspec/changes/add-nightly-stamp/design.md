@@ -1,6 +1,6 @@
 ## Context
 
-Row 14 stamps, once a night, the list of archive files that changed, keeps the Bitcoin proof in the archive, and lets the desk and a stranger tell whether a document's published revision is stamped. It builds on row 13 (`add-git-publication`), whose proposal this branch carries and which is not built; where this design calls row 13's names it uses the signatures row 13's design fixes. Facts were read on `main` at `5ea7a4c` (since then `main` took only staging fixes, `6828230`, P121), on row 13's proposal as fixed after its three reviews (`9ff9a02`, pull request 62) and on the archive repositories. Nothing is archived yet (P61).
+Row 14 stamps, once a night, the list of archive files that changed, keeps the Bitcoin proof in the archive, and lets the desk and a stranger tell whether a document's published revision is stamped. It builds on row 13 (`add-git-publication`), whose proposal this branch carries and which is not built; where this design calls row 13's names it uses the signatures row 13's design fixes. Facts were read on `main` at `5ea7a4c` (since then `main` took only staging fixes, `6828230`, P121), on row 13's proposal as fixed after its three reviews (`9ff9a02`, pull request 62), approved with (a) on all five questions (P122, P124) and merged in with its recorded answers (`c6a951b`), and on the archive repositories. Nothing is archived yet (P61).
 
 | Fact | Where | Consequence here |
 | --- | --- | --- |
@@ -178,31 +178,43 @@ Disable the workflow in `archive-staging` (or merge a pull request that removes 
 
 | Topic | Sources | Ends as |
 | --- | --- | --- |
-| Worker cron submits, combines and upgrades proofs with `fetch` and `crypto.subtle` | Prompt items 4 and Question 1 (default Worker; an archive Action only "if reference-client interoperability or the paid limits rule it out") | Question 1: the default is the archive workflow with the reference client, because the Worker path needs a hand-written proof format that no source has checked and one GitHub call per changed file; the Worker keeps a mirror |
-| Close the preceding UTC civil day; retry each missed day's frozen range | Prompt item 1 and Question 3 | Question 3: a night covers everything since the previous manifest's head up to the run's start; a missed night folds into the next |
+| Worker cron submits, combines and upgrades proofs with `fetch` and `crypto.subtle` | Prompt items 4 and Question 1 (default Worker; an archive Action only "if reference-client interoperability or the paid limits rule it out") | Question 1, answered (a): the archive workflow with the reference client, because the Worker path needs a hand-written proof format that no source has checked and one GitHub call per changed file; the Worker keeps a mirror |
+| Close the preceding UTC civil day; retry each missed day's frozen range | Prompt item 1 and Question 3 | Question 3, answered (a): a night covers everything since the previous manifest's head up to the run's start; a missed night folds into the next |
 | E9 `failed` with key `…/failed/<scheduled-at>` | Prompt item 5 | The inventory names E9 `written` and `confirmed`; a failed night leaves nothing in Git to mirror; R8 and GitHub's run notice carry it (D-6) |
 | Keys `<env>/<day>/…` | Prompt item 5 | `<night>/…`: each environment has its own database (invariant 9) |
 | Reuse row 13's range of merged commits | Prompt "Facts to check" | Row 13 keeps no cursor; the range is the previous manifest's head (D-2) |
 | E6 `revised`, an English correction with an unchanged raw | Prompt items 3 and 7 | No corrections before row 18 (row 13 Question 4); D-7's rule is per E6 and extends to revisions unchanged |
-| The verifier in Python | Prompt items 6 and 9 of row 13 | Row 13's `verify.ts` (row 13 Question 2) gains `--stamp` and uses the pinned client for the proof |
-| Row 14 opens its nightly pull request the way row 13's writer does | Row 13's hand-off table | The archive workflow opens it with its own `GITHUB_TOKEN` (Question 1); the Worker only reads, with `installationToken` |
+| The verifier in Python | Prompt items 6 and 9 of row 13 | Row 13's `verify.ts` (row 13 Question 2, answered (a)) gains `--stamp` and uses the pinned client for the proof |
+| Row 14 opens its nightly pull request the way row 13's writer does | Row 13's hand-off table | The archive workflow opens it with its own `GITHUB_TOKEN` (Question 1, answered (a)); the Worker only reads, with `installationToken` |
 | Who merges the nightly pull request | Prompt Question 4 (default: Fred) | A decision, not a question: the archive's rule is that Fred merges every change while private, as row 13 Question 1 keeps for documents |
 | How removed paths appear | Prompt Question 7 (default: old path, last hash, deletion marker) | A decision, not a question: every changed path is listed, a removal by its last bytes (D-3), so row 27's withdrawals are stamped |
 | `src/desk/stamp.ts` with the calendars, a new cron if needed | Prompt "Boundary of files" | `src/desk/stamps.ts` mirrors only; no new cron |
-| Overdue at "the next nightly upgrade" | Prompt Question 6 | Question 5: 60 hours for a published file without a manifest, 72 hours for a written night without confirmation, both in R8 |
-| One answer of three calendars suffices | Prompt Question 2 | Question 2: the pinned client's own minimum (two in 0.7.2) |
+| Overdue at "the next nightly upgrade" | Prompt Question 6 | Question 5, answered (a): 60 hours for a published file without a manifest, 72 hours for a written night without confirmation, both in R8 |
+| One answer of three calendars suffices | Prompt Question 2 | Question 2, answered (a): the pinned client's own minimum (two in 0.7.2) |
 | R8 tracks submit and upgrade separately | Prompt item 5 | One `stamps` job in R8 with `stamp overdue` and `proof overdue`; the workflow's own failures show in GitHub's run notice |
 | Status page shows the stamp | Plan row 25 | Row 25 is on `main` and reads only `totals`; R8 `stamps` is ready for a later change to `/status` |
 
-## Open Questions for Fred
+## Questions put to Fred
 
-Each has a proposed default, (a), which this design builds.
+Kept as asked, with their options. Fred chose (a) on all five (P126); the answers are under Answers below, and this design builds them.
 
 1. **Where does the stamp run?** (a) A nightly workflow in the archive repository with the OpenTimestamps reference client at a pinned version, using the workflow's own token; it writes the manifest and proofs and opens the pull request; the Worker only reads what landed; `verify.yml` does not run on that pull request; a second writer identity on the archive beside the Publisher App (P19). (b) The Worker's cron submits to the calendars and upgrades proofs itself, as the prompt proposed, and opens the pull request with the Publisher App like row 13. (a) uses the reference client itself, so no proof format has to be rewritten and checked, and hashes files on disk instead of downloading each one; it needs Actions on the private repository and one setting. (b) needs no Actions but a serialiser and parser kept compatible with the client by fixtures.
 2. **Which calendars, and how many answers suffice?** (a) The pinned client's defaults: in 0.7.2, four calendar endpoints and two answers [estimated: client source read by the Astra review; confirmed at pin, task 3.1]; each night's `status.json` lists those that answered; only the manifest's digest, blinded by the client, leaves the runner. (b) A list and minimum chosen by you. (a): the client's list is what strangers' clients trust.
 3. **What does a night cover?** (a) Everything merged to `main` since the head the previous manifest covered, up to the run's actual start (02:30 UTC, later if GitHub delays it or you start it by hand); the folder is named by the run's date. (b) Exactly up to a fixed cutoff (for example midnight UTC), which needs `main`'s head at that moment recorded by the desk, because a merge's commit date does not say when it reached `main`. (a) needs nothing recorded outside Git, and a failed night folds into the next.
 4. **How is block time shown?** The proof's height, the explorer's header check and its block time are stored either way. (a) The Document page shows the height and the time, labelled "Block time from Blockstream Explorer"; a stranger's own node is the check. (b) Height only. (a) answers "when" for readers without a node.
 5. **When is a stamp overdue?** (a) A published file still in no manifest 60 hours after its E6, or a written night not confirmed 72 hours after it, fails the desk's `stamps` job in R8 and keeps being retried. (b) 36 and 48 hours. (c) 96 hours and 7 days. (a): a file published just after a run waits about 24 hours for the next manifest plus Fred's merge and the hourly mirror, so 60 hours allows one missed night or a late merge; 72 hours is many times the "few hours" the client documents for confirmation [estimated: `platform-facts.md` section 8].
+
+## Answers
+
+Fred approved the proposal on pull request 66 on 2026-12-03 at about 11:25 with (a) on all five questions ("207a"), in the chat of S-037, recorded in `14-panel/decisoes.md` as P126. Every answer is the default this design already builds.
+
+1. **Where does the stamp run?** **Chosen: (a)** ("207a"): the stamp runs in a nightly workflow of the archive repository with the pinned OpenTimestamps client.
+2. **Which calendars, and how many answers suffice?** **Chosen: (a)** ("207a"): the client's default calendars, and its own minimum of answers.
+3. **What does a night cover?** **Chosen: (a)** ("207a"): a night covers everything merged since the previous manifest, up to the run's start.
+4. **How is block time shown?** **Chosen: (a)** ("207a"): block height and time are shown with their source, "Block time from Blockstream Explorer".
+5. **When is a stamp overdue?** **Chosen: (a)** ("207a"): overdue at 60 hours unstamped or 72 hours unconfirmed.
+
+**Ease of use first, efficiency second (P123).** No volunteer installs, runs or reads anything for this change: agents' instructions are unchanged, the stamp runs in the archive's own workflow, the desk mirrors it on its own, and a reader sees "stamped" or "stamp pending" on the page. Only a stranger who wants to check the proof installs the client, through the four-line recipe. One stamp a night covers every changed file through free calendars, the Worker carries no proof code, an idle hour costs the desk one token and four GitHub reads, and no page gains a byte; Fred's part is one merge, which can carry several nights.
 
 ## What rows 15, 16, 25 and 27 can rely on
 
@@ -214,6 +226,8 @@ Each has a proposed default, (a), which this design builds.
 | `stampState(db, document)` | `src/desk/stamps.ts` | F-23 on the Document page (16) |
 | R8 `stamps` | `job_runs` | a later change to `/status` (25): last mirror, `stamp overdue`, `proof overdue` |
 | `verify.ts --stamp`, exit 3 | archive | the recipe (R070) |
+
+- Row 16 shows the height and the block time labelled "Block time from Blockstream Explorer" (Question 4 (a), P126); `stampState` returns both and the source.
 
 ## Review notes
 

@@ -13,7 +13,7 @@ Writer: the executor the integrator names at build time (P118). The Claude sessi
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred answers the Open Questions; the answers are recorded under "Answers" in `design.md`
+- [x] 2.1 Fred answers the questions put to him; the answers are recorded under "Answers" in `design.md`
 - [ ] 2.2 Row 13 built and merged to `main`; this proposal rebased on its merged names, differences listed in the pull request
 - [ ] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
 - [ ] 2.4 **Fred:** organisation `stillaloneorg` → Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to create and approve pull requests" on; then the same setting in `archive-staging` → Settings → Actions → General
