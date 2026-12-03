@@ -37,7 +37,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/design/shell.tsx` (footer and `paths`), `src/design/gallery.tsx` (row 33 section, inert, every input `id` paired with a `label`), `test/design.test.ts` (footer list).
 
-- [ ] 5.1 Footer link and gallery section; `npm run typecheck` and the full suite green
+- [x] 5.1 Footer link and gallery section; `npm run typecheck` and the full suite green → full suite 317 of 317 in 20 files (7.0 s); typecheck clean; `openspec validate --strict` valid. The footer test gained "Cookie choices" here, with its code
 - [ ] 5.2 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": `src/tracking/`, the allowlist, `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID`; "State"), `docs/decisions.md` (Fred's answers)
 
 ## 6. Edge and staging checks (owed, after merge to `main` deploys staging)

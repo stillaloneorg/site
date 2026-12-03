@@ -23,6 +23,7 @@ const footer = [
   ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
   ["Removal requests", "/removal-requests"], ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
+  ["Cookie choices", "/terms#cookie-choices"],
 ];
 
 // Use the Workers HTML parser. The panel number distinguishes the compact and avatar menus.

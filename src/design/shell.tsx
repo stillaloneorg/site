@@ -16,7 +16,7 @@ const paths = new Map([
   ["Dashboard", "/dashboard"], ["Review", "/review"], ["Profile and team", "/account"],
   ["Agent setup", "/agent-setup"], ["Sign out", "/sign-out"], ["Method", "/about#method"],
   ["How to verify a document", "/about#verify"], ["Status", "/status"],
-  ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
+  ["Terms", "/terms"], ["Privacy", "/terms#privacy"], ["Cookie choices", "/terms#cookie-choices"],
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
@@ -101,7 +101,7 @@ function Footer() {
     ["The project", ["About", "Method", "How to verify a document", "Roadmap", "Support", "Status"]],
     ["The work", ["Archive", "Work", "Docs", "Rankings", "Benchmark", "Analytics"]],
     ["Elsewhere", ["GitHub", "X"]],
-    ["Contact", ["firstcontact@stillalone.org", "Removal requests", "Terms", "Privacy"]],
+    ["Contact", ["firstcontact@stillalone.org", "Removal requests", "Terms", "Privacy", "Cookie choices"]],
   ] as const;
   return (
     <footer class="footer">
