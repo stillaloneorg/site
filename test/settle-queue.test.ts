@@ -223,6 +223,43 @@ it("An eligible person gets the document with the fewest open lines", async () =
   expect(hidden(await htmlAt(reviewer.browser, skip.href), "line")).toBe(nearest.lines[0].id);
 });
 
+it("Try other lines reaches the next document when the first three lines share a missing reading", async () => {
+  const { reviewer: { browser } } = await desk();
+  const first = await addPage(1, three, 3, { doc: 1, at: 10 });
+  const next = await addPage(2, three, 3, { doc: 2, at: 20 });
+  const object = await db.prepare(`SELECT detail ->> '$.texts' AS object FROM events
+    WHERE kind = 'lease' AND action = 'submitted' AND document = ? AND agent = ?`)
+    .bind(first.document, readers[0].id).first<string>("object");
+  expect(object).toBeTypeOf("string");
+  await env.SCANS.delete(object!);
+
+  const path = new URL(linePath, origin);
+  path.searchParams.set("sitting", String(now() - 10));
+  path.searchParams.append("skip", next.lines[2].id);
+  const html = await htmlAt(browser, path.href);
+  expect(visible(html)).toContain("Some lines are waiting for repair.");
+  const retry = new URL(link(html, "Try other lines"), origin);
+  expect(retry.searchParams.get("collection")).toBe(collection);
+  expect(retry.searchParams.get("sitting")).toBe(path.searchParams.get("sitting"));
+  expect(retry.searchParams.getAll("skip")).toEqual([next.lines[2].id, ...first.lines.map(l => l.id)]);
+  expect((await offer(browser, retry.href)).fields.line).toBe(next.lines[0].id);
+});
+
+it("An R2 read failure returns 500 from Review", async () => {
+  const { reviewer: { browser } } = await desk();
+  await addPage(1, one, 1);
+  vi.spyOn(env.SCANS, "get").mockRejectedValueOnce(new Error("r2 down"));
+  expect((await browser.get(linePath)).status).toBe(500);
+});
+
+it("An offset inside a UTF-8 character withholds only that line", async () => {
+  const { reviewer: { browser } } = await desk();
+  const broken = await addPage(1, ["Pin copper", "Pin étain"], 1);
+  const next = await addPage(2, one, 1);
+  await db.prepare("UPDATE lines SET b_start = 5 WHERE id = ?").bind(broken.lines[0].id).run();
+  expect((await offer(browser)).fields.line).toBe(next.lines[0].id);
+});
+
 it("A tie uses the oldest line and a recut uses the current document", async () => {
   const { reviewer } = await desk();
   const remaining = await addPage(1, one, 1, { at: 20 });
@@ -423,6 +460,9 @@ it("A POST after the pair or rights change writes nothing", async () => {
   const sheet = await addPage(1, one, 1);
   const { fields } = await offer(reviewer.browser);
   expect(fields.scan).toBe(sheet.sha);
+  await db.prepare("UPDATE lines SET a_start = NULL WHERE id = ?").bind(fields.line).run();
+  await refused(reviewer.browser, fields, "a", "unavailable");
+  await db.prepare("UPDATE lines SET a_start = ? WHERE id = ?").bind(sheet.lines[0].a_start, fields.line).run();
   const replacement = await hash("replacement painted kite");
   for (const [change, reason] of [
     [db.prepare("UPDATE units SET scan_sha256 = ? WHERE id = ?").bind(replacement, sheet.page), "changed"],

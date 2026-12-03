@@ -13,7 +13,7 @@ export type OfferedLine = {
   scan_use: "shown" | "holder_link"; scan_sha256: string | null; holder_url: string | null; scan_ok: boolean;
   a: Side; b: Side;
 };
-export type Offer = { state: "line"; line: OfferedLine } | { state: "own_work" } | { state: "empty" };
+export type Offer = { state: "line"; line: OfferedLine } | { state: "own_work" } | { state: "empty"; withheld: string[] };
 
 const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND l.comparison IS NOT NULL
   AND l.a_start IS NOT NULL AND l.a_end IS NOT NULL AND l.b_start IS NOT NULL AND l.b_end IS NOT NULL`;
@@ -52,8 +52,9 @@ type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "scan_ok"> & Item & 
 async function rawText(scans: R2Bucket, objects: Map<string, unknown>, { object, page, digest }: Pick<Source, "object" | "page" | "digest">) {
   if (!object || !digest) return null;
   if (!objects.has(object)) {
+    const body = await scans.get(object);
     try {
-      objects.set(object, await (await scans.get(object))?.json());
+      objects.set(object, body ? await body.json() : null);
     } catch {
       objects.set(object, null);
     }
@@ -86,6 +87,7 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
     .bind(person, choice.collection, JSON.stringify(choice.skip.slice(-20))).all<{ id: string | null }>();
 
   const objects = new Map<string, unknown>();
+  const withheld: string[] = [];
   for (const { id } of results) {
     if (id === null) return { state: "own_work" };
     const pair = await db.prepare(`SELECT l.id, u.id AS page, u.document, u.collection, p.data ->> '$.title' AS title,
@@ -106,16 +108,22 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
       const b = await rawText(scans, objects, right);
       if (a !== null && b !== null) {
         const { page, document, collection, title, holder_page, scan_use, scan_sha256, holder_url } = left;
-        const first = excerpt(a, left.a_start, left.a_end);
         const scan_ok = scan_use === "holder_link" ||
           (left.scan_key !== null && (await scans.head(left.scan_key))?.customMetadata?.sha256 === scan_sha256);
-        return { state: "line", line: { id, page, document, collection, title, holder_page, scan_use, scan_sha256,
-          holder_url, scan_ok, line_number: first.line_number, a: first.side, b: excerpt(b, left.b_start, left.b_end).side } };
+        try {
+          const first = excerpt(a, left.a_start, left.a_end);
+          const second = excerpt(b, left.b_start, left.b_end);
+          return { state: "line", line: { id, page, document, collection, title, holder_page, scan_use, scan_sha256,
+            holder_url, scan_ok, line_number: first.line_number, a: first.side, b: second.side } };
+        } catch {
+          // An offset inside a UTF-8 character withholds this line too.
+        }
       }
     }
     console.warn(id);
+    withheld.push(id);
   }
-  return { state: "empty" };
+  return { state: "empty", withheld };
 }
 
 export async function settledPage(db: D1Database, scans: R2Bucket, page: string) {

@@ -139,6 +139,8 @@ export async function decideLine(db: D1Database, { line, decision, person, answe
   const reviewGuards = review ? `
     WHEN j.state IS NOT 'open' THEN 'project_paused'
     WHEN NOT (${(await import("./leases")).readable}) THEN 'unavailable'
+    WHEN l.comparison IS NULL OR l.a_start IS NULL OR l.a_end IS NULL OR l.b_start IS NULL OR l.b_end IS NULL
+      OR u.reading_a IS NULL OR u.reading_b IS NULL THEN 'unavailable'
     WHEN u.scan_sha256 IS NOT ?3 THEN 'changed'` : "";
   const refusal = `CASE WHEN l.id IS NULL THEN 'unknown_line'
     WHEN l.status <> 'open' THEN 'already_settled' WHEN NOT (${eligible}) THEN 'own_work'

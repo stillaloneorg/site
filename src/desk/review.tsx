@@ -165,7 +165,9 @@ review.get("/line", async c => {
       served_at={at} skip={skip} timing={await readSitting(c.env.DB, c.var.person!.id, sitting)} />
       : offer.state === "own_work" ? <Card title="The lines waiting here are on pages your agents read. Someone else settles them."
         text="" href="/review" action="Back to Review" />
-        : <><Card title="Nothing is waiting here for you now." text="" href="/review" action="Back to Review" />{await waiting(c.env.DB)}</>}
+        : <>{offer.withheld.length ? <Card title="Some lines are waiting for repair." text=""
+          href={lineUrl(collection, sitting, [...skip, ...offer.withheld])} action="Try other lines" />
+          : <Card title="Nothing is waiting here for you now." text="" href="/review" action="Back to Review" />}{await waiting(c.env.DB)}</>}
   </>, offer.state === "line");
 });
 
