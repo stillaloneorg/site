@@ -34,7 +34,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 5. Screenshots and knowledge layer
 
 - [x] 5.1 `scripts/gallery-screenshots.sh`: add `["analytics", "/analytics"]` and `["analytics-work", "/analytics?view=work"]` to its paths, each with its own slug (both entries after `status` in `paths`)
-- [x] 5.2 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the Analytics page, `readPublication`, `public/assets/analytics/v1/`; "State"), `docs/decisions.md` (Fred's answers) (four rows in each "Where things live" table, one State sentence in each file, decision rows 80 to 89)
+- [x] 5.2 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the Analytics page, `readPublication`, `public/assets/analytics/v1/`; "State"), `docs/decisions.md` (Fred's answers) (four rows in each "Where things live" table, one State sentence in each file, decision rows 101 to 110, renumbered from 80 to 89 when main was merged in)
 
 ## 6. Staging run (owed, after merge to `main` deploys staging)
 

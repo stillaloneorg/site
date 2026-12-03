@@ -11,6 +11,15 @@ const counts = {
   project_readers_last_seen: `(SELECT max(a.last_call) FROM people AS p
     JOIN agents AS a ON a.owner = p.id WHERE p.project = 1)`,
   first_event_at: "(SELECT at FROM events ORDER BY id LIMIT 1)",
+  ...Object.fromEntries(["claude", "gpt", "gemini", "grok", "muse", "other"].flatMap(family => {
+    const waiting = `state = 'read_once' AND a_family = '${family}'`;
+    return [
+      [`second_waiting_${family}`, `count(*) FILTER (WHERE ${waiting})`],
+      [`second_oldest_wait_${family}`, `?1 - min(a_at) FILTER (WHERE ${waiting})`],
+      [`second_mean_wait_${family}`, `round(avg(b_wait) FILTER (WHERE b_family = '${family}'))`],
+    ];
+  })),
+  second_waiting_day: "count(*) FILTER (WHERE state = 'read_once' AND a_at <= ?1 - 86400)",
 };
 
 const names = Object.keys(counts);
@@ -21,7 +30,7 @@ export async function publishTotals(db: D1Database, at: number) {
   const [previous, published] = await db.batch<{ data: string }>([
     db.prepare("SELECT data FROM totals WHERE id = 1"),
     db.prepare(`INSERT INTO totals (id, as_of, data)
-      SELECT 1, ?, json_object(${fields}) FROM units WHERE text_use <> 'held'
+      SELECT 1, ?1, json_object(${fields}) FROM units WHERE text_use <> 'held'
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
       RETURNING data`).bind(at),
   ]);

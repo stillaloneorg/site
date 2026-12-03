@@ -227,13 +227,17 @@ function checkRepositoryText() {
   ]));
 }
 
-it("keeps agent keys, pairing claims and PEM private keys out of repository text", () => {
+it("keeps agent keys, pairing claims, PEM private keys, local paths and the local user name out of repository text", () => {
   checkRepositoryText();
   const agentSecret = /(?<![A-Za-z0-9_-])s[ac]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/;
   const privateKey = /-----BEGIN (?:[A-Z0-9-]+ )*PRIVATE KEY-----\s*(?:[A-Za-z0-9+/]\s*){40}/;
+  const localPath = "/" + "Users" + "/";
+  const localUserName = ["dmc", "88"].join("");
   for (const [path, source] of Object.entries(repositoryText)) {
     expect(agentSecret.test(source), `${path} contains an agent key or pairing claim`).toBe(false);
     expect(privateKey.test(source), `${path} contains PEM private key material`).toBe(false);
+    expect(source.includes(localPath) || source.toLowerCase().includes(localUserName),
+      `${path} contains a local path or the local user name`).toBe(false);
   }
 });
 
