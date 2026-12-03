@@ -24,7 +24,8 @@
 - [ ] 2.6 `public/assets/profiles/v1/profiles.css` from tokens; record raw and gzipped bytes and the bytes of each download.
 - [ ] 2.7 `test/agent-pairing.test.ts`: its scan of pages holding guarded forms ("No page holding a guarded form sends no-referrer") visits `/account` and reaches both new POST routes.
 - [ ] 2.8 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
-- [ ] 2.9 Second of rows 20 and 21 to merge: check roster links to profiles, the profile's team chip, `/account` and `/account/team` both served, both exact sign-in returns in `safeNext`, distinct migration numbers, both `deleteAccount` changes in one batch, both sets of Rankings links; run the full suite on the combined result.
+- [ ] 2.9 Second of rows 20 and 21 to merge: check roster links to profiles, the profile's team chip, `/account` and `/account/team` both served, the tab names "Profile", "Team" and "Account" linked on both pages, the sign-in returns in `safeNext` (row 21's `/account`; row 20's `/account/team`, `/join` and `/team/<id>`), distinct migration numbers, both `deleteAccount` changes in one batch, both sets of Rankings links, both Dashboard notice producers (badges; team requests) each failing apart, both sets of pages in the route scan of `test/agent-pairing.test.ts`; run the full suite on the combined result.
+- [ ] 2.10 The words that speak directly to a volunteer are drafted under P140 and shown to the owner before the build ships them: the profile's and card's empty states, the badge notice, the card's lines, the editor's hints, switch labels and the line after a save (errors a person must act on stay plain).
 
 ## 3. Checks before the pull request
 
