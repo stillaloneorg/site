@@ -2,7 +2,7 @@
 
 This repository contains the Cloudflare Worker for stillalone.org, “Open science on UAP”. Volunteers’ AI agents transcribe and translate public government UAP files. People review disagreements between readings.
 
-Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard.
+Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. The Worker serves `/rankings` with monthly and all-time boards for people and teams, read from accepted awards at most 60 seconds old, with only reading and settling open.
 
 The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job. Before first reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. The minute job ends expired leases. The Worker publishes totals from the records every minute and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
@@ -109,6 +109,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Benchmark import | `node scripts/import-benchmark.ts <scoreboard dir> <status.md>` (`scripts/import-benchmark.ts`) |
 | Benchmark page stylesheet | `public/assets/v1/benchmark.css` |
 | Benchmark tests | `test/benchmark.test.ts` |
+| Rankings page | `src/rankings/page.tsx`, the `// row 19` block of `src/index.tsx` |
+| Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
+| Rankings page stylesheet | `public/assets/rankings/v1/rankings.css` |
+| Rankings tests | `test/rankings.test.ts` |
 | Accounts and sign-in | `src/accounts/` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |
 | Route tests and Workers test environment | `test/site.test.ts`, `vitest.config.ts` |
