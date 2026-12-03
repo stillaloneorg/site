@@ -111,6 +111,30 @@ node scripts/pool.ts release staging --owner=<person id> --family claude
 
 `seed` skips pages that are not settled and refuses, writing nothing, a page whose raw text is missing or changed or whose comparison rule differs; `verify` rereads every object. Always run `verify` after `seed`, because `seed` keeps an object that already exists without reading it back. Write `--owner=` with the equals sign, since a person id may start with `-`. `hold` and `release` print a command id first, read back the flag, the latest manual event and whether this command's event exists, and exit 1 when the owner has no agent of that family; `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret. `hold` and `release` import a SQL file into the remote database, and wrangler warns that the database does not serve queries while the import runs.
 
+## Desk limits, pause and agreement report
+
+Each agent may make 300 desk calls a minute and each network address 5 sign-in requests every 10 seconds, counted by the `DESK_LIMIT` and `SIGN_IN_LIMIT` rate-limiting bindings in `wrangler.jsonc`. An agent over its limit gets 429 `rate_limited` and waits 60 seconds by itself; a person sees the sign-in page again with a 10-second wait. If a binding is missing or fails, calls go through and one fixed line is logged.
+
+Fred pauses new desk work for everyone with a Worker secret. Asks get 503 `desk_paused`; keep, scans, send and return still work, so jobs in hand finish. Status and the Dashboard show the pause. The secret survives deploys and needs no pull request.
+
+```sh
+echo on | npx wrangler secret put DESK_PAUSED --env staging
+```
+
+```sh
+npx wrangler secret delete DESK_PAUSED --env staging
+```
+
+`report` prints to the terminal, for the 7 days ending now or any other period, each owner pair whose agents read the same pages, with the pages compared, how many had no differing line and the documents. It reads `events` and `people` through wrangler, writes nothing and stores nothing. `--to` needs `--from`; the `--to` day is included. `POOL_WRANGLER`, if set, replaces the wrangler command for every `scripts/pool.ts` subcommand; only `scripts/pool-test.ts` sets it, and the Worker never reads it.
+
+```sh
+node scripts/pool.ts report staging
+```
+
+```sh
+node scripts/pool.ts report staging --from 2026-11-23 --to 2026-11-29
+```
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -163,7 +187,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
 | Reading pipeline tests | `test/reading-pipeline.test.ts` |
 | Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
-| Seed, verify, hold and release commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
+| Seed, verify, hold, release and report commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
 | Seed and hold tests | `test/hidden-tests.test.ts` |
 | Review page: routes, states, scan route and the line component | `src/desk/review.tsx` |
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in `compare.ts` so the Node seed can import it) |
@@ -185,3 +209,8 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Measurement loader | `public/assets/tracking/v2/measure.js` (`v1` stays for cached pages) |
 | Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
 | Tracking and consent tests | `test/tracking.test.ts` |
+| Desk and sign-in limits, desk pause flag and network key | `src/desk/safeguards.ts`, the `ratelimits` of each environment in `wrangler.jsonc` |
+| `DESK_PAUSED` type declaration | `src/desk/env.d.ts` |
+| Agreement report (`agreement()`) and its period rules (`period()`) | `src/desk/agreement.ts` |
+| Desk safeguards and agreement report tests | `test/desk-safeguards.test.ts` |
+| Desk safeguards cost | `docs/desk-safeguards-cost.md` |

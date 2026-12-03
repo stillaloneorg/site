@@ -9,7 +9,8 @@ import { parseArgs } from "node:util";
 
 const ACCOUNT_ID = "bce2723632624f142068cc982049c38c";
 const root = fileURLToPath(new URL("../", import.meta.url));
-const wranglerBin = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
+// POOL_WRANGLER exists for scripts/pool-test.ts.
+const wranglerBin = process.env.POOL_WRANGLER ?? fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
 const targets = {
   staging: {
     database: "stillalone-staging",
@@ -49,7 +50,7 @@ function endpointOverride(name: string, fallback: string) {
 }
 
 function usage(): never {
-  throw new Error("usage: node scripts/pool.ts seed <env> <project> <file>... | verify <env> <project> <digest> | hold <env> --owner=<person id> --family <family> --note <text> [--retry <command id>] | release <env> --owner=<person id> --family <family> [--retry <command id>]");
+  throw new Error("usage: node scripts/pool.ts seed <env> <project> <file>... | verify <env> <project> <digest> | hold <env> --owner=<person id> --family <family> --note <text> [--retry <command id>] | release <env> --owner=<person id> --family <family> [--retry <command id>] | report <env> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]");
 }
 
 function holdUsage(holding: boolean): never {
@@ -213,8 +214,54 @@ async function applyHold(holding: boolean, args: string[]) {
   console.log(`command_event=${counts[0].n > 0 ? "present" : "absent"}`);
 }
 
+async function report(args: string[]) {
+  const env = requireEnv(args[0]);
+  const now = Math.floor(Date.now() / 1000);
+  const { agreement, period } = await import("../src/desk/agreement.ts");
+  let bounds: { start: number; end: number };
+  try {
+    bounds = period(args.slice(1), now);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${message}\nusage: node scripts/pool.ts report <env> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]`);
+  }
+  const utc = (at: number) => new Date(at * 1000).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+  const start = utc(bounds.start);
+  const end = utc(bounds.end);
+  console.log(`Agreement report, ${env}`);
+  console.log(`From ${start} to ${end} (excluded)`);
+  const { inline } = await import("../src/desk/pool.ts");
+  const result = await agreement(d1(env, inline), bounds);
+  if (result.candidates === 0) {
+    console.log(`No comparison events from ${start} to ${end}.`);
+  } else {
+    const owner = (person: { name: string; project: boolean }) => person.name + (person.project ? " (project)" : "");
+    const share = (value: number) => {
+      const rounded = Math.round(value * 100);
+      if (value > 0 && rounded === 0) return "<1%";
+      if (value < 1 && rounded === 100) return ">99%";
+      return rounded + "%";
+    };
+    const table = [
+      ["Owner A", "Owner B", "Rule", "Pages", "Identical", "Share", "Lines opened", "Documents", "Families A", "Families B"],
+      ...result.rows.map(row => [
+        owner(row.low), owner(row.high), row.rule, String(row.pages), String(row.identical),
+        share(row.share), String(row.opened), String(row.documents),
+        row.low.families.join(", "), row.high.families.join(", "),
+      ]),
+    ];
+    const widths = table[0].map((_, column) => table.reduce((width, row) => Math.max(width, row[column].length), 0));
+    for (const row of table) console.log(row.map((cell, column) => cell.padEnd(widths[column])).join("  ").trimEnd());
+  }
+  console.log(`Comparisons in the period: ${result.candidates} = counted ${result.counted} + superseded ${result.superseded} + not counted ${result.notCounted}`);
+}
+
 async function run() {
   const [command, ...args] = process.argv.slice(2);
+  if (command === "report") {
+    await report(args);
+    return;
+  }
   if (command === "hold" || command === "release") {
     await applyHold(command === "hold", args);
     return;
