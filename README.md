@@ -101,14 +101,14 @@ node scripts/pool.ts verify staging sample <digest>
 ```
 
 ```sh
-node scripts/pool.ts hold staging --owner <person id> --family claude --note "<text>"
+node scripts/pool.ts hold staging --owner=<person id> --family claude --note "<text>"
 ```
 
 ```sh
-node scripts/pool.ts release staging --owner <person id> --family claude
+node scripts/pool.ts release staging --owner=<person id> --family claude
 ```
 
-`seed` skips pages that are not settled and refuses a page whose raw text is missing or changed; `verify` rereads every object. `hold` and `release` print a command id first, and `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret.
+`seed` skips pages that are not settled and refuses, writing nothing, a page whose raw text is missing or changed or whose comparison rule differs; `verify` rereads every object. Write `--owner=` with the equals sign, since a person id may start with `-`. `hold` and `release` print a command id first, read back the flag, the latest manual event and whether this command's event exists, and exit 1 when the owner has no agent of that family; `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret.
 
 ## Parallel rows
 

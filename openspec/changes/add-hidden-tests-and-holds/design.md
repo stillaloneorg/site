@@ -126,7 +126,7 @@ Recorded so they are not asked again; nothing is built for them here.
 | Call | D1 | R2 | D1 rows written |
 | --- | --- | --- | --- |
 | any Worker request or job | unchanged | unchanged | unchanged |
-| `seed` (operator) | a few queries per file | 1 `SCANS` get per distinct `attempts/` object; 1 put per page record and 1 per revision | 0 |
+| `seed` (operator) | 1 per run, 1 per file and 4 per settled page, each one `wrangler` process | 1 `SCANS` get per distinct `attempts/` object; 1 put per page record and 1 per revision | 0 |
 | `verify` (operator) | 0 | 1 get per object | 0 |
 | `hold`, `release` (operator) | one file of two statements | 0 | 1 E3 + the owner's agents of that family |
 

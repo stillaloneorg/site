@@ -51,4 +51,16 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [ ] 6.3 Fred places a hold on a test agent's owner and family with `scripts/pool.ts hold`, checks 403 `held` and the swept lease, then releases it
 - [ ] 6.4 Hand-off to row 11 or 15 (216, 217, 220, P44, P97): before the slice run, check whether discarding the staging copies deletes the archive repository or only empties it (P97); after Fred settles the slice, `scripts/pool.ts seed` and `verify` the private seed before the copies are discarded
 
+## 7. Build review fixes (review of pull request 55)
+
+- **Files:** `test/hidden-tests.test.ts`, `src/desk/pool.ts`, `scripts/pool.ts`, `README.md`, `docs/decisions.md`, `design.md` (cost line).
+
+- [x] 7.1 Hold test can fail (rows 1 to 3): a settled page of the owner before the hold, its ledger rows unchanged after hold and release; `owner-nils` has a `claude` agent that stays unheld; that owner's only `gemini` agent is removed, held by a hold and still removed after release [vacuity probe `expect(ledgerBefore).toEqual([])` red; hold `UPDATE` without the owner filter red; agent-row check skipping removed agents red; release setting `state = 'active'` red]
+- [x] 7.2 Seed reads only the lines of the page's current comparison (row 5) [new test "lines of an older comparison stay out of the record"; red without `AND l.comparison = ?`]
+- [x] 7.3 `inline` moved into `src/desk/pool.ts` and used by the vitest query adapter (row 6) [binding the wrong numbered argument: 5 seed tests red]
+- [x] 7.4 `hold` and `release` exit 1 when no agent of that owner and family exists and print `command_event=` (row 4); usage and README say `--owner=<person id>` (row 11) [not covered by a test; first run at 6.3]
+- [x] 7.5 Verify refuses a swapped record (row 9) [red without the `record.page` check]; `bytes` counts all records and the revision (row 12) [old count red on the rerun check]; "reading text" wording (row 13); D1 snapshot compares rows (row 14); README refusal clause and the revision object in the decisions log (row 7); the seed's query count in the cost table (row 8)
+- [x] 7.6 Fixture variable `damaged` renamed `mj12` (P109 to P112)
+- [x] 7.7 `npm run typecheck`, `npm test`, `openspec validate add-hidden-tests-and-holds --strict`, `node --test scripts/pool-test.ts scripts/load-scans-test.ts` [23:22: tsc clean; 20 files, 310 tests passed; node 9 passed]
+
 After the first slice run, outside this change: the spot-scoring measurement (P92, P96) on the seed's records, required before the tests change is proposed.
