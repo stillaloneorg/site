@@ -3,7 +3,10 @@ import { getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import type { AccountEnv } from "../accounts/session";
 
-export const eligible = new Set(["/roadmap", "/docs", "/about", "/status", "/benchmark", "/agent-setup"]);
+const underneath = ["/l", "/pair"];
+export function eligiblePath(path: string) {
+  return path !== "/sign-in/confirm" && !underneath.some(p => path === p || path.startsWith(p + "/"));
+}
 
 const tools = [
   { name: "analytics", env: "GA4_MEASUREMENT_ID", cookie: "sa_analytics", label: "Counting page views" },
@@ -32,11 +35,17 @@ function strings(value: unknown) {
   return undefined;
 }
 
-function destination(back: unknown) {
+function destination(back: unknown, origin: string) {
   if (typeof back !== "string") return "/terms#cookie-choices";
-  const end = back.search(/[?#]/);
-  const path = end === -1 ? back : back.slice(0, end);
-  return eligible.has(path) ? path : "/terms#cookie-choices";
+  const result = back.split("#", 1)[0];
+  const pathPart = result.split("?", 1)[0];
+  try {
+    if (result.startsWith("/") && URL.canParse(result, origin)) {
+      const u = new URL(result, origin);
+      if (u.origin === origin && u.pathname === pathPart) return u.pathname + u.search;
+    }
+  } catch {}
+  return "/terms#cookie-choices";
 }
 
 function expireAnalytics(c: Context) {
@@ -70,7 +79,7 @@ export async function choose(c: Context<AccountEnv>) {
     if (value === "denied" && tool.name === "analytics") expireAnalytics(c);
     if (value === "denied" && tool.name === "recordings") expireRecordings(c);
   }
-  return c.redirect(destination(body.back), 303);
+  return c.redirect(destination(body.back, new URL(c.req.url).origin), 303);
 }
 
 export function CookieChoices({ c }: { c: Context<AccountEnv> }) {
@@ -134,13 +143,13 @@ export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back
 }
 
 function measureScript(path: string, ga?: string, clarity?: string) {
-  return html`<script defer src="/assets/tracking/v1/measure.js" data-route="${path}"${ga ? html` data-ga="${ga}"` : ""}${clarity ? html` data-clarity="${clarity}"` : ""}></script>`;
+  return html`<script defer src="/assets/tracking/v2/measure.js" data-route="${path}"${ga ? html` data-ga="${ga}"` : ""}${clarity ? html` data-clarity="${clarity}"` : ""}></script>`;
 }
 
 export const measurement: MiddlewareHandler<AccountEnv> = async (c, next) => {
   await next();
   const type = c.res.headers.get("Content-Type");
-  if (c.req.method !== "GET" || !eligible.has(c.req.path) || c.res.status !== 200 || !type?.startsWith("text/html")) return;
+  if (c.req.method !== "GET" || !eligiblePath(c.req.path) || ![200, 404, 500].includes(c.res.status) || !type?.startsWith("text/html")) return;
   const configured = tools.flatMap(tool => {
     const id = configuredId(c, tool);
     return id ? [{ tool, id }] : [];
@@ -159,9 +168,18 @@ export const measurement: MiddlewareHandler<AccountEnv> = async (c, next) => {
       else clarity = id;
     } else if (choice !== "denied") offer.push(tool.name);
   }
-  if (offer.length === 0 && ga === undefined && clarity === undefined) return;
-  const markup = (offer.length ? String(<ConsentNotice offer={offer} back={c.req.path} />) : "")
-    + ((ga !== undefined || clarity !== undefined) ? String(measureScript(c.req.path, ga, clarity)) : "");
+  let markup: string;
+  if (c.res.status !== 200) {
+    if (ga === undefined) return;
+    markup = String(html`<script defer src="/assets/tracking/v2/measure.js" data-label="${"/" + c.res.status}" data-ga="${ga}"></script>`);
+  } else {
+    const noReferrer = c.res.headers.get("Referrer-Policy")?.split(",").some(token => token.trim().toLowerCase() === "no-referrer");
+    const noticeAllowed = c.req.path !== "/terms" && !noReferrer;
+    const url = new URL(c.req.url);
+    markup = (noticeAllowed && offer.length ? String(<ConsentNotice offer={offer} back={url.pathname + url.search} />) : "")
+      + ((ga !== undefined || clarity !== undefined) ? String(measureScript(c.req.path, ga, clarity)) : "");
+  }
+  if (!markup) return;
   c.res = new HTMLRewriter().on("body", {
     element(el) { el.append(markup, { html: true }); },
   }).transform(c.res);

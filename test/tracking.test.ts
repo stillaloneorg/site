@@ -943,6 +943,30 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
+  it("A 500 on a left-out path gets nothing", async () => {
+    const env = trackingEnv();
+    const fail = () => { throw new Error("database down"); };
+    const broken = { ...env, DB: { prepare: fail, batch: fail, exec: fail } as unknown as D1Database };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    let errors = 0;
+    try {
+      for (const cookie of [grantedBoth, undefined]) {
+        for (const path of ["/l/abc", "/pair?t=abc", "/pair/approve", "/sign-in/confirm"]) {
+          const cookies = ["__Host-sa_session=abc", cookie].filter(Boolean).join("; ");
+          const response = await app.request(origin + path, { headers: { Cookie: cookies } }, broken);
+          if (response.status !== 500 || !response.headers.get("Content-Type")?.startsWith("text/html")) continue;
+          errors++;
+          const body = await response.text();
+          for (const mark of ["measure.js", "G-TEST123", "clarity-test"]) expect(body, path).not.toContain(mark);
+          expect(await consentNotices(body), path).toHaveLength(0);
+        }
+      }
+      expect(errors).toBeGreaterThan(0);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   afterEach(() => {
     delete (globalThis as any).window;
     delete (globalThis as any).document;
