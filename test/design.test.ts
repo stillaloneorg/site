@@ -23,6 +23,7 @@ const footer = [
   ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
   ["Removal requests", "/removal-requests"], ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
+  ["Cookie choices", "/terms#cookie-choices"],
 ];
 
 // Use the Workers HTML parser. The panel number distinguishes the compact and avatar menus.
@@ -61,8 +62,9 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v2/tokens.css", "/assets/v2/site.css",
+    "/assets/v2/tokens.css", "/assets/v3/site.css",
   ]));
+  expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
   expect(preloads.length).toBeLessThanOrEqual(1);
   for (const { attrs } of preloads) {
@@ -158,6 +160,7 @@ describe("shell render", () => {
       expect((await elements(html, "header"))[0].text.replace(/\s+/g, " ")).toContain("48,210 pts");
       const chip = (await elements(html, "header summary")).find(el => el.text.includes(user.handle));
       expect(chip).toBeDefined();
+      expect(chip!.attrs["aria-label"]).toBe("Account menu");
       expect(chip!.panel).not.toBe(compact);
       expect(links.filter(link => link.panel === chip!.panel).map(linkPair)).toEqual([
         account[0], account[1], ["Profile", "/account"], account[3],
@@ -254,10 +257,10 @@ const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
 const tokensPath = "../public/assets/v2/tokens.css";
-const sitePath = "../public/assets/v2/site.css";
+const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -380,6 +383,10 @@ describe("tokens and contrast", () => {
     }
     checkFonts(stripComments(cssFiles[sitePath]));
   });
+});
+
+it("underlines links inside paragraphs of the main content", () => {
+  expect(cssFiles[sitePath]).toContain("main p a,.film figcaption a{text-decoration:underline;text-underline-offset:3px}");
 });
 
 const namedColours = new Set(`
