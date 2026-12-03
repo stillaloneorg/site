@@ -324,10 +324,10 @@ export async function rankingsPage(c: Context) {
   const find = findParam !== undefined ? normaliseHandle(findParam) : null;
   const built = kept ? buildBoards(kept, scope) : null;
   const teamsEmpty = view === "teams" && kept !== null && kept.rows.every(row => row.team === null);
-  const found = findParam !== undefined ? await placing(db, { period, collection, handle: findParam, at }) : null;
+  const found = findParam !== undefined ? await placing(db, { period, collection, handle: findParam, at, kept }) : null;
   const person = c.var.person;
   const yours = person && view === "people"
-    ? await placing(db, { period, collection, person: person.id, at })
+    ? await placing(db, { period, collection, person: person.id, at, kept })
     : null;
   const collectionName = collection === null ? "All collections"
     : collections?.find(item => item.id === collection)?.title ?? collection;

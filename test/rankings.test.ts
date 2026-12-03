@@ -738,3 +738,44 @@ it("A handle below the list and You show the same place through the page", async
   }));
   expect(finder(failed)).toContain("Not available right now");
 }, 120_000);
+
+it("A failed board read is not retried for the finder or You", async () => {
+  const t = Math.floor(Date.now() / 1000);
+  const env = testEnv();
+  const { person, cookie } = await signedInPerson(env);
+  await readers();
+  const awarded = await first(t);
+  await second(awarded.id, ["a2:1"], t);
+  await settle("a2:1", person, t);
+  clearKept();
+
+  let grouped = 0;
+  function failingOnce(pattern: RegExp) {
+    return new Proxy(db, {
+      get(target, key: keyof D1Database) {
+        if (key === "prepare") return (sql: string) => {
+          if (pattern.test(sql)) {
+            grouped += 1;
+            if (grouped === 1) throw new Error("Read failed");
+          }
+          return target.prepare(sql);
+        };
+        return target[key].bind(target);
+      },
+    });
+  }
+
+  const html = await body(await app.request("https://site.test/rankings?find=alice", { headers: { cookie } }, {
+    ...testEnv(), DB: failingOnce(/FROM ledger g/),
+  }));
+  for (const id of allBoards) expect(section(html, id)).toContain("Not available right now");
+  const status = html.match(/<p\b[^>]*role="status"[^>]*>[\s\S]*?<\/p>/);
+  expect(status, "finder").not.toBeNull();
+  expect(status![0]).toContain("Not available right now");
+  expect(status![0]).not.toMatch(/\d+(?:st|nd|rd|th)/);
+  const you = html.match(/<p\b[^>]*class="rk-you-line"[^>]*>[\s\S]*?<\/p>/);
+  expect(you, "you").not.toBeNull();
+  expect(you![0]).toContain("Not available right now");
+  expect(you![0]).not.toContain("points");
+  expect(grouped).toBe(1);
+});

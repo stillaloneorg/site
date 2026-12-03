@@ -233,8 +233,9 @@ function gap(ranking: Entry[], points: number): number | undefined {
   return ranking[index - 1].points - points;
 }
 
-type Target = { period: Period; collection: string | null; at: number; opened?: readonly Kind[] }
-  & ({ person: string } | { handle: string } | { team: string });
+type Target = {
+  period: Period; collection: string | null; at: number; opened?: readonly Kind[]; kept?: Kept | null;
+} & ({ person: string } | { handle: string } | { team: string });
 
 function blank(scope: Scope, status: Placing["status"], at: number, asOf: number | null): Placing {
   return { status, boards: {}, kinds: {}, season: seasonOf(at), asOf, url: rankingsUrl(scope) };
@@ -266,7 +267,7 @@ export async function placing(db: D1Database, target: Target): Promise<Placing> 
   }
   if (!id) return blank(scope, "unknown", target.at, fresh(target.at)?.asOf ?? null);
 
-  const kept = await readBoards(db, target.at);
+  const kept = target.kept !== undefined ? target.kept : await readBoards(db, target.at);
   if (!kept) return blank(scope, "unavailable", target.at, null);
 
   const built = buildBoards(kept, scope, opened);
