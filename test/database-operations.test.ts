@@ -34,7 +34,7 @@ it("The export can be read back into an empty database", async () => {
   const a = await first();
   await second(a.id, ["l1"]);
   await person("settler");
-  await decide("l1", "d1", "settler");
+  await decide("a2:1", "d1", "settler");
   await tick("* * * * *");
   await db.exec("INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at) VALUES ('lease-a', 'agent-a', 'archive', 'portuguese-file/d001', 10, 1210, 30)");
 
@@ -86,5 +86,8 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0,
     documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null,
+    ...Object.fromEntries(["claude", "gpt", "gemini", "grok", "muse", "other"].flatMap(f => [
+      ["second_waiting_" + f, 0], ["second_oldest_wait_" + f, null], ["second_mean_wait_" + f, null]])),
+    second_waiting_day: 0,
   } });
 });
