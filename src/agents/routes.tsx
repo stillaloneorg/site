@@ -9,7 +9,7 @@ import { effectiveTeam } from "../desk/people";
 import { write } from "../desk/write";
 import { agentByKey } from "./keys";
 import { instructions, version } from "./instructions";
-import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "./owned";
+import { familyNames, ownedAgents, stateWord, utc, type OwnedAgent } from "./owned";
 import { badDeclaration, pollPairing, requestPairing, trimmedText, validModel, validName, validText } from "./pairing";
 
 export const agents = new Hono<AccountEnv>();
@@ -219,7 +219,7 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
   let agents: OwnedAgent[] | null = null;
   try {
     const { results } = await ownedAgents(c.env.DB, person!.id).all<OwnedAgent>();
-    agents = ownerView(results).agents;
+    agents = results;
   } catch {
     agents = null;
   }

@@ -102,13 +102,13 @@ async function choiceCard(html: string, marker: string, sibling: string) {
   return matches.sort((a, b) => b.html.length - a.html.length)[0].html;
 }
 
-async function signInFromCard(client: Device) {
-  const response = await client.get(dashboard);
+async function signInFromCard(client: Device, path = dashboard) {
+  const response = await client.get(path);
   expect(response.status).toBe(200);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   const html = await response.text();
   expect(visible(html)).toContain("Sign in to continue");
-  const [link] = await elements(html, 'main a[href="/sign-in?next=%2Fdashboard"]');
+  const [link] = await elements(html, `main a[href="/sign-in?next=${encodeURIComponent(path)}"]`);
   expect(link?.text).toBe("Sign in");
   return get(link.attr.href, client);
 }
@@ -187,6 +187,7 @@ it("A signed-out visitor returns to the Dashboard after sign-in", async () => {
     const landing = redirect(await confirmEmail(env, client, email, form), dashboard);
     await current(await get(landing, client), dashboard, "Dashboard");
   }
+  await signInFromCard(device(env), setup);
 });
 
 it("A new person returns after sign-up and Terms", async () => {
@@ -272,17 +273,26 @@ it("An expired lease is not in hand", async () => {
   await addAgent(id, "Done reader");
   const insertLease = db.prepare(`INSERT INTO leases (id, agent, collection, document, kind, taken_at, expires_at, ended_at) VALUES (?, ?, 'archive', ?, 'reading', ?, ?, ?)`);
   await insertLease.bind("lease-done", "Done reader", "ended-document", now() - 600, now() + 600, now() - 60).run();
+  const empty = visible(await get(dashboard));
+  counts(empty, 2, 0, 0, 0);
+  expect(empty).toContain("Nothing in your hands");
   await addAgent(id, "Busy reader");
   await insertLease.bind("lease-busy-early", "Busy reader", "early-document", now() + 300 - 1200, now() + 300, null).run();
   await insertLease.bind("lease-busy-late", "Busy reader", "late-document", now() + 900 - 1200, now() + 900, null).run();
+  await addAgent(id, "Tie reader");
+  const ends = now() + 600;
+  await insertLease.bind("lease-tie-a", "Tie reader", "tie-low-document", ends - 1200, ends, null).run();
+  await insertLease.bind("lease-tie-b", "Tie reader", "tie-high-document", ends - 1200, ends, null).run();
   const html = await get(dashboard);
-  counts(visible(html), 3, 1, 0, 0);
+  counts(visible(html), 4, 2, 0, 0);
   expect((await row(html, "Late reader")).text).toContain("No current job");
   expect(html).not.toContain("expired-document");
   expect((await row(html, "Done reader")).text).toContain("No current job");
   expect(html).not.toContain("ended-document");
   expect((await row(html, "Busy reader")).text).toContain("late-document");
   expect(html).not.toContain("early-document");
+  expect((await row(html, "Tie reader")).text).toContain("tie-high-document");
+  expect(html).not.toContain("tie-low-document");
 });
 
 it("A new agent of a held family starts held", async () => {
@@ -310,6 +320,9 @@ it("Two people see only their own desks", async () => {
     expect(b).not.toContain(label);
   }
   expect(visible(b)).toContain("Signed in as @other_reader.");
+  await points(b, 0);
+  expect(await get(setup, other)).not.toContain("Private reader");
+  expect(await get(setup)).toContain("Private reader");
 });
 
 it("Accepted work comes only from counted or released ledger rows", async () => {
@@ -392,13 +405,27 @@ it("Nothing secret or hidden reaches the page or the log", async () => {
   const secrets = [key, await hash(key), claim, token];
   await page();
   await secondReader();
-  const first = await recordReading(db, { page: "p1", attempt: "paired-first", agent: id, result: "passed_checks" });
-  await second(first.id, ["unsettled-line"]);
+  // Each submission points to its reader's private text in SCANS.
+  for (const [lease, reader, text] of [
+    ["paired-first", id, "Unmatched first reading text 7Q"],
+    ["paired-second", "agent-b", "Unmatched second reading text 9K"],
+  ]) {
+    const sha256 = await hash(text);
+    const json = JSON.stringify([{ page: "p1", text, sha256 }]);
+    const texts = "attempts/" + lease + "-" + await hash(json) + ".json";
+    await env.SCANS.put(texts, json);
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
+      SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, 'archive', 'portuguese-file/d001', ? FROM agents WHERE id = ?`)
+      .bind(now(), lease + ":ended", lease, JSON.stringify({ texts, pages: { p1: sha256 } }), reader).run();
+    secrets.push(text);
+  }
+  const first = await recordReading(db, { page: "p1", attempt: "paired-first:p1", agent: id, result: "passed_checks" });
+  await second(first.id, ["unsettled-line"], undefined, "p1", "paired-second:p1");
   const scripts = (html: string) => html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) ?? [];
   const shell = scripts(await get("/sign-in", device(env)));
   expect(shell).toHaveLength(1);
   const logs: string[] = [];
-  const spies = (["log", "info", "warn", "error"] as const).map(method => vi.spyOn(console, method)
+  const spies = (["log", "info", "warn", "error", "debug"] as const).map(method => vi.spyOn(console, method)
     .mockImplementation((...args: unknown[]) => { logs.push(formatWithOptions({ depth: null }, ...args)); }));
   try {
     for (const [path, title] of [[dashboard, "Dashboard"], [setup, "Agent setup"]] as const) {
@@ -428,7 +455,6 @@ it("Nothing secret or hidden reaches the page or the log", async () => {
       for (const { attr } of forms) expect(attr.action ?? "").not.toMatch(/settle|\/review/i);
       const links = await elements(html, "main a[href]");
       expect(links.some(a => /^\/review(?:[/?#]|$)/.test(new URL(a.attr.href, origin).pathname))).toBe(false);
-      // recordReading stores the check result and the open line, but neither reader's submitted text.
       if (path === dashboard) expect(forms.map(f => f.attr.action)).toEqual(["/sign-out"]);
     }
   } finally {
@@ -482,6 +508,7 @@ it("An invalid name keeps the reworked page", async () => {
   const rename = forms.find(f => hidden(f.html, "agent") === target && hidden(f.html, "act") === "rename");
   expect(rename).toBeDefined();
   const response = await browser.post(setup, { agent: target, act: "rename", op: hidden(rename!.html, "op"), name: "x".repeat(41) });
+  expect(response.status).toBe(200);
   const html = await response.text();
   await current(html, setup, "Agent setup");
   expect((await elements(html, '[role="alert"]')).map(el => el.text)).toContain("Use 1 to 40 characters.");
@@ -526,5 +553,6 @@ it("No producer yet", async () => {
   const at = now();
   await runJob(db, "export", at, () => exportDesk(db, env.EXPORTS, at));
   expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'export'").first("outcome")).toBe("ok");
-  expect(visible(await get(dashboard))).toContain("No notices yet");
+  const notices = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
+  expect(notices.map(section => section.text)).toEqual(["Notices No notices yet"]);
 });

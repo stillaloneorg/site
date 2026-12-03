@@ -5,7 +5,7 @@ import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } 
 import { cookieTheme, Shell } from "../design/shell";
 
 const gap = "Not available right now";
-const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, g.collection, e.document
+const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document
 FROM ledger g JOIN events e ON e.id = g.source
 WHERE g.person = ?1 AND g.status IN ('counted', 'released')
 ORDER BY g.at DESC, g.id DESC LIMIT 6`;
