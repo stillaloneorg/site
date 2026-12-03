@@ -36,7 +36,7 @@
   }
   document.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.target?.tagName === 'TEXTAREA' || event.target?.tagName === 'INPUT') return;
+    if (event.target?.readOnly === false) return;
     const key = event.key.toLowerCase();
     if (key === 'u') {
       event.preventDefault(); cancel();

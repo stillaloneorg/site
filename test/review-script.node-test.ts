@@ -16,7 +16,7 @@ function input(initial: string, disabled = false) {
 function linePage(t: TestContext) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const held = input("", true), delay = input("0");
-  const text = { ...input("reading A"), readOnly: false, selectionStart: 0, selectionEnd: 0, focused: false,
+  const text = { ...input("reading A"), tagName: "TEXTAREA", readOnly: false, selectionStart: 0, selectionEnd: 0, focused: false,
     setSelectionRange(start: number, end: number) { this.selectionStart = start; this.selectionEnd = end; },
     focus() { this.focused = true; },
   };
@@ -57,6 +57,7 @@ for (const [title, cancel] of [
   ["Undo cancels Reading A", "button"],
   ["Closing the page cancels Reading B", "pagehide"],
   ["The u key undoes the choice", "u"],
+  ["The u key undoes while the held text has focus", "u-text"],
 ] as const) {
   test(title, t => {
     const page = linePage(t);
@@ -64,9 +65,9 @@ for (const [title, cancel] of [
     t.mock.timers.tick(2400);
     if (cancel === "pagehide") page.window.dispatchEvent(new Event("pagehide"));
     if (cancel === "button") page.button.dispatchEvent(new Event("click"));
-    if (cancel === "u") {
+    if (cancel === "u" || cancel === "u-text") {
       const keydown = Object.assign(new Event("keydown", { cancelable: true }), { key: "u" });
-      Object.defineProperty(keydown, "target", { value: { tagName: "BUTTON" } });
+      Object.defineProperty(keydown, "target", { value: cancel === "u" ? { tagName: "BUTTON" } : page.text });
       page.document.dispatchEvent(keydown);
     }
     t.mock.timers.tick(5000);
@@ -107,6 +108,24 @@ for (const modifier of ["ctrlKey", "metaKey", "altKey"]) {
     assert.equal(page.submissions.length, 0);
   });
 }
+
+test("Keys typed in an editable field do nothing", t => {
+  const page = linePage(t);
+  let skips = 0;
+  page.skip.addEventListener("click", () => skips++);
+  for (const target of [page.text, { tagName: "INPUT", readOnly: false }]) {
+    for (const key of ["1", "2", "i", "s", "n", "u", "z"]) {
+      const event = Object.assign(new Event("keydown", { cancelable: true }), { key });
+      Object.defineProperty(event, "target", { value: target });
+      page.document.dispatchEvent(event);
+      assert.equal(event.defaultPrevented, false);
+      assert.equal(page.undo.hidden, true);
+    }
+  }
+  t.mock.timers.tick(5000);
+  assert.equal(skips, 0);
+  assert.equal(page.submissions.length, 0);
+});
 
 test("A second choice replaces the held answer and restarts five seconds", t => {
   const page = linePage(t);
