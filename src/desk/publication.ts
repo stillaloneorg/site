@@ -1,7 +1,8 @@
 import { hash } from "../accounts/session";
-import { repositoryFor } from "../registry/github";
+import { installationToken, repositoryFor } from "../registry/github";
 import { needsEnglish as englishLanguageSql } from "./reading";
 import { settledDocument } from "./settle";
+import { write } from "./write";
 import { englishDocument, readSource, readTranslation } from "./translation";
 
 export type Refusal = { refused: "evidence" | "path" | "url" };
@@ -67,7 +68,8 @@ const last = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 const json = (value: unknown) => JSON.stringify(value, null, 1) + "\n";
 const unique = (values: string[]) => [...new Set(values)].sort();
 
-function evidence(): never { throw new Error("evidence"); }
+class EvidenceFailure extends Error {}
+function evidence(): never { throw new EvidenceFailure(); }
 
 async function digestBytes(algorithm: "SHA-1" | "SHA-256", bytes: Uint8Array) {
   const digest = await crypto.subtle.digest(algorithm, bytes);
@@ -281,5 +283,378 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
     }));
     return { document, file, collection, language, pages: original.map(page => page.page), files, digest,
       branch: `publish/${(await hash(document)).slice(0, 16)}/r1-${digest.slice(0, 12)}`, credits };
-  } catch { return { refused: "evidence" }; }
+  } catch (error) {
+    if (error instanceof EvidenceFailure || error instanceof SyntaxError) return { refused: "evidence" };
+    throw error;
+  }
+}
+
+export function archiveFor(environment: string): string {
+  if (environment === "staging") return "stillaloneorg/archive-staging";
+  if (environment === "production") return "stillaloneorg/archive";
+  throw new Error("unknown environment");
+}
+
+// Task 2.5: the operator confirms this line before the staging run.
+const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
+type PublisherEnvironment = Environment & { GITHUB_APP_KEY: string };
+type StoredFiles = Record<string, { blob: string; sha256: string }>;
+type Publication = {
+  document: string; revision: number; file: string; repository: string; branch: string;
+  files: string; state: string; reason: string | null; pr: number | null; head: string | null;
+  landed: string | null; opened_at: number; checked_at: number | null;
+};
+type Pull = {
+  number: number; state: "open" | "closed"; merged: boolean; merge_commit_sha: string | null;
+  head: { sha: string }; base: { ref: string; repo: { full_name: string } };
+};
+class GitHubRefusal extends Error {}
+const replyError = () => new Error("Archive GitHub reply");
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw replyError();
+  return value as Record<string, unknown>;
+}
+function nonempty(value: unknown): string {
+  if (typeof value !== "string" || !value.length) throw replyError();
+  return value;
+}
+function pullNumber(value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 1) throw replyError();
+  return value as number;
+}
+function parsePull(value: unknown): Pull {
+  const data = object(value);
+  if ((data.state !== "open" && data.state !== "closed") || typeof data.merged !== "boolean"
+    || (data.merged && (typeof data.merge_commit_sha !== "string" || !data.merge_commit_sha))) throw replyError();
+  return { number: pullNumber(data.number), state: data.state, merged: data.merged,
+    merge_commit_sha: data.merged ? nonempty(data.merge_commit_sha) : null,
+    head: { sha: nonempty(object(data.head).sha) },
+    base: { ref: nonempty(object(data.base).ref), repo: { full_name: nonempty(object(object(data.base).repo).full_name) } } };
+}
+function rateLimit(response: Response) {
+  if ((response.status === 403 || response.status === 429)
+    && (response.headers.has("retry-after") || response.headers.get("x-ratelimit-remaining") === "0")) {
+    throw new Error("rate limited");
+  }
+  return response;
+}
+
+// One client and one installation token belong to a tick. Only content writes are paced.
+async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, delay: number) {
+  const repository = archiveFor(env.ENVIRONMENT);
+  const tokenFetch: typeof fetch = async (input, init) => rateLimit(await fetchFn(input, init));
+  const token = await installationToken(env, repository, { contents: "write", pull_requests: "write" }, "Archive", tokenFetch);
+  const prefix = `https://api.github.com/repos/${repository}/`;
+  const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "stillalone-publisher", Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  let lastWrite: number | null = null;
+  async function request(method: string, path: string, body?: unknown, allowed: number[] = [], creation = false): Promise<unknown> {
+    if (method !== "GET") {
+      if (lastWrite !== null) {
+        const remaining = lastWrite + delay - Date.now();
+        if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+      }
+      lastWrite = Date.now();
+    }
+    const response = rateLimit(await fetchFn(prefix + path, {
+      method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }));
+    if (allowed.includes(response.status)) return response.status;
+    if (!response.ok) {
+      if (creation && response.status >= 400 && response.status < 500) throw new GitHubRefusal();
+      throw new Error(`Archive GitHub HTTP ${response.status}`);
+    }
+    return response.json().catch(() => { throw replyError(); });
+  }
+  const ref = async (branch: string, missing = false) => {
+    const value = await request("GET", "git/ref/heads/" + branch, undefined, missing ? [404] : []);
+    return value === 404 ? null : nonempty(object(object(value).object).sha);
+  };
+  const find = async (branch: string) => {
+    const value = await request("GET", "pulls?head=stillaloneorg:" + branch + "&state=all");
+    if (!Array.isArray(value)) throw replyError();
+    if (!value.length) return null;
+    const data = object(value[0]);
+    return { pr: pullNumber(data.number), head: nonempty(object(data.head).sha) };
+  };
+  const getPull = async (pr: number) => parsePull(await request("GET", "pulls/" + pr));
+  const close = async (pr: number) => {
+    const value = await request("PATCH", "pulls/" + pr, { state: "closed" }, [422]);
+    // The close can race a merge. Always read again if the close reports it merged.
+    if (value === 422) return getPull(pr);
+    const pull = parsePull(value);
+    return pull.merged ? getPull(pr) : pull;
+  };
+  async function landedFiles(commit: string, folder: string): Promise<StoredFiles | null> {
+    let tree = nonempty(object(object(await request("GET", "git/commits/" + commit)).tree).sha);
+    for (const part of [...folder.split("/"), null]) {
+      const value = object(await request("GET", "git/trees/" + tree));
+      if (value.truncated !== false || !Array.isArray(value.tree)) throw replyError();
+      const entries = value.tree.map(item => {
+        const entry = object(item);
+        if (entry.type !== "tree" && entry.type !== "blob" && entry.type !== "commit") throw replyError();
+        return { path: nonempty(entry.path), type: entry.type, sha: nonempty(entry.sha) };
+      });
+      if (part === null) return Object.fromEntries(entries.map(e => [folder + "/" + e.path, { blob: e.sha, sha256: "" }]));
+      const entry = entries.find(e => e.path === part);
+      if (!entry || entry.type !== "tree") return null;
+      tree = entry.sha;
+    }
+    return null;
+  }
+  async function open(bundle: Pick<Bundle, "document" | "language" | "pages" | "files">, branch: string, head: string) {
+    const title = `Publish ${bundle.document} (revision 1)`;
+    const folder = bundle.files[0].path.slice(0, bundle.files[0].path.lastIndexOf("/"));
+    const body = `${bundle.document}\n\n${bundle.pages.length} pages. Language: ${bundle.language ?? "unknown"}.\n\n`
+      + `Verify: \`node scripts/verify.ts ${folder}/${last(bundle.document)}\`\n\n`
+      + `Still Alone, ${bundle.document}, https://github.com/${repository}/tree/${head}/${folder}, `
+      + "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), first publication (revision 1)";
+    const value = await request("POST", "pulls", { head: branch, base: "main", title, body }, [422], true);
+    if (value === 422) {
+      const existing = await find(branch);
+      if (!existing) throw replyError();
+      return existing;
+    }
+    const data = object(value);
+    return { pr: pullNumber(data.number), head: nonempty(object(data.head).sha) };
+  }
+  async function create(bundle: Bundle) {
+    const base = (await ref("main"))!;
+    const baseTree = nonempty(object(object(await request("GET", "git/commits/" + base)).tree).sha);
+    const tree = nonempty(object(await request("POST", "git/trees", { base_tree: baseTree,
+      tree: bundle.files.map(f => ({ path: f.path, mode: "100644", type: "blob", content: new TextDecoder().decode(f.bytes) })),
+    }, [], true)).sha);
+    const title = `Publish ${bundle.document} (revision 1)`;
+    const message = `${title}\n\n${bundle.pages.length} pages of ${bundle.collection}.\n\n`
+      + bundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") + signOff;
+    let head = nonempty(object(await request("POST", "git/commits", { tree, parents: [base], message }, [], true)).sha);
+    const reference = await request("POST", "git/refs", { ref: "refs/heads/" + bundle.branch, sha: head }, [422], true);
+    if (reference === 422) head = (await ref(bundle.branch))!;
+    else head = nonempty(object(object(reference).object).sha);
+    return open(bundle, bundle.branch, head);
+  }
+  return { find, ref, getPull, close, landedFiles, open, create };
+}
+
+// Existing publications survive a cleared cut and a paused project.
+const publishableSql = `EXISTS (SELECT 1 FROM units WHERE document = ?1)
+  AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = ?1
+    AND (u.settled_at IS NULL OR u.text_use IS NOT 'publish'
+      OR EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open')))`;
+async function stillPublishable(db: D1Database, document: string): Promise<boolean> {
+  return !!await db.prepare(`SELECT 1 WHERE ${publishableSql}`).bind(document).first();
+}
+function storedFiles(value: Bundle): string {
+  return JSON.stringify(Object.fromEntries(value.files.map(f => [f.path, { blob: f.blob, sha256: f.sha256 }])));
+}
+function readFiles(row: Publication): StoredFiles {
+  const value = JSON.parse(row.files) as StoredFiles;
+  if (!value || typeof value !== "object" || Array.isArray(value) || !Object.keys(value).length
+    || Object.values(value).some(f => !f || typeof f.blob !== "string" || typeof f.sha256 !== "string")) throw new Error("publication failed");
+  return value;
+}
+const fixedPublicationError = (error: unknown): Error => {
+  const message = error instanceof Error ? error.message : "";
+  return new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Unknown archive repository|Archive GitHub reply|rate limited|registry stale|not ready|unknown environment)$/.test(message)
+    ? message : "publication failed");
+};
+
+export async function publish(env: PublisherEnvironment, at: number, fetchFn = fetch, delay = 1000): Promise<number> {
+  try {
+    const db = env.DB, repository = archiveFor(env.ENVIRONMENT);
+    const { results: live } = await db.prepare(`SELECT * FROM publications INDEXED BY publications_live
+      WHERE state IN ('opening', 'open') ORDER BY checked_at NULLS FIRST LIMIT 10`).all<Publication>();
+    const nextCandidate = await candidate(db);
+    if (!live.length && !nextCandidate) return 0;
+    const registry = await db.prepare("SELECT last_success FROM job_runs WHERE job = 'registry'").first<number>("last_success");
+    if (registry !== at) throw new Error("registry stale");
+    let clientPromise: ReturnType<typeof archiveClient> | undefined;
+    const client = () => clientPromise ??= archiveClient(env, fetchFn, delay);
+    let creationUsed = false;
+    let firstError: Error | undefined;
+    const changed = new Set<string>();
+    async function update(row: Publication, state: string, reason: string | null = null, landed: string | null = null) {
+      const result = await db.prepare(`UPDATE publications SET state = ?, reason = ?, landed = ?, checked_at = ?
+        WHERE document = ? AND revision = 1 AND state = ? AND branch = ?`)
+        .bind(state, reason, landed, at, row.document, row.state, row.branch).run();
+      if (result.meta.changes) { changed.add(row.document); row.state = state; }
+    }
+    async function setOpen(row: Publication, pull: { pr: number; head: string }): Promise<boolean> {
+      const result = await db.prepare(`UPDATE publications SET state = 'open', pr = ?, head = ?, checked_at = ?
+        WHERE document = ? AND revision = 1 AND state = 'opening' AND branch = ?`)
+        .bind(pull.pr, pull.head, at, row.document, row.branch).run();
+      if (!result.meta.changes) return false;
+      changed.add(row.document); row.state = "open"; row.pr = pull.pr; row.head = pull.head; return true;
+    }
+    async function finish(row: Publication, commit: string, files: StoredFiles) {
+      const pages = (await db.prepare("SELECT id FROM units WHERE document = ? ORDER BY holder_page")
+        .bind(row.document).all<{ id: string }>()).results.map(p => p.id);
+      const collection = await db.prepare("SELECT collection FROM units WHERE document = ? LIMIT 1").bind(row.document).first<string>("collection");
+      const key = `publication:${row.document}:1`;
+      const detail = JSON.stringify({ revision: 1, repository, pr: row.pr, commit, pages,
+        files: Object.fromEntries(Object.entries(files).map(([p, f]) => [p, f.sha256])) });
+      try {
+        const receipt = await write(db, "finished", key, [
+          db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, n, ref, detail)
+            SELECT ?2, 'finished', 'finished', CASE WHEN EXISTS (
+              SELECT 1 FROM publications WHERE document = ?1 AND revision = 1 AND state = 'open' AND branch = ?3)
+              AND (${publishableSql}) THEN ?4 END, ?5, ?1, ?6, ?7, ?8 RETURNING id, at, 1 AS inserted`)
+            .bind(row.document, at, row.branch, key, collection, pages.length, commit, detail),
+          db.prepare("UPDATE units SET state = 'finished', changed_at = ? WHERE document = ?").bind(at, row.document),
+          db.prepare(`UPDATE publications SET state = 'merged', landed = ?, checked_at = ?
+            WHERE document = ? AND revision = 1 AND state = 'open' AND branch = ?`).bind(commit, at, row.document, row.branch),
+        ]);
+        // write's existing-receipt path returns only id and at, never this RETURNING marker.
+        if ("inserted" in receipt) changed.add(row.document);
+      } catch (error) {
+        const current = await db.prepare("SELECT state, branch FROM publications WHERE document = ? AND revision = 1")
+          .bind(row.document).first<{ state: string; branch: string }>();
+        if (current?.state !== "open" || current.branch !== row.branch || !await stillPublishable(db, row.document)) return;
+        throw error;
+      }
+    }
+    async function inspect(row: Publication) {
+      const github = await client();
+      if (row.pr === null) throw replyError();
+      let pull = await github.getPull(row.pr);
+      if (pull.state === "open" && !pull.merged) {
+        if (await stillPublishable(db, row.document)) return;
+        pull = await github.close(row.pr);
+        if (!pull.merged) { await update(row, "withdrawn", "ineligible"); return; }
+      }
+      if (!pull.merged) { await update(row, "closed"); return; }
+      const commit = pull.merge_commit_sha!;
+      if (pull.base.repo.full_name !== repository || pull.base.ref !== "main" || pull.head.sha !== row.head) {
+        await update(row, "changed"); return;
+      }
+      const files = readFiles(row), paths = Object.keys(files), folder = paths[0].slice(0, paths[0].lastIndexOf("/"));
+      const landed = await github.landedFiles(commit, folder), prefix = folder + "/" + last(row.document) + ".";
+      if (!landed || paths.some(path => landed[path]?.blob !== files[path].blob)
+        || Object.keys(landed).some(path => path.startsWith(prefix) && !(path in files))) {
+        await update(row, "changed"); return;
+      }
+      if (!await stillPublishable(db, row.document)) { await update(row, "withdrawn", "landed", commit); return; }
+      await finish(row, commit, files);
+    }
+    async function recover(row: Publication) {
+      const github = await client(), found = await github.find(row.branch);
+      if (found) {
+        if (await setOpen(row, found)) await inspect(row);
+        return;
+      }
+      if (creationUsed) return;
+      if (!await stillPublishable(db, row.document)) { await update(row, "withdrawn", "ineligible"); return; }
+      creationUsed = true;
+      const head = await github.ref(row.branch, true);
+      if (head !== null) {
+        const pages = (await db.prepare("SELECT id FROM units WHERE document = ? ORDER BY holder_page")
+          .bind(row.document).all<{ id: string }>()).results.map(p => p.id);
+        const language = await db.prepare(`SELECT p.data ->> '$.language' AS language FROM units u
+          JOIN projects p ON p.id = u.collection WHERE u.document = ? LIMIT 1`).bind(row.document).first<string>("language");
+        // Recovery uses the recorded branch and paths, without rebuilding against a newer main.
+        const files = Object.keys(readFiles(row)).map(path => ({ path, bytes: new Uint8Array(), blob: "", sha256: "" }));
+        await setOpen(row, await github.open({ document: row.document, language, pages, files }, row.branch, head));
+        return;
+      }
+      const built = await bundle(env, row.document);
+      if ("refused" in built) { await update(row, "failed", built.refused); return; }
+      if (built.branch !== row.branch || storedFiles(built) !== row.files) {
+        const result = await db.prepare(`UPDATE publications SET branch = ?, files = ?, checked_at = ?
+          WHERE document = ? AND revision = 1 AND state = 'opening' AND branch = ?`)
+          .bind(built.branch, storedFiles(built), at, row.document, row.branch).run();
+        if (!result.meta.changes) return;
+        row.branch = built.branch; row.files = storedFiles(built);
+      }
+      if (!await stillPublishable(db, row.document)) { await update(row, "withdrawn", "ineligible"); return; }
+      await setOpen(row, await github.create(built));
+    }
+    for (const row of live) {
+      try {
+        const checked = await db.prepare(`UPDATE publications SET checked_at = ?
+          WHERE document = ? AND revision = 1 AND state = ? AND branch = ?`)
+          .bind(at, row.document, row.state, row.branch).run();
+        if (!checked.meta.changes) continue;
+        if (row.state === "open") await inspect(row); else await recover(row);
+      } catch (error) {
+        if (error instanceof GitHubRefusal) {
+          try { await update(row, "failed", "github"); } catch (failure) { firstError ??= fixedPublicationError(failure); }
+        } else {
+          if (error instanceof Error && error.message === "rate limited") throw error;
+          firstError ??= fixedPublicationError(error);
+        }
+      }
+    }
+    if (!creationUsed) {
+      try {
+        // A confirmation above may have released the next document of the same file.
+        const next = live.length ? await candidate(db) : nextCandidate;
+        creationUsed = true;
+        if (next && await ready(db, next.document)) {
+          const built = await bundle(env, next.document), refused = "refused" in built;
+          let claimed = false;
+          try {
+            const insert = await db.prepare(`INSERT INTO publications
+              (document, revision, file, repository, branch, files, state, reason, opened_at)
+              VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)`)
+              .bind(next.document, next.file, repository, refused ? null : built.branch,
+                refused ? null : storedFiles(built), refused ? "failed" : "opening", refused ? built.refused : null, at).run();
+            claimed = insert.meta.changes > 0;
+          } catch (error) {
+            // Only the claim's two uniqueness constraints are an overlapping tick, not a D1 outage.
+            if (!(error instanceof Error) || !/UNIQUE constraint failed: publications\.(document|file)/.test(error.message)) throw error;
+          }
+          if (claimed) {
+            changed.add(next.document);
+            if (!refused) {
+              const row: Publication = { ...next, revision: 1, repository, branch: built.branch, files: storedFiles(built),
+                state: "opening", reason: null, pr: null, head: null, landed: null, opened_at: at, checked_at: null };
+              try {
+                if (!await ready(db, next.document)) throw new Error("not ready");
+                await setOpen(row, await (await client()).create(built));
+              } catch (error) {
+                if (error instanceof GitHubRefusal) await update(row, "failed", "github"); else throw error;
+              }
+            }
+          }
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message === "rate limited") throw error;
+        firstError ??= fixedPublicationError(error);
+      }
+    }
+    if (firstError !== undefined) throw firstError;
+    return changed.size;
+  } catch (error) { throw fixedPublicationError(error); }
+}
+
+export type PublicationState =
+  | { state: "published"; revision: 1; commit: string; pr: number; at: number }
+  | { state: "publishing"; pr: number | null; since: number }
+  | { state: "stopped"; reason: string | null; pr: number | null }
+  | { state: "queued" | "english_pending"; since: number };
+
+export async function publicationState(db: D1Database, document: string): Promise<PublicationState | null> {
+  const event = await db.prepare(`SELECT at, ref, detail ->> '$.pr' AS pr FROM events
+    WHERE kind = 'finished' AND idem_key = ?`).bind(`publication:${document}:1`).first<{ at: number; ref: string; pr: number }>();
+  if (event) return { state: "published", revision: 1, commit: event.ref, pr: event.pr, at: event.at };
+  const row = await db.prepare("SELECT state, pr, reason, opened_at FROM publications WHERE document = ? AND revision = 1")
+    .bind(document).first<Pick<Publication, "state" | "pr" | "reason" | "opened_at">>();
+  if (row) {
+    if (row.state === "opening" || row.state === "open") return { state: "publishing", pr: row.pr, since: row.opened_at };
+    if (["closed", "withdrawn", "changed", "failed"].includes(row.state)) return { state: "stopped", reason: row.state === "closed" ? null : row.reason, pr: row.pr };
+    return null;
+  }
+  const times = await db.prepare(`SELECT max(u.settled_at) AS settled,
+    coalesce((SELECT max(e.ready_at) FROM english e WHERE e.document = ?), max(u.settled_at)) AS since,
+    (SELECT min(e.opened_at) FROM english e WHERE e.document = ?) AS opened,
+    p.data ->> '$.language' AS language FROM units u JOIN projects p ON p.id = u.collection
+    WHERE u.document = ? GROUP BY u.document`).bind(document, document, document)
+    .first<{ settled: number; since: number; opened: number | null; language: string | null }>();
+  if (!times) return null;
+  if (await ready(db, document)) return { state: "queued", since: times.since };
+  if (needsEnglish(times.language) && await stillPublishable(db, document)
+    && !await db.prepare("SELECT 1 FROM english WHERE document = ? AND ready_at IS NOT NULL LIMIT 1").bind(document).first()) {
+    return { state: "english_pending", since: times.opened ?? times.settled };
+  }
+  return null;
 }

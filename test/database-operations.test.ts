@@ -86,9 +86,12 @@ it("The export can be read back into an empty database", async () => {
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 3, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 4, totals: 1,
   });
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'publication'")).toEqual([{
+    outcome: "ok", items_changed: 0, note: null,
+  }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null,

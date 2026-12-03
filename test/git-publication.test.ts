@@ -1,16 +1,20 @@
 /// <reference types="vite/client" />
 
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import comparisonSource from "../src/desk/compare.ts?raw";
 import { hash } from "../src/accounts/session";
-import { bundle, candidate, needsEnglish, ready, type Bundle } from "../src/desk/publication";
+import { archiveFor, bundle, candidate, needsEnglish, publicationState, publish, ready, type Bundle } from "../src/desk/publication";
 import { decideLine } from "../src/desk/reading";
 import { settledPage } from "../src/desk/settle";
 import { decideFlag } from "../src/desk/translation";
 import { installationToken, registryClient } from "../src/registry/github";
 import { crashTestDummy, db, fileRow, fooFighter, rows } from "./desk-fixtures";
-import { registryEnv } from "./registry-github-fake";
+import { FakeGitHub, pages as registryPages, project as registryProject, registryEnv } from "./registry-github-fake";
+import { FakeArchive } from "./archive-github-fake";
+import { runJob } from "../src/desk/jobs";
+import { syncRegistry } from "../src/registry/sync";
+import { publishTotals, readTotals } from "../src/desk/totals";
 import { testEnv } from "./helpers/sign-in";
 import { translationFixtures } from "./translation-fixtures";
 
@@ -48,8 +52,9 @@ async function sourceDocument({ blank = false, neither = false, pending = false 
   await fooFighter("reader-b", "reader-b-owner", "gemini", "invented-moss");
   await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
     VALUES ('fixture-cut', 'reader-a', ?, ?, 1, 1201, 10, 'cutting')`).bind(collection, file).run();
-  await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, detail)
-    VALUES (10, 'work', 'cutting', 'cut:fixture-cut', ?, ?, ?)`)
+  await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, collection, item, n, detail)
+    SELECT 10, 'work', 'cutting', 'cut:fixture-cut', owner, id, family, model, NULL, ?, ?, 1, ?
+    FROM agents WHERE id = 'reader-a'`)
     .bind(collection, file, JSON.stringify({ documents: { [document]: [1, 2] }, retired: [] })).run();
   await db.prepare(`INSERT INTO registry_files (path, blob, "commit") VALUES (?, ?, ?)`)
     .bind("projects/" + file + ".yaml", "b".repeat(40), "c".repeat(40)).run();
@@ -297,4 +302,352 @@ it("selects only ready claimable documents and applies the English language rule
   await db.prepare("UPDATE units SET document = ? WHERE document = ?").bind(file + "/d000", document).run();
   expect(await ready(db, file + "/d000")).toBe(false);
   expect(await ready(db, file + "/d999")).toBe(false);
+});
+
+describe("archive publication ticks", () => {
+  let environment: Awaited<ReturnType<typeof registryEnv>>, archive: FakeArchive;
+  let errorLog: ReturnType<typeof vi.spyOn>, warningLog: ReturnType<typeof vi.spyOn>;
+  beforeEach(async () => {
+    environment = await registryEnv(); archive = new FakeArchive();
+    errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    warningLog = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    const notes = await rows("SELECT note FROM job_runs WHERE note IS NOT NULL");
+    const lines = [...errorLog.mock.calls, ...warningLog.mock.calls, ...notes.map(r => [r.note])].map(String);
+    for (const line of lines) {
+      expect(line).not.toMatch(/Papel|Copper|prata|Cor azul|Cor verde|Does the colour describe the paper|Invented English slip|reed_reader|moss_reader|linen_settler|copper_reviewer|ochre_translator|pearl_translator|slate_arbiter|willow_decider|https?:|invented-archive-token|ghs_|ghp_|Bearer|PRIVATE KEY/);
+    }
+    vi.restoreAllMocks();
+  });
+  async function fresh(at = 500) {
+    await db.prepare(`INSERT INTO job_runs (job, last_attempt, last_success, outcome) VALUES ('registry', ?, ?, 'ok')
+      ON CONFLICT(job) DO UPDATE SET last_attempt = excluded.last_attempt, last_success = excluded.last_success, outcome = 'ok'`)
+      .bind(at, at).run();
+  }
+  async function tick(at = 500, binding = environment) {
+    await fresh(at);
+    return runJob(binding.DB, "publication", at, () => publish(binding, at, archive.fetch, 0));
+  }
+  const row = (id = document) => db.prepare("SELECT * FROM publications WHERE document = ?").bind(id)
+    .first<{ state: string; reason: string | null; branch: string; pr: number; head: string; landed: string; files: string }>();
+  const finished = () => rows("SELECT * FROM events WHERE kind = 'finished'");
+  async function english(id = "us-paper", number = 1, sameFile?: string) {
+    const fixture = translationFixtures(() => environment);
+    const source = sameFile ? { collection: id, file: sameFile } : await fixture.project(id, "en");
+    const doc = await fixture.settled(source, number, "Invented English slip", 200 + number);
+    if (!sameFile) await db.prepare(`INSERT INTO registry_files (path, blob, "commit") VALUES (?, ?, ?)`)
+      .bind("projects/" + source.file + ".yaml", "b".repeat(40), "c".repeat(40)).run();
+    const lease = "cut-" + id + number;
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+      VALUES (?, 'reader-a', ?, ?, 1, 1201, 20, 'cutting')`).bind(lease, id, source.file).run();
+    const units = await rows("SELECT document, min(holder_page) AS first, max(holder_page) AS last FROM units WHERE file = ? GROUP BY document", source.file);
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, item, n, detail)
+      VALUES (20, 'work', 'cutting', ?, ?, ?, ?, ?)`)
+      .bind("cut:" + lease, id, source.file, units.length,
+        JSON.stringify({ documents: Object.fromEntries(units.map(u => [u.document, [u.first, u.last]])), retired: [] })).run();
+    return doc;
+  }
+  async function onlyEnglish() {
+    await sourceDocument();
+    await db.prepare("UPDATE english SET ready_at = NULL WHERE document = ?").bind(document).run();
+    return english();
+  }
+  function failPrepare(fragment: string): D1Database {
+    return new Proxy(db, { get(target, property) {
+      if (property === "prepare") return (sql: string) => {
+        if (sql.includes(fragment)) throw new Error("Private database failure");
+        return target.prepare(sql);
+      };
+      const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
+    } });
+  }
+
+  it("Staging can write only archive-staging and registry tokens stay read-only", async () => {
+    await sourceDocument();
+    const registry = new FakeGitHub(); registry.commit({ "us-extra.yaml": registryProject("draft", "us-extra") });
+    await runJob(db, "registry", 500, () => syncRegistry(environment, 500, registry.fetch));
+    await runJob(db, "publication", 500, () => publish(environment, 500, archive.fetch, 0));
+    expect(archive.tokenRequests).toEqual([{ repositories: ["archive-staging"], permissions: { contents: "write", pull_requests: "write" } }]);
+    expect(registry.requests.find(r => r.method === "POST")!.body).toEqual({ repositories: ["index-staging"], permissions: { contents: "read", pull_requests: "read" } });
+    expect(archive.archiveCalls.every(r => r.url.pathname.startsWith("/repos/stillaloneorg/archive-staging/"))).toBe(true);
+    expect(archive.requests.every(r => r.headers.get("User-Agent") === "stillalone-publisher")).toBe(true);
+    expect(() => archiveFor("test")).toThrow(/^unknown environment$/);
+    expect(archiveFor("production")).toBe("stillaloneorg/archive");
+    const commit = archive.commits.get((await row())!.head)!;
+    const renderedBundle = rendered(await bundle(bindings, document));
+    expect(commit.message).toBe(`Publish ${document} (revision 1)\n\n2 pages of ${collection}.\n\n` +
+      renderedBundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") +
+      "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>");
+    expect(archive.pulls.get(1)!.body).toContain(`https://github.com/stillaloneorg/archive-staging/tree/${commit.sha}/${root.slice(0, -1)}`);
+    expect(archive.pulls.get(1)!.body).toContain(`node scripts/verify.ts ${root}d001`);
+    expect(archive.pulls.get(1)!.body).not.toContain("Papel");
+  });
+
+  it("English pending blocks publication", async () => {
+    const doc = await onlyEnglish();
+    await tick(); await tick(501);
+    expect((await row(doc.document))!.state).toBe("open");
+    expect(archive.pulls.size).toBe(1);
+    expect(Object.keys(archive.contents(1)).some(p => p.endsWith(".en.md"))).toBe(false);
+    expect(await publicationState(db, document)).toEqual({ state: "english_pending", since: expect.any(Number) });
+    await db.prepare("UPDATE english SET ready_at = 400 WHERE document = ?").bind(document).run();
+    await tick(502);
+    expect(Object.keys(archive.contents(2))).toContain(root + "d001.md");
+    expect(Object.keys(archive.contents(2))).toContain(root + "d001.en.md");
+  });
+
+  it("Held text, an open line or a stale registry blocks a candidate", async () => {
+    await sourceDocument(); const second = await english();
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(document).run();
+    await db.prepare(`INSERT INTO lines (id, unit, collection, status, opened_at) VALUES ('reopen', ?, 'us-paper', 'open', 450)`)
+      .bind(second.pages[0].page).run();
+    await tick(); expect(archive.requests).toHaveLength(0);
+    expect(await db.prepare("SELECT outcome, items_changed FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "ok", items_changed: 0 });
+    await english("us-next");
+    await expect(runJob(db, "publication", 501, () => publish(environment, 501, archive.fetch, 0))).rejects.toThrow(/^registry stale$/);
+    expect(archive.requests).toHaveLength(0);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note: "registry stale" });
+  });
+
+  it("First publication writes the cut and retired ids", async () => {
+    await sourceDocument();
+    for (const [n, retired] of [[2, [file + "/d002"]], [3, [file + "/d004", file + "/d000"]]] as const) {
+      await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+        VALUES (?, 'reader-a', ?, ?, 1, 1201, ?, 'cutting')`).bind("recut-" + n, collection, file, 10 + n).run();
+      await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, collection, item, n, detail)
+        SELECT ?, 'work', 'cutting', ?, owner, id, family, model, NULL, ?, ?, 1, ? FROM agents WHERE id = 'reader-a'`)
+        .bind(10 + n, "cut:recut-" + n, collection, file, JSON.stringify({ documents: { [document]: [1, 2] }, retired })).run();
+    }
+    await tick(); const files = archive.contents(1), yaml = JSON.parse(files[root + "file.yaml"]);
+    expect(yaml.retired).toEqual(["d002", "d004"]);
+    expect(yaml.cut).toEqual([{ document: "d001", first: 1, last: 2 }]);
+    expect(yaml.pages).toEqual(JSON.parse(goldenRecord().get(root + "file.yaml")!).pages);
+    expect(yaml.registry).toEqual(JSON.parse(goldenRecord().get(root + "file.yaml")!).registry);
+    expect(Object.keys(files).filter(p => p !== "README.md").every(p => p.startsWith(root))).toBe(true);
+    expect(files["README.md"]).toBe("Invented archive\n");
+  });
+
+  it("A bad raw hash or an unsafe name stops before the first write", async () => {
+    await sourceDocument(); const second = await english();
+    const page = (await settledPage(db, bindings.SCANS, file + "/p001"))!;
+    await bindings.SCANS.put(page.evidence.raw[0].object!, "[]");
+    await db.prepare("UPDATE files SET id = 'us-paper/..x' WHERE id = ?").bind(second.pages[0].file).run();
+    await db.prepare("UPDATE units SET file = 'us-paper/..x', document = 'us-paper/..x/d001' WHERE document = ?").bind(second.document).run();
+    await tick(); await tick(501);
+    expect((await row())!.reason).toBe("evidence");
+    expect((await row("us-paper/..x/d001"))!.reason).toBe("path");
+    expect(archive.writes).toHaveLength(0);
+    expect(await finished()).toHaveLength(0);
+  });
+
+  it("One pull request per holder file at a time", async () => {
+    const first = await onlyEnglish(); const sibling = await english("us-paper", 2, first.pages[0].file);
+    const other = await english("us-other");
+    await fresh();
+    await Promise.all([publish(environment, 500, archive.fetch, 0), publish(environment, 500, archive.fetch, 0)]);
+    await tick(501);
+    expect(archive.pulls.size).toBe(2);
+    expect((await row(sibling.document))).toBeNull();
+    expect((await row(other.document))!.state).toBe("open");
+    await archive.merge((await row(first.document))!.pr);
+    await tick(502);
+    expect((await row(sibling.document))!.state).toBe("open");
+    expect(archive.pulls.size).toBe(3);
+  });
+
+  it("A pair lands together and counts once", async () => {
+    await sourceDocument(); await tick(); const original = (await row())!;
+    const landed = await archive.merge(original.pr); await tick(501); await tick(502); await tick(503);
+    const events = await finished(); expect(events).toHaveLength(1);
+    const detail = JSON.parse(String(events[0].detail));
+    expect(detail.files).toEqual(Object.fromEntries(Object.entries(JSON.parse(original.files)).map(([p, f]) => [p, (f as { sha256: string }).sha256])));
+    expect(detail).toMatchObject({ revision: 1, commit: landed, pages: [file + "/p001", file + "/p002"] });
+    expect(Object.keys(detail.files)).toContain(root + "d001.md"); expect(Object.keys(detail.files)).toContain(root + "d001.en.md");
+    expect(await rows("SELECT DISTINCT state FROM units WHERE document = ?", document)).toEqual([{ state: "finished" }]);
+    await publishTotals(db, 504); expect((await readTotals(db)).values.documents_finished).toBe(1);
+  });
+
+  it("A merge by Fred is found on the next tick and counted once", async () => {
+    await sourceDocument(); await tick(); const landed = await archive.merge(1); await fresh(501);
+    await Promise.all([runJob(db, "publication", 501, () => publish(environment, 501, archive.fetch, 0)),
+      runJob(db, "publication", 501, () => publish(environment, 501, archive.fetch, 0))]);
+    expect(await finished()).toHaveLength(1); expect(await row()).toMatchObject({ state: "merged", landed });
+    expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'publication'").first("outcome")).toBe("ok");
+  });
+
+  it("Overlapping runs and a failed D1 write leave one E6", async () => {
+    await sourceDocument(); await tick(); const stored = (await row())!.files; await archive.merge(1); await fresh(501);
+    let fail = true;
+    let reachedBatch!: () => void, releaseBatch!: () => void;
+    const reached = new Promise<void>(resolve => { reachedBatch = resolve; });
+    const release = new Promise<void>(resolve => { releaseBatch = resolve; });
+    const failing = new Proxy(db, { get(target, property) {
+      if (property === "batch") return async (statements: D1PreparedStatement[]) => {
+        if (fail) { fail = false; reachedBatch(); await release; throw new Error("Private D1 batch failure"); }
+        return target.batch(statements);
+      };
+      const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const first = publish({ ...environment, DB: failing }, 501, archive.fetch, 0);
+    await reached;
+    const second = publish(environment, 501, archive.fetch, 0);
+    releaseBatch();
+    const outcomes = await Promise.allSettled([first, second]);
+    expect(fail).toBe(false);
+    for (const outcome of outcomes) if (outcome.status === "rejected") expect(outcome.reason.message).toBe("publication failed");
+    await tick(502); expect(await finished()).toHaveLength(1); expect((await row())!.files).toBe(stored);
+    expect((await row())!.state).toBe("merged");
+    expect(JSON.parse(String((await finished())[0].detail)).files).toEqual(
+      Object.fromEntries(Object.entries(JSON.parse(stored)).map(([path, value]) => [path, (value as { sha256: string }).sha256])));
+  });
+
+  it("A landed file that differs is not counted", async () => {
+    await sourceDocument(); await tick(); await archive.merge(1, { changes: { [root + "d001.md"]: "Changed" } }); await tick(501);
+    expect(await finished()).toHaveLength(0); expect((await row())!.state).toBe("changed");
+    expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'publication'").first("outcome")).toBe("ok");
+  });
+
+  it("A GitHub failure shows a gap and never marks the candidate published", async () => {
+    await sourceDocument(); archive.status("POST", "pulls", 502);
+    await expect(tick()).rejects.toThrow(/^Archive GitHub HTTP 502$/);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note: "Archive GitHub HTTP 502" });
+    expect((await row())!.state).toBe("opening"); expect(await finished()).toHaveLength(0);
+    expect(await publicationState(db, document)).toEqual({ state: "publishing", pr: null, since: 500 });
+  });
+
+  it("A lost PR creation reply leads back to the same PR", async () => {
+    await sourceDocument(); archive.lose("POST", "pulls"); await expect(tick()).rejects.toThrow(/^publication failed$/);
+    const before = archive.requests.length; await tick(501);
+    expect(archive.pulls.size).toBe(1); expect((await row())!.state).toBe("open");
+    expect(archive.requests.slice(before).filter(r => r.method !== "GET" && r.url.pathname.includes("/repos/"))).toHaveLength(0);
+    expect(archive.archiveCalls.filter(r => r.method === "POST" && r.url.pathname.endsWith("/pulls"))).toHaveLength(1);
+  });
+
+  it("A rights change before merge blocks the checked head", async () => {
+    await sourceDocument(); const registry = new FakeGitHub();
+    await db.prepare("DELETE FROM registry_files").run();
+    registry.commit({ [collection + ".yaml"]: registryProject("open", collection), [file + ".yaml"]: registryPages("INVENTED.0.0.1", "publish", 2) });
+    await runJob(db, "registry", 500, () => syncRegistry(environment, 500, registry.fetch));
+    await runJob(db, "publication", 500, () => publish(environment, 500, archive.fetch, 0));
+    registry.commit({ [file + ".yaml"]: registryPages("INVENTED.0.0.1", "held", 2) });
+    await runJob(db, "registry", 501, () => syncRegistry(environment, 501, registry.fetch));
+    await runJob(db, "publication", 501, () => publish(environment, 501, archive.fetch, 0));
+    expect(archive.pulls.get(1)!.state).toBe("closed"); expect(await row()).toMatchObject({ state: "withdrawn", reason: "ineligible" });
+    await archive.merge(1); await tick(502); expect(await finished()).toHaveLength(0);
+  });
+
+  it("A merge that wins the race with the close is recorded, not counted", async () => {
+    await sourceDocument(); await tick(); await db.prepare("UPDATE units SET text_use = 'held'").run(); archive.closeMerged = true;
+    await tick(501); expect(await finished()).toHaveLength(0);
+    expect(await row()).toMatchObject({ state: "withdrawn", reason: "landed", landed: expect.any(String) });
+    expect(await publicationState(db, document)).toEqual({ state: "stopped", reason: "landed", pr: 1 });
+  });
+
+  it("States follow the publication", async () => {
+    await sourceDocument(); await db.prepare("UPDATE english SET ready_at = NULL").run();
+    const queued = await english(), sibling = await english("us-paper", 2, queued.pages[0].file);
+    const stopped = await english("us-stopped"), merged = await english("us-merged");
+    await tick(); await tick(501); await tick(502);
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(stopped.document).run();
+    const landed = await archive.merge((await row(merged.document))!.pr); await tick(503);
+    expect((await publicationState(db, document))!.state).toBe("english_pending");
+    expect(await publicationState(db, sibling.document)).toEqual({ state: "queued", since: 202 });
+    expect((await publicationState(db, queued.document))!.state).toBe("publishing");
+    expect(await publicationState(db, stopped.document)).toEqual({ state: "stopped", reason: "ineligible", pr: (await row(stopped.document))!.pr });
+    expect(await publicationState(db, merged.document)).toEqual({ state: "published", revision: 1, commit: landed, pr: (await row(merged.document))!.pr, at: 503 });
+    await expect(publicationState(failPrepare("SELECT"), document)).rejects.toThrow();
+  });
+
+  it("recovers a pull request Fred already closed", async () => {
+    await sourceDocument(); archive.lose("POST", "pulls"); await expect(tick()).rejects.toThrow(); archive.close(1);
+    await tick(501); expect((await row())!.state).toBe("closed"); expect(await finished()).toHaveLength(0);
+    expect(await publicationState(db, document)).toEqual({ state: "stopped", reason: null, pr: 1 });
+  });
+  it("moves an opening row to the changed bundle's branch", async () => {
+    await sourceDocument(); archive.status("POST", "git/trees", 502); await expect(tick()).rejects.toThrow(); const old = (await row())!.branch;
+    await db.prepare("UPDATE registry_files SET blob = ?").bind("e".repeat(40)).run(); await tick(501);
+    expect((await row())!.branch).not.toBe(old); expect((await row())!.state).toBe("open");
+  });
+  it("continues past a failing row to confirm a later merge", async () => {
+    const doc = await onlyEnglish(); await db.prepare("UPDATE english SET ready_at = 400").run(); await tick(); await tick(501);
+    await db.prepare("UPDATE publications SET checked_at = 1 WHERE document = ?").bind(doc.document).run();
+    archive.status("GET", "pulls/" + (await row(doc.document))!.pr, 502); await archive.merge((await row())!.pr);
+    await expect(tick(502)).rejects.toThrow(/^Archive GitHub HTTP 502$/);
+    expect((await row())!.state).toBe("merged"); expect(await finished()).toHaveLength(1);
+  });
+  it("opens an existing recovery branch after main moves without rebuilding it", async () => {
+    await sourceDocument(); archive.status("POST", "pulls", 502); await expect(tick()).rejects.toThrow();
+    const head = archive.refs.get((await row())!.branch); await archive.advance({ "Other.md": "Later main" });
+    const before = archive.writes.length; await tick(501);
+    expect(archive.writes.slice(before).map(r => r.url.pathname.split("/").pop())).toEqual(["pulls"]);
+    expect((await row())!.head).toBe(head);
+  });
+  it("stops a tree refused with 413 without failing the run", async () => {
+    await sourceDocument(); archive.status("POST", "git/trees", 413); await tick();
+    expect(await row()).toMatchObject({ state: "failed", reason: "github" });
+    expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'publication'").first("outcome")).toBe("ok");
+  });
+  it("fails not ready without claiming when the English reader returns null", async () => {
+    await sourceDocument();
+    // A missing block makes englishDocument return null while ready's D1 predicate remains true.
+    await db.prepare("UPDATE english SET passages = '[]' WHERE document = ?").bind(document).run();
+    expect(await ready(db, document)).toBe(true);
+    await expect(tick()).rejects.toThrow(/^not ready$/); expect(await row()).toBeNull();
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'publication'").first("note")).toBe("not ready");
+  });
+  it("counts archive calls separately and leaves an idle tick entirely local", async () => {
+    const registry = new FakeGitHub(); registry.commit();
+    await runJob(db, "registry", 500, () => syncRegistry(environment, 500, registry.fetch));
+    await runJob(db, "publication", 500, () => publish(environment, 500, archive.fetch, 0));
+    expect(registry.requests.length).toBeGreaterThan(0); expect(archive.archiveCalls).toHaveLength(0); expect(archive.tokenRequests).toHaveLength(0);
+  });
+  it("propagates a registry_files infrastructure failure from bundle", async () => {
+    await sourceDocument();
+    await expect(bundle({ ...bindings, DB: failPrepare("FROM registry_files") }, document)).rejects.toThrow("Private database failure");
+    await expect(tick(500, { ...environment, DB: failPrepare("FROM registry_files") })).rejects.toThrow(/^publication failed$/);
+    expect(await row()).toBeNull();
+  });
+
+  it("stops the tick on a rate limit before touching a later row", async () => {
+    const other = await onlyEnglish(); await db.prepare("UPDATE english SET ready_at = 400").run();
+    await tick(); await tick(501);
+    await db.prepare("UPDATE publications SET checked_at = 1 WHERE document = ?").bind(other.document).run();
+    archive.status("GET", "pulls/" + (await row(other.document))!.pr, 403, { "x-ratelimit-remaining": "0" });
+    await archive.merge((await row())!.pr);
+    const before = archive.archiveCalls.length;
+    await expect(tick(502)).rejects.toThrow(/^rate limited$/);
+    expect(archive.archiveCalls.slice(before)).toHaveLength(1); expect(await finished()).toHaveLength(0);
+    await tick(503); expect(await finished()).toHaveLength(1);
+  });
+  it("normalizes malformed GitHub replies and token errors", async () => {
+    await sourceDocument(); await fresh();
+    const bad: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.url.includes("access_tokens")) return archive.fetch(input, init);
+      return new Response("Papel reed_reader https://example.org private token");
+    };
+    await expect(runJob(db, "publication", 500, () => publish(environment, 500, bad, 0))).rejects.toThrow(/^Archive GitHub reply$/);
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'publication'").first("note")).toBe("Archive GitHub reply");
+    await expect(publish(environment, 500, async () => Response.json({}), 0)).rejects.toThrow(/^Missing installation token$/);
+    expect(await finished()).toHaveLength(0);
+  });
+  it("recovers duplicate ref and pull creation through the existing head", async () => {
+    await sourceDocument(); const built = rendered(await bundle(bindings, document));
+    archive.lose("POST", "pulls"); await expect(tick()).rejects.toThrow();
+    // Repeat the interrupted creation against the same GitHub objects, with a fresh D1 claim.
+    await db.prepare("DELETE FROM publications WHERE document = ?").bind(document).run();
+    await archive.advance({ "Later.md": "Later" }); await tick(501);
+    expect(archive.pulls.size).toBe(1); expect((await row())!.head).toBe(archive.refs.get(built.branch));
+    expect((await row())!.pr).toBe(1);
+    expect(archive.archiveCalls.filter(r => r.url.pathname.endsWith("git/ref/heads/" + built.branch))).toHaveLength(1);
+    expect(archive.archiveCalls.some(r => r.url.searchParams.get("state") === "all")).toBe(true);
+  });
+  it("keeps a publishable open document through a pause and a sibling recut", async () => {
+    await sourceDocument(); await tick();
+    await db.prepare("UPDATE projects SET state = 'paused'").run(); await db.prepare("UPDATE files SET cut_at = NULL").run();
+    await tick(501); expect((await row())!.state).toBe("open");
+    expect(archive.writes.filter(r => r.method === "PATCH")).toHaveLength(0);
+    await archive.merge(1); await tick(502); expect(await finished()).toHaveLength(1);
+  });
 });
