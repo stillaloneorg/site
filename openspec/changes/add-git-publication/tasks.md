@@ -49,9 +49,9 @@ Writer: the executor the integrator names at build time (P118: Sol or Sonnet onc
 
 - **Files (archive):** `LICENSE` (Apache 2.0), `.gitattributes`, `scripts/verify.ts`, `scripts/rules/layout-2.ts`, `scripts/rules/SHA256SUMS`, `scripts/verify.test.ts`, `test/fixtures/`, `.github/workflows/verify.yml`, `README.md` ("How to verify a document", the attribution line), `CLAUDE.md` and `AGENTS.md` ("Where things live", "Run and verify", "State"), `docs/decisions.md`.
 
-- [ ] 6.1 Tests first: "The verifier reproduces the text and fails on one changed character", plus exit 2 for a missing file and an unknown rule, and exit 1 for an extra `d001.en.md` on an English document; record the red run
-- [ ] 6.2 `verify.ts` (D-8), the rule copy and its sum, the fixtures copied from the site with the same sums; `node --test scripts/` green on Node 24
-- [ ] 6.3 The workflow (the base commit's verifier, targets from `git diff -z`); one pull request in each archive repository; Fred merges them before the staging run
+- [x] 6.1 Tests first: "The verifier reproduces the text and fails on one changed character", plus exit 2 for a missing file and an unknown rule, and exit 1 for an extra `d001.en.md` on an English document; record the red run. Built in a local clone and handed over as a patch (decision 180). The scenario is split into "shared fixture verifies without local scans" and one "one changed character in d001… fails …" test per file. Red: 32 of 34 fail with `verify.ts` set aside (the two sum tests do not need it).
+- [x] 6.2 `verify.ts` (D-8), the rule copy and its sum, the fixtures copied from the site with the same sums; `node --test scripts/` green on Node 24. Green 35 of 35, run locally on Node 26; the workflow pins 24. Rule and fixtures are `cmp`-identical to the site's. 12 hand mutations of `verify.ts` are all red.
+- [ ] 6.3 The workflow (the base commit's verifier, targets from `git diff -z`); one pull request in each archive repository; Fred merges them before the staging run. The workflow is written and in the patch. The two pull requests are owed: this build may not write to a real repository.
 
 ## 7. Cost note and knowledge layer
 
