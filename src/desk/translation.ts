@@ -1,5 +1,8 @@
 import { hash } from "../accounts/session";
-import { actor, askFailure, eventColumns, live } from "./leases";
+import { acceptance, pointsPerUnit } from "./accept";
+import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live, refusedGuard, type LeaseFailure } from "./leases";
+import { effectiveTeam } from "./people";
+import { write } from "./write";
 import { settledDocument } from "./settle";
 
 export type Block = { id: string; page: string; lines: [number, number]; text: string; sha256: string; marks: number };
@@ -155,12 +158,13 @@ export async function prepareEnglish(db: D1Database, scans: R2Bucket, choice: En
   const pagesJson = JSON.stringify(pinned);
   const current = await blocks(pages);
   if (!current.length) {
-    await db.prepare(`UPDATE english AS e SET passages = '[]', pages = ?1, ready_at = unixepoch()
+    const updated = await db.prepare(`UPDATE english AS e SET passages = '[]', pages = ?1, ready_at = unixepoch()
       WHERE e.id = ?2 AND e.passages IS NULL AND e.ready_at IS NULL AND e.arbitration IS NULL
         AND ${unchangedPages("?1")}
         AND EXISTS (SELECT 1 FROM projects j WHERE j.id = e.collection AND j.state = 'open'
           AND j.kind = 'collection' AND j.data ->> '$.translation' = 1)`)
       .bind(pagesJson, choice.round).run();
+    if (updated.meta.changes === 0) throw new Error(choice.round);
     return null;
   }
   const { results: previous } = await db.prepare(`SELECT id AS round, passages FROM english WHERE document = ?1
@@ -210,4 +214,134 @@ export async function englishPassages(db: D1Database, scans: R2Bucket, source: s
   if (a.length !== original.passages.length || b.length !== original.passages.length
     || original.passages.some(p => !left.has(p.id) || !right.has(p.id))) throw new Error(round);
   return original.passages.map(({ id, text }) => ({ id, text, a: left.get(id)!, b: right.get(id)! }));
+}
+
+function englishSendFrom() {
+  return `${leaseFrom}
+  LEFT JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
+  LEFT JOIN english e ON e.id = t.detail ->> '$.round' AND e.document = l.document AND e.collection = l.collection`;
+}
+const sendSlot = "t.detail ->> '$.slot'";
+function englishSendFailure() {
+  return `coalesce(${jobFailure}, CASE
+  WHEN j.kind IS NOT 'collection' OR j.data ->> '$.translation' IS NOT 1 THEN 'project_paused'
+  WHEN e.id IS NULL OR e.ready_at IS NOT NULL OR e.pages IS NULL OR e.passages IS NULL
+    OR e.source IS NOT (t.detail ->> '$.source') OR NOT (${englishSourceUnchanged}) THEN 'source_changed'
+  WHEN NOT (CASE ${sendSlot}
+    WHEN 'a' THEN e.translation_a IS NULL AND e.arbitration IS NULL
+    WHEN 'b' THEN e.translation_a IS NOT NULL AND e.translation_b IS NULL AND e.arbitration IS NULL
+    WHEN 'arbiter' THEN e.translation_a IS NOT NULL AND e.translation_b IS NOT NULL AND e.arbitration IS NULL
+    ELSE 0 END) THEN 'slot_taken'
+  WHEN ${sendSlot} = 'b' AND (a.owner <> e.a_owner) IS NOT TRUE THEN 'same_owner'
+  WHEN (${sendSlot} = 'b' AND (a.family <> e.a_family) IS NOT TRUE)
+    OR (${sendSlot} = 'arbiter' AND (a.family <> e.a_family AND a.family <> e.b_family) IS NOT TRUE) THEN 'same_family' END)`;
+}
+type EnglishSendFailure = LeaseFailure | "source_changed" | "slot_taken" | "same_owner" | "same_family";
+
+async function englishSendOutcome(db: D1Database, lease: string, agent: string, hashes: Map<string, string>) {
+  const row = await db.prepare(`SELECT ${englishSendFailure()} AS refusal, s.action, s.agent,
+    s.detail ->> '$.passages' AS passages, w.id AS receipt
+    ${englishSendFrom()}
+    LEFT JOIN events s ON s.kind = 'lease' AND s.idem_key = ?1 || ':ended'
+    LEFT JOIN events w ON w.kind = 'work' AND w.idem_key = 'attempt:' || ?1`)
+    .bind(lease, agent).first<{
+      refusal: EnglishSendFailure | null; action: string | null; agent: string; passages: string; receipt: number;
+    }>();
+  if (row!.action) {
+    if (row!.agent !== agent) return { status: "not_your_lease" } as const;
+    if (row!.action !== "submitted") return { status: "lease_expired" } as const;
+    const sent: Record<string, string> = JSON.parse(row!.passages);
+    if (hashes.size !== Object.keys(sent).length || Object.entries(sent).some(([id, hash]) => hashes.get(id) !== hash)) {
+      return { status: "bad_submission", field: "text" } as const;
+    }
+    return { status: "received", lease, receipt: row!.receipt } as const;
+  }
+  if (row!.refusal) return { status: row!.refusal };
+  return null;
+}
+
+export async function sendEnglish(db: D1Database, bucket: R2Bucket, agent: string, lease: string,
+  input: unknown, submitted: boolean) {
+  const row = await db.prepare(`SELECT e.id AS round, e.passages, ${sendSlot} AS slot ${englishSendFrom()}`)
+    .bind(lease, agent).first<{ round: string; passages: string; slot: string }>();
+  const invalid = (field: string, passage?: string) => ({ status: "bad_submission",
+    field: submitted ? "text" : field, ...(!submitted && passage !== undefined ? { passage } : {}) } as const);
+  if (!Array.isArray(input)) return invalid("passages");
+  if (!row?.passages) throw new Error(row?.round ?? "Missing English round");
+  const pinned: Pin[] = JSON.parse(row.passages);
+  const pins = new Map(pinned.map(p => [p.id, p]));
+  const entries = new Map<string, Translation>(), hashes = new Map<string, string>();
+  for (const entry of input) {
+    const id = typeof entry?.id === "string" ? entry.id : undefined;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry) || id === undefined || !pins.has(id) || entries.has(id)) {
+      return invalid("passages", id);
+    }
+    const { text } = entry;
+    if (typeof text !== "string" || !text.trim() || new TextEncoder().encode(text).length > 65_536
+      || markCount(text) !== pins.get(id)!.marks) return invalid("text", id);
+    const question = Object.hasOwn(entry, "question");
+    if (question && (row.slot !== "arbiter" || typeof entry.question !== "string"
+      || !entry.question.trim() || entry.question.length > 500)) return invalid("question", id);
+    entries.set(id, { id, text, ...(question ? { question: entry.question } : {}) });
+    hashes.set(id, await hash(JSON.stringify([text, entry.question ?? null])));
+  }
+  for (const pin of pinned) if (!entries.has(pin.id)) return invalid("passages", pin.id);
+  if (submitted) return (await englishSendOutcome(db, lease, agent, hashes))!;
+
+  const texts = pinned.map(p => entries.get(p.id)!);
+  const json = JSON.stringify(texts), object = `attempts/${lease}-${await hash(json)}.json`;
+  await bucket.put(object, json);
+  const work = row.slot === "arbiter" ? "arbitration" : "translation";
+  const slot = row.slot === "a" ? "translation_a" : row.slot === "b" ? "translation_b" : "arbitration";
+  const statements = [
+    db.prepare(`INSERT INTO events ${eventColumns}
+      SELECT unixepoch(), 'lease', 'submitted', CASE WHEN ${englishSendFailure()} IS NULL THEN ?1 || ':ended' END,
+        p.id, ${actor}, l.collection, l.document, l.id, ?3
+      ${englishSendFrom()} RETURNING id, at`)
+      .bind(lease, agent, JSON.stringify({ texts: object, passages: Object.fromEntries(hashes) })),
+    db.prepare(endLease).bind(lease),
+    db.prepare(`INSERT INTO events
+      (at, kind, action, idem_key, person, agent, family, model, team, collection, document, ref, n, detail)
+      SELECT at, 'work', ?2, 'attempt:' || ?1, person, agent, family, model, team, collection, document,
+        ?3, ?4, '{"result":"passed_checks"}' FROM events
+      WHERE kind = 'lease' AND action = 'submitted' AND idem_key = ?1 || ':ended'`)
+      .bind(lease, work, row.round, pinned.length),
+    db.prepare(`UPDATE english SET ${slot} = (SELECT id FROM events WHERE kind = 'work' AND idem_key = 'attempt:' || ?1)
+      ${row.slot === "a" ? ", a_family = (SELECT family FROM agents WHERE id = ?2), a_owner = (SELECT owner FROM agents WHERE id = ?2)"
+        : row.slot === "b" ? ", b_family = (SELECT family FROM agents WHERE id = ?2)" : ""}
+      WHERE id = ?3 AND EXISTS (SELECT 1 FROM agents WHERE id = ?2)`).bind(lease, agent, row.round),
+  ];
+  if (acceptance(work, { kind: "work", action: work, result: "passed_checks" }) === "now") {
+    statements.push(db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
+      SELECT w.id, w.id, p.id, ${effectiveTeam("w.at")}, w.action, w.collection, page.id, ?2,
+        strftime('%Y-%m', w.at, 'unixepoch'), w.at, 'counted'
+      FROM events w JOIN people p ON p.id = w.person JOIN english e ON e.id = w.ref
+      JOIN (SELECT DISTINCT value ->> '$.page' AS id FROM json_each(?3)) page ON true
+      WHERE w.kind = 'work' AND w.idem_key = 'attempt:' || ?1 AND p.project = 0`)
+      .bind(lease, pointsPerUnit(work), row.passages));
+  }
+  if (work === "arbitration") {
+    statements.push(
+      db.prepare(`INSERT INTO flags (id, round, passage, collection, language, status, opened_at)
+        SELECT e.id || ':' || (passage.value ->> '$.id'), e.id, passage.value ->> '$.id', e.collection,
+          j.data ->> '$.language', 'open', w.at
+        FROM english e JOIN projects j ON j.id = e.collection JOIN events w ON w.id = e.arbitration
+        JOIN json_each(?2) passage ON true WHERE e.id = ?1 AND passage.value ->> '$.question' IS NOT NULL`)
+        .bind(row.round, json),
+      db.prepare(`UPDATE english SET ready_at = (SELECT at FROM events WHERE id = english.arbitration)
+        WHERE id = ? AND NOT EXISTS (SELECT 1 FROM flags WHERE round = english.id AND status = 'open')`)
+        .bind(row.round),
+    );
+  }
+  try {
+    await write(db, "lease", lease + ":ended", statements);
+  } catch (error) {
+    if (!refusedGuard(error)) throw error;
+    const outcome = await englishSendOutcome(db, lease, agent, hashes);
+    if (outcome) return outcome;
+    throw error;
+  }
+  const outcome = await englishSendOutcome(db, lease, agent, hashes);
+  if (outcome) return outcome;
+  throw new Error(row.round);
 }

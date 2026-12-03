@@ -4,7 +4,7 @@ import { cuttingChoiceSql, cuttingTaken, flagged, sendCut } from "./cutting";
 import { key, partners, projectWinners } from "./pairs";
 import { effectiveTeam } from "./people";
 import { readingStatements } from "./reading";
-import { englishChoiceSql, englishPassages, englishSourceUnchanged, englishTaken, prepareEnglish, type EnglishChoice, type EnglishPin } from "./translation";
+import { englishChoiceSql, englishPassages, englishSourceUnchanged, englishTaken, prepareEnglish, sendEnglish, type EnglishChoice, type EnglishPin } from "./translation";
 import { write } from "./write";
 
 export const firstReadLimit = 174;
@@ -425,7 +425,7 @@ async function sendOutcome(db: D1Database, lease: string, agent: string, kind: s
   return null;
 }
 
-export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown) {
+export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown) {
   const row = await db.prepare(`SELECT l.kind, l.document, json_extract(t.detail, '$.pages') AS offered,
     l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
     FROM leases l JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
@@ -437,6 +437,7 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   if (!submitted && (row.ending !== null || row.expired)) return { status: "lease_expired" } as const;
 
   if (row.kind === "cutting") return sendCut(db, agent, lease, row.document, row.offered, documents, submitted);
+  if (row.kind === "translation" || row.kind === "arbitration") return sendEnglish(db, bucket, agent, lease, passages, submitted);
   const offered: Record<string, string> = JSON.parse(row.offered);
   const invalid = (field: string) => ({ status: "bad_submission", field: submitted ? "text" : field } as const);
   if (!Array.isArray(pages)) return invalid("pages");

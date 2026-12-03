@@ -4,7 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import { compare, type Item } from "../src/desk/compare";
 import { decideLine, recordReading } from "../src/desk/reading";
-import { blocks, markCount, readTranslation } from "../src/desk/translation";
+import { blocks, englishChoiceSql, markCount, prepareEnglish, readTranslation, type EnglishChoice, type Translation } from "../src/desk/translation";
+import { moonDust } from "../src/desk/leases";
 import { app } from "../src/index";
 import { crashTestDummy, db, fileRow, fooFighter, rows } from "./desk-fixtures";
 import { origin, signedInPerson, testEnv } from "./helpers/sign-in";
@@ -166,7 +167,7 @@ it("opens one round per settled document when the migration's backfill runs agai
 
 type Job = {
   version: number; status: string; lease: string; expires_at: number; kind: string; document: string;
-  project: string; language: string; round: string;
+  project: string; language: string; round: string; receipt: number; field?: string; passage?: string;
   passages: { id: string; text: string; a?: string; b?: string }[];
   pages?: { page: string; scan_sha256: string }[];
 };
@@ -200,36 +201,12 @@ async function pin(round: string) {
   return result!;
 }
 
-async function fixtureSend(job: Job, text: string, reverse = false) {
-  const taken = await db.prepare(`SELECT t.agent, t.detail ->> '$.slot' AS slot FROM events t
-    WHERE t.kind = 'lease' AND t.idem_key = ?`).bind(job.lease + ":taken")
-    .first<{ agent: string; slot: string }>();
+async function sendJob(key: string, job: Job, text: string, reverse = false) {
   const entries = job.passages.map(({ id }, n) => ({ id, text: text + n }));
-  if (reverse) entries.reverse();
-  const hashes: Record<string, string> = {};
-  for (const entry of entries) hashes[entry.id] = await hash(JSON.stringify([entry.text, null]));
-  const json = JSON.stringify(entries), object = `attempts/${job.lease}-${await hash(json)}.json`;
-  await bindings.SCANS.put(object, json);
-  const slot = taken!.slot === "a" ? "translation_a" : taken!.slot === "b" ? "translation_b" : "arbitration";
-  await db.batch([
-    db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
-      SELECT unixepoch(), 'lease', 'submitted', ?, ?, id, owner, family, model, ?, ?, ? FROM agents WHERE id = ?`)
-      .bind(job.lease + ":ended", job.lease, job.project, job.document,
-        JSON.stringify({ texts: object, passages: hashes }), taken!.agent),
-    db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, n, detail)
-      SELECT unixepoch(), 'work', ?, ?, ?, id, owner, family, model, ?, ?, ?, '{"result":"passed_checks"}'
-      FROM agents WHERE id = ?`)
-      .bind(job.kind, "attempt:" + job.lease, job.round, job.project, job.document, entries.length, taken!.agent),
-    db.prepare("UPDATE leases SET ended_at = unixepoch() WHERE id = ?").bind(job.lease),
-    db.prepare(`UPDATE english SET ${slot} = (SELECT id FROM events WHERE kind = 'work' AND idem_key = ?1)
-      ${taken!.slot === "a" ? ", a_family = (SELECT family FROM agents WHERE id = ?2), a_owner = (SELECT owner FROM agents WHERE id = ?2)"
-        : taken!.slot === "b" ? ", b_family = (SELECT family FROM agents WHERE id = ?2)" : ", ready_at = unixepoch()"}
-      WHERE id = ?3 AND EXISTS (SELECT 1 FROM agents WHERE id = ?2)`)
-      .bind("attempt:" + job.lease, taken!.agent, job.round),
-  ]);
-  const event = await db.prepare("SELECT id FROM events WHERE kind = 'work' AND idem_key = ?")
-    .bind("attempt:" + job.lease).first<number>("id");
-  return { object, entries, event: event! };
+  const sent = await deskReply(key, "send", { lease: job.lease, passages: reverse ? [...entries].reverse() : entries }, 200, "received");
+  const object = await db.prepare("SELECT detail ->> '$.texts' AS object FROM events WHERE kind = 'lease' AND idem_key = ?")
+    .bind(job.lease + ":ended").first<string>("object");
+  return { object: object!, entries, event: sent.receipt };
 }
 
 it("Agreement yields numbered source text and an English original skips translation", async () => {
@@ -272,7 +249,7 @@ it("Second reads precede English and English precedes first reads, oldest eligib
   const old = await settled(await project("old-slips", "pt"), 1, "Papel antigo", 10);
   const oldJob = await deskReply(key);
   expect(oldJob.document).toBe(old.document);
-  await fixtureSend(oldJob, "Old English "); // fixture send until task 5.2
+  await sendJob(key, oldJob, "Old English ");
   const newest = await settled(await project("newest-slips", "pt"), 1, "Papel novo", 30);
   const newer = await settled(await project("newer-slips", "pt"), 1, "Papel médio", 20);
   const english = await project("reading-slips", "en");
@@ -284,10 +261,10 @@ it("Second reads precede English and English precedes first reads, oldest eligib
     scan_sha256: second.pages[0].sha, text: "Paper once" }] }, 200, "received");
   const next = await deskReply(key);
   expect([next.kind, next.document]).toEqual(["translation", newer.document]);
-  await fixtureSend(next, "Middle English "); // fixture send until task 5.2
+  await sendJob(key, next, "Middle English ");
   const last = await deskReply(key);
   expect([last.kind, last.document]).toEqual(["translation", newest.document]);
-  await fixtureSend(last, "New English "); // fixture send until task 5.2
+  await sendJob(key, last, "New English ");
   const reading = await deskReply(key);
   expect([reading.kind, reading.document]).toEqual(["reading", first.document]);
 });
@@ -306,7 +283,7 @@ it("A resumed translator sees only settled text in the chosen project and gets n
     { headers: { Authorization: "Bearer " + key } }, testBindings);
   expect(response.status).toBe(404);
   expect(await response.json()).toEqual({ version: job.version, status: "not_your_lease" });
-  await fixtureSend(job, "Chosen English "); // fixture send until task 5.2
+  await sendJob(key, job, "Chosen English ");
   await deskReply(key, "ask", { project: p.pages[0].collection }, 200, "no_work");
   expect(await rounds(q.document)).toEqual([{ document: q.document, opened_at: 10, ready_at: null, passages: null }]);
 });
@@ -316,7 +293,7 @@ it("A different model in the same family cannot fill the other slot or arbitrate
   const x = "owner-x", y = "owner-y";
   const aKey = await translator("first-translator", "gpt", x);
   const a = await deskReply(aKey);
-  await fixtureSend(a, "Unique first draft "); // fixture send until task 5.2
+  await sendJob(aKey, a, "Unique first draft ");
   await crashTestDummy(y);
   const sameFamily = await agent("another-model", y, "gpt", "different-invented-model");
   const sameOwner = await agent("same-owner", x, "claude");
@@ -327,7 +304,7 @@ it("A different model in the same family cannot fill the other slot or arbitrate
   const resumed = await deskReply(bKey, "ask", {}, 409, "lease_held");
   expect(resumed).toEqual({ ...b, status: "lease_held" });
   expect(JSON.stringify([b, resumed])).not.toContain("Unique first draft");
-  await fixtureSend(b, "Second draft "); // fixture send until task 5.2
+  await sendJob(bKey, b, "Second draft ");
   await deskReply(sameFamily, "ask", {}, 200, "no_work");
   await deskReply(sameOwner, "ask", {}, 200, "no_work");
 });
@@ -335,9 +312,9 @@ it("A different model in the same family cannot fill the other slot or arbitrate
 it("Only a third family sees both drafts and it cannot amend the source", async () => {
   await settled(await project("three-slips", "pt"), 1, "Papel primeiro\n\nPapel segundo");
   const aKey = await translator("first-translator", "gpt", "owner-x"), a = await deskReply(aKey);
-  await fixtureSend(a, "Draft A ", true); // fixture send until task 5.2
+  await sendJob(aKey, a, "Draft A ", true);
   const bKey = await translator("second-translator", "claude", "owner-y"), b = await deskReply(bKey);
-  await fixtureSend(b, "Draft B "); // fixture send until task 5.2
+  await sendJob(bKey, b, "Draft B ");
   await deskReply(bKey, "ask", {}, 200, "no_work");
   // An arbiter may share a translator's owner.
   const cKey = await translator("third-translator", "gemini", "owner-x");
@@ -355,7 +332,7 @@ it("Only a third family sees both drafts and it cannot amend the source", async 
     { headers: { Authorization: "Bearer " + cKey } }, testBindings);
   expect(scan.status).toBe(404);
   expect(await scan.json()).toEqual({ version: c.version, status: "not_your_lease" });
-  await fixtureSend(c, "Arbitrated "); // fixture send until task 5.2
+  await sendJob(cKey, c, "Arbitrated ");
   expect((await pin(a.round)).source).toBe(pinned.source);
   expect(await (await bindings.SCANS.get(pinned.source))!.text()).toBe(bytes);
   expect(pinned.source).toBe(`english/${a.round}-${await hash(bytes)}.json`);
@@ -397,7 +374,7 @@ it("skips four broken sources without spending the lost-race tries", async () =>
   expect(offered.document).toBe(healthy.document);
   expect(warning.mock.calls).toEqual(broken.map(({ round }) => [round]));
   expect(await rows("SELECT document FROM leases WHERE agent = 'next-translator'")).toEqual([{ document: healthy.document }]);
-  await fixtureSend(offered, "Healthy English "); // fixture send until task 5.2
+  await sendJob(nextKey, offered, "Healthy English ");
   const first = await document(source, 6, 1);
   expect((await deskReply(nextKey)).document).toBe(first.document);
   warning.mockRestore();
@@ -432,16 +409,16 @@ it("skips arbitration with missing or changed drafts and reaches newer rounds an
   for (const [n, brokenSide] of [[1, "a"], [2, "b"]] as const) {
     await settled(source, n, "Papel rascunho", n);
     const a = await deskReply(aKey);
-    const first = await fixtureSend(a, "English A "); // fixture send until task 5.2
+    const first = await sendJob(aKey, a, "English A ");
     const b = await deskReply(bKey);
-    const second = await fixtureSend(b, "English B "); // fixture send until task 5.2
+    const second = await sendJob(bKey, b, "English B ");
     if (brokenSide === "a") await bindings.SCANS.delete(first.object);
     else await bindings.SCANS.put(second.object, JSON.stringify(second.entries.map(entry => ({ ...entry, text: "changed bytes" }))));
   }
   const healthy = await settled(source, 3, "Papel novo", 3);
   const next = await deskReply(cKey);
   expect([next.kind, next.document]).toEqual(["translation", healthy.document]);
-  await fixtureSend(next, "New English "); // fixture send until task 5.2
+  await sendJob(cKey, next, "New English ");
   const firstRead = await document(source, 4, 1);
   expect((await deskReply(cKey)).document).toBe(firstRead.document);
   expect(await rows("SELECT document FROM leases WHERE agent = 'arbiter' ORDER BY rowid"))
@@ -510,9 +487,9 @@ it("refuses boundary returns on both English kinds without ending the lease", as
   expect(await deskReply(aKey, "return", { lease: a.lease, reason: "boundary" }, 400, "bad_submission"))
     .toEqual({ version: a.version, status: "bad_submission", field: "reason" });
   expect(await rows("SELECT ended_at FROM leases WHERE id = ?", a.lease)).toEqual([{ ended_at: null }]);
-  await fixtureSend(a, "Draft A "); // fixture send until task 5.2
+  await sendJob(aKey, a, "Draft A ");
   const bKey = await translator("draft-b", "claude"), b = await deskReply(bKey);
-  await fixtureSend(b, "Draft B "); // fixture send until task 5.2
+  await sendJob(bKey, b, "Draft B ");
   const cKey = await translator("arbiter", "gemini"), c = await deskReply(cKey);
   expect(c.kind).toBe("arbitration");
   expect(await deskReply(cKey, "return", { lease: c.lease, reason: "boundary" }, 400, "bad_submission"))
@@ -550,7 +527,7 @@ it("leaves translation-disabled rounds waiting and falls through to first reads"
 it("checks private draft ids and hashes and preserves object order", async () => {
   await settled(await project("checked-drafts", "pt"), 1, "Papel um\n\nPapel dois");
   const key = await translator(), job = await deskReply(key);
-  const sent = await fixtureSend(job, "English ", true); // fixture send until task 5.2
+  const sent = await sendJob(key, job, "English ", true);
   expect(await readTranslation(db, bindings.SCANS, sent.event)).toEqual(sent.entries);
   const invalid: unknown[] = [null, {}, [sent.entries[0]], [...sent.entries, sent.entries[0]],
     sent.entries.map((entry, n) => n ? { ...entry, id: "unknown" } : entry),
@@ -580,4 +557,260 @@ it("fails a resumed English lease when its pinned object disappears or changes",
   await deskReply(key, "ask", {}, 500, "server_error");
   expect(error.mock.calls).toEqual([[job.round], [job.round]]);
   error.mockRestore();
+});
+
+async function noEnglishSend(job: Job) {
+  expect(await rows("SELECT id FROM events WHERE kind = 'lease' AND idem_key = ?", job.lease + ":ended")).toEqual([]);
+  expect(await rows("SELECT id FROM events WHERE kind = 'work' AND idem_key = ?", "attempt:" + job.lease)).toEqual([]);
+  expect(await rows(`SELECT translation_a, translation_b, arbitration, ready_at FROM english WHERE id = ?`, job.round))
+    .toEqual([{ translation_a: null, translation_b: null, arbitration: null, ready_at: null }]);
+  expect(await rows("SELECT id FROM ledger WHERE work IN ('translation', 'arbitration') AND collection = ?", job.project)).toEqual([]);
+  expect(await rows("SELECT id FROM flags WHERE round = ?", job.round)).toEqual([]);
+  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease)).toEqual([{ ended_at: null }]);
+}
+
+async function arbitrationJob(text = "Papel cobre") {
+  const source = await project("arbitrated-slips", "pt"), doc = await settled(source, 1, text);
+  const aKey = await translator("draft-a", "gpt"), a = await deskReply(aKey);
+  const first = await sendJob(aKey, a, "Copper paper ");
+  const bKey = await translator("draft-b", "claude"), b = await deskReply(bKey);
+  await sendJob(bKey, b, "Copper sheet ");
+  const key = await translator("arbiter", "gemini"), job = await deskReply(key);
+  expect(job.kind).toBe("arbitration");
+  return { source, doc, aKey, a, first, key, job };
+}
+
+it("throws when an empty document cannot be marked ready", async () => {
+  const source = await project("raced-empty-slips", "pt"), doc = await settled(source, 1, " \n\t\n");
+  await translator();
+  const choice = await db.prepare(englishChoiceSql).bind(now(), source.collection, "translator", "[]").first<EnglishChoice>();
+  expect(choice?.document).toBe(doc.document);
+  await db.prepare("UPDATE english SET passages = '[]' WHERE id = ?").bind(choice!.round).run();
+  await expect(prepareEnglish(db, bindings.SCANS, choice!)).rejects.toThrow(choice!.round);
+  expect(await rows("SELECT ready_at FROM english WHERE id = ?", choice!.round)).toEqual([{ ready_at: null }]);
+  expect(await rows("SELECT id FROM leases")).toEqual([]);
+});
+
+it("A missing, extra or repeated id rejects the whole send", async () => {
+  await settled(await project("rejected-slips", "pt"), 1, "Papel cobre\n\nSelo [illegible]\n\nPapel prata");
+  const key = await translator(), job = await deskReply(key);
+  const entries = job.passages.map(({ id, text }) => ({ id, text }));
+  expect(entries).toHaveLength(3);
+  const cases = [
+    { passages: entries.slice(0, 2), field: "passages", passage: entries[2].id },
+    { passages: [...entries, { id: "unknown/l1", text: "Extra paper" }], field: "passages", passage: "unknown/l1" },
+    { passages: [entries[0], entries[1], entries[0]], field: "passages", passage: entries[0].id },
+    { passages: entries.map((entry, n) => n === 1 ? { ...entry, text: "Seal" } : entry), field: "text", passage: entries[1].id },
+  ];
+  for (const { passages, field, passage } of cases) {
+    expect(await deskReply(key, "send", { lease: job.lease, passages }, 400, "bad_submission"))
+      .toEqual({ version: job.version, status: "bad_submission", field, passage });
+  }
+  expect((await bindings.SCANS.list({ prefix: "attempts/" + job.lease })).objects).toEqual([]);
+  await noEnglishSend(job);
+});
+
+it("An identical retry gets its receipt", async () => {
+  const { aKey, a, first, key, job } = await arbitrationJob();
+  const entries = job.passages.map(({ id }) => ({ id, text: "Copper paper", question: "Which paper colour?" }));
+  const sent = await deskReply(key, "send", { lease: job.lease, passages: entries }, 200, "received");
+  const events = await rows("SELECT * FROM events ORDER BY id"), ledger = await rows("SELECT * FROM ledger ORDER BY id");
+  const objects = (await bindings.SCANS.list({ prefix: "attempts/" })).objects.map(({ key }) => key);
+  expect(await deskReply(aKey, "send", { lease: a.lease, passages: first.entries }, 200, "received"))
+    .toEqual({ version: a.version, status: "received", lease: a.lease, receipt: first.event });
+  for (const [bearer, lease, passages] of [
+    [aKey, a.lease, first.entries.map(p => ({ ...p, text: "Changed translation" }))],
+    [key, job.lease, entries.map(p => ({ ...p, question: "Changed question?" }))],
+    [aKey, a.lease, null],
+  ] as const) {
+    expect(await deskReply(bearer, "send", { lease, passages }, 400, "bad_submission"))
+      .toEqual({ version: job.version, status: "bad_submission", field: "text" });
+  }
+  expect(sent.receipt).toEqual(expect.any(Number));
+  expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
+  expect(await rows("SELECT * FROM ledger ORDER BY id")).toEqual(ledger);
+  expect((await bindings.SCANS.list({ prefix: "attempts/" })).objects.map(({ key }) => key)).toEqual(objects);
+});
+
+it("Checked agent work earns page rates while flags wait and project agents earn nothing", async () => {
+  const source = await project("paid-slips", "pt"), doc = await document(source, 1, 2);
+  await addPage(doc.pages[0], ["Papel cobre\n\nPapel prata", "Papel cobre\n\nPapel prata"], 0, 100);
+  await addPage(doc.pages[1], ["Papel azul", "Papel azul"], 0, 101);
+  const comparisons = await rows("SELECT id FROM events WHERE kind = 'items' AND document = ?", doc.document);
+  const aKey = await translator("draft-a", "gpt"), a = await deskReply(aKey);
+  expect(a.passages.map(p => p.id)).toEqual([doc.pages[0].page + "/l1", doc.pages[0].page + "/l3", doc.pages[1].page + "/l1"]);
+  await db.prepare("INSERT INTO teams (id, name) VALUES ('old-team', 'Paper folders'), ('new-team', 'Paper painters')").run();
+  await db.prepare("UPDATE people SET team = 'old-team', team_next = 'new-team', team_next_from = 0 WHERE id = 'draft-a-owner'").run();
+  const first = await sendJob(aKey, a, "Paper ");
+  const bKey = await translator("draft-b", "claude"), b = await deskReply(bKey);
+  await db.prepare("UPDATE people SET project = 1 WHERE id = 'draft-b-owner'").run();
+  const second = await sendJob(bKey, b, "Sheet ");
+  const key = await translator("arbiter", "gemini"), job = await deskReply(key);
+  const entries: Translation[] = job.passages.map(({ id }, n) => ({ id, text: "Paper " + n,
+    ...(n === 0 ? { question: "Which colour is written?" } : {}) }));
+  const sent = await deskReply(key, "send", { lease: job.lease, passages: entries }, 200, "received");
+  const at = await db.prepare("SELECT at FROM events WHERE id = ?").bind(sent.receipt).first<number>("at");
+  for (const [person, work, points, receipt, team] of [
+    ["draft-a-owner", "translation", 5, first.event, "new-team"],
+    ["arbiter-owner", "arbitration", 3, sent.receipt, null],
+  ] as const) {
+    const time = await db.prepare("SELECT at FROM events WHERE id = ?").bind(receipt).first<number>("at");
+    expect(await rows(`SELECT event, source, person, team, work, collection, unit, points, month, at, status
+      FROM ledger WHERE person = ? ORDER BY unit`, person)).toEqual(doc.pages.map(({ page }) => ({
+      event: receipt, source: receipt, person, team, work, collection: source.collection, unit: page, points,
+      month: new Date(time! * 1000).toISOString().slice(0, 7), at: time, status: "counted",
+    })));
+  }
+  expect(await rows("SELECT id FROM ledger WHERE person = 'draft-b-owner'")).toEqual([]);
+  expect(await rows("SELECT id, round, passage, collection, language, status, opened_at, closed_at, decision FROM flags"))
+    .toEqual([{ id: job.round + ":" + entries[0].id, round: job.round, passage: entries[0].id,
+      collection: source.collection, language: "pt", status: "open", opened_at: at, closed_at: null, decision: null }]);
+  expect(await rows("SELECT ready_at FROM english WHERE id = ?", job.round)).toEqual([{ ready_at: null }]);
+  expect(await rows(`SELECT id, action, ref, n, detail FROM events WHERE kind = 'work' AND action IN ('translation', 'arbitration') ORDER BY id`))
+    .toEqual([first.event, second.event, sent.receipt].map((id, n) => ({ id, action: n === 2 ? "arbitration" : "translation",
+      ref: job.round, n: 3, detail: '{"result":"passed_checks"}' })));
+  expect(await rows("SELECT id FROM events WHERE kind = 'items' AND document = ?", doc.document)).toEqual(comparisons);
+  expect(await rows("SELECT id FROM events WHERE kind = 'finished' AND document = ?", doc.document)).toEqual([]);
+});
+
+it("keeps an arbitration flag open with its original opened_at after a lease sweep", async () => {
+  const { key, job } = await arbitrationJob();
+  const entries = job.passages.map(({ id }) => ({ id, text: "Copper paper", question: "Which colour?" }));
+  const sent = await deskReply(key, "send", { lease: job.lease, passages: entries }, 200, "received");
+  const at = await db.prepare("SELECT at FROM events WHERE id = ?").bind(sent.receipt).first<number>("at");
+  const flags = await rows("SELECT * FROM flags WHERE round = ?", job.round);
+  expect(flags).toEqual([{ id: job.round + ":" + entries[0].id, round: job.round, passage: entries[0].id,
+    collection: job.project, language: "pt", status: "open", opened_at: at, closed_at: null, decision: null }]);
+  await moonDust(db, at! + 3600);
+  expect(await rows("SELECT * FROM flags WHERE round = ?", job.round)).toEqual(flags);
+  expect(await rows("SELECT ready_at FROM english WHERE id = ?", job.round)).toEqual([{ ready_at: null }]);
+});
+
+it("refuses a send after a document page is held without recording work", async () => {
+  const source = await project("held-send-slips", "pt"), doc = await settled(source), key = await translator();
+  const job = await deskReply(key);
+  await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(doc.pages[0].page).run();
+  expect(await deskReply(key, "send", { lease: job.lease, passages: job.passages }, 409, "source_changed"))
+    .toEqual({ version: job.version, status: "source_changed" });
+  await noEnglishSend(job);
+});
+
+it("marks an arbitration without questions ready at send time without a flag", async () => {
+  const { key, job } = await arbitrationJob();
+  const sent = await deskReply(key, "send", { lease: job.lease,
+    passages: job.passages.map(({ id }) => ({ id, text: "Copper paper" })) }, 200, "received");
+  const at = await db.prepare("SELECT at FROM events WHERE id = ?").bind(sent.receipt).first<number>("at");
+  expect(await rows("SELECT ready_at, arbitration FROM english WHERE id = ?", job.round))
+    .toEqual([{ ready_at: at, arbitration: sent.receipt }]);
+  expect(await rows("SELECT id FROM flags WHERE round = ?", job.round)).toEqual([]);
+});
+
+it("refuses translation questions and arbiter questions over 500 characters", async () => {
+  await settled(await project("question-slips", "pt"));
+  const key = await translator(), job = await deskReply(key);
+  expect(await deskReply(key, "send", { lease: job.lease,
+    passages: job.passages.map(({ id }) => ({ id, text: "Paper", question: "Which paper?" })) }, 400, "bad_submission"))
+    .toEqual({ version: job.version, status: "bad_submission", field: "question", passage: job.passages[0].id });
+  expect((await bindings.SCANS.list({ prefix: "attempts/" + job.lease })).objects).toEqual([]);
+  await noEnglishSend(job);
+  await sendJob(key, job, "Paper ");
+  const bKey = await translator("draft-b", "claude"), b = await deskReply(bKey);
+  await sendJob(bKey, b, "Sheet ");
+  const cKey = await translator("arbiter", "gemini"), c = await deskReply(cKey);
+  const events = await rows("SELECT * FROM events ORDER BY id"), ledger = await rows("SELECT * FROM ledger ORDER BY id");
+  for (const question of ["?".repeat(501), null, 12, "", " \t\n"]) {
+    expect(await deskReply(cKey, "send", { lease: c.lease,
+      passages: c.passages.map(({ id }) => ({ id, text: "Paper", question })) }, 400, "bad_submission"))
+      .toEqual({ version: c.version, status: "bad_submission", field: "question", passage: c.passages[0].id });
+  }
+  expect((await bindings.SCANS.list({ prefix: "attempts/" + c.lease })).objects).toEqual([]);
+  expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
+  expect(await rows("SELECT * FROM ledger ORDER BY id")).toEqual(ledger);
+  expect(await rows("SELECT arbitration, ready_at FROM english WHERE id = ?", c.round)).toEqual([{ arbitration: null, ready_at: null }]);
+  expect(await rows("SELECT id FROM flags WHERE round = ?", c.round)).toEqual([]);
+  const accepted = await deskReply(cKey, "send", { lease: c.lease,
+    passages: c.passages.map(({ id }) => ({ id, text: "Paper", question: "?".repeat(500) })) }, 200, "received");
+  const at = await db.prepare("SELECT at FROM events WHERE id = ?").bind(accepted.receipt).first<number>("at");
+  expect(await rows("SELECT status, opened_at FROM flags WHERE round = ?", c.round)).toEqual([{ status: "open", opened_at: at }]);
+});
+
+it("checks passage shapes, whitespace, UTF-8 limits and entry order without reading R2", async () => {
+  await settled(await project("limited-slips", "pt"), 1, "Papel cobre\n\nSelo [outer [inner] tail]");
+  const key = await translator(), job = await deskReply(key), entries = job.passages.map(p => ({ ...p }));
+  const id = entries[0].id;
+  const cases = [
+    { passages: null, field: "passages" },
+    { passages: {}, field: "passages" },
+    { passages: [null, entries[1]], field: "passages" },
+    { passages: [{ id: 12, text: "Paper" }, entries[1]], field: "passages" },
+    ...[null, "", " \t\n", "é".repeat(32_769)].map(text => ({
+      passages: [{ id, text }, entries[1]], field: "text", passage: id,
+    })),
+    { passages: [{ ...entries[1], text: "Seal" }, { id: "unknown", text: "Extra" }], field: "text", passage: entries[1].id },
+  ];
+  for (const sample of cases) {
+    const { passages, ...error } = sample;
+    expect(await deskReply(key, "send", { lease: job.lease, passages }, 400, "bad_submission"))
+      .toEqual({ version: job.version, status: "bad_submission", ...error });
+  }
+  expect((await bindings.SCANS.list({ prefix: "attempts/" + job.lease })).objects).toEqual([]);
+  await noEnglishSend(job);
+  // Validation uses the D1 pin, even if the private source disappears after take.
+  await bindings.SCANS.delete((await pin(job.round)).source);
+  const passages = [{ id, text: "é".repeat(32_768) }, { id: entries[1].id, text: "Seal [outer [inner] tail]" }];
+  const sent = await deskReply(key, "send", { lease: job.lease, passages: [...passages].reverse() }, 200, "received");
+  const expected = JSON.stringify(passages), object = `attempts/${job.lease}-${await hash(expected)}.json`;
+  expect(await (await bindings.SCANS.get(object))!.text()).toBe(expected);
+  const hashes = {} as Record<string, string>;
+  for (const { id, text } of passages) hashes[id] = await hash(JSON.stringify([text, null]));
+  expect(await rows("SELECT detail FROM events WHERE kind = 'lease' AND idem_key = ?", job.lease + ":ended"))
+    .toEqual([{ detail: JSON.stringify({ texts: object, passages: Object.fromEntries([...passages].reverse().map(p => [p.id, hashes[p.id]])) }) }]);
+  expect(await deskReply(key, "send", { lease: job.lease, passages }, 200, "received"))
+    .toEqual({ version: job.version, status: "received", lease: job.lease, receipt: sent.receipt });
+});
+
+it("rechecks project, source, slot, owner and family in the English send guard", async () => {
+  const source = await project("guarded-slips", "pt"), doc = await settled(source);
+  const aKey = await translator("draft-a", "gpt"), a = await deskReply(aKey);
+  async function refused(key: string, job: Job, status: string) {
+    const events = await rows("SELECT * FROM events ORDER BY id"), ledger = await rows("SELECT * FROM ledger ORDER BY id");
+    const round = await rows("SELECT * FROM english WHERE id = ?", job.round), flags = await rows("SELECT * FROM flags");
+    await deskReply(key, "send", { lease: job.lease, passages: job.passages.map(({ id }) => ({ id, text: "Paper" })) }, 409, status);
+    expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
+    expect(await rows("SELECT * FROM ledger ORDER BY id")).toEqual(ledger);
+    expect(await rows("SELECT * FROM english WHERE id = ?", job.round)).toEqual(round);
+    expect(await rows("SELECT * FROM flags")).toEqual(flags);
+    expect(await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease)).toEqual([{ ended_at: null }]);
+  }
+  await db.prepare("UPDATE projects SET data = json_set(data, '$.translation', json('false')) WHERE id = ?").bind(source.collection).run();
+  await refused(aKey, a, "project_paused");
+  await db.prepare("UPDATE projects SET data = json_set(data, '$.translation', json('true')) WHERE id = ?").bind(source.collection).run();
+  await db.prepare("UPDATE units SET settled_at = 101 WHERE document = ?").bind(doc.document).run();
+  await refused(aKey, a, "source_changed");
+  await db.prepare("UPDATE units SET settled_at = 100 WHERE document = ?").bind(doc.document).run();
+  await db.prepare(`INSERT INTO lines (id, unit, collection, status, opened_at) VALUES ('open-again', ?, ?, 'open', 0)`)
+    .bind(doc.pages[0].page, source.collection).run();
+  await refused(aKey, a, "source_changed");
+  await db.prepare("DELETE FROM lines WHERE id = 'open-again'").run();
+  await db.prepare("UPDATE english SET ready_at = 101 WHERE id = ?").bind(a.round).run();
+  await refused(aKey, a, "source_changed");
+  await db.prepare("UPDATE english SET ready_at = NULL, translation_a = (SELECT reading_a FROM units WHERE id = ?) WHERE id = ?")
+    .bind(doc.pages[0].page, a.round).run();
+  await refused(aKey, a, "slot_taken");
+  await db.prepare("UPDATE english SET translation_a = NULL WHERE id = ?").bind(a.round).run();
+  await sendJob(aKey, a, "Paper A ");
+  const bKey = await translator("draft-b", "claude"), b = await deskReply(bKey);
+  await db.prepare("UPDATE english SET a_owner = 'draft-b-owner', a_family = 'claude' WHERE id = ?").bind(a.round).run();
+  await refused(bKey, b, "same_owner");
+  await db.prepare("UPDATE english SET a_owner = 'draft-a-owner' WHERE id = ?").bind(a.round).run();
+  await refused(bKey, b, "same_family");
+  await db.prepare("UPDATE english SET a_family = 'gpt' WHERE id = ?").bind(a.round).run();
+  await sendJob(bKey, b, "Paper B ");
+  const cKey = await translator("arbiter", "gemini"), c = await deskReply(cKey);
+  for (const side of ["a_family", "b_family"]) {
+    await db.prepare(`UPDATE english SET ${side} = 'gemini' WHERE id = ?`).bind(a.round).run();
+    await refused(cKey, c, "same_family");
+    await db.prepare(`UPDATE english SET ${side} = ? WHERE id = ?`).bind(side === "a_family" ? "gpt" : "claude", a.round).run();
+  }
+  await sendJob(cKey, c, "Paper final ");
 });
