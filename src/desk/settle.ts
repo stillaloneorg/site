@@ -126,14 +126,14 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
 }
 
 export async function settledPage(db: D1Database, scans: R2Bucket, page: string) {
-  const unit = await db.prepare(`SELECT document, reading_b FROM units
+  const unit = await db.prepare(`SELECT document, reading_b, settled_at FROM units
     WHERE id = ? AND settled_at IS NOT NULL AND text_use = 'publish'
       AND NOT EXISTS (SELECT 1 FROM lines WHERE unit = units.id AND status = 'open')`)
-    .bind(page).first<{ document: string; reading_b: number }>();
+    .bind(page).first<{ document: string; reading_b: number; settled_at: number }>();
   if (!unit) return null;
 
   const { results: pair } = await db.prepare(`SELECT u.id AS page, c.id AS comparison, c.detail ->> '$.rule' AS rule,
-      e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> u.id AS digest
+      w.id AS event, e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> u.id AS digest
     FROM units u JOIN events b ON b.id = u.reading_b AND b.kind = 'work' AND b.action = 'reading' AND b.item = u.id
     JOIN events c ON c.kind = 'items' AND c.action = 'compared' AND c.item = u.id
       AND c.idem_key = 'comparison:' || u.id || ':' || substr(b.idem_key, length('attempt:') + 1)
@@ -142,7 +142,7 @@ export async function settledPage(db: D1Database, scans: R2Bucket, page: string)
     JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
       substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || u.id)) || ':ended'
     WHERE u.id = ? AND ((side.key = 'a' AND w.id = u.reading_a) OR (side.key = 'b' AND w.id = u.reading_b))
-    ORDER BY side.key`).bind(page).all<Pick<Source, "page" | "object" | "digest"> & { comparison: number; rule: string }>();
+    ORDER BY side.key`).bind(page).all<Pick<Source, "page" | "object" | "digest"> & { comparison: number; rule: string; event: number }>();
   if (pair.length !== 2) throw new Error(page + ": comparison or submission missing");
   const objects = new Map<string, unknown>();
   const a = await rawText(scans, objects, pair[0]);
@@ -150,17 +150,27 @@ export async function settledPage(db: D1Database, scans: R2Bucket, page: string)
   if (a === null || b === null) throw new Error(page + ": reading text missing or hash differs");
 
   const { results: lines } = await db.prepare(`SELECT l.a_start, l.a_end, l.b_start, l.b_end, l.status,
-      e.id AS event, e.detail ->> '$.answer' AS answer, e.detail ->> '$.text' AS text
+      e.id AS event, e.person, e.detail ->> '$.answer' AS answer, e.detail ->> '$.text' AS text
     FROM lines l INDEXED BY lines_unit_status
     LEFT JOIN ledger d ON d.unit = l.id AND d.work = 'settling'
     LEFT JOIN events e ON e.id = d.event AND e.kind = 'decision' AND e.action = 'line_settled' AND e.item = l.id
-    WHERE l.unit = ? AND l.status IN ('decided', 'returned') AND l.comparison = ?`)
-    .bind(page, pair[0].comparison).all<Closed & { event: number | null }>();
-  if (lines.some(line => line.event === null)) throw new Error(page + ": line decision missing");
+    WHERE l.unit = ? AND l.status IN ('decided', 'returned') AND l.comparison = ? ORDER BY l.a_start, l.id`)
+    .bind(page, pair[0].comparison).all<Closed & { event: number | null; person: string | null }>();
+  if (lines.some(line => line.event === null || line.person === null)) throw new Error(page + ": line decision missing");
   const { text, passages } = settledText(a, b, pair[0].rule, lines);
   const revision = lines.reduce((latest, line) => Math.max(latest, line.event!), lines.length ? 0 : unit.reading_b);
   return { page, document: unit.document, revision, rule: pair[0].rule, text,
-    passages: passages.map(p => ({ id: page + "/l" + p.line, text: p.text })) };
+    passages: passages.map(p => ({ id: page + "/l" + p.line, text: p.text })),
+    evidence: {
+      settled_at: unit.settled_at,
+      raw: (["a", "b"] as const).map((side, i) => ({ side, event: pair[i].event,
+        object: pair[i].object!, sha256: pair[i].digest!, text: i === 0 ? a : b })),
+      choices: lines.filter(line => line.status === "decided").map(line => ({
+        a: [line.a_start, line.a_end] as [number, number], b: [line.b_start, line.b_end] as [number, number],
+        answer: line.answer as "a" | "b" | "text", text: line.text, person: line.person!,
+      })),
+      settlers: [...new Set(lines.map(line => line.person!))].sort(),
+    } };
 }
 
 export async function settledDocument(db: D1Database, scans: R2Bucket, document: string) {
