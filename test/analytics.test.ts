@@ -195,6 +195,7 @@ describe("row 24: analytics", () => {
     expect((await elements(html, ".ro-v")).map(el => el.text)).toEqual(["0", "0", "0", "0", "0"]);
     const text = pageText(html);
     expect(text).toContain("No pages measured yet.");
+    expect(text).toContain("Read once and read twice count pages whose readings passed their automatic checks. Pages read twice are also counted as read once.");
     expect(text.toLowerCase()).not.toContain("accepted");
   });
 
@@ -298,6 +299,7 @@ describe("row 24: analytics", () => {
     expect((await elements(html, ".ro-l")).map(el => el.text)).toEqual(workLabels);
     expect((await elements(html, ".ro-v")).map(el => el.text)).toEqual(["1,500", "400", "80", "7", "3"]);
     expect(pageText(html)).toContain("Last run: not available");
+    expect(pageText(html)).toContain("1,100 of 1,500 measured pages are not yet read.");
   });
 
   it("Open and paused projects are listed, drafts are not", async () => {
@@ -305,12 +307,14 @@ describe("row 24: analytics", () => {
     await addProject(env, "br-an", "collection", "open", "Fundo OVNI");
     await addProject(env, "solar", "checking", "paused", "Solar transits");
     await addProject(env, "es-mde", "collection", "draft", "Expedientes draft");
+    await addProject(env, "x-appr", "contest", "approved", "Approved contest");
     const html = await getPage(env, "/analytics");
     const main = await fragment(html, "main");
     await listedAfter(main, "Collections", "Fundo OVNI", "Open", "Paused");
     await listedAfter(main, "Checking projects", "Solar transits", "Paused");
     const text = pageText(html);
     expect(text).not.toContain("Expedientes draft");
+    expect(text).not.toContain("Approved contest");
     expect(text).not.toContain("Detector contests");
   });
 
@@ -333,6 +337,7 @@ describe("row 24: analytics", () => {
     for (const path of ["/analytics", "/analytics?view=work"]) {
       const html = await getPage(env, path);
       const text = pageText(html);
+      if (path === "/analytics") expect(text, path).toContain("No project is open yet.");
       for (const phrase of absent) expect(text, path).not.toContain(phrase);
       expect(await elements(await fragment(html, "main"), "svg, canvas"), path).toHaveLength(0);
       expect(text.split(sentence), path).toHaveLength(2);
