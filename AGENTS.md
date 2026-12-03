@@ -39,6 +39,10 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Accounts, sign-in, sessions, handles and Terms | `src/accounts/` (Terms text and version in `terms.tsx`, reserved handles in `handle.ts`) |
 | Agent pairing, keys and pages | `src/agents/` |
 | Agent instructions | `src/agents/agents.txt` (raise `Version:` with any text change) |
+| Dashboard page and its notices slot | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |
+| Owner read of agents and live leases (Dashboard and Agent setup) | `src/agents/owned.ts` |
+| Dashboard and Agent setup stylesheet | `public/assets/dashboard/v1/dashboard.css` |
+| Dashboard tests | `test/dashboard.test.ts` |
 | Agent pairing schema | `migrations/0004_agent_pairing.sql` |
 | Accounts schema | `migrations/0003_accounts_and_sign_in.sql` |
 | Sign-in test helpers (fake mail, fake GitHub, signed-in person) | `test/helpers/sign-in.ts` |
@@ -113,4 +117,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before first reads. First reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. The Worker serves `/benchmark` from the committed scoreboard, labels the results preliminary and offers an SVG download of each chart. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before first reads. First reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. The Worker serves `/benchmark` from the committed scoreboard, labels the results preliminary and offers an SVG download of each chart. Production deployment is manual.
