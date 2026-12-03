@@ -186,7 +186,7 @@ export function align(a: string, b: string): Item[] {
 
 // D-7 step 7.1
 const checkbox = /[☐☑☒✓✔✗✘]|\[[ \t]*(?:[xX][ \t]*)?\]|\([ \t]*(?:[xX][ \t]*)?\)/;
-type Passage = { part: Token[]; previous?: Token; excluded: boolean };
+type Passage = { part: Token[]; previous?: Token; excluded: boolean; checkbox: boolean; mark: boolean };
 
 function hasExcludedSign(raw: string, from: number, text: string): boolean {
   // At the sign's position, look left or consume the sign and look right in the full page.
@@ -215,16 +215,25 @@ function spanReader(raw: string, page: Token[]) {
     const inside = inMark && offset < raw.length && raw[offset] !== "\r" && raw[offset] !== "\n";
     advance(end);
     const text = raw.slice(from, offset);
+    const mark = inside || text.includes("[") || text.includes("]");
+    const box = checkbox.test(text);
     while (index < page.length && page[index].end <= start) index++;
     const first = index;
     while (index < page.length && page[index].end <= end) index++;
     return { part: page.slice(first, index), previous: page[first - 1],
-      excluded: inside || text.includes("[") || text.includes("]") || checkbox.test(text) || hasExcludedSign(raw, from, text) };
+      excluded: mark || box || hasExcludedSign(raw, from, text), checkbox: box, mark };
   };
 }
 
 export function excluded(raw: string, start: number, end: number): boolean {
   return spanReader(raw, [])(start, end).excluded;
+}
+
+export function clause(raw: string, start: number, end: number): "checkbox" | "mark" | null {
+  const hit = spanReader(raw, [])(start, end);
+  if (hit.checkbox) return "checkbox";
+  if (hit.mark) return "mark";
+  return null;
 }
 
 // D-7 step 7.2

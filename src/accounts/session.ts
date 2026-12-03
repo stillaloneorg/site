@@ -47,6 +47,7 @@ export function safeNext(value: string | null | undefined, requestUrl: string, r
   switch (value) {
     case "/pair/approve":
     case "/agent-setup":
+    case "/dashboard":
     case "/sign-out-everywhere":
     case "/_gallery":
     case "/_gallery?theme=light":
