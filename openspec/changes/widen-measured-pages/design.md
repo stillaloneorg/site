@@ -22,7 +22,7 @@ Sources read besides the code: `openspec/changes/add-tracking-and-consent/` (pro
 
 Goals: every page a person can browse is measured after a yes, with no list a new page must join; the secret-link pages are never measured; no tool ever receives a typed address, a query, a fragment, a token or an email; the notice never sits on a page where its form would fail; nothing changes before a yes.
 
-Non-goals: new vendor settings, IDs, events, labels for person pages (Open Question 2), a run-time token detector, changes to consent, to the notice's text or to the choice cookies.
+Non-goals: new vendor settings, IDs, events, labels for person pages (rows 20 and 21 decide), a run-time token detector, changes to consent, to the notice's text or to the choice cookies.
 
 ## Decisions
 
@@ -117,7 +117,7 @@ A visitor whose browser holds a page carrying `v1` keeps `v1`'s behaviour for th
 
 ### D-10. Where `back` can return
 
-The notice's hidden `back` is the request path with its query. `destination(back)` cuts the fragment, then returns the parsed pathname and query when `back` starts with `/`, `URL.canParse(back, origin)` holds, and `new URL(back, origin)` has the site's origin and the same pathname as `back` before its query; otherwise `/terms#cookie-choices`. This refuses `//other.example/`, `/\\other.example/` (another origin), `//[` (cannot be parsed) and `/a/../x` (the pathname changes). Keeping the query fixes the pairing break of D-7 and row 33's accepted loss on `/benchmark?model=x`; the query only travels inside the site's own redirect, and no tool receives it. A crafted same-origin post could send its author to a left-out page; that leaks nothing, and `postGuards` refuse other sites' posts. Before, only six exact paths could pass, so the check is new.
+The notice's hidden `back` is the request path with its query. `destination(back)` cuts the fragment, then returns the parsed pathname and query when `back` starts with `/`, `URL.canParse(back, origin)` holds, and `new URL(back, origin)` has the site's origin and the same pathname as `back` before its query; otherwise `/terms#cookie-choices`. This refuses `//other.example/`, `/\other.example/` (another origin), `//[` (cannot be parsed) and `/a/../x` (the pathname changes). Keeping the query fixes the pairing break of D-7 and row 33's accepted loss on `/benchmark?model=x`; the query only travels inside the site's own redirect, and no tool receives it. A crafted same-origin post could send its author to a left-out page; that leaks nothing, and `postGuards` refuse other sites' posts. Before, only six exact paths could pass, so the check is new.
 
 ### D-11. Privacy text and the Terms version
 
@@ -159,7 +159,7 @@ The privacy section is outside the accepted Terms (row 25 static-pages requireme
 
 ## Risks
 
-- A future page whose path names a person is measured with its path until Open Question 2 is answered and its row applies the answer; the route check forces that row to decide.
+- A future page whose path names a person would be measured with its path; the route check stops its row until that row decides with Fred (D-5).
 - Whether Clarity sends `document.title` unmasked is not verified; no measured page's title names a person or holds a secret today. Task 6.4 checks it.
 - Home's placeholder shows the notice without the site's styles until row 23 replaces it. Accepted: no environment holding an ID serves it now.
 - An error page reached by a visitor who has not chosen asks nothing, so it is counted only for visitors who said yes elsewhere.
