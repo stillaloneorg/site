@@ -1,11 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# On staging behind Cloudflare Access, set CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET.
+
 base=${1:-http://localhost:8787}
 base=${base%/}
 out=${2:-${TMPDIR:-/tmp}/stillalone-gallery}
 
-if ! status=$(curl -fsS -o /dev/null "$base/_gallery" -w '%{http_code}') || [[ $status != 200 ]]; then
+if [[ -n ${CF_ACCESS_CLIENT_ID:-} || -n ${CF_ACCESS_CLIENT_SECRET:-} ]] && [[ -z ${CF_ACCESS_CLIENT_ID:-} || -z ${CF_ACCESS_CLIENT_SECRET:-} ]]; then
+  echo "CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET must both be set." >&2
+  exit 1
+fi
+if [[ -n ${CF_ACCESS_CLIENT_ID:-} ]]; then
+  if ! status=$(printf 'header = "CF-Access-Client-Id: %s"\nheader = "CF-Access-Client-Secret: %s"\n' "${CF_ACCESS_CLIENT_ID:-}" "${CF_ACCESS_CLIENT_SECRET:-}" | curl -K - -fsS -o /dev/null "$base/_gallery" -w '%{http_code}') || [[ $status != 200 ]]; then
+    echo "Gallery unavailable at $base/_gallery. Check the base URL and staging environment." >&2
+    exit 1
+  fi
+elif ! status=$(curl -fsS -o /dev/null "$base/_gallery" -w '%{http_code}') || [[ $status != 200 ]]; then
   echo "Gallery unavailable at $base/_gallery. Check the base URL and staging environment." >&2
   exit 1
 fi
@@ -86,6 +97,17 @@ async function send(method, params = {}) {
 
 await send("Page.enable");
 await send("Network.enable");
+const id = process.env.CF_ACCESS_CLIENT_ID || "";
+const secret = process.env.CF_ACCESS_CLIENT_SECRET || "";
+if (id && secret) {
+  const originPattern = new URL(base).origin.replace(/[\\*?]/g, "\\$&");
+  messages.on("Fetch.requestPaused", async ({ params: { requestId, request } }) => {
+    const headers = Object.entries(request.headers).map(([name, value]) => ({ name, value }));
+    headers.push({ name: "CF-Access-Client-Id", value: id }, { name: "CF-Access-Client-Secret", value: secret });
+    await send("Fetch.continueRequest", { requestId, headers });
+  });
+  await send("Fetch.enable", { patterns: [{ urlPattern: originPattern + "/*", requestStage: "Request" }] });
+}
 const paths = [
   ["gallery", "/_gallery"],
   ["roadmap", "/roadmap"],

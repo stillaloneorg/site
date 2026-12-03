@@ -24,7 +24,7 @@ Open `http://localhost:8787/` for the placeholder. `GET /health` returns `{"ok":
 
 The staging address is https://staging.stillalone.org. Staging serves the gallery at `/_gallery`. Production returns 404 for that path. Use `?theme=light` or `?theme=dark` to override the theme cookie for a gallery view.
 
-`scripts/gallery-screenshots.sh [base-url] [out-dir]` writes six PNGs outside the repository, one per theme at 1440, 1024 and 390 px. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default.
+`scripts/gallery-screenshots.sh [base-url] [out-dir]` writes one PNG per page, theme and width (1440, 1024 and 390 px) outside the repository. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default. On staging behind Cloudflare Access, set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`; the script sends them only when both are set, and only to the base URL's origin.
 
 ## Sign-in and agent pairing
 
@@ -120,9 +120,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | --- | --- |
 | Page, health route and indexing header | `src/index.tsx` |
 | Design tokens | `public/assets/v2/tokens.css` |
-| Site stylesheet and font faces | `public/assets/v2/site.css` |
+| Site stylesheet and font faces | `public/assets/v3/site.css` (`public/assets/v2/site.css` stays for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
+| Site icon and `/favicon.ico` | `public/assets/v1/icon.svg`, the `/favicon.ico` route in `src/index.tsx` |
 | Shell, components and gallery | `src/design/` |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |

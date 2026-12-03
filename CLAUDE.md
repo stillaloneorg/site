@@ -19,9 +19,10 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | --- | --- |
 | Placeholder page, health response and indexing header | `src/index.tsx` |
 | Design tokens | `public/assets/v2/tokens.css` (`public/assets/v1/tokens.css` stays for cached pages) |
-| Site stylesheet and font faces | `public/assets/v2/site.css` |
+| Site stylesheet and font faces | `public/assets/v3/site.css` (`public/assets/v2/site.css` stays for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
+| Site icon and `/favicon.ico` | `public/assets/v1/icon.svg`, the `/favicon.ico` route in `src/index.tsx` |
 | Shell, components and gallery | `src/design/` |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
