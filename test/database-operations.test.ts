@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import worker from "../src/index";
 import { tables } from "../src/desk/export";
 import { readTotals } from "../src/desk/totals";
-import { counts, db, decide, fileRow, first, firstReader, person, rows, second, secondReader } from "./desk-fixtures";
+import { counts, db, decide, fileRow, first, firstReader, crashTestDummy, rows, second, secondReader } from "./desk-fixtures";
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
 const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
@@ -33,7 +33,7 @@ it("The export can be read back into an empty database", async () => {
   await secondReader();
   const a = await first();
   await second(a.id, ["l1"]);
-  await person("settler");
+  await crashTestDummy("settler");
   await decide("a2:1", "d1", "settler");
   await tick("* * * * *");
   await db.exec("INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at) VALUES ('lease-a', 'agent-a', 'archive', 'portuguese-file/d001', 10, 1210, 30)");

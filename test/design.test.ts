@@ -6,10 +6,33 @@ import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
 import { Field } from "../src/design/components";
 import { Shell } from "../src/design/shell";
-import { testEnv } from "./helpers/sign-in";
+import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const origin = "https://site.test";
-const eggNames = /venus|lgm-1|angel-hair|font-blue-book|motion-go-fast|ice-crystal-halo|green-fireball|twinkle|saucer-skip|setka/i;
+// name -> files where it may appear (regexes over "../<path>"). The pull request that first uses a name adds its row.
+const css = /^\.\.\/public\/assets\/.*\.css$/, design = /^\.\.\/src\/design\//, tests = /^\.\.\/test\/.*\.ts$/;
+const status = /^\.\.\/src\/pages\/status\.tsx$/, analytics = /^\.\.\/src\/analytics\/page\.tsx$/;
+const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-tests\.test\.ts$/;
+const eggs: Record<string, RegExp[]> = {
+  "venus": [css, design], "lgm-1": [css, design], "angel-hair": [css, design],
+  "font-blue-book": [css, design], "motion-go-fast": [css, design], "ice-crystal-halo": [css, design],
+  "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],
+  "green-fireball": [css, design, status, analytics, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
+  "crash-test-dummy": [tests], "foo-fighter": [tests],
+  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests],
+  "fata-morgana": [status, analytics],
+  "x-twining": [index],
+  "mj12": [hiddenTests],
+  "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],
+  "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
+};
+const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
+
+function namesInText(text: string) {
+  const squashed = squash(text);
+  return Object.keys(eggs).filter(name => squashed.includes(squash(name)));
+}
+
 const menu = ["Archive", "Work", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
   .map(label => [label, `/${label.toLowerCase()}`]);
 const account = [
@@ -23,6 +46,7 @@ const footer = [
   ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
   ["Removal requests", "/removal-requests"], ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
+  ["Cookie choices", "/terms#cookie-choices"],
 ];
 
 // Use the Workers HTML parser. The panel number distinguishes the compact and avatar menus.
@@ -47,6 +71,21 @@ async function elements(html: string, selector: string) {
 
 type Match = Awaited<ReturnType<typeof elements>>[number];
 
+async function eggsInPage(html: string, svg = false) {
+  const findings: string[] = [];
+  const text = (await elements(svg ? `<html>${html}</html>` : html, "html")).map(el => el.text).join("");
+  findings.push(...namesInText(text).map(name => `text: ${name}`));
+  for (const { tag, attrs } of await elements(html, "*")) {
+    for (const [attribute, value] of Object.entries(attrs)) {
+      if (attribute !== "class") findings.push(...namesInText(value).map(name => `${tag}[${attribute}]: ${name}`));
+    }
+  }
+  for (const { tag, attrs } of await elements(html, svg ? "*" : "svg, svg *, figure, figure *")) {
+    findings.push(...namesInText(attrs.class ?? "").map(name => `${tag}[class]: ${name}`));
+  }
+  return findings;
+}
+
 function linkPair(link: Match) {
   return [link.text.trim(), link.attrs.href];
 }
@@ -61,8 +100,9 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v2/tokens.css", "/assets/v2/site.css",
+    "/assets/v2/tokens.css", "/assets/v3/site.css",
   ]));
+  expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
   expect(preloads.length).toBeLessThanOrEqual(1);
   for (const { attrs } of preloads) {
@@ -158,6 +198,7 @@ describe("shell render", () => {
       expect((await elements(html, "header"))[0].text.replace(/\s+/g, " ")).toContain("48,210 pts");
       const chip = (await elements(html, "header summary")).find(el => el.text.includes(user.handle));
       expect(chip).toBeDefined();
+      expect(chip!.attrs["aria-label"]).toBe("Account menu");
       expect(chip!.panel).not.toBe(compact);
       expect(links.filter(link => link.panel === chip!.panel).map(linkPair)).toEqual([
         account[0], account[1], ["Profile", "/account"], account[3],
@@ -191,12 +232,6 @@ describe("gallery", () => {
       const html = await response.text();
       const [root] = await elements(html, "html");
       expect(root?.attrs["data-theme"], `query=${query} cookie=${cookie}`).toBe(theme);
-      expect(root.text, `${theme} gallery text`).not.toMatch(eggNames);
-      for (const { tag, attrs } of await elements(html, "*")) {
-        for (const [name, value] of Object.entries(attrs)) {
-          if (name !== "class") expect(value, `${theme} gallery ${tag}[${name}]`).not.toMatch(eggNames);
-        }
-      }
 
       const controls = await elements(html, "input, select, textarea");
       const labels = await elements(html, "label");
@@ -212,14 +247,59 @@ describe("gallery", () => {
     }
     expect((await app.request("/_gallery", {}, { ENVIRONMENT: "production" })).status).toBe(404);
   });
+
+  it("The rendered gallery carries no egg", async () => {
+    const findings: string[] = [];
+    for (const theme of ["light", "dark"]) {
+      const response = await exports.default.fetch(`${origin}/_gallery?theme=${theme}`);
+      expect(response.status, theme).toBe(200);
+      findings.push(...(await eggsInPage(await response.text())).map(finding => `${theme}: ${finding}`));
+    }
+    expect(findings).toEqual([]);
+  });
+});
+
+it("Rendered pages and their headers carry no egg", async () => {
+  const env = testEnv();
+  const browser = device(env);
+  await signedInPerson(env, {}, browser);
+  const findings: string[] = [];
+  for (const path of [
+    "/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
+    "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/missing", "/health",
+  ]) {
+    const response = path === "/dashboard" ? await browser.get(path) : await exports.default.fetch(origin + path);
+    expect(response.status, path).toBe(path === "/missing" ? 404 : 200);
+    if (path !== "/health") {
+      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg")))
+        .map(finding => `${path}: ${finding}`));
+    }
+    for (const [header, value] of response.headers) {
+      if (path === "/health" && header.toLowerCase() === "x-twining") continue;
+      findings.push(...namesInText(header + " " + value).map(name => `${path} header ${header}: ${name}`));
+    }
+  }
+  expect(findings).toEqual([]);
+});
+
+it("Health carries its extra header", async () => {
+  const response = await exports.default.fetch(`${origin}/health`);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("X-Twining")).toBe("real-and-not-visionary");
+  expect(await response.json()).toEqual({ ok: true, environment: "staging" });
+});
+
+it("The egg check also catches a name written with spaces", async () => {
+  expect(await eggsInPage("<html><body><p>Angel hair</p></body></html>")).toEqual(["text: angel-hair"]);
 });
 
 const repositoryText = import.meta.glob<string>([
   "../{src,test,scripts,migrations,docs,openspec,.github}/**/*",
-  "../public/**/*.{css,txt,md,js}", "../public/**/_headers",
-  "../*.md", "../{package.json,wrangler.jsonc,tsconfig.json,vitest.config.ts}",
+  "../public/**/*.{css,txt,md,js,svg}", "../public/**/_headers",
+  "../*.md", "../{LICENSE,NOTICE}", "../{package.json,wrangler.jsonc,tsconfig.json,vitest.config.ts}",
   "!../**/{node_modules,.wrangler}/**", "!../**/.dev.vars*", "!../**/worker-configuration.d.ts",
 ], { query: "?raw", import: "default", eager: true, exhaustive: true });
+const publicFiles = import.meta.glob("../public/**/*", { exhaustive: true });
 
 function checkRepositoryText() {
   expect(Object.keys(repositoryText)).toEqual(expect.arrayContaining([
@@ -241,23 +321,47 @@ it("keeps agent keys, pairing claims, PEM private keys, local paths and the loca
   }
 });
 
-it("keeps easter-egg names in CSS, design source and the design test", () => {
+it("Eggs live only in the files the table lists", async () => {
   checkRepositoryText();
+  const repositoryPath = (key: string) => key.startsWith("./") ? "../test/" + key.slice(2) : key;
   const knowledge = /^\.\.\/(?:(?:openspec|docs)\/|(?:CLAUDE|AGENTS|README)\.md$)/;
-  const allowed = /^\.\.\/(?:public\/assets\/.*\.css$|src\/design\/|test\/design\.test\.ts$)/;
-  for (const [path, source] of Object.entries(repositoryText)) {
-    if (!knowledge.test(path) && eggNames.test(source)) expect(path).toMatch(allowed);
+  const findings: string[] = [];
+  for (const [key, source] of Object.entries(repositoryText)) {
+    const path = repositoryPath(key);
+    if (knowledge.test(path) || path === "../test/design.test.ts") continue;
+    for (const name of new Set([...namesInText(source), ...namesInText(path)])) {
+      if (!eggs[name].some(pattern => pattern.test(path))) findings.push(`${path}: ${name}`);
+    }
   }
+  const paths = Object.keys(publicFiles);
+  expect(paths).toContain("../public/assets/fonts/v1/inter/inter-latin.woff2");
+  for (const path of paths) {
+    findings.push(...namesInText(path).map(name => `${path}: ${name}`));
+  }
+  for (const [name, patterns] of Object.entries(eggs)) {
+    const used = Object.entries(repositoryText).some(([key, source]) => {
+      const path = repositoryPath(key);
+      return path !== "../test/design.test.ts"
+        && patterns.some(pattern => pattern.test(path)) && squash(source).includes(squash(name));
+    });
+    if (!used) findings.push(`unused row: ${name}`);
+  }
+  expect(findings).toEqual([]);
+  const html = await Shell({ title: "Home", theme: "light" }).toString();
+  const [grid] = await elements(html, "footer > .wrap > .foot-grid");
+  expect(grid?.attrs.class.split(/\s+/)).toContain("setka");
+  const [container] = await elements(html, "footer > *");
+  expect(container?.attrs.class.split(/\s+/)).toContain("wrap");
 });
 
 const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
 const tokensPath = "../public/assets/v2/tokens.css";
-const sitePath = "../public/assets/v2/site.css";
+const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -380,6 +484,10 @@ describe("tokens and contrast", () => {
     }
     checkFonts(stripComments(cssFiles[sitePath]));
   });
+});
+
+it("underlines links inside paragraphs of the main content", () => {
+  expect(cssFiles[sitePath]).toContain("main p a,.film figcaption a{text-decoration:underline;text-underline-offset:3px}");
 });
 
 const namedColours = new Set(`
