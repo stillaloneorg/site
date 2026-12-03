@@ -1,5 +1,6 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { Field, Notice } from "../design/components";
+import { flapDetector, networkKey } from "../desk/safeguards";
 import { write } from "../desk/write";
 import { authorizeUrl, matchGitHub, type Account } from "./github";
 import { handlePattern, reservedHandles } from "./handle";
@@ -35,12 +36,14 @@ function GitHubButton({ next }: { next: string }) {
   return <a class="btn btn-quiet" href={"/auth/github?next=" + encodeURIComponent(next)}>Sign in with GitHub</a>;
 }
 
-function signInPage(c: Ctx, next: string, mail: boolean, error?: string, notice?: string, invalidEmail?: string) {
+function signInPage(c: Ctx, next: string, mail: boolean, error?: string, notice?: string, invalidEmail?: string,
+  options?: { status?: 429; email?: string }) {
+  if (options?.status !== undefined) c.status(options.status);
   return page(c, "Sign in", <>
     {notice && <Notice kind="tinted">{notice}</Notice>}
     <h1>Sign in</h1>
     {mail && <form method="post" action="/sign-in">
-      <Field id="email" label="Email" type="email" value={invalidEmail} error={invalidEmail !== undefined ? error : undefined} />
+      <Field id="email" label="Email" type="email" value={options?.email ?? invalidEmail} error={invalidEmail !== undefined ? error : undefined} />
       <input type="hidden" name="next" value={next} />
       <button class="btn btn-primary" type="submit">Send link</button>
       <p class="note">We email you a link that signs you in. There is no password.</p>
@@ -133,6 +136,11 @@ accounts.post("/sign-in", ...postGuards, async c => {
   const fields = await c.req.parseBody();
   const email = typeof fields.email === "string" ? fields.email.trim().toLowerCase() : "";
   const next = safeNext(typeof fields.next === "string" ? fields.next : undefined, c.req.url, c.req.header("Referer"));
+  if (await flapDetector(c.env.SIGN_IN_LIMIT, networkKey(c.req.header("CF-Connecting-IP")))) {
+    c.header("Retry-After", "10");
+    return signInPage(c, next, true, "Too many sign-in requests from your network. Wait 10 seconds and try again.",
+      undefined, undefined, { status: 429, email });
+  }
   if (email.length > 254 || !/^[^@\s<>,;"]+@[^@\s<>,;"]+$/.test(email)) {
     return signInPage(c, next, true, "Enter a valid email address.", undefined, email);
   }

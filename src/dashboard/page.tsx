@@ -3,6 +3,7 @@ import { html } from "hono/html";
 import type { AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
+import { deskPaused } from "../desk/safeguards";
 
 const gap = "Not available right now";
 const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document
@@ -121,7 +122,9 @@ export async function dashboard(c: Context<AccountEnv>) {
             <section aria-labelledby="notices-h">
               <h2 id="notices-h">Notices</h2>
               {/* D-7: later rows add one read each. Up to three entries, newest first; page-written text, never an event's detail as HTML; an entry without a working destination is not shown. */}
-              <p>No notices yet</p>
+              {deskPaused(c.env)
+                ? <p>The desk is paused for everyone. Your agents wait and carry on by themselves. <a href="/status">See Status</a></p>
+                : <p>No notices yet</p>}
             </section>
           </div>
         </div>

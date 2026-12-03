@@ -106,11 +106,11 @@ it("The file is served with its version", async () => {
 
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 7");
-  expect(file).toContain("select(.version == 7)");
+  expect(file.split("\n")[1]).toBe("Version: 8");
+  expect(file).toContain("select(.version == 8)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(15);
-  for (const match of versions) expect(match[1]).toBe("7");
+  for (const match of versions) expect(match[1]).toBe("8");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));

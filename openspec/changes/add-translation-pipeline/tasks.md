@@ -58,7 +58,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - **Files:** `src/agents/agents.txt`, `test/agent-instructions.test.ts`, the version literals of the desk tests.
 
 - [x] 8.1 Test first: "Marks, dates, passage numbers and instruction versions match the contract"; extend the JSON example checker of `test/job-desk.test.ts` to the `translation` and `arbitration` examples; record the red run
-- [x] 8.2 Version 6 (D-12), built as Version 7 since `add-archive-mark-rules` took 6 (decision 166), in one commit with its tests; record the green run
+- [x] 8.2 Version 6 (D-12), built as Version 7 since `add-archive-mark-rules` took 6, and Version 8 at the merge with `main` since `add-desk-safeguards` took 7 (decision 173), in one commit with its tests; record the green run
 
 ## 9. Checks, cost and documents
 

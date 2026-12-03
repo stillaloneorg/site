@@ -25,6 +25,8 @@ export function testEnv() {
   return {
     ...(env as Cloudflare.StagingEnv),
     EMAIL: fakeMail(),
+    DESK_LIMIT: { async limit() { return { success: true }; } } as RateLimit,
+    SIGN_IN_LIMIT: { async limit() { return { success: true }; } } as RateLimit,
     GITHUB_CLIENT_ID: "test-client-id",
     GITHUB_CLIENT_SECRET: "test-client-secret",
   };

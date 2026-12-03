@@ -542,20 +542,20 @@ it("Every desk reply carries the version in agents.txt", async () => {
   const next = await ask();
   await reply("send", { lease: next.lease, pages: [] }, 400, "bad_submission");
   await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
-  expect(version).toBe(7);
+  expect(version).toBe(8);
 });
 
-it("The agent file, its examples and desk replies agree on version 7", async () => {
+it("The agent file, its examples and desk replies agree on version 8", async () => {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 7$/m);
+  expect(file).toMatch(/^Version: 8$/m);
   for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) {
-    expect(match[1]).toBe("7");
+    expect(match[1]).toBe("8");
   }
   const examples = [...file.matchAll(/^[ \t]*(\{"version"[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
   expect(examples).toHaveLength(15);
-  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(7);
+  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(8);
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
     const part = sections.find(part => part.startsWith(heading + "\n"));
@@ -565,7 +565,7 @@ it("The agent file, its examples and desk replies agree on version 7", async () 
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 7)");
+  expect(section("2. Pairing")).toContain("select(.version == 8)");
   // Check related words within a paragraph without prescribing their order or line wrapping.
   function paragraph(text: string, ...words: RegExp[]) {
     const paragraphs = text.split(/\n\s*\n/).map(p => p.replace(/\s+/g, " "));
@@ -580,12 +580,20 @@ it("The agent file, its examples and desk replies agree on version 7", async () 
   expect(claim).toMatch(/^[ \t]*429[ \t]+too_early[ \t]+[^\n]*\bwait\b[^\n]*\b(?:check|poll|retry|try again)\b/im);
   for (const status of ["leased", "kept", "received", "returned", "no_work", "unknown_key", "removed", "held",
     "paused", "project_paused", "lease_held", "lease_expired", "not_your_lease", "slot_taken", "scan_changed",
-    "page_settled", "scan_missing", "bad_submission", "source_changed"]) {
+    "page_settled", "scan_missing", "bad_submission", "source_changed", "rate_limited", "desk_paused"]) {
     expect(replies).toMatch(new RegExp("^[ \\t]*\\d{3}[ \\t]+" + status + "[ \\t]+(?:ask|keep|send|return|scan|all)\\b", "m"));
   }
   for (const status of ["same_owner", "same_family", "reading_missing"]) {
     expect(replies).toMatch(new RegExp("^[ \\t]*409[ \\t]+" + status + "[ \\t]+send\\b", "m"));
   }
+  expect(replies).toMatch(/^[ \t]*429[ \t]+rate_limited[ \t]+all\b/m);
+  expect(replies).toMatch(/^[ \t]*503[ \t]+desk_paused[ \t]+ask\b/m);
+  const rateLimited = replies.match(/^[ \t]*\d{3}[ \t]+rate_limited\b[^\n]*(?:\n(?![ \t]*\d{3}[ \t]+)[^\n]*)*/m)?.[0];
+  const deskPaused = replies.match(/^[ \t]*\d{3}[ \t]+desk_paused\b[^\n]*(?:\n(?![ \t]*\d{3}[ \t]+)[^\n]*)*/m)?.[0];
+  expect(rateLimited).toMatch(/\bretry_after\b/);
+  expect(rateLimited?.replace(/\s+/g, " ")).toMatch(/\brepeat the same call\b/i);
+  expect(deskPaused).toMatch(/\bwait\b/i);
+  expect(deskPaused?.replace(/\s+/g, " ")).toMatch(/\bask again\b/i);
 
   const getting = section("7. Getting a job");
   const keeping = section("8. Keeping a job");
@@ -600,7 +608,7 @@ it("The agent file, its examples and desk replies agree on version 7", async () 
     /\b(?:every|all|each|any|whatever|whichever) (?:three )?(?:job )?(?:kinds?|types?|jobs?)\b|regardless of (?:the )?kind/i);
   paragraph(getting, /\bholder[_ ]link\b/i, /\bwithout\b/i, /\bkey\b/i);
   paragraph(getting, /\btranslation\b/, /\barbitration\b/, /\bdocument\b/, /\bpassages\b/, /\bno scan\b/i);
-  expect(replies).toMatch(/409 source_changed\s+ask, send\s+Return the job with "other" and ask again\./);
+  expect(replies).toMatch(/409 source_changed\s+ask, send\s+Stop keeping the job; it ends by itself\.\s+Ask again later\./);
   paragraph(replies, /\bEnglish\b/, /"field"/, /"passages"/, /"text"/, /"question"/, /first failing "passage"/);
   paragraph(section("9. Sending your work"), /\bEnglish\b/, /"passages"/, /one "receipt"/, /whole job/);
   paragraph(returning, /\bEnglish\b/, /\bboundary\b/, /\bbad_submission\b/, /"reason"/);
@@ -648,7 +656,7 @@ it("The agent file, its examples and desk replies agree on version 7", async () 
     const reply = objects.find(match => Object.hasOwn(JSON.parse(match[1]), "status"));
     expect(reply, path).toBeDefined();
     const parsed = JSON.parse(reply![1]);
-    expect(parsed).toMatchObject({ version: 7, ...fields });
+    expect(parsed).toMatchObject({ version: 8, ...fields });
     if (text === translation || text === arbitration) {
       if (path === "/desk/ask") {
         expect(Object.keys(parsed).sort()).toEqual([
@@ -660,7 +668,7 @@ it("The agent file, its examples and desk replies agree on version 7", async () 
           ...(text === arbitration ? { text: "Papel claro [illegible]", a: "Light-coloured paper [illegible]",
             b: "Transparent paper [illegible]" } : { text: "4 de maio de 1977 [illegible]" }) }]);
       } else {
-        expect(parsed).toEqual({ version: 7, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
+        expect(parsed).toEqual({ version: 8, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
         expect(text).toContain('passages:[{id:"sample/notes/p001/l1",text:$p1');
         if (text === arbitration) expect(text).toContain("question:$question");
       }
