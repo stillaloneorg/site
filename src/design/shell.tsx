@@ -149,7 +149,7 @@ export function Shell({ title, theme, current, user, children }: HeaderProps & {
         <title>{title} · Still Alone</title>
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
         <link rel="stylesheet" href="/assets/v2/tokens.css" />
-        <link rel="stylesheet" href="/assets/v2/site.css" />
+        <link rel="stylesheet" href="/assets/v3/site.css" />
       </head>
       <body>
         <a class="saucer-skip" href="#main">Skip to content</a>

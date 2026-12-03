@@ -67,4 +67,4 @@ Review: `14-panel/prompts/review-fixes/revg-add-tracking-and-consent.out.md`, "a
 - [x] R.14 (nit 14) `measure.js` starts GA4 and Clarity in separate functions, each in its own `try`. Edited in place under `v1/`: the file has never been deployed (both IDs empty, branch not merged). 3,087 bytes raw, 1,220 gzip
 - [x] R.15 (nit 15) The privacy test finds the site's cookie list by `__Host-sa_session`; choice cookies and the `_ga` expiry lines assert no `Domain=`. Proof: a `Domain` on the `_ga` expiry turns "Declining clears only the tools' own cookies" red. A `domain` on the choice cookie cannot fail: Hono's `host` prefix drops it
 - [x] R.17 (nit 17) This change's decision rows renumbered 96–101 → 132–137 (96 to 131 go to four other changes)
-- [x] R.18 Green: `npm run typecheck` clean; `npm test` 319 of 319 in 20 files, 8.6 s; `openspec validate add-tracking-and-consent --strict` valid
+- [x] R.18 Green: `npm run typecheck` clean; `npm test` 319 of 319 in 20 files, 8.6 s (394 of 394 in 24 files after merging `main`); `openspec validate add-tracking-and-consent --strict` valid

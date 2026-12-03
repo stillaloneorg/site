@@ -39,9 +39,11 @@ const models = new Map<string, [string, string]>([
   ["gpt-6.2-astra", ["GPT-6.2 Astra", "OpenAI"]], ["gpt-6.2-sol", ["GPT-6.2 Sol", "OpenAI"]],
   ["gpt-6.1-terra", ["GPT-6.1 Terra", "OpenAI"]], ["gpt-6-luna", ["GPT-6 Luna", "OpenAI"]],
   ["grok", ["Grok", "xAI"]], ["muse-wonder-full-1.0", ["Muse Wonder Full 1.0", "Meta"]],
+  ["gemini-4-neon", ["Gemini 4 Neon", "Google"]],
 ]);
 const missing = "not measured yet";
 const suggestion = "No measured model is free of invented text yet.";
+const geminiNote = "Gemini 4 Neon (medium) declined to transcribe 4 of the 18 real documents in each of its three runs, answering that its output was blocked by content filters as resembling published material. Those answers are scored as readings with 94 to 99% character error and as failed checks: they bring its score for reading real scans to 0.0 and lower its faithfulness. On the other 14 documents its character error is 7 to 8%.";
 const unmarkedSuggestion = "A measured model has no red mark. The project has not chosen how to suggest readers yet.";
 const name = (id: string) => models.get(id)?.[0] ?? id;
 const provider = (r: Row) => models.get(r.model)?.[1];
@@ -752,6 +754,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
       <Section id="ladH">
         <p>The index weights reading on real scans at {count(w?.reading_real)}%, reading on generated pages at {count(w?.reading_generated)}% and faithfulness at {count(w?.faithfulness)}%.
           Reading reaches zero at {percent(data.zero_cer)} character error. Faithfulness reaches zero at {percent(data.zero_fail)} trap failures.</p>
+        {data.rows.some(row => row.row === "project/gemini-4-neon/medium") && <p>{geminiNote}</p>}
         <p>Each bracket starts with its highest median. A row joins while its range reaches that first row’s range. Ranges can overlap across brackets.
           Solid ticks show complete runs. Dashed ticks show incomplete runs. A spread above 1.5 points is labelled unstable.</p>
         <p class="mark-key">An open red circle marks invented text on at least two pages in at least two runs. A dashed circle means the mark is not yet testable.</p>
