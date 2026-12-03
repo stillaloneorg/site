@@ -88,6 +88,28 @@ npm run load-scans -- --env staging --project br-an --file ARX.0.0.197 --url <ho
 
 The loader refuses `--env production`, a dirty checkout or one whose HEAD differs from the fetched `origin/main`, a holder file whose fingerprint has changed, and a stored scan with a different fingerprint. The operator opens a pull request with the page list. Fred merges it.
 
+## Private seed and holds
+
+`seed` and `verify` need the Keychain entry `stillalone/cloudflare-r2-pool/<env>/site`, with Object Read on the scans bucket and Object Read & Write on the exports bucket. Fred runs `hold` and `release` with his Cloudflare token.
+
+```sh
+node scripts/pool.ts seed staging sample sample/f1
+```
+
+```sh
+node scripts/pool.ts verify staging sample <digest>
+```
+
+```sh
+node scripts/pool.ts hold staging --owner <person id> --family claude --note "<text>"
+```
+
+```sh
+node scripts/pool.ts release staging --owner <person id> --family claude
+```
+
+`seed` skips pages that are not settled and refuses a page whose raw text is missing or changed; `verify` rereads every object. `hold` and `release` print a command id first, and `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret.
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -130,6 +152,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Reading pipeline schema | `migrations/0007_reading_pipeline.sql` |
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
 | Reading pipeline tests | `test/reading-pipeline.test.ts` |
+| Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
+| Seed, verify, hold and release commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
+| Seed and hold tests | `test/hidden-tests.test.ts` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
