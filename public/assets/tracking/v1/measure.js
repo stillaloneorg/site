@@ -39,7 +39,7 @@
     if (window.location.pathname !== route) return;
     var loc = window.location;
     var hash = loc.hash;
-    if (!clarityId || !granted("__Host-sa_recordings") || loc.search !== "") return;
+    if (!clarityId || !granted("__Host-sa_recordings") || loc.href.split("#", 1)[0].indexOf("?") !== -1) return;
     if (hash !== "" && document.getElementById(decodeURIComponent(hash.slice(1))) === null) return;
     document.documentElement.setAttribute("data-clarity-mask", "true");
     window.clarity = window.clarity || function () {

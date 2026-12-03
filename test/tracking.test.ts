@@ -284,6 +284,7 @@ function fakePage(input: {
   let dataLayer: any;
   let clarity: any;
   const location = {
+    href: input.url,
     origin: parsed.origin,
     pathname: parsed.pathname,
     search: parsed.search,
@@ -410,18 +411,18 @@ function layerRows(dataLayer: any): unknown[][] {
 
 function expectGa(page: ReturnType<typeof fakePage>) {
   const entries = layerRows(page.window.dataLayer);
-  expect(entries.map(entry => entry[0]).sort()).toEqual(["config", "js"]);
-  const config = entries.find(entry => entry[0] === "config");
-  expect(config?.[1]).toBe("G-TEST123");
-  expect(config?.[2]).toEqual({
-    page_location: "https://example.test/benchmark",
-    page_title: "/benchmark",
-    page_referrer: "",
-    cookie_domain: "none",
-    cookie_expires: 15552000,
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false,
-  });
+  expect(entries).toEqual([
+    ["js", expect.any(Date)],
+    ["config", "G-TEST123", {
+      page_location: "https://example.test/benchmark",
+      page_title: "/benchmark",
+      page_referrer: "",
+      cookie_domain: "none",
+      cookie_expires: 15552000,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+    }],
+  ]);
   const text = JSON.stringify(entries, (_key, value) => value instanceof Date ? null : value);
   for (const needle of ["secret", "model=x", "#top"]) expect(text, needle).not.toContain(needle);
   expect(page.appended).toHaveLength(1);
@@ -814,6 +815,24 @@ describe("row 33: tracking and consent", () => {
     expect(denied.appended).toHaveLength(0);
   });
 
+  it("Only GA4 starts when recording consent is withdrawn between frames", async () => {
+    const page = fakePage({
+      url: "https://example.test/benchmark",
+      route: "/benchmark",
+      ga: "G-TEST123",
+      clarity: "clarity-test",
+      cookie: grantedBoth,
+    });
+    await runMeasure(page);
+    page.fire("load");
+    page.frame();
+    page.jar = "__Host-sa_analytics=granted; __Host-sa_recordings=denied";
+    page.frame();
+    expectGa(page);
+    expect(page.window.clarity).toBeUndefined();
+    expect(page.document.documentElement.getAttribute("data-clarity-mask")).toBeNull();
+  });
+
   it("A prerendered page starts only after it is shown", async () => {
     const page = fakePage({
       url: "https://example.test/benchmark?model=x#top",
@@ -849,6 +868,7 @@ describe("row 33: tracking and consent", () => {
     })));
     const blocked: Array<{ label: string; url: string; cookie?: string; ids?: string[] }> = [
       { label: "query", url: "https://example.test/about?x=1" },
+      { label: "empty query", url: "https://example.test/about?" },
       { label: "fragment", url: "https://example.test/about#x", ids: ["method"] },
       { label: "recordings denied", url: "https://example.test/about", cookie: "__Host-sa_recordings=denied; __Host-sa_analytics=granted" },
     ];
@@ -857,7 +877,9 @@ describe("row 33: tracking and consent", () => {
         ...about, url: item.url, cookie: item.cookie ?? about.cookie, ids: item.ids,
       })), item.label);
     }
-    const other = await start(fakePage({ ...about, url: "https://example.test/other" }));
+    const other = await start(fakePage({
+      ...about, url: "https://example.test/other", ga: "G-TEST123", cookie: grantedBoth,
+    }));
     expectNoClarity(other, "/other");
     expect(other.window.clarity).toBeUndefined();
     expect(other.window.dataLayer ?? []).toHaveLength(0);
