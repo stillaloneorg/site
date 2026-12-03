@@ -16,7 +16,7 @@
   - "Switches suppress data in HTML and both downloads; live visibility is independent": each switch against visitor HTML, owner view, accessible text and tables, links and both SVG files; the editor's inputs, errors and signed-in shell carry `data-private=""` (decision 181).
   - "Both cards show the empty finished-work state while the record lists accepted ledger work".
   - "Downloaded images open offline and honour privacy; deletion removes the card and preserves credit".
-  - No email, score, internal id or bio in downloads; escaped text; no page script; cache headers; a failed token-sheet, badge or board read gives 503 for both downloads.
+  - No email, score, internal id or bio in downloads; escaped text; no page script; cache headers; no token name (`--…`) and no easter-egg name in either SVG; a failed token-sheet, badge or board read gives 503 for both downloads.
 - [ ] 2.2 `src/profiles/` page, editor, card and downloads (D-1, D-4 to D-9), one `// row 21` block in `src/index.tsx`.
 - [ ] 2.3 `src/accounts/session.ts` `safeNext`: `/account`. `src/desk/people.ts` `deleteAccount`: clear `line` and `links`; run every test file that calls it.
 - [ ] 2.4 `src/design/shell.tsx` avatar menu and its expectation in `test/design.test.ts` (D-10).
