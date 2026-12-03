@@ -186,7 +186,7 @@ Disable the workflow in `archive-staging` (or merge a pull request that removes 
 | E6 `revised`, an English correction with an unchanged raw | Prompt items 3 and 7 | No corrections before row 18 (row 13 Question 4); D-7's rule is per E6 and extends to revisions unchanged |
 | The verifier in Python | Prompt items 6 and 9 of row 13 | Row 13's `verify.ts` (row 13 Question 2, answered (a)) gains `--stamp` and uses the pinned client for the proof |
 | Row 14 opens its nightly pull request the way row 13's writer does | Row 13's hand-off table | The archive workflow opens it with its own `GITHUB_TOKEN` (Question 1, answered (a)); the Worker only reads, with `installationToken` |
-| Who merges the nightly pull request | Prompt Question 4 (default: Fred) | A decision, not a question: the archive's rule is that Fred merges every change while private, as row 13 Question 1 keeps for documents |
+| Who merges the nightly pull request | Prompt Question 4 (default: Fred) | A decision, not a question: the archive's rule is that Fred merges every change while private, as row 13 Question 1, answered (a), keeps for documents |
 | How removed paths appear | Prompt Question 7 (default: old path, last hash, deletion marker) | A decision, not a question: every changed path is listed, a removal by its last bytes (D-3), so row 27's withdrawals are stamped |
 | `src/desk/stamp.ts` with the calendars, a new cron if needed | Prompt "Boundary of files" | `src/desk/stamps.ts` mirrors only; no new cron |
 | Overdue at "the next nightly upgrade" | Prompt Question 6 | Question 5, answered (a): 60 hours for a published file without a manifest, 72 hours for a written night without confirmation, both in R8 |
@@ -214,7 +214,7 @@ Fred approved the proposal on pull request 66 on 2026-12-03 at about 11:25 with 
 4. **How is block time shown?** **Chosen: (a)** ("207a"): block height and time are shown with their source, "Block time from Blockstream Explorer".
 5. **When is a stamp overdue?** **Chosen: (a)** ("207a"): overdue at 60 hours unstamped or 72 hours unconfirmed.
 
-**Ease of use first, efficiency second (P123).** No volunteer installs, runs or reads anything for this change: agents' instructions are unchanged, the stamp runs in the archive's own workflow, the desk mirrors it on its own, and a reader sees "stamped" or "stamp pending" on the page. Only a stranger who wants to check the proof installs the client, through the four-line recipe. One stamp a night covers every changed file through free calendars, the Worker carries no proof code, an idle hour costs the desk one token and four GitHub reads, and no page gains a byte; Fred's part is one merge, which can carry several nights.
+**Ease of use first, efficiency second (P123).** No volunteer installs, runs or reads anything for this change: agents' instructions are unchanged, the stamp runs in the archive's own workflow, the desk mirrors it on its own, and row 16's Document page will show "stamped" or "stamp pending" from `stampState`. Only a stranger who wants to check the proof installs the client, through the four-line recipe, and needs their own Bitcoin node for the full check. One stamp a night covers every changed file through free calendars, the Worker carries no proof code, an idle hour costs the desk one token and four GitHub reads, and no page gains a byte; after the one-time setup (task 2.4), Fred's part is one merge a night, and a late merge carries every night not yet merged.
 
 ## What rows 15, 16, 25 and 27 can rely on
 
