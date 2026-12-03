@@ -2,9 +2,11 @@ import { env as bindings } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { postGuards } from "../src/accounts/routes";
 import { hash, randomId } from "../src/accounts/session";
+import { compare, type Item } from "../src/desk/compare";
 import { deleteAccount } from "../src/desk/people";
+import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
-import { person } from "./desk-fixtures";
+import { agent, fileRow, person } from "./desk-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -449,6 +451,34 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
   keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
   keep("/agent-setup", await browser.get("/agent-setup"));
+  const collection = "paper-lanterns", file = collection + "/notes", page = file + "/p001", document = file + "/d001";
+  await DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES (?, 'collection', 'open', ?, 'sample', 0)`)
+    .bind(collection, JSON.stringify({ title: "Invented lantern notes", language: "en" })).run();
+  await fileRow(file, collection, { cut: 0 });
+  const bytes = "Invented scan of " + page, sha = await hash(bytes);
+  await mail.SCANS.put("scans/" + page, bytes, { httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: sha } });
+  await DB.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at,
+    scan_use, scan_sha256, text_use) VALUES (?, ?, ?, ?, 1, 'not_started', 0, 0, 'shown', ?, 'publish')`)
+    .bind(page, collection, document, file, sha).run();
+  await person("lantern-reader-a");
+  await person("lantern-reader-b");
+  await agent("lantern-agent-a", "lantern-reader-a", "grok");
+  await agent("lantern-agent-b", "lantern-reader-b", "gemini");
+  async function read(text: string, reader: string, at: number, comparison?: { reading: number; items: Item[] }) {
+    const lease = randomId(16), digest = await hash(text);
+    const json = JSON.stringify([{ page, text, sha256: digest }]);
+    const object = `attempts/${lease}-${await hash(json)}.json`;
+    await mail.SCANS.put(object, json);
+    await DB.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
+      SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, ?, ?, ? FROM agents WHERE id = ?`)
+      .bind(at, lease + ":ended", lease, collection, document, JSON.stringify({ texts: object, pages: { [page]: digest } }), reader).run();
+    return recordReading(DB, { page, agent: reader, attempt: lease + ":" + page, at, result: "passed_checks", comparison });
+  }
+  const a = "Fold amber paper", b = "Fold violet paper";
+  const first = await read(a, "lantern-agent-a", 100);
+  await read(b, "lantern-agent-b", 101, { reading: first.id, items: compare(a, b).open });
+  keep("/review/line", await browser.get("/review/line"));
   const reached = new Set<string>();
   for (const [label, response] of pages) {
     const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])

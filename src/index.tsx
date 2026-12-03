@@ -103,5 +103,10 @@ app.get("/benchmark", jsxRenderer(), benchmarkPage);
 app.get("/benchmark/chart/:file", benchmarkChart);
 // end row 26
 
+// row 11: settle queue
+import { review } from "./desk/review";
+app.route("/review", review);
+// end row 11
+
 export { app };
 export default { fetch: app.fetch, scheduled };

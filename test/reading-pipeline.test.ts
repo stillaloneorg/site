@@ -646,7 +646,7 @@ const item = (a_start: number, a_end: number, b_start: number, b_end: number): I
   ({ a_start, a_end, b_start, b_end });
 // For an unmatched word or a group spanning the entire page, both spans cover all raw bytes.
 const whole = (a: string, b: string) => item(0, bytes(a), 0, bytes(b));
-type Side = Choice["side"];
+type Side = Extract<Choice, { side: string }>["side"];
 
 // Expected offsets and literal slices are independent of the comparison code.
 type ExpectedSpan = [number, number, number, number, string, string];
