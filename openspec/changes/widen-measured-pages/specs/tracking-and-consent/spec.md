@@ -6,11 +6,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: Every page a person browses can carry measurement, except the secret-link pages
-A path SHALL be *eligible* unless it is `/l`, `/pair`, `/sign-in/confirm` or `/_gallery`, or starts with one of them followed by `/`; no other path SHALL be left out by name. The Worker SHALL add the consent notice or the measurement loader only to a response to a GET request on an eligible path whose content type is HTML and whose status is 200, 404 or 500, and only when `GA4_MEASUREMENT_ID` or `CLARITY_PROJECT_ID` is a non-empty string; such a response is an *eligible page*. Every other response SHALL pass unchanged. Signed-in and signed-out requests SHALL be treated alike. The notice SHALL appear only on an eligible page with status 200 other than `/terms`; `/terms` and the 404 and 500 pages SHALL carry at most the loader. The loader's `data-route` SHALL be the request path; on a 404 or 500 page it SHALL also carry `data-label` equal to `/404` or `/500`. Every eligible page, whatever the cookies, SHALL carry `Cache-Control` containing `private`, and SHALL keep any `no-store` already set. The form's `back` SHALL count as an eligible path only when it starts with `/`, resolves against the site's origin to that same origin and that same pathname, and that pathname is eligible. Every GET route registered with a parameter or a wildcard in its path SHALL either be left out by name or be named in the test suite's reviewed list, so that a route carrying a secret in its address cannot be measured by default.
+A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either followed by `/`, or is exactly `/sign-in/confirm` or `/_gallery`; no other path SHALL be left out by name. The Worker SHALL add the consent notice or the measurement loader only to a response to a GET request on an eligible path whose content type is HTML and whose status is 200, 404 or 500, and only when `GA4_MEASUREMENT_ID` or `CLARITY_PROJECT_ID` is a non-empty string; such a response is an *eligible page*. Every other response SHALL pass unchanged. Signed-in and signed-out requests SHALL be treated alike. The notice SHALL appear only on an eligible page with status 200 that is not `/terms` and does not send `Referrer-Policy: no-referrer`; every other eligible page SHALL carry at most the loader. On a 200 page the loader's `data-route` SHALL be the request path. On a 404 or 500 page the loader SHALL carry `data-label` equal to `/404` or `/500` and no `data-route`, and the response SHALL hold the requested path or query nowhere. Every eligible page, whatever the cookies, SHALL carry `Cache-Control` containing `private`, and SHALL keep any `no-store` already set. Every route registered for GET or for all methods whose path has a parameter or a wildcard SHALL either be left out by name or be named, with its reason, in the test suite's reviewed list, so that a route carrying a secret in its address cannot be measured by default.
 
 #### Scenario: Pages a person browses carry measurement
 - **GIVEN** both vars hold test values
-- **WHEN** `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, `/benchmark`, `/analytics`, `/rankings`, `/sign-in`, `/dashboard` and `/agent-setup` are requested signed out with `__Host-sa_analytics=granted` and `__Host-sa_recordings=granted`, and `/sign-up` with a pending sign-up and the same cookies
+- **WHEN** `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, `/benchmark`, `/analytics`, `/rankings`, `/sign-in`, `/dashboard` and `/agent-setup` are requested signed out with `__Host-sa_analytics=granted` and `__Host-sa_recordings=granted`, `/sign-up` with a pending sign-up and the same cookies, and `/sign-out-everywhere` signed in with the same cookies
 - **THEN** each response is 200 with one `<script defer src="/assets/tracking/v2/measure.js"` whose `data-route` is the request path, with `data-ga` and `data-clarity`, no `data-label` and no notice
 - **AND** the same requests with no choice cookie each carry one `aside.consent` whose hidden `back` is the request path, except `/terms`, which carries no notice
 - **AND** none of these responses sends `Referrer-Policy: no-referrer`
@@ -21,18 +21,23 @@ A path SHALL be *eligible* unless it is `/l`, `/pair`, `/sign-in/confirm` or `/_
 - **THEN** no response contains `measure.js`, an `aside.consent` element or either test value
 - **AND** the same holds with no choice cookie
 
-#### Scenario: Error pages are counted under a fixed label, without a notice
+#### Scenario: Error pages are counted under a fixed label, without the path or a notice
 - **GIVEN** both vars hold test values
-- **WHEN** `/no-such-page/marta@example.org` (404) and, with a session cookie and a database whose reads throw, `/status` (500) are requested with both choice cookies `granted`
-- **THEN** each response carries one `v2` loader with `data-label` equal to `/404` or `/500` respectively, `data-ga` and `data-clarity`, and no `aside.consent`
-- **AND** no attribute other than `data-route` contains `no-such-page` or `marta@example.org`
+- **WHEN** `/no-such-page/marta@example.org?t=abc` (404) and, with a session cookie and a database whose reads throw, `/status?x=marta` (500) are requested with both choice cookies `granted`
+- **THEN** each response carries one `v2` loader with `data-label` equal to `/404` or `/500` respectively, `data-ga` and `data-clarity`, no `data-route` and no `aside.consent`
+- **AND** neither response contains `no-such-page`, `marta` or `abc`
 - **AND** each keeps `Referrer-Policy: no-referrer` and carries `Cache-Control: private, no-store`
 - **AND** with no choice cookie neither response carries the notice or the loader
+
+#### Scenario: A page that sends no-referrer never gets the notice
+- **GIVEN** both vars hold test values and an app that mounts the measurement middleware before a GET route answering 200 HTML with `Referrer-Policy: no-referrer`
+- **WHEN** that route is requested with no choice cookie, and again with both cookies `granted`
+- **THEN** the first response has no `aside.consent` and no loader, and the second has the loader and no `aside.consent`
 
 #### Scenario: Signed-in pages are eligible and private
 - **GIVEN** both test values, a valid session, and both cookies `granted`
 - **WHEN** `/dashboard`, `/agent-setup` and `/roadmap` are requested
-- **THEN** each response contains one `v2` loader with `data-route` equal to its path and `data-clarity` equal to the test value, and `Cache-Control` containing `private, no-store`
+- **THEN** each response contains one `v2` loader with `data-route` equal to its path and `data-ga` and `data-clarity` equal to the test values, and `Cache-Control` containing `private, no-store`
 
 #### Scenario: Pages without a cache header become private
 - **GIVEN** both test values
@@ -46,15 +51,39 @@ A path SHALL be *eligible* unless it is `/l`, `/pair`, `/sign-in/confirm` or `/_
 - **THEN** no response contains the notice or `measure.js`
 - **AND** `/` carries no `Cache-Control`, as without this capability
 
-#### Scenario: The form returns only to an eligible path on the site
-- **WHEN** a same-origin form posts `offer=analytics` and `analytics=granted` with `back` set in turn to `/dashboard?x=1#y`, `/`, `//other.example/x`, `/\other.example/x`, `/a/../l/x`, `/sign-in/confirm` and `/pair/approve`
-- **THEN** the first two replies are 303 to `/dashboard` and `/`, and every other reply is 303 to `/terms#cookie-choices`
-
 #### Scenario: A route with a parameter must be left out or reviewed
-- **GIVEN** the GET routes registered on the app
+- **GIVEN** the routes registered on the app for GET or for all methods
 - **WHEN** the route check runs
-- **THEN** every route whose path has `:` or `*` is either left out by name (`/l/:token`) or in the reviewed list (`/benchmark/chart/:file`)
+- **THEN** every route whose path has `:` or `*` is either left out by name (`/l/:token`) or in the reviewed list (`/*`, `/agents/*`, `/desk/*`, `/benchmark/chart/:file`)
 - **AND** the same check, given the registered routes plus a GET route `/x/:token`, fails and names `/x/:token`
+
+### Requirement: The choices are a form post to the Terms address
+`POST /terms` SHALL accept, with the account POST guards (same-origin check, `no-store`) and whether or not a var is set: `offer`, repeated, naming `analytics` or `recordings`; checkboxes `analytics` and `recordings` whose only value is `granted`; `decline`; and `back`. For each offered tool it SHALL set that tool's cookie to `granted` when its box was ticked and `decline` is absent, and to `denied` otherwise, and SHALL leave a tool that was not offered unchanged. Each cookie SHALL last 180 days, with Secure, SameSite=Lax and Path=/, and SHALL NOT be HttpOnly, so that the loader can recheck it. When analytics is set to `denied` it SHALL expire the request cookies `_ga` and every one whose name starts with `_ga_`; when recordings is set to `denied` it SHALL expire `_clck` and `_clsk`, host-only and for the request's host; it SHALL expire no other cookie. It SHALL answer 303 to `back` without its query or fragment when that path starts with `/`, can be parsed against the site's origin, resolves to that origin and that same pathname, and is eligible once percent-decoded; and to `/terms#cookie-choices` otherwise, including when any of these steps fails. No `offer`, an unknown `offer`, or a box value other than `granted` SHALL answer 400 and set nothing. Neither a GET nor a POST of `/terms` SHALL record an acceptance of the Terms.
+
+#### Scenario: Allowing one tool and returning
+- **WHEN** a same-origin form posts `offer=analytics`, `offer=recordings`, `recordings=granted` and `back=/benchmark?model=x`
+- **THEN** the reply is 303 to `/benchmark`, sets `__Host-sa_recordings=granted` and `__Host-sa_analytics=denied`, each with `Max-Age=15552000`, `Secure`, `SameSite=Lax` and `Path=/`, without `HttpOnly`
+- **AND** no Terms acceptance is written
+
+#### Scenario: A tool that was not offered keeps its choice
+- **GIVEN** a request carrying `__Host-sa_recordings=granted`
+- **WHEN** it posts `offer=analytics` and `analytics=granted`
+- **THEN** the reply sets `__Host-sa_analytics=granted` and sets no `__Host-sa_recordings` cookie
+
+#### Scenario: Declining clears only the tools' own cookies
+- **GIVEN** `GA4_MEASUREMENT_ID` empty and a request carrying `_ga=GA1.1.1`, `_ga_ABC123=GS1.1`, `_clck=x`, `_clsk=y` and `_gat_other=1`
+- **WHEN** it posts `offer=analytics`, `offer=recordings`, `analytics=granted`, `decline=all` and `back=/l/token`
+- **THEN** the reply is 303 to `/terms#cookie-choices`, sets both choice cookies to `denied`, expires `_ga`, `_ga_ABC123`, `_clck` and `_clsk` with `Max-Age=0`, and leaves `_gat_other` alone
+
+#### Scenario: A cross-site post or a malformed form changes nothing
+- **WHEN** a post with a foreign `Origin` sends `offer=analytics` and `analytics=granted`, a same-origin post sends `offer=ads`, and a same-origin post sends `offer=analytics` and `analytics=yes`
+- **THEN** the first reply is 403, the others are 400, and none sets a cookie
+
+#### Scenario: The form returns only to an eligible path on the site
+- **WHEN** a same-origin form posts `offer=analytics` and `analytics=granted` with `back` set in turn to `/dashboard?x=1#y`, `/`, `//other.example/x`, `/\other.example/x`, `/.//other.example`, `//[`, `/a/../l/x`, `/%6c/x`, `/%E0%A4%A`, `/sign-in/confirm` and `/pair/approve`
+- **THEN** the first two replies are 303 to `/dashboard` and `/`, and every other reply is 303 to `/terms#cookie-choices`, none of them a 500
+- **AND** `/%2F%2Fx` and `/%5Cx` answer 303 to exactly those same-origin paths
+
 
 
 ### Requirement: Each tool follows only its own choice
@@ -94,7 +123,7 @@ Each tool SHALL be offered and loaded only when its own var is set, and SHALL be
 - **AND** on `/roadmap` with the same cookies the film still shows its local poster and no `youtube` URL in any `src`
 
 ### Requirement: The choices can be read and changed on the privacy page
-`/terms` SHALL contain, inside `section#privacy`, an element with `id="cookie-choices"`. Beside it the page SHALL state the saved choice of each configured tool (allowed, declined or not chosen) and hold, for each configured tool, its own form offering that tool alone with an "Allow" and a "Decline" button, which works without JavaScript. With no tool configured it SHALL say that the site measures no visits now. `/terms` and every eligible page where the notice may appear SHALL NOT send `Referrer-Policy: no-referrer`, so that their forms pass the origin check. The privacy text SHALL:
+`/terms` SHALL contain, inside `section#privacy`, an element with `id="cookie-choices"`. Beside it the page SHALL state the saved choice of each configured tool (allowed, declined or not chosen) and hold, for each configured tool, its own form offering that tool alone with an "Allow" and a "Decline" button, which works without JavaScript. With no tool configured it SHALL say that the site measures no visits now. `/terms`, when it answers 200, SHALL NOT send `Referrer-Policy: no-referrer`, so that its forms pass the origin check; the notice appears only on pages that do not send it. The privacy text SHALL:
 
 - list `__Host-sa_analytics`, `__Host-sa_recordings`, Google Analytics's cookies and Microsoft Clarity's cookies, with their lifetimes and the condition that each vendor's are set only after its own consent;
 - say what a page view sends to Google and what a recording sends to Microsoft, that all text and inputs are hidden from recordings, and what is never sent;
@@ -116,7 +145,7 @@ It SHALL keep the film paragraph, which says the poster is local and Play loads 
 - **AND** each says that the page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool, and that an error page gives Google only “/404” or “/500”
 
 ### Requirement: The loader starts each granted tool after paint
-`measure.js` SHALL wait for the page's `load` event and two animation frames, which do not run in a hidden tab, and SHALL run once. It SHALL stop if `location.pathname` differs from `data-route`. When the loader carries `data-label`, GA4 SHALL receive that label in place of `data-route`, and Clarity SHALL NOT start. For each tool with an attribute, it SHALL recheck that tool's own cookie in `document.cookie` immediately before starting it, and skip that tool unless it reads `granted`.
+`measure.js` SHALL wait for the page's `load` event and two animation frames, which do not run in a hidden tab, and SHALL run once. It SHALL stop if `location.pathname` differs from `data-route`. When the loader carries `data-label` and no `data-route`, it SHALL skip that check, GA4 SHALL receive the label in place of a route, and Clarity SHALL NOT start. For each tool with an attribute, it SHALL recheck that tool's own cookie in `document.cookie` immediately before starting it, and skip that tool unless it reads `granted`.
 
 For GA4 it SHALL configure GA4 once and only then append Google's `gtag.js` for `data-ga`, with:
 
@@ -124,7 +153,7 @@ For GA4 it SHALL configure GA4 once and only then append Google's `gtag.js` for 
 - host-only cookies of 180 days;
 - Google signals and ad personalisation off.
 
-For Clarity it SHALL skip when the address has a `?` before any fragment, or when `location.hash` is not empty and names no element `id` on the page. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`.
+For Clarity it SHALL skip when the address has a `?` before any fragment, when `location.hash` is not empty and names no element `id` on the page, or when `document.referrer` contains `?` or `#`. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`.
 
 After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, expire `_clck` and `_clsk` and reload the page when the recordings cookie no longer reads `granted`. `measure.js` itself SHALL push no other command or event, apart from gtag's `js` start command, which carries only the time; what each vendor's script sends on its own is checked on real requests (design D-5). The page SHALL work unchanged when any of these scripts fails to load.
 
@@ -148,7 +177,13 @@ After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, e
 - **AND** when only the analytics cookie changes, the page is not reloaded
 
 #### Scenario: An error page gives GA4 only its label and starts no recording
-- **GIVEN** `measure.js` at `https://example.test/no-such-page/marta@example.org` with `data-route="/no-such-page/marta@example.org"`, `data-label="/404"`, `data-ga` and `data-clarity` set, and both choice cookies `granted`
+- **GIVEN** `measure.js` at `https://example.test/no-such-page/marta@example.org` with `data-label="/404"`, no `data-route`, `data-ga` and `data-clarity` set, and both choice cookies `granted`
 - **WHEN** `load` fires and two frames pass
 - **THEN** `dataLayer` holds one `config` call whose `page_location` is `https://example.test/404` and `page_title` is `/404`, and no value pushed contains `no-such-page` or `marta`
 - **AND** no Clarity script is appended and the root carries no mask attribute
+
+#### Scenario: Clarity does not start after a page whose address had a query
+- **GIVEN** `measure.js` with `data-route="/about"`, `data-clarity` and `data-ga` set, at `https://example.test/about`, both choice cookies `granted`, and `document.referrer` equal to `https://example.test/rankings?find=marta_r`
+- **WHEN** `load` fires and two frames pass
+- **THEN** GA4 starts as on any page, with an empty `page_referrer`, and no Clarity script is appended
+- **AND** with `document.referrer` equal to `https://example.test/rankings`, Clarity starts

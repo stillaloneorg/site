@@ -4,11 +4,12 @@ Row 33 (`add-tracking-and-consent`, on `main` at `73a36c2`) lets GA4 and Microso
 
 ## What Changes
 
-- **Every page, except a short list.** The exact allowlist becomes four paths left out by name: `/l/…`, `/pair…`, `/sign-in/confirm` (the page the `/l/…` link lands on, which shows the email address) and `/_gallery`. Every other GET request that answers HTML with status 200, 404 or 500 can carry measurement. Things that are not pages stay out as today, because they are not HTML GET responses: POSTs, redirects, `/desk/*`, `/agents/*`, `/health`, `/agents.txt`, chart files.
-- **Error pages count under a fixed label.** A 404 or 500 page gives GA4 `/404` or `/500`, never the address the visitor typed. Clarity does not record error pages (Open Question 1). Error pages show no notice: they send `Referrer-Policy: no-referrer`, so a form on them would be refused.
+- **Every page, except a short list.** The exact allowlist becomes four paths left out by name: `/l/…`, `/pair…`, `/sign-in/confirm` (the page the `/l/…` link lands on, which shows the email address; Open Question 4) and `/_gallery`. Every other GET request that answers HTML with status 200, 404 or 500 can carry measurement. Things that are not pages stay out as today, because they are not HTML GET responses: POSTs, redirects, `/desk/*`, `/agents/*`, `/health`, `/agents.txt`, chart files. Rankings, Analytics and Dashboard, whose requirements allowed no script beyond the shell's, gain row 33's after-consent exception.
+- **Error pages count under a fixed label.** A 404 or 500 page carries the loader with `/404` or `/500` and nothing of the address the visitor typed, and GA4 receives only that label. Clarity does not record error pages (Open Question 1).
+- **The notice never sits where its form would fail.** It is added only to a 200 page that does not send `Referrer-Policy: no-referrer` (such a page posts with `Origin: null` and is refused). Error pages send it, so they never ask; a future page that sends it is safe without anyone remembering.
 - **`/terms` measures after a yes and never asks.** Its "Your choice" section stays the one place to change or withdraw a choice; it never shows the notice.
-- **A check replaces the allowlist's safety.** A test lists every GET route whose path has a parameter (`/l/:token`, `/benchmark/chart/:file` today) and fails when a new one is neither left out by name nor reviewed in the test. A query or fragment never reaches either tool already (GA4 gets the path only; Clarity skips any address with `?`), so a secret in the path is the only way left, and this test is what catches it.
-- **Loader, version 2.** `/assets/tracking/v2/measure.js` reads an optional `data-label`. `v1` stays for cached pages.
+- **A check replaces the allowlist's safety.** A test lists every route registered for GET or all methods whose path has a parameter or wildcard and fails when a new one is neither left out by name nor reviewed in the test. A query or fragment never reaches either tool (GA4 gets the path only; Clarity skips an address with `?`, and now also a page reached from an address with `?`), so a secret in the path is the only way left, and this test is what catches it.
+- **Loader, version 2.** `/assets/tracking/v2/measure.js` reads an optional `data-label`, and Clarity does not start when the previous page's address had a query (a Rankings search for a handle, for example). `v1` stays for cached pages.
 - **Where the notice can send a visitor back.** After the notice's form, `back` returns to any eligible path on the site, checked so that it can never leave the site.
 - **Privacy text.** The sentence "Sign-in, agent pairing, the desk, this page and error pages send nothing to either tool" is replaced: the emailed sign-in link and its confirmation page, agent pairing and the desk send nothing; an error page gives Google only `/404` or `/500` and is not recorded.
 
@@ -18,9 +19,9 @@ Not built: per-page lists, a token detector at run time, labels for pages that n
 
 - **Ease of use (P123, first):** a newcomer sees the same one notice on whatever page they land on first, Home and sign-in included, and is asked once per tool. Nothing new to install, read or click. **Efficiency (second):** no database read, no new request, no new script before a yes; the check per response is a path comparison.
 - **Pages now measured after a yes:** `/` (Home), `/analytics`, `/rankings`, `/dashboard`, `/terms`, `/sign-in`, `/sign-up`, `/sign-out-everywhere`, the 404 and 500 pages, the six of row 33, and every page later rows add.
-- **Left out:** `/l/…` (it only redirects), `/sign-in/confirm` (where that link lands; it shows the email address), `/pair` and `/pair/approve` (the pairing link and its check word), and the staging-only `/_gallery`. `/sign-in/confirm` is not in P132's words: it is read here as the sign-in link's own page, the same way `/pair/approve` is part of `/pair…`.
+- **Left out:** `/l/…` (it only redirects), `/sign-in/confirm` (where that link lands; it shows the email address; not in P132's words, so Open Question 4), `/pair` and `/pair/approve` (the pairing link and its check word), and the staging-only `/_gallery`.
 - **Home today is row 02's placeholder,** without the site's stylesheet, so the notice would show unstyled there until row 23 replaces it. No environment that holds an ID serves the placeholder today (staging has none; production is not promoted, P78).
-- **Open Questions:** three, in `design.md` (Clarity on error pages; pages that name a person; the Terms version). Each has a suggested answer.
+- **Open Questions:** four, in `design.md` (Clarity on error pages; pages that name a person; the Terms version; `/sign-in/confirm`). Each has a suggested answer, and the spec is written at the suggestions.
 
 ## Capabilities
 
@@ -28,10 +29,11 @@ Not built: per-page lists, a token detector at run time, labels for pages that n
 
 - `tracking-and-consent` (row 33): which pages can carry measurement (renamed requirement), where the notice shows, the loader's fixed label, the privacy page's referrer rule and the sentence on unmeasured pages.
 - `static-pages` (row 25): the loader's path in the page-script limit becomes `/assets/tracking/v2/measure.js`.
+- `rankings` (row 19), `analytics-page` (row 24), `dashboard` (row 22): their page-script limits gain row 33's exception for a consenting visitor's loader.
 
 ## Impact
 
-- **Code (in the build):** `src/tracking/consent.tsx` (`eligible` set → `leftOut` list and `eligiblePath()`; status 404 and 500; `data-label`; no notice on `/terms` and errors; loader `v2`), `public/assets/tracking/v2/measure.js` (new; `v1` kept), `src/pages/terms.tsx` (one sentence), `test/tracking.test.ts`. Callers of the exported `eligible`: only `src/tracking/consent.tsx` itself.
+- **Code (in the build):** `src/tracking/consent.tsx` (`eligible` set → two short lists and `eligiblePath()`; status 404 and 500; `data-label`; no notice on `/terms` or on a `no-referrer` response; `destination()`; loader `v2`), `public/assets/tracking/v2/measure.js` (new; `v1` kept), `src/pages/terms.tsx` (one sentence), `test/tracking.test.ts`, `test/agent-pairing.test.ts` (its no-`no-referrer` check visits every page that can show the notice). Callers of the exported `eligible`: only `src/tracking/consent.tsx` itself.
 - **Not touched:** `src/index.tsx` (the `// row 33` block stays as it is), route handlers and renderers, `src/accounts/`, `src/agents/`, `src/design/`, `public/_headers`, `wrangler.jsonc` (both IDs stay empty), `migrations/`, `TERMS_VERSION` (Open Question 3).
 - **Database:** none.
 - **Knowledge layer (in the build):** `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": allowlist → left-out list), `docs/decisions.md`.

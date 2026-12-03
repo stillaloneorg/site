@@ -5,30 +5,30 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 1. Proposal
 
 - [x] 1.1 Read `main` at `73a36c2`, row 33's change, code and tests, the routes of rows 04, 06, 19, 22, 24, 25 and 26, and the planning files named in `design.md` → Context
-- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-13, three Open Questions), the `tracking-and-consent` and `static-pages` deltas
+- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-13, Open Questions), the `tracking-and-consent`, `static-pages`, `rankings`, `analytics-page` and `dashboard` deltas
 - [x] 1.3 `npx --yes --package=@fission-ai/openspec@1.3.1 -- openspec validate widen-measured-pages --strict` green
-- [ ] 1.4 Draft review: Astra high, Gemini Neon high and Grok, each read-only; one round of fixes, refusals in `design.md`
+- [x] 1.4 Draft review: Astra high, Gemini Neon high and Grok, each read-only, each "ready after fixes"; one round of fixes, refusals in `design.md`
 - [ ] 1.5 Final-text review: Fable (read-only); blockers fixed in one commit
 - [ ] 1.6 Pull request `feat/widen-measured-pages--proposal` → `feat/widen-measured-pages`
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred answers Open Questions 1 to 3 and approves; answers recorded in `design.md` and applied (Question 1 at (b) changes D-3, D-9, D-11 and two scenarios)
+- [ ] 2.1 Fred answers Open Questions 1 to 4 and approves; answers recorded in `design.md` and applied (Question 1 at (b) changes D-3, D-9, D-11 and two scenarios; Question 4 at (b) or (c) changes D-1, D-2 and the left-out scenario)
 - [ ] 2.2 Proposal merged into `feat/widen-measured-pages`; `main` merged in if it moved
 
 ## 3. Tests first
 
 - **Files:** `test/tracking.test.ts`.
 
-- [ ] 3.1 Write the scenario tests of the renamed requirement (pages a person browses; secret-link pages and non-pages; error pages under a label; signed-in pages including `/dashboard`; pages without a cache header; no IDs; `back`; the route check) and of the changed requirements (privacy page; the error-page loader scenario). The route check reads `app.routes` from `src/index.tsx`, keeps GET routes whose path has `:` or `*`, and expects each to fail `eligiblePath` or be in a one-entry reviewed list `["/benchmark/chart/:file"]`; it is a function of the route list, so the test also feeds it the real list plus `/x/:token` and expects that name back. Record the red run
+- [ ] 3.1 Write the scenario tests of the renamed requirement (pages a person browses; secret-link pages and non-pages; error pages under a label; signed-in pages including `/dashboard`; pages without a cache header; no IDs; `back`; the route check) and of the changed requirements (privacy page; the error-page loader scenario). The route check reads `app.routes` from `src/index.tsx`, keeps GET routes whose path has `:` or `*`, and expects each to fail `eligiblePath` or be in a one-entry reviewed list `["/benchmark/chart/:file"]`; it is a function of the route list, so the test also feeds it the real list plus `/x/:token` and expects that name back. Also: the no-referrer scenario mounts `measurement` on a small Hono app; Home has no `main`, so the notice and loader helpers' `</main>` check is skipped for `/` until row 23; `test/agent-pairing.test.ts` "No page holding a guarded form sends no-referrer" visits every page of the first scenario with test IDs. Record the red run
 - [ ] 3.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule
 
 ## 4. Build
 
 - **Files:** `src/tracking/consent.tsx`, `public/assets/tracking/v2/measure.js` (new; `v1` untouched), `src/pages/terms.tsx` (one sentence, D-11).
 
-- [ ] 4.1 Replace `eligible` with the left-out list and `eligiblePath()` (D-1); widen the middleware to status 200, 404 and 500; no notice on `/terms` or on 404 and 500; `data-label` on 404 and 500 (D-3); `destination()` per D-10; the loader tag points to `v2`
-- [ ] 4.2 Write `v2/measure.js` as `v1` plus `data-label` (D-9); record its raw and gzip bytes
+- [ ] 4.1 Replace `eligible` with the left-out lists and `eligiblePath()` (D-1); widen the middleware to status 200, 404 and 500; no notice on `/terms` or on a response that sends `no-referrer`; `data-label` and no `data-route` on 404 and 500 (D-3); `destination()` per D-10; the loader tag points to `v2`
+- [ ] 4.2 Write `v2/measure.js` as `v1` plus `data-label` and the referrer check (D-9); record its raw and gzip bytes
 - [ ] 4.3 Change the privacy sentence (D-11); `TERMS_VERSION` as Question 3 says
 - [ ] 4.4 Green: `npm run typecheck`, the full suite, `openspec validate widen-measured-pages --strict`; one mutation each for the left-out list (drop `/sign-in/confirm`), the label (send `data-route` on a 404) and `back` (accept `//`), each turning its test red
 - [ ] 4.5 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the left-out list in `src/tracking/consent.tsx`, `v2` loader; "State": every page a person browses can be measured after consent, except the sign-in link's and pairing pages), `docs/decisions.md` (Fred's answers)
@@ -37,7 +37,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 These replace row 33's tasks 4.3 and 6.1 to 6.5 where their page lists change, and run at the same points: before any ID is committed. Requests to staging carry the Access service token only to the staging origin (P27).
 
-- [ ] 5.1 (row 33 task 4.3) Local lab run with `wrangler dev` and test IDs for both tools, Lighthouse mobile on `/roadmap`, `/benchmark`, `/rankings`, `/analytics` and `/sign-in`, fresh (notice) and with both cookies `granted` with `googletagmanager.com` and `clarity.ms` blocked. Record score, LCP, CLS, requests and raw, gzip and transferred bytes; keyboard focus reaches both notice buttons; at 390 px the notice covers no focused control, including the email field and "Send link" on `/sign-in`; the last footer link can be scrolled clear of the notice
+- [ ] 5.1 (row 33 task 4.3) Local lab run with `wrangler dev` and test IDs for both tools, Lighthouse mobile on `/`, `/roadmap`, `/benchmark`, `/rankings`, `/analytics`, `/sign-in` and `/sign-up` (pending sign-up), fresh (notice) and with both cookies `granted` with `googletagmanager.com` and `clarity.ms` blocked. Record score, LCP, CLS, requests and raw, gzip and transferred bytes; keyboard focus reaches both notice buttons; at 390 px the notice covers no focused control, including the email field and "Send link" on `/sign-in`; the last footer link can be scrolled clear of the notice
 - [ ] 5.2 (row 33 task 6.1) Fred has turned off Cloudflare Web Analytics automatic setup. A cold load on staging of `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, `/benchmark`, `/analytics`, `/rankings`, `/sign-in`, signed-out `/dashboard` and `/agent-setup`, and one 404, traced with headless Chrome or Lighthouse, shows no request to `static.cloudflareinsights.com` or to any origin other than the site, and the delivered HTML matches the Worker's apart from Cloudflare's headers
 - [ ] 5.3 (row 33 task 6.2) Staging has no IDs: the pages of 5.2 carry no notice or `measure.js`. Mobile Lighthouse on `/roadmap` scores at least 95 with CLS at most 0.1. Gallery screenshots unchanged from row 33
 - [ ] 5.4 (row 33 task 6.3) Unchanged: Fred's GA4 and Clarity settings, recorded before any ID is committed
