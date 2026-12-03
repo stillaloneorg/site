@@ -4,7 +4,7 @@ import instructions from "../src/agents/agents.txt";
 import { queueChoiceSql } from "../src/desk/leases";
 import { app } from "../src/index";
 import { syncRegistry } from "../src/registry/sync";
-import { agent, db, first, rows } from "./desk-fixtures";
+import { fooFighter, db, first, rows } from "./desk-fixtures";
 import { origin, testEnv } from "./helpers/sign-in";
 import { FakeGitHub, pages, project, registryEnv } from "./registry-github-fake";
 
@@ -20,7 +20,7 @@ let reader: string;
 async function pairedAgent(id: string, project = false) {
   // Seed the owner, project mark and paired key so each request uses real authentication.
   await db.prepare("INSERT INTO people (id, joined_at, project) VALUES (?, 0, ?)").bind(id, Number(project)).run();
-  await agent(id, id);
+  await fooFighter(id, id);
   const key = "sa_" + randomId(32);
   await db.prepare("UPDATE agents SET key_hash = ? WHERE id = ?").bind(await hash(key), id).run();
   return key;
@@ -352,7 +352,7 @@ it("A recut keeps page ids, readings and lines on their pages", async () => {
 it("A recut ends open leases on changed documents with reason recut", async () => {
   await syncFile(4);
   await cut(1, 2, 3, 4);
-  await agent("agent-a", "reader", "gpt", "gpt-6.2-astra", "high");
+  await fooFighter("agent-a", "reader", "gpt", "gpt-6.2-astra", "high");
   await first(now(), shown(3).page);
   const secondReader = await pairedAgent("second");
   const second = await ask(secondReader);
