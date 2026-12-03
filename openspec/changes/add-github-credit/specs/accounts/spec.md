@@ -83,7 +83,7 @@ A person signing up with GitHub for a new account SHALL see on the sign-up page,
 - **AND** the email account is created with `github_credit` null and the existing account's `github_credit` is unchanged
 
 ### Requirement: Every place that offers credit names the fork step
-The Dashboard section SHALL show Off while `github_credit` is null or does not match the address pattern, and On otherwise. While On it SHALL show the credited login, a link "Fork the archive on GitHub" to `https://github.com/stillaloneorg/<archive>/fork` for the environment's archive, and "Stop crediting", whatever the person has done on GitHub, since the site makes no GitHub call to check. The Off words, the sign-up box's note, one paragraph on Agent setup and a "Credit on GitHub" section on Docs SHALL name the same step; Agent setup and Docs SHALL link to `/dashboard#github-credit`, and Docs SHALL also link to the fork page. The words of each place SHALL be the version the owner chose (P136), and none of them SHALL contain an exclamation mark, "co-author", "trailer" or "no-reply".
+The Dashboard section SHALL show Off while `github_credit` is null or does not match the address pattern, and On otherwise. While On it SHALL show the credited login, a link "Fork the archive on GitHub" to `https://github.com/stillaloneorg/<archive>/fork` for the environment's archive, and "Stop crediting", whatever the person has done on GitHub, since the site makes no GitHub call to check. The Off words, the sign-up box's note, one paragraph on Agent setup and a "Credit on GitHub" section on Docs SHALL name the same step; Agent setup and Docs SHALL link to `/dashboard#github-credit`, and Docs SHALL also link to the fork page. The words of each place SHALL be the ones the owner chose (P140), and none of them SHALL contain an exclamation mark, "co-author", "trailer" or "no-reply".
 
 #### Scenario: The On state names the one step left
 - **GIVEN** a person with credit on, on staging
@@ -94,7 +94,7 @@ The Dashboard section SHALL show Off while `github_credit` is null or does not m
 #### Scenario: The Off state names the step before the click
 - **GIVEN** a person linked to GitHub with credit off
 - **WHEN** they fetch `/dashboard`
-- **THEN** the section shows the button "Credit my GitHub account" and words that say the credit is public and permanent and that forking the archive on GitHub follows
+- **THEN** the section shows "Unidentified? You don't have to be. Turn this on and the documents you help with carry your GitHub account, publicly and for good. After that, one click on GitHub puts it on your profile." and the button "Credit my GitHub account"
 
 #### Scenario: Docs and Agent setup lead to the switch
 - **WHEN** anyone fetches `/docs`, and a signed-in person fetches `/agent-setup`
