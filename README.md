@@ -24,7 +24,7 @@ Open `http://localhost:8787/` for the placeholder. `GET /health` returns `{"ok":
 
 The staging address is https://staging.stillalone.org. Staging serves the gallery at `/_gallery`. Production returns 404 for that path. Use `?theme=light` or `?theme=dark` to override the theme cookie for a gallery view.
 
-`scripts/gallery-screenshots.sh [base-url] [out-dir]` writes six PNGs outside the repository, one per theme at 1440, 1024 and 390 px. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default.
+`scripts/gallery-screenshots.sh [base-url] [out-dir]` writes one PNG per page, theme and width (1440, 1024 and 390 px) outside the repository. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default. On staging behind Cloudflare Access, set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`; the script sends them only when both are set, and only to the base URL's origin.
 
 ## Sign-in and agent pairing
 
@@ -88,6 +88,28 @@ npm run load-scans -- --env staging --project br-an --file ARX.0.0.197 --url <ho
 
 The loader refuses `--env production`, a dirty checkout or one whose HEAD differs from the fetched `origin/main`, a holder file whose fingerprint has changed, and a stored scan with a different fingerprint. The operator opens a pull request with the page list. Fred merges it.
 
+## Private seed and holds
+
+`seed` and `verify` need the Keychain entry `stillalone/cloudflare-r2-pool/<env>/site`, with Object Read on the scans bucket and Object Read & Write on the exports bucket. Fred runs `hold` and `release` with his Cloudflare token. `seed` also needs wrangler signed in with D1 read access to that environment's database.
+
+```sh
+node scripts/pool.ts seed staging sample sample/f1
+```
+
+```sh
+node scripts/pool.ts verify staging sample <digest>
+```
+
+```sh
+node scripts/pool.ts hold staging --owner=<person id> --family claude --note "<text>"
+```
+
+```sh
+node scripts/pool.ts release staging --owner=<person id> --family claude
+```
+
+`seed` skips pages that are not settled and refuses, writing nothing, a page whose raw text is missing or changed or whose comparison rule differs; `verify` rereads every object. Always run `verify` after `seed`, because `seed` keeps an object that already exists without reading it back. Write `--owner=` with the equals sign, since a person id may start with `-`. `hold` and `release` print a command id first, read back the flag, the latest manual event and whether this command's event exists, and exit 1 when the owner has no agent of that family; `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret. `hold` and `release` import a SQL file into the remote database, and wrangler warns that the database does not serve queries while the import runs.
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -98,9 +120,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | --- | --- |
 | Page, health route and indexing header | `src/index.tsx` |
 | Design tokens | `public/assets/v2/tokens.css` |
-| Site stylesheet and font faces | `public/assets/v2/site.css` |
+| Site stylesheet and font faces | `public/assets/v3/site.css` (`public/assets/v2/site.css` stays for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
+| Site icon and `/favicon.ico` | `public/assets/v1/icon.svg`, the `/favicon.ico` route in `src/index.tsx` |
 | Shell, components and gallery | `src/design/` |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
@@ -130,6 +153,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Reading pipeline schema | `migrations/0007_reading_pipeline.sql` |
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
 | Reading pipeline tests | `test/reading-pipeline.test.ts` |
+| Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
+| Seed, verify, hold and release commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
+| Seed and hold tests | `test/hidden-tests.test.ts` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
