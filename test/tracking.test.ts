@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
 import { countingDb, origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -268,6 +268,211 @@ function wantFromRow(row: (typeof stated)[number]) {
   return { offers: offersFromLabel(row[2]), loader: row[3] === "yes", ga: row[4] === "yes", clarity: row[5] === "yes" };
 }
 
+const loadMeasure = import.meta.glob("../public/assets/tracking/v1/measure.js")["../public/assets/tracking/v1/measure.js"];
+
+function fakePage(input: {
+  url: string;
+  route: string;
+  ga?: string;
+  clarity?: string;
+  cookie: string;
+  ids?: readonly string[];
+  referrer?: string;
+}) {
+  const parsed = new URL(input.url);
+  const log: string[] = [];
+  const writes: string[] = [];
+  const appended: any[] = [];
+  const frames: Array<(time: number) => void> = [];
+  const onWindow: Record<string, Array<(event?: unknown) => void>> = {};
+  const onDocument: Record<string, Array<(event?: unknown) => void>> = {};
+  let jar = input.cookie;
+  const dataset: Record<string, string> = { route: input.route };
+  if (input.ga !== undefined) dataset.ga = input.ga;
+  if (input.clarity !== undefined) dataset.clarity = input.clarity;
+  const attrs: Record<string, string> = {};
+  let dataLayer: any;
+  let clarity: any;
+  const location = {
+    origin: parsed.origin,
+    pathname: parsed.pathname,
+    search: parsed.search,
+    hash: parsed.hash,
+    hostname: parsed.hostname,
+    reload: vi.fn(),
+  };
+  const window: any = {
+    location,
+    addEventListener(type: string, fn: (event?: unknown) => void) { (onWindow[type] ??= []).push(fn); },
+    requestAnimationFrame(fn: (time: number) => void) {
+      frames.push(fn);
+      return frames.length;
+    },
+  };
+  Object.defineProperty(window, "dataLayer", {
+    configurable: true,
+    enumerable: true,
+    get() { return dataLayer; },
+    set(value: any) {
+      if (value && typeof value.push === "function") {
+        const push = value.push.bind(value);
+        value.push = (...items: any[]) => {
+          log.push("push");
+          return push(...items);
+        };
+      }
+      dataLayer = value;
+    },
+  });
+  Object.defineProperty(window, "clarity", {
+    configurable: true,
+    enumerable: true,
+    get() { return clarity; },
+    set(value: any) {
+      if (typeof value === "function" && !value.q) {
+        let queued: any;
+        Object.defineProperty(value, "q", {
+          configurable: true,
+          enumerable: true,
+          get() { return queued; },
+          set(next: any) {
+            if (next && typeof next.push === "function") {
+              const push = next.push.bind(next);
+              next.push = (...items: any[]) => {
+                log.push("consent");
+                return push(...items);
+              };
+            }
+            queued = next;
+          },
+        });
+      }
+      clarity = value;
+    },
+  });
+  const document: any = {
+    currentScript: { dataset },
+    readyState: "loading",
+    prerendering: false,
+    visibilityState: "visible",
+    referrer: input.referrer ?? "",
+    documentElement: {
+      setAttribute(name: string, value: string) {
+        attrs[name] = value;
+        if (name === "data-clarity-mask") log.push("mask");
+      },
+      getAttribute(name: string) { return name in attrs ? attrs[name] : null; },
+    },
+    head: {
+      appendChild(el: any) {
+        appended.push(el);
+        log.push("append:" + el.src);
+        return el;
+      },
+    },
+    getElementById(id: string) { return (input.ids ?? []).includes(id) ? { id } : null; },
+    createElement() { return {}; },
+    addEventListener(type: string, fn: (event?: unknown) => void) { (onDocument[type] ??= []).push(fn); },
+  };
+  Object.defineProperty(document, "cookie", {
+    configurable: true,
+    get() { return jar; },
+    // The script's assignments are recorded. They do not change the jar the test sets.
+    set(value: string) { writes.push(String(value)); },
+  });
+  return {
+    window,
+    document,
+    log,
+    writes,
+    appended,
+    get jar() { return jar; },
+    set jar(value: string) { jar = value; },
+    fire(type: string, event?: unknown) {
+      for (const fn of (onWindow[type] ?? []).slice()) fn(event);
+      for (const fn of (onDocument[type] ?? []).slice()) fn(event);
+    },
+    frame() {
+      for (const fn of frames.splice(0)) fn(0);
+    },
+  };
+}
+
+async function runMeasure(page: ReturnType<typeof fakePage>) {
+  (globalThis as any).window = page.window;
+  (globalThis as any).document = page.document;
+  expect(loadMeasure, "public/assets/tracking/v1/measure.js does not exist").toBeTypeOf("function");
+  vi.resetModules();
+  await loadMeasure();
+}
+
+async function start(page: ReturnType<typeof fakePage>) {
+  await runMeasure(page);
+  page.fire("load");
+  page.frame();
+  page.frame();
+  return page;
+}
+
+function layerRows(dataLayer: any): unknown[][] {
+  return Array.from(dataLayer ?? [], (entry: any) => Array.from(entry));
+}
+
+function expectGa(page: ReturnType<typeof fakePage>) {
+  const entries = layerRows(page.window.dataLayer);
+  expect(entries.map(entry => entry[0]).sort()).toEqual(["config", "js"]);
+  const config = entries.find(entry => entry[0] === "config");
+  expect(config?.[1]).toBe("G-TEST123");
+  expect(config?.[2]).toEqual({
+    page_location: "https://example.test/benchmark",
+    page_title: "/benchmark",
+    page_referrer: "",
+    cookie_domain: "none",
+    cookie_expires: 15552000,
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+  });
+  const text = JSON.stringify(entries, (_key, value) => value instanceof Date ? null : value);
+  for (const needle of ["secret", "model=x", "#top"]) expect(text, needle).not.toContain(needle);
+  expect(page.appended).toHaveLength(1);
+  const script = page.appended[0];
+  expect(String(script.src).startsWith("https://www.googletagmanager.com/gtag/js?id=")).toBe(true);
+  expect(script.src).toBe("https://www.googletagmanager.com/gtag/js?id=G-TEST123");
+  expect(script.async).toBe(true);
+  const pushes = page.log.flatMap((item, index) => item === "push" ? [index] : []);
+  const appendAt = page.log.findIndex(item => item.startsWith("append:"));
+  expect(appendAt).toBeGreaterThan(pushes[entries.findIndex(entry => entry[0] === "config")]);
+}
+
+function expectClarity(page: ReturnType<typeof fakePage>) {
+  expect(page.document.documentElement.getAttribute("data-clarity-mask")).toBe("true");
+  const queued = (page.window.clarity?.q ?? []).map((entry: any) => Array.from(entry));
+  expect(queued).toEqual([["consentv2", { ad_Storage: "denied", analytics_Storage: "granted" }]]);
+  expect(page.appended).toHaveLength(1);
+  expect(page.appended[0].src).toBe("https://www.clarity.ms/tag/clarity-test");
+  expect(String(page.appended[0].src).startsWith("https://www.clarity.ms/tag/")).toBe(true);
+  expect(page.appended[0].async).toBe(true);
+  const appendAt = page.log.indexOf("append:" + page.appended[0].src);
+  const maskAt = page.log.indexOf("mask");
+  const consentAt = page.log.indexOf("consent");
+  expect(maskAt).toBeGreaterThanOrEqual(0);
+  expect(consentAt).toBeGreaterThan(maskAt);
+  expect(appendAt).toBeGreaterThan(consentAt);
+}
+
+function expectNoClarity(page: ReturnType<typeof fakePage>, label: string) {
+  expect(page.appended, label).toHaveLength(0);
+  expect(page.document.documentElement.getAttribute("data-clarity-mask"), label).toBeNull();
+}
+
+function expectCleared(writes: string[]) {
+  const want = ["_clck", "_clsk"].flatMap(name => [
+    `${name}=; Max-Age=0; Path=/`,
+    `${name}=; Max-Age=0; Path=/; Domain=example.test`,
+  ]);
+  expect(writes.slice().sort()).toEqual(want.slice().sort());
+}
+
 describe("row 33: tracking and consent", () => {
   it("Allowing one tool and returning", async () => {
     const env = trackingEnv();
@@ -528,5 +733,103 @@ describe("row 33: tracking and consent", () => {
       expect(await measureScripts(html), label).toHaveLength(loads ? 1 : 0);
       await expectLocalAssets(html);
     }
+  });
+
+  afterEach(() => {
+    delete (globalThis as any).window;
+    delete (globalThis as any).document;
+  });
+
+  it("GA4 gets only the fixed route, once, and rechecks its own choice", async () => {
+    const benchmark = {
+      url: "https://example.test/benchmark?model=x#top",
+      route: "/benchmark",
+      ga: "G-TEST123",
+      referrer: "https://other.test/page?secret=1",
+      cookie: "__Host-sa_analytics=granted",
+    };
+    const page = fakePage(benchmark);
+    await runMeasure(page);
+    expect(page.window.dataLayer ?? []).toHaveLength(0);
+    expect(page.appended).toHaveLength(0);
+    page.fire("load");
+    page.fire("load");
+    page.frame();
+    expect(page.appended).toHaveLength(0);
+    expect(page.log).not.toContain("push");
+    page.frame();
+    expectGa(page);
+
+    const denied = fakePage(benchmark);
+    await runMeasure(denied);
+    denied.fire("load");
+    denied.fire("load");
+    denied.frame();
+    denied.jar = "__Host-sa_analytics=denied; __Host-sa_recordings=granted";
+    denied.frame();
+    expect(denied.window.dataLayer ?? []).toHaveLength(0);
+    expect(denied.appended).toHaveLength(0);
+  });
+
+  it("Clarity starts masked, only on a clean address", async () => {
+    const about = {
+      route: "/about",
+      clarity: "clarity-test",
+      referrer: "",
+      cookie: "__Host-sa_recordings=granted",
+    };
+    expectClarity(await start(fakePage({ ...about, url: "https://example.test/about" })));
+    expectClarity(await start(fakePage({
+      ...about, url: "https://example.test/about#method", ids: ["method"],
+    })));
+    const blocked: Array<{ label: string; url: string; cookie?: string; ids?: string[] }> = [
+      { label: "query", url: "https://example.test/about?x=1" },
+      { label: "fragment", url: "https://example.test/about#x", ids: ["method"] },
+      { label: "recordings denied", url: "https://example.test/about", cookie: "__Host-sa_recordings=denied; __Host-sa_analytics=granted" },
+    ];
+    for (const item of blocked) {
+      expectNoClarity(await start(fakePage({
+        ...about, url: item.url, cookie: item.cookie ?? about.cookie, ids: item.ids,
+      })), item.label);
+    }
+    const other = await start(fakePage({ ...about, url: "https://example.test/other" }));
+    expectNoClarity(other, "/other");
+    expect(other.window.clarity).toBeUndefined();
+    expect(other.window.dataLayer ?? []).toHaveLength(0);
+    expect(other.log.some(item => item === "mask" || item === "consent" || item.startsWith("append:") || item === "push")).toBe(false);
+  });
+
+  it("Withdrawal stops a running tool in an open or restored tab", async () => {
+    const page = await start(fakePage({
+      url: "https://example.test/about",
+      route: "/about",
+      ga: "G-TEST123",
+      clarity: "clarity-test",
+      referrer: "",
+      cookie: "__Host-sa_analytics=granted; __Host-sa_recordings=granted",
+    }));
+    expect(page.document.documentElement.getAttribute("data-clarity-mask")).toBe("true");
+    expect(page.appended.map(el => el.src)).toContain("https://www.clarity.ms/tag/clarity-test");
+
+    page.jar = "__Host-sa_analytics=denied; __Host-sa_recordings=granted";
+    page.document.visibilityState = "visible";
+    page.fire("visibilitychange");
+    page.fire("pageshow");
+    expect(page.window.location.reload).not.toHaveBeenCalled();
+
+    page.jar = "__Host-sa_analytics=granted; __Host-sa_recordings=denied";
+    page.document.visibilityState = "visible";
+    page.fire("visibilitychange");
+    expect(page.window.location.reload).toHaveBeenCalledTimes(1);
+    expectCleared(page.writes);
+
+    page.writes.length = 0;
+    page.fire("pageshow", { persisted: true });
+    expect(page.window.location.reload).toHaveBeenCalledTimes(2);
+    expectCleared(page.writes);
+
+    page.document.visibilityState = "hidden";
+    page.fire("visibilitychange");
+    expect(page.window.location.reload).toHaveBeenCalledTimes(2);
   });
 });
