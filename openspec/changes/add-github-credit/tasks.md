@@ -14,7 +14,7 @@ Writer: the executor the integrator names at build time (P118: Sol or Sonnet; th
 ## 2. Gate: Fred approves the proposal
 
 - [x] 2.1 Fred answered Questions 1 to 4 (P134 to P136: 1 (a), 2 (a), 3 (b), 4 (a)); recorded under "Answers" in `design.md`, and the design, specs and tasks rewritten to the answers
-- [ ] 2.1a Fred chooses the words for each place (P136) from the versions shown to him; the chosen words replace `design.md` "Copy" before task 3.6 ships any of them
+- [x] 2.1a Fred chose the words for each place in P139 and P140 from the versions shown to him; they are in `design.md` "Copy", and tasks 3.6, 3.6a and 3.7 ship only those words
 - [ ] 2.2 Proposal merged into `feat/add-github-credit`; `main` merged in. Implementation starts after this
 
 ## 3. The switch (does not wait for row 13)
