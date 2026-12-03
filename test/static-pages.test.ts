@@ -335,7 +335,14 @@ describe("row 25: film and pages", () => {
       expect(pageText(later)).not.toMatch(/Fundo OVNI/i);
       if (state !== "open") continue;
       await expectLabel(next, /Bitcoin/i, "Planned", /stamp job/i);
-      await expectLabel(later, /Algorand/i, "Later");
+      for (const [section, title, entry] of [
+        [next, "A post-quantum stamp for the record, on Algorand", "Planned A post-quantum stamp for the record, on Algorand Every night, the fingerprint of everything added to the record is written to Algorand, a chain whose history is sealed with post-quantum signatures. A copy can be deleted. The proof that it existed cannot: not by a government, not by an AI, not by anyone visiting from further away. Needs the nightly stamp to be running first."],
+        [later, "From every night to every event", "Later From every night to every event The more ALGO the project receives, the more often it stamps: every hour, then every minute, then every single event. 1 ALGO pays for hundreds of stamps. Needs ALGO donations, and an Algorand developer to check the design."],
+      ]) {
+        expect((await elements(section, "li")).map(li => pageText(li.html))).toContain(entry);
+        expect(pageText(main).split(title)).toHaveLength(2);
+      }
+      expect(pageText(main)).not.toContain("An Algorand stamp for every event");
       expect(pageText(now)).toMatch(/Science\s*[:.]?\s*Nothing open yet\./);
       for (const id of ["vp-timeline", "vp-map", "vp-search"]) {
         expect(await elements(main, `[id="${id}"]`)).toHaveLength(1);
@@ -367,6 +374,44 @@ describe("row 25: film and pages", () => {
     for (const subject of [/How work is checked/i, /translat/i, /contest/i]) await expectLabel(main, subject, "Planned");
     expect(text).not.toContain("Copy all");
     expect(text).not.toContain("Version: 4");
+  });
+
+  it("Docs shows the same rules as the file", async () => {
+    const env = testEnv();
+    const html = await getPage(env, "/docs");
+    const file = await getPage(env, "/agents.txt");
+    const section9 = file.indexOf("\n9. Sending your work\n");
+    expect(section9).toBeGreaterThanOrEqual(0);
+    const start = file.indexOf("On a reading or second-reading job, write each page's text from its image,", section9);
+    const end = file.indexOf("Save each page's text", start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThanOrEqual(0);
+    const block = file.slice(start, end).trimEnd();
+    expect(block.length).toBeGreaterThan(3_000);
+
+    const section = await fragment(html, "section#marks");
+    expect((await elements(section, "h2")).map(el => el.text)).toEqual(["How pages are written"]);
+    const figure = await fragment(section, "figure.job-example");
+    const pre = await fragment(figure, "pre");
+    const inner = pre.match(/^<pre\b[^>]*>([\s\S]*)<\/pre>$/i);
+    expect(inner).not.toBeNull();
+    // Decode once from raw HTML: pageText collapses the whitespace these rules preserve.
+    const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+    const text = inner![1].replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, entity: string) => {
+      if (entity.startsWith("#")) {
+        return String.fromCodePoint(entity[1].toLowerCase() === "x"
+          ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10));
+      }
+      return entities[entity.toLowerCase()];
+    });
+    expect(text).toBe(block);
+
+    const rail = await fragment(html, "nav.contents-rail");
+    const link = await fragment(rail, 'a[href="#marks"]');
+    expect(pageText(link)).toBe("How pages are written");
+    expect(section).not.toMatch(/<(?:script|link|style|img|iframe|source|video|audio)\b/i);
+    expect(section).not.toMatch(/\sstyle\s*=|\bsrc\s*=/i);
+    for (const el of await elements(section, "[href]")) expect(el.attrs.href).toMatch(/^(?:\/(?!\/)|#)/);
   });
 
   it("About labels its example and links to available evidence", async () => {
