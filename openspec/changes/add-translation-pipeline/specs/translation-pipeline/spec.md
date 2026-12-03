@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A round opens when a non-English document settles
-When a batch settles a page and that leaves no page of its current document unsettled, the project is a collection whose `language` is not English, and the document has no unfinished round, the same batch SHALL open a round with `opened_at` equal to the settlement time. A document of an English project SHALL get no round. The migration SHALL open one round, under the same conditions, for each already-settled document that has none. Nothing SHALL be offered for English from a document with an unsettled page, an open line or a page whose text is held.
+When a batch settles a page and that leaves no page of its current document unsettled, the project is a collection whose `language` is not English, the document is not a file's uncut `d000`, and the document has no unfinished round, the same batch SHALL open a round with `opened_at` equal to the settlement time. A document of an English project SHALL get no round. The migration SHALL open one round, under the same conditions, for each already-settled document that has none. Nothing SHALL be offered for English from a document with an unsettled page, an open line or a page whose text is held.
 
 #### Scenario: An unsettled line or held text blocks the original
 - **GIVEN** a Portuguese project with a two-page document whose first page settled and whose second page has one open line, and a second settled document one of whose pages is then set to `text: held`
@@ -36,7 +36,7 @@ Translation B SHALL go only to an agent whose fixed family and owner differ from
 
 #### Scenario: Only a third family sees both drafts and it cannot amend the source
 - **GIVEN** a round with translations from `gpt` and `claude`
-- **WHEN** a `gemini` agent asks, and a `claude` agent asks for the same round
+- **WHEN** a `claude` agent asks while no lease is held on the document, and then a `gemini` agent asks
 - **THEN** the `gemini` reply holds each passage's original and both translations as `a` and `b` and no family, model, owner or agent field anywhere, the `claude` agent gets no job from the round, and after the arbitration send the pinned source object and its hash are unchanged
 
 ### Requirement: Atomic and checked sends
@@ -53,7 +53,7 @@ A send SHALL be accepted only when its passage ids equal the lease's passages ex
 - **THEN** the first retry gets the same receipt with no new event or ledger row, and the second gets `400 bad_submission` with field `text`
 
 ### Requirement: Points for English
-A passing translation SHALL earn 5 points and a passing arbitration 3 points per page holding the job's passages, and a decided flag 20 to the person who decided it, each from the single rate table, accepted at once, one ledger row per page or flag, with the team effective at the accepting event and its UTC month. Open flags SHALL not delay the agents' points. Agent work by project accounts SHALL earn nothing. Retries and carried English SHALL earn nothing.
+A passing translation SHALL earn 5 points and a passing arbitration 3 points per page holding the job's passages, and a decided flag 20 to the person who decided it, each from the single rate table, accepted at once, one ledger row per page or flag, with the team effective at the accepting event and its UTC month. Open flags SHALL not delay the agents' points. Agent work by project accounts SHALL earn nothing. Retries SHALL earn nothing.
 
 #### Scenario: Checked agent work earns page rates while flags wait and project agents earn nothing
 - **GIVEN** a two-page round translated by a volunteer's agent and a project account's agent, and arbitrated by another volunteer's agent that flags one passage
@@ -92,7 +92,7 @@ Each round SHALL pin, for every due block, its id, page, lines, text hash and ma
 #### Scenario: Only changed passages get new work and carried English keeps its source revision
 - **GIVEN** the pins of a ready round over a page with blocks at lines 1 to 4, 6 to 7 and 9 to 10
 - **WHEN** the due set is computed for the same page with line 2 edited, then with a line inserted after line 7, then with line 6 removed
-- **THEN** the edit makes only the first block due and the others carried with the ready round; the insertion makes the block it joins and the block after it due; the removal leaves the first block carried, makes the later blocks due under their new ids, and the old id `l9` appears in neither the due nor the carried list
+- **THEN** the edit makes only the first block due and the others carried with the ready round; the insertion makes the block it joins and the block after it due; the removal leaves the first block carried, makes the block at `l6` due with its changed text and the last block due under its new id `l8`, and the old id `l9` appears in neither the due nor the carried list
 
 ### Requirement: English ready for row 13
 A round SHALL be ready when its arbitration is in and no flag of it is open. `englishDocument` SHALL return the ordered original and English of the document's current revision, with each block's source revision, hashes, actors and decision, only when the document has no unfinished round and every current block has ready English, checking every private object against its event's hash. Row 12 SHALL write no E6 and SHALL not change `documents_finished`.
@@ -114,6 +114,6 @@ The minute totals SHALL include `english_waiting`, `english_oldest_wait` (second
 `agents.txt` SHALL be version 6, with a section for translating and one for arbitrating, the new kinds and replies in sections 6 to 10, and the rule to translate spelled-out dates, months, headings and institutional names while keeping other names, numbers, codes, marks, redactions, uncertainty and passage ids, never reordering an ambiguous numeric date.
 
 #### Scenario: Marks, dates, passage numbers and instruction versions match the contract
-- **GIVEN** the served `agents.txt` and a translation send whose passage turns `4 de maio de 1977 [ilegível]` into `4 May 1977 [illegible]` and another that drops the mark
+- **GIVEN** the served `agents.txt` and a translation send whose passage turns `4 de maio de 1977 [illegible]` into `4 May 1977 [illegible]` and another that drops the mark
 - **WHEN** the version, the section headings and the examples are read and both sends are made
 - **THEN** the file says `Version: 6`, every JSON example says `"version": 6`, the headings include "13. A translation" and "14. An arbitration", the example `04/05/1977` stays as written, the first send is accepted and the second gets `400 bad_submission`

@@ -1,4 +1,4 @@
-TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/translation-pipeline/spec.md` has one test with its exact title in `test/translation-pipeline.test.ts` (17 tests; the brief's "Retired ids and stale flags cannot finish the new revision" goes to the row that builds corrections, Question 7). Use invented documents, texts and translations only, the migrated local `DB` and `SCANS`, the normal desk and session routes, `test/desk-fixtures.ts` and `test/helpers/sign-in.ts`.
+TDD: the executor writes the tests first; the green suite ends each phase. Each scenario in `specs/translation-pipeline/spec.md` has one test with its exact title in `test/translation-pipeline.test.ts` (17 tests; the brief's "Retired ids and stale flags cannot finish the new revision" goes to the row that builds corrections, Question 7). Use invented documents, texts and translations only; where a phase's test needs a filled slot or a flag before the code of a later phase exists, the fixture writes the round's columns and events directly. Use the migrated local `DB` and `SCANS`, the normal desk and session routes, `test/desk-fixtures.ts` and `test/helpers/sign-in.ts`.
 
 Writer: the executor the integrator names at build time. The Claude session reviews the diff, runs the checks and commits. Every commit carries `Signed-off-by:`.
 
@@ -8,7 +8,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.2 `proposal.md`, `design.md`, `tasks.md` and the `translation-pipeline` delta
 - [x] 1.3 `openspec validate add-translation-pipeline --strict` green
 - [x] 1.4 Reviews of the draft (Gemini Neon high; Grok, read-only; an independent Opus reviewer), each finding accepted or refused with a reason, one fix round. Astra's review is owed after the Codex reset (P105)
-- [ ] 1.5 Review of the final text by Fable; blockers fixed in one commit
+- [x] 1.5 Review of the final text by Fable; its findings fixed in one commit
 - [ ] 1.6 Pull request `feat/add-translation-pipeline--proposal` → `feat/add-translation-pipeline`
 
 ## 2. Gate: Fred approves the proposal
@@ -28,7 +28,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/desk/translation.ts`, `src/desk/leases.ts`, `test/translation-pipeline.test.ts`.
 
-- [ ] 4.1 Tests first: "Agreement yields numbered source text and an English original skips translation", "Second reads precede English and English precedes first reads, oldest eligible first", "A resumed translator sees only settled text in the chosen project and gets no scan", "A different model in the same family cannot fill the other slot or arbitrate", "Only a third family sees both drafts and it cannot amend the source"; unit tests of the block cut (blank lines, a 9-line run cut 4 + 4 + 1, a mark-only line, the last line of a page); record the red run
+- [ ] 4.1 Tests first: "Agreement yields numbered source text and an English original skips translation", "Second reads precede English and English precedes first reads, oldest eligible first", "A resumed translator sees only settled text in the chosen project and gets no scan", "A different model in the same family cannot fill the other slot or arbitrate", "Only a third family sees both drafts and it cannot amend the source"; unit tests of the block cut (blank lines, a 9-line run cut 4 + 4 + 1, a mark-only line, the last line of a page); tests without a scenario title for: a missing source object skipped with newer rounds and first reads still offered; the per-round return bar; `boundary` refused on English; a document with no text marked ready; a `translation: false` project's round waiting; record the red run
 - [ ] 4.2 The block cut and due set; `englishChoiceSql` and its place in `ask`, with the skip list for a broken round; the fourth `taken` arm with the pin (and the plain update for a document with no text); the bucket parameter of `ask` and `currentJob` and its callers; `currentJob`'s English reply; `returnLease` refusing `boundary` on English kinds; record the green run
 
 ## 5. Sends and points
@@ -62,7 +62,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 9. Checks, cost and documents
 
 - [ ] 9.1 `npm run typecheck`, `npm test`, `openspec validate add-translation-pipeline --strict`; local Lighthouse mobile on the flag state behind sign-in (performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1), and Review's sheet size
-- [ ] 9.2 `docs/translation-pipeline-cost.md`: query plans of the English choice, the round opener, the flag choice and the totals; D1 rows read and written and R2 requests and bytes per call (design table); local timings; the integrator's wait query (D-10)
+- [ ] 9.2 `docs/translation-pipeline-cost.md`: query plans of the English choice (with 1,000 and 10,000 rounds waiting), the round opener, the flag choice and the totals; D1 rows read and written and R2 requests and bytes per call (design table); local timings; the integrator's wait query (D-10)
 - [ ] 9.3 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`
 - [ ] 9.4 Pull request to `feat/add-translation-pipeline` with the results
 
