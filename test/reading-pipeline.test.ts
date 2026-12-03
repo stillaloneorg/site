@@ -646,7 +646,7 @@ const item = (a_start: number, a_end: number, b_start: number, b_end: number): I
   ({ a_start, a_end, b_start, b_end });
 // For an unmatched word or a group spanning the entire page, both spans cover all raw bytes.
 const whole = (a: string, b: string) => item(0, bytes(a), 0, bytes(b));
-type Side = Choice["side"];
+type Side = Extract<Choice, { side: string }>["side"];
 
 // Expected offsets and literal slices are independent of the comparison code.
 type ExpectedSpan = [number, number, number, number, string, string];
@@ -747,6 +747,11 @@ const comparisons: { title: string; pages: PageCase[] }[] = [
       b: "[stamp: RECEIVED]\nMisc. [?sighting?]\nseen over field",
       spans: [[7, 18, 7, 17, " Received.]", " RECEIVED]"], [24, 37, 23, 36, " [?Sighting?]", " [?sighting?]"],
         [47, 60, 46, 47, " [illegible] ", " "]] }],
+  }, {
+    title: "A difference after a mark inside a mark goes to a person",
+    pages: [{ a: "[stamp: [illegible] FILE COPY]\n[handwritten: [?Smith?] noted, filed]\nsee note] Received here",
+      b: "[stamp: [illegible] file COPY]\n[handwritten: [?Smith?] noted filed]\nsee note] received here",
+      spans: [[19, 25, 19, 25, " FILE ", " file "], [54, 62, 54, 61, " noted, ", " noted "]] }],
   }, {
     title: "A number that differs only by a separator goes to a person",
     pages: [{ a: "time 21.40 hrs\ndated 31/05/1998\nin 1952.\ncost $25",

@@ -133,5 +133,10 @@ import { rankingsPage } from "./rankings/page";
 app.get("/rankings", jsxRenderer(), rankingsPage);
 // end row 19
 
+// row 11: settle queue
+import { review } from "./desk/review";
+app.route("/review", review);
+// end row 11
+
 export { app };
 export default { fetch: app.fetch, scheduled };

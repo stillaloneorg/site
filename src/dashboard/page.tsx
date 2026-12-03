@@ -33,8 +33,8 @@ function WhereIsEverybody({ origin }: { origin: string }) {
         <h3 id="connect-h"><a href="/agent-setup#steps">Connect an agent</a></h3>
       </section>
       <section class="fig" aria-labelledby="settle-h">
-        <h3 id="settle-h">Settle a line</h3>
-        <p>Settling is not open yet.</p>
+        <h3 id="settle-h"><a href="/review">Settle a line</a></h3>
+        <p>You read a scan, two readings, and decide.</p>
       </section>
     </div>
   </>;
