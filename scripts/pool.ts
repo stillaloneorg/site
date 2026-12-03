@@ -1,7 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const ACCOUNT_ID = "bce2723632624f142068cc982049c38c";
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -45,7 +49,13 @@ function endpointOverride(name: string, fallback: string) {
 }
 
 function usage(): never {
-  throw new Error("usage: node scripts/pool.ts seed <env> <project> <file>... | verify <env> <project> <digest>");
+  throw new Error("usage: node scripts/pool.ts seed <env> <project> <file>... | verify <env> <project> <digest> | hold <env> --owner <id> --family <family> --note <text> [--retry <command id>] | release <env> --owner <id> --family <family> [--retry <command id>]");
+}
+
+function holdUsage(holding: boolean): never {
+  throw new Error(holding
+    ? "usage: node scripts/pool.ts hold <env> --owner <id> --family <family> --note <text> [--retry <command id>]"
+    : "usage: node scripts/pool.ts release <env> --owner <id> --family <family> [--retry <command id>]");
 }
 
 function requireEnv(value: string | undefined): Env {
@@ -176,8 +186,59 @@ function store(client: FetchClient, endpoint: string, bucket: string) {
   };
 }
 
+function holdFlags(holding: boolean, args: string[]) {
+  const env = requireEnv(args[0]);
+  const options: { owner: { type: "string" }; family: { type: "string" }; retry: { type: "string" }; note?: { type: "string" } } = {
+    owner: { type: "string" }, family: { type: "string" }, retry: { type: "string" },
+  };
+  if (holding) options.note = { type: "string" };
+  let values: { owner?: string; family?: string; note?: string; retry?: string };
+  try {
+    values = parseArgs({ args: args.slice(1), options, strict: true }).values;
+  } catch {
+    holdUsage(holding);
+  }
+  if (values.owner === undefined || values.family === undefined || (holding && values.note === undefined)) holdUsage(holding);
+  return { env, owner: values.owner, family: values.family, note: holding ? values.note : undefined, command: values.retry ?? randomUUID() };
+}
+
+async function applyHold(holding: boolean, args: string[]) {
+  const { env, owner, family, note, command } = holdFlags(holding, args);
+  const { literal, holdStatements } = await import("../src/desk/pool.ts");
+  const statements = holdStatements({
+    action: holding ? "held" : "released", owner, family, command, at: Math.floor(Date.now() / 1000), note,
+  });
+  // Print before D1 so a lost response can be retried with --retry.
+  console.log(`command=${command}`);
+  const dir = mkdtempSync(join(tmpdir(), "pool-hold-"));
+  try {
+    const file = join(dir, "hold.sql");
+    writeFileSync(file, statements.join(";\n") + ";\n");
+    execFileSync(process.execPath, [wranglerBin, "d1", "execute", targets[env].database, "--env", env, "--remote", "--file", file], {
+      cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024,
+    });
+  } catch {
+    throw new Error("D1 query failed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const query = d1(env, literal);
+  const agents = await query.all<{ id: string; held: number }>(
+    "SELECT id, held FROM agents WHERE owner = ? AND family = ? ORDER BY id", owner, family);
+  console.log(`held=${agents.map(row => `${row.id}:${row.held}`).join(",")}`);
+  const events = await query.all<{ action: string }>(
+    "SELECT action FROM events WHERE kind = 'hold' AND person = ? AND family = ? AND detail ->> '$.reason' = 'manual' ORDER BY id DESC LIMIT 1",
+    owner, family);
+  console.log(`event=${events[0]?.action ?? "none"}`);
+}
+
 async function run() {
-  const [command, envArg, projectArg, ...rest] = process.argv.slice(2);
+  const [command, ...args] = process.argv.slice(2);
+  if (command === "hold" || command === "release") {
+    await applyHold(command === "hold", args);
+    return;
+  }
+  const [envArg, projectArg, ...rest] = args;
   if (command === "seed") {
     if (rest.length < 1) usage();
   } else if (command === "verify") {

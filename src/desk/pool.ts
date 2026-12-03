@@ -239,3 +239,44 @@ export async function verifySet(store: Store, project: string, digest: string): 
   }
   return { pages: parsed.pages.length, digest };
 }
+
+export type Hold = {
+  action: "held" | "released";
+  owner: string;
+  family: string;
+  command: string;
+  at: number;
+  note?: string | null;
+};
+
+export function holdStatements(hold: Hold): string[] {
+  if (typeof hold.owner !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(hold.owner)) refuse("owner", "must match [A-Za-z0-9_-]{1,64}");
+  if (typeof hold.family !== "string" || !["claude", "gpt", "gemini", "grok", "muse", "other"].includes(hold.family)) {
+    refuse("family", "must be claude, gpt, gemini, grok, muse, or other");
+  }
+  if (typeof hold.command !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(hold.command)) refuse("command", "must match [A-Za-z0-9-]{1,64}");
+  if (!Number.isSafeInteger(hold.at)) refuse("at", "must be a safe integer");
+  if (hold.action !== "held" && hold.action !== "released") refuse("action", "must be held or released");
+  if (hold.note != null && (typeof hold.note !== "string" || [...hold.note].length > 200 || /\p{Cc}/u.test(hold.note))) {
+    refuse("note", "must be at most 200 characters without control characters");
+  }
+  const at = literal(hold.at);
+  const action = literal(hold.action);
+  const key = literal(`manual:${hold.command}`);
+  const owner = literal(hold.owner);
+  const family = literal(hold.family);
+  const note = literal(hold.note ?? null);
+  const latest = `SELECT action FROM events WHERE kind = 'hold' AND person = ${owner} AND family = ${family}
+    AND detail ->> '$.reason' = 'manual' ORDER BY id DESC LIMIT 1`;
+  return [
+    `INSERT INTO events (at, kind, action, idem_key, person, family, detail)
+SELECT ${at}, 'hold', ${action}, ${key}, ${owner}, ${family},
+  json_object('reason', 'manual', 'note', ${note}, 'sources', json('[]'))
+WHERE NOT EXISTS (SELECT 1 FROM events WHERE kind = 'hold' AND idem_key = ${key})
+  AND EXISTS (SELECT 1 FROM agents WHERE owner = ${owner} AND family = ${family})
+  AND coalesce((${latest}), 'released') <> ${action}`,
+    `UPDATE agents SET held = coalesce((SELECT action = 'held' FROM events WHERE kind = 'hold' AND person = ${owner}
+  AND family = ${family} AND detail ->> '$.reason' = 'manual' ORDER BY id DESC LIMIT 1), 0)
+WHERE owner = ${owner} AND family = ${family}`,
+  ];
+}
