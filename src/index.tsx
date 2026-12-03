@@ -88,6 +88,13 @@ import { sweepLeases } from "./desk/leases";
 app.route("/desk", desk);
 // end row 07
 
+// row 22: dashboard
+import { requirePerson } from "./accounts/session";
+import { dashboard } from "./dashboard/page";
+
+app.get("/dashboard", requirePerson, dashboard);
+// end row 22
+
 // row 24: analytics page
 import { analytics } from "./analytics/page";
 
