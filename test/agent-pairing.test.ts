@@ -436,7 +436,8 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
   const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
-  for (const path of ["/roadmap", "/docs", "/about", "/status", "/benchmark"]) {
+  for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/analytics", "/rankings",
+    "/sign-in", "/dashboard", "/agent-setup"]) {
     const response = await app.request(origin + path, undefined, mail);
     expect(response.status, path).toBe(200);
     expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
@@ -452,8 +453,10 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const confirm = keep("/sign-in/confirm", await browser.get(redirect(await browser.get(mail.EMAIL.lastLink()), "/sign-in/confirm")));
   const confirmed = await browser.post("/sign-in/confirm", { email: hidden(await confirm.text(), "email") });
   const signUp = keep("/sign-up", await browser.get(redirect(confirmed, "/sign-up")));
+  expect(await signUp.clone().text()).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
   redirect(await acceptTerms(browser, await signUp.text(), { handle: "walker" }), "/");
-  keep("/sign-out-everywhere", await browser.get("/sign-out-everywhere"));
+  const signOut = keep("/sign-out-everywhere", await browser.get("/sign-out-everywhere"));
+  expect(await signOut.clone().text()).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
   keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
   keep("/agent-setup", await browser.get("/agent-setup"));

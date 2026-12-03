@@ -50,7 +50,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 7. Checks and knowledge layer
 
 - [x] 7.1 `npm run typecheck`, `npm test`, `openspec validate add-settle-queue --strict` [measured: 2026-12-03, typecheck clean; 21 files, 336 Workers tests in 11.8 s and 4 Node tests; the change is valid]
-- [x] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": Review routes, `settle.ts`, `0008`, review assets; "State"), `docs/decisions.md` [rows 141 to 148; 101 to 140 are reserved for rows 24, 22, 19, 33, `widen-easter-eggs`, `strengthen-algorand-roadmap` and `add-archive-mark-rules`]
+- [x] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": Review routes, `settle.ts`, `0008`, review assets; "State"), `docs/decisions.md` [rows 149 to 156; 101 to 148 are reserved for rows 24, 22, 19, 33, `widen-easter-eggs`, `strengthen-algorand-roadmap`, `add-archive-mark-rules`, `widen-measured-pages` and `fix-nested-marks`]
 - [ ] 7.3 Pull request into `feat/add-settle-queue` with the results; the callers of `decideLine` and `agreedText` listed
 - [x] 7.4 MODIFIED deltas `specs/dashboard/spec.md` and `specs/agent-keys/spec.md`: row 22's unarchived scenarios and requirement sentences that required "Settling is not open yet." now require the cards' links to `/review`, as the code and `test/dashboard.test.ts` already do; row 22's own files are left as approved (OpenSpec amends through deltas) [measured: `openspec validate --all --strict`]
 

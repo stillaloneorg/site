@@ -748,6 +748,11 @@ const comparisons: { title: string; pages: PageCase[] }[] = [
       spans: [[7, 18, 7, 17, " Received.]", " RECEIVED]"], [24, 37, 23, 36, " [?Sighting?]", " [?sighting?]"],
         [47, 60, 46, 47, " [illegible] ", " "]] }],
   }, {
+    title: "A difference after a mark inside a mark goes to a person",
+    pages: [{ a: "[stamp: [illegible] FILE COPY]\n[handwritten: [?Smith?] noted, filed]\nsee note] Received here",
+      b: "[stamp: [illegible] file COPY]\n[handwritten: [?Smith?] noted filed]\nsee note] received here",
+      spans: [[19, 25, 19, 25, " FILE ", " file "], [54, 62, 54, 61, " noted, ", " noted "]] }],
+  }, {
     title: "A number that differs only by a separator goes to a person",
     pages: [{ a: "time 21.40 hrs\ndated 31/05/1998\nin 1952.\ncost $25",
       b: "time 21,40 hrs\ndated 31.05.1998\nin 1952\ncost 25",
