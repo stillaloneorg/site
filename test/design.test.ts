@@ -384,7 +384,7 @@ describe("tokens and contrast", () => {
 });
 
 it("underlines links inside paragraphs of the main content", () => {
-  expect(cssFiles[sitePath]).toContain("main p a{text-decoration:underline;text-underline-offset:3px}");
+  expect(cssFiles[sitePath]).toContain("main p a,.film figcaption a{text-decoration:underline;text-underline-offset:3px}");
 });
 
 const namedColours = new Set(`
