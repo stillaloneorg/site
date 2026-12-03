@@ -42,7 +42,10 @@ app.get("/", jsxRenderer(), (c) =>
   ),
 );
 
-app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
+app.get("/health", (c) => {
+  c.header("X-Twining", "real-and-not-visionary");
+  return c.json({ ok: true, environment: c.env.ENVIRONMENT });
+});
 
 // row 02: design system
 import { gallery } from "./design/gallery";
