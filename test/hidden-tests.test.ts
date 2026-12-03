@@ -385,6 +385,9 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   const claudeRelease: Hold = { action: "released", owner, family: "claude", command: "release-amber", at: now(), note: null };
   await run(claudeHold);
   await run(claudeHold);
+  const beforeFreshHold = await eventCount();
+  await run({ ...claudeHold, command: "hold-amber-fresh" });
+  expect(await eventCount()).toBe(beforeFreshHold);
   const ledgerAtHold = await ledgerRows();
   for (const row of ledgerBefore) expect(ledgerAtHold).toContainEqual(row);
   const beforeGone = await eventCount();
@@ -447,6 +450,11 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
     expect([200, 201]).toContain(again.http);
     expect(["leased", "no_work"]).toContain(again.status);
   }
+
+  const beforeHoldAgain = await eventCount();
+  await run({ ...claudeHold, command: "hold-amber-again" });
+  expect(await eventCount()).toBe(beforeHoldAgain! + 1);
+  expect(await heldOf(owner, "claude")).toEqual([1, 1, 1]);
 });
 
 it("The hold SQL builder refuses a bad owner id, an unknown family, a note over 200 characters or with control characters, and doubles single quotes", async () => {
