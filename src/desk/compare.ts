@@ -199,12 +199,13 @@ function hasExcludedSign(raw: string, from: number, text: string): boolean {
 }
 
 function spanReader(raw: string, page: Token[]) {
-  let offset = 0, byte = 0, index = 0, inMark = false;
+  let offset = 0, byte = 0, index = 0, depth = 0;
   function advance(target: number) {
     while (byte < target) {
       const point = raw.codePointAt(offset)!;
-      if (point === 0x5b) inMark = true;
-      if (point === 0x5d || point === 13 || point === 10) inMark = false;
+      if (point === 0x5b) depth++;
+      if (point === 0x5d && depth > 0) depth--;
+      if (point === 13 || point === 10) depth = 0;
       byte += byteWidth(point);
       offset += point > 0xffff ? 2 : 1;
     }
@@ -212,7 +213,7 @@ function spanReader(raw: string, page: Token[]) {
   return (start: number, end: number): Passage => {
     advance(start);
     const from = offset;
-    const inside = inMark && offset < raw.length && raw[offset] !== "\r" && raw[offset] !== "\n";
+    const inside = depth > 0 && offset < raw.length && raw[offset] !== "\r" && raw[offset] !== "\n";
     advance(end);
     const text = raw.slice(from, offset);
     const mark = inside || text.includes("[") || text.includes("]");
