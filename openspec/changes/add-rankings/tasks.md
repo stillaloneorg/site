@@ -11,7 +11,7 @@
   - Opened kinds passed to the builder: at launch Overall excludes unopened kinds; with every kind opened, the D-4 example holds.
   - The lookup: `placed`, `no_place`, `unknown` and `unavailable`, half-open season bounds.
   - Units: credited readings, lines, and units per opened kind kept apart on mixed boards; the lookup returns season bounds, observation time and the scope's URL.
-- [x] 1.2 `src/rankings/board.ts`: the grouped read (D-3), the build of every board, leaders, Overall parts, finder and "You" from it, with the request time `at` as an argument and a way for tests to clear the kept rows, the grouped rows kept in isolate memory for 60 seconds keyed by period and month (a failed read not kept), and `placing()` for rows 20 to 22 (D-9). [12 tests red against stubs (commit 385ae00), then 12 of 12 green, `vitest run test/rankings.test.ts`, 3.3 s, typecheck clean; one kept entry keyed by month serves both periods (D-3)]
+- [x] 1.2 `src/rankings/board.ts`: the grouped read (D-3), the build of every board, leaders, Overall parts, finder and "You" from it, with the request time `at` as an argument and a way for tests to clear the kept rows, the grouped rows kept in isolate memory for 60 seconds in one entry keyed by month that serves both periods (a failed read not kept), and `placing()` for rows 20 to 22 (D-9). [12 tests red against stubs (commit 385ae00), then 12 of 12 green, `vitest run test/rankings.test.ts`, 3.3 s, typecheck clean; one kept entry keyed by month serves both periods (D-3)]
 
 ## 2. Page
 
@@ -40,6 +40,6 @@
 
 ## 5. Knowledge layer
 
-- [x] 5.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": Rankings page and board source; "State"), `docs/decisions.md` (the board source, its cost and Fred's answers, and Question 3's measured ledger size as an open launch condition, checked in row 34's launch rehearsal). [four "Where things live" rows and one "State" sentence in `README.md`, `CLAUDE.md`, `AGENTS.md`; decisions 80 to 89 in `docs/decisions.md`, row 89 the open Question 3 launch condition with the task 3.1 numbers]
+- [x] 5.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": Rankings page and board source; "State"), `docs/decisions.md` (the board source, its cost and Fred's answers, and Question 3's measured ledger size as an open launch condition, checked in row 34's launch rehearsal). [four "Where things live" rows and one "State" sentence in `README.md`, `CLAUDE.md`, `AGENTS.md`; decisions 122 to 131 in `docs/decisions.md`, row 131 the open Question 3 launch condition with the task 3.1 numbers]
 
 Not in this change, from the prompt's test list, because the midnight snapshot is deferred (Question 8): "Yesterday's rank survives a later hold", "missing midnight" output and "An interrupted refresh and retry preserve a complete result" (there is no refresh job; a failed computation is a failed read and is not cached).

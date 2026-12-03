@@ -4,7 +4,7 @@ This repository contains the Cloudflare Worker for stillalone.org, “Open scien
 
 Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. The Worker serves `/rankings` with monthly and all-time boards for people and teams, read from accepted awards at most 60 seconds old, with only reading and settling open.
 
-The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for first-read jobs, keep them, send their readings or return the job. Before first reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. The minute job ends expired leases. The Worker publishes totals from the records every minute and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
+The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. The Worker publishes totals from the records every minute, including second-read waits by family, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
 ## Run and check locally
 
@@ -129,6 +129,11 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Document cutting, cut submissions and recuts | `src/desk/cutting.ts` |
 | Document cutting schema | `migrations/0006_document_cutting.sql` |
 | Document cutting cost | `docs/document-cutting-cost.md` |
+| Reading comparison rule (`layout-2`) | `src/desk/compare.ts` |
+| Pinned pair table and benchmark fixture | `src/desk/pairs.ts`, `test/fixtures/pairs.json` |
+| Reading pipeline schema | `migrations/0007_reading_pipeline.sql` |
+| Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
+| Reading pipeline tests | `test/reading-pipeline.test.ts` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
