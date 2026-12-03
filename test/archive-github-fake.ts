@@ -1,6 +1,4 @@
 const api = "https://api.github.com";
-const repository = "stillaloneorg/archive-staging";
-const prefix = `/repos/${repository}/`;
 const encoder = new TextEncoder();
 type Files = Record<string, string>;
 type Tree = { path: string; type: "tree" | "blob"; sha: string; mode: string }[];
@@ -25,17 +23,20 @@ export class FakeArchive {
   closeMerged = false;
   closeMerged422 = false;
   ignoreHead = false;
+  truncateNextTree = false;
   private files = new Map<string, Files>();
   private overrides = new Map<string, { status: number; headers?: HeadersInit }>();
   private lost = new Set<string>();
   private initialized?: Promise<void>;
 
+  constructor(private repository = "stillaloneorg/archive-staging") {}
+  private get prefix() { return `/repos/${this.repository}/`; }
   status(method: string, route: string, status: number, headers?: HeadersInit) {
     this.overrides.set(method + " " + route, { status, headers });
   }
   lose(method: string, route: string) { this.lost.add(method + " " + route); }
-  get writes() { return this.requests.filter(r => r.url.pathname.startsWith(prefix) && r.method !== "GET"); }
-  get archiveCalls() { return this.requests.filter(r => r.url.pathname.startsWith(prefix)); }
+  get writes() { return this.archiveCalls.filter(r => r.method !== "GET"); }
+  get archiveCalls() { return this.requests.filter(r => r.url.pathname.startsWith(this.prefix)); }
   close(pr: number) { this.pulls.get(pr)!.state = "closed"; }
   private async blob(text: string) {
     const sha = await objectId("blob", encoder.encode(text));
@@ -88,6 +89,11 @@ export class FakeArchive {
     const sha = await this.commit(await this.tree(files), [this.refs.get("main")!, pull.head.sha], "Fred merges");
     this.refs.set("main", sha); pull.merged = true; pull.state = "closed"; pull.merge_commit_sha = sha; return sha;
   }
+  async push(pr: number) {
+    const pull = this.pulls.get(pr)!, head = pull.head.sha;
+    pull.head.sha = await this.commit(this.commits.get(head)!.tree.sha, [head], "Advance publication branch");
+    this.refs.set(pull.head.ref, pull.head.sha);
+  }
   contents(pr: number) {
     const tree = this.commits.get(this.pulls.get(pr)!.head.sha)!.tree.sha;
     return Object.fromEntries(Object.entries(this.files.get(tree)!).map(([p, sha]) => [p, this.blobs.get(sha)!]));
@@ -98,11 +104,14 @@ export class FakeArchive {
     this.requests.push({ method: request.method, url, body, headers: request.headers });
     if (url.origin !== api) throw new Error("Unexpected origin");
     if (url.pathname === "/app/installations/187843965/access_tokens" && request.method === "POST") {
-      if (JSON.stringify((body as { repositories?: string[] })?.repositories) !== '["archive-staging"]') throw new Error("Unexpected token repository");
+      if (JSON.stringify((body as { repositories?: string[] })?.repositories) !== JSON.stringify([this.repository.split("/")[1]])) throw new Error("Unexpected token repository");
       this.tokenRequests.push(body); return Response.json({ token: "invented-archive-token" });
     }
-    if (!url.pathname.startsWith(prefix)) throw new Error("Unexpected repository");
-    await this.init(); const route = url.pathname.slice(prefix.length), key = request.method + " " + route;
+    if (url.pathname.startsWith("/repos/") && request.headers.get("Authorization") !== "Bearer invented-archive-token") {
+      return new Response(null, { status: 401 });
+    }
+    if (!url.pathname.startsWith(this.prefix)) throw new Error("Unexpected repository");
+    await this.init(); const route = url.pathname.slice(this.prefix.length), key = request.method + " " + route;
     const override = this.overrides.get(key);
     if (override) { this.overrides.delete(key); return new Response("Private error", override); }
     const reply = await this.respond(request.method, route, url, body);
@@ -116,7 +125,8 @@ export class FakeArchive {
     if (method === "GET" && route.startsWith("git/commits/")) return Response.json(this.commits.get(route.slice(12)));
     if (method === "GET" && route.startsWith("git/trees/")) {
       if (url.search) throw new Error("Expected level by level tree");
-      return Response.json({ truncated: false, tree: this.trees.get(route.slice(10)) });
+      const truncated = this.truncateNextTree; this.truncateNextTree = false;
+      return Response.json({ truncated, tree: this.trees.get(route.slice(10)) });
     }
     if (method === "POST" && route === "git/trees") {
       const files = { ...this.files.get(body.base_tree)! };
@@ -140,7 +150,7 @@ export class FakeArchive {
       if ([...this.pulls.values()].some(p => p.head.ref === body.head)) return new Response(null, { status: 422 });
       const number = this.pulls.size + 1;
       const pull: Pull = { number, title: body.title, body: body.body, state: "open", merged: false, merge_commit_sha: null,
-        head: { ref: body.head, sha: this.refs.get(body.head)! }, base: { ref: body.base, repo: { full_name: repository } } };
+        head: { ref: body.head, sha: this.refs.get(body.head)! }, base: { ref: body.base, repo: { full_name: this.repository } } };
       this.pulls.set(number, pull); return Response.json(pull);
     }
     if (route.startsWith("pulls/")) {

@@ -382,6 +382,18 @@ describe("archive publication ticks", () => {
     expect(archive.pulls.get(1)!.body).toContain(`https://github.com/stillaloneorg/archive-staging/tree/${commit.sha}/${root.slice(0, -1)}`);
     expect(archive.pulls.get(1)!.body).toContain(`node scripts/verify.ts '${root}d001'`);
     expect(archive.pulls.get(1)!.body).not.toContain("Papel");
+    expect(archive.pulls.get(1)!.title).toBe(`Publish ${document} (revision 1)`);
+  });
+
+  it("publishes to the production archive with a repository-scoped token", async () => {
+    await sourceDocument(); archive = new FakeArchive("stillaloneorg/archive");
+    await fresh(); await publish({ ...environment, ENVIRONMENT: "production" }, 500, archive.fetch, 0);
+    expect(archive.pulls.size).toBe(1);
+    expect(archive.tokenRequests).toEqual([{ repositories: ["archive"], permissions: { contents: "write", pull_requests: "write" } }]);
+    expect(archive.requests.filter(r => r.url.pathname.startsWith("/repos/"))
+      .every(r => r.url.pathname.startsWith("/repos/stillaloneorg/archive/"))).toBe(true);
+    expect(await db.prepare("SELECT repository, state FROM publications WHERE document = ?").bind(document).first())
+      .toEqual({ repository: "stillaloneorg/archive", state: "open" });
   });
 
   it("English pending blocks publication", async () => {
@@ -458,14 +470,17 @@ describe("archive publication ticks", () => {
 
   it("A pair lands together and counts once", async () => {
     await sourceDocument(); await tick(); const original = (await row())!;
-    const landed = await archive.merge(original.pr); await tick(501); await tick(502); await tick(503);
+    const landed = await archive.merge(original.pr); archive.truncateNextTree = true;
+    await expect(tick(501)).rejects.toThrow(`Archive GitHub reply (document ${(await hash(document)).slice(0, 16)})`);
+    expect({ row: await row(), events: await finished() }).toMatchObject({ row: { state: "open" }, events: [] });
+    await tick(502);
     const events = await finished(); expect(events).toHaveLength(1);
     const detail = JSON.parse(String(events[0].detail));
     expect(detail.files).toEqual(Object.fromEntries(Object.entries(JSON.parse(original.files)).map(([p, f]) => [p, (f as { sha256: string }).sha256])));
     expect(detail).toMatchObject({ revision: 1, commit: landed, pages: [file + "/p001", file + "/p002"] });
     expect(Object.keys(detail.files)).toContain(root + "d001.md"); expect(Object.keys(detail.files)).toContain(root + "d001.en.md");
     expect(await rows("SELECT DISTINCT state FROM units WHERE document = ?", document)).toEqual([{ state: "finished" }]);
-    await publishTotals(db, 504); expect((await readTotals(db)).values.documents_finished).toBe(1);
+    await tick(503); await publishTotals(db, 504); expect((await readTotals(db)).values.documents_finished).toBe(1);
   });
 
   it("A merge by Fred is found on the next tick and counted once", async () => {
@@ -506,6 +521,38 @@ describe("archive publication ticks", () => {
     await sourceDocument(); await tick(); await archive.merge(1, { changes: { [root + "d001.md"]: "Changed" } }); await tick(501);
     expect(await finished()).toHaveLength(0); expect((await row())!.state).toBe("changed");
     expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'publication'").first("outcome")).toBe("ok");
+  });
+
+  it.each(["head", "repository", "base branch", "document file set"] as const)("rejects a byte-identical merge with a changed %s", async field => {
+    await sourceDocument(); await tick(); const pull = archive.pulls.get(1)!;
+    if (field === "head") await archive.push(1);
+    if (field === "repository") pull.base.repo.full_name = "stillaloneorg/other-archive";
+    if (field === "base branch") pull.base.ref = "other";
+    await archive.merge(1, { changes: field === "document file set" ? { [root + "d001.x.md"]: "Extra" } : {} });
+    await tick(501);
+    expect((await row())!.state).toBe("changed");
+    expect(await finished()).toHaveLength(0);
+    expect(await rows("SELECT id FROM units WHERE document = ? AND state = 'finished'", document)).toEqual([]);
+  });
+
+  it("does not finish units when a hold lands inside the e6 batch", async () => {
+    await sourceDocument(); await tick(); await archive.merge(1); await fresh(501);
+    let reachedBatch!: () => void, releaseBatch!: () => void;
+    const reached = new Promise<void>(resolve => { reachedBatch = resolve; });
+    const release = new Promise<void>(resolve => { releaseBatch = resolve; });
+    const waiting = new Proxy(db, { get(target, property) {
+      if (property === "batch") return async (statements: D1PreparedStatement[]) => {
+        reachedBatch(); await release; return target.batch(statements);
+      };
+      const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const finishing = publish({ ...environment, DB: waiting }, 501, archive.fetch, 0);
+    await reached;
+    try { await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(document).run(); }
+    finally { releaseBatch(); }
+    await finishing;
+    expect(await finished()).toHaveLength(0);
+    expect(await rows("SELECT id FROM units WHERE document = ? AND state = 'finished'", document)).toEqual([]);
   });
 
   it("A GitHub failure shows a gap and never marks the candidate published", async () => {
