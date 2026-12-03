@@ -31,7 +31,7 @@ Paths are in the project's planning folder.
 
 ### 2. The 51 staging lines by kind
 
-**Method.** The 51 `lines` rows of the file ARX 0197 were read from staging D1 with SELECT only, on 2026-12-03. Each item's span was cut from the two readings by its byte offsets. The readings came from the staging bucket in four read-only gets: A's object and B's three. They went into a private scratch folder and were deleted after counting. This design read and classified all 51 items. The staging report used a token count and looked at 3 items. No page text, private person's name or lease id is copied here.
+**Method.** The 51 `lines` rows of the file ARX 0197 were read from staging D1 with SELECT only, on 2026-12-03. Each item's span was cut from the two readings by its byte offsets. The readings came from the staging bucket in four read-only gets: A's object and B's three. They went into a private scratch folder and were deleted after counting. This design read and classified all 51 items. The staging report used a token count and looked at 3 items. Its 17 items "with text on one side only" are the 16 sheet-number items plus the p002 item holding the corner number and the stamp. No page text, private person's name or lease id is copied here.
 
 | Kind | Items [measured: this classification] | Pages | Closed if both readers follow the rules? [estimated: an item closes when its only differences are ones the rule removes] |
 |---|---|---|---|
@@ -81,7 +81,7 @@ Rejected:
 
 ### D-2. The base list is the benchmark's
 
-The benchmark's list is the pilot's list with `[redacted: label]` and `[x]` / `[ ]` added. It also brings the benchmark's lines on spelling, knowledge and cut-off edges. The models the file suggests were ranked under exactly this list. Row 09's D-7 names these marks as the ones the comparison keeps for a person, and row 12 keeps them through translation.
+The benchmark's list is the pilot's list with `[redacted: label]` and `[x]` / `[ ]` added. It also brings the benchmark's lines on spelling, knowledge and cut-off edges. The models the file suggests were ranked under the same marks. The benchmark placed stamps "in reading order", which differs from D-3. Row 09's D-7 names these marks as the ones the comparison keeps for a person, and row 12 keeps them through translation.
 
 The file adds one sentence: a readable signature is written `[handwritten: name]`. That follows the pilot's definition of `[signature]` as one "whose name cannot be read". Mark names are in English whatever the page's language, because a Portuguese gap mark would never match an English one.
 
@@ -89,18 +89,20 @@ The only new name is `[folio: …]`, and only if Question 1 is (b).
 
 ### D-3. One order of rules, one form, one place
 
-Two careful readers must reach the same choice on the same mark, so the block resolves overlaps in a fixed order.
+Two careful readers must reach the same choice on the same thing, so the block resolves overlaps in a fixed order. **Marks** are the bracket forms of the list. **Additions** are things on the page that are not the document's own text. Every mark not covered by an addition rule (`[signature]`, `[image: …]`, `[redacted]` and the rest) stays where it stands.
 
 1. **Printed or typed text stays as plain text where it stands,** including headings, the document's own page numbers and classification words. If a reader cannot tell print from stamp, it is print.
-2. **Handwriting that fills in or changes the text stays where it belongs,** even when it sits in a margin: a filled-in field, a signature, a correction, an insertion.
-3. **A sheet or page number** is a number written by hand or stamped in a margin or corner that counts the sheets or pages of the file, alone or with a file code. Question 1 decides it, and this rule comes before the stamp rule.
-4. **Any other stamp,** including classification, declassification, receipt and registry stamps. Question 2 decides it. Handwriting inside a stamp is copied as part of the stamp's text, with no nested mark.
-5. **Any other handwritten note,** wherever it is. Question 3 decides it.
-6. **Marks without words:** holes, staples, tape, stains, folds, the scan's edges, and ticks, lines and underlining outside a box. Question 5 decides them. A ticked box stays `[x]`.
+2. **The document's own handwritten text stays where it stands, each line as `[handwritten: text]`,** whether the document is a handwritten letter or report, or a field, signature, correction or insertion that fills in or changes the text, even in a margin. An unreadable signature stays `[signature]`. **A stamp that fills in a field** (a date stamp after "Date:", a name block under a signature) also stays in that place, as `[stamp: text]`.
+3. **Addition (a), a sheet or page number:** a number in a margin or corner that counts the sheets or pages of the file, alone or with a file code, however it was made (by hand, stamp or numbering machine). Question 1 decides it, and it comes before the stamp rule.
+4. **Addition (b), any other stamp,** including classification, declassification, receipt and registry stamps. Question 2 decides it. Inside a stamp, the only marks used are `[illegible]` and `[?word?]`. Handwriting inside it is copied as part of its text, and an unreadable signature inside it is left out.
+5. **Addition (c), any other handwritten note,** wherever it is. Question 3 decides it.
+6. **Addition (d), things without words:** holes, staples, tape, stains, folds, the scan's edges, and ticks, lines and underlining outside a box. Question 5 decides them. A ticked box stays `[x]`.
 
-**Form.** Each kept mark of rules 4 and 5 is written as one line, even when it spans several, with its parts joined by single spaces. Nothing else goes in square brackets: no position, colour, size, ink or comment. A's staging descriptions ("top right", "boxed", a note on the scan's edges) would differ even when both readers keep the mark, because a bracketed span is compared word for word.
+**Lettered, not numbered.** The addition rules are lettered and indented in the file. A line that starts with a digit and a full stop splits the file into sections in `test/job-desk.test.ts:556`, and it would make an agent's "section 4" ambiguous.
 
-**Place.** The kept lines of rules 4 and 5 come after the page's own text, interleaved and ordered by each mark's top edge, with left before right at the same height. A kept sheet number (Question 1 (b)) is the first line of the page's text. P84 sends lines in another order to a person, and the pilot's only control residue was a misplaced stamp.
+**Form.** Each kept addition of rules (b) and (c) is written as one line, even when it spans several, with its parts joined by single spaces. Nothing else goes in square brackets: no position, colour, size, ink or comment. On staging, A described where marks sat and how they looked, and it commented on the scan's edges. Two readers who both keep a mark would still differ in such descriptions, because a bracketed span is compared word for word.
+
+**Place.** The kept lines of rules (b) and (c) come after the page's own text, interleaved and ordered by each mark's top edge, with left before right at the same height. A kept sheet number (Question 1 (b)) is the first line of the page's text. P84 sends lines in another order to a person, and the pilot's only control residue was a misplaced stamp.
 
 If nothing is left to write on a page, its text is `[blank page]`. Section 9 refuses empty text.
 
@@ -115,23 +117,23 @@ Row 12 keeps every mark exactly and counts marks against the pinned original. No
   - amends "version 6" to 7 in its spec, in its build pull request, with one line in its design's Answers;
   - keeps its sections 13 and 14.
 - **If row 12 lands first,** this change takes 7, with the same steps reversed.
-- Task 2.3 picks the number. The header, the pairing check, the 10 examples and the test literals all use it, in one commit.
+- The number is picked at the build's last rebase onto `main` (task 3.2), when the order of landing is known. The header, the pairing check, the 10 examples and the test literals all use it, in one commit.
 
 ### D-6. Tests
 
-- `test/agent-instructions.test.ts` already checks the header and the sections. It gains two checks: section 9 contains the rules block exactly, from one constant, and section 12 points to section 9. The version literals in `test/agent-pairing.test.ts` and `test/job-desk.test.ts` follow.
-- `test/archive-mark-rules.test.ts` runs `compare` from `src/desk/compare.ts` on short invented texts with identical bodies and asserts the exact spans (the scenarios).
+- `test/agent-instructions.test.ts` already checks the header and the sections. It gains two checks: section 9 contains the rules block exactly, from one constant, and section 12 points to section 9. The version literals are in `test/job-desk.test.ts` (lines 545, 548 (the test's title), 552, 554, 565 and 636) and change. `test/agent-pairing.test.ts` reads the version from the file and does not change.
+- `test/archive-mark-rules.test.ts` runs `compare` from `src/desk/compare.ts` on short invented texts and asserts the exact spans (the scenarios). These tests do not test new code. They pin the facts the rules rely on (a fixed form at a fixed place makes no item; a one-sided or described mark does), so a later change to `layout-2` that broke the rules would fail them.
 - No test runs a model. Real agents are measured on staging (tasks 5).
 
 ### D-7. Docs shows the block
 
-P78 approved row 25's answer 5(a), so the block appears on Docs in this change. It is one `section id="marks"` headed "How pages are written", with a `pre` block cut from the bundled file between its first line and "Save each page's text". That keeps one source, as R090 asks. The section also gets one entry in the contents rail and reuses the `pre` styling of the job example. It adds no worked scan example: this change has none to show, and inventing a scan is outside its scope.
+P78 approved row 25's answer 5(a), so the block appears on Docs in this change. It is one `section id="marks"` headed "How pages are written", inside a `figure class="job-example"` with a `pre` cut from the bundled file between its first line and "Save each page's text". That keeps one source, as R090 asks. The section also gets one entry in the contents rail and reuses the existing `.job-example pre` rule (`public/assets/static-pages/v1/pages.css:92`). It adds no worked scan example: this change has none to show, and inventing a scan is outside its scope.
 
 ## Performance (P21)
 
-- **`/agents.txt`** is a text file for agents, not a page under the site-shell budget. It grows by about 2.6 KB [measured: 2,588 bytes for the draft block below, without its (Qn) tags].
-- **Docs** gains one section with about 2.6 KB of HTML [measured: 2,598 bytes for the same block, escaped] and one contents link. It adds no CSS, script, font or image.
-- The build measures the Docs response bytes before and after and checks them against the budget in `openspec/changes/add-design-system/specs/site-shell/spec.md` [to be measured, task 4.3]. A Docs page over budget means the change is not done.
+- **`/agents.txt`** is a text file for agents, not a page under the site-shell budget. It grows by about 2.9 KB [measured: 2,995 bytes for the draft block below, without its (Qn) tags].
+- **Docs** gains one section with about 3 KB of HTML [measured: 3,015 bytes for the same block, escaped] and one contents link. It adds no CSS, script, font or image.
+- The site-shell budget (`openspec/changes/add-design-system/specs/site-shell/spec.md`) sets no byte limit. It requires same-origin resources, an inline script of at most 1,024 bytes, Lighthouse mobile performance of at least 95, LCP of at most 2.5 s and CLS of at most 0.1 on staging. The Docs test checks that the section adds no script, stylesheet or other-origin request. After the deploy, task 5.1 runs Lighthouse mobile on staging `/docs` [to be measured]. A Docs page outside the budget means the change is not done.
 
 ## Invariants
 
@@ -147,7 +149,8 @@ P78 approved row 25's answer 5(a), so the block appears on Docs in this change. 
 A tag `(Qn)` marks a line that changes with Fred's answer. The tags are not part of the file. The alternatives are under Open Questions.
 
 ```text
-Write each page's text from its image, in the page's own language. Keep the
+On a reading or second-reading job, write each page's text from its image,
+in the page's own language. Keep the
 words, spelling, errors, capitals, abbreviations, punctuation and line breaks
 as they are. Do not translate, correct, summarise, explain or comment. Never
 complete a word, number or line from knowledge: text you cannot see is a gap.
@@ -165,41 +168,46 @@ Use only these marks, in English and exactly in this form:
   [x] and [ ]           a ticked or crossed box, and an empty box
   [blank page]          a page with nothing left to write
 Put nothing else in square brackets: no position, colour, size, ink or comment.
-Printed or typed text, including headings, page numbers and classification
-words, goes where it stands as plain text. If you cannot tell whether
+Printed or typed text, including headings, the document's own page numbers
+and classification words, goes where it stands as plain text. If you cannot tell whether
 something is printed or stamped, treat it as printed.
-Handwriting that fills in or changes the text, such as a filled-in field, a
-signature, a correction or an insertion, goes where it belongs, even in a
-margin.
+The document's own handwriting, such as a handwritten letter, a filled-in
+field, a signature, a correction or an insertion, goes where it stands, even
+in a margin, each line as [handwritten: text] (an unreadable signature is
+[signature]). A stamp that fills in a
+field, such as a date after "Date:", goes there as [stamp: text].
 Tables: one row per line, cells separated by " | ". Write a word printed   (Q4)
 with spaces between its letters as one word.                              (Q4)
-Then apply these rules to the other marks on the page, in this order:
-1. A sheet or page number, written by hand or stamped in a margin or
-   corner, that counts the sheets or pages of the file, alone or with a
-   file code: leave it out.                                                (Q1)
-2. Any other stamp, including classification, declassification, receipt
-   and registry stamps: keep it as [stamp: text]. Copy handwriting inside
-   the stamp as part of its text.                                          (Q2)
-3. Any other handwritten note: keep it as [handwritten: text].             (Q3)
-4. Holes, staples, tape, stains, folds, the edges of the scan, and ticks,
-   lines or underlining outside a box: leave them out.                     (Q5)
-Write each kept mark as one line, joining its parts with single spaces,
-after the page's own text. Order these lines by the top edge of each mark,
-and left before right at the same height. If nothing is left to write,
-write [blank page].
+Then apply these rules, in this order, to additions: things on the page
+that are not the document's own text. Every other mark stays where it stands.
+  (a) A sheet or page number in a margin or corner that counts the sheets
+      or pages of the file, alone or with a file code, however it was
+      made: leave it out.                                                  (Q1)
+  (b) Any other stamp, including classification, declassification,
+      receipt and registry stamps: keep it as [stamp: text]. Inside it,
+      use only [illegible] and [?word?], copy handwriting as part of its
+      text, and leave out an unreadable signature.                         (Q2)
+  (c) Any other handwritten note: keep it as [handwritten: text].          (Q3)
+  (d) Holes, staples, tape, stains, folds, the edges of the scan, and
+      ticks, lines or underlining outside a box: leave them out.           (Q5)
+Write each kept addition as one line, joining its parts with single
+spaces, after the page's own text. Order these lines by the top edge of
+each addition, and left before right at the same height. If nothing is
+left to write, write [blank page].
 ```
 
 **Alternatives by answer:**
-- **Q1 (b):** rule 1 becomes "write it as [folio: text], copied exactly, as the first line of the page's text", and `[folio: text]` joins the list.
-- **Q2 (b):** rule 2 becomes "leave it out".
-- **Q2 (c):** rule 2 becomes "a stamp applied when the document was issued, such as its classification or its office's stamp, stays where it stands as [stamp: text]; leave out later ones".
-- **Q3 (b):** rule 3 becomes "leave it out".
+- **Q1 (b):** rule (a) becomes "write it as [folio: text], copied exactly, as the first line of the page's text", and `[folio: text]` joins the list.
+- **Q2 (b):** rule (b) becomes "leave it out".
+- **Q2 (c):** rule (b) becomes "a stamp applied when the document was issued, such as its classification or its office's stamp, stays where it stands as [stamp: text]; leave out later ones".
+- **Q3 (b):** rule (c) becomes "leave it out".
 - **Q4 (b):** the two lines go.
-- **Q5 (b):** rule 4 becomes "write [physical: hole], [physical: staple] or [physical: tape], once per kind present, as the last line"; the other items stay left out.
+- **Q5 (b):** rule (d) becomes "write [physical: hole], [physical: staple] or [physical: tape], once per kind present, as the last line"; the other items stay left out.
 
 ## Risks / Trade-offs
 
 - **Some boundaries are still judgements.** "Counts the sheets", "fills in or changes the text" and print versus stamp are boundaries two readers can still see differently. Each such disagreement opens a line, which is also the case today. The fallback ("treat it as printed") and the fixed order of rules narrow them. The re-measurement counts what is left.
+- **`[image: description]` is free text compared word for word,** so two readers describing the same emblem or letterhead logo will open a line. Task 5.3 counts these items.
 - **Square brackets printed in the document's own text** cannot be told apart from marks. This is accepted as rare, and it goes to a person, as it does today.
 - **Readings already sent under version 5 stay as they are.** Staging's 51 lines are not reopened or re-read. The slice run (row 15) reads under the new version.
 - **Agents in the middle of a job** see the new version on their next reply and fetch the file again (section 6). An agent that is pairing during the deploy may fail its version check once.
@@ -235,7 +243,27 @@ The draft (`c79e1a8`) had one round of review on 2026-12-03, read-only and run o
 - Dropping Question 4 as scope creep (Astra). The 5 staging items are measured, and the owner decides scope. The question states its cost, and it is not built unless he picks (a).
 - Treating the pilot figures as unverified (Astra). The reviewers saw excerpts. The writer read the full files, and the design now cites file and line for each figure.
 
-Not reviewed: these fixes are a new layer that only Fable's review of the final text reads.
+**Fable's review of the final text** (`ba4cf0d`, adversarial, read-only) returned **approve-with-fixes**: 2 blockers, 12 should-fix, 8 nits. Fable ran the three comparison fixtures against a copy of `compare.ts`, and they hold. Fixed in one commit:
+- Both blockers. The rules are lettered (a) to (d), because numbered lines split `test/job-desk.test.ts:556` and make "section 4" ambiguous. The document's own handwritten text gets a rule.
+- These should-fix items:
+  - the block is scoped to reading jobs;
+  - the pairing test has no version literal;
+  - the budget check became Lighthouse on staging, with a no-new-resource test;
+  - "additions" is separated from "marks";
+  - marks inside a stamp are fixed;
+  - a stamp that fills in a field stays in place, with its 2-for-1 cost in Q2;
+  - kept stamps and notes stay untranslated in row 12's English;
+  - the fixture no longer echoes A's staging words;
+  - task 5 is tied to row 15's dossier;
+  - a sheet number is covered "however it was made", and the print-or-stamp cause is counted;
+  - the version is picked at the last rebase.
+- These nits: the `.job-example pre` rule, the 17 one-sided items reconciled, the benchmark's placement difference, `[image: …]` as a risk, the test-title rename, the proposal labels, and that Docs can be deferred.
+
+Refused:
+- Cutting the comparison scenarios (should-fix 9). The brief asks for scenarios with two readers and a marked page, and they pin the facts the rules rely on.
+- Marking the pilot figures "not re-checked" (nit 3). The writer read them in the full files, which are cited by line.
+
+This fix layer was re-read by the writer and has not been reviewed again.
 
 ## Open Questions
 
@@ -246,12 +274,12 @@ Answer as "1a, 2a…". Each question has a suggestion and its reason, and the bu
    - (b) **Keep it as `[folio: text]`, as the first line, copied exactly,** whether handwritten or stamped. The sheet number stays searchable and quotable next to the text. The cost: a sheet number misread on one side, or written with different spacing inside the mark, opens a line, because a mark is compared word for word. That means up to one line per page whenever the readers differ [estimated: one sheet number per page]. As context, numbers of all kinds were 112 of the disagreement chunks for Sonnet + Sol on the pilot's 73 pages [measured: `followup-results.md` line 68].
    - Suggestion: (a). The holder page, the page id and the scan already locate the page. A rule that asks for nothing to be read cannot misread it. Confidence: moderate. I have not checked whether researchers who cite these files use the sheet number or the holder's page.
 2. **Stamps** (receipt, registry, protocol, classification, declassification, seals). Evidence: 1 staging item and part of another [measured: Evidence 2]. In the pilot's settling experiment, handwriting and stamps together were the largest disputed kind, 35 of 114 lines [measured: `settle-exp/REPORT.md` line 25], and a misplaced stamp was the only control residue [measured: `pilot-results.md` line 19].
-   - (a) **Keep every stamp as `[stamp: text]` after the page's text.** The text keeps when a file was classified, received, registered or released, and that is searchable. The reader makes no judgement of when or by whom a stamp was applied, and the fixed place removes placement differences. The cost: a stamp that is misread or partly legible on one side opens a line.
+   - (a) **Keep every stamp as `[stamp: text]` after the page's text.** The text keeps when a file was classified, received, registered or released, and that is searchable. The reader makes no judgement of when or by whom a stamp was applied, and the fixed place removes placement differences. The cost: a stamp that is misread or partly legible on one side opens a line. A stamp at the top that one reader takes for print and keeps in place, while the other moves it to the end, opens two items instead of one [measured: Fable's run of `compare.ts` on an invented page]. Row 12 keeps every mark exactly, so a stamp's text is searchable in the original only and stays untranslated in the English edition.
    - (b) **Leave out every stamp.** A recognised stamp opens no line, and no stamp has to be dated either. Classification and release history leave the text and remain only on the images. Readers must still agree whether a word is printed or stamped (the fallback: treat it as printed).
    - (c) **Keep stamps applied when the document was issued (its classification, its office's stamp) where they stand, and leave out later ones** (receipt, registry, declassification, archive). The text keeps the classification the document carried when it was written, and loses receipt, registry and release history, which stay on the images. The reader must judge when each stamp was applied, and two readers will often judge differently, which opens lines.
    - Suggestion: (a). It is the only option that keeps the handling history in the text without asking the reader to date a stamp.
 3. **Other handwritten notes** (routing, filing, initials and comments added by an official or the archive, in a margin or between lines; not handwriting that fills in or changes the text, which always stays). Evidence on staging: one corner number on p002, which A kept and B left out [measured: Evidence 2]. The routing-slip entries on p002 are the document's own handwriting, so they are not evidence for this question. In the pilot, the volunteer reference dropped two handwritten notes on a form, which the pilot counted as a loss [measured: `followup-results.md` lines 34, 214].
-   - (a) **Keep each as `[handwritten: text]` after the page's text.** Notes on who saw a file and what they ordered stay searchable. The cost: handwriting is misread more often. On the pilot's 2 handwritten pages, five of six models had a loose CER of 0.03 to 0.05, against 0.003 for Astra [measured: `pilot-results.md` line 149]. Misreads on one side open lines.
+   - (a) **Keep each as `[handwritten: text]` after the page's text.** Notes on who saw a file and what they ordered stay searchable in the original. As with stamps, row 12 keeps `[handwritten: …]` untranslated in the English edition. The cost: handwriting is misread more often. On the pilot's 2 handwritten pages, five of six models had a loose CER of 0.03 to 0.05, against 0.003 for Astra [measured: `pilot-results.md` line 149]. Misreads on one side open lines.
    - (b) **Leave them out.** A recognised note opens no line, and the notes remain only on the images. Readers must still agree on which handwriting fills in or changes the text.
    - Suggestion: (a). Such notes are often the only record of who handled a file, and the pilot treated losing them as an error.
 4. **Two layout conventions that are not marks** (tables, and words printed with spaces between their letters). Evidence: 5 staging items, 2 of them shared with a sheet number [measured: Evidence 2].
