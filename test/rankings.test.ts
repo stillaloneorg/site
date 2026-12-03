@@ -398,6 +398,20 @@ it("The lookup returns status, UTC season, observation time and scope URL", asyn
   }
 });
 
+it("The lookup counts kinds only in the chosen collection", async () => {
+  await denmarkExample();
+  await page("p2");
+  await db.exec("UPDATE units SET collection = 'other' WHERE id = 'p2'");
+  const b = await first(at, "p2", "first-p2");
+  await second(b.id, [], at, "p2", "second-p2");
+  await read(at);
+  const result = await placing(db, { ...choice, collection: "denmark", person: "reader-a", at: at + 30 });
+  expect(result.kinds.reading).toEqual({ points: 10, units: 1 });
+  expect(result.boards.reading?.points).toBe(10);
+  const everywhere = await placing(db, { ...choice, collection: null, person: "reader-a", at: at + 30 });
+  expect(everywhere.kinds.reading).toEqual({ points: 20, units: 2 });
+});
+
 it("The lookup matches the page", async () => {
   await readers();
   await addPerson("s", "settler");
@@ -749,6 +763,42 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
 
   const found = await body(await app.request("https://site.test/rankings?find=%3Cb%3Ex", undefined, env));
   expect(found).not.toContain("<b>x");
+});
+
+it("Team names and collection titles are escaped", async () => {
+  const t = Math.floor(Date.now() / 1000);
+  await addTeam("tb", "A<b>");
+  // plain insert: no writer yet (row 08)
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES (?, ?, ?, ?, 'sample', 0)`).bind("dk", "collection", "open", '{"title":"D<i>"}').run();
+  await readers("tb");
+  await db.exec("UPDATE units SET collection = 'dk' WHERE id = 'p1'");
+  const awarded = await first(t);
+  await second(awarded.id, [], t);
+
+  const env = testEnv();
+  const teamsHtml = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  const collectionHtml = await body(await app.request("https://site.test/rankings?collection=dk", undefined, env));
+  const bothHtml = await body(await app.request("https://site.test/rankings?view=teams&collection=dk", undefined, env));
+  for (const html of [teamsHtml, collectionHtml, bothHtml]) {
+    expect(html).not.toContain("A<b>");
+    expect(html).not.toContain("D<i>");
+  }
+  for (const id of ["overall", "reading"] as const) {
+    expect(section(teamsHtml, id).replace(/\s+/g, "")).toContain("<td>A&lt;b&gt;</td>");
+    expect(section(bothHtml, id).replace(/\s+/g, "")).toContain("<td>A&lt;b&gt;</td>");
+  }
+  expect(teamsHtml).toContain('<option value="dk">D&lt;i&gt;</option>');
+  expect(collectionHtml).toMatch(/<option value="dk"(?: selected="")?>D&lt;i&gt;<\/option>/);
+  expect(bothHtml).toMatch(/<option value="dk"(?: selected="")?>D&lt;i&gt;<\/option>/);
+  function captions(pageHtml: string) {
+    const found = [...pageHtml.matchAll(/<caption\b[^>]*>([\s\S]*?)<\/caption>/g)].map(match => match[1]);
+    expect(found.length).toBeGreaterThan(0);
+    return found;
+  }
+  for (const caption of [...captions(collectionHtml), ...captions(bothHtml)]) {
+    expect(caption.endsWith("D&lt;i&gt;")).toBe(true);
+  }
 });
 
 it("A handle below the list and You show the same place through the page", async () => {
