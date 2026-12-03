@@ -9,41 +9,41 @@ Writer: the executor the integrator names at build time (P118: Sol or Sonnet onc
 - [x] 1.3 `openspec validate add-git-publication --strict` green
 - [x] 1.4 Reviews of the draft (Astra high, read-only; Gemini Neon high), each finding accepted or refused with a reason, one fix round
 - [x] 1.5 Review of the final text by Fable; its blockers fixed in one commit
-- [ ] 1.6 Pull request `feat/add-git-publication--proposal` → `feat/add-git-publication`
+- [x] 1.6 Pull request `feat/add-git-publication--proposal` → `feat/add-git-publication`
 
 ## 2. Gate: Fred approves the proposal
 
 - [x] 2.1 Fred answers the questions put to him; the answers are recorded under "Answers" in `design.md`
-- [ ] 2.2 Rows 10, 11 and 12 built and merged to `main`; this proposal rebased on the merged names (`settledPage`, `englishDocument`, migration numbers), differences listed in the pull request
-- [ ] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
+- [x] 2.2 Rows 10, 11 and 12 built and merged to `main`; this proposal rebased on the merged names (`settledPage`, `englishDocument`, migration numbers), differences listed in the pull request
+- [x] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
 - [ ] 2.4 **Fred:** GitHub → organisation `stillaloneorg` → Settings → GitHub Apps → Still Alone Publisher → Configure → Repository access: `archive-staging` and `archive` are selected (permissions are already contents and pull requests write)
 - [ ] 2.5 **Fred:** give the exact `Signed-off-by:` line the App's archive commits carry as operator (P8); it goes into `publication.ts` as a constant
-- [ ] 2.6 Row 11 merged: `scripts/rules/layout-2.ts` and its sum are taken from `compare.ts` as row 11 leaves it
+- [x] 2.6 Row 11 merged: `scripts/rules/layout-2.ts` and its sum are taken from `compare.ts` as row 11 leaves it
 - [ ] 2.7 **Fred:** in `archive-staging` and `archive`, Settings → General → Pull Requests → "Automatically delete head branches" on (otherwise one branch per document accumulates against GitHub's branch limit)
 
 ## 3. Token helper and migration
 
 - **Files:** `src/registry/github.ts`, `migrations/0010_git_publication.sql`, `src/desk/export.ts`, `src/desk/jobs.ts`, `test/git-publication.test.ts`, the registry and export tests.
 
-- [ ] 3.1 Tests first: the export and restore tests list `publications`; an untitled test that the registry token request is unchanged; record the red run
-- [ ] 3.2 `installationToken` extracted; `registryClient` calls it; registry tests unchanged and green
-- [ ] 3.3 `0010` (table, three partial indexes, one unique); `publications` in `tables`; `publication` in `runJob`'s names; record the green run and the plans of the candidate query and of `publicationState`
+- [x] 3.1 Tests first: the export and restore tests list `publications`; an untitled test that the registry token request is unchanged; record the red run
+- [x] 3.2 `installationToken` extracted; `registryClient` calls it; registry tests unchanged and green
+- [x] 3.3 `0010` (table, three partial indexes, one unique); `publications` in `tables`; `publication` in `runJob`'s names; record the green run and the plans of the candidate query and of `publicationState`
 
 ## 4. Candidate, bundle and files
 
 - **Files:** `src/desk/publication.ts`, row 11's `src/desk/settle.ts` (assumption A-1 only), `test/git-publication.test.ts`, `test/fixtures/archive/`.
 
-- [ ] 4.1 If row 11's build does not return the original's evidence, add it to `settledPage`'s return with its own test (A-1)
-- [ ] 4.2 Tests first: "The rendered files match the shared fixture"; untitled tests, on the bundle function, for a bad raw hash, an unsafe name, a holder URL with credentials, a deleted account in every handle field, a zero-block English document, and a GitHub reply that is not JSON leaving a fixed note; record the red run
-- [ ] 4.3 The candidate query, the bundle, D-2 to D-4's rendering, path and URL checks, blob ids and SHA-256s; the fixture files written once and committed; green run
+- [x] 4.1 If row 11's build does not return the original's evidence, add it to `settledPage`'s return with its own test (A-1)
+- [x] 4.2 Tests first: "The rendered files match the shared fixture"; untitled tests, on the bundle function, for a bad raw hash, an unsafe name, a holder URL with credentials, a deleted account in every handle field, a zero-block English document, and a GitHub reply that is not JSON leaving a fixed note; record the red run
+- [x] 4.3 The candidate query, the bundle, D-2 to D-4's rendering, path and URL checks, blob ids and SHA-256s; the fixture files written once and committed; green run
 
 ## 5. The job, the writer and confirmation
 
 - **Files:** `src/desk/publication.ts`, `src/index.tsx` (minute case), `test/git-publication.test.ts`.
 
-- [ ] 5.1 Tests first: "Staging can write only archive-staging and registry tokens stay read-only", "English pending blocks publication", "Held text, an open line or a stale registry blocks a candidate", "First publication writes the cut and retired ids", "A bad raw hash or an unsafe name stops before the first write", "One pull request per holder file at a time", "A pair lands together and counts once", "A merge by Fred is found on the next tick and counted once", "Overlapping runs and a failed D1 write leave one E6", "A landed file that differs is not counted", "A GitHub failure shows a gap and never marks the candidate published", "A lost PR creation reply leads back to the same PR", "A rights change before merge blocks the checked head", "A merge that wins the race with the close is recorded, not counted", "States follow the publication"; untitled tests for a recovery whose pull request Fred closed, a changed bundle with no pull request, a failing row that does not block a later merged one, a recovery whose branch exists after `main` moved, a `413` on the tree stopping the row as `github`, a `null` from `englishDocument` failing the run with `not ready`, and archive calls counted apart from the registry's; record the red run
-- [ ] 5.2 `archiveFor`, the calls of D-5, the tick of D-6, the E6 batch, `publicationState`; the minute case with its fixed log line; green run; `npm run typecheck`, `npm test`
-- [ ] 5.3 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule
+- [x] 5.1 Tests first: "Staging can write only archive-staging and registry tokens stay read-only", "English pending blocks publication", "Held text, an open line or a stale registry blocks a candidate", "First publication writes the cut and retired ids", "A bad raw hash or an unsafe name stops before the first write", "One pull request per holder file at a time", "A pair lands together and counts once", "A merge by Fred is found on the next tick and counted once", "Overlapping runs and a failed D1 write leave one E6", "A landed file that differs is not counted", "A GitHub failure shows a gap and never marks the candidate published", "A lost PR creation reply leads back to the same PR", "A rights change before merge blocks the checked head", "A merge that wins the race with the close is recorded, not counted", "States follow the publication"; untitled tests for a recovery whose pull request Fred closed, a changed bundle with no pull request, a failing row that does not block a later merged one, a recovery whose branch exists after `main` moved, a `413` on the tree stopping the row as `github`, a `null` from `englishDocument` failing the run with `not ready`, and archive calls counted apart from the registry's; record the red run
+- [x] 5.2 `archiveFor`, the calls of D-5, the tick of D-6, the E6 batch, `publicationState`; the minute case with its fixed log line; green run; `npm run typecheck`, `npm test`
+- [x] 5.3 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule
 
 ## 6. The archive (pull requests in `archive-staging` and `archive`; Fred merges)
 
@@ -55,8 +55,8 @@ Writer: the executor the integrator names at build time (P118: Sol or Sonnet onc
 
 ## 7. Cost note and knowledge layer
 
-- [ ] 7.1 `docs/git-publication-cost.md`: calls, D1 and R2 per step (idle, opening, waiting, confirmation), fixture bytes (each file, the commit, the request), CPU and wall time, the candidate query plan, the integrator's read-only status query and the one statement that deletes a stopped row on Fred's word; every figure labelled
-- [ ] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`
+- [x] 7.1 `docs/git-publication-cost.md`: calls, D1 and R2 per step (idle, opening, waiting, confirmation), fixture bytes (each file, the commit, the request), CPU and wall time, the candidate query plan, the integrator's read-only status query and the one statement that deletes a stopped row on Fred's word; every figure labelled
+- [x] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`
 
 ## 8. Staging run (owed, on Fred's word)
 
