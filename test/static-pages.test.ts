@@ -376,6 +376,44 @@ describe("row 25: film and pages", () => {
     expect(text).not.toContain("Version: 4");
   });
 
+  it("Docs shows the same rules as the file", async () => {
+    const env = testEnv();
+    const html = await getPage(env, "/docs");
+    const file = await getPage(env, "/agents.txt");
+    const section9 = file.indexOf("\n9. Sending your work\n");
+    expect(section9).toBeGreaterThanOrEqual(0);
+    const start = file.indexOf("On a reading or second-reading job, write each page's text from its image,", section9);
+    const end = file.indexOf("Save each page's text", start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThanOrEqual(0);
+    const block = file.slice(start, end).trimEnd();
+    expect(block.length).toBeGreaterThan(3_000);
+
+    const section = await fragment(html, "section#marks");
+    expect((await elements(section, "h2")).map(el => el.text)).toEqual(["How pages are written"]);
+    const figure = await fragment(section, "figure.job-example");
+    const pre = await fragment(figure, "pre");
+    const inner = pre.match(/^<pre\b[^>]*>([\s\S]*)<\/pre>$/i);
+    expect(inner).not.toBeNull();
+    // Decode once from raw HTML: pageText collapses the whitespace these rules preserve.
+    const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+    const text = inner![1].replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, entity: string) => {
+      if (entity.startsWith("#")) {
+        return String.fromCodePoint(entity[1].toLowerCase() === "x"
+          ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10));
+      }
+      return entities[entity.toLowerCase()];
+    });
+    expect(text).toBe(block);
+
+    const rail = await fragment(html, "nav.contents-rail");
+    const link = await fragment(rail, 'a[href="#marks"]');
+    expect(pageText(link)).toBe("How pages are written");
+    expect(section).not.toMatch(/<(?:script|link|style|img|iframe|source|video|audio)\b/i);
+    expect(section).not.toMatch(/\sstyle\s*=|\bsrc\s*=/i);
+    for (const el of await elements(section, "[href]")) expect(el.attrs.href).toMatch(/^(?:\/(?!\/)|#)/);
+  });
+
   it("About labels its example and links to available evidence", async () => {
     const env = testEnv();
     const html = await getPage(env, "/about");
