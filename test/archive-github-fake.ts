@@ -23,6 +23,8 @@ export class FakeArchive {
   blobs = new Map<string, string>();
   pulls = new Map<number, Pull>();
   closeMerged = false;
+  closeMerged422 = false;
+  ignoreHead = false;
   private files = new Map<string, Files>();
   private overrides = new Map<string, { status: number; headers?: HeadersInit }>();
   private lost = new Set<string>();
@@ -132,7 +134,7 @@ export class FakeArchive {
     }
     if (method === "GET" && route === "pulls") {
       if (url.searchParams.get("state") !== "all") throw new Error("Expected every PR state");
-      return Response.json([...this.pulls.values()].filter(p => "stillaloneorg:" + p.head.ref === url.searchParams.get("head")));
+      return Response.json([...this.pulls.values()].filter(p => this.ignoreHead || "stillaloneorg:" + p.head.ref === url.searchParams.get("head")));
     }
     if (method === "POST" && route === "pulls") {
       if ([...this.pulls.values()].some(p => p.head.ref === body.head)) return new Response(null, { status: 422 });
@@ -145,8 +147,9 @@ export class FakeArchive {
       const number = Number(route.slice(6));
       if (method === "PATCH") {
         if (body.state !== "closed") throw new Error("Expected close");
-        if (this.closeMerged) { this.closeMerged = false; await this.merge(number); }
+        if (this.closeMerged || this.closeMerged422) { this.closeMerged = false; await this.merge(number); }
         else this.close(number);
+        if (this.closeMerged422) { this.closeMerged422 = false; return new Response(null, { status: 422 }); }
       } else if (method !== "GET") throw new Error("Unexpected method");
       return Response.json(this.pulls.get(number));
     }

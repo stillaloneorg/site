@@ -361,7 +361,7 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
     }));
     if (allowed.includes(response.status)) return response.status;
     if (!response.ok) {
-      if (creation && response.status >= 400 && response.status < 500) throw new GitHubRefusal();
+      if (creation && (response.status === 413 || response.status === 422)) throw new GitHubRefusal();
       throw new Error(`Archive GitHub HTTP ${response.status}`);
     }
     return response.json().catch(() => { throw replyError(); });
@@ -373,15 +373,20 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
   const find = async (branch: string) => {
     const value = await request("GET", "pulls?head=stillaloneorg:" + branch + "&state=all");
     if (!Array.isArray(value)) throw replyError();
-    if (!value.length) return null;
-    const data = object(value[0]);
+    const match = value.find(item => nonempty(object(object(item).head).ref) === branch);
+    if (!match) return null;
+    const data = object(match);
     return { pr: pullNumber(data.number), head: nonempty(object(data.head).sha) };
   };
   const getPull = async (pr: number) => parsePull(await request("GET", "pulls/" + pr));
   const close = async (pr: number) => {
     const value = await request("PATCH", "pulls/" + pr, { state: "closed" }, [422]);
     // The close can race a merge. Always read again if the close reports it merged.
-    if (value === 422) return getPull(pr);
+    if (value === 422) {
+      const pull = await getPull(pr);
+      if (pull.state === "open" && !pull.merged) throw replyError();
+      return pull;
+    }
     const pull = parsePull(value);
     return pull.merged ? getPull(pr) : pull;
   };
@@ -405,14 +410,14 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
   async function open(bundle: Pick<Bundle, "document" | "language" | "pages" | "files">, branch: string, head: string) {
     const title = `Publish ${bundle.document} (revision 1)`;
     const folder = bundle.files[0].path.slice(0, bundle.files[0].path.lastIndexOf("/"));
-    const body = `${bundle.document}\n\n${bundle.pages.length} pages. Language: ${bundle.language ?? "unknown"}.\n\n`
-      + `Verify: \`node scripts/verify.ts ${folder}/${last(bundle.document)}\`\n\n`
-      + `Still Alone, ${bundle.document}, https://github.com/${repository}/tree/${head}/${folder}, `
+    const body = `\`${bundle.document}\`\n\n${bundle.pages.length} pages. Language: ${bundle.language ?? "unknown"}.\n\n`
+      + `Verify: \`node scripts/verify.ts '${(folder + "/" + last(bundle.document)).replace(/'/g, "'\\''")}'\`\n\n`
+      + `Still Alone, \`${bundle.document}\`, https://github.com/${repository}/tree/${head}/${folder.split("/").map(encodeURIComponent).join("/")}, `
       + "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), first publication (revision 1)";
     const value = await request("POST", "pulls", { head: branch, base: "main", title, body }, [422], true);
     if (value === 422) {
       const existing = await find(branch);
-      if (!existing) throw replyError();
+      if (!existing) throw new GitHubRefusal();
       return existing;
     }
     const data = object(value);
@@ -429,8 +434,11 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
       + bundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") + signOff;
     let head = nonempty(object(await request("POST", "git/commits", { tree, parents: [base], message }, [], true)).sha);
     const reference = await request("POST", "git/refs", { ref: "refs/heads/" + bundle.branch, sha: head }, [422], true);
-    if (reference === 422) head = (await ref(bundle.branch))!;
-    else head = nonempty(object(object(reference).object).sha);
+    if (reference === 422) {
+      const existing = await ref(bundle.branch, true);
+      if (existing === null) throw new GitHubRefusal();
+      head = existing;
+    } else head = nonempty(object(object(reference).object).sha);
     return open(bundle, bundle.branch, head);
   }
   return { find, ref, getPull, close, landedFiles, open, create };
@@ -438,6 +446,7 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
 
 // Existing publications survive a cleared cut and a paused project.
 const publishableSql = `EXISTS (SELECT 1 FROM units WHERE document = ?1)
+  AND (SELECT p.kind FROM units u JOIN projects p ON p.id = u.collection WHERE u.document = ?1 LIMIT 1) = 'collection'
   AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = ?1
     AND (u.settled_at IS NULL OR u.text_use IS NOT 'publish'
       OR EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open')))`;
@@ -455,7 +464,7 @@ function readFiles(row: Publication): StoredFiles {
 }
 const fixedPublicationError = (error: unknown): Error => {
   const message = error instanceof Error ? error.message : "";
-  return new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Unknown archive repository|Archive GitHub reply|rate limited|registry stale|not ready|unknown environment)$/.test(message)
+  return new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Unknown archive repository|Archive GitHub reply|rate limited|registry stale|not ready|unknown environment|publication failed)( \(document [0-9a-f]{16}\))?$/.test(message)
     ? message : "publication failed");
 };
 
@@ -463,7 +472,7 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
   try {
     const db = env.DB, repository = archiveFor(env.ENVIRONMENT);
     const { results: live } = await db.prepare(`SELECT * FROM publications INDEXED BY publications_live
-      WHERE state IN ('opening', 'open') ORDER BY checked_at NULLS FIRST LIMIT 10`).all<Publication>();
+      WHERE state IN ('opening', 'open') AND repository = ? ORDER BY checked_at NULLS FIRST LIMIT 10`).bind(repository).all<Publication>();
     const nextCandidate = await candidate(db);
     if (!live.length && !nextCandidate) return 0;
     const registry = await db.prepare("SELECT last_success FROM job_runs WHERE job = 'registry'").first<number>("last_success");
@@ -485,6 +494,12 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         .bind(pull.pr, pull.head, at, row.document, row.branch).run();
       if (!result.meta.changes) return false;
       changed.add(row.document); row.state = "open"; row.pr = pull.pr; row.head = pull.head; return true;
+    }
+    async function setCreated(row: Publication, pull: { pr: number; head: string }) {
+      if (await setOpen(row, pull)) return;
+      const pr = await db.prepare("SELECT pr FROM publications WHERE document = ? AND revision = 1")
+        .bind(row.document).first<number>("pr");
+      if (pr !== pull.pr) await (await client()).close(pull.pr);
     }
     async function finish(row: Publication, commit: string, files: StoredFiles) {
       const pages = (await db.prepare("SELECT id FROM units WHERE document = ? ORDER BY holder_page")
@@ -542,6 +557,7 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         if (await setOpen(row, found)) await inspect(row);
         return;
       }
+      if (at - row.opened_at > 3600) { await update(row, "failed", "github"); return; }
       if (creationUsed) return;
       if (!await stillPublishable(db, row.document)) { await update(row, "withdrawn", "ineligible"); return; }
       creationUsed = true;
@@ -553,7 +569,7 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
           JOIN projects p ON p.id = u.collection WHERE u.document = ? LIMIT 1`).bind(row.document).first<string>("language");
         // Recovery uses the recorded branch and paths, without rebuilding against a newer main.
         const files = Object.keys(readFiles(row)).map(path => ({ path, bytes: new Uint8Array(), blob: "", sha256: "" }));
-        await setOpen(row, await github.open({ document: row.document, language, pages, files }, row.branch, head));
+        await setCreated(row, await github.open({ document: row.document, language, pages, files }, row.branch, head));
         return;
       }
       const built = await bundle(env, row.document);
@@ -566,7 +582,7 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         row.branch = built.branch; row.files = storedFiles(built);
       }
       if (!await stillPublishable(db, row.document)) { await update(row, "withdrawn", "ineligible"); return; }
-      await setOpen(row, await github.create(built));
+      await setCreated(row, await github.create(built));
     }
     for (const row of live) {
       try {
@@ -577,19 +593,26 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         if (row.state === "open") await inspect(row); else await recover(row);
       } catch (error) {
         if (error instanceof GitHubRefusal) {
-          try { await update(row, "failed", "github"); } catch (failure) { firstError ??= fixedPublicationError(failure); }
+          try { await update(row, "failed", "github"); } catch (failure) {
+            const fixed = fixedPublicationError(failure);
+            fixed.message += ` (document ${(await hash(row.document)).slice(0, 16)})`; firstError ??= fixed;
+          }
         } else {
           if (error instanceof Error && error.message === "rate limited") throw error;
-          firstError ??= fixedPublicationError(error);
+          const fixed = fixedPublicationError(error);
+          fixed.message += ` (document ${(await hash(row.document)).slice(0, 16)})`; firstError ??= fixed;
         }
       }
     }
     if (!creationUsed) {
+      let document: string | undefined;
       try {
         // A confirmation above may have released the next document of the same file.
         const next = live.length ? await candidate(db) : nextCandidate;
+        document = next?.document;
         creationUsed = true;
         if (next && await ready(db, next.document)) {
+          await client();
           const built = await bundle(env, next.document), refused = "refused" in built;
           let claimed = false;
           try {
@@ -610,7 +633,7 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
                 state: "opening", reason: null, pr: null, head: null, landed: null, opened_at: at, checked_at: null };
               try {
                 if (!await ready(db, next.document)) throw new Error("not ready");
-                await setOpen(row, await (await client()).create(built));
+                await setCreated(row, await (await client()).create(built));
               } catch (error) {
                 if (error instanceof GitHubRefusal) await update(row, "failed", "github"); else throw error;
               }
@@ -619,7 +642,9 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         }
       } catch (error) {
         if (error instanceof Error && error.message === "rate limited") throw error;
-        firstError ??= fixedPublicationError(error);
+        const fixed = fixedPublicationError(error);
+        if (document !== undefined) fixed.message += ` (document ${(await hash(document)).slice(0, 16)})`;
+        firstError ??= fixed;
       }
     }
     if (firstError !== undefined) throw firstError;

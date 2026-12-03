@@ -380,7 +380,7 @@ describe("archive publication ticks", () => {
       renderedBundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") +
       "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>");
     expect(archive.pulls.get(1)!.body).toContain(`https://github.com/stillaloneorg/archive-staging/tree/${commit.sha}/${root.slice(0, -1)}`);
-    expect(archive.pulls.get(1)!.body).toContain(`node scripts/verify.ts ${root}d001`);
+    expect(archive.pulls.get(1)!.body).toContain(`node scripts/verify.ts '${root}d001'`);
     expect(archive.pulls.get(1)!.body).not.toContain("Papel");
   });
 
@@ -495,7 +495,7 @@ describe("archive publication ticks", () => {
     releaseBatch();
     const outcomes = await Promise.allSettled([first, second]);
     expect(fail).toBe(false);
-    for (const outcome of outcomes) if (outcome.status === "rejected") expect(outcome.reason.message).toBe("publication failed");
+    for (const outcome of outcomes) if (outcome.status === "rejected") expect(outcome.reason.message).toBe(`publication failed (document ${(await hash(document)).slice(0, 16)})`);
     await tick(502); expect(await finished()).toHaveLength(1); expect((await row())!.files).toBe(stored);
     expect((await row())!.state).toBe("merged");
     expect(JSON.parse(String((await finished())[0].detail)).files).toEqual(
@@ -510,14 +510,16 @@ describe("archive publication ticks", () => {
 
   it("A GitHub failure shows a gap and never marks the candidate published", async () => {
     await sourceDocument(); archive.status("POST", "pulls", 502);
-    await expect(tick()).rejects.toThrow(/^Archive GitHub HTTP 502$/);
-    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note: "Archive GitHub HTTP 502" });
+    const note = `Archive GitHub HTTP 502 (document ${(await hash(document)).slice(0, 16)})`;
+    await expect(tick()).rejects.toThrow(note);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note });
     expect((await row())!.state).toBe("opening"); expect(await finished()).toHaveLength(0);
     expect(await publicationState(db, document)).toEqual({ state: "publishing", pr: null, since: 500 });
   });
 
   it("A lost PR creation reply leads back to the same PR", async () => {
-    await sourceDocument(); archive.lose("POST", "pulls"); await expect(tick()).rejects.toThrow(/^publication failed$/);
+    await sourceDocument(); archive.lose("POST", "pulls");
+    await expect(tick()).rejects.toThrow(`publication failed (document ${(await hash(document)).slice(0, 16)})`);
     const before = archive.requests.length; await tick(501);
     expect(archive.pulls.size).toBe(1); expect((await row())!.state).toBe("open");
     expect(archive.requests.slice(before).filter(r => r.method !== "GET" && r.url.pathname.includes("/repos/"))).toHaveLength(0);
@@ -573,7 +575,7 @@ describe("archive publication ticks", () => {
     const doc = await onlyEnglish(); await db.prepare("UPDATE english SET ready_at = 400").run(); await tick(); await tick(501);
     await db.prepare("UPDATE publications SET checked_at = 1 WHERE document = ?").bind(doc.document).run();
     archive.status("GET", "pulls/" + (await row(doc.document))!.pr, 502); await archive.merge((await row())!.pr);
-    await expect(tick(502)).rejects.toThrow(/^Archive GitHub HTTP 502$/);
+    await expect(tick(502)).rejects.toThrow(`Archive GitHub HTTP 502 (document ${(await hash(doc.document)).slice(0, 16)})`);
     expect((await row())!.state).toBe("merged"); expect(await finished()).toHaveLength(1);
   });
   it("opens an existing recovery branch after main moves without rebuilding it", async () => {
@@ -593,8 +595,9 @@ describe("archive publication ticks", () => {
     // A missing block makes englishDocument return null while ready's D1 predicate remains true.
     await db.prepare("UPDATE english SET passages = '[]' WHERE document = ?").bind(document).run();
     expect(await ready(db, document)).toBe(true);
-    await expect(tick()).rejects.toThrow(/^not ready$/); expect(await row()).toBeNull();
-    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'publication'").first("note")).toBe("not ready");
+    const note = `not ready (document ${(await hash(document)).slice(0, 16)})`;
+    await expect(tick()).rejects.toThrow(note); expect(await row()).toBeNull();
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'publication'").first("note")).toBe(note);
   });
   it("counts archive calls separately and leaves an idle tick entirely local", async () => {
     const registry = new FakeGitHub(); registry.commit();
@@ -605,7 +608,8 @@ describe("archive publication ticks", () => {
   it("propagates a registry_files infrastructure failure from bundle", async () => {
     await sourceDocument();
     await expect(bundle({ ...bindings, DB: failPrepare("FROM registry_files") }, document)).rejects.toThrow("Private database failure");
-    await expect(tick(500, { ...environment, DB: failPrepare("FROM registry_files") })).rejects.toThrow(/^publication failed$/);
+    await expect(tick(500, { ...environment, DB: failPrepare("FROM registry_files") }))
+      .rejects.toThrow(`publication failed (document ${(await hash(document)).slice(0, 16)})`);
     expect(await row()).toBeNull();
   });
 
@@ -627,9 +631,11 @@ describe("archive publication ticks", () => {
       if (request.url.includes("access_tokens")) return archive.fetch(input, init);
       return new Response("Papel reed_reader https://example.org private token");
     };
-    await expect(runJob(db, "publication", 500, () => publish(environment, 500, bad, 0))).rejects.toThrow(/^Archive GitHub reply$/);
-    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'publication'").first("note")).toBe("Archive GitHub reply");
-    await expect(publish(environment, 500, async () => Response.json({}), 0)).rejects.toThrow(/^Missing installation token$/);
+    const note = `Archive GitHub reply (document ${(await hash(document)).slice(0, 16)})`;
+    await expect(runJob(db, "publication", 500, () => publish(environment, 500, bad, 0))).rejects.toThrow(note);
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'publication'").first("note")).toBe(note);
+    await expect(publish(environment, 500, async () => Response.json({}), 0))
+      .rejects.toThrow(`Missing installation token (document ${(await hash(document)).slice(0, 16)})`);
     expect(await finished()).toHaveLength(0);
   });
   it("recovers duplicate ref and pull creation through the existing head", async () => {
@@ -649,5 +655,135 @@ describe("archive publication ticks", () => {
     await tick(501); expect((await row())!.state).toBe("open");
     expect(archive.writes.filter(r => r.method === "PATCH")).toHaveLength(0);
     await archive.merge(1); await tick(502); expect(await finished()).toHaveLength(1);
+  });
+  it("stops a refused pull without blocking another file", async () => {
+    await sourceDocument(); archive.status("POST", "pulls", 422); await tick();
+    expect(await row()).toMatchObject({ state: "failed", reason: "github" });
+    expect(archive.pulls.size).toBe(0);
+    expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'publication'").first("outcome")).toBe("ok");
+    const other = await english(); await tick(501);
+    expect(await row(other.document)).toMatchObject({ state: "open" }); expect(archive.pulls.size).toBe(1);
+  });
+  it("stops a refused ref when the branch is absent", async () => {
+    await sourceDocument(); archive.status("POST", "git/refs", 422); await tick();
+    expect(await row()).toMatchObject({ state: "failed", reason: "github" });
+    expect(archive.refs.has((await row())!.branch)).toBe(false);
+    expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'publication'").first("outcome")).toBe("ok");
+  });
+  it("retries an opening row for one hour then stops without a write", async () => {
+    await sourceDocument(); const note = `Archive GitHub HTTP 502 (document ${(await hash(document)).slice(0, 16)})`;
+    archive.status("POST", "pulls", 502); await expect(tick()).rejects.toThrow(note);
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'publication'").first("note")).toBe(note);
+    archive.status("POST", "pulls", 502); await expect(tick(4100)).rejects.toThrow(note);
+    expect((await row())!.state).toBe("opening");
+    expect(archive.writes.filter(r => r.url.pathname.endsWith("/pulls"))).toHaveLength(2);
+    const before = archive.writes.length; await tick(4101);
+    expect(await row()).toMatchObject({ state: "failed", reason: "github" });
+    expect(archive.writes.slice(before)).toHaveLength(0);
+    expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'publication'").first("outcome")).toBe("ok");
+  });
+  it("retries a forbidden tree without rate limit headers", async () => {
+    await sourceDocument(); archive.status("POST", "git/trees", 403);
+    const note = `Archive GitHub HTTP 403 (document ${(await hash(document)).slice(0, 16)})`;
+    await expect(tick()).rejects.toThrow(note);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note });
+    expect((await row())!.state).toBe("opening");
+    await tick(501); expect((await row())!.state).toBe("open");
+  });
+  it("stops on a retry-after only rate limit and retries next tick", async () => {
+    await sourceDocument(); archive.status("POST", "git/trees", 429, { "Retry-After": "60" });
+    await expect(tick()).rejects.toThrow(/^rate limited$/);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note: "rate limited" });
+    expect((await row())!.state).toBe("opening"); expect(archive.archiveCalls).toHaveLength(3);
+    expect(archive.archiveCalls[2].method).toBe("POST"); expect(archive.archiveCalls[2].url.pathname).toMatch(/\/git\/trees$/);
+    await tick(501); expect((await row())!.state).toBe("open");
+  });
+  it("keeps an open row when github refuses to close its pull", async () => {
+    await sourceDocument(); await tick();
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(document).run();
+    archive.status("PATCH", "pulls/1", 422);
+    const note = `Archive GitHub reply (document ${(await hash(document)).slice(0, 16)})`;
+    await expect(tick(501)).rejects.toThrow(note);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note });
+    expect((await row())!.state).toBe("open"); expect(archive.pulls.get(1)!.state).toBe("open");
+    await tick(502); expect(archive.pulls.get(1)!.state).toBe("closed");
+    expect(await row()).toMatchObject({ state: "withdrawn", reason: "ineligible" }); expect(await finished()).toHaveLength(0);
+  });
+  it("records a merge that answers a close with 422 without counting it", async () => {
+    await sourceDocument(); await tick();
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(document).run();
+    archive.closeMerged422 = true; await tick(501);
+    expect(archive.pulls.get(1)!.merged).toBe(true);
+    expect(await row()).toMatchObject({ state: "withdrawn", reason: "landed", landed: archive.pulls.get(1)!.merge_commit_sha });
+    expect(await finished()).toHaveLength(0);
+  });
+  it("closes a newly made pull after an overlapping tick withdraws its row", async () => {
+    await sourceDocument(); await fresh();
+    let reachedPull!: () => void, releasePull!: () => void;
+    const reached = new Promise<void>(resolve => { reachedPull = resolve; });
+    const release = new Promise<void>(resolve => { releasePull = resolve; });
+    const waiting: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === "POST" && new URL(request.url).pathname.endsWith("/pulls")) { reachedPull(); await release; }
+      return archive.fetch(input, init);
+    };
+    const opening = runJob(db, "publication", 500, () => publish(environment, 500, waiting, 0));
+    await reached;
+    try {
+      await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(document).run();
+      await tick(); expect(await row()).toMatchObject({ state: "withdrawn", reason: "ineligible" });
+    } finally { releasePull(); }
+    await opening;
+    expect(archive.pulls.get(1)!.state).toBe("closed"); expect(archive.writes.filter(r => r.method === "PATCH")).toHaveLength(1);
+    expect(await row()).toMatchObject({ state: "withdrawn", reason: "ineligible" }); expect(await finished()).toHaveLength(0);
+  });
+  it("withdraws an open pull when its project becomes a contest", async () => {
+    await sourceDocument(); await tick(); await db.prepare("UPDATE projects SET kind = 'contest'").run();
+    await tick(501); expect(archive.pulls.get(1)!.state).toBe("closed");
+    expect(await row()).toMatchObject({ state: "withdrawn", reason: "ineligible" }); expect(await finished()).toHaveLength(0);
+  });
+  it("does not claim a document when the app token is refused", async () => {
+    await sourceDocument(); await fresh();
+    const refused: typeof fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === "POST" && new URL(request.url).pathname.endsWith("/access_tokens")) return new Response(null, { status: 422 });
+      return archive.fetch(input, init);
+    };
+    const note = `Archive GitHub HTTP 422 (document ${(await hash(document)).slice(0, 16)})`;
+    await expect(runJob(db, "publication", 500, () => publish(environment, 500, refused, 0))).rejects.toThrow(note);
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'publication'").first("note")).toBe(note);
+    expect(await db.prepare("SELECT count(*) AS n FROM publications").first("n")).toBe(0); expect(archive.requests).toHaveLength(0);
+  });
+  it("recovers only the requested branch when github ignores the head filter", async () => {
+    const other = await onlyEnglish(); await tick(); const first = (await row(other.document))!.pr;
+    await db.prepare("UPDATE english SET ready_at = 400 WHERE document = ?").bind(document).run();
+    archive.ignoreHead = true; archive.lose("POST", "pulls"); await expect(tick(501)).rejects.toThrow();
+    expect((await row())!.state).toBe("opening"); await tick(502);
+    const recovered = (await row())!;
+    expect(recovered.state).toBe("open"); expect(recovered.pr).not.toBe(first);
+    expect(archive.pulls.get(recovered.pr)!.head.ref).toBe(recovered.branch); expect(archive.pulls.size).toBe(2);
+  });
+  it.each([
+    ["INVENTED @fred #1 x", "'br/br-test/INVENTED @fred #1 x/d001'", "INVENTED%20%40fred%20%231%20x"],
+    ["INVENTED @fred's #1 x", "'br/br-test/INVENTED @fred'\\''s #1 x/d001'", "INVENTED%20%40fred's%20%231%20x"],
+  ])("quotes and encodes the holder path %s", async (name, quoted, encoded) => {
+    await sourceDocument({ blank: true }); const renamed = collection + "/" + name, renamedDocument = renamed + "/d001";
+    await db.prepare("UPDATE files SET id = ? WHERE id = ?").bind(renamed, file).run();
+    await db.prepare("UPDATE units SET file = ?, document = ? WHERE document = ?").bind(renamed, renamedDocument, document).run();
+    await db.prepare("UPDATE english SET document = ? WHERE document = ?").bind(renamedDocument, document).run();
+    await db.prepare("UPDATE leases SET document = ? WHERE document = ? AND kind = 'cutting'").bind(renamed, file).run();
+    await db.prepare("UPDATE registry_files SET path = ? WHERE path = ?").bind("projects/" + renamed + ".yaml", "projects/" + file + ".yaml").run();
+    await tick(); const pull = archive.pulls.get(1)!;
+    expect(pull.body).toContain("node scripts/verify.ts " + quoted);
+    expect(pull.body).toContain(`https://github.com/stillaloneorg/archive-staging/tree/${pull.head.sha}/br/br-test/${encoded}`);
+    expect(pull.body.replace(/`[^`]*`/g, "")).not.toContain("@");
+  });
+  it("ignores a live row belonging to the production archive", async () => {
+    await sourceDocument();
+    await db.prepare(`INSERT INTO publications (document, revision, file, repository, branch, files, state, opened_at)
+      VALUES (?, 1, ?, 'stillaloneorg/archive', 'publish/invented', '{}', 'opening', 500)`).bind(document, file).run();
+    await tick(); expect(archive.requests).toHaveLength(0);
+    expect(await db.prepare("SELECT checked_at FROM publications WHERE document = ?").bind(document).first("checked_at")).toBeNull();
+    expect((await row())!.state).toBe("opening");
   });
 });
