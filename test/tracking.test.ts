@@ -172,7 +172,9 @@ async function expectNotice(html: string, offers: readonly ToolName[], back: str
   const block = found[0];
   expect(block.attrs.class, label).toBe("consent");
   expect(block.attrs["aria-label"], label).toBe("Visit measurement");
-  expect(pageText(block.html), label).toContain("May this site measure your visit? Nothing is sent unless you tick a box.");
+  const noticeText = pageText(block.html);
+  expect(noticeText, label).toContain("May this site measure your visit? Tick a box and save to allow that use.");
+  expect(noticeText, label).not.toContain("Nothing is sent");
   const details = [...block.html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].some(([, attrs, text]) =>
     attr(attrs, "href") === "/terms#cookie-choices" && text.replace(/<[^>]+>/g, "").trim() === "Details");
   expect(details, label).toBe(true);
@@ -232,19 +234,6 @@ function choiceCookie(analytics: ChoiceState, recordings: ChoiceState) {
     recordings === "absent" ? "" : "__Host-sa_recordings=" + recordings,
   ].filter(part => part !== "");
   return parts.length ? parts.join("; ") : undefined;
-}
-
-function expectedChoice(analytics: ChoiceState, recordings: ChoiceState) {
-  const open = (state: ChoiceState) => state === "absent" || state === "maybe";
-  const offers: ToolName[] = [];
-  if (open(analytics)) offers.push("analytics");
-  if (open(recordings)) offers.push("recordings");
-  return {
-    offers,
-    loader: analytics === "granted" || recordings === "granted",
-    ga: analytics === "granted",
-    clarity: recordings === "granted",
-  };
 }
 
 const stated = [
@@ -520,6 +509,26 @@ describe("row 33: tracking and consent", () => {
     expect(lines.some(line => lineName(line) === "_gat_other")).toBe(false);
   });
 
+  it("An invalid analytics cookie name does not prevent a decline", async () => {
+    const response = await postTerms(trackingEnv(), [
+      ["offer", "analytics"], ["offer", "recordings"], ["decline", "all"],
+    ], "_ga=GA1.1.1; _ga_a:b=x");
+    expect(response.status).toBe(303);
+    const lines = response.headers.getSetCookie();
+    expectChoice(lines, "__Host-sa_analytics", "denied");
+    expectChoice(lines, "__Host-sa_recordings", "denied");
+    expectExpired(lines, "_ga");
+  });
+
+  it.each([
+    { tool: "analytics", names: ["__Host-sa_analytics", "_ga", "_ga_ABC123"] },
+    { tool: "recordings", names: ["__Host-sa_recordings", "_clck", "_clsk"] },
+  ])("Declining $tool alone clears only its cookies", async ({ tool, names }) => {
+    const response = await postTerms(trackingEnv(), [["offer", tool]], "_ga=GA1.1.1; _ga_ABC123=GS1.1; _clck=x; _clsk=y");
+    expect(response.status).toBe(303);
+    expect(new Set(response.headers.getSetCookie().map(lineName))).toEqual(new Set(names));
+  });
+
   it("A cross-site post or a malformed form changes nothing", async () => {
     const env = trackingEnv();
     const samples: { label: string; from: string; pairs: [string, string][]; status: number }[] = [
@@ -533,6 +542,13 @@ describe("row 33: tracking and consent", () => {
       expect(response.status, sample.label).toBe(sample.status);
       expect(response.headers.getSetCookie(), sample.label).toEqual([]);
     }
+    const malformed = await app.request(origin + "/terms", {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "multipart/form-data; boundary=x" },
+      body: "not multipart",
+    }, env);
+    expect(malformed.status).toBe(400);
+    expect(malformed.headers.getSetCookie()).toEqual([]);
   });
 
   it("The privacy page shows each saved choice", async () => {
@@ -585,16 +601,22 @@ describe("row 33: tracking and consent", () => {
       }
       expect(await consentNotices(body), path).toHaveLength(0);
     }
-    const posted = await app.request(origin + "/sign-up", {
-      method: "POST",
-      headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded", Cookie: grantedBoth },
-      body: new URLSearchParams({ email: "x@example.org" }),
-    }, trackingEnv());
-    const body = await posted.text();
-    for (const mark of ["measure.js", 'class="consent"', "G-TEST123", "clarity-test"]) {
-      expect(body, "POST /sign-up").not.toContain(mark);
+    for (const path of ["/sign-up", "/agent-setup"]) {
+      const posted = await app.request(origin + path, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded", Cookie: grantedBoth },
+        body: new URLSearchParams({ email: "x@example.org" }),
+      }, trackingEnv());
+      if (path === "/agent-setup") {
+        expect(posted.status).toBe(200);
+        expect(posted.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
+      }
+      const body = await posted.text();
+      for (const mark of ["measure.js", 'class="consent"', "G-TEST123", "clarity-test"]) {
+        expect(body, "POST " + path).not.toContain(mark);
+      }
+      expect(await consentNotices(body), "POST " + path).toHaveLength(0);
     }
-    expect(await consentNotices(body), "POST /sign-up").toHaveLength(0);
   });
 
   it("An error on an eligible path gets nothing", async () => {
@@ -631,6 +653,12 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
+  it("Signed-out /agent-setup with test IDs is private and keeps no-store", async () => {
+    const response = await get("/agent-setup");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
   it("Signed-out /benchmark with test IDs is private", async () => {
     const cookies = [undefined, "__Host-sa_analytics=denied; __Host-sa_recordings=denied"];
     for (const cookie of cookies) {
@@ -652,7 +680,6 @@ describe("row 33: tracking and consent", () => {
   });
 
   it("Every combination of the two choices", async () => {
-    for (const row of stated) expect(expectedChoice(row[0], row[1]), row[0] + "/" + row[1]).toEqual(wantFromRow(row));
     const plain = await get("/about", undefined, { ga4: "", clarity: "" });
     expect(plain.status).toBe(200);
     const plainLinks = (await elements(await plain.text(), "link")).length;
@@ -660,10 +687,7 @@ describe("row 33: tracking and consent", () => {
     for (const analytics of choiceStates) {
       for (const recordings of choiceStates) {
         const label = analytics + "/" + recordings;
-        const fromRule = expectedChoice(analytics, recordings);
-        const fromTable = statedWant.get(label);
-        if (fromTable) expect(fromRule, label).toEqual(fromTable);
-        const want = fromTable ?? fromRule;
+        const want = statedWant.get(label.replace(/maybe/g, "absent"))!;
         const response = await get("/about", choiceCookie(analytics, recordings));
         expect(response.status, label).toBe(200);
         expect(response.headers.get("Cache-Control"), label).toContain("private");
@@ -699,6 +723,8 @@ describe("row 33: tracking and consent", () => {
     const analyticsGranted = await about(grantedBoth, "G-TEST123", "");
     expect(await consentNotices(analyticsGranted)).toHaveLength(0);
     await expectLoader(analyticsGranted, "/about", "G-TEST123", undefined);
+    const paddedId = await about("__Host-sa_analytics=granted", " G-TEST123 ", "");
+    expect(paddedId).toContain('data-ga="G-TEST123"');
 
     const recordingsOpen = await about(undefined, "", "clarity-test");
     await expectNotice(recordingsOpen, ["recordings"], "/about");

@@ -18,7 +18,7 @@ const clearCookie = { secure: true, path: "/", maxAge: 0 } as const;
 
 function configuredId(c: Context<AccountEnv>, tool: Tool) {
   const id = c.env[tool.env];
-  return typeof id === "string" && id.trim() !== "" ? id : "";
+  return typeof id === "string" ? id.trim() : "";
 }
 
 function savedChoice(c: Context, tool: Tool) {
@@ -41,6 +41,7 @@ function destination(back: unknown) {
 
 function expireAnalytics(c: Context) {
   for (const name of Object.keys(getCookie(c))) {
+    if (!/^[\w!#$%&'*.^`|~+-]+$/.test(name)) continue;
     if (name === "_ga" || name.startsWith("_ga_")) setCookie(c, name, "", clearCookie);
   }
 }
@@ -54,7 +55,8 @@ function expireRecordings(c: Context) {
 }
 
 export async function choose(c: Context<AccountEnv>) {
-  const body = await c.req.parseBody({ all: true });
+  const body = await c.req.parseBody({ all: true }).catch(() => undefined);
+  if (!body) return c.text("Bad request", 400);
   const offers = strings(body.offer);
   if (!offers?.length || offers.some(name => !names.has(name))) return c.text("Bad request", 400);
   for (const tool of tools) {
@@ -105,7 +107,7 @@ const dockCss = "body{padding-bottom:16rem}html{scroll-padding-bottom:16rem}@med
 export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back: string; sample?: boolean }) {
   const notice = (
     <>
-      <p>May this site measure your visit? Nothing is sent unless you tick a box. <a href="/terms#cookie-choices">Details</a></p>
+      <p>May this site measure your visit? Tick a box and save to allow that use. <a href="/terms#cookie-choices">Details</a></p>
       <form method="post" action="/terms">
         {offer.map(name => {
           const field = noticeFields[name];
@@ -127,7 +129,7 @@ export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back
     </>
   );
   return sample
-    ? <div class="consent consent-sample" aria-label="Visit measurement" inert>{notice}</div>
+    ? <div class="consent consent-sample" inert>{notice}</div>
     : <aside class="consent" aria-label="Visit measurement">{notice}</aside>;
 }
 
@@ -144,7 +146,9 @@ export const measurement: MiddlewareHandler<AccountEnv> = async (c, next) => {
     return id ? [{ tool, id }] : [];
   });
   if (configured.length === 0) return;
-  if (!c.res.headers.get("Cache-Control")?.includes("no-store")) c.header("Cache-Control", "private, no-cache");
+  const cache = c.res.headers.get("Cache-Control")?.toLowerCase();
+  if (!cache?.includes("no-store")) c.header("Cache-Control", "private, no-cache");
+  else if (!cache.includes("private")) c.header("Cache-Control", "private, no-store");
   const offer: ToolName[] = [];
   let ga: string | undefined;
   let clarity: string | undefined;

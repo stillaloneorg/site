@@ -90,7 +90,7 @@ It answers 303 to `back` when `back` is a path in the eligible set, without quer
 
   ```html
   <aside class="consent" aria-label="Visit measurement">
-   <p>May this site measure your visit? Nothing is sent unless you tick a box. <a href="/terms#cookie-choices">Details</a></p>
+   <p>May this site measure your visit? Tick a box and save to allow that use. <a href="/terms#cookie-choices">Details</a></p>
    <form method="post" action="/terms">
     <input type="hidden" name="offer" value="analytics"><label><input type="checkbox" name="analytics" value="granted"> Count page views (Google Analytics)</label>
     <input type="hidden" name="offer" value="recordings"><label><input type="checkbox" name="recordings" value="granted"> Record clicks and scrolls with all text hidden (Microsoft Clarity)</label>
