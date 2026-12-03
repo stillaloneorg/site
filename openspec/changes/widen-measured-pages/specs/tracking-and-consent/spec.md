@@ -188,4 +188,5 @@ After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, e
 - **GIVEN** `measure.js` with `data-route="/about"`, `data-clarity` and `data-ga` set, at `https://example.test/about`, both choice cookies `granted`, and `document.referrer` equal to `https://example.test/rankings?find=marta_r`
 - **WHEN** `load` fires and two frames pass
 - **THEN** GA4 starts as on any page, with an empty `page_referrer`, and no Clarity script is appended
+- **AND** with `document.referrer` equal to `https://example.test/rankings#find`, no Clarity script is appended
 - **AND** with `document.referrer` equal to `https://example.test/rankings`, Clarity starts

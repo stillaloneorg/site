@@ -14,14 +14,14 @@ Writer: the executor the integrator names at build time. The Claude session revi
 ## 2. Gate: Fred approves the proposal
 
 - [x] 2.1 Fred approved with (a) on Open Questions 1 to 4 ("226a", P142); answers recorded in `design.md` → Answers; the spec was already written at (a)
-- [ ] 2.2 Proposal merged into `feat/widen-measured-pages`; `main` merged in if it moved
+- [x] 2.2 Proposal merged into `feat/widen-measured-pages`; `main` merged in if it moved (pull request 81 merged as fe6b83a; `main` b70a924 merged into `feat/widen-measured-pages--impl` as 1a8934b, no conflict)
 
 ## 3. Tests first
 
 - **Files:** `test/tracking.test.ts`, `test/agent-pairing.test.ts`.
 
-- [ ] 3.1 Write the scenario tests of the renamed requirement (pages a person browses; secret-link pages and non-pages; error pages under a label; signed-in pages including `/dashboard`; pages without a cache header; no IDs; `back`; the route check) and of the changed requirements (privacy page; the error-page loader scenario). The route check reads `app.routes` from `src/index.tsx`, keeps routes registered for GET or for all methods whose path has `:` or `*`, and expects each to fail `eligiblePath` or be in the reviewed list `["/*", "/agents/*", "/desk/*", "/benchmark/chart/:file"]`, each with its reason; it is a function of the route list, so the test also feeds it the real list plus `/x/:token` and expects that name back. Also: the no-referrer scenario mounts `measurement` on a small Hono app; Home has no `main`, so the notice and loader helpers' `</main>` check is skipped for `/` until row 23; `test/agent-pairing.test.ts` "No page holding a guarded form sends no-referrer" visits every page of the first scenario with test IDs. Record the red run
-- [ ] 3.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule
+- [x] 3.1 Write the scenario tests of the renamed requirement (pages a person browses; secret-link pages and non-pages; error pages under a label; signed-in pages including `/dashboard`; pages without a cache header; no IDs; `back`; the route check) and of the changed requirements (privacy page; the error-page loader scenario). The route check reads `app.routes` from `src/index.tsx`, keeps routes registered for GET or for all methods whose path has `:` or `*`, and expects each to fail `eligiblePath` or be in the reviewed list `["/*", "/agents/*", "/desk/*", "/benchmark/chart/:file"]`, each with its reason; it is a function of the route list, so the test also feeds it the real list plus `/x/:token` and expects that name back. Also: the no-referrer scenario mounts `measurement` on a small Hono app; Home has no `main`, so the notice and loader helpers' `</main>` check is skipped for `/` until row 23; `test/agent-pairing.test.ts` "No page holding a guarded form sends no-referrer" visits every page of the first scenario with test IDs. Record the red run (2026-12-03: 21 of 55 tests in the two files fail against the old code, for the missing `v2` loader, the missing `eligiblePath`, the old `back`, cache headers and privacy sentence)
+- [x] 3.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule (none fitted: the new symbols are named by the design or are plain test helpers)
 
 ## 4. Build
 
