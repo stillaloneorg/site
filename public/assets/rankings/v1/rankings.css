@@ -18,7 +18,7 @@
 .rk-collection select{min-width:min(100%,10rem)}
 .rk-find input{width:min(100%,12rem)}
 .rk-collections{color:var(--text-2);font-size:14px}
-.rk-season{display:inline-block;max-width:100%;margin-top:var(--space-4);padding:6px 10px;border:1px solid var(--angel-hair);border-radius:999px;background:var(--surface);color:var(--text-2);font:400 12px/1.4 var(--mono);letter-spacing:-.02em}
+.tic-tac{display:inline-block;max-width:100%;margin-top:var(--space-4);padding:6px 10px;border:1px solid var(--angel-hair);border-radius:999px;background:var(--surface);color:var(--text-2);font:400 12px/1.4 var(--mono);letter-spacing:-.02em}
 .rk-leaders{display:flex;flex-wrap:wrap;gap:var(--space-3);margin-top:var(--space-4)}
 .rk-leader{flex:1 1 14rem;display:flex;align-items:center;min-height:44px;padding:6px 12px;border:1px solid var(--angel-hair);border-left:3px solid var(--action);border-radius:10px;background:var(--surface);font-size:13px}
 .rk-status{margin-top:var(--space-4);font-size:16px}

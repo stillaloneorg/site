@@ -343,7 +343,7 @@ export async function rankingsPage(c: Context) {
         <p class="rk-intro">Four kinds of work, four boards, and one overall. Points for accepted work only.</p>
       </div>
       <Controls scope={scope} find={find} collections={collections} />
-      <p class="rk-season">{seasonLabel(at)}</p>
+      <p class="tic-tac">{seasonLabel(at)}</p>
       {lines.length > 0 && <div class="rk-leaders">{lines.map(line => <p class="rk-leader">{line}</p>)}</div>}
       {found && <p class="rk-status" role="status">{finderSentence(find, found)}</p>}
       {kept && <p class="rk-asof">{observedLabel(kept.asOf)}</p>}
