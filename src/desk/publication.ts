@@ -295,7 +295,6 @@ export function archiveFor(environment: string): string {
   throw new Error("unknown environment");
 }
 
-// Task 2.5: the operator confirms this line before the staging run.
 const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
 type PublisherEnvironment = Environment & { GITHUB_APP_KEY: string };
 type StoredFiles = Record<string, { blob: string; sha256: string }>;
