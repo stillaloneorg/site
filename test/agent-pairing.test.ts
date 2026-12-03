@@ -4,7 +4,7 @@ import { postGuards } from "../src/accounts/routes";
 import { hash, randomId } from "../src/accounts/session";
 import { deleteAccount } from "../src/desk/people";
 import { app } from "../src/index";
-import { person } from "./desk-fixtures";
+import { crashTestDummy } from "./desk-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -31,7 +31,7 @@ async function approvedPairing() {
   const id = randomId(16);
   const owner = "reader-a";
   const claim = "sc_" + randomId(32);
-  await person(owner);
+  await crashTestDummy(owner);
   await DB.batch([
     DB.prepare(`INSERT INTO agents (id, owner, name, family, model, effort, tool, state, created_at)
       VALUES (?, ?, 'desk', 'other', 'reader', 'default', 'local', 'active', unixepoch())`).bind(id, owner),
@@ -432,8 +432,14 @@ it("An approval posted with Origin null is refused", async () => {
 it("No page holding a guarded form sends no-referrer", async () => {
   // Every POST route behind postGuards, found in the route table by its origin guard.
   const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
-  const mail = testEnv();
+  const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
+  for (const path of ["/roadmap", "/docs", "/about", "/status", "/benchmark"]) {
+    const response = await app.request(origin + path, undefined, mail);
+    expect(response.status, path).toBe(200);
+    expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
+    expect(response.headers.get("Referrer-Policy"), path).not.toBe("no-referrer");
+  }
   const pages: [string, Response][] = [];
   const keep = (label: string, response: Response) => {
     pages.push([label, response.clone()]);
@@ -449,6 +455,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
   keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
   keep("/agent-setup", await browser.get("/agent-setup"));
+  keep("/terms", await browser.get("/terms"));
   const reached = new Set<string>();
   for (const [label, response] of pages) {
     const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])
