@@ -82,9 +82,9 @@ it("The seed keeps both readings and every decision of a settled page", async ()
   const other = await addPage(f2, 1, "Loose leaf");
   await addPage(f2, 2, "Pending leaf", null);
   await addPage(f3, 1, "Intact leaf before the damaged one");
-  const damaged = await addPage(f3, 2, "Original slip");
+  const mj12 = await addPage(f3, 2, "Original slip");
   const changed = "Altered slip";
-  await scans.put(damaged.first.object, JSON.stringify([{ page: damaged.page, text: changed, sha256: await hash(changed) }]));
+  await scans.put(mj12.first.object, JSON.stringify([{ page: mj12.page, text: changed, sha256: await hash(changed) }]));
 
   const seed = await seedSet(query, scans, output, "sample", [f1, f2]);
   expect(seed).toMatchObject({ pages: 3, skipped: 1 });
@@ -130,7 +130,7 @@ it("The seed keeps both readings and every decision of a settled page", async ()
   const put = vi.fn(output.put), observed = { ...output, put };
   expect(await seedSet(query, scans, observed, "sample", [f2, f1, f2])).toEqual({ ...seed, bytes: 0 });
   await expect(seedSet(query, scans, observed, "sample", [f3])).rejects.toThrow();
-  await SCANS.delete(damaged.first.object);
+  await SCANS.delete(mj12.first.object);
   await expect(seedSet(query, scans, observed, "sample", [f3])).rejects.toThrow();
 
   // Model an older desk writing E4 at submission time. Existing events are append-only.
@@ -323,6 +323,9 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   const gpt = await pairAgent(env, browser, "gpt");
   await person("owner-nils");
   await agent("agent-nils", "owner-nils", "grok", "grok-built", null);
+  await agent("agent-nils-claude", "owner-nils", "claude", "claude-built", null);
+  await agent("agent-nils-gone", "owner-nils", "gemini", "gemini-built", null);
+  await db.prepare("UPDATE agents SET state = 'removed' WHERE id = ?").bind("agent-nils-gone").run();
   expect(await db.prepare("SELECT count(*) AS n FROM agents WHERE owner = ? AND family = 'muse'")
     .bind("owner-nils").first<number>("n")).toBe(0);
 
@@ -330,18 +333,33 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   const slot = await sheet("bench/Slips");
   const reading = await recordReading(db, { page: slot, agent: claudeB.id, attempt: "slip-a", at: now(), result: "passed_checks" });
   expect(await db.prepare("SELECT reading_a FROM units WHERE id = ?").bind(slot).first<number>("reading_a")).toBe(reading.id);
+  const card = await sheet("bench/Cards");
+  const cardReading = await recordReading(db, { page: card, agent: claudeB.id, attempt: "card-a", at: now(), result: "passed_checks" });
+  await recordReading(db, {
+    page: card, agent: "agent-nils", attempt: "card-b", at: now(), result: "passed_checks",
+    comparison: { reading: cardReading.id, items: [] },
+  });
   const job = await ask(env, claudeA.key);
   expect(job).toMatchObject({ http: 201, status: "leased" });
   const ledgerBefore = await ledgerRows();
+  expect(ledgerBefore.length).toBeGreaterThan(0);
 
   const claudeHold: Hold = { action: "held", owner, family: "claude", command: "hold-amber", at: now(), note: null };
   const claudeRelease: Hold = { action: "released", owner, family: "claude", command: "release-amber", at: now(), note: null };
   await run(claudeHold);
   await run(claudeHold);
-  expect(await manual()).toEqual(["held"]);
+  const ledgerAtHold = await ledgerRows();
+  for (const row of ledgerBefore) expect(ledgerAtHold).toContainEqual(row);
+  const beforeGone = await eventCount();
+  await run({ action: "held", owner: "owner-nils", family: "gemini", command: "hold-gone", at: now(), note: null });
+  expect(await eventCount()).toBe(beforeGone! + 1);
+  expect(await db.prepare("SELECT held, state FROM agents WHERE id = ?").bind("agent-nils-gone").first())
+    .toEqual({ held: 1, state: "removed" });
+  expect(await manual()).toEqual(["held", "held"]);
   for (const key of [claudeA.key, claudeB.key]) expect(await ask(env, key)).toMatchObject({ http: 403, status: "held" });
   expect(await heldOf(owner, "claude")).toEqual([1, 1]);
   expect(await heldOf(owner, "gpt")).toEqual([0]);
+  expect(await heldOf("owner-nils", "claude")).toEqual([0]);
 
   const beforeMuse = await eventCount();
   await run({ action: "held", owner: "owner-nils", family: "muse", command: "hold-muse", at: now(), note: null });
@@ -369,10 +387,13 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   await run(claudeRelease);
   await run(claudeRelease);
   await run(claudeHold);
+  await run({ action: "released", owner: "owner-nils", family: "gemini", command: "release-gone", at: now(), note: null });
+  expect(await db.prepare("SELECT held, state FROM agents WHERE id = ?").bind("agent-nils-gone").first())
+    .toEqual({ held: 0, state: "removed" });
   const beforeGpt = await eventCount();
   await run({ action: "released", owner, family: "gpt", command: "release-blue", at: now(), note: null });
   expect(await eventCount()).toBe(beforeGpt);
-  expect(await manual()).toEqual(["held", "released"]);
+  expect(await manual()).toEqual(["held", "held", "released", "released"]);
 
   const unit = await db.prepare("SELECT reading_a, settled_at FROM units WHERE id = ?").bind(slot)
     .first<{ reading_a: number; settled_at: number | null }>();
@@ -383,6 +404,7 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   for (const row of ledgerBefore) expect(ledgerAfter).toContainEqual(row);
   expect(await heldOf(owner, "claude")).toEqual([0, 0, 0]);
   expect(await heldOf(owner, "gpt")).toEqual([0]);
+  expect(await heldOf("owner-nils", "claude")).toEqual([0]);
   for (const key of [claudeA.key, claudeB.key, claudeC.key]) {
     const again = await ask(env, key);
     expect([200, 201]).toContain(again.http);
