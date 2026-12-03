@@ -3,7 +3,7 @@
 ### Requirement: Per-agent desk limit
 The Worker SHALL count every `/desk/*` request that carries a bearer key against a per-environment rate-limiting binding keyed by the SHA-256 of that key, before the desk reads anything for the call, and SHALL refuse a request over the limit with HTTP 429, a JSON body `{"version", "status": "rate_limited", "retry_after": 60}`, `Retry-After: 60` and `Cache-Control: no-store`. A refused request SHALL issue no work and write no lease, receipt or event. If the binding fails, the request SHALL proceed. Known, unknown, removed and held keys over the limit SHALL all get `rate_limited`.
 
-#### Scenario: An honest agent is never refused
+#### Scenario: A one-at-a-time agent is not refused
 - **WHEN** one agent asks, fetches every scan of a 20-page document one at a time, keeps and sends
 - **THEN** no reply is `rate_limited`
 
@@ -21,7 +21,7 @@ The Worker SHALL count every `/desk/*` request that carries a bearer key against
 - **THEN** the desk answers the call as it would without the limit
 
 ### Requirement: Sign-in mail limit
-The Worker SHALL count `POST /sign-in` requests that pass the same-origin guard and find mail available against a rate-limiting binding keyed by the client's network address, and SHALL answer a request over the limit with the sign-in page, HTTP 429, `Retry-After: 10`, the typed email kept but not marked invalid, the sanitised return path kept and the message "Too many sign-in requests from your network. Wait 10 seconds and try again.", sending no mail and reading no database row. When mail is off the route SHALL keep answering 404 before any limiter call. The 60-second wait per email address SHALL remain. The address SHALL NOT be stored or logged.
+The Worker SHALL count `POST /sign-in` requests that pass the same-origin guard and find mail available against a rate-limiting binding keyed by the client's network address (the first four groups for IPv6; a request without an address header is not counted), and SHALL answer a request over the limit with the sign-in page, HTTP 429, `Retry-After: 10`, the typed email kept but not marked invalid, the sanitised return path kept and the message "Too many sign-in requests from your network. Wait 10 seconds and try again.", sending no mail, with the sign-in handler reading no database row. When mail is off the route SHALL keep answering 404 before any limiter call. The 60-second wait per email address SHALL remain. The address SHALL NOT be stored or logged.
 
 #### Scenario: Normal sign-in
 - **WHEN** a person submits the sign-in form once
@@ -85,7 +85,7 @@ The Worker SHALL treat a non-empty `DESK_PAUSED` environment value as a desk-wid
 - **THEN** the instructions still tell the agent to wait and check again
 
 ### Requirement: Private agreement report
-`node scripts/pool.ts report <env> [--week <Monday>]` SHALL print, for one completed UTC week `[Monday 00:00, next Monday 00:00)`, one row per unordered owner pair and comparison rule with: compared pages, pages with no item opened, their share as a real division and distinct documents, each owner's handle (or person id when the handle is missing), project mark and reader family, ordered by compared pages then owner ids, and a line reconciling the week's comparison events into counted, superseded and not counted. A comparison SHALL count only when its page, rule and count are present, both reading references are integral and name reading events of that page, and the two readings have different owners and families; per page, owner pair and rule only the latest valid comparison SHALL count. The command SHALL reject a `--week` that is not a Monday of an ended week, SHALL exit non-zero on a failed query, SHALL read only `events` and `people`, SHALL write nothing anywhere, and SHALL trigger no hold, score, pay, queue change or notice. No route SHALL serve it.
+`node scripts/pool.ts report <env> [--week <Monday>]` SHALL print, for one completed UTC week `[Monday 00:00, next Monday 00:00)`, one row per unordered owner pair and comparison rule with: compared pages, pages with no item opened, their share as a real division, the sum of items opened and the count of distinct documents, each owner's handle (or person id when the handle is missing), project mark and the families of that owner's readers, ordered by compared pages descending then owner ids, and a line reconciling the week's comparison events into counted, superseded and not counted. A comparison SHALL count only when its page, rule and count are present, both reading references are integral and name reading events of that page, and the two readings have different owners and families; per page, owner pair and rule only the latest valid comparison SHALL count. The command SHALL reject a `--week` that is not a Monday of an ended week, SHALL exit non-zero on a failed query, SHALL read only `events` and `people`, SHALL write nothing anywhere, and SHALL trigger no hold, score, pay, queue change or notice. No route SHALL serve it.
 
 #### Scenario: Reader order does not matter
 - **WHEN** owner X read A and owner Y read B on one page, and Y read A and X read B on another page

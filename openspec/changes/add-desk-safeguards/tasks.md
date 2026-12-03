@@ -7,7 +7,7 @@
 - [ ] 2.1 Denied by the desk limiter on each route (ask, keep, send, return, scan): 429 `rate_limited`, `retry_after` 60, `Retry-After: 60`, `no-store`, JSON on scan, no lease, event or receipt written; an unknown, a removed and a held key denied by the limiter also get 429, and the same keys allowed get 401, 403 `removed`, 403 `held`. Requests with and without a session cookie.
 - [ ] 2.2 With the limiter allowing: one agent asks, fetches 20 scans, keeps and sends, with no 429. The limiter is called once per desk request with a key that is not the raw bearer value.
 - [ ] 2.3 A throwing limiter: the desk and sign-in answer as without the limit; one log line with no key or address.
-- [ ] 2.4 `POST /sign-in` denied: 429 page, `Retry-After: 10`, the message, the email kept and not `aria-invalid`, the `next` kept, no mail sent (fake mail from `test/helpers/sign-in.ts`); mail off still gives 404 with no limiter call; allowed sign-ins keep the 60-second per-address wait; a pairing newcomer refused once and then allowed returns to the approval page after the link; `/sign-up`, `/sign-in/confirm` and `POST /pair/approve` never call the limiter.
+- [ ] 2.4 `POST /sign-in` denied (an IPv6 address keyed by its /64; no address header skips the limiter): 429 page, `Retry-After: 10`, the message, the email kept and not `aria-invalid`, the `next` kept, no mail sent (fake mail from `test/helpers/sign-in.ts`); mail off still gives 404 with no limiter call; allowed sign-ins keep the 60-second per-address wait; a pairing newcomer refused once and then allowed returns to the approval page after the link; `/sign-up`, `/sign-in/confirm` and `POST /pair/approve` never call the limiter.
 - [ ] 2.5 `testEnv()` in `test/helpers/sign-in.ts` supplies an allowing double for `SIGN_IN_LIMIT` and `DESK_LIMIT`; the existing sign-in, pairing and desk tests pass unchanged otherwise.
 - [ ] 2.6 Paused desk: `POST /desk/ask` gets 503 `desk_paused` with `retry_after` 300 and `Retry-After: 300` and writes no lease, receipt or event; `GET /desk/ask` stays 404 `not_found`; keep, scan, send and return on a live lease behave as running; unknown, removed and held keep their replies; a personally paused agent gets `desk_paused`; a project-paused lease still gets `project_paused` on keep and send.
 - [ ] 2.7 Resume: a lease expired during the pause ends once in the sweep; the next ask gets work or `no_work`; a repeated send of an earlier job returns its receipts.
@@ -43,7 +43,6 @@
 
 - [ ] 5.1 `src/desk/agreement.ts`: D-8's query, with no `?` inside comments or strings, and the table formatting.
 - [ ] 5.2 `scripts/pool.ts report <env> [--week]`, with a case in `scripts/pool-test.ts` (`node --test scripts/pool-test.ts`).
-- [ ] 5.3 For one fixed week with older history growing to 10,000 and 100,000 comparison events, record `EXPLAIN QUERY PLAN`, rows read and seconds in `docs/desk-safeguards-cost.md`, with the revisit point of D-8.
 
 ## 6. Checks and staging run (owed, staging only)
 
@@ -51,11 +50,11 @@
 - [ ] 6.2 Staging, after the guard is deployed:
   - a looped ask and a parallel scan burst are slowed with the documented reply;
   - a sign-in burst from one address is refused with the documented page;
-  - `secret put DESK_PAUSED`, run from the repository at the deployed commit: record the seconds until Status and the ask reply change, and the served script's hash before and after; keep and send a live lease while paused;
+  - `secret put DESK_PAUSED`: record the seconds until Status and the ask reply change, and the served script's hash before and after; keep and send a live lease while paused;
   - an ordinary CI deploy while paused keeps the pause;
   - `secret delete`: record the seconds until the next ask is served;
   - record Worker calls, D1 rows and refusal headers.
-- [ ] 6.3 The report printed for the staging week of row 09's second reads; its counts reconciled by hand with the comparison events.
+- [ ] 6.3 The report printed for the staging week of row 09's second reads; its counts reconciled by hand with the comparison events; rows read and seconds recorded in `docs/desk-safeguards-cost.md` with D-8's revisit point.
 - [ ] 6.4 Mobile Lighthouse, against each page's baseline: `/status` running and paused, the paused Dashboard, the sign-in denial (score, LCP, CLS, bytes).
 
 ## 7. Names and knowledge layer
@@ -65,5 +64,5 @@
   - `README.md`;
   - `CLAUDE.md` ("Where things live", "State", how to pause and lift, how to print the report);
   - `AGENTS.md`;
-  - `docs/decisions.md` (the answers to Questions 1 to 3);
+  - `docs/decisions.md` (the answers to Questions 1 to 4);
   - `docs/desk-safeguards-cost.md`.
