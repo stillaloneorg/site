@@ -37,16 +37,16 @@ A signed-in person with no effective team, no booking and no departure from a te
 #### Scenario: Founder departure
 - **GIVEN** a founder with two other members
 - **WHEN** the founder opens the Team tab
-- **THEN** "Switch team", "Leave team" and "Close the team" are not offered, and the page reads "Make another member founder or remove the other members first."
+- **THEN** "Switch team", "Leave team" and "Close the team" are not offered, and the page reads "Pass the founder role or remove the other members first."
 - **AND** after the founder makes another member founder, they may leave or switch
 
 ### Requirement: Public team page
-The site SHALL serve `GET /team/<id>` to anyone: the name, the description, the founding date when known, a closed team's line, the action open to this visitor, This month and All time points and Overall place out of the number of ranked teams, the season and the observation time, a link to the Teams board of the same period, and the current members (handle, role, and points earned for this team this month), at most 200 then "and N more". Every team figure SHALL come from row 19's kept board rows and lookup, never from a sum of current members. A failed board read SHALL show "Not available right now" with no zero; a successful read with no awards SHALL show 0 and "No place yet", and "No accepted work yet" when both periods are zero. "No current members" SHALL appear only after a successful empty roster read. An unknown id SHALL answer the site's 404 page. The page SHALL show no email, language, accuracy, booking or join date, list no deleted account, list project accounts without points, load no page script, and take colours only from tokens.
+The site SHALL serve `GET /team/<id>` to anyone: the name, the description, the founding date when known, a closed team's line, the action open to this visitor, This month and All time points and Overall place out of the number of ranked teams, the season and the observation time, a link to the Teams board of the same period, and the current members (handle, role, and points earned for this team this month), at most 200 then "and more members". Every team figure SHALL come from row 19's kept board rows and lookup, never from a sum of current members. A failed board read SHALL show "Not available right now" with no zero; a successful read with no awards SHALL show 0 and "No place yet", and "No points yet" when both periods are zero. "No current members" SHALL appear only after a successful empty roster read. An unknown id SHALL answer the site's 404 page. The page SHALL show no email, language, accuracy, booking or join date, list no deleted account, list project accounts without points, load no page script, and take colours only from tokens.
 
 #### Scenario: A team with no awards at launch
 - **GIVEN** an empty ledger and a team with its founder only
 - **WHEN** `/team/<id>` is requested
-- **THEN** the page shows the founder, 0 points and "No place yet" for both periods and "No accepted work yet"
+- **THEN** the page shows the founder, 0 points and "No place yet" for both periods and "No points yet"
 - **AND** with the board read failing, the same page shows "Not available right now" for points and places and no 0
 
 #### Scenario: Credit stays after moves
@@ -56,7 +56,7 @@ The site SHALL serve `GET /team/<id>` to anyone: the name, the description, the 
 - **AND** the figures equal row 19's Teams boards at the same observation time
 
 ### Requirement: Invite links
-Each team that is not closed SHALL have an invite link `/join/<token>` that the founder can see and reset. `GET /join/<token>` SHALL keep the token in a short-lived HTTP-only cookie and redirect to `/join`, sending `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow` in every environment. `GET /join` SHALL write nothing and SHALL say what joining would do for this visitor: sign in first, join now, join or switch on the first of next month, already a member, a booking already made, a founder who must hand over first, or a link that no longer works (reset, or the team closed). A signed-out visitor SHALL return to the same landing after either sign-in without the token appearing in any sign-in address or stored return value. Joining SHALL happen only on `POST /join`, which SHALL re-check the cookie's token inside the write. No page holding a join or team form SHALL send `Referrer-Policy: no-referrer`, so the browser's `Origin` reaches the same-origin check.
+Each team that is not closed and has a founder SHALL have an invite link `/join/<token>` that the founder can see and reset. `GET /join/<token>` SHALL keep the token in a short-lived HTTP-only cookie and redirect to `/join`, sending `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow` in every environment. `GET /join` SHALL write nothing and SHALL say what joining would do for this visitor: sign in first, join now, join or switch on the first of next month, already a member, a booking already made, a founder who must hand over first, or a link that no longer works (reset, or the team closed). A signed-out visitor SHALL return to the same landing after either sign-in without the token appearing in any sign-in address or stored return value. Joining SHALL happen only on `POST /join`, which SHALL re-check the cookie's token inside the write. No page holding a join or team form SHALL send `Referrer-Policy: no-referrer`, so the browser's `Origin` reaches the same-origin check.
 
 #### Scenario: Signed out, then back
 - **WHEN** a signed-out visitor opens a valid invite link and signs in from it by email link or GitHub
@@ -80,7 +80,7 @@ Each team that is not closed SHALL have an invite link `/join/<token>` that the 
 - **THEN** nothing changes and no event is written
 
 ### Requirement: Team links and deletion
-Team names on the Rankings Teams boards SHALL link to `/team/<id>`, and the Teams view's empty line SHALL read "No team has accepted work yet." Deleting an account SHALL be refused while the person founds a team that is not closed and has another effective member; otherwise it SHALL clear the person's team, booking, join date and last departure in the same batch, close a team whose only member was its founder, and leave every award's team unchanged.
+Team names on the Rankings Teams boards SHALL link to `/team/<id>`, and the Teams view's empty line SHALL read "No team has accepted work yet." followed by a "Create or join a team" link to `/account/team`, so the Team tab is reachable from the menu at a clean launch. Deleting an account SHALL be refused while the person founds a team that is not closed and has another effective member; otherwise it SHALL clear the person's team, booking, join date and last departure in the same batch, close a team whose only member was its founder, and leave every award's team unchanged.
 
 #### Scenario: Deleting a sole founder
 - **GIVEN** a founder who is the only member of a team with past awards

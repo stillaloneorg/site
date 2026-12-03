@@ -9,9 +9,11 @@ Decision 54 puts teams at launch: create, join, leave, a team page and a team ra
 - **Invite landing at `/join/<token>`**: keeps the invite in a short-lived cookie, then explains the team and what joining does for this visitor (join now, join on the first of next month, already a member, link reset, team closed), then joins on a button press.
 - **The timing rule enforced in the write**, not in the page: first join now; switch, or join another team after leaving or being removed this month, on the first of next month (00:00 UTC); a due booking becomes current at that instant for every read, without any scheduled job.
 - **One small migration** (next free number at build time) adds columns to `teams` (description, founder, who can join, invite token, created and closed times, a normalised name key with a unique index) and to `people` (date joined, and the team left and when, to tell a first join from a same-month move), plus two indexes. No new table, cron, job or binding.
-- **Rankings links**: row 19's team names link to `/team/<id>`; its Teams-view empty line drops "Teams open with the team pages."
+- **Rankings links**: row 19's team names link to `/team/<id>`; its Teams-view empty line drops "Teams open with the team pages." and links "Create or join a team" to `/account/team`.
 - **Deletion**: `deleteAccount` clears membership and bookings in the same batch, closes a team whose sole member was its founder, and refuses while the person founds a team with other members (R009).
-- **`/account`** stays row 21's: row 20 serves only `/account/team`; until row 21 lands, the Team tab is reached from team pages, Rankings and invite pages.
+- **`/account`** stays row 21's: row 20 serves only `/account/team`; until row 21 lands, the Team tab is reached from the Rankings Teams view (its empty line links "Create or join a team"), team pages and invite pages.
+
+Questions 4 and 5 ask Fred about two rules that limit people: whether removal counts as leaving, and whether a person who left a team this month may found one at once.
 
 Left out: "Ask to join" with founder approval (Question 1), the mockup's "Points per day" chart (Question 2), acceptance of the founder role (Question 3), team badges, chat, notifications, a second board, a membership history table.
 
