@@ -31,8 +31,8 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 
 - **Files:** `src/agents/agents.txt`, `test/agent-instructions.test.ts`, `test/job-desk.test.ts`, `test/archive-mark-rules.test.ts`.
 
-- [ ] 3.1 Write the tests first and record the red run. The block lives once, as a constant in `test/agent-instructions.test.ts`, and the file must contain it exactly
-- [ ] 3.2 Make one commit in `agents.txt`:
+- [x] 3.1 Write the tests first and record the red run. The block lives once, as a constant in `test/agent-instructions.test.ts`, and the file must contain it exactly
+- [x] 3.2 Make one commit in `agents.txt`:
   - Add the block to section 9, between the 64 KB paragraph and "Save each page's text" (D-1).
   - Change section 12's first sentence.
   - At the build's last rebase onto `main`, pick the version: 6 if row 12 is not on `main`, otherwise 7 (D-5). Write it into the spec's first scenario.
@@ -40,15 +40,15 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
   - Change the literals in `test/job-desk.test.ts` (lines 545, 552, 554, 565 and 636) and rename the test titled "… agree on version 5" (line 548). `test/agent-pairing.test.ts` reads the version from the file and does not change.
   - Check that no line of the block starts with a digit and a full stop.
   - Record `wc -c` of the file before (19,334 [measured]) and after.
-- [ ] 3.3 Run `npm run typecheck`, `npm test` and `openspec validate add-archive-mark-rules --strict`, all green, and record the times [measured]. Confirm with `git diff --stat` that no file changed under `src/desk/`, `migrations/` or `public/`
+- [x] 3.3 Run `npm run typecheck`, `npm test` and `openspec validate add-archive-mark-rules --strict`, all green, and record the times [measured]. Confirm with `git diff --stat` that no file changed under `src/desk/`, `migrations/` or `public/`
 
 ## 4. Docs (D-7, P78)
 
 - **Files:** `src/pages/docs.tsx`, `test/static-pages.test.ts`.
 
-- [ ] 4.1 Write the test "Docs shows the same rules as the file" first and record the red run
-- [ ] 4.2 Add one `section id="marks"`, headed "How pages are written", with a `figure class="job-example"` holding a `pre` cut from the bundled file between the block's first line and "Save each page's text". Add one entry to the contents rail. Add no CSS, script or asset
-- [ ] 4.3 Record the Docs response bytes before and after in the pull request [measured]. The test checks that the section adds no script, stylesheet or other-origin request
+- [x] 4.1 Write the test "Docs shows the same rules as the file" first and record the red run
+- [x] 4.2 Add one `section id="marks"`, headed "How pages are written", with a `figure class="job-example"` holding a `pre` cut from the bundled file between the block's first line and "Save each page's text". Add one entry to the contents rail. Add no CSS, script or asset
+- [x] 4.3 Record the Docs response bytes before and after in the pull request [measured]. The test checks that the section adds no script, stylesheet or other-origin request
 
 ## 5. After the merge to `main` (staging deploys on push)
 
@@ -67,4 +67,4 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 
 ## 6. Knowledge layer
 
-- [ ] 6.1 Add a `docs/decisions.md` row: the rules, the answers and the version. Update `README.md`, `CLAUDE.md` and `AGENTS.md` only where they name the version, the file's sections or the Docs sections.
+- [x] 6.1 Add a `docs/decisions.md` row: the rules, the answers and the version. Update `README.md`, `CLAUDE.md` and `AGENTS.md` only where they name the version, the file's sections or the Docs sections.
