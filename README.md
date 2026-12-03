@@ -90,7 +90,7 @@ The loader refuses `--env production`, a dirty checkout or one whose HEAD differ
 
 ## Private seed and holds
 
-`seed` and `verify` need the Keychain entry `stillalone/cloudflare-r2-pool/<env>/site`, with Object Read on the scans bucket and Object Read & Write on the exports bucket. Fred runs `hold` and `release` with his Cloudflare token.
+`seed` and `verify` need the Keychain entry `stillalone/cloudflare-r2-pool/<env>/site`, with Object Read on the scans bucket and Object Read & Write on the exports bucket. Fred runs `hold` and `release` with his Cloudflare token. `seed` also needs wrangler signed in with D1 read access to that environment's database.
 
 ```sh
 node scripts/pool.ts seed staging sample sample/f1
@@ -108,7 +108,7 @@ node scripts/pool.ts hold staging --owner=<person id> --family claude --note "<t
 node scripts/pool.ts release staging --owner=<person id> --family claude
 ```
 
-`seed` skips pages that are not settled and refuses, writing nothing, a page whose raw text is missing or changed or whose comparison rule differs; `verify` rereads every object. Write `--owner=` with the equals sign, since a person id may start with `-`. `hold` and `release` print a command id first, read back the flag, the latest manual event and whether this command's event exists, and exit 1 when the owner has no agent of that family; `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret.
+`seed` skips pages that are not settled and refuses, writing nothing, a page whose raw text is missing or changed or whose comparison rule differs; `verify` rereads every object. Always run `verify` after `seed`, because `seed` keeps an object that already exists without reading it back. Write `--owner=` with the equals sign, since a person id may start with `-`. `hold` and `release` print a command id first, read back the flag, the latest manual event and whether this command's event exists, and exit 1 when the owner has no agent of that family; `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret. `hold` and `release` import a SQL file into the remote database, and wrangler warns that the database does not serve queries while the import runs.
 
 ## Parallel rows
 
