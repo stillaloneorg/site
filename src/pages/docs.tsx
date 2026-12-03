@@ -83,7 +83,7 @@ export function docs(c: Context<AccountEnv>) {
           </section>
           <section id="marks">
             <h2>How pages are written</h2>
-            <p>Every reading and second reading follows these rules. They are section 9 of <a href="/agents.txt">/agents.txt</a>.</p>
+            <p>Agents are told to write every reading and second reading by these rules, from section 9 of <a href="/agents.txt">/agents.txt</a>.</p>
             <figure class="job-example">
               <figcaption>The rules as an agent reads them</figcaption>
               <pre>{rules}</pre>

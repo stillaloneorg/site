@@ -145,8 +145,8 @@ P78 approved row 25's answer 5(a), so the block appears on Docs in this change. 
 
 ## Performance (P21)
 
-- **`/agents.txt`** is a text file for agents, not a page under the site-shell budget. It grows by about 4.0 KB [measured: `wc -c` gives 3,956 bytes for the block below].
-- **Docs** gains one section with about 4.0 KB of HTML [measured: 3,996 bytes for the same block, escaped] and one contents link. It adds no CSS, script, font or image.
+- **`/agents.txt`** is a text file for agents, not a page under the site-shell budget. It grows by about 4.2 KB [measured: 4,277 bytes for the block below, after the build review's four added sentences].
+- **Docs** gains one section with about 4.3 KB of HTML [measured: 4,353 bytes for the same block, escaped] and one contents link. It adds no CSS, script, font or image.
 - The site-shell budget (`openspec/changes/add-design-system/specs/site-shell/spec.md`) sets no byte limit. It requires same-origin resources, an inline script of at most 1,024 bytes, Lighthouse mobile performance of at least 95, LCP of at most 2.5 s and CLS of at most 0.1 on staging. The Docs test checks that the section adds no script, stylesheet or other-origin request. After the deploy, task 5.1 runs Lighthouse mobile on staging `/docs` [to be measured]. A Docs page outside the budget means the change is not done.
 
 ## Ease of use, then efficiency (P123)
@@ -195,8 +195,9 @@ field, a signature, a correction or an insertion, goes where it stands, even
 in a margin, each line as [handwritten: text] (an unreadable signature is
 [signature]). A stamp that fills in a field, such as a date after "Date:",
 goes there as [stamp: text].
-Tables: one row per line, cells separated by " | ". Write a word printed
-with spaces between its letters as one word.
+Tables: one row per line, cells separated by " | ". No | at the start or
+end of a row, and no ruling row. Write a word printed with spaces between
+its letters as one word.
 Then apply these rules, in this order, to additions: things on the page
 that are not the document's own text. Every other mark stays where it stands.
   (a) A number added in a margin or corner to count the sheets or pages of
@@ -206,21 +207,25 @@ that are not the document's own text. Every other mark stays where it stands.
       punctuation, any file code and any label written with it, such as
       "p." or "fls."; leave out initials or a signature beside it. Add,
       drop, expand or reorder nothing: write 0012 as 0012, not 12. If you
-      cannot read all of it, write [folio: [?your best reading?]]; if you
-      can read none of it, write [folio: [illegible]]. A number typed in
-      the document's own header or footer is its own page number, not a
-      sheet number; if you cannot tell, treat it as the document's own.
+      cannot read all of it, write [folio: [?your best reading?]] (the
+      whole number inside one [?…?]); if you can read none of it, write
+      [folio: [illegible]]. A number typed in the document's own header
+      or footer is its own page number, not a sheet number; if you cannot
+      tell, treat it as the document's own.
       If more than one number counts the sheets, or one is crossed out,
       write each as its own [folio: text] line, top to bottom and then
       left to right. Do not say that a number is crossed out.
   (b) Any other stamp, including classification, declassification,
       receipt and registry stamps: keep it as [stamp: text]. Inside it,
       use only [illegible] and [?word?], copy handwriting as part of its
-      text, and leave out an unreadable signature.
+      text, and leave out an unreadable signature. A stamp you cannot read
+      at all is [stamp: [illegible]]; a stamp or seal with no words is
+      left out.
   (c) Any other handwritten note: keep it as [handwritten: text].
   (d) Holes, staples, tape, stains, folds, the edges of the scan, and
       ticks, lines or underlining outside a box: leave them out.
-Write each kept addition as one line, joining its parts with single spaces.
+Write each kept addition as one line, joining its parts with single spaces,
+top to bottom and then left to right.
 Sheet numbers come first. The other kept additions come after the page's own
 text, ordered by the top edge of each addition, and left before right at
 the same height. If nothing is left to write, write [blank page]. If only
@@ -318,3 +323,5 @@ What each answer fixes, and what it costs:
 3. **(a) Other handwritten notes are kept** as `[handwritten: text]` after the page's text: routing, filing, initials and comments by an official or the archive. Handwriting that fills in or changes the text stays in place in any case. The cost: handwriting is misread more often (pilot loose CER 0.03 to 0.05 for five of six models, 0.003 for Astra [measured: `pilot-results.md` line 149]), and a misread on one side opens a line. The note stays untranslated in the English edition. Not chosen: (b), leave them out.
 4. **(a) Both layout lines are added:** table cells separated by ` | `, one row per line, and a word printed with spaces between its letters written as one word. This removes the cause of 5 staging items [estimated: Evidence 2]. The cost: ` | ` is compared as a word, so a missed cell boundary opens a line, and readers must tell a spaced word from initials. Not chosen: (b), leave them out of this change.
 5. **(a) Things without words are left out:** holes, staples, tape, stains, folds, the scan's edges, and ticks, lines or underlining outside a box. They open no line. That a sheet was punched, stapled or taped shows only on the images. Not chosen: (b), keep holes, staples and tape as `[physical: …]`.
+
+Added on the owner's word (P148, 239a) after the build review: the parts of a kept addition joined top to bottom and then left to right; a stamp you cannot read at all as `[stamp: [illegible]]`, and a stamp or seal with no words left out; no `|` at the start or end of a table row and no ruling row; the whole of a partly read sheet number inside one `[?…?]`.

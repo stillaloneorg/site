@@ -34,8 +34,9 @@ field, a signature, a correction or an insertion, goes where it stands, even
 in a margin, each line as [handwritten: text] (an unreadable signature is
 [signature]). A stamp that fills in a field, such as a date after "Date:",
 goes there as [stamp: text].
-Tables: one row per line, cells separated by " | ". Write a word printed
-with spaces between its letters as one word.
+Tables: one row per line, cells separated by " | ". No | at the start or
+end of a row, and no ruling row. Write a word printed with spaces between
+its letters as one word.
 Then apply these rules, in this order, to additions: things on the page
 that are not the document's own text. Every other mark stays where it stands.
   (a) A number added in a margin or corner to count the sheets or pages of
@@ -45,21 +46,25 @@ that are not the document's own text. Every other mark stays where it stands.
       punctuation, any file code and any label written with it, such as
       "p." or "fls."; leave out initials or a signature beside it. Add,
       drop, expand or reorder nothing: write 0012 as 0012, not 12. If you
-      cannot read all of it, write [folio: [?your best reading?]]; if you
-      can read none of it, write [folio: [illegible]]. A number typed in
-      the document's own header or footer is its own page number, not a
-      sheet number; if you cannot tell, treat it as the document's own.
+      cannot read all of it, write [folio: [?your best reading?]] (the
+      whole number inside one [?…?]); if you can read none of it, write
+      [folio: [illegible]]. A number typed in the document's own header
+      or footer is its own page number, not a sheet number; if you cannot
+      tell, treat it as the document's own.
       If more than one number counts the sheets, or one is crossed out,
       write each as its own [folio: text] line, top to bottom and then
       left to right. Do not say that a number is crossed out.
   (b) Any other stamp, including classification, declassification,
       receipt and registry stamps: keep it as [stamp: text]. Inside it,
       use only [illegible] and [?word?], copy handwriting as part of its
-      text, and leave out an unreadable signature.
+      text, and leave out an unreadable signature. A stamp you cannot read
+      at all is [stamp: [illegible]]; a stamp or seal with no words is
+      left out.
   (c) Any other handwritten note: keep it as [handwritten: text].
   (d) Holes, staples, tape, stains, folds, the edges of the scan, and
       ticks, lines or underlining outside a box: leave them out.
-Write each kept addition as one line, joining its parts with single spaces.
+Write each kept addition as one line, joining its parts with single spaces,
+top to bottom and then left to right.
 Sheet numbers come first. The other kept additions come after the page's own
 text, ordered by the top edge of each addition, and left before right at
 the same height. If nothing is left to write, write [blank page]. If only
