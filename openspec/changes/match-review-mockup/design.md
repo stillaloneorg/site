@@ -170,7 +170,7 @@ Drawn words are copied exactly from the mockup except where Fred changed them la
 - **Session**: `sitting()` returns `seconds` in time order; **End only**: the finished documents of M-8.
 - **Rank**: `placing()` as on the Dashboard; `openProjects` adds the holder.
 - **Held figures** (M-7): no new read. The line state adds the `held` values (each clamped to 0-3,600, at most 20) to the figures it already reads: "Lines waiting" and the pill minus their count, the sitting's count plus their count and its points plus 10 each, the seconds appended to `sitting()`'s list before the bars and the median are drawn, the header and menu points plus 10 each.
-- **Signed out** (M-15): the totals row as signed in, the public pick `publicLine` (one read through `lines_open_collection` with `hasPair` and `readable`, then row 11's pair read: about 40 rows, two R2 gets and one head per view [estimated, measured by task 8.4]), and the public scan check (`scanObject` without `eligible`). No rank, no sitting, no own-agent count.
+- **Signed out** (M-15): the totals row as signed in, the public pick `publicLine` (one walk of `lines_open_collection` in its own order, capped at 100 open lines, with `hasPair` and `readable`, then row 11's pair read: typically about 40 rows, at most about 220, two R2 gets and one head per view [estimated, measured by task 8.4]), and the public scan check (`scanObject` without `eligible`). No rank, no sitting, no own-agent count.
 
 ### M-11. Assets and versions
 
@@ -227,7 +227,7 @@ The 19 visible differences found in row 12's review (`RF/rev-add-translation-pip
 
 **From row 12's review** (`RF/revf-add-translation-pipeline.out.md`, its six findings), each a task of this change:
 
-- **F1 read cap on broken flags** (finding 1): `nextFlag` omits by round, not by flag (`f.round NOT IN (SELECT value FROM json_each(?3))`, the loop pushing `flag.round`), so one page load costs at most one pass per broken round.
+- **F1 read cap on broken flags** (finding 1): `nextFlag` keeps omitting skipped flags by id (`f.id NOT IN (SELECT value FROM json_each(?3))`, the ids of the Skip URL) and adds a list of broken rounds (`AND f.round NOT IN (SELECT value FROM json_each(?4))`, the loop pushing `flag.round` there instead of `flag.id`), so one page load costs at most one pass per broken round and Skip still works.
 - **F2 slot A and B** (finding 2): the round check in `src/desk/translation.ts` also requires `translation_a <> translation_b`.
 - **F3 the gap above "Translation flags waiting"** (finding 3): the line is gone (item 18 above).
 - **F4 a refused written answer keeps the typed text** (finding 5): on `bad_answer` the POST answers the flag page again (status 422, no redirect) with the editor open and the person's text in it, and the refusal toast; other refusals keep row 12's redirect.
@@ -239,10 +239,10 @@ The 19 visible differences found in row 12's review (`RF/rev-add-translation-pip
 - **Menu.** `src/design/shell.tsx`: "Review" joins the public main menu after "Work" (both the wide menu and the compact one), with `aria-current` on Review pages. The account sub-menu keeps its Review link.
 - **Routes.** `requirePerson` stops covering `GET /review`, `GET /review/line` and `GET /review/scan`; every POST, `/review/done` and the flag pages keep it. With a person, those three routes behave as today. Without one:
   - `GET /review`: the frame of M-1 with "Lines waiting" and "Settled today, everyone" (no rank), the tabs, the rail's "Take lines from" (rows link to `/review/line?collection=<id>`; no "This session" or "Keys" box), the three rules with their drawings, three practice lines and "Sign in to settle lines" (`/sign-in?next=/review`) and "Look at a waiting line" (`/review/line`). The practice lines are made up and fixed in `src/desk/review.tsx` (the three of row 23's practice drawing, so row 23 can share them): each shows reading A and B and a `<details>` "The answer" with its sentence; no script and nothing stored.
-  - `GET /review/line[?collection=&skip=…]`: the **public pick**, `publicLine(db, scans, collection, skip)` in `src/desk/settle.ts`: the oldest open line of an open collection (or of the chosen one) through `lines_open_collection`, with `hasPair` and `readable` as the signed-in offer, not in `skip` (at most 20), ordered by `opened_at`, `id`; then row 11's pair read and hash checks. No own-work rule (no person). The page shows the line state of M-3 to M-6 without the pill, menu, keys and editor; the readings are links to `/sign-in?next=<this URL>`; the control row is "Sign in to settle this line" and "Next line" (the URL with this line added to `skip`). Empty: M-9's empty cards without the dashboard button.
+  - `GET /review/line[?collection=&skip=…]`: the **public pick**, `publicLine(db, scans, collection, skip)` in `src/desk/settle.ts`: the first line, in the order of the index `lines_open_collection` (collection, then page; the index holds no opening time), of an open collection (or of the chosen one), with `hasPair` and `readable` as the signed-in offer and not in `skip` (at most 20), the walk looking at no more than 100 open lines (a `LIMIT 100` inner read); then row 11's pair read and hash checks. None of the 100 passing gives the empty state; a visitor who follows "Next line" sees at most 21 lines of a collection in turn [accepted: a look, not a queue]. No own-work rule (no person). The page shows the line state of M-3 to M-6 without the pill, menu, keys and editor; the readings are buttons (`popovertarget`, `aria-keyshortcuts` 1 and 2) opening one popover drawn as the toast, "Sign in to settle this line." with a "Sign in" link; the control row is "Sign in to settle this line" (to `/sign-in?next=/review/line?collection=<id>`) and "Next line" (the URL with this line added to `skip`). Empty: M-9's empty cards without the dashboard button.
   - `GET /review/scan?page=&v=`: without a person the check is `scanObject` without `eligible` (the page has an open paired line, `scan_use = 'shown'`, `text_use = 'publish'`, the project open, the named fingerprint current).
   - Signed-out line and scan responses carry `X-Robots-Tag: noindex, nofollow`; every Review response stays `no-store`.
-- **Script.** The signed-out pages load the same `review.js`; it finds no form and does nothing on a reading, so a reading's link goes to sign-in; zoom and the dialogs work.
+- **Script.** The signed-out pages load the same `review.js`; it finds no form; the keys 1 and 2 click the readings through `aria-keyshortcuts`, which opens the sign-in popover with no script of its own; zoom and the dialogs work. No byte is added to the script.
 - **Measurement.** Unchanged: `/review/*` stays a reviewed route of the visit measurement (`test/tracking.test.ts`), with its words naming signed-out pages.
 - **Carry note for the tests change** (C3 (a)): hidden test pages must leave both offers; the shared filter is `readable` in `src/desk/leases.ts`.
 - **Not built:** a signed-out view of Translation flags or Disputes (they keep the sign-in card), any count of a visitor's views, any stored record of a signed-out visit.
@@ -268,6 +268,13 @@ Fred answered the eight departures on 2026-12-03 (P159): 1a, 2b, 3a, 4b, 5a with
 ## Findings of the reviews
 
 Script passes of 2026-12-03 (answer 5a): Opus, Astra high, Grok and Fable each rewrote the whole reference script on their own, and the merge took the best of each (M-7a). Grok found that Undo during the slide could let the incoming line paint over the restored one; the merged script ignores Undo until the swap ends (B7b). Astra's run ended "BLOCKED" on B9, and B9 stays as designed (M-7a).
+
+Final review (Fable, read-only, 2026-12-03, "ready after the blockers"). It found three blockers, now fixed:
+- The public pick cannot take the oldest line through an index that holds no opening time; it now takes the first line in the index's order, capped at 100 lines looked at, with C1's estimate redone.
+- F1 as first written would have broken Skip on the flag page; broken rounds now get their own list.
+- The sign-in notice on a reading was in the words and the drawing but not in the design; it is now a popover, with no script.
+
+Its should-fix items are in `ans94.fable.out.md` and wait for the build or for Fred (P155 "254b" for the cost items).
 
 
 Draft reviews of 2026-12-03, each read-only, each comparing the inventory with the mockup and the build: Astra high ("not ready"), Neon high ("ready after fixes"), Grok ("ready"). Accepted findings are applied above and in the inventory (R45 to R51). Grok's one objection, that a band at the estimated height can lead a newcomer to the wrong words, is met by the same change as Neon's Q3.3: nothing is marked on the image. The three agree on which items are departures. Refused, with reasons:

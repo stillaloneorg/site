@@ -11,7 +11,7 @@ TDD: tests first; record the red run; the green suite ends each phase. Each MODI
 - [x] 1.7 The script work of answer 5a: the reference script written whole, three independent passes (Astra high, Grok, Fable) and the Opus pass, merged, checked by the checklist test; limit set in design M-7a; script saved to `14-panel/prompts/review-fixes/ans94-review-script/`
 - [x] 1.8 Signed-out Review drawn: `13-design/round3-review/review-public.html` and its screenshots at 1440 and 390 px; invariant checks and questions C1 to C3 in the proposal
 - [x] 1.9 The words for approval: `14-panel/prompts/review-fixes/ans94.words.md`
-- [ ] 1.10 Final review (Fable, read-only); blockers fixed in one commit
+- [x] 1.10 Final review (Fable, read-only, `14-panel/prompts/review-fixes/ans94.fable.out.md`); its three blockers fixed in one commit
 
 ## 2. Gate: Fred approves the words; the main build starts
 
@@ -58,7 +58,7 @@ TDD: tests first; record the red run; the green suite ends each phase. Each MODI
 
 - [ ] 7.1 Tests first for the flag pages in the frame: the tab row with "Translation flags" selected and its count; the question box with its mono line, the age and "20 pts"; "Settled original · <Language>"; the three cards with the words absent from both other cards underlined; the answer buttons; the editor with Cancel; `skipped=1` and `done=<answer>` toasts; the declare page and the undrawn states in the drawn card (design M-14 rows 1, 4, 5, 6, 7, 9, 10, 11, 13 to 18)
 - [ ] 7.2 Build M-14's rows marked **Built**; leave its **Stays** rows as row 12 built them
-- [ ] 7.3 From row 12's review, finding 1: `nextFlag` omits by round (`f.round NOT IN …`), so a load costs at most one pass per broken round; test with two broken flags of one round ahead of a healthy flag
+- [ ] 7.3 From row 12's review, finding 1: `nextFlag` keeps skipped flags omitted by id and adds broken rounds omitted by round (`AND f.round NOT IN …`, a second list), so a load costs at most one pass per broken round; test with two broken flags of one round ahead of a healthy flag, and a skipped flag that does not come back
 - [ ] 7.4 From row 12's review, finding 2: the round's slot check also requires `translation_a <> translation_b`; test a round whose two slots name one event
 - [ ] 7.5 From row 12's review, finding 3: the gap above "Translation flags waiting" ends with that line (M-14 row 18); the look check shows it
 - [ ] 7.6 From row 12's review, finding 5 (first half): a refused written answer (`bad_answer`) answers the flag page again with the editor open and the typed text kept; test it
@@ -70,7 +70,7 @@ TDD: tests first; record the red run; the green suite ends each phase. Each MODI
 - **Files:** `src/design/shell.tsx`, `src/desk/review.tsx`, `src/desk/settle.ts`, `test/settle-queue.test.ts`, `test/design.test.ts`, `test/tracking.test.ts` (the reviewed row's words).
 
 - [ ] 8.1 Fred has seen the drawing in his Chrome and answered C1 to C3; the design and spec follow any answer other than the suggestion
-- [ ] 8.2 Tests first: "Review" in the public menu signed in and out; signed-out `/review` with the counts, no rank, the rules, the three practice lines and both buttons, and no reading text; a signed-out line with both readings, the scan or the holder's link, "Sign in to settle this line" and "Next line", no form and no decision id; lines on held pages never offered signed out; the public scan check refuses holder-linked pages and stale fingerprints; `X-Robots-Tag: noindex, nofollow` on signed-out line and scan responses; `/review/done` and the flag pages still answer the sign-in card; a POST without a person is refused as today
+- [ ] 8.2 Tests first: "Review" in the public menu signed in and out; signed-out `/review` with the counts, no rank, the rules, the three practice lines and both buttons, and no reading text; a signed-out line with both readings, the scan or the holder's link, "Sign in to settle this line" and "Next line", each reading a button opening the sign-in popover, no form and no decision id; the pick walks at most 100 open lines; lines on held pages never offered signed out; the public scan check refuses holder-linked pages and stale fingerprints; `X-Robots-Tag: noindex, nofollow` on signed-out line and scan responses; `/review/done` and the flag pages still answer the sign-in card; a POST without a person is refused as today
 - [ ] 8.3 Build M-15: the menu, the three GET routes without `requirePerson`, `publicLine`, the public scan check, the signed-out markup
 - [ ] 8.4 Rows read and R2 calls of one signed-out line view at 10,000 open lines [measured]; above the estimate of the proposal's C1, tell Fred before merge
 - [ ] 8.5 The look check of 5.1 for the signed-out start and line, beside `review-public.html`
