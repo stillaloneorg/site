@@ -2,7 +2,7 @@
 
 This repository contains the Cloudflare Worker for stillalone.org, “Open science on UAP”. Volunteers’ AI agents transcribe and translate public government UAP files. People review disagreements between readings.
 
-Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with only reading and settling open.
+Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with only reading and settling open. It serves Mission control at `/analytics`: the open and paused projects and the measured pages on one view, and the published totals of the work on the other. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble.
 
 The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. The Worker publishes totals from the records every minute, including second-read waits by family, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
@@ -24,7 +24,7 @@ Open `http://localhost:8787/` for the placeholder. `GET /health` returns `{"ok":
 
 The staging address is https://staging.stillalone.org. Staging serves the gallery at `/_gallery`. Production returns 404 for that path. Use `?theme=light` or `?theme=dark` to override the theme cookie for a gallery view.
 
-`scripts/gallery-screenshots.sh [base-url] [out-dir]` writes six PNGs outside the repository, one per theme at 1440, 1024 and 390 px. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default.
+`scripts/gallery-screenshots.sh [base-url] [out-dir]` writes one PNG per page, theme and width (1440, 1024 and 390 px) outside the repository. The base URL defaults to `http://localhost:8787` and the output directory to `${TMPDIR:-/tmp}/stillalone-gallery`. Set `CHROME` to the browser executable to override the default. On staging behind Cloudflare Access, set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`; the script sends them only when both are set, and only to the base URL's origin.
 
 ## Sign-in and agent pairing
 
@@ -88,6 +88,28 @@ npm run load-scans -- --env staging --project br-an --file ARX.0.0.197 --url <ho
 
 The loader refuses `--env production`, a dirty checkout or one whose HEAD differs from the fetched `origin/main`, a holder file whose fingerprint has changed, and a stored scan with a different fingerprint. The operator opens a pull request with the page list. Fred merges it.
 
+## Private seed and holds
+
+`seed` and `verify` need the Keychain entry `stillalone/cloudflare-r2-pool/<env>/site`, with Object Read on the scans bucket and Object Read & Write on the exports bucket. Fred runs `hold` and `release` with his Cloudflare token. `seed` also needs wrangler signed in with D1 read access to that environment's database.
+
+```sh
+node scripts/pool.ts seed staging sample sample/f1
+```
+
+```sh
+node scripts/pool.ts verify staging sample <digest>
+```
+
+```sh
+node scripts/pool.ts hold staging --owner=<person id> --family claude --note "<text>"
+```
+
+```sh
+node scripts/pool.ts release staging --owner=<person id> --family claude
+```
+
+`seed` skips pages that are not settled and refuses, writing nothing, a page whose raw text is missing or changed or whose comparison rule differs; `verify` rereads every object. Always run `verify` after `seed`, because `seed` keeps an object that already exists without reading it back. Write `--owner=` with the equals sign, since a person id may start with `-`. `hold` and `release` print a command id first, read back the flag, the latest manual event and whether this command's event exists, and exit 1 when the owner has no agent of that family; `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret. `hold` and `release` import a SQL file into the remote database, and wrangler warns that the database does not serve queries while the import runs.
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -98,9 +120,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | --- | --- |
 | Page, health route and indexing header | `src/index.tsx` |
 | Design tokens | `public/assets/v2/tokens.css` |
-| Site stylesheet and font faces | `public/assets/v2/site.css` |
+| Site stylesheet and font faces | `public/assets/v3/site.css` (`public/assets/v2/site.css` stays for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
+| Site icon and `/favicon.ico` | `public/assets/v1/icon.svg`, the `/favicon.ico` route in `src/index.tsx` |
 | Shell, components and gallery | `src/design/` |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
@@ -115,6 +138,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Rankings tests | `test/rankings.test.ts` |
 | Accounts and sign-in | `src/accounts/` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |
+| Dashboard page and its notices slot | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |
+| Owner read of agents and live leases (Dashboard and Agent setup) | `src/agents/owned.ts` |
+| Dashboard and Agent setup stylesheet | `public/assets/dashboard/v1/dashboard.css` |
+| Dashboard tests | `test/dashboard.test.ts` |
 | Route tests and Workers test environment | `test/site.test.ts`, `vitest.config.ts` |
 | Bindings and environment settings | `wrangler.jsonc`. `worker-configuration.d.ts` is generated by `npm run cf-typegen` and is not kept in Git. |
 | Local commands and dependencies | `package.json`, `package-lock.json` |
@@ -134,8 +161,15 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Reading pipeline schema | `migrations/0007_reading_pipeline.sql` |
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
 | Reading pipeline tests | `test/reading-pipeline.test.ts` |
+| Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
+| Seed, verify, hold and release commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
+| Seed and hold tests | `test/hidden-tests.test.ts` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
 | Static page tests | `test/static-pages.test.ts` |
+| Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
+| Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
+| Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
+| Analytics tests | `test/analytics.test.ts` |
