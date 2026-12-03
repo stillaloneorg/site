@@ -86,10 +86,10 @@ export async function analytics(c: Context<AccountEnv>) {
                   {figure("Lines waiting for a person", values.lines_waiting, "lines")}
                   {figure("Finished documents", values.documents_finished, "documents")}
                 </div>
-                <p>Read once and read twice count pages whose readings passed their automatic checks. Pages read twice are also counted as read once.</p>
-                <p>{unread(known, once)}</p>
               </>
             )}
+            <p>Read once and read twice count pages whose readings passed their automatic checks. Pages read twice are also counted as read once.</p>
+            {as_of !== null && <p>{unread(known, once)}</p>}
           </section>
         ) : (
           <>

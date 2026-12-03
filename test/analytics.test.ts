@@ -112,12 +112,14 @@ async function viewNav(html: string) {
   return fragment(html, 'nav.seg[aria-label="Analytics views"]');
 }
 
-// A parent that also wraps the heading starts before it, so only a later element counts.
+// Check only the items in the list following this project heading.
 async function listedAfter(main: string, heading: string, title: string, state: string, absent?: string) {
-  const blocks = await elements(main, "article, li, tr, div, p, section, ul, ol, dl, h2, h3, h4, h5, h6");
-  const at = blocks.findIndex(block => /^h[2-6]$/.test(block.tag) && block.text === heading);
+  const blocks = await elements(main, "h3, ul");
+  const at = blocks.findIndex(block => block.tag === "h3" && block.text === heading);
   expect(at, heading).toBeGreaterThanOrEqual(0);
-  const item = blocks.slice(at + 1).find(block => block.text.includes(title) && block.text.includes(state)
+  const list = blocks[at + 1];
+  expect(list?.tag, heading).toBe("ul");
+  const item = (await elements(list.html, "li")).find(block => block.text.includes(title) && block.text.includes(state)
     && (!absent || !block.text.includes(absent)));
   expect(item, `${title} labelled ${state}`).toBeTruthy();
 }
@@ -231,12 +233,16 @@ describe("row 24: analytics", () => {
         expect(await elements(main, ".ro-v"), path).toHaveLength(0);
         expect(text, path).not.toContain("measured pages are not yet read");
         expect(text, path).not.toContain("Unread pages");
+        if (path === "/analytics?view=work") {
+          expect(text, path).toContain("Read once and read twice count pages whose readings passed their automatic checks. Pages read twice are also counted as read once.");
+        }
       }
     }
     await expectGap(env.DB);
     await env.DB.prepare("INSERT INTO totals (id, as_of, data) VALUES (1, ?, 'not json')")
       .bind(Math.floor(Date.now() / 1000)).run();
     await expectGap(env.DB);
+    await env.DB.prepare("UPDATE totals SET data = ? WHERE id = 1").bind(JSON.stringify({ pages_known: 5 })).run();
     await expectGap(failRead(env.DB, "totals"));
   });
 
@@ -295,9 +301,11 @@ describe("row 24: analytics", () => {
     await publish(env, {
       pages_known: 1500, pages_read_once: 400, pages_read_twice: 80, lines_waiting: 7, documents_finished: 3,
     });
+    await addRun(env, Math.floor(Date.now() / 1000), "ok");
     const html = await getPage({ ...env, DB: failRead(env.DB, "job_runs") }, "/analytics?view=work");
     expect((await elements(html, ".ro-l")).map(el => el.text)).toEqual(workLabels);
     expect((await elements(html, ".ro-v")).map(el => el.text)).toEqual(["1,500", "400", "80", "7", "3"]);
+    expect((await elements(html, ".ro-m")).map(el => el.text)).toEqual(["pages", "pages", "pages", "lines", "documents"]);
     expect(pageText(html)).toContain("Last run: not available");
     expect(pageText(html)).toContain("1,100 of 1,500 measured pages are not yet read.");
   });
