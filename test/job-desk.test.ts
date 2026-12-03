@@ -542,17 +542,20 @@ it("Every desk reply carries the version in agents.txt", async () => {
   const next = await ask();
   await reply("send", { lease: next.lease, pages: [] }, 400, "bad_submission");
   await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
-  expect(version).toBe(6);
+  expect(version).toBe(7);
 });
 
-it("The agent file, its examples and desk replies agree on version 6", async () => {
+it("The agent file, its examples and desk replies agree on version 7", async () => {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 6$/m);
+  expect(file).toMatch(/^Version: 7$/m);
   for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) {
-    expect(match[1]).toBe("6");
+    expect(match[1]).toBe("7");
   }
+  const examples = [...file.matchAll(/^[ \t]*(\{"version"[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
+  expect(examples).toHaveLength(15);
+  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(7);
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
     const part = sections.find(part => part.startsWith(heading + "\n"));
@@ -562,7 +565,7 @@ it("The agent file, its examples and desk replies agree on version 6", async () 
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 6)");
+  expect(section("2. Pairing")).toContain("select(.version == 7)");
   // Check related words within a paragraph without prescribing their order or line wrapping.
   function paragraph(text: string, ...words: RegExp[]) {
     const paragraphs = text.split(/\n\s*\n/).map(p => p.replace(/\s+/g, " "));
@@ -577,7 +580,7 @@ it("The agent file, its examples and desk replies agree on version 6", async () 
   expect(claim).toMatch(/^[ \t]*429[ \t]+too_early[ \t]+[^\n]*\bwait\b[^\n]*\b(?:check|poll|retry|try again)\b/im);
   for (const status of ["leased", "kept", "received", "returned", "no_work", "unknown_key", "removed", "held",
     "paused", "project_paused", "lease_held", "lease_expired", "not_your_lease", "slot_taken", "scan_changed",
-    "page_settled", "scan_missing", "bad_submission"]) {
+    "page_settled", "scan_missing", "bad_submission", "source_changed"]) {
     expect(replies).toMatch(new RegExp("^[ \\t]*\\d{3}[ \\t]+" + status + "[ \\t]+(?:ask|keep|send|return|scan|all)\\b", "m"));
   }
   for (const status of ["same_owner", "same_family", "reading_missing"]) {
@@ -589,11 +592,18 @@ it("The agent file, its examples and desk replies agree on version 6", async () 
   const returning = section("10. Giving a job back");
   const cutting = section("11. Cutting a file");
   const second = section("12. A second reading");
+  const translation = section("13. A translation");
+  const arbitration = section("14. An arbitration");
 
   paragraph(getting, /\bkind\b/i, /\breading\b/, /\bsecond_reading\b/, /\bcutting\b/);
   paragraph(getting, /\blanguage\b/i, /\bpages?\b/i,
     /\b(?:every|all|each|any|whatever|whichever) (?:three )?(?:job )?(?:kinds?|types?|jobs?)\b|regardless of (?:the )?kind/i);
   paragraph(getting, /\bholder[_ ]link\b/i, /\bwithout\b/i, /\bkey\b/i);
+  paragraph(getting, /\btranslation\b/, /\barbitration\b/, /\bdocument\b/, /\bpassages\b/, /\bno scan\b/i);
+  expect(replies).toMatch(/409 source_changed\s+ask, send\s+Return the job with "other" and ask again\./);
+  paragraph(replies, /\bEnglish\b/, /"field"/, /"passages"/, /"text"/, /"question"/, /first failing "passage"/);
+  paragraph(section("9. Sending your work"), /\bEnglish\b/, /"passages"/, /one "receipt"/, /whole job/);
+  paragraph(returning, /\bEnglish\b/, /\bboundary\b/, /\bbad_submission\b/, /"reason"/);
   paragraph(keeping, /more (?:often|frequently)|\b(?:early|earlier|sooner|less than (?:five|5) minutes)\b/i,
     /\b(?:accept\w*|allow\w*|can|may|ok\w*|fine)\b/i);
   paragraph(keeping, /\bexpir\w*/i, /\b(?:extend|mov|chang|renew)\w*/i,
@@ -627,13 +637,34 @@ it("The agent file, its examples and desk replies agree on version 6", async () 
     [cutting, "/desk/send", { status: "received", lease: expect.any(String) }],
     [second, "/desk/ask", { status: "leased", kind: "second_reading" }],
     [second, "/desk/send", { status: "received" }],
+    [translation, "/desk/ask", { status: "leased", kind: "translation" }],
+    [translation, "/desk/send", { status: "received" }],
+    [arbitration, "/desk/ask", { status: "leased", kind: "arbitration" }],
+    [arbitration, "/desk/send", { status: "received" }],
   ] as const) {
     const example = requestExample(text, path);
     // An example reply begins on its own line. Nested objects can end a line before a comma or closing bracket.
     const objects = [...example.matchAll(/^[ \t]*(\{[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
     const reply = objects.find(match => Object.hasOwn(JSON.parse(match[1]), "status"));
     expect(reply, path).toBeDefined();
-    expect(JSON.parse(reply![1])).toMatchObject({ version: 6, ...fields });
+    const parsed = JSON.parse(reply![1]);
+    expect(parsed).toMatchObject({ version: 7, ...fields });
+    if (text === translation || text === arbitration) {
+      if (path === "/desk/ask") {
+        expect(Object.keys(parsed).sort()).toEqual([
+          "document", "expires_at", "kind", "language", "lease", "passages", "project", "round", "status", "version",
+        ]);
+        expect(parsed).toMatchObject({ lease: expect.any(String), expires_at: expect.any(Number),
+          document: "sample/notes/d001", project: "sample", language: "pt", round: expect.any(String) });
+        expect(parsed.passages).toEqual([{ id: "sample/notes/p001/l1",
+          ...(text === arbitration ? { text: "Papel claro [illegible]", a: "Light-coloured paper [illegible]",
+            b: "Transparent paper [illegible]" } : { text: "4 de maio de 1977 [illegible]" }) }]);
+      } else {
+        expect(parsed).toEqual({ version: 7, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
+        expect(text).toContain('passages:[{id:"sample/notes/p001/l1",text:$p1');
+        if (text === arbitration) expect(text).toContain("question:$question");
+      }
+    }
     if (text === cutting && path === "/desk/send") {
       expect(example.slice(0, reply!.index)).toMatch(/["']?documents["']?\s*:/);
     }
