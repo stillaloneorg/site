@@ -434,8 +434,14 @@ it("An approval posted with Origin null is refused", async () => {
 it("No page holding a guarded form sends no-referrer", async () => {
   // Every POST route behind postGuards, found in the route table by its origin guard.
   const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
-  const mail = testEnv();
+  const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
+  for (const path of ["/roadmap", "/docs", "/about", "/status", "/benchmark"]) {
+    const response = await app.request(origin + path, undefined, mail);
+    expect(response.status, path).toBe(200);
+    expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
+    expect(response.headers.get("Referrer-Policy"), path).not.toBe("no-referrer");
+  }
   const pages: [string, Response][] = [];
   const keep = (label: string, response: Response) => {
     pages.push([label, response.clone()]);
@@ -479,6 +485,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const first = await read(a, "lantern-agent-a", 100);
   await read(b, "lantern-agent-b", 101, { reading: first.id, items: compare(a, b).open });
   keep("/review/line", await browser.get("/review/line"));
+  keep("/terms", await browser.get("/terms"));
   const reached = new Set<string>();
   for (const [label, response] of pages) {
     const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])

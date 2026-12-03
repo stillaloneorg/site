@@ -10,6 +10,14 @@ app.use("*", async (c, next) => {
   }
 });
 
+// row 33: tracking and consent
+import { postGuards } from "./accounts/routes";
+import { choose, measurement } from "./tracking/consent";
+
+app.use("*", measurement);
+app.post("/terms", ...postGuards, choose);
+// end row 33
+
 app.get("/favicon.ico", (c) => c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url))));
 
 // row 04: accounts and sign-in
@@ -88,6 +96,19 @@ import { sweepLeases } from "./desk/leases";
 app.route("/desk", desk);
 // end row 07
 
+// row 22: dashboard
+import { requirePerson } from "./accounts/session";
+import { dashboard } from "./dashboard/page";
+
+app.get("/dashboard", requirePerson, dashboard);
+// end row 22
+
+// row 24: analytics page
+import { analytics } from "./analytics/page";
+
+app.get("/analytics", analytics);
+// end row 24
+
 // row 25: static pages
 import { pages, notFoundHandler, errorHandler } from "./pages/routes";
 
@@ -102,6 +123,12 @@ import { benchmarkChart, benchmarkPage } from "./benchmark/page";
 app.get("/benchmark", jsxRenderer(), benchmarkPage);
 app.get("/benchmark/chart/:file", benchmarkChart);
 // end row 26
+
+// row 19: rankings
+import { rankingsPage } from "./rankings/page";
+
+app.get("/rankings", jsxRenderer(), rankingsPage);
+// end row 19
 
 // row 11: settle queue
 import { review } from "./desk/review";
