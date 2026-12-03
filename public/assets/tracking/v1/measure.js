@@ -1,0 +1,84 @@
+(function () {
+  "use strict";
+  var current = document.currentScript;
+  if (!current) return;
+  var route = current.dataset.route;
+  var ga = current.dataset.ga;
+  var clarityId = current.dataset.clarity;
+  var armed = false;
+  var started = false;
+
+  function granted(name) {
+    return document.cookie.split("; ").indexOf(name + "=granted") !== -1;
+  }
+
+  function add(src) {
+    var el = document.createElement("script");
+    el.async = true;
+    el.src = src;
+    document.head.appendChild(el);
+  }
+
+  // After both frames, so a decline in another tab is visible. One start.
+  function begin() {
+    var loc = window.location;
+    if (loc.pathname !== route) return;
+    if (ga && granted("__Host-sa_analytics")) {
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { window.dataLayer.push(arguments); }
+      gtag("js", new Date());
+      gtag("config", ga, {
+        page_location: loc.origin + route, page_title: route, page_referrer: "",
+        cookie_domain: "none", cookie_expires: 15552000,
+        allow_google_signals: false, allow_ad_personalization_signals: false,
+      });
+      add("https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(ga));
+    }
+    var hash = loc.hash;
+    if (!clarityId || !granted("__Host-sa_recordings") || loc.search !== "") return;
+    if (hash !== "" && document.getElementById(decodeURIComponent(hash.slice(1))) === null) return;
+    document.documentElement.setAttribute("data-clarity-mask", "true");
+    window.clarity = window.clarity || function () {
+      (window.clarity.q = window.clarity.q || []).push(arguments);
+    };
+    window.clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
+    add("https://www.clarity.ms/tag/" + encodeURIComponent(clarityId));
+    window.addEventListener("pageshow", withdraw);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") withdraw();
+    });
+  }
+
+  // No Clarity stop API. GA4 is not listening: its view is already sent.
+  function withdraw() {
+    try {
+      if (granted("__Host-sa_recordings")) return;
+      var names = ["_clck", "_clsk"];
+      for (var i = 0; i < names.length; i++) {
+        document.cookie = names[i] + "=; Max-Age=0; Path=/";
+        document.cookie = names[i] + "=; Max-Age=0; Path=/; Domain=" + window.location.hostname;
+      }
+      window.location.reload();
+    } catch (e) {}
+  }
+
+  function paint() {
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () {
+        if (started) return;
+        started = true;
+        try { begin(); } catch (e) {}
+      });
+    });
+  }
+
+  function arm() {
+    if (armed) return;
+    armed = true;
+    if (document.prerendering) document.addEventListener("prerenderingchange", paint);
+    else paint();
+  }
+
+  if (document.readyState === "complete") arm();
+  else window.addEventListener("load", arm);
+})();

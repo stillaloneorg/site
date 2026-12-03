@@ -29,9 +29,9 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/tracking/consent.tsx`, `public/assets/tracking/v1/measure.js`, `src/index.tsx`, `wrangler.jsonc` (`GA4_MEASUREMENT_ID: ""` and `CLARITY_PROJECT_ID: ""` in both environments), `test/tracking.test.ts`.
 
-- [ ] 4.1 Write the allowlist, combination, configured-tools, loader and `design-system` scenario tests first; record the red run
-- [ ] 4.2 Implement the middleware with `HTMLRewriter`, the notice with its inline style, and `measure.js`; run `npm run cf-typegen`; record the green run and the raw and gzip bytes of `measure.js` and of the notice markup with its style
-- [ ] 4.3 Local lab run with `wrangler dev` and test IDs for both tools: Lighthouse mobile on `/roadmap` and `/benchmark`, fresh (notice) and with both cookies `granted` with `googletagmanager.com` and `clarity.ms` blocked. Record score, LCP, CLS, requests and raw, gzip and transferred bytes; keyboard focus reaches both notice buttons, the notice covers no focused control at 390 px, and the last footer link can be scrolled clear of the notice
+- [x] 4.1 Write the allowlist, combination, configured-tools, loader and `design-system` scenario tests first; record the red run → red: 5 of 13 failed (middleware), then 8 of 16 with the loader tests; 16 tests in all
+- [x] 4.2 Implement the middleware with `HTMLRewriter`, the notice with its inline style, and `measure.js`; run `npm run cf-typegen`; record the green run and the raw and gzip bytes of `measure.js` and of the notice markup with its style → green: 16 of 16 in `tracking`; one mutation (GA4 without its cookie recheck) fails its test. `measure.js` 2,929 bytes raw, 1,204 gzip (estimate was 1.3 KB raw). Notice with both tools adds 1,555 to 1,559 bytes raw and 578 to 605 gzip to `/about`, `/roadmap` and `/benchmark`; GA4 only 1,277 to 1,281 raw. A consenting visitor's loader tag adds 128 to 132 raw
+- [ ] 4.3 (owed: not run in this build; Lighthouse runs are listed as owed) Local lab run with `wrangler dev` and test IDs for both tools: Lighthouse mobile on `/roadmap` and `/benchmark`, fresh (notice) and with both cookies `granted` with `googletagmanager.com` and `clarity.ms` blocked. Record score, LCP, CLS, requests and raw, gzip and transferred bytes; keyboard focus reaches both notice buttons, the notice covers no focused control at 390 px, and the last footer link can be scrolled clear of the notice
 
 ## 5. Shell, gallery and knowledge layer
 
