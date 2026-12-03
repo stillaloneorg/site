@@ -10,6 +10,8 @@ app.use("*", async (c, next) => {
   }
 });
 
+app.get("/favicon.ico", (c) => c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url))));
+
 // row 04: accounts and sign-in
 import { accounts } from "./accounts/routes";
 import { now, session } from "./accounts/session";
@@ -85,6 +87,19 @@ import { sweepLeases } from "./desk/leases";
 
 app.route("/desk", desk);
 // end row 07
+
+// row 22: dashboard
+import { requirePerson } from "./accounts/session";
+import { dashboard } from "./dashboard/page";
+
+app.get("/dashboard", requirePerson, dashboard);
+// end row 22
+
+// row 24: analytics page
+import { analytics } from "./analytics/page";
+
+app.get("/analytics", analytics);
+// end row 24
 
 // row 25: static pages
 import { pages, notFoundHandler, errorHandler } from "./pages/routes";
