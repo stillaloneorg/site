@@ -74,5 +74,24 @@ Checked against a local SQLite copy of the migrated schema. Each document's fini
 
 ## Owed
 
+Rollout order on staging, at the merge:
+
+1. Apply `0009` to `stillalone-staging` before the Worker that needs it deploys: `npx wrangler d1 migrations apply stillalone-staging --env staging --remote`. The Worker on `main` reads none of the new tables (its export names its tables) and writes no `bilingual_passage` award, so the new tables and index change nothing for it. The reverse order fails every `/desk/ask`, second send, line decision and minute totals run on "no such table".
+2. Merge the pull request, which deploys the Worker.
+3. Run the backfill once more, for documents the old Worker settled between steps 1 and 2. It is repeatable: `NOT EXISTS (SELECT 1 FROM english WHERE document = u.document)` skips every document that already has a round.
+
+```sql
+INSERT INTO english (id, document, collection, opened_at)
+  SELECT lower(hex(randomblob(11))), u.document, u.collection, max(u.settled_at)
+  FROM units u JOIN projects p ON p.id = u.collection
+  WHERE p.kind = 'collection' AND coalesce(lower(p.data ->> '$.language'), '') <> 'en'
+  AND coalesce(lower(p.data ->> '$.language'), '') NOT LIKE 'en-%'
+    AND u.document NOT LIKE '%/d000'
+    AND NOT EXISTS (SELECT 1 FROM units AS pending INDEXED BY units_document
+      WHERE pending.document = u.document AND pending.settled_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM english WHERE document = u.document)
+  GROUP BY u.document, u.collection;
+```
+
 - Staging (tasks 10.1 to 10.4): apply `0009`, confirm the backfill, run the Portuguese dossier through two translating families and a third arbitrating, and record each document's wait, flags per page by arbiter family, D1 times and object sizes here.
 - Lighthouse behind sign-in on staging.
