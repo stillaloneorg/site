@@ -229,12 +229,28 @@ it("A different model in the same family cannot fill the other slot or arbitrate
   await deskReply(sameOwner, "ask", {}, 200, "no_work");
   const bKey = await agent("second-translator", y, "claude"), b = await deskReply(bKey);
   expect([b.kind, b.round]).toEqual(["translation", a.round]);
+  const replyKeys = ["document", "expires_at", "kind", "language", "lease", "passages", "project", "round", "status", "version"];
+  expect(Object.keys(a).sort()).toEqual(replyKeys);
+  expect(Object.keys(b).sort()).toEqual(replyKeys);
+  for (const passage of [...a.passages, ...b.passages]) expect(Object.keys(passage).sort()).toEqual(["id", "text"]);
   const resumed = await deskReply(bKey, "ask", {}, 409, "lease_held");
   expect(resumed).toEqual({ ...b, status: "lease_held" });
   expect(JSON.stringify([b, resumed])).not.toContain("Unique first draft");
   await sendJob(bKey, b, "Second draft ");
   await deskReply(sameFamily, "ask", {}, 200, "no_work");
   await deskReply(sameOwner, "ask", {}, 200, "no_work");
+});
+
+it("offers no second lease on a round whose document is leased", async () => {
+  const source = await project("leased-slips", "pt"), doc = await settled(source);
+  const aKey = await translator("first-translator", "gpt", "first-owner"), a = await deskReply(aKey);
+  expect([a.kind, a.document]).toEqual(["translation", doc.document]);
+  const bKey = await translator("second-translator", "claude", "second-owner");
+  const reply = await deskReply(bKey, "ask", { project: source.collection }, 200, "no_work");
+  expect(reply).toEqual({ version: a.version, status: "no_work", retry_after: 300 });
+  expect(await rows(`SELECT id, agent, kind FROM leases
+    WHERE document = ? AND ended_at IS NULL AND expires_at > ?`, doc.document, now()))
+    .toEqual([{ id: a.lease, agent: "first-translator", kind: "translation" }]);
 });
 
 it("Only a third family sees both drafts and it cannot amend the source", async () => {
@@ -443,9 +459,16 @@ it("marks an empty settled document ready without an event and offers the next w
 });
 
 it("leaves translation-disabled rounds waiting and falls through to first reads", async () => {
-  const source = await project("disabled-slips", "pt"), doc = await settled(source);
+  const source = await project("disabled-slips", "pt"), doc = await document(source, 1, 2);
+  await addPage(doc.pages[0], ["Papel cobre", "Papel cobre"], 0, 99);
   await db.prepare("UPDATE projects SET data = json_set(data, '$.translation', json('false')) WHERE id = ?")
     .bind(source.collection).run();
+  expect(await rounds(doc.document)).toEqual([]);
+  await addPage(doc.pages[1], ["Papel prata", "Papel prata"], 0, 100);
+  expect(await rounds(doc.document)).toEqual([{ document: doc.document, opened_at: 100, ready_at: null, passages: null }]);
+  await publishTotals(db, 200);
+  expect(await readTotals(db, ["english_waiting"]))
+    .toEqual({ as_of: 200, values: { english_waiting: 1 } });
   const first = await document(source, 2, 1), key = await translator();
   const job = await deskReply(key);
   expect([job.kind, job.document]).toEqual(["reading", first.document]);
@@ -458,12 +481,26 @@ it("checks private draft ids and hashes and preserves object order", async () =>
   const sent = await sendJob(key, job, "English ", true);
   expect(await readTranslation(db, bindings.SCANS, sent.event)).toEqual(sent.entries);
   const invalid: unknown[] = [null, {}, [sent.entries[0]], [...sent.entries, sent.entries[0]],
+    [sent.entries[0], sent.entries[0]],
     sent.entries.map((entry, n) => n ? { ...entry, id: "unknown" } : entry),
     sent.entries.map((entry, n) => n ? { ...entry, text: "Changed" } : entry),
     sent.entries.map((entry, n) => n ? { ...entry, question: "New question?" } : entry)];
-  for (const entries of invalid) {
-    await bindings.SCANS.put(sent.object, JSON.stringify(entries));
-    expect(await readTranslation(db, bindings.SCANS, sent.event)).toBeNull();
+  const passageHashes = Object.fromEntries(await Promise.all(sent.entries.map(async ({ id, text }) =>
+    [id, await hash(JSON.stringify([text, null]))])));
+  for (const entries of [sent.entries, ...invalid]) {
+    const lease = randomId(16), json = JSON.stringify(entries);
+    const object = `attempts/${lease}-${await hash(json)}.json`;
+    await bindings.SCANS.put(object, json);
+    // Fresh event pairs preserve append-only history and let the payload pass its outer digest check.
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, collection, document, ref, detail)
+      SELECT at, kind, action, ?, person, agent, family, model, collection, document, ?, ?
+      FROM events WHERE kind = 'lease' AND idem_key = ?`)
+      .bind(lease + ":ended", lease, JSON.stringify({ texts: object, passages: passageHashes }), job.lease + ":ended").run();
+    const work = await db.prepare(`INSERT INTO events
+      (at, kind, action, idem_key, person, agent, family, model, collection, document, ref, n, detail)
+      SELECT at, kind, action, ?, person, agent, family, model, collection, document, ref, n, detail
+      FROM events WHERE id = ? RETURNING id`).bind("attempt:" + lease, sent.event).first<number>("id");
+    expect(await readTranslation(db, bindings.SCANS, work!)).toEqual(entries === sent.entries ? sent.entries : null);
   }
   await bindings.SCANS.put(sent.object, "invalid JSON");
   expect(await readTranslation(db, bindings.SCANS, sent.event)).toBeNull();
@@ -767,6 +804,10 @@ it("rechecks project, source, slot, owner and family in the English send guard",
     expect(await rows("SELECT * FROM flags")).toEqual(flags);
     expect(await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease)).toEqual([{ ended_at: null }]);
   }
+  await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(source.collection).run();
+  await refused(aKey, a, "project_paused");
+  await noEnglishSend(a);
+  await db.prepare("UPDATE projects SET state = 'open' WHERE id = ?").bind(source.collection).run();
   await db.prepare("UPDATE projects SET data = json_set(data, '$.translation', json('false')) WHERE id = ?").bind(source.collection).run();
   await refused(aKey, a, "project_paused");
   await db.prepare("UPDATE projects SET data = json_set(data, '$.translation', json('true')) WHERE id = ?").bind(source.collection).run();
@@ -1057,6 +1098,37 @@ it("shows the source, three anonymous texts, age and script-free flag controls",
     .toEqual([{ detail: '{"answer":"arbiter","lang":"pt"}' }]);
 });
 
+it("records the rendered translation b answer and returns its shown english", async () => {
+  const { doc, flags, job } = await flaggedRound(), reviewer = await flagReviewer("paper_choice");
+  const { html, fields } = await flagOffer(reviewer.browser);
+  const answers: { label: string; text: string; value: string | null }[] = [];
+  await new HTMLRewriter()
+    .on('button.reading[type="submit"][name="answer"]', { element(el) {
+      answers.push({ label: "", text: "", value: el.getAttribute("value") });
+    } })
+    .on('button.reading[name="answer"] small', { text(chunk) { answers.at(-1)!.label += chunk.text; } })
+    .on('button.reading[name="answer"] .reading-text', { text(chunk) { answers.at(-1)!.text += chunk.text; } })
+    .transform(new Response(html)).text();
+  for (const answer of answers) {
+    answer.text = answer.text.slice(answer.label.length);
+    answer.label = answer.label.replaceAll("&#39;", "'");
+  }
+  expect(answers.map(({ label, text }) => ({ label, text }))).toEqual([
+    { label: "Translation A", text: "Papel cobre A" },
+    { label: "Translation B", text: "Papel cobre B" },
+    { label: "The arbiter's English", text: "Papel cobre English" },
+  ]);
+  const chosen = answers.find(answer => answer.label === "Translation B")!;
+  const result = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: chosen.value! }));
+  expect(result.searchParams.get("done")).toBe("decided");
+  expect(await rows(`SELECT detail ->> '$.answer' AS answer FROM events
+    WHERE kind = 'decision' AND action = 'passage_decided' AND item = ?`, flags[0]))
+    .toEqual([{ answer: "b" }]);
+  expect((await englishDocument(db, bindings.SCANS, doc.document))?.map(({ id, english }) => ({ id, english })))
+    .toEqual([{ id: job.passages[0].id, english: chosen.text }]);
+  expect(answers.map(({ value }) => value)).toEqual(["a", "b", "arbiter"]);
+});
+
 it("checks every flag object hash and serves a healthy flag after three broken ones", async () => {
   const { flags, job } = await flaggedRound({ text: "Papel um\n\nPapel dois\n\nPapel três" });
   const healthy = await flaggedRound({ collection: "healthy-hash-slips", text: "Papel quatro" });
@@ -1181,12 +1253,9 @@ it("A flag survives the sweep, ages and leaves source-line counts alone", async 
   const { key, job, source } = await arbitrationJob();
   const pending = await document(source, 2, 1);
   await addPage(pending.pages[0], ["Papel azul", "Papel verde"], 1, 200);
-  const throttleCount = () => rows(`SELECT count(*) AS n FROM lines ln JOIN units w ON w.id = ln.unit
-    WHERE ln.collection = ? AND ln.status = 'open' AND w.text_use <> 'held'`, source.collection);
   await publishTotals(db, now());
   const before = (await readTotals(db, ["lines_waiting"])).values;
   expect(before).toEqual({ lines_waiting: 1 });
-  expect(await throttleCount()).toEqual([{ n: 1 }]);
   const sent = await deskReply(key, "send", { lease: job.lease, passages: job.passages.map(({ id }) => ({
     id, text: "Copper paper", question: "Which colour?",
   })) }, 200, "received");
@@ -1209,7 +1278,9 @@ it("A flag survives the sweep, ages and leaves source-line counts alone", async 
     .toEqual([{ status: "open", opened_at: opened, closed_at: null, decision: null }]);
   expect((await readTotals(db, ["flags_waiting", "flags_oldest_wait", "english_waiting", "english_oldest_wait", "lines_waiting"])).values)
     .toEqual({ flags_waiting: 1, flags_oldest_wait: 3600, english_waiting: 1, english_oldest_wait: opened + 3500, ...before });
-  expect(await throttleCount()).toEqual([{ n: 1 }]);
+  const first = await document(source, 3, 1), reader = await translator("first-reader", "gpt");
+  const reading = await deskReply(reader, "ask", { project: source.collection });
+  expect([reading.kind, reading.document]).toEqual(["reading", first.document]);
 });
 
 it("Changed rights or a reopened original block send, decision and readiness", async () => {
