@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
 import { deleteAccount } from "../src/desk/people";
-import siteCss from "../public/assets/v2/site.css?raw";
+import siteCss from "../public/assets/v3/site.css?raw";
 import {
   acceptTerms, ageLinks, confirmEmail, countingDb, device, expectError, fakeGitHub, githubCallbackUrl, hidden,
   origin, pendingForm, redirect, sendLink, signedInPerson, signInAgain, testEnv, type Device,
@@ -239,7 +239,7 @@ describe("Sign-in email", () => {
   it("Pages built with page() use the form column", async () => {
     const signIn = await (await browser.get("/sign-in")).text();
     expect(signIn).toMatch(/<div class="wrap form-page">\s*<h1>Sign in<\/h1>/);
-    expect(signIn).toContain('<link rel="stylesheet" href="/assets/v2/site.css"/>');
+    expect(signIn).toContain('<link rel="stylesheet" href="/assets/v3/site.css"/>');
     expect(siteCss).toMatch(/\.form-page\{max-width:/);
     const error = await (await browser.get("/sign-in?link=expired")).text();
     expect(error).toMatch(/<div class="wrap form-page"><div role="alert">/);
