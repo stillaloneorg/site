@@ -276,7 +276,7 @@ it("Boundary ties, handles below the list and You use the same ranks", async () 
   const n = tied.moreTied;
   expect(n).toBeGreaterThan(0);
   const tiedPage = await body(await app.request("https://site.test/rankings?period=all", undefined, testEnv()));
-  expect(section(tiedPage, "settling")).toContain(`and ${n} more tied`);
+  expect(section(tiedPage, "settling")).toContain(`and ${n} more tied · use Find a volunteer`);
 
   // Two leaders, seven at third and three at tenth. Ten more settlers score one line each.
   const linesPerPerson = [4, 4, ...Array(7).fill(3), 2, 2, 2, ...Array(10).fill(1)];
@@ -539,6 +539,7 @@ const openBoards = ["overall", "reading", "settling"] as const;
 const allBoards = [...openBoards, "translating", "side_track"] as const;
 
 it("Empty, unopened, failed and as-of have distinct output", async () => {
+  pinClock();
   const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
   for (const id of openBoards) {
     const block = section(html, id);
@@ -551,7 +552,8 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
     expect(block).toContain("Not open yet");
   }
   expect(html).toMatch(/[A-Z][a-z]+ \d{4} · day \d+ of \d+ · closes 00:00 UTC/);
-  const seasonAt = html.indexOf('class="tic-tac"');
+  expect(html).toContain("December 2026 · day 15 of 31 · closes 00:00 UTC");
+  const seasonAt = html.indexOf("closes 00:00 UTC");
   const controlsAt = html.indexOf('class="rk-controls"');
   expect(seasonAt).toBeGreaterThanOrEqual(0);
   expect(controlsAt).toBeGreaterThan(seasonAt);
