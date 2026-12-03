@@ -47,7 +47,7 @@ None in `openspec/specs/` (empty until earlier rows are archived, P61). This cha
   - `src/accounts/terms.tsx`: one sentence and the deletion line; `TERMS_VERSION` `"2"`.
   - `src/desk/people.ts`: `deleteAccount` also clears `github_credit` (caller: row 27's deletion page, not built; tests).
   - Row 13's `src/desk/publication.ts` (not on `main` yet): the trailer builder reads `github_credit`.
-- **Not touched:** sign-in by email, GitHub sign-in of an existing account, email sign-up, `accept.ts`, points, `agents.txt`, the archive repositories, `wrangler.jsonc` (no new secret, binding or cron), styles, production.
+- **Not touched:** sign-in by email, GitHub sign-in of an existing account, email sign-up (no box; its pending row stores null), `accept.ts`, points, `agents.txt`, the archive repositories, `wrangler.jsonc` (no new secret, binding or cron), styles, production.
 - **Knowledge layer, in the implementation:** `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`.
 - **Depends on:** row 04 (on `main`); row 22's Dashboard (on `main`, `a763e22`); row 13's build for task group 4 only.
 - **Extends:** row 13's approved design (`feat/add-git-publication--proposal`, `c6a951b`), merged into this branch.
