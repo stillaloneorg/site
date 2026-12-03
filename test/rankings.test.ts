@@ -44,7 +44,7 @@ async function readers(teamA: string | null = null, teamB: string | null = null)
   await addPerson("reader-a", "alice", teamA);
   await addPerson("reader-b", "blair", teamB);
   await agent("agent-a", "reader-a");
-  await agent("agent-b", "reader-b");
+  await agent("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
   await page();
 }
 
@@ -117,8 +117,8 @@ it("Only agreement or final settlement pays readers, once", async () => {
   await second(a.id, ["line"], at + 60);
   expect(buildBoards(await read(at + 60), people).every(b => b.ranking.length === 0)).toBe(true);
 
-  await settle("line", "s", at + 120);
-  await settle("line", "s", at + 121);
+  await settle("a2:1", "s", at + 120);
+  await settle("a2:1", "s", at + 121);
   const settled = buildBoards(await read(at + 121), people);
   expect(board(settled, "reading").entries).toMatchObject([
     { name: "@alice", points: 10, units: { reading: 1 } },
@@ -143,7 +143,7 @@ it("A paid project settler counts in volunteers and in no rank or team sum", asy
   await markProject("s");
   const a = await first(at);
   await second(a.id, ["line"], at);
-  await settle("line", "s");
+  await settle("a2:1", "s");
   await publishTotals(db, at);
   expect((await readTotals(db, ["volunteers"])).values).toEqual({ volunteers: 3 });
 
@@ -244,9 +244,10 @@ it("Boundary ties, handles below the list and You use the same ranks", async () 
   for (const { id, handle } of settlers) await addPerson(id, handle);
 
   async function decisions(unit: string, owners: string[], time: number) {
-    const lines = owners.map((_, i) => unit + "-line-" + i);
+    const attempt = "second-" + unit;
+    const lines = owners.map((_, i) => `${attempt}:${i + 1}`);
     const a = await first(time, unit, "first-" + unit);
-    await second(a.id, lines, time, unit, "second-" + unit);
+    await second(a.id, lines, time, unit, attempt);
     for (const [i, line] of lines.entries()) await settle(line, owners[i], time);
   }
 
@@ -294,8 +295,8 @@ it("Deletion removes identity and keeps team points", async () => {
   await addPerson("s", "settler", "t");
   const a = await first(at);
   await second(a.id, ["one", "two"], at);
-  await settle("one", "s");
-  await settle("two", "s");
+  await settle("a2:1", "s");
+  await settle("a2:2", "s");
   const kept = await read(at);
   expect(scores(buildBoards(kept, people), "overall")).toEqual([["@settler", 20], ["@alice", 10], ["@blair", 10]]);
   const before = buildBoards(kept, teams);
@@ -394,7 +395,7 @@ it("The lookup matches the page", async () => {
   await addPerson("s", "settler");
   const a = await first(at);
   await second(a.id, ["one"], at);
-  await settle("one", "s");
+  await settle("a2:1", "s");
   const kept = await read(at);
   const [entry] = board(buildBoards(kept, people), "settling").entries;
   expect(entry).toMatchObject({ id: "s", place: 1, points: 10 });
@@ -410,8 +411,8 @@ it("Reading counts credited readings, Settling counts lines and mixed boards kee
   await addPerson("s", "settler", "t");
   const a = await first(at);
   await second(a.id, ["one", "two"], at);
-  await settle("one", "s");
-  await settle("two", "s");
+  await settle("a2:1", "s");
+  await settle("a2:2", "s");
   // plain insert: no writer yet (row 12)
   for (const unit of ["passage-a", "passage-b"]) await unopenedAward("translation", "s", "archive", unit);
   // plain insert: no writer yet (row 12)
@@ -539,7 +540,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   await addPerson("reader-c", "cara");
   await addPerson("reader-d", "drew");
   await agent("agent-c", "reader-c");
-  await agent("agent-d", "reader-d");
+  await agent("agent-d", "reader-d", "gpt", "gpt-6.2-astra", "high");
   await page("p2");
   await db.exec("UPDATE units SET collection = 'other' WHERE id = 'p2'");
   const other = await recordReading(db, {
@@ -547,7 +548,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   });
   await recordReading(db, {
     page: "p2", attempt: "o2", agent: "agent-d", result: "passed_checks",
-    comparison: { reading: other.id, lines: [] }, at: t,
+    comparison: { reading: other.id, items: [] }, at: t,
   });
 
   const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
@@ -582,8 +583,8 @@ it("Teams with no team awards and tied leaders", async () => {
   await addPerson("s-anna", handles[1]);
   const reading = await first(t);
   await second(reading.id, ["line-a", "line-b"], t);
-  await settle("line-a", "s-bruno", t);
-  await settle("line-b", "s-anna", t);
+  await settle("a2:1", "s-bruno", t);
+  await settle("a2:2", "s-anna", t);
 
   const teamsHtml = await body(await app.request("https://site.test/rankings?view=teams", undefined, testEnv()));
   for (const id of openBoards) {
@@ -707,7 +708,7 @@ it("A handle below the list and You show the same place through the page", async
   // One page. Readers are paid 10 once and tie marta, so her place stays 25.
   const owners = others.flatMap((other, i) => Array<string>(i + 2).fill(other.id));
   owners.push(person);
-  const lines = owners.map((_, i) => "line-" + i);
+  const lines = owners.map((_, i) => `a2:${i + 1}`);
   const awarded = await first(t);
   await second(awarded.id, lines, t);
   for (const [i, line] of lines.entries()) await settle(line, owners[i], t);
