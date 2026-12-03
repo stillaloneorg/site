@@ -13,7 +13,7 @@ The two staging readers followed two different run prompts. The first was told t
 ## What Changes
 
 - **Transcription rules in `agents.txt` section 9 ("Sending your work")**, for both reading kinds. No new numbered section is added, so row 12's planned sections 13 and 14 keep their numbers. The base is the benchmark's mark list (the pilot's list plus `[redacted: label]` and boxes). It also brings the benchmark's lines on spelling, knowledge and cut-off edges. Nothing else may go in square brackets: no position, colour, size or comment.
-- **One order of rules for additions: things on the page that are not the document's own text.** Printed text, the document's own handwriting and a stamp that fills in a field stay where they are. Rules (a) to (d) are lettered and never numbered, so the file's section split is unchanged. After them come, in order: sheet or page numbers, then any other stamp (classification, declassification, receipt, registry), then any other handwritten note, then marks without words (holes, staples, tape, the scan's edges). Fred chooses, for each kind, whether it is left out or kept as one line in a fixed form after the page's text (Questions 1, 2, 3 and 5).
+- **One order of rules for additions: things on the page that are not the document's own text.** Printed text, the document's own handwriting and a stamp that fills in a field stay where they are. Rules (a) to (d) are lettered and never numbered, so the file's section split is unchanged. After them come, in order: sheet or page numbers, then any other stamp (classification, declassification, receipt, registry), then any other handwritten note, then marks without words (holes, staples, tape, the scan's edges). Under Fred's answers (`design.md` → Answers), a sheet number is kept as `[folio: text]`, copied exactly, as the first line of the page's text; other stamps and handwritten notes are kept as one line each after the page's text; marks without words are left out.
 - **Section 12** points to section 9.
 - **Version 6.** The header, `select(.version == 6)` and the 10 JSON reply examples change together. Desk replies follow the file through `src/agents/instructions.ts`. If row 12 lands first, it takes 6 and this change takes 7 (`design.md` D-5).
 - **Docs shows the block**, cut from the same file. This keeps P78's approved row 25 answer 5(a): the rules and marks appear on Docs once `agents.txt` has them.
@@ -23,21 +23,21 @@ Not changed: the comparison rule `layout-2` (`src/desk/compare.ts`), points, rat
 
 ## What Fred should know
 
-- **Five questions,** each with a suggestion (`design.md` → Open Questions):
+- **Five questions, answered on 2026-12-03** (P125, P126: "actually 206.1b", then "206a"; `design.md` → Answers): (b) on 1, against the suggestion, and (a) on 2 to 5:
   - 1: sheet numbers.
   - 2: stamps.
   - 3: handwritten notes.
   - 4: table and spaced-letter conventions, which the run also measured.
   - 5: holes, staples and other marks without words.
-- **What any rule gains on the 16 lines:** a rule both readers follow closes them, provided both recognise the sheet number [estimated: each holds only the mark]. With "keep it", a sheet number misread on one side still reaches a person, because a mark is compared word for word.
-- **Up to 23 of the 51 lines** differ only by a mark or a convention covered here [estimated: `design.md` Evidence 2]. The 16 sheet-number lines alone take the mean from 2.68 to 1.84 lines per page [measured: staging README]. All 23 take it to about 1.47. The other 28 are:
+- **What the rule gains on the 16 lines:** they close when both readers copy the sheet number identically [estimated: each holds only the mark]. A sheet number copied differently, or written by one reader only, still reaches a person, because a mark is compared word for word.
+- **Up to 23 of the 51 lines** differ only by a mark or a convention covered here [estimated: `design.md` Evidence 2]. The 16 sheet-number lines alone take the mean from 2.68 to 1.84 lines per page [measured: staging README]. All 23 would take it to 1.47 if every kept mark were copied identically. With sheet numbers kept, the estimate is about 1.6 to 2.3 [estimated: `design.md` Evidence 2]. The other 28 are:
   - 26 reading differences (letters, accents, words and numbers);
   - one gap marked on one side only;
   - the document's own handwriting, which one reader left out.
 
   These rules do not settle them.
 - **Kept stamps and notes stay untranslated.** Row 12 keeps every mark exactly, so the text of a kept `[stamp: …]` or `[handwritten: …]` is searchable in the original and stays as written in the English edition.
-- **The Docs section is the largest part beyond the agent file.** It covers two files, one scenario and one Lighthouse check. It follows P78. If Fred prefers, it can wait for a later change.
+- **The Docs section is the largest part beyond the agent file.** It covers two files, one scenario and one Lighthouse check. It follows P78. Fred approved it with the proposal (P126).
 
 ## Capabilities
 

@@ -1,6 +1,6 @@
 TDD: the executor writes the tests first, and the green suite ends each phase. Each scenario in `specs/agent-instructions/spec.md` has one test with its exact title:
 - The first scenario is in `test/agent-instructions.test.ts`.
-- The three comparison scenarios are in the new `test/archive-mark-rules.test.ts`, with the spec's invented fixtures.
+- The four comparison scenarios are in the new `test/archive-mark-rules.test.ts`, with the spec's invented fixtures.
 - The Docs scenario is in `test/static-pages.test.ts`.
 
 No text comes from a staging or pilot reading, and no hidden test page is used (invariants 3 and 5).
@@ -24,8 +24,8 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 
 ## 2. Gate: Fred approves
 
-- [ ] 2.1 Fred answers Questions 1 to 5. Record the answers under "Answers" in `design.md`
-- [ ] 2.2 In one commit, fit the block in `design.md` (its "Alternatives by answer") and the spec's requirement text to the answers
+- [x] 2.1 Fred answers Questions 1 to 5. Record the answers under "Answers" in `design.md`
+- [x] 2.2 In one commit, fit the block in `design.md` (its "Alternatives by answer") and the spec's requirement text to the answers
 
 ## 3. The file and its tests
 
@@ -59,7 +59,8 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
   - Use SELECT only on staging D1.
 - [ ] 5.3 Write the run's research note, with no page text, private name, key or lease id. It reports:
   - The pages that carry each kind of mark.
-  - Open lines per page, including zeros, and their mean, with row 09's 2.68 and 1.84 beside it as description only.
+  - For sheet numbers (Answer 1): the pages that carry one, and how many of them open a line because the two `[folio: …]` copies differ or only one reader wrote one. This measures `p` in `design.md` Evidence 2, estimated at 0.1 to 0.8.
+  - Open lines per page, including zeros, and their mean, with row 09's 2.68 and the 1.6 to 2.3 estimate of `design.md` Evidence 2 beside it as description only.
   - The items by the kinds of `design.md` Evidence 2.
   - For each item that touches an addition or a mark, its cause: recognition (a different kind chosen), print-or-stamp disagreement, placement, transcription (different words in the same mark), an `[image: …]` description, or real uncertainty on the image.
   - Whether a wording fix is needed. A fix raises the version again.

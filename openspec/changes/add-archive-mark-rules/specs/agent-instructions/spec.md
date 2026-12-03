@@ -3,13 +3,18 @@
 ### Requirement: Rules for writing a page's text
 Section 9 of `agents.txt` ("Sending your work") SHALL hold one block of rules for writing a page's text, and the block applies to both reading kinds. The block SHALL contain:
 - The page's own language. No translation, correction, summary or comment. Nothing completed from knowledge. A line cut off at the edge stops where the ink stops.
-- The marks `[illegible]`, `[?word?]`, `[redacted]`, `[redacted: label]`, `[handwritten: text]`, `[stamp: text]`, `[signature]`, `[image: description]`, `[x]`, `[ ]` and `[blank page]`, in English and in that exact form, and nothing else in square brackets.
+- The marks `[illegible]`, `[?word?]`, `[redacted]`, `[redacted: label]`, `[handwritten: text]`, `[stamp: text]`, `[folio: text]`, `[signature]`, `[image: description]`, `[x]`, `[ ]` and `[blank page]`, in English and in that exact form, and nothing else in square brackets.
 - Printed or typed text in place as plain text, with print as the fallback when print and stamp cannot be told apart.
 - The document's own handwriting kept in place, each line as `[handwritten: text]`, including a handwritten document and handwriting that fills in or changes the text. A stamp that fills in a field is also kept in place.
-- Rules for additions (things on the page that are not the document's own text), lettered (a) to (d), never numbered, and applied in that order: sheet or page numbers however made, then any other stamp, then any other handwritten note, then things without words. Each is left out or kept as `design.md` D-3 and Fred's answers to Questions 1, 2, 3 and 5 fix. Every other mark stays where it stands.
-- Each kept addition as one line, after the page's own text, ordered by top edge and then left to right. A kept sheet number comes first.
+- Rules for additions (things on the page that are not the document's own text), lettered (a) to (d), never numbered, and applied in that order:
+  - (a) a sheet or page number added to count the file's sheets, however made, kept as `[folio: text]`, copied exactly as written with its punctuation and any file code, with nothing added, dropped, expanded or reordered; a number typed in the document's own header or footer, or one that could be either, is the document's page number; each numbering, and a crossed-out number as far as it can be read, is its own `[folio: text]` line;
+  - (b) any other stamp, kept as `[stamp: text]`;
+  - (c) any other handwritten note, kept as `[handwritten: text]`;
+  - (d) things without words, left out.
+  Every other mark stays where it stands.
+- Each kept addition as one line. Sheet numbers are the first lines of the page's text, top to bottom and then left to right. The other kept additions come after the page's own text, ordered by top edge and then left to right.
 - `[blank page]` when nothing is left.
-- The table and spaced-word lines, only if Fred answers Question 4 (a).
+- Tables as one row per line with cells separated by ` | `, and a word printed with spaces between its letters written as one word.
 
 The block SHALL say that it applies to reading and second-reading jobs. No line of the block SHALL start with a digit followed by a full stop. Section 12 SHALL point to section 9 for these rules. The block SHALL be general text, with no page, document or file id and nothing taken from a reading. The version SHALL be raised once for this change: the header, the pairing command's check and every versioned JSON example. Docs SHALL show the block from the same source. The comparison rule `layout-2` SHALL be unchanged.
 
@@ -21,10 +26,10 @@ The block SHALL say that it applies to reading and second-reading jobs. No line 
 - **AND** the block contains no string of the form `<id>/<id>/p<digits>` or `<id>/<id>/d<digits>`
 
 #### Scenario: Kept marks at the fixed place leave no line of their own
-- **GIVEN** the invented reading A = `"MINISTRY OF NOTHING\nA light was seen at night.\nSigned.\n[stamp: RECEIVED 12 MAR 1979]"`
+- **GIVEN** the invented reading A = `"[folio: 12]\nMINISTRY OF NOTHING\nA light was seen at night.\nSigned.\n[stamp: RECEIVED 12 MAR 1979]"`
 - **AND** B, which is equal to A except that `night` reads `nigth`
 - **WHEN** `compare(A, B)` runs
-- **THEN** it returns exactly one open item, inside the second line on both sides, and no item touches the stamp line
+- **THEN** it returns exactly one open item, inside the third line on both sides (bytes 51 to 58), and no item touches the sheet-number line or the stamp line
 
 #### Scenario: A stamp with words of position or appearance opens a line
 - **GIVEN** reading A ends with `[stamp: RECEIVED 12 MAR 1979]` and reading B is equal to A except that it ends with `[stamp: RECEIVED 12 MAR 1979, left margin, round]`
@@ -32,9 +37,14 @@ The block SHALL say that it applies to reading and second-reading jobs. No line 
 - **THEN** it returns exactly one open item, and both of its spans lie inside the stamp line
 
 #### Scenario: A mark written by one reader only still goes to a person
-- **GIVEN** reading A = `"[handwritten: 4]\n"` followed by an invented body, and reading B = the same body without that first line
+- **GIVEN** reading A = `"[folio: 4]\n"` followed by an invented body, and reading B = the same body without that first line
 - **WHEN** `compare(A, B)` runs
-- **THEN** it returns exactly one open item, with A's span covering `[handwritten: 4]` and its line break (bytes 0 to 17) and B's span empty (bytes 0 to 0), as `layout-2` does today
+- **THEN** it returns exactly one open item, with A's span covering `[folio: 4]` and its line break (bytes 0 to 11) and B's span empty (bytes 0 to 0), as `layout-2` does today
+
+#### Scenario: A sheet number copied differently opens a line
+- **GIVEN** reading A = `"[folio: 4/20]\n"` followed by an invented body, and reading B = `"[folio: 4/26]\n"` followed by the same body
+- **WHEN** `compare(A, B)` runs
+- **THEN** it returns exactly one open item, and both of its spans lie inside the sheet-number line (bytes 7 to 13 on both sides)
 
 #### Scenario: Docs shows the same rules as the file
 - **WHEN** `GET /docs` is fetched
