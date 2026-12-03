@@ -324,19 +324,19 @@ Kept as asked, with their options. Fred chose (a) on all five (P122, P124); the 
    - (iv) **Redrawn boundaries of published documents** (row 08). (a) Row 18. (b) Row 13.
    
    Default (a) for all four keeps this row to what the first slice needs; corrections are one design in one row.
+5. **How are contributors named on the App's commits?** Your sign-off as operator is settled (P8). (a) A `Co-authored-by:` trailer per credited person who is not a project account and not deleted, under the handle and `<handle>@users.noreply.stillalone.org`; no GitHub call, nothing beyond the public handle disclosed; GitHub may not count it on anyone's profile (platform facts 7a). (b) As (a), but a person who chooses in their account to link their GitHub account gets their GitHub no-reply address, so it counts on their profile (decision 76); needs that choice, a Terms sentence and a `GET /user/<id>` per person; not built now. (c) No trailers: credits only in the audit. (a) credits everyone by handle without publishing which GitHub account belongs to whom.
 
 ## Answers
 
-Fred approved the proposal on pull request 62 on 2026-12-03 with (a) on all five questions, in the chat of S-037, recorded in `14-panel/decisoes.md`: 203.1, 203.3 and 203.4 at about 10:50 (P122), when he asked for more explanation of 203.2 and 203.5, and those two at about 11:15 (P124). Every answer is the default this design already builds.
+Fred approved the proposal on pull request 62 on 2026-12-03 with (a) on all five questions, in the chat of S-037, recorded in `14-panel/decisoes.md`: 203.1, 203.3 and 203.4 at about 10:50 (P122), when he asked for more explanation of 203.2 and 203.5, and those two at about 11:15 (P124). Every answer is the default this design already builds; 203.5 adds that the GitHub credit setting is built before launch, as its own change.
 
 1. **Who merges document pull requests?** **Chosen: (a)** ("203.1a"): he merges each document pull request while private, after the archive workflow's verifier passes.
-2. **Where does the verifier live and what runs it?** **Chosen: (a)** ("203.2a"): the verifier is `scripts/verify.ts` on Node running a byte copy of the site's comparison code. No volunteer runs it; GitHub runs it on every document; row 16 can offer the same check in the browser.
+2. **Where does the verifier live and what runs it?** **Chosen: (a)** ("203.2a"): the verifier is `scripts/verify.ts` on Node running a byte copy of the site's comparison code. The integrator's note to him: no volunteer runs it; GitHub runs it on every document; row 16 can offer the same check in the browser.
 3. **What is published for pages shown only by the holder's link?** **Chosen: (a)** ("203.3a"): holder-link pages are published with the fingerprint empty, pinned to the holder's file hash where one exists.
 4. **Who builds what rows 08, 09, 11 and 12 handed to "repair" or to row 13?** **Chosen: (a)** ("203.4a"): the four repair hand-offs go to row 18.
 5. **How are contributors named on the App's commits?** **Chosen: (a)** ("203.5a agreed but let's do it before launch"): commits name contributors by handle now; the one-click setting that credits a person's GitHub profile is built as its own small change before launch, because past commits cannot be re-credited.
 
 **Ease of use first, efficiency second (P123).** No volunteer installs or runs anything for this change: the server publishes accepted work, agents never call publication (D-11), and Fred merges. The verifier is run by the archive workflow on every document pull request and by anyone who wants to check. An idle tick makes no GitHub call, and the verifier reuses the site's own comparison code instead of a port.
-5. **How are contributors named on the App's commits?** Your sign-off as operator is settled (P8). (a) A `Co-authored-by:` trailer per credited person who is not a project account and not deleted, under the handle and `<handle>@users.noreply.stillalone.org`; no GitHub call, nothing beyond the public handle disclosed; GitHub may not count it on anyone's profile (platform facts 7a). (b) As (a), but a person who chooses in their account to link their GitHub account gets their GitHub no-reply address, so it counts on their profile (decision 76); needs that choice, a Terms sentence and a `GET /user/<id>` per person; not built now. (c) No trailers: credits only in the audit. (a) credits everyone by handle without publishing which GitHub account belongs to whom.
 
 ## What rows 14, 15, 16, 18, 24 and 27 can rely on
 
