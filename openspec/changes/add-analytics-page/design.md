@@ -65,7 +65,7 @@ No figure is computed by this page from raw records. The unread line subtracts t
 
 ### D-4. One read and one format, shared with Status
 
-`src/pages/status.tsx` exports `utc` and a new `readPublication(db, requested)`. The function calls `readTotals(db, requested)` once, reads `job_runs` for `totals` by primary key in a `try`, and returns `{ as_of, values, run, stale }`. `stale` is `as_of !== null && now() - as_of > STALE_AFTER_SECONDS`. `status()` calls it with `["documents_finished"]` and renders exactly what it renders today. `analytics()` calls it with the five fields of D-3. The freshness lines reuse Status's words and format:
+`src/pages/status.tsx` exports `utc` and a new `readPublication(db, requested)`. The function calls `readTotals(db, requested)` once, reads `job_runs` for `totals` by primary key in a `try`, and returns `{ as_of, values, run, fataMorgana }`. `fataMorgana` is `as_of !== null && now() - as_of > STALE_AFTER_SECONDS`. `status()` calls it with `["documents_finished"]` and renders exactly what it renders today. `analytics()` calls it with the five fields of D-3. The freshness lines reuse Status's words and format:
 
 - Fresh: the live dot and "Totals last published: YYYY-MM-DD HH:MM UTC".
 - Stale: no dot, the same line, and the tinted notice "These totals are more than five minutes old."
@@ -125,7 +125,7 @@ A published `0` prints `0`. A gap prints an empty value with "Not published", as
 - 2, one source per shared total: every figure is a `totals` field read through `readTotals`, or the project list itself, which prints no count. Gaps are never zero (D-6).
 - 3 and 5: counts only. No reading text, hidden test or hold-out data is shown.
 - 6 and 7: no key, link token or secret is read or shown. The job `note` is not read.
-- 8 and 11: no easter egg is added. The live dot is the existing `LiveDot`. The mockup's "We publish that too." line belongs to the deferred Unexplained tile.
+- 8 and 11: no easter egg is added. The live dot is the existing `GreenFireball`. The mockup's "We publish that too." line belongs to the deferred Unexplained tile.
 - 10: `analytics.css` uses tokens only and passes the existing colour-literal check in `test/design.test.ts`.
 - 13: the Analytics figures include no points, no ranking and no score. The shell's account header shows the signed-in person's own points as on every page. No rule here scores, ranks, pays or punishes anyone.
 - P80: no local path or user name in any file.

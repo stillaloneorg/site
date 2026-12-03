@@ -4,7 +4,7 @@ import { postGuards } from "../src/accounts/routes";
 import { hash, randomId } from "../src/accounts/session";
 import { deleteAccount } from "../src/desk/people";
 import { app } from "../src/index";
-import { person } from "./desk-fixtures";
+import { crashTestDummy } from "./desk-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -31,7 +31,7 @@ async function approvedPairing() {
   const id = randomId(16);
   const owner = "reader-a";
   const claim = "sc_" + randomId(32);
-  await person(owner);
+  await crashTestDummy(owner);
   await DB.batch([
     DB.prepare(`INSERT INTO agents (id, owner, name, family, model, effort, tool, state, created_at)
       VALUES (?, ?, 'desk', 'other', 'reader', 'default', 'local', 'active', unixepoch())`).bind(id, owner),
@@ -434,7 +434,8 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
   const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
-  for (const path of ["/roadmap", "/docs", "/about", "/status", "/benchmark"]) {
+  for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/analytics", "/rankings",
+    "/sign-in", "/dashboard", "/agent-setup"]) {
     const response = await app.request(origin + path, undefined, mail);
     expect(response.status, path).toBe(200);
     expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
@@ -450,8 +451,10 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const confirm = keep("/sign-in/confirm", await browser.get(redirect(await browser.get(mail.EMAIL.lastLink()), "/sign-in/confirm")));
   const confirmed = await browser.post("/sign-in/confirm", { email: hidden(await confirm.text(), "email") });
   const signUp = keep("/sign-up", await browser.get(redirect(confirmed, "/sign-up")));
+  expect(await signUp.clone().text()).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
   redirect(await acceptTerms(browser, await signUp.text(), { handle: "walker" }), "/");
-  keep("/sign-out-everywhere", await browser.get("/sign-out-everywhere"));
+  const signOut = keep("/sign-out-everywhere", await browser.get("/sign-out-everywhere"));
+  expect(await signOut.clone().text()).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
   keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
   keep("/agent-setup", await browser.get("/agent-setup"));

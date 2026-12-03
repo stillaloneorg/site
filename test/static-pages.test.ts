@@ -146,7 +146,7 @@ describe("row 25: shell, routes and errors", () => {
   });
 });
 
-import { LiveDot } from "../src/design/components";
+import { GreenFireball } from "../src/design/components";
 import { Shell } from "../src/design/shell";
 import { device, pendingForm } from "./helpers/sign-in";
 
@@ -335,7 +335,14 @@ describe("row 25: film and pages", () => {
       expect(pageText(later)).not.toMatch(/Fundo OVNI/i);
       if (state !== "open") continue;
       await expectLabel(next, /Bitcoin/i, "Planned", /stamp job/i);
-      await expectLabel(later, /Algorand/i, "Later");
+      for (const [section, title, entry] of [
+        [next, "A post-quantum stamp for the record, on Algorand", "Planned A post-quantum stamp for the record, on Algorand Every night, the fingerprint of everything added to the record is written to Algorand, a chain whose history is sealed with post-quantum signatures. A copy can be deleted. The proof that it existed cannot: not by a government, not by an AI, not by anyone visiting from further away. Needs the nightly stamp to be running first."],
+        [later, "From every night to every event", "Later From every night to every event The more ALGO the project receives, the more often it stamps: every hour, then every minute, then every single event. 1 ALGO pays for hundreds of stamps. Needs ALGO donations, and an Algorand developer to check the design."],
+      ]) {
+        expect((await elements(section, "li")).map(li => pageText(li.html))).toContain(entry);
+        expect(pageText(main).split(title)).toHaveLength(2);
+      }
+      expect(pageText(main)).not.toContain("An Algorand stamp for every event");
       expect(pageText(now)).toMatch(/Science\s*[:.]?\s*Nothing open yet\./);
       for (const id of ["vp-timeline", "vp-map", "vp-search"]) {
         expect(await elements(main, `[id="${id}"]`)).toHaveLength(1);
@@ -510,7 +517,7 @@ describe("row 25: film and pages", () => {
     const stale = now - 301;
     const utc = (at: number) => new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     const main = async (db = DB) => fragment(await getPage({ ...env, DB: db }, "/status"), "main");
-    const live = String(LiveDot());
+    const live = String(GreenFireball());
     const staleNotice = "These totals are more than five minutes old.";
     const failedNotice = "The last totals run failed at";
     let page = await main();
