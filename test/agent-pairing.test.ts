@@ -7,6 +7,7 @@ import { deleteAccount } from "../src/desk/people";
 import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
 import { crashTestDummy, fileRow, fooFighter } from "./desk-fixtures";
+import { readers, translationFixtures } from "./translation-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -488,6 +489,12 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const first = await read(a, "lantern-agent-a", 100);
   await read(b, "lantern-agent-b", 101, { reading: first.id, items: compare(a, b).open });
   keep("/review/line", await browser.get("/review/line"));
+  for (const [i, reader] of readers.entries()) {
+    await crashTestDummy(reader + "-owner");
+    await fooFighter(reader, reader + "-owner", i === 0 ? "grok" : "gemini", "invented-reader-" + i);
+  }
+  await translationFixtures(() => mail).flaggedRound();
+  keep("/review/flag", await browser.get("/review/flag?lang=pt"));
   keep("/terms", await browser.get("/terms"));
   const reached = new Set<string>();
   for (const [label, response] of pages) {

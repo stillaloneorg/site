@@ -17,7 +17,7 @@ const codes = {
   leased: 201, kept: 200, received: 200, returned: 200, no_work: 200,
   unknown_key: 401, removed: 403, held: 403, paused: 403, project_paused: 409, lease_held: 409,
   lease_expired: 410, not_your_lease: 404, slot_taken: 409, same_owner: 409, same_family: 409, reading_missing: 409,
-  page_settled: 409, scan_changed: 409, scan_missing: 404, bad_submission: 400,
+  page_settled: 409, scan_changed: 409, source_changed: 409, scan_missing: 404, bad_submission: 400,
   rate_limited: 429, desk_paused: 503,
 } as const;
 
@@ -64,7 +64,7 @@ desk.post("/ask", async c => {
     }
     if (!body || typeof body !== "object" || Array.isArray(body)) return reply(c, { status: "bad_submission", field: "project" });
   }
-  return reply(c, await ask(c.env.DB, c.var.deskAgent, new URL(c.req.url).origin, body?.project));
+  return reply(c, await ask(c.env.DB, c.env.SCANS, c.var.deskAgent, new URL(c.req.url).origin, body?.project));
 });
 
 desk.on("POST", ["/keep", "/send", "/return"], async c => {
@@ -76,7 +76,7 @@ desk.on("POST", ["/keep", "/send", "/return"], async c => {
   const { DB, SCANS } = c.env;
   const agent = c.var.deskAgent;
   if (c.req.path === "/desk/keep") return reply(c, await keep(DB, agent, lease));
-  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents));
+  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages));
   return reply(c, await returnLease(DB, agent, lease, body?.reason));
 });
 
