@@ -134,7 +134,7 @@ h1,h2,h3,h4,p,ul,ol,figure{margin:0}
 ul,ol{padding:0;list-style:none}
 a{color:var(--action);text-decoration:none}
 a:hover{color:var(--action-hover);text-decoration:underline;text-underline-offset:3px}
-main p a,.film figcaption a{text-decoration:underline;text-underline-offset:3px}
+main p a{text-decoration:underline;text-underline-offset:3px}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:var(--ice-crystal-halo);outline-offset:3px}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
