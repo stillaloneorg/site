@@ -43,7 +43,7 @@ const models = new Map<string, [string, string]>([
 ]);
 const missing = "not measured yet";
 const suggestion = "No measured model is free of invented text yet.";
-const geminiNote = "Gemini 4 Neon (medium) declined to transcribe 4 of the 18 real documents in each of its three runs, answering that its output was blocked by content filters as resembling published material. Those answers are scored as readings: its score for reading real scans is 0.0, and its index includes that score.";
+const geminiNote = "Gemini 4 Neon (medium) declined to transcribe 4 of the 18 real documents in each of its three runs, answering that its output was blocked by content filters as resembling published material. Those answers are scored as readings with 94 to 99% character error and as failed checks: they bring its score for reading real scans to 0.0 and lower its faithfulness. On the other 14 documents its character error is 7 to 8%.";
 const unmarkedSuggestion = "A measured model has no red mark. The project has not chosen how to suggest readers yet.";
 const name = (id: string) => models.get(id)?.[0] ?? id;
 const provider = (r: Row) => models.get(r.model)?.[1];

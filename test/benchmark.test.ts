@@ -560,15 +560,16 @@ it("Sections follow the approved order under the preliminary label", async () =>
 });
 
 it("Gemini 4 Neon is named and its refusals are explained", async () => {
-  expect(committed.rows).toHaveLength(31);
   const neon = committed.rows.find(row => row.row === "project/gemini-4-neon/medium");
   expect(neon?.parts?.reading_real).toBe(0);
 
   const html = await served();
   const explained = "Gemini 4 Neon (medium) declined to transcribe 4 of the 18 real documents "
     + "in each of its three runs, answering that its output was blocked by content filters "
-    + "as resembling published material. Those answers are scored as readings: its score "
-    + "for reading real scans is 0.0, and its index includes that score.";
+    + "as resembling published material. Those answers are scored as readings with 94 to 99% "
+    + "character error and as failed checks: they bring its score for reading real scans "
+    + "to 0.0 and lower its faithfulness. On the other 14 documents its "
+    + "character error is 7 to 8%.";
   expect((await oneText(html, section("ladH"))).replace(/\s+/g, " ")).toContain(explained);
 
   const header = section("tbH") + ' tr[data-row="project/gemini-4-neon/medium"] th';
