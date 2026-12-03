@@ -26,7 +26,7 @@ const eggs: Record<string, RegExp[]> = {
   "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
 };
-const squash = (text: string) => text.toLowerCase().replace(/[-_]/g, "");
+const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
 
 function namesInText(text: string) {
   const squashed = squash(text);
@@ -289,10 +289,14 @@ it("Health carries its extra header", async () => {
   expect(await response.json()).toEqual({ ok: true, environment: "staging" });
 });
 
+it("The egg check also catches a name written with spaces", async () => {
+  expect(await eggsInPage("<html><body><p>Angel hair</p></body></html>")).toEqual(["text: angel-hair"]);
+});
+
 const repositoryText = import.meta.glob<string>([
   "../{src,test,scripts,migrations,docs,openspec,.github}/**/*",
-  "../public/**/*.{css,txt,md,js}", "../public/**/_headers",
-  "../*.md", "../{package.json,wrangler.jsonc,tsconfig.json,vitest.config.ts}",
+  "../public/**/*.{css,txt,md,js,svg}", "../public/**/_headers",
+  "../*.md", "../{LICENSE,NOTICE}", "../{package.json,wrangler.jsonc,tsconfig.json,vitest.config.ts}",
   "!../**/{node_modules,.wrangler}/**", "!../**/.dev.vars*", "!../**/worker-configuration.d.ts",
 ], { query: "?raw", import: "default", eager: true, exhaustive: true });
 const publicFiles = import.meta.glob("../public/**/*", { exhaustive: true });
