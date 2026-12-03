@@ -33,7 +33,7 @@ TDD, targeted: the scenarios below are proven in isolation with minimal invented
 - [x] 3.4 Write `src/design/`:
   - the logo, the shell (signed out and signed in, current-page marking, D-11 paths and the `theme` cookie read);
   - the inline script (D-6);
-  - `Field`, `Readout`, `Notice`, `Card` and `LiveDot`;
+  - `Field`, `Readout`, `Notice`, `Card` and `GreenFireball`;
   - the gallery page (D-13), using only the sample data in `spec-screens-shared.md`
 - [x] 3.5 Put the gallery import and the `GET /_gallery` registration inside `// row 02: design system` … `// end row 02` in `src/index.tsx`. Keep the import out of the top import group shared with row 03. Return 404 unless `ENVIRONMENT` is `staging`
 - [x] 3.6 The isolated tests pass. Record the red-to-green evidence and the time `[measured]`

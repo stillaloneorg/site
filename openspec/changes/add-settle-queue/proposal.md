@@ -5,7 +5,7 @@ After row 09 every page is read twice, and each difference the comparison rule c
 ## What Changes
 
 - **A Review page for settling lines** (`/review`, signed-in, server-rendered, usable without scripts). It offers the next open line, nearest finished document first: the document with the fewest open lines, then the oldest eligible line (Question 1). The person sees the whole current page scan with zoom (or the holder's link for a page whose scan may not be shown), and both readings' literal text for the line, labelled A and B only.
-- **Controls:** A, B, Neither (write the line as the page shows it), Can't read (records `[illegible]`), Skip (no write, no points) and Undo (a five-second wait in the browser before posting; without scripts the form posts at once). A committed decision is never changed; a wrong one goes to disputes (row 18).
+- **Controls:** A, B, Neither (write the highlighted part as the page shows it), Can't read (records `[illegible]`), Skip (no write, no points) and Undo (a five-second wait in the browser before posting; without scripts the form posts at once). A committed decision is never changed; a wrong one goes to disputes (row 18).
 - **Nobody settles their own agents' work** (invariant 4): a line on a page either of whose readings came from an agent the person owns, removed agents included, is never offered, its scan is not served, and a direct POST writes nothing.
 - **One guarded write.** The decision extends row 03's `decideLine` with an optional typed text and the Review guards (line still open, page text still publishable and readable, same scan as shown, project open). A failed guard writes nothing and names its reason; a second person posting the same line gets "already settled" and the next line.
 - **Seconds per line.** The server stores in the decision event the seconds from serving the line to the decision, and the page shows the sitting's median and count (decision 201).
@@ -29,7 +29,7 @@ Not built: practice settling and the Work page (row 23), translation flags (row 
 
 ### Modified Capabilities
 
-None in `openspec/specs/` (empty until earlier rows are archived, P61). Row 09's unarchived `reading-pipeline` contract is extended in code only: `decideLine` keeps its signature for existing callers and gains optional fields; `agreedText` gains a typed-text choice.
+None in `openspec/specs/` (empty until earlier rows are archived, P61). Row 22's unarchived `dashboard` and `agent-keys` requirements are amended by MODIFIED deltas here: the "Settle a line" card and Agent setup's by-hand card link to `/review` instead of reading "Settling is not open yet." (their design and proposal tied that sentence to "until row 11"). Row 09's unarchived `reading-pipeline` contract is extended in code only: `decideLine` keeps its signature for existing callers and gains optional fields; `agreedText` gains a typed-text choice.
 
 ## Impact
 

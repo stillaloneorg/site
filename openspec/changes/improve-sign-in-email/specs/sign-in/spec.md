@@ -25,7 +25,7 @@ Every page built with the accounts `page()` helper SHALL render its content and 
 #### Scenario: Pages built with page() use the form column
 - **WHEN** `/sign-in` is opened
 - **THEN** its content is inside an element with the classes `wrap form-page`
-- **AND** the page links `/assets/v2/site.css`, which holds the `.form-page` rules
+- **AND** the page links the current versioned site stylesheet, which holds the `.form-page` rules
 
 ## MODIFIED Requirements
 
