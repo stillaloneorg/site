@@ -8,12 +8,12 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-13, Open Questions), the `tracking-and-consent`, `static-pages`, `rankings`, `analytics-page` and `dashboard` deltas
 - [x] 1.3 `npx --yes --package=@fission-ai/openspec@1.3.1 -- openspec validate widen-measured-pages --strict` green
 - [x] 1.4 Draft review: Astra high, Gemini Neon high and Grok, each read-only, each "ready after fixes"; one round of fixes, refusals in `design.md`
-- [ ] 1.5 Final-text review: Fable (read-only); blockers fixed in one commit
-- [ ] 1.6 Pull request `feat/widen-measured-pages--proposal` → `feat/widen-measured-pages`
+- [x] 1.5 Final-text review: Fable (read-only); blockers fixed in one commit
+- [x] 1.6 Pull request `feat/widen-measured-pages--proposal` → `feat/widen-measured-pages`
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred answers Open Questions 1 to 4 and approves; answers recorded in `design.md` and applied (Question 1 at (b) changes D-3, D-9, D-11 and two scenarios; Question 4 at (b) or (c) changes D-1, D-2 and the left-out scenario)
+- [x] 2.1 Fred approved with (a) on Open Questions 1 to 4 ("226a", P142); answers recorded in `design.md` → Answers; the spec was already written at (a)
 - [ ] 2.2 Proposal merged into `feat/widen-measured-pages`; `main` merged in if it moved
 
 ## 3. Tests first
@@ -29,7 +29,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - [ ] 4.1 Replace `eligible` with the left-out lists and `eligiblePath()` (D-1); widen the middleware to status 200, 404 and 500; no notice on `/terms` or on a response that sends `no-referrer`; on 404 and 500 the loader only for GA4, with `data-label` and without `data-route` or `data-clarity` (D-3); the notice's `back` with its query and `destination()` per D-10; the loader tag points to `v2`
 - [ ] 4.2 Write `v2/measure.js` as `v1` plus `data-label` and the referrer check (D-9); record its raw and gzip bytes
-- [ ] 4.3 Change the privacy sentence (D-11); `TERMS_VERSION` as Question 3 says
+- [ ] 4.3 Change the privacy sentence (D-11); `TERMS_VERSION` stays "1" (Answer 3)
 - [ ] 4.4 Green: `npm run typecheck`, the full suite, `openspec validate widen-measured-pages --strict`; one mutation each for the left-out list (drop `/sign-in/confirm`), the label (send `data-route` on a 404), `back` (accept `//`; drop the query) and the referrer check, each turning its test red
 - [ ] 4.5 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": the left-out list in `src/tracking/consent.tsx`, `v2` loader; "State": every page a person browses can be measured after consent, except the sign-in link's and pairing pages), `docs/decisions.md` (Fred's answers)
 
