@@ -141,7 +141,7 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
     db.prepare(`INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'returned', l.id || ':ended', p.id, ${actor}, l.collection, l.document, l.id,
         json_object('reason', 'recut') FROM leases l JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner
-      WHERE l.document IN (SELECT value FROM json_each(?)) AND l.kind = 'reading' AND ${live}
+      WHERE l.document IN (SELECT value FROM json_each(?)) AND l.kind <> 'cutting' AND ${live}
         AND NOT EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = l.id || ':ended')`).bind(retiredJson),
     db.prepare(`UPDATE leases SET ended_at = unixepoch() WHERE ended_at IS NULL AND document IN (SELECT value FROM json_each(?))
       AND EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = leases.id || ':ended')`).bind(retiredJson),
