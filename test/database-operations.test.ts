@@ -40,7 +40,11 @@ it("The export can be read back into an empty database", async () => {
 
   // Seed a cut file so the export must restore both timestamps.
   await fileRow("portuguese-file", "archive", { opened: 5, cut: 10 });
-  const tables = ["teams", "people", "handles", "agents", "leases", "events", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  await db.prepare(`INSERT INTO english (id, document, collection, opened_at, translation_a)
+    VALUES ('export-round', 'portuguese-file/d001', 'archive', 30, ?)`).bind(a.id).run();
+  await db.prepare(`INSERT INTO flags (id, round, passage, collection, language, status, opened_at, decision)
+    VALUES ('export-round:p1/l1', 'export-round', 'p1/l1', 'archive', 'pt', 'open', 40, NULL)`).run();
+  const tables = ["teams", "people", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -85,6 +89,7 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0,
+    english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null,
     documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null,
     ...Object.fromEntries(["claude", "gpt", "gemini", "grok", "muse", "other"].flatMap(f => [
       ["second_waiting_" + f, 0], ["second_oldest_wait_" + f, null], ["second_mean_wait_" + f, null]])),

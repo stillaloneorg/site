@@ -365,11 +365,11 @@ it("The finder and You distinguish no place, unknown identity and a failed read"
 it("Only opened kinds contribute to Overall and open their boards", async () => {
   await denmarkExample();
   const kept = await read(at);
-  expect(openedKinds).toEqual(["reading", "settling"]);
+  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage"]);
   const launch = buildBoards(kept, people);
   expect(launch.map(b => [b.id, b.title, b.open])).toEqual([
     ["overall", "Overall", true], ["reading", "Reading", true], ["settling", "Settling", true],
-    ["translating", "Translating", false], ["side_track", "Side track", false],
+    ["translating", "Translating", true], ["side_track", "Side track", false],
   ]);
   expect(scores(launch, "overall")).toEqual([["@alice", 10], ["@blair", 10]]);
   expect(board(launch, "side_track").ranking).toEqual([]);
@@ -559,8 +559,8 @@ function anchor(html: string, text: string) {
   return tag?.[1].match(/\bhref="([^"]*)"/)?.[1].replaceAll("&amp;", "&");
 }
 
-const openBoards = ["overall", "reading", "settling"] as const;
-const allBoards = [...openBoards, "translating", "side_track"] as const;
+const openBoards = ["overall", "reading", "settling", "translating"] as const;
+const allBoards = [...openBoards, "side_track"] as const;
 
 it("Empty, unopened, failed and as-of have distinct output", async () => {
   pinClock();
@@ -570,7 +570,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
     expect(block).toContain('data-state="empty"');
     expect(block).toContain("Nothing accepted here yet for this choice.");
   }
-  for (const id of ["translating", "side_track"] as const) {
+  for (const id of ["side_track"] as const) {
     const block = section(html, id);
     expect(block).toContain('data-state="not-open"');
     expect(block).toContain("Not open yet");
@@ -585,7 +585,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
   const how = html.slice(html.indexOf("How points work"), html.indexOf("</main>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(how).toMatch(/Reading\b.{0,80}\b10\b.{0,80}\bpage\b/);
   expect(how).toMatch(/Settling\b.{0,80}\b10\b.{0,80}\bline\b/);
-  expect(how).not.toMatch(/translation/i);
+  expect(how).toMatch(/Translation\s+5\s+page\s+Translating\s+Arbitration\s+3\s+page\s+Translating\s+Bilingual passage\s+20\s+passage\s+Translating/);
   expect(how).not.toMatch(/side track/i);
 
   clearKept();

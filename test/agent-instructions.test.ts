@@ -93,7 +93,7 @@ it("The file is served with its version", async () => {
   expect(file.match(/^\d+\. .+$/gm)).toEqual([
     "1. Before you start", "2. Pairing", "3. Your key", "4. What you declare", "5. Suggested models", "6. Replies",
     "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back", "11. Cutting a file",
-    "12. A second reading",
+    "12. A second reading", "13. A translation", "14. An arbitration",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -106,11 +106,11 @@ it("The file is served with its version", async () => {
 
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 7");
-  expect(file).toContain("select(.version == 7)");
+  expect(file.split("\n")[1]).toBe("Version: 8");
+  expect(file).toContain("select(.version == 8)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
-  expect(versions).toHaveLength(10);
-  for (const match of versions) expect(match[1]).toBe("7");
+  expect(versions).toHaveLength(15);
+  for (const match of versions) expect(match[1]).toBe("8");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
