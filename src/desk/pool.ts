@@ -1,4 +1,4 @@
-import { agreedText, clause, compare, rule, type Item } from "./compare";
+import { clause, rule, settledText, type Closed, type Item } from "./compare";
 
 export type Query = { all<T = Record<string, unknown>>(sql: string, ...args: unknown[]): Promise<T[]> };
 export type Store = {
@@ -95,14 +95,9 @@ type ReadingRow = {
   digest: string | null;
 };
 
-type LineRow = {
+type LineRow = Closed & {
   id: string;
-  status: string;
-  a_start: number;
-  a_end: number;
-  b_start: number;
-  b_end: number;
-  answer: "a" | "b" | "neither" | null;
+  control: string | null;
   decider: string | null;
   at: number | null;
   replacement: string | null;
@@ -186,6 +181,7 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
       if (compared.length !== 1 || compared[0].rule !== rule) refuse(page, compared.length === 0 ? "comparison missing" : "comparison rule");
       const lineRows = await query.all<LineRow>(`SELECT l.id, l.status, l.a_start, l.a_end, l.b_start, l.b_end,
         d.detail ->> '$.answer' AS answer, d.person AS decider, d.at AS at,
+        d.detail ->> '$.text' AS text, d.detail ->> '$.control' AS control,
         d.detail ->> '$.replacement_line' AS replacement
         FROM lines l
         LEFT JOIN events d ON d.kind = 'decision' AND d.action = 'line_settled' AND d.item = l.id
@@ -198,20 +194,16 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
         kind: lineKind(slotA.text, slotB.text, line),
         status: line.status,
         answer: line.answer,
+        text: line.text ?? null,
+        control: line.control ?? null,
         decider: line.decider,
         at: line.at,
         replacement: line.replacement ?? null,
       }));
-      const choices = [
-        ...lineRows.flatMap(line => line.status === "decided" && (line.answer === "a" || line.answer === "b")
-          ? [{ span: line, side: line.answer === "a" ? "A" as const : "B" as const }]
-          : []),
-        ...compare(slotA.text, slotB.text).fromB.map(span => ({ span, side: "B" as const })),
-      ];
       const body = canonical({
         page, file: unit.file, document: unit.document, scan_use: unit.scan_use,
         scan_sha256: unit.scan_sha256 ?? null, rule, settled_at: unit.settled_at,
-        text: agreedText(slotA.text, slotB.text, choices),
+        text: settledText(slotA.text, slotB.text, rule, lineRows).text,
         readings: [slotA, slotB], lines,
       });
       records.push({ page, body, digest: await sha256(body) });

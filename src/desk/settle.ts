@@ -1,9 +1,10 @@
 import { hash } from "../accounts/session";
-import type { Item } from "./compare";
+import { settledText, type Closed, type Item } from "./compare";
 import { readable } from "./leases";
 import { eligible } from "./reading";
 
 export { eligible };
+export { settledText, type Closed } from "./compare";
 
 export type Side = { before: string; span: string; after: string };
 export type OfferedLine = {
@@ -48,7 +49,7 @@ type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "scan_ok"> & Item & 
   object: string | null; digest: string | null; scan_key: string | null;
 };
 
-async function rawText(scans: R2Bucket, objects: Map<string, unknown>, { object, page, digest }: Source) {
+async function rawText(scans: R2Bucket, objects: Map<string, unknown>, { object, page, digest }: Pick<Source, "object" | "page" | "digest">) {
   if (!object || !digest) return null;
   if (!objects.has(object)) {
     try {
@@ -115,6 +116,56 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
     console.warn(id);
   }
   return { state: "empty" };
+}
+
+export async function settledPage(db: D1Database, scans: R2Bucket, page: string) {
+  const unit = await db.prepare(`SELECT document, reading_b FROM units
+    WHERE id = ? AND settled_at IS NOT NULL AND text_use = 'publish'
+      AND NOT EXISTS (SELECT 1 FROM lines WHERE unit = units.id AND status = 'open')`)
+    .bind(page).first<{ document: string; reading_b: number }>();
+  if (!unit) return null;
+
+  const { results: pair } = await db.prepare(`SELECT u.id AS page, c.id AS comparison, c.detail ->> '$.rule' AS rule,
+      e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> u.id AS digest
+    FROM units u JOIN events b ON b.id = u.reading_b AND b.kind = 'work' AND b.action = 'reading' AND b.item = u.id
+    JOIN events c ON c.kind = 'items' AND c.action = 'compared' AND c.item = u.id
+      AND c.idem_key = 'comparison:' || u.id || ':' || substr(b.idem_key, length('attempt:') + 1)
+    CROSS JOIN json_each(c.detail) side
+    JOIN events w ON w.id = side.value AND w.kind = 'work' AND w.action = 'reading' AND w.item = u.id
+    JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
+      substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || u.id)) || ':ended'
+    WHERE u.id = ? AND ((side.key = 'a' AND w.id = u.reading_a) OR (side.key = 'b' AND w.id = u.reading_b))
+    ORDER BY side.key`).bind(page).all<Pick<Source, "page" | "object" | "digest"> & { comparison: number; rule: string }>();
+  if (pair.length !== 2) throw new Error(page + ": comparison or submission missing");
+  const objects = new Map<string, unknown>();
+  const a = await rawText(scans, objects, pair[0]);
+  const b = await rawText(scans, objects, pair[1]);
+  if (a === null || b === null) throw new Error(page + ": reading text missing or hash differs");
+
+  const { results: lines } = await db.prepare(`SELECT l.a_start, l.a_end, l.b_start, l.b_end, l.status,
+      e.id AS event, e.detail ->> '$.answer' AS answer, e.detail ->> '$.text' AS text
+    FROM lines l INDEXED BY lines_unit_status
+    LEFT JOIN ledger d ON d.unit = l.id AND d.work = 'settling'
+    LEFT JOIN events e ON e.id = d.event AND e.kind = 'decision' AND e.action = 'line_settled' AND e.item = l.id
+    WHERE l.unit = ? AND l.status IN ('decided', 'returned') AND l.comparison = ?`)
+    .bind(page, pair[0].comparison).all<Closed & { event: number | null }>();
+  if (lines.some(line => line.event === null)) throw new Error(page + ": line decision missing");
+  const { text, passages } = settledText(a, b, pair[0].rule, lines);
+  const revision = lines.reduce((latest, line) => Math.max(latest, line.event!), lines.length ? 0 : unit.reading_b);
+  return { page, document: unit.document, revision, rule: pair[0].rule, text,
+    passages: passages.map(p => ({ id: page + "/l" + p.line, text: p.text })) };
+}
+
+export async function settledDocument(db: D1Database, scans: R2Bucket, document: string) {
+  const { results } = await db.prepare(`SELECT id FROM units INDEXED BY units_document
+    WHERE document = ? ORDER BY holder_page`).bind(document).all<{ id: string }>();
+  const pages = [];
+  for (const { id } of results) {
+    const page = await settledPage(db, scans, id);
+    if (page === null) return null;
+    pages.push(page);
+  }
+  return pages;
 }
 
 export async function sitting(db: D1Database, person: string, sitting: number): Promise<{ median: number | null; count: number; points: number }> {

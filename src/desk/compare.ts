@@ -361,3 +361,35 @@ export function agreedText(a: string, b: string, choices: Choice[]): string {
   }
   return normalize(decoder.decode(result));
 }
+
+export type Closed = {
+  a_start: number; a_end: number; b_start: number; b_end: number;
+  status: "decided" | "returned"; answer: "a" | "b" | "text" | "neither"; text: string | null;
+};
+
+export function settledText(a: string, b: string, given: string, lines: Closed[]): { text: string; passages: { line: number; text: string }[] } {
+  if (given !== rule) throw new Error("comparison rule differs");
+  const { open, fromB } = compare(a, b);
+  const key = (span: Item) => [span.a_start, span.a_end, span.b_start, span.b_end].join(":");
+  const items = new Set(open.map(key));
+  const decided = new Set<string>();
+  const choices: Choice[] = fromB.map(span => ({ span, side: "B" }));
+  for (const line of lines) {
+    if (line.status === "returned") continue;
+    const span = key(line);
+    if (!items.has(span)) throw new Error("decision matches no open item: " + span);
+    if (decided.has(span)) throw new Error("duplicate final decision: " + span);
+    if (line.answer === "text") {
+      if (typeof line.text !== "string" || line.text.length === 0) throw new Error("typed answer text missing: " + span);
+      choices.push({ span: line, text: line.text });
+    } else if (line.answer === "a" || line.answer === "b") {
+      choices.push({ span: line, side: line.answer === "a" ? "A" : "B" });
+    } else {
+      throw new Error("final decision answer missing or invalid: " + span);
+    }
+    decided.add(span);
+  }
+  if (decided.size !== items.size) throw new Error("final decision missing for open item");
+  const text = agreedText(a, b, choices);
+  return { text, passages: text.split("\n").flatMap((text, i) => text === "" ? [] : [{ line: i + 1, text }]) };
+}

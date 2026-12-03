@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import { agreedText, compare, type Choice, type Item } from "../src/desk/compare";
 import { decideLine, recordReading } from "../src/desk/reading";
+import { settledDocument, settledPage, settledText, type Closed } from "../src/desk/settle";
 import { app } from "../src/index";
 import { agent, db, decide, fileRow, rows } from "./desk-fixtures";
 import { ageLinks, confirmEmail, device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
@@ -680,7 +681,6 @@ describe("typed text splice", () => {
   });
 });
 
-import { settledDocument, settledPage, settledText, type Closed } from "../src/desk/settle";
 
 it("An open line blocks English and a settled page yields ordered source passage ids", async () => {
   const { reviewer } = await desk();
