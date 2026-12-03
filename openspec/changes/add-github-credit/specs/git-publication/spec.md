@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Commit trailers follow each person's GitHub credit choice
-When the publication job makes a document's commit, it SHALL write one `Co-authored-by:` trailer per credited person who is neither deleted nor a project account, named by the handle: with the person's stored GitHub no-reply address when they chose GitHub credit and it matches the address pattern, and with `<handle>@users.noreply.stillalone.org` otherwise. It SHALL read the choice when it makes the commit, SHALL make no GitHub call for it, and SHALL never change a commit already made.
+When the publication job makes a document's commit, it SHALL write one `Co-authored-by:` trailer per credited person who is neither deleted nor a project account, named by the handle: followed by the address in angle brackets: the person's stored GitHub no-reply address when they chose GitHub credit and the stored value matches the anchored address pattern, and `<handle>@users.noreply.stillalone.org` otherwise. It SHALL read the choice when it makes the commit, SHALL make no GitHub call for it, and SHALL never change a commit already made.
 
 #### Scenario: Trailers for each kind of person
 - **GIVEN** a finished document credited to `ana` with credit on (`12+ana-gh@users.noreply.github.com`), `bea` with credit off, a deleted account and a project account
