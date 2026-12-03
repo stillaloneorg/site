@@ -142,6 +142,7 @@ const notices = {
   unavailable: "This page can no longer be settled.",
   project_paused: "This collection is paused.",
   bad_answer: "That answer was not recorded.",
+  no_text: "Write the highlighted part before you send it.",
   decision_reused: "That answer was not recorded.",
   unknown_line: "That line does not exist.",
 };
@@ -389,14 +390,24 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   expect(html).toMatch(/<mark\b[^>]*> silver<\/mark>/);
   for (const label of ["Reading A", "Reading B", "Neither", "Can't read it"]) expect(visible(html)).toContain(label);
   expect(visible(html)).toContain("Choose the reading that matches the page; the highlighted part is where they differ.");
+  const label = html.match(/<label\b[^>]*for="text"[^>]*>([\s\S]*?)<\/label>/)?.[1] ?? "";
+  expect(visible(label)).toBe("Write the highlighted part as the page shows it · pre-filled with reading A");
   const prompts = html.match(/<ul\b[^>]*class="review-prompts"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
   expect([...prompts.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(item => visible(item[1]))).toEqual([
-    "Choose reading A or B", "Neither: write the line yourself",
+    "Choose reading A or B", "Neither: write the highlighted part yourself",
     "Can't read it: records [illegible]", "Skip: no points, someone else gets the line",
   ]);
   expect(html).toMatch(/<dl\b[^>]*\bid="keys"[^>]*\bhidden\b[^>]*>/);
   expect(html).toMatch(/<script\b[^>]*\bsrc="\/assets\/review\/v1\/review\.js"[^>]*>/);
   expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*\brequired\b[^>]*>copper<\/textarea>/);
+  expect(visible(html)).toContain("Gap marks: [illegible] [?word?]");
+  const inserts = html.match(/<p id="inserts" hidden(?:="")?>([\s\S]*?)<\/p>/)?.[1];
+  expect(inserts).toBeDefined();
+  for (const [id, label] of [["ins-i", "[illegible]"], ["ins-q", "[?…?]"]]) {
+    const button = inserts?.match(new RegExp('<button\\b[^>]*\\bid="' + id + '"[^>]*>[\\s\\S]*?<\\/button>'))?.[0];
+    expect(button).toMatch(/\btype="button"/);
+    expect(visible(button ?? "")).toBe(label);
+  }
   for (const value of ["a", "b", "illegible", "text"]) {
     const button = html.match(/<button\b[^>]*>/gi)?.find(tag =>
       tag.includes('name="answer"') && tag.includes('value="' + value + '"'));
@@ -492,6 +503,20 @@ it("A POST after the pair or rights change writes nothing", async () => {
   expect(await snapshot()).toEqual(before);
 });
 
+// The server cannot tell a whole line from a span, so only the words on the page guard against it; this test pins those words and records that the text is stored as typed.
+it("A Neither text equal to the whole line is stored as typed", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1);
+  const { fields, html } = await offer(reviewer.browser);
+  expect(fields.line).toBe(sheet.lines[0].id);
+  expect(html).toMatch(/<mark\b[^>]*> copper<\/mark>/);
+  expect(visible(html)).toContain("Write the highlighted part as the page shows it · pre-filled with reading A");
+  expect(visible(html)).toContain("Neither: write the highlighted part yourself");
+  await settled(reviewer, fields, "text", { text: one[0] });
+  const { detail } = await decisionEvent(fields.line, reviewer.person);
+  expect(detail.text).toBe(one[0]);
+});
+
 it("A corrected text reaches the original and a bare Neither keeps its replacement open", async () => {
   const { reviewer } = await desk();
   const a = "Pin copper\nWrap raincoat here\nInk amber", b = "Pin silver\nWrap rain-\ncoat here\nInk teal";
@@ -500,10 +525,12 @@ it("A corrected text reaches the original and a bare Neither keeps its replaceme
   const { fields } = await offer(reviewer.browser);
   expect(fields.line).toBe(sheet.lines[0].id);
   await refused(reviewer.browser, fields, "neither", "bad_answer");
-  for (const text of ["", "bad\u0085mark", "é".repeat(32769)]) {
+  for (const text of ["bad\u0085mark", "é".repeat(32769)]) {
     await refused(reviewer.browser, fields, "text", "bad_answer", { text });
   }
-  await refused(reviewer.browser, fields, "text", "bad_answer", { text: "   " });
+  for (const text of ["", "   ", " \n\t "]) {
+    await refused(reviewer.browser, fields, "text", "no_text", { text });
+  }
   const typed = "faded\tink";
   const first = await settled(reviewer, fields, "text", { text: typed });
   const second = await offer(reviewer.browser, first.url.href);

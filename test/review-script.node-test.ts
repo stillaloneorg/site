@@ -16,17 +16,21 @@ function input(initial: string, disabled = false) {
 function linePage(t: TestContext) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const held = input("", true), delay = input("0");
-  const text = { ...input("reading A"), readOnly: false };
+  const text = { ...input("reading A"), readOnly: false, selectionStart: 0, selectionEnd: 0, focused: false,
+    setSelectionRange(start: number, end: number) { this.selectionStart = start; this.selectionEnd = end; },
+    focus() { this.focused = true; },
+  };
   const submissions: { answer: string | null; delay: string }[] = [];
   const form = Object.assign(new EventTarget(), {
     submit() { submissions.push({ answer: held.disabled ? null : held.value, delay: delay.value }); },
   });
   const undo = { hidden: true };
   const heldName = { textContent: "" }, keys = { hidden: true };
+  const inserts = { hidden: true }, insI = new EventTarget(), insQ = new EventTarget();
   const button = new EventTarget();
   const skip = new EventTarget(), stop = new EventTarget();
   const elements: Record<string, unknown> = { decide: form, held, delay, undo, text, keys,
-    "held-name": heldName, "undo-button": button, skip, stop };
+    "held-name": heldName, "undo-button": button, "ins-i": insI, "ins-q": insQ, inserts, skip, stop };
   for (const [id, value] of [["answer-a", "a"], ["answer-b", "b"], ["answer-i", "illegible"]] as const) {
     elements[id] = { click: () => choose(value) };
   }
@@ -46,7 +50,7 @@ function linePage(t: TestContext) {
     assert.equal(submissions.length, before);
     assert.equal(undo.hidden, false);
   }
-  return { choose, submissions, held, delay, undo, heldName, keys, text, skip, stop, button, document, window };
+  return { choose, submissions, held, delay, undo, heldName, keys, text, inserts, insI, insQ, skip, stop, button, document, window };
 }
 
 for (const [title, cancel] of [
@@ -171,4 +175,67 @@ test("The textarea is read-only during the wait and editable after Undo", t => {
 
 test("The script reveals the keys legend", t => {
   assert.equal(linePage(t).keys.hidden, false);
+});
+
+test("The inserts are shown when the script runs", t => {
+  assert.equal(linePage(t).inserts.hidden, false);
+});
+
+test("[illegible] goes in at the cursor", t => {
+  const { text, insI } = linePage(t);
+  for (const end of [4, 10]) {
+    text.value = "Pin copper";
+    text.setSelectionRange(4, end);
+    text.focused = false;
+    insI.dispatchEvent(new Event("click"));
+    assert.equal(text.value, end === 4 ? "Pin [illegible]copper" : "Pin [illegible]");
+    assert.equal(text.selectionStart, 15);
+    assert.equal(text.selectionEnd, 15);
+    assert.equal(text.focused, true);
+  }
+});
+
+test("[?…?] wraps the selection", t => {
+  const { text, insQ } = linePage(t);
+  text.value = "Pin copper";
+  text.setSelectionRange(4, 10);
+  insQ.dispatchEvent(new Event("click"));
+  assert.equal(text.value, "Pin [?copper?]");
+  assert.equal(text.selectionStart, 14);
+  assert.equal(text.selectionEnd, 14);
+  assert.equal(text.focused, true);
+});
+
+test("[?…?] with no selection leaves the cursor between the marks", t => {
+  const { text, insQ } = linePage(t);
+  text.value = "Pin copper";
+  text.setSelectionRange(4, 4);
+  insQ.dispatchEvent(new Event("click"));
+  assert.equal(text.value, "Pin [??]copper");
+  assert.equal(text.selectionStart, 6);
+  assert.equal(text.selectionEnd, 6);
+  assert.equal(text.focused, true);
+});
+
+test("A held answer takes no insert", t => {
+  const page = linePage(t);
+  page.text.value = "Pin copper";
+  page.text.setSelectionRange(4, 10);
+  page.choose("a");
+  assert.equal(page.text.readOnly, true);
+  for (const button of [page.insI, page.insQ]) {
+    button.dispatchEvent(new Event("click"));
+    assert.equal(page.text.value, "Pin copper");
+    assert.equal(page.text.selectionStart, 4);
+    assert.equal(page.text.selectionEnd, 10);
+  }
+  page.button.dispatchEvent(new Event("click"));
+  page.insI.dispatchEvent(new Event("click"));
+  assert.equal(page.text.value, "Pin [illegible]");
+  assert.equal(page.text.selectionStart, 15);
+  assert.equal(page.text.selectionEnd, 15);
+});
+
+test("The script stays within 2,400 bytes", () => {
+  assert.ok(readFileSync(script).byteLength <= 2400);
 });

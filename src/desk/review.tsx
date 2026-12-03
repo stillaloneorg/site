@@ -51,6 +51,7 @@ const refusals: Record<string, string> = {
   unavailable: "This page can no longer be settled.",
   project_paused: "This collection is paused.",
   bad_answer: "That answer was not recorded.",
+  no_text: "Write the highlighted part before you send it.",
   decision_reused: "That answer was not recorded.",
   unknown_line: "That line does not exist.",
 };
@@ -122,9 +123,10 @@ function RobertsonPanel({ line, collection, sitting, served_at, skip, timing }: 
         <p>Choose the reading that matches the page; the highlighted part is where they differ.</p>
         <div class="quiet-row">
           <details class="neither" id="neither"><summary>Neither</summary>
-            <div class="editor"><label for="text">Write the line as the page shows it <span>· pre-filled with reading A</span></label>
+            <div class="editor"><label for="text">Write the highlighted part as the page shows it <span>· pre-filled with reading A</span></label>
               <textarea name="text" id="text" required>{line.a.span.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "")}</textarea>
-              <p>Gap marks: <code>[illegible]</code> <code>[?…?]</code></p>
+              <p>Gap marks: <code>[illegible]</code> <code>[?word?]</code></p>
+              <p id="inserts" hidden><button class="btn btn-quiet btn-sm" type="button" id="ins-i">[illegible]</button> <button class="btn btn-quiet btn-sm" type="button" id="ins-q">[?…?]</button></p>
               <button class="btn btn-primary" type="submit" name="answer" value="text" data-name="your text">Record text</button>
             </div>
           </details>
@@ -133,7 +135,7 @@ function RobertsonPanel({ line, collection, sitting, served_at, skip, timing }: 
         </div>
         <ul class="review-prompts">
           <li>Choose reading A or B</li>
-          <li>Neither: write the line yourself</li>
+          <li>Neither: write the highlighted part yourself</li>
           <li>Can't read it: records [illegible]</li>
           <li>Skip: no points, someone else gets the line</li>
         </ul>
@@ -185,6 +187,7 @@ review.post("/line", ...postGuards, async c => {
     || typeof line !== "string" || !line || typeof scan !== "string"
     || served_at === null || sitting === null || (fields.delay !== "0" && fields.delay !== "5")
     || (answer === "text" && typeof text !== "string")) return refuse("bad_answer");
+  if (answer === "text" && !(text as string).trim()) return refuse("no_text");
   try {
     const result = await decideLine(c.env.DB, {
       line, decision, person: c.var.person!.id,

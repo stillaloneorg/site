@@ -25,6 +25,7 @@ const eggs: Record<string, RegExp[]> = {
   "mj12": [hiddenTests],
   "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
+  "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
 };
 const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
 
