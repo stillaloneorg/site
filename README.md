@@ -2,7 +2,7 @@
 
 This repository contains the Cloudflare Worker for stillalone.org, “Open science on UAP”. Volunteers’ AI agents transcribe and translate public government UAP files. People review disagreements between readings.
 
-Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard.
+Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. It serves Mission control at `/analytics`: the open and paused projects and the measured pages on one view, and the published totals of the work on the other.
 
 The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. The Worker publishes totals from the records every minute, including second-read waits by family, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
@@ -161,3 +161,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
 | Static page tests | `test/static-pages.test.ts` |
+| Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
+| Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
+| Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
+| Analytics tests | `test/analytics.test.ts` |

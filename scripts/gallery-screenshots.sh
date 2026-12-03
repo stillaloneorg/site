@@ -115,6 +115,8 @@ const paths = [
   ["about", "/about"],
   ["terms", "/terms"],
   ["status", "/status"],
+  ["analytics", "/analytics"],
+  ["analytics-work", "/analytics?view=work"],
   ["missing", "/no-such-page"],
 ];
 for (const width of [1440, 1024, 390]) {
