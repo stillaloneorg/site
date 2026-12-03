@@ -248,6 +248,17 @@ export async function placing(db: D1Database, target: Target): Promise<Placing> 
     period: target.period,
     collection: target.collection,
   };
+  if (scope.collection !== null) {
+    try {
+      const collection = await db.prepare(
+        "SELECT id FROM projects WHERE id = ? AND kind = 'collection' AND state IN ('open', 'paused')",
+      ).bind(scope.collection).first<string>("id");
+      if (!collection) scope.collection = null;
+    } catch {
+      // Keep the requested collection when the registry is unavailable, as the page does.
+    }
+  }
+  const provided = target.kept && target.kept.month !== utcMonth(target.at) ? undefined : target.kept;
   const opened = target.opened ?? openedKinds;
   let id: string | null = null;
   try {
@@ -264,11 +275,11 @@ export async function placing(db: D1Database, target: Target): Promise<Placing> 
       ).bind(target.person).first<string>("id");
     }
   } catch {
-    return blank(scope, "unavailable", target.at, (target.kept !== undefined ? target.kept : fresh(target.at))?.asOf ?? null);
+    return blank(scope, "unavailable", target.at, (provided !== undefined ? provided : fresh(target.at))?.asOf ?? null);
   }
-  if (!id) return blank(scope, "unknown", target.at, (target.kept !== undefined ? target.kept : fresh(target.at))?.asOf ?? null);
+  if (!id) return blank(scope, "unknown", target.at, (provided !== undefined ? provided : fresh(target.at))?.asOf ?? null);
 
-  const kept = target.kept !== undefined ? target.kept : await readBoards(db, target.at);
+  const kept = provided !== undefined ? provided : await readBoards(db, target.at);
   if (!kept) return blank(scope, "unavailable", target.at, null);
 
   const built = buildBoards(kept, scope, opened);

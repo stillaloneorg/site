@@ -108,6 +108,9 @@ async function unopenedAward(work: "translation" | "bilingual_passage" | "check"
 }
 
 async function denmarkExample() {
+  // plain insert: no writer yet (row 08)
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES (?, ?, ?, ?, 'sample', 0)`).bind("denmark", "collection", "open", '{"title":"Denmark"}').run();
   await addTeam("t", "Team T");
   await readers("t");
   await db.exec("UPDATE units SET collection = 'denmark' WHERE id = 'p1'");
@@ -273,10 +276,9 @@ it("Boundary ties, handles below the list and You use the same ranks", async () 
   // December awards below would split this tie. All time still shows it; this month would not.
   const observedAt = Math.floor(Date.now() / 1000);
   const tied = board(buildBoards(await read(observedAt), { view: "people", period: "all", collection: null }), "settling");
-  const n = tied.moreTied;
-  expect(n).toBeGreaterThan(0);
+  expect(tied.moreTied).toBe(5);
   const tiedPage = await body(await app.request("https://site.test/rankings?period=all", undefined, testEnv()));
-  expect(section(tiedPage, "settling")).toContain(`and ${n} more tied · use Find a volunteer`);
+  expect(section(tiedPage, "settling")).toContain("and 5 more tied · use Find a volunteer");
 
   // Two leaders, seven at third and three at tenth. Ten more settlers score one line each.
   const linesPerPerson = [4, 4, ...Array(7).fill(3), 2, 2, 2, ...Array(10).fill(1)];
@@ -318,8 +320,11 @@ it("Deletion removes identity and keeps team points", async () => {
   await settle("a2:2", "s");
   const kept = await read(at);
   expect(scores(buildBoards(kept, people), "overall")).toEqual([["@settler", 20], ["@alice", 10], ["@blair", 10]]);
-  const before = buildBoards(kept, teams);
-  expect(scores(before, "overall")).toEqual([["Team T", 40]]);
+  const before = {
+    month: buildBoards(kept, teams),
+    all: buildBoards(kept, { ...teams, period: "all" }),
+  };
+  expect(scores(before.month, "overall")).toEqual([["Team T", 40]]);
   expect((await placing(db, { ...choice, person: "s" })).boards.overall).toEqual({ place: 1, points: 20 });
 
   await deleteAccount(db, { person: "s", at: at + 1 });
@@ -328,13 +333,15 @@ it("Deletion removes identity and keeps team points", async () => {
   }
   expect(board(buildBoards(await read(at + 59), people), "overall").entries[0].name).toBe("@settler");
   const refreshed = await read(at + 60);
-  const after = buildBoards(refreshed, people);
-  expect(leader(board(after, "overall"))).toMatchObject({ first: { name: "@alice", place: 1 }, tied: 1 });
-  for (const b of after) {
-    expect(b.ranking.map(e => e.name)).not.toContain("@settler");
-    expect(b.ranking.map(e => e.id)).not.toContain("s");
+  for (const period of ["month", "all"] as const) {
+    const after = buildBoards(refreshed, { ...people, period });
+    expect(leader(board(after, "overall"))).toMatchObject({ first: { name: "@alice", place: 1 }, tied: 1 });
+    for (const b of after) {
+      expect(b.ranking.map(e => e.name)).not.toContain("@settler");
+      expect(b.ranking.map(e => e.id)).not.toContain("s");
+    }
+    expect(buildBoards(refreshed, { ...teams, period })).toEqual(before[period]);
   }
-  expect(buildBoards(refreshed, teams)).toEqual(before);
 });
 
 it("The finder and You distinguish no place, unknown identity and a failed read", async () => {
@@ -421,6 +428,28 @@ it("The lookup counts kinds only in the chosen collection", async () => {
   expect(result.boards.reading?.points).toBe(10);
   const everywhere = await placing(db, { ...choice, collection: null, person: "reader-a", at: at + 30 });
   expect(everywhere.kinds.reading).toEqual({ points: 20, units: 2 });
+  expect(everywhere.url).toBe("/rankings");
+  const closed = { ...choice, collection: "closed-one", person: "reader-a", at: at + 30 };
+  expect(await placing(db, closed)).toEqual(everywhere);
+  expect(await placing(failingDb(/FROM projects/i), closed)).toEqual({
+    ...everywhere, status: "no_place", boards: {}, kinds: {}, url: "/rankings?collection=closed-one",
+  });
+});
+
+it("The lookup ignores kept rows from a different UTC month", async () => {
+  await readers();
+  const a = await first(december - 60);
+  await second(a.id, [], december - 60);
+  const november = await read(december - 1);
+  for (const unit of ["p2", "p3"]) {
+    await page(unit);
+    const b = await first(at, unit, "first-" + unit);
+    await second(b.id, [], at, unit, "second-" + unit);
+  }
+  const result = await placing(db, { ...choice, person: "reader-a", kept: november });
+  expect(result.boards.reading).toEqual({ place: 1, points: 20 });
+  expect(result.kinds.reading).toEqual({ points: 20, units: 2 });
+  expect(result.asOf).toBe(at);
 });
 
 it("The lookup matches the page", async () => {
@@ -692,10 +721,10 @@ it("Teams with no team awards and tied leaders", async () => {
   expect(peopleHtml).toContain("First in Settling · @" + [...handles].sort()[0] + " and 1 more tied");
 
   const teamNames = ["Bravo", "Alpha"];
-  await addTeam("tb", teamNames[0]);
-  await addTeam("ta", teamNames[1]);
-  await addPerson("m-bravo", "member_b", "tb");
-  await addPerson("m-alpha", "member_a", "ta");
+  await addTeam("ta", teamNames[0]);
+  await addTeam("tb", teamNames[1]);
+  await addPerson("m-bravo", "member_b", "ta");
+  await addPerson("m-alpha", "member_a", "tb");
   await page("p2");
   const tied = await first(t, "p2", "first-p2");
   await second(tied.id, ["one", "two"], t, "p2", "second-p2");
