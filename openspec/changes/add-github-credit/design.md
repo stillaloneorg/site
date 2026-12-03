@@ -16,7 +16,7 @@ Facts read on `main` at `a763e22` (rows 01 to 10, 22, 24, 25 and 26) and on row 
 
 GitHub facts [measured: GitHub Docs, read 2026-12-03]:
 
-- G1. A commit counts on a profile when its address is one of the account's addresses or its GitHub no-reply address, it is on the default branch, and the repository is not a fork ("Troubleshooting missing contributions"). Co-authored commits count ("Contributions on your profile"; "Creating a commit with multiple authors": "use an email address associated with their account").
+- G1. A commit counts on a profile when its address is one of the account's addresses or its GitHub no-reply address, it is on the default branch, and the repository is not a fork; and in addition at least one of: the person is a collaborator on the repository or a member of its organisation, has forked it, or has opened a pull request or issue in it ("Profile contributions reference"; "Troubleshooting missing contributions" omits the second part). Co-authored commits count ("Contributions on your profile"; "Creating a commit with multiple authors": "use an email address associated with their account"). Whatever the profile shows, the commit page names and links the account.
 - G2. For an account created after 18 July 2017 the no-reply address is `ID+USERNAME@users.noreply.github.com`; an older account gets the ID form by turning "Keep my email address private" off and on. Commits already made with the ID form stay attributed after a username change; the older form without the ID does not ("Email addresses reference"; "Username reference"). The Docs do not say whether NEW commits that use the old username in the ID form count.
 - G3. "For users who have authorized scopes for the application, the user won't be shown the OAuth authorization page" ("Authorizing OAuth apps", the `scope` parameter). The sentence sits in the text about an omitted `scope`; the site sends `scope=user:email`, which the person already granted, so one click is [estimated: this sentence; checked on staging in task 5.2]. GitHub still asks a person who is signed out of GitHub, or has several GitHub accounts signed in, to sign in or pick one.
 - G4. Unauthenticated REST calls are limited to 60 an hour per IP address ("Rate limits for the REST API").
@@ -33,8 +33,8 @@ Non-goals: a profile or account page and its "Disconnect GitHub" control (row 21
 
 A section "GitHub credit" on `/dashboard`, in the third column after "My points". It is not shown on a project account. Two states, read from the session (D-2):
 
-- **Off.** "Optional. Commits of documents you worked on can name your GitHub account, so they count on your GitHub profile. This shows publicly, and permanently, which GitHub account is @<handle>." For an account with no GitHub link, one more sentence (Question 1 (a)): "This also connects your GitHub account for signing in; stopping credit leaves it connected." A form `POST /account/github-credit` with `on=1` and the button "Credit my GitHub account".
-- **On.** "On: new commits credit GitHub account <login>. Commits already made keep what they say." A form `POST /account/github-credit` with `on=0` and the button "Stop crediting".
+- **Off.** "Optional. Commits of documents you worked on can name your GitHub account, and GitHub can count them on your profile. This shows publicly, and permanently, which GitHub account is @<handle>." For an account with no GitHub link, one more sentence (Question 1 (a)): "This also connects your GitHub account for signing in; stopping credit leaves it connected." A form `POST /account/github-credit` with `on=1` and the button "Credit my GitHub account".
+- **On.** "On: new commits credit GitHub account <login>. Commits already made keep what they say." Then (Question 4 (a)): "GitHub counts them on your profile once you have forked the archive." with the link "Fork the archive on GitHub" to `https://github.com/stillaloneorg/<archive>/fork` (`archive-staging` on staging, `archive` in production, as row 13's `archiveFor`). A form `POST /account/github-credit` with `on=0` and the button "Stop crediting".
 
 The section shows On only when `github_credit` matches `CREDIT_ADDRESS` (D-4), and takes the login from that match. After an attempt that changed nothing it shows one fixed line from `?github_credit=<code>` (D-3) in a `Notice` of kind `error`. Existing classes (`btn btn-quiet`, `Notice`) only: no new stylesheet, no script, no colour. When row 21 builds the account page, its GitHub row takes over this control; that is row 21's work.
 
@@ -62,7 +62,7 @@ In this order, each step ending the branch with a 303:
 
 1. The signed-in person is not the one in the cookie: signed out → `/sign-in?next=/dashboard`; another person → `/dashboard?github_credit=failed`. No code is exchanged.
 2. `error=access_denied` → `cancelled`; any other `error`, or no `code` → `failed`.
-3. Exchange the code and read `GET /user` for `id` and `login` (the identity read is split so this branch skips `GET /user/emails`; `matchGitHub` keeps reading both). `creditAddress(id, login)` returns `null` → `failed`.
+3. Exchange the code through the existing `identity()`, which now also returns `login` from the `GET /user` it already reads (the emails it reads are unused here). `creditAddress(id, login)` returns `null` → `failed`.
 4. One guarded write, chosen by the person's `github_id` from the session:
 
 | Person's `github_id` | Write | Result when exactly one row changed | Otherwise |
@@ -77,7 +77,7 @@ A failure logs one fixed line, never the code, the state, the token, the login o
 
 ### D-4. The address
 
-`src/accounts/github.ts` exports one anchored pattern, `CREDIT_ADDRESS` = `^([1-9][0-9]{0,15})\+([A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})@users\.noreply\.github\.com$`, and `creditAddress(id, login)`, which builds `<id>+<login>@users.noreply.github.com` from a positive safe integer and a string and returns it only if the whole result matches the pattern; otherwise `null`. The login part follows GitHub's username rule [estimated: GitHub's sign-up rule, 1 to 39 letters, digits and single inner hyphens]. The pattern admits no space, `<`, `>` or line break. The Dashboard (D-1) and the commit step (D-6) use the same pattern on the stored value.
+`src/accounts/github.ts` exports one anchored pattern, `CREDIT_ADDRESS` = `^([1-9][0-9]{0,15})\+([A-Za-z0-9_-]{1,39})@users\.noreply\.github\.com$`, and `creditAddress(id, login)`, which builds `<id>+<login>@users.noreply.github.com` from a positive safe integer and a string and returns it only if the whole result matches the pattern; otherwise `null`. The id part fits a JavaScript safe integer [estimated: `Number.MAX_SAFE_INTEGER` has 16 digits]. The login part is wider than GitHub's sign-up rule so that legacy logins (with `--` or a trailing hyphen) and managed-account logins (with `_`) still pass [estimated: GitHub's sign-up rule is 1 to 39 letters, digits and single inner hyphens]. The pattern admits no space, `<`, `>` or line break. The Dashboard (D-1) and the commit step (D-6) use the same pattern on the stored value.
 
 The whole address is stored. After a GitHub username change, commits already made stay attributed (G2); whether new commits under the old username count is not documented [estimated: GitHub keys the ID form by id], and turning credit off and on again stores the new username. No GitHub call is made at commit time.
 
@@ -126,7 +126,7 @@ One sentence added to `src/accounts/terms.tsx`, after the handle line: "If you c
 ## Expected cost (P21)
 
 - Dashboard: two short paragraphs and one form [estimated: under 1 KB of HTML]; no script, no stylesheet change, no new request. The page stays within row 22's budget.
-- Turning on: one redirect to GitHub and back, two GitHub calls (token exchange, `GET /user`) and one D1 write [estimated: the calls of a GitHub sign-in minus `GET /user/emails`].
+- Turning on: one redirect to GitHub and back, the three GitHub calls of a sign-in (token exchange, `GET /user`, `GET /user/emails`) and one D1 write [estimated: `identity()` in `src/accounts/github.ts`]. Splitting out `GET /user/emails` would save one call once per person and edit the sign-in path, so it is not done.
 - Commit step: no added call; one more column in a read row 13 already makes.
 
 ## Risks
@@ -136,6 +136,9 @@ One sentence added to `src/accounts/terms.tsx`, after the handle line: "If you c
 - **Private archive.** While the archive repository is private, a person outside the organisation may not see the credit on their profile [unverified: the GitHub Docs copies read do not cover it].
 - **Merge method.** Credit needs the trailer on the commit that lands on `main` (G1). A merge commit or a rebase keeps the App's commit; a squash keeps it only if the message is kept [estimated: GitHub Docs; checked on staging in task 5.2].
 - **GitHub account deleted later.** The trailer then links to nobody [accepted].
+- **Profile counting needs one more step.** Under G1 a volunteer who only runs agents is not a collaborator and has opened nothing in the archive, so their commits count on their profile only after they fork it (Question 4). The commit page names their account either way. Task 5.2 runs with Fred's account, a member of the organisation, so it proves the trailer only; task 5.2a checks a non-member account.
+- **Slow return from GitHub.** If GitHub returns after `sa_oauth` has expired [measured: 600 s, `lifetimes` in `src/accounts/session.ts`], the existing state check sends the person to `/sign-in?github=failed` and nothing changes [accepted: they press the button again].
+- **Whichever GitHub session the browser holds.** For an email account, a GitHub account that already authorised the app returns without a page (G3), so the link goes to the GitHub account signed in in that browser; the person sees its login in the On state at once [accepted: "Stop crediting" undoes the credit; the link stays until row 21's "Disconnect"].
 
 ## Rollback
 
@@ -150,8 +153,9 @@ Revert the code; the column stays and is ignored, and the commit step falls back
 The design above is written for the suggested answers; each other answer names what it changes.
 
 1. **Can a person who signed in by email link use GitHub credit?** (a) Yes, with the same button: GitHub asks them to authorise Still Alone once, and their GitHub account is then connected to their Still Alone account, so they can also sign in with GitHub; stopping credit leaves that connected until row 21 adds "Disconnect". (b) Yes, credit only: GitHub is not connected for sign-in; this needs its own check that two accounts do not credit the same GitHub account (D-3's second row changes). (c) Not at launch: the section is shown only to people who signed in with GitHub (D-3's second row goes). Suggested: (a). It is the same code as for GitHub sign-ins, newcomers who signed up by email get the same credit, and it matches the "Connect GitHub" row of the approved account mockup.
-2. **The Terms gain one sentence (D-9). Does the version rise?** (a) Yes, to `2`, as row 04's rule says for any change of Terms text: each existing account sees "The Terms have changed" once at its next sign-in. Production has no accounts yet, so only staging accounts see it. (b) No Terms change at all; the switch's own sentence is the only notice, and the deletion line stays as it is. Suggested: (a). It follows the rule in force and costs nothing before launch; (b) would leave the deletion line wrong for people who chose credit.
+2. **Do the Terms gain the sentence of D-9?** (a) Yes, and by row 04's rule for any change of Terms text the version rises to `2`: each existing account sees "The Terms have changed" once at its next sign-in. Production has no accounts yet, so only staging accounts see it. A person already signed in can turn credit on before accepting version 2; the switch's own sentence gives the same notice. (b) No Terms change at all; the switch's own sentence is the only notice, and the deletion line stays as it is. Suggested: (a). It follows the rule in force and costs nothing before launch; (b) would leave the deletion line wrong for people who chose credit.
 3. **Is the choice offered at sign-up too?** (a) No, only on the Dashboard, off until the person turns it on. (b) Also an unticked box on the sign-up page of people who sign up with GitHub. Suggested: (a). Sign-up stays as short as it is now (P123), and the choice sits next to its explanation.
+4. **GitHub counts the commits on a volunteer's profile only if they are a collaborator or member, or have forked the archive, or opened an issue or pull request in it (G1). What does the page do about it?** (a) The On state says so in one line with a link "Fork the archive on GitHub": one more click on GitHub, once. (b) Nothing on the page: the commit page names and links the account, and the profile counts it only for people who happen to meet GitHub's rule. (c) Make volunteers collaborators of the archive: needs an App with admin rights and an invitation each person must accept; not suggested. Suggested: (a). It is the only way most volunteers get the profile credit the switch is for, and it costs one link. While the archive is private, the fork link works only for members.
 
 ## Review notes
 
@@ -170,8 +174,21 @@ Draft `27d954a` was reviewed read-only by Astra (Codex, high): approve-with-fixe
 | Trailer notation read as missing angle brackets | Grok (blocker) | Accepted as a clarity fix: D-6 now spells the brackets and an example; the spec's example already had them |
 | Rename: Docs prove only past commits; one-click claim rests on a sentence about an omitted `scope`; private-profile claim unsupported; managed accounts | Astra, Neon | Accepted: G2, G3, D-4 and Risks qualified; staging check in task 5.2 |
 | Public work opens only after both halves are live | Astra | Accepted (task 5.4) |
-| `on=0` and invalid `on`; Notice kind; cite row 13 D-6 step 3; split `GET /user` from `GET /user/emails` | Neon | Accepted |
+| `on=0` and invalid `on`; Notice kind; cite row 13 D-6 step 3; split `GET /user` from `GET /user/emails` | Neon | Accepted (the split was later cut on Fable's review) |
 | Drop Question 2: row 04's rule already decides the version | Astra, Neon | Refused: the integrator's brief puts the version to Fred because re-acceptance touches every account; the question now states the rule and suggests following it, and option (b) of the draft (text change under the same version) is removed |
 | Clear the OAuth cookies on sign-out | Grok | Refused: the person id in the cookie already stops a swap; one less edit |
 | Cut the `github_id` link for email accounts, and the Terms edit | Grok | Refused: the link is Question 1 for Fred; without the Terms edit the deletion line would be wrong for people who chose credit |
 | D-3 and D-9 assume the suggested answers | Grok (nit) | Accepted: the Questions section says so and each option names what it changes |
+
+The final text (`5de5860`) was then reviewed by Fable, because the three verdicts differed (P126): approve-with-fixes. One commit applied its findings:
+
+| Finding | Outcome |
+| --- | --- |
+| Blocker: G1 missed GitHub's second condition (collaborator or member, fork, or an opened issue or pull request), so most volunteers' commits would not count and Fred's own staging check could not show it | Accepted after reading "Profile contributions reference" (2026-12-03): G1 corrected, the Off sentence softened, the On state's fork line, Question 4, a Risk, task 5.2a |
+| The `git-publication` requirement sentence was garbled | Accepted: rewritten with the literal form |
+| The proposal still asked whether the version rises | Accepted: aligned with Question 2 |
+| The login pattern refused real legacy and managed logins | Accepted: `[A-Za-z0-9_-]{1,39}` (D-4) |
+| An expired OAuth cookie on a slow return; the GitHub session the browser holds; turning credit on before re-accepting the Terms | Accepted: one line each (Risks, Question 2) |
+| Copy and placement differ from the mockup and are the writer's | Accepted: put to Fred in the proposal |
+| Splitting `GET /user` from `GET /user/emails` edits sign-in to save one call | Accepted: cut (D-3 step 3, Expected cost) |
+| The four-case scenario; untagged figures | Accepted: split in two; figures tagged |

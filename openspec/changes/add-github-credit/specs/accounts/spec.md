@@ -7,8 +7,8 @@ A signed-in person who is not a project account SHALL find on the Dashboard a "G
 - **GIVEN** a signed-in person whose account is linked to GitHub id 583231, credit off
 - **WHEN** they press "Credit my GitHub account" and the fake GitHub returns id 583231 and login `octo-cat` without an authorisation page
 - **THEN** `people.github_credit` is `583231+octo-cat@users.noreply.github.com`
-- **AND** the Dashboard shows the section On with `octo-cat` and the button "Stop crediting"
-- **AND** no event is written, `GET /user/emails` is not called, and no log line contains the login or the address
+- **AND** the Dashboard shows the section On with `octo-cat`, the link "Fork the archive on GitHub" and the button "Stop crediting"
+- **AND** no event is written and no log line contains the login or the address
 
 #### Scenario: A person who signed in by email connects GitHub in the same step
 - **GIVEN** a signed-in person with no linked GitHub id, whose Dashboard says that turning credit on also connects GitHub for signing in, and no account linked to GitHub id 77
@@ -21,10 +21,14 @@ A signed-in person who is not a project account SHALL find on the Dashboard a "G
 - **THEN** neither person's `github_id` nor `github_credit` changes
 - **AND** the Dashboard shows "GitHub signed in as another account than the one linked to @<handle>. Nothing changed." and "That GitHub account belongs to another Still Alone account. Nothing changed." respectively
 
-#### Scenario: Only the person's own POST can turn credit on
-- **WHEN** a signed-in person follows a link to `/auth/github` and GitHub returns their linked id; a `POST /account/github-credit` arrives without the site's own Origin header; and person A posts `on=1`, signs out, person B signs in in the same browser, and GitHub returns
-- **THEN** the first signs them in as today with `github_credit` still null, the second answers 403, and the third exchanges no code, changes neither account and shows "GitHub credit could not be turned on. Try again."
-- **AND** a callback for a credit flow reaching a signed-out browser redirects to `/sign-in?next=/dashboard` and changes nothing
+#### Scenario: A link or a foreign POST cannot turn credit on
+- **WHEN** a signed-in person follows a link to `/auth/github` and GitHub returns their linked id, and separately a `POST /account/github-credit` arrives without the site's own Origin header
+- **THEN** the first signs them in as today with `github_credit` still null, and the second answers 403
+
+#### Scenario: A credit flow returning to another person or a signed-out browser changes nothing
+- **WHEN** person A posts `on=1`, signs out, person B signs in in the same browser, and GitHub returns; and in another browser a credit flow returns after its person signed out
+- **THEN** the first exchanges no code, changes neither account and shows "GitHub credit could not be turned on. Try again."
+- **AND** the second redirects to `/sign-in?next=/dashboard` and changes nothing
 
 #### Scenario: A cancelled or failed GitHub step changes nothing
 - **WHEN** GitHub returns `error=access_denied` to a credit flow, and in another flow the fake GitHub fails the code exchange
