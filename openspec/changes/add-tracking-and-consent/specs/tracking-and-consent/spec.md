@@ -109,9 +109,9 @@ For GA4 it SHALL configure GA4 once and only then append Google's `gtag.js` for 
 - host-only cookies of 180 days;
 - Google signals and ad personalisation off.
 
-For Clarity it SHALL skip when `location.search` is not empty, or when `location.hash` is not empty and names no element `id` on the page. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`.
+For Clarity it SHALL skip when the address has a `?` before any fragment, or when `location.hash` is not empty and names no element `id` on the page. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`.
 
-After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, expire `_clck` and `_clsk` and reload the page when the recordings cookie no longer reads `granted`. `measure.js` itself SHALL push no other command or event; what each vendor's script sends on its own is checked on real requests (design D-5). The page SHALL work unchanged when any of these scripts fails to load.
+After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, expire `_clck` and `_clsk` and reload the page when the recordings cookie no longer reads `granted`. `measure.js` itself SHALL push no other command or event, apart from gtag's `js` start command, which carries only the time; what each vendor's script sends on its own is checked on real requests (design D-5). The page SHALL work unchanged when any of these scripts fails to load.
 
 #### Scenario: GA4 gets only the fixed route, once, and rechecks its own choice
 - **GIVEN** `measure.js` run against a fake `document` and `window` at `https://example.test/benchmark?model=x#top` with `data-route="/benchmark"`, `data-ga` set, no `data-clarity`, a referrer, and `load` and `requestAnimationFrame` driven by the test

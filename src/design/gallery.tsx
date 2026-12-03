@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { Card, Field, Notice, Readout } from "./components";
 import { NotFoundBody, ServerErrorBody } from "../pages/errors";
+import { ConsentNotice } from "../tracking/consent";
 import { Film, planFilm } from "./film";
 import { cookieTheme, Header, Shell } from "./shell";
 
@@ -87,6 +88,10 @@ export function gallery(c: Context) {
         <section class="wrap">
           <h2>Card</h2>
           <Card title="Sign in to continue" text="Sign in to review a line." href="/sign-in" action="Sign in" />
+        </section>
+        <section class="wrap">
+          <h2>Consent notice</h2>
+          <ConsentNotice offer={["analytics", "recordings"]} back="/about" sample />
         </section>
         <section class="wrap">
           <link rel="stylesheet" href="/assets/static-pages/v1/pages.css" />

@@ -45,6 +45,7 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 | `/pair` | GET | Check the pairing link and redirect to the approval screen. |
 | `/pair/approve` | GET, POST | Review the agent, edit its name and approve or deny the pairing. |
 | `/agent-setup` | GET, POST | Get the instructions line and list, rename, pause, resume or remove your agents. |
+| `/terms` | POST | Record the visit-measurement choices and return to the page. |
 
 Email sign-in requires the `EMAIL` binding. Staging has it. Production gets it only after the delivery test passes. In local development, `wrangler dev` prints each sign-in email, link included, to the terminal. Never record or paste the link.
 
@@ -135,3 +136,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
 | Static page tests | `test/static-pages.test.ts` |
+| Visit measurement: allowlist, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (eligible pages in `eligible`), the `// row 33` block of `src/index.tsx` |
+| Measurement loader | `public/assets/tracking/v1/measure.js` |
+| Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
+| Tracking and consent tests | `test/tracking.test.ts` |
