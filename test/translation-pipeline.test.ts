@@ -1338,6 +1338,8 @@ it("The last flag makes English ready without E6 or a finished count", async () 
     WHERE e.id = ? ORDER BY w.id`).bind(job.round).all<{
       event: number; agent: string; family: string; model: string; person: string; object: string; hashes: string;
     }>();
+  const objectHashes = await Promise.all(slots.map(async slot =>
+    hash(await (await bindings.SCANS.get(slot.object))!.text())));
   const decisions = await rows(`SELECT id AS event, person, detail ->> '$.answer' AS answer, detail ->> '$.text' AS text
     FROM events WHERE action = 'passage_decided' ORDER BY id`);
   expect(pair).toEqual(original.map(({ text, marks, ...block }, n) => ({
@@ -1345,7 +1347,7 @@ it("The last flag makes English ready without E6 or a finished count", async () 
     evidence: {
       source: { object: pinned.source, sha256: pinned.source.slice(-69, -5) },
       ...Object.fromEntries(slots.map(({ hashes, ...slot }, i) => [["a", "b", "arbiter"][i], {
-        ...slot, sha256: JSON.parse(hashes)[block.id],
+        ...slot, sha256: objectHashes[i], passage_sha256: JSON.parse(hashes)[block.id],
       }])),
       ...(n < 2 ? { decision: decisions[n] } : {}),
     },
@@ -1354,6 +1356,41 @@ it("The last flag makes English ready without E6 or a finished count", async () 
   expect(await rows("SELECT id FROM events WHERE kind = 'finished'")).toEqual([]);
   await publishTotals(db, now());
   expect((await readTotals(db, ["documents_finished"])).values).toEqual(finished);
+});
+
+it("waits when a ready round still has an open flag", async () => {
+  const { job, doc, flags } = await flaggedRound();
+  await db.prepare("UPDATE english SET ready_at = 301 WHERE id = ?").bind(job.round).run();
+  expect(await rows("SELECT status FROM flags WHERE id = ?", flags[0])).toEqual([{ status: "open" }]);
+  expect(await rows("SELECT ready_at FROM english WHERE id = ?", job.round)).toEqual([{ ready_at: 301 }]);
+  expect(await englishDocument(db, bindings.SCANS, doc.document)).toBeNull();
+});
+
+it("refuses slot evidence from another round", async () => {
+  const { key, job, doc } = await arbitrationJob();
+  await sendJob(key, job, "Final paper ");
+  expect(await englishDocument(db, bindings.SCANS, doc.document)).not.toBeNull();
+  const later = "eeeeeeeeeeeeeeeeeeeeee";
+  await db.prepare(`INSERT INTO english (id, document, collection, opened_at, passages, pages, source,
+      translation_a, translation_b, arbitration, ready_at)
+    SELECT ?, document, collection, opened_at + 1, passages, pages, source,
+      translation_a, translation_b, arbitration, ready_at FROM english WHERE id = ?`)
+    .bind(later, job.round).run();
+  await expect(englishDocument(db, bindings.SCANS, doc.document)).rejects.toThrow(later);
+});
+
+it("refuses slot evidence with the wrong action", async () => {
+  const { key, job, doc } = await arbitrationJob();
+  await sendJob(key, job, "Final paper ");
+  const events = (await db.prepare("SELECT translation_a, translation_b, arbitration FROM english WHERE id = ?")
+    .bind(job.round).first<{ translation_a: number; translation_b: number; arbitration: number }>())!;
+  for (const slot of ["translation_a", "translation_b", "arbitration"] as const) {
+    const wrong = slot === "arbitration" ? events.translation_a : events.arbitration;
+    await db.prepare(`UPDATE english SET ${slot} = ? WHERE id = ?`).bind(wrong, job.round).run();
+    await expect(englishDocument(db, bindings.SCANS, doc.document)).rejects.toThrow(job.round);
+    await db.prepare(`UPDATE english SET ${slot} = ? WHERE id = ?`).bind(events[slot], job.round).run();
+  }
+  expect(await englishDocument(db, bindings.SCANS, doc.document)).not.toBeNull();
 });
 
 it("throws when a ready round's source or slot object is missing or changed", async () => {
@@ -1387,10 +1424,25 @@ it("uses the latest ready round's source revision and waits for any unfinished r
   source.pages[0].revision = 4321;
   const json = JSON.stringify(source), object = `english/${later}-${await hash(json)}.json`;
   await bindings.SCANS.put(object, json);
-  await db.prepare(`INSERT INTO english (id, document, collection, opened_at, passages, pages, source,
-      translation_a, translation_b, arbitration, ready_at)
-    SELECT ?, document, collection, opened_at + 1, passages, pages, ?, translation_a, translation_b, arbitration, ready_at
+  await db.prepare(`INSERT INTO english (id, document, collection, opened_at, passages, pages, source, ready_at)
+    SELECT ?, document, collection, opened_at + 1, passages, pages, ?, ready_at
     FROM english WHERE id = ?`).bind(later, object, job.round).run();
+  const events = (await db.prepare("SELECT translation_a, translation_b, arbitration FROM english WHERE id = ?")
+    .bind(job.round).first<{ translation_a: number; translation_b: number; arbitration: number }>())!;
+  for (const slot of ["translation_a", "translation_b", "arbitration"] as const) {
+    const lease = randomId(16);
+    // Each round has fresh submitted and work events; the immutable object can be reused.
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, collection, document, ref, detail)
+      SELECT s.at, s.kind, s.action, ?, s.person, s.agent, s.family, s.model, s.collection, s.document, ?, s.detail
+      FROM events w JOIN events s ON s.kind = 'lease' AND s.action = 'submitted'
+        AND s.idem_key = substr(w.idem_key, length('attempt:') + 1) || ':ended'
+      WHERE w.id = ?`).bind(lease + ":ended", lease, events[slot]).run();
+    const event = await db.prepare(`INSERT INTO events
+      (at, kind, action, idem_key, person, agent, family, model, collection, document, ref, n, detail)
+      SELECT at, kind, action, ?, person, agent, family, model, collection, document, ?, n, detail
+      FROM events WHERE id = ? RETURNING id`).bind("attempt:" + lease, later, events[slot]).first<number>("id");
+    await db.prepare(`UPDATE english SET ${slot} = ? WHERE id = ?`).bind(event!, later).run();
+  }
   const pair = await englishDocument(db, bindings.SCANS, doc.document);
   expect(pair?.map(({ round, revision, english, evidence }) => ({ round, revision, english, source: evidence.source })))
     .toEqual([{ round: later, revision: 4321, english: "Final paper 0", source: { object, sha256: await hash(json) } }]);

@@ -108,7 +108,7 @@ export async function readSource(scans: R2Bucket, source: string | null): Promis
 }
 
 type SlotEvidence = {
-  event: number; object: string; sha256: string;
+  event: number; object: string; sha256: string; passage_sha256: string;
   agent: string | null; family: string | null; model: string | null; person: string | null;
 };
 type DecisionEvidence = { event: number; person: string; answer: "a" | "b" | "arbiter" | "text"; text: string | null };
@@ -132,28 +132,31 @@ export async function englishDocument(db: D1Database, scans: R2Bucket, document:
   const { due, carried } = dueBlocks(rounds.map(r => ({ round: r.round, passages: JSON.parse(r.passages ?? "[]") })), current);
   if (due.length) return null;
   const checked = new Map<string, {
-    source: Source; object: string; slots: { evidence: Omit<SlotEvidence, "sha256">; hashes: Record<string, string>; texts: Translation[] }[];
+    source: Source; object: string; slots: { evidence: Omit<SlotEvidence, "passage_sha256">; hashes: Record<string, string>; texts: Translation[] }[];
     decisions: (DecisionEvidence & { passage: string })[];
   }>();
   const result: EnglishBlock[] = [];
   for (const { block, round } of carried) {
     if (!checked.has(round)) {
       const pinned = rounds.find(r => r.round === round)!;
+      if (await db.prepare("SELECT 1 FROM flags WHERE round = ? AND status = 'open' LIMIT 1").bind(round).first()) return null;
       const source = await readSource(scans, pinned.source);
       if (!source || source.document !== document) throw new Error(round);
       const slots = [];
-      for (const event of [pinned.translation_a, pinned.translation_b, pinned.arbitration]) {
+      for (const [index, event] of [pinned.translation_a, pinned.translation_b, pinned.arbitration].entries()) {
         const texts = event === null ? null : await readTranslation(db, scans, event);
         const row = await db.prepare(`SELECT w.id AS event, w.agent, w.family, w.model, w.person,
             s.detail ->> '$.texts' AS object, s.detail ->> '$.passages' AS hashes
           FROM events w JOIN events s ON s.kind = 'lease' AND s.action = 'submitted'
             AND s.idem_key = substr(w.idem_key, length('attempt:') + 1) || ':ended'
-          WHERE w.id = ? AND w.kind = 'work' AND w.action IN ('translation', 'arbitration')`)
-          .bind(event).first<Omit<SlotEvidence, "sha256"> & { hashes: string }>();
+          WHERE w.id = ? AND w.kind = 'work' AND w.ref = ? AND w.action = ?`)
+          .bind(event, round, index === 2 ? "arbitration" : "translation")
+          .first<Omit<SlotEvidence, "sha256" | "passage_sha256"> & { hashes: string }>();
         if (!texts || !row || texts.length !== source.passages.length
           || source.passages.some(p => !texts.some(t => t.id === p.id))) throw new Error(round);
         const { hashes, ...evidence } = row;
-        slots.push({ evidence, hashes: JSON.parse(hashes) as Record<string, string>, texts });
+        slots.push({ evidence: { ...evidence, sha256: evidence.object.slice(-69, -5) },
+          hashes: JSON.parse(hashes) as Record<string, string>, texts });
       }
       const { results: decisions } = await db.prepare(`SELECT f.passage, d.id AS event, d.person,
           d.detail ->> '$.answer' AS answer, d.detail ->> '$.text' AS text
@@ -166,7 +169,7 @@ export async function englishDocument(db: D1Database, scans: R2Bucket, document:
     const original = source.passages.find(p => p.id === block.id && p.sha256 === block.sha256);
     const revision = source.pages.find(p => p.page === block.page)?.revision;
     if (!original || revision === undefined || await hash(original.text) !== block.sha256) throw new Error(round);
-    const [a, b, arbiter] = slots.map(s => ({ ...s.evidence, sha256: s.hashes[block.id] }));
+    const [a, b, arbiter] = slots.map(s => ({ ...s.evidence, passage_sha256: s.hashes[block.id] }));
     const texts = slots.map(s => s.texts.find(p => p.id === block.id)!.text);
     const decision = decisions.find(d => d.passage === block.id);
     let english = texts[2];
