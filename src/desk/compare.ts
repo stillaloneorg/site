@@ -1,7 +1,7 @@
 export const rule = "layout-2";
 export const W = 2_000_000;
 export type Item = { a_start: number; a_end: number; b_start: number; b_end: number };
-export type Choice = { span: Item; side: "A" | "B" };
+export type Choice = { span: Item; side: "A" | "B" } | { span: Item; text: string };
 export type Token = { text: string; start: number; end: number; line: number; brk: boolean };
 type Edit = "=" | "-" | "+";
 
@@ -337,17 +337,27 @@ export function normalize(text: string): string {
 
 export function agreedText(a: string, b: string, choices: Choice[]): string {
   const encoder = new TextEncoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   // Keep byte offsets while preventing a splice from turning two breaks into one CRLF.
   let result = encoder.encode(a.replace(/\r(?!\n)/g, "\n"));
   const originalB = encoder.encode(b.replace(/\r(?!\n)/g, "\n"));
-  for (const { span, side } of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
-    if (side === "A") continue;
-    const part = originalB.subarray(span.b_start, span.b_end);
+  for (const choice of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
+    const { span } = choice;
+    let part: Uint8Array;
+    if ("text" in choice) {
+      const old = decoder.decode(result.subarray(span.a_start, span.a_end));
+      const lead = old.match(/^[ \t\r\n]*/)![0];
+      const trail = old.slice(lead.length).match(/[ \t\r\n]*$/)![0];
+      part = encoder.encode((lead || " ") + choice.text + (trail || " "));
+    } else {
+      if (choice.side === "A") continue;
+      part = originalB.subarray(span.b_start, span.b_end);
+    }
     const next = new Uint8Array(result.length - (span.a_end - span.a_start) + part.length);
     next.set(result.subarray(0, span.a_start));
     next.set(part, span.a_start);
     next.set(result.subarray(span.a_end), span.a_start + part.length);
     result = next;
   }
-  return normalize(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(result));
+  return normalize(decoder.decode(result));
 }

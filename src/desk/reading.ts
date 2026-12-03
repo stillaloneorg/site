@@ -95,29 +95,62 @@ export function recordReading(db: D1Database, reading: Reading) {
   return write(db, kind, key, statements);
 }
 
+// Bind ?1 to the settling person's id. Removed agents still identify their owner.
+export const eligible = `NOT EXISTS (SELECT 1 FROM events AS reading JOIN agents AS a ON a.id = reading.agent
+  WHERE reading.id IN (u.reading_a, u.reading_b) AND a.owner = ?1)`;
+
+type Review = {
+  control: "a" | "b" | "text" | "illegible"; scan: string | null; sitting: number; served_at: number; delay: 0 | 5;
+};
 type Decision = {
   line: string;
   decision: string;
   person: string;
-  answer: "a" | "b" | "neither";
+  answer: "a" | "b" | "neither" | "text";
+  text?: string;
+  review?: Review;
   at?: number;
 };
 
-export function decideLine(db: D1Database, { line, decision, person, answer, at = Math.floor(Date.now() / 1000) }: Decision) {
+type Receipt = Awaited<ReturnType<typeof write>>;
+type Refusal = "unknown_line" | "already_settled" | "own_work" | "project_paused" | "unavailable" | "changed" | "decision_reused";
+type ReviewResult = ({ status: "settled" } & Receipt) | { status: "refused"; reason: Refusal };
+
+export function decideLine(db: D1Database, decision: Decision & { review: Review }): Promise<ReviewResult>;
+export function decideLine(db: D1Database, decision: Decision & { review?: undefined }): Promise<Receipt>;
+export function decideLine(db: D1Database, decision: Decision): Promise<Receipt | ReviewResult>;
+export async function decideLine(db: D1Database, { line, decision, person, answer, text, review, at = Math.floor(Date.now() / 1000) }: Decision) {
+  if (answer === "text") {
+    if (!text || new TextEncoder().encode(text).length > 65536) throw new TypeError("bad_answer");
+    text = text.replace(/\r\n?/g, "\n");
+    if (/(?![\t\n])\p{Cc}/u.test(text)) throw new TypeError("bad_answer");
+  } else if (text !== undefined || !["a", "b", "neither"].includes(answer)) {
+    throw new TypeError("bad_answer");
+  }
+  if (review && (review.control === "illegible" ? answer !== "text" || text !== "[illegible]" : review.control !== answer)) {
+    throw new TypeError("bad_answer");
+  }
   const key = `decision:${decision}`;
   const event = { kind: "decision", action: "line_settled" } as const;
   const replacement = answer === "neither" ? crypto.randomUUID() : undefined;
+  const detail = JSON.stringify({ answer, replacement_line: replacement, text,
+    ...(review && { ...review, seconds: at - review.served_at }) });
+  // Only Review depends on the Worker lease module. The legacy staging caller runs in Node.
+  const reviewGuards = review ? `
+    WHEN j.state IS NOT 'open' THEN 'project_paused'
+    WHEN NOT (${(await import("./leases")).readable}) THEN 'unavailable'
+    WHEN u.scan_sha256 IS NOT ?3 THEN 'changed'` : "";
+  const refusal = `CASE WHEN l.id IS NULL THEN 'unknown_line'
+    WHEN l.status <> 'open' THEN 'already_settled' WHEN NOT (${eligible}) THEN 'own_work'
+    ${reviewGuards} END`;
+  const from = `FROM (SELECT 1) LEFT JOIN lines AS l ON l.id = ?2
+    LEFT JOIN units AS u ON u.id = l.unit LEFT JOIN people AS p ON p.id = ?1
+    ${review ? "LEFT JOIN projects AS j ON j.id = u.collection" : ""}`;
   const statements = [
     db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, team, collection, document, item, detail)
-      SELECT ?, ?, ?, CASE WHEN l.status = 'open' AND p.id IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM events AS reading JOIN agents AS a ON a.id = reading.agent
-        WHERE reading.id IN (u.reading_a, u.reading_b) AND a.owner = p.id
-      ) THEN ? ELSE NULL END, p.id, ${effectiveTeam("?")}, u.collection, u.document, l.id, ?
-      FROM (SELECT 1)
-      LEFT JOIN lines AS l ON l.id = ?
-      LEFT JOIN units AS u ON u.id = l.unit
-      LEFT JOIN people AS p ON p.id = ?
-      RETURNING id, at`).bind(at, event.kind, event.action, key, at, JSON.stringify({ answer, replacement_line: replacement }), line, person),
+      SELECT ?4, 'decision', 'line_settled', CASE WHEN p.id IS NOT NULL AND (${refusal}) IS NULL THEN ?5 END,
+        p.id, ${effectiveTeam("?4")}, u.collection, u.document, l.id, ?6
+      ${from} RETURNING id, at`).bind(person, line, review?.scan ?? null, at, key, detail),
   ];
   if (acceptance("settling", event) === "now") {
     statements.push(db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
@@ -133,5 +166,20 @@ export function decideLine(db: D1Database, { line, decision, person, answer, at 
       FROM lines WHERE id = ?`).bind(replacement, at, line));
   }
   statements.push(...settlePage(db, event.kind, key, line, at));
-  return write(db, event.kind, key, statements);
+  let receipt: Receipt;
+  try {
+    receipt = await write(db, event.kind, key, statements);
+  } catch (error) {
+    if (review) {
+      const row = await db.prepare(`SELECT ${refusal} AS reason ${from}`)
+        .bind(person, line, review.scan).first<{ reason: Refusal | null }>();
+      if (row?.reason) return { status: "refused", reason: row.reason } as const;
+    }
+    throw error;
+  }
+  if (!review) return receipt;
+  const match = await db.prepare(`SELECT 1 FROM events WHERE id = ? AND person = ? AND item = ?
+    AND detail ->> '$.control' = ? AND detail ->> '$.text' IS ?`)
+    .bind(receipt.id, person, line, review.control, text ?? null).first();
+  return match ? { status: "settled", ...receipt } as const : { status: "refused", reason: "decision_reused" } as const;
 }
