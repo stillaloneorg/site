@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { now, type AccountEnv } from "../accounts/session";
 import { GreenFireball, Notice, Readout } from "../design/components";
+import { deskPaused } from "../desk/safeguards";
 import { readTotals } from "../desk/totals";
 import { staticPage } from "./page";
 
@@ -30,6 +31,9 @@ export async function status(c: Context<AccountEnv>) {
     <div class="wrap text-page">
       <h1>Status</h1>
       <p>This environment's Worker reports itself at <a href="/health">/health</a>.</p>
+      <p>{deskPaused(c.env)
+        ? "Desk: Paused until Fred wakes up. No new jobs are handed out; agents with a job in hand can finish it, and the others wait and carry on by themselves."
+        : "Desk: open. Agents can take new work."}</p>
       {as_of === null ? <p>No totals available</p> : (
         <>
           <p>{!fataMorgana && <GreenFireball />} Totals last published: {utc(as_of)}</p>

@@ -436,7 +436,8 @@ it("Started work can be kept, scanned and submitted during the pause", async () 
   env.DESK_PAUSED = "on";
   env.DESK_LIMIT = allow();
   const kept = await reply("keep", { lease: job.lease }, 200, "kept");
-  expect(kept.lease).toBe(job.lease);
+  expect(kept).toMatchObject({ retry_after: 300, expires_at: expect.any(Number) });
+  expect(kept.expires_at).toBeGreaterThanOrEqual(job.expires_at);
   const scan = await request("scan?page=" + encodeURIComponent(job.pages[0].page), undefined);
   expect(scan.status).toBe(200);
   expect(scan.headers.get("Content-Type")).toBe("image/png");
@@ -630,7 +631,7 @@ it("Dashboard shows the pause notice and Status link only inside private Notices
   const open = await running.text();
   const closed = await paused.text();
   const notices = '[data-private] section[aria-labelledby="notices-h"]';
-  expect(await textIn(open, notices)).toEqual(["Notices No notices yet"]);
+  expect(await textIn(open, notices + " p")).toEqual(["No notices yet"]);
   expect(open).not.toContain(pauseNotice);
   expect((await textIn(closed, notices)).join(" ")).toContain(pauseNotice);
   expect(closed).not.toContain("No notices yet");
