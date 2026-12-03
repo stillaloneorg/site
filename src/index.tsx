@@ -10,6 +10,14 @@ app.use("*", async (c, next) => {
   }
 });
 
+// row 33: tracking and consent
+import { postGuards } from "./accounts/routes";
+import { choose, measurement } from "./tracking/consent";
+
+app.use("*", measurement);
+app.post("/terms", ...postGuards, choose);
+// end row 33
+
 app.get("/favicon.ico", (c) => c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url))));
 
 // row 04: accounts and sign-in

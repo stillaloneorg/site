@@ -244,6 +244,35 @@ it("A project agent pairs with the mark", async () => {
   expect(list.match(/<td\b[^>]*>[\s\S]*?<\/td>/g)?.some(cell => cell.includes("desk") && cell.includes("project reader"))).toBe(true);
 });
 
+it("Agent setup puts no agent id in an attribute", async () => {
+  const agents = [await pair(await pending()), await pair(await pending())];
+  await env.DB.prepare("UPDATE agents SET name = NULL WHERE id = ?").bind(agents[0].id).run();
+  const html = await (await browser.get("/agent-setup")).text();
+  const tags = [...html.matchAll(/<[a-z][^>]*>/gi)].map(([tag]) => ({
+    tag, attrs: Object.fromEntries([...tag.matchAll(/\s([^\s=]+)="([^"]*)"/g)]
+      .map(([, name, value]) => [name, value])),
+  }));
+  for (const { id } of agents) {
+    expect(tags.some(({ attrs }) => attrs.value?.includes(id))).toBe(true);
+    for (const { attrs } of tags) {
+      for (const [name, value] of Object.entries(attrs)) {
+        if (name !== "value") expect(value).not.toContain(id);
+      }
+    }
+  }
+  const labels: string[] = [];
+  await new HTMLRewriter().on("table.ktbl label", {
+    element(label) { labels.push(label.getAttribute("for")!); },
+  }).transform(new Response(html)).text();
+  expect(labels).toHaveLength(2);
+  for (const id of labels) {
+    const targets = tags.filter(({ attrs }) => attrs.id === id);
+    expect(targets).toHaveLength(1);
+    expect(targets[0].tag).toMatch(/^<input\b/i);
+    expect(targets[0].attrs.name).toBe("name");
+  }
+});
+
 it("Pages render no key, claim or token", async () => {
   const request = await pending();
   const { key, approved } = await pair(request);

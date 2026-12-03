@@ -474,8 +474,30 @@ describe("row 25: film and pages", () => {
     expect(text).toMatch(/later[^.]*delet/i);
     expect(text).toMatch(/receipts?[^.]*gifts?|gifts?[^.]*receipts?/i);
     expect(text).toMatch(/handle is public/i);
-    for (const cookie of ["theme", "__Host-sa_session", "__Host-sa_link", "__Host-sa_signup", "__Host-sa_oauth", "__Host-sa_pair"]) {
+    for (const cookie of [
+      "theme", "__Host-sa_session", "__Host-sa_link", "__Host-sa_signup", "__Host-sa_oauth", "__Host-sa_pair",
+      "__Host-sa_analytics", "__Host-sa_recordings",
+    ]) {
       expect(text).toContain(cookie);
+    }
+    expect(await elements(privacy, "#cookie-choices")).toHaveLength(1);
+    const lists = await elements(privacy, "ul");
+    const siteList = lists.find(list => list.text.includes("__Host-sa_session"));
+    expect(siteList).toBeDefined();
+    expect(siteList!.text).not.toContain("_ga");
+    expect(siteList!.text).not.toContain("_clck");
+    const blocks = await elements(privacy, "section#privacy > *");
+    const cookiesAfter = (heading: string) => blocks.find((block, i) =>
+      block.tag === "ul" && blocks[i - 1]?.tag === "p" && blocks[i - 1].text.startsWith(heading))?.text;
+    const google = cookiesAfter("Set by Google Analytics");
+    expect(google).toMatch(/\b_ga\b/);
+    expect(google).not.toContain("_clck");
+    const clarity = cookiesAfter("Set by Microsoft Clarity");
+    expect(clarity).toContain("_clck");
+    expect(clarity).toContain("_clsk");
+    expect(clarity).not.toContain("_ga");
+    for (const detail of ["2 months", "outside Brazil", "does not recall", "responsible", "firstcontact@stillalone.org"]) {
+      expect(text).toContain(detail);
     }
     expect(text).toMatch(/play(?:ing)?[^.]*loads? YouTube \(Google\)/i);
   });

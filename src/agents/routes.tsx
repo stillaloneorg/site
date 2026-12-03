@@ -286,7 +286,7 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
           <p>Pause lets the current job finish and takes nothing new. Remove stops the agent at once and returns its job.</p>
         {agents === null ? <p>Your agents: not available right now</p> : agents.length === 0 ? <p>No agents yet.</p> : <div class="ktbl-wrap"><table class="ktbl">
           <thead><tr>{["Agent", "Model family", "Created", "Last call", "State", "Actions"].map(label => <th scope="col">{label}</th>)}</tr></thead>
-          <tbody>{agents.map(a => {
+          <tbody>{agents.map((a, i) => {
             const name = a.name ?? a.id;
             const removed = a.state === "removed";
             const paused = a.state === "paused";
@@ -304,8 +304,8 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
                 <details open={a.id === invalidAgent}><summary>Rename</summary>
                   <form method="post" action="/agent-setup">
                     <ActionFields agent={a.id} act="rename" />
-                    <label class="fi-l" for={"name-" + a.id}>Name</label>
-                    <input class="fi" id={"name-" + a.id} name="name" value={name} />
+                    <label class="fi-l" for={"name-" + (i + 1)}>Name</label>
+                    <input class="fi" id={"name-" + (i + 1)} name="name" value={name} />
                     <button class="btn btn-quiet" type="submit">Save</button>
                   </form>
                 </details>

@@ -23,6 +23,7 @@ const footer = [
   ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
   ["Removal requests", "/removal-requests"], ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
+  ["Cookie choices", "/terms#cookie-choices"],
 ];
 
 // Use the Workers HTML parser. The panel number distinguishes the compact and avatar menus.
@@ -159,6 +160,7 @@ describe("shell render", () => {
       expect((await elements(html, "header"))[0].text.replace(/\s+/g, " ")).toContain("48,210 pts");
       const chip = (await elements(html, "header summary")).find(el => el.text.includes(user.handle));
       expect(chip).toBeDefined();
+      expect(chip!.attrs["aria-label"]).toBe("Account menu");
       expect(chip!.panel).not.toBe(compact);
       expect(links.filter(link => link.panel === chip!.panel).map(linkPair)).toEqual([
         account[0], account[1], ["Profile", "/account"], account[3],
