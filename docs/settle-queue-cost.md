@@ -4,12 +4,12 @@ Measurements for row 11 (`add-settle-queue`), taken on 2026-12-03 in the local W
 
 ## Requests (task 6.1)
 
-One open project, one page with two open lines read by agents of two other owners, the person signed in. Every count includes the session middleware's read of the person (row 04) [measured].
+One open project, one page with two open lines read by agents of two other owners, the person signed in: the clean path, where the first ranked line is offered. Every count includes the session middleware's read of the person (row 04) [measured].
 
 | Request | D1 calls | Rows read | Rows written | R2 calls |
 | --- | ---: | ---: | ---: | --- |
 | `GET /review` | 3 | 6 | 0 | 0 |
-| `GET /review/line` | 4 | 68 | 0 | 2 `get` (the two raw sends), 1 `head` (the scan) |
+| `GET /review/line` | 4 | 68 | 0 | 2 `get` (the two raw sends), 1 `head` (the scan); with withheld candidates, up to 3 pair reads and 6 `get` [read from `nextLine`, `LIMIT 3`] |
 | `GET /review/scan?page=…&v=…` | 2 | 12 | 0 | 1 `get` |
 | `POST /review/line`, answer A | 4 (one is the batch of 5 statements) | 30 | 10 | 0 |
 | `POST /review/line`, the same post again | 3 | 7 | 0 | 0 |
@@ -31,14 +31,14 @@ Four open collections, documents of ten pages, two open lines per page, every te
 | 10,000 | 0 | 34 ms (39 ms) | 163,009 | 4, 163,036 |
 | 10,000 | 20 | 37 ms (39 ms) | 162,928 | 4, 162,955 |
 
-The offer stays under the design's 50 ms of D1 time at 10,000 open lines, so no stored count is proposed (D-3). The first-read backlog adds nothing: the query starts from `lines`. Each open line costs about 16 rows read, not the 2 the design counted (its index entry and the `units` probe): the window counts, the own-work probe through `agents_owner` and `events`, and the second pass over the materialized lines for the own-work answer each count their rows [estimated: plan and per-line ratio 163,009 / 10,000]. At 10,000 open lines, 1,000 offers a day read about 163 million rows, about 4.9 billion a month; with the 12.2 billion projected for ingestion and scheduled jobs the account stays inside the paid plan's 25 billion included reads [estimated: allowance and projection in `docs/d1-size-and-cost.md`]. Local times are not D1's; the staging timing is owed.
+The offer stays under the design's 50 ms of D1 time at 10,000 open lines, so no stored count is proposed (D-3). The first-read backlog adds nothing: the query starts from `lines`. Each open line costs about 16 rows read, not the 2 the design counted (its index entry and the `units` probe): the window counts, the own-work probe through `agents_owner` and `events`, and the second pass over the materialized lines for the own-work answer each count their rows [estimated: plan and per-line ratio 163,009 / 10,000]. At 10,000 open lines, 1,000 offers a day read about 163 million rows, about 4.9 billion a month; with the 12.2 billion projected for ingestion and scheduled jobs the account stays inside the paid plan's 25 billion included reads [estimated: allowance and projection in `docs/d1-size-and-cost.md`]. Break-even: at 10,000 open lines an offer reads about 163,000 rows, so the 12.8 billion reads a month left after the projection cover about 2,600 offers a day (12,826,220,000 / 30 / 163,036), roughly 7 settler-hours at 10 s a line; each further 1,000 offers a day costs about $4.90 a month at $0.001 per million rows [estimated]. Local times are not D1's; the staging timing is owed.
 
 ## Page bytes (task 6.3)
 
 | File | Uncompressed | gzip -9 | Brotli q11 | Budget |
 | --- | ---: | ---: | ---: | --- |
-| `public/assets/review/v1/review.js` | 1,660 B | 667 B | 519 B | 2,048 B uncompressed |
-| `public/assets/review/v1/review.css` | 3,718 B | 1,157 B | 949 B | 4 KB uncompressed |
+| `public/assets/review/v1/review.js` | 2,041 B | 790 B | 629 B | 2,048 B uncompressed |
+| `public/assets/review/v1/review.css` | 3,923 B | 1,207 B | 988 B | 4 KB uncompressed |
 
 Only Review loads them; the script only on the line state, with `defer`. The shell, tokens and shared stylesheet are unchanged, so every other page adds 0 bytes [measured: `git diff` of `src/design`, `public/assets/v1`, `v2`, `v3` and `public/_headers` is empty].
 

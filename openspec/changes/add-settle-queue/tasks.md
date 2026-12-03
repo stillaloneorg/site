@@ -29,7 +29,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 - **Files:** `migrations/0008_settle_queue.sql`, `src/desk/settle.ts`, `src/desk/review.tsx`, `src/index.tsx` (row 11 block), `src/accounts/session.ts`, `public/assets/review/v1/review.css`, `public/assets/review/v1/review.js`, `test/settle-queue.test.ts`, `test/review-script.node-test.ts`, `package.json` (the `npm test` line), `test/sign-in.test.ts`.
 
 - [x] 4.1 Tests first: the sign-in, nearest-first, tie and recut, own-work, scan, anonymous pair, second-person, Skip and Undo, no-script, and both timing scenarios; record the red run [measured: `e06bbc2`; red 2026-12-03, Workers tests failing on 404 and `safeNext`, `node --test test/review-script.node-test.ts` 4/4 failing on the missing script]
-- [x] 4.2 `0008`; the choice query, the eligibility guard shared by offer, scan and POST; the routes and states of D-2; the scan route; `safeNext` gains `/review`; record the green run [measured: `9dd951c`, `5e4c157`; `npm test` 336 + 4 green; one mutation per guard (offer owner, scan owner, scan, open, receipt, order, timing filter, readable) turned the suite red]
+- [x] 4.2 `0008`; the choice query, the eligibility guard shared by offer, scan and POST; the routes and states of D-2; the scan route; `safeNext` gains `/review`; record the green run [measured: `9dd951c`, `5e4c157`; `npm test` 334 + 4 green at `5e4c157` (336 from `2add7da`); one mutation per guard (offer owner, scan owner, scan, open, receipt, order, timing filter, readable) turned the suite red]
 - [x] 4.3 Stylesheet and script under the new versioned path; colours only through tokens; the design test still green (invariants 10 and 11) [measured: `5e4c157`, `public/assets/review/v1/`; `test/design.test.ts` green]
   Cut: The two insert buttons did not fit the 2,048 B script budget; the required script measures 2,041 B, so D-7 uses the always-visible gap marks hint.
 
@@ -42,7 +42,7 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 ## 6. Measurements (`docs/settle-queue-cost.md`)
 
-- [x] 6.1 Query plans and D1 rows read and written for `GET /review/line`, `POST /review/line` and the scan route on the test database [measured: `docs/settle-queue-cost.md`, Requests]
+- [x] 6.1 Query plans and D1 rows read and written for `GET /review/line`, `POST /review/line` and the scan route on the test database [measured: `docs/settle-queue-cost.md`, Requests; only the ranking query was planned, the other statements' indexes are read from the code]
 - [x] 6.2 The choice query at 1,000 and 10,000 open lines over several collections (D-3), with its D1 time [measured: `docs/settle-queue-cost.md`, local pool, 34 ms median at 10,000; staging time owed]
 - [x] 6.3 Bytes of `review.js` and `review.css`, uncompressed and compressed [measured: `docs/settle-queue-cost.md`, 1,660 B and 3,718 B uncompressed]
 - [ ] 6.4 Authenticated mobile Lighthouse on staging (performance, LCP, CLS) on the largest staging page image; the scan's bytes and transfer time recorded separately, cold and for a second line of the same page; the D-6 fallback applied, zoom and the readings checked with scripts off, and both runs recorded if LCP misses 2.5 s
