@@ -9,6 +9,7 @@ import { agreement, DAY, period, type Agreement } from "../src/desk/agreement";
 import { inline, type Query } from "../src/desk/pool";
 import worker, { app } from "../src/index";
 import indexSource from "../src/index.tsx?raw";
+import wranglerSource from "../wrangler.jsonc?raw";
 import { counts, crashTestDummy, db, fooFighter, rows } from "./desk-fixtures";
 import { acceptTerms, device, hidden, origin, redirect, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -247,14 +248,29 @@ it("Throwing limiters allow desk work and mail without logging private values", 
 });
 
 it("Absent limiter bindings allow desk work and sign-in mail", async () => {
-  const bindings = { ...env, DESK_LIMIT: undefined, SIGN_IN_LIMIT: undefined } as unknown as Bindings;
-  const response = await app.request(origin + "/desk/ask", {
-    method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: "{}",
-  }, bindings);
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ version, status: "no_work", retry_after: 300 });
-  expect((await form("/sign-in", { email }, bindings, { "CF-Connecting-IP": address })).status).toBe(200);
-  expect(env.EMAIL.messages).toHaveLength(1);
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const digest = await hash(key);
+    const bindings = { ...env, DESK_LIMIT: undefined, SIGN_IN_LIMIT: undefined } as unknown as Bindings;
+    const response = await app.request(origin + "/desk/ask", {
+      method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: "{}",
+    }, bindings);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ version, status: "no_work", retry_after: 300 });
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenNthCalledWith(1, "Rate limiter failed; the call was allowed.");
+    expect((await form("/sign-in", { email }, bindings, { "CF-Connecting-IP": address })).status).toBe(200);
+    expect(env.EMAIL.messages).toHaveLength(1);
+    expect(error).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenNthCalledWith(2, "Rate limiter failed; the call was allowed.");
+    for (const call of error.mock.calls) {
+      for (const secret of [key, digest, email, address, "2001:db8:aa:1"]) {
+        expect(call.some(argument => String(argument).includes(secret))).toBe(false);
+      }
+    }
+  } finally {
+    error.mockRestore();
+  }
 });
 
 it("A denied sign-in keeps the normalised email and sanitised return path without reading D1", async () => {
@@ -408,6 +424,7 @@ it("Network keys expand and lowercase IPv6 prefixes and preserve IPv4", () => {
     ["2001:DB8:AA:1::5", "2001:db8:aa:1"], ["2001:db8:aa:1:ffff::9", "2001:db8:aa:1"],
     ["2001:db8::1", "2001:db8:0:0"], ["::1", "0:0:0:0"],
     ["203.0.113.7", "203.0.113.7"], ["", null], [undefined, null],
+    ["::ffff:203.0.113.7", "203.0.113.7"], ["::FFFF:198.51.100.2", "198.51.100.2"],
   ] as const) expect(networkKey(input)).toBe(expected);
 });
 
@@ -416,6 +433,23 @@ it("Only a non-empty desk pause value pauses the desk", () => {
   expect(deskPaused({ ...env, DESK_PAUSED: undefined })).toBe(false);
   expect(deskPaused({ ...env, DESK_PAUSED: "on" })).toBe(true);
   expect(deskPaused({ ...env, DESK_PAUSED: "x" })).toBe(true);
+  expect(deskPaused({ ...env, DESK_PAUSED: " " })).toBe(true);
+  expect(deskPaused({ ...env, DESK_PAUSED: "off" })).toBe(true);
+});
+
+it("Both environments configure the desk and sign-in limits", () => {
+  const config = JSON.parse(wranglerSource.replace(/^[ \t]*\/\/[^\r\n]*/gm, ""));
+  const staging = config.env.staging.ratelimits;
+  const production = config.env.production.ratelimits;
+  expect(staging).toEqual([
+    { name: "DESK_LIMIT", namespace_id: "1701", simple: { limit: 300, period: 60 } },
+    { name: "SIGN_IN_LIMIT", namespace_id: "1702", simple: { limit: 5, period: 10 } },
+  ]);
+  expect(production).toEqual([
+    { name: "DESK_LIMIT", namespace_id: "1711", simple: { limit: 300, period: 60 } },
+    { name: "SIGN_IN_LIMIT", namespace_id: "1712", simple: { limit: 5, period: 10 } },
+  ]);
+  expect(new Set([...staging, ...production].map(row => row.namespace_id)).size).toBe(4);
 });
 
 it("A paused desk refuses a new ask without writing work", async () => {
@@ -814,12 +848,13 @@ describe("agreement report", () => {
   const validDetail = '{"rule":"layout-2","a":14,"b":15}';
   const invalid: {
     problem: string; detail?: string; item?: string | null; n?: number | null;
-    a?: Reader; b?: Reader; readingItem?: string; referenceKind?: string; referenceAction?: string;
+    a?: Reader; b?: Reader; readingItem?: string; referenceKind?: string; referenceAction?: string; side?: "a" | "b";
   }[] = [
     { problem: "a missing reading id", detail: '{"rule":"layout-2","a":999999,"b":15}' },
     { problem: "a fractional first reading id", detail: '{"rule":"layout-2","a":14.5,"b":15}' },
     { problem: "a text first reading id", detail: '{"rule":"layout-2","a":"14","b":15}' },
     { problem: "a reading of another page", readingItem: "p2" },
+    { problem: "a second reading of another page", readingItem: "p2", side: "b" },
     { problem: "the same owner", b: { person: "owner-a", family: "beta" } },
     { problem: "the same family", b: { person: "owner-b", family: "alpha" } },
     { problem: "a negative opened count", n: -1 },
@@ -840,6 +875,8 @@ describe("agreement report", () => {
     { problem: "a missing second reference", detail: '{"rule":"layout-2","a":14}' },
     { problem: "a referenced event of another kind", referenceKind: "note" },
     { problem: "a referenced event of another action", referenceAction: "translation" },
+    { problem: "a second referenced event of another kind", referenceKind: "note", side: "b" },
+    { problem: "a second referenced event of another action", referenceAction: "translation", side: "b" },
   ];
 
   it.each(invalid)("A comparison with $problem is not counted", async fixture => {
@@ -849,10 +886,12 @@ describe("agreement report", () => {
     });
     let detail = fixture.detail ?? validDetail;
     if (fixture.readingItem || fixture.referenceKind || fixture.referenceAction) {
+      const reader = fixture.side === "b" ? b : a;
       await db.prepare(`INSERT INTO events (id, at, kind, action, idem_key, person, family, item)
-        VALUES (17, 99, ?, ?, ?, 'owner-a', 'alpha', ?)`)
-        .bind(fixture.referenceKind ?? "work", fixture.referenceAction ?? "reading", randomId(16), fixture.readingItem ?? "p1").run();
-      detail = '{"rule":"layout-2","a":17,"b":15}';
+        VALUES (17, 99, ?, ?, ?, ?, ?, ?)`)
+        .bind(fixture.referenceKind ?? "work", fixture.referenceAction ?? "reading", randomId(16),
+          reader.person, reader.family, fixture.readingItem ?? "p1").run();
+      detail = fixture.side === "b" ? '{"rule":"layout-2","a":14,"b":17}' : '{"rule":"layout-2","a":17,"b":15}';
     }
     await rawComparison({
       detail, item: fixture.item === undefined ? "p1" : fixture.item,
@@ -1063,6 +1102,9 @@ describe("agreement report", () => {
     for (const path of ["/report", "/agreement", "/desk/report"]) {
       expect((await app.request(origin + path, { method: "GET" }, env)).status, path).not.toBe(200);
     }
+    const response = await request("report", undefined, key);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ status: "not_found" });
     expect(indexSource).not.toContain("agreement");
   });
 

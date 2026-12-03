@@ -221,6 +221,33 @@ test("report prints exact shares and refuses failed queries without an empty rep
   assert.equal(readFileSync(fixture.calls, "utf8").trimEnd().split("\n").length, 2);
 });
 
+test("report keeps rounded shares distinct from zero and full agreement", (t: TestContext) => {
+  const fixture = reportFixture(t, false);
+  const database = new DatabaseSync(join(fixture.dir, "report.sqlite"));
+  try {
+    database.exec("INSERT INTO people (id, handle, joined_at) VALUES ('owner-a', 'alice', 0), ('owner-b', 'bob', 0)");
+    const at = Math.floor(Date.now() / 1000) - 60;
+    const reading = database.prepare("INSERT INTO events (id, at, kind, action, idem_key, person, family, item) VALUES (?, ?, 'work', 'reading', ?, ?, ?, ?)");
+    const comparison = database.prepare("INSERT INTO events (at, kind, action, idem_key, item, document, n, detail) VALUES (?, 'items', 'compared', ?, ?, 'd1', ?, ?)");
+    let id = 1;
+    for (const [rule, identical] of [["layout-2", 1], ["layout-3", 200]] as const) {
+      for (let page = 0; page < 201; page++, id += 3) {
+        const item = rule + "/p" + page;
+        reading.run(id, at, "reading-" + id, "owner-a", "alpha", item);
+        reading.run(id + 1, at, "reading-" + (id + 1), "owner-b", "beta", item);
+        comparison.run(at, "comparison-" + id, item, page < identical ? 0 : 1,
+          JSON.stringify({ rule, a: id, b: id + 1 }));
+      }
+    }
+  } finally {
+    database.close();
+  }
+  const result = runReport(fixture);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\blayout-2\s+201\s+1\s+<1%\s/);
+  assert.match(result.stdout, /\blayout-3\s+201\s+200\s+>99%\s/);
+});
+
 test("report refuses bad periods before Wrangler and prints empty periods with both bounds", (t: TestContext) => {
   const fixture = reportFixture(t, false);
   for (const { args, problem } of [

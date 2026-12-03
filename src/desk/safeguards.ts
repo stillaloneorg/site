@@ -1,5 +1,9 @@
 export async function flapDetector(binding: RateLimit | undefined, key: string | null): Promise<boolean> {
-  if (!binding || key === null) return false;
+  if (key === null) return false;
+  if (!binding) {
+    console.error("Rate limiter failed; the call was allowed.");
+    return false;
+  }
   try {
     return !(await binding.limit({ key })).success;
   } catch {
@@ -15,6 +19,8 @@ export function deskPaused(env: { DESK_PAUSED?: string }): boolean {
 
 export function networkKey(address: string | undefined | null): string | null {
   if (!address) return null;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  if (mapped) return mapped[1];
   if (!address.includes(":")) return address;
   const [head, tail] = address.toLowerCase().split("::");
   const left = head ? head.split(":") : [];

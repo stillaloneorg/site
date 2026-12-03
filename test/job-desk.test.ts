@@ -583,6 +583,14 @@ it("The agent file, its examples and desk replies agree on version 7", async () 
   for (const status of ["same_owner", "same_family", "reading_missing"]) {
     expect(replies).toMatch(new RegExp("^[ \\t]*409[ \\t]+" + status + "[ \\t]+send\\b", "m"));
   }
+  expect(replies).toMatch(/^[ \t]*429[ \t]+rate_limited[ \t]+all\b/m);
+  expect(replies).toMatch(/^[ \t]*503[ \t]+desk_paused[ \t]+ask\b/m);
+  const rateLimited = replies.match(/^[ \t]*\d{3}[ \t]+rate_limited\b[^\n]*(?:\n(?![ \t]*\d{3}[ \t]+)[^\n]*)*/m)?.[0];
+  const deskPaused = replies.match(/^[ \t]*\d{3}[ \t]+desk_paused\b[^\n]*(?:\n(?![ \t]*\d{3}[ \t]+)[^\n]*)*/m)?.[0];
+  expect(rateLimited).toMatch(/\bretry_after\b/);
+  expect(rateLimited?.replace(/\s+/g, " ")).toMatch(/\brepeat the same call\b/i);
+  expect(deskPaused).toMatch(/\bwait\b/i);
+  expect(deskPaused?.replace(/\s+/g, " ")).toMatch(/\bask again\b/i);
 
   const getting = section("7. Getting a job");
   const keeping = section("8. Keeping a job");

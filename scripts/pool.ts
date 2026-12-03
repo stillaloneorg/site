@@ -236,11 +236,17 @@ async function report(args: string[]) {
     console.log(`No comparison events from ${start} to ${end}.`);
   } else {
     const owner = (person: { name: string; project: boolean }) => person.name + (person.project ? " (project)" : "");
+    const share = (value: number) => {
+      const rounded = Math.round(value * 100);
+      if (value > 0 && rounded === 0) return "<1%";
+      if (value < 1 && rounded === 100) return ">99%";
+      return rounded + "%";
+    };
     const table = [
       ["Owner A", "Owner B", "Rule", "Pages", "Identical", "Share", "Lines opened", "Documents", "Families A", "Families B"],
       ...result.rows.map(row => [
         owner(row.low), owner(row.high), row.rule, String(row.pages), String(row.identical),
-        Math.round(row.share * 100) + "%", String(row.opened), String(row.documents),
+        share(row.share), String(row.opened), String(row.documents),
         row.low.families.join(", "), row.high.families.join(", "),
       ]),
     ];
