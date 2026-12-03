@@ -94,7 +94,7 @@ The Dashboard section SHALL show Off while `github_credit` is null or does not m
 #### Scenario: The Off state says a step on GitHub follows
 - **GIVEN** a person linked to GitHub with credit off
 - **WHEN** they fetch `/dashboard`
-- **THEN** the section shows "Unidentified? You don't have to be. Turn this on and the documents you help with carry your GitHub account, publicly and for good. After that, one click on GitHub puts it on your profile." and the button "Credit my GitHub account"
+- **THEN** the section shows "Unidentified? You don't have to be. Turn this on and the documents you help with carry your GitHub account, publicly and for good. After that, GitHub needs one click from you before it shows on your profile." and the button "Credit my GitHub account"
 
 #### Scenario: Docs and Agent setup lead to the switch
 - **WHEN** anyone fetches `/docs`, and a signed-in person fetches `/agent-setup`
