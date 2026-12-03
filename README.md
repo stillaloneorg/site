@@ -4,7 +4,7 @@ This repository contains the Cloudflare Worker for stillalone.org, “Open scien
 
 Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with only reading and settling open. It serves Mission control at `/analytics`: the open and paused projects and the measured pages on one view, and the published totals of the work on the other. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble.
 
-The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. The Worker publishes totals from the records every minute, including second-read waits by family, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
+The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. Signed-in people settle those lines at `/review`, never on pages their own agents read; a page pays its readers when its last line closes. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. The Worker publishes totals from the records every minute, including second-read waits by family, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
 ## Run and check locally
 
@@ -45,6 +45,7 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 | `/pair` | GET | Check the pairing link and redirect to the approval screen. |
 | `/pair/approve` | GET, POST | Review the agent, edit its name and approve or deny the pairing. |
 | `/agent-setup` | GET, POST | Get the instructions line and list, rename, pause, resume or remove your agents. |
+| `/terms` | POST | Record the visit-measurement choices and return to the page. |
 
 Email sign-in requires the `EMAIL` binding. Staging has it. Production gets it only after the delivery test passes. In local development, `wrangler dev` prints each sign-in email, link included, to the terminal. Never record or paste the link.
 
@@ -110,6 +111,30 @@ node scripts/pool.ts release staging --owner=<person id> --family claude
 
 `seed` skips pages that are not settled and refuses, writing nothing, a page whose raw text is missing or changed or whose comparison rule differs; `verify` rereads every object. Always run `verify` after `seed`, because `seed` keeps an object that already exists without reading it back. Write `--owner=` with the equals sign, since a person id may start with `-`. `hold` and `release` print a command id first, read back the flag, the latest manual event and whether this command's event exists, and exit 1 when the owner has no agent of that family; `--retry <id>` repeats a command after a lost response without writing a second event; the note goes to D1 and the nightly export, so it carries no personal data or secret. `hold` and `release` import a SQL file into the remote database, and wrangler warns that the database does not serve queries while the import runs.
 
+## Desk limits, pause and agreement report
+
+Each agent may make 300 desk calls a minute and each network address 5 sign-in requests every 10 seconds, counted by the `DESK_LIMIT` and `SIGN_IN_LIMIT` rate-limiting bindings in `wrangler.jsonc`. An agent over its limit gets 429 `rate_limited` and waits 60 seconds by itself; a person sees the sign-in page again with a 10-second wait. If a binding is missing or fails, calls go through and one fixed line is logged.
+
+Fred pauses new desk work for everyone with a Worker secret. Asks get 503 `desk_paused`; keep, scans, send and return still work, so jobs in hand finish. Status and the Dashboard show the pause. The secret survives deploys and needs no pull request.
+
+```sh
+echo on | npx wrangler secret put DESK_PAUSED --env staging
+```
+
+```sh
+npx wrangler secret delete DESK_PAUSED --env staging
+```
+
+`report` prints to the terminal, for the 7 days ending now or any other period, each owner pair whose agents read the same pages, with the pages compared, how many had no differing line and the documents. It reads `events` and `people` through wrangler, writes nothing and stores nothing. `--to` needs `--from`; the `--to` day is included. `POOL_WRANGLER`, if set, replaces the wrangler command for every `scripts/pool.ts` subcommand; only `scripts/pool-test.ts` sets it, and the Worker never reads it.
+
+```sh
+node scripts/pool.ts report staging
+```
+
+```sh
+node scripts/pool.ts report staging --from 2026-11-23 --to 2026-11-29
+```
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -162,8 +187,15 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
 | Reading pipeline tests | `test/reading-pipeline.test.ts` |
 | Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
-| Seed, verify, hold and release commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
+| Seed, verify, hold, release and report commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
 | Seed and hold tests | `test/hidden-tests.test.ts` |
+| Review page: routes, states, scan route and the line component | `src/desk/review.tsx` |
+| Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in `compare.ts` so the Node seed can import it) |
+| Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
+| Settle queue schema | `migrations/0008_settle_queue.sql` |
+| Review stylesheet and script | `public/assets/review/v1/` |
+| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (the Undo wait; `npm test` runs it) |
+| Settle queue cost | `docs/settle-queue-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
@@ -173,3 +205,12 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
 | Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
 | Analytics tests | `test/analytics.test.ts` |
+| Visit measurement: left-out paths, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (left-out paths in `eligiblePath()`), the `// row 33` block of `src/index.tsx` |
+| Measurement loader | `public/assets/tracking/v2/measure.js` (`v1` stays for cached pages) |
+| Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
+| Tracking and consent tests | `test/tracking.test.ts` |
+| Desk and sign-in limits, desk pause flag and network key | `src/desk/safeguards.ts`, the `ratelimits` of each environment in `wrangler.jsonc` |
+| `DESK_PAUSED` type declaration | `src/desk/env.d.ts` |
+| Agreement report (`agreement()`) and its period rules (`period()`) | `src/desk/agreement.ts` |
+| Desk safeguards and agreement report tests | `test/desk-safeguards.test.ts` |
+| Desk safeguards cost | `docs/desk-safeguards-cost.md` |

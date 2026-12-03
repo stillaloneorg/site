@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -124,4 +125,153 @@ test("bad arguments exit before reading a credential", (t: TestContext) => {
     assert.equal(result.stdout, "");
     assert.equal(existsSync(marker), false);
   }
+});
+
+function reportFixture(t: TestContext, populated: boolean) {
+  const dir = mkdtempSync(join(tmpdir(), "pool-report-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "report.sqlite");
+  const database = new DatabaseSync(path);
+  try {
+    const migrations = join(root, "migrations");
+    for (const name of readdirSync(migrations).filter(name => name.endsWith(".sql")).sort()) {
+      database.exec(readFileSync(join(migrations, name), "utf8"));
+    }
+    if (populated) {
+      database.exec("INSERT INTO people (id, handle, project, joined_at) VALUES ('owner-a', 'alice', 1, 0), ('owner-b', 'bob', 0, 0)");
+      const at = Math.floor(Date.now() / 1000) - 60;
+      const reading = database.prepare("INSERT INTO events (id, at, kind, action, idem_key, person, family, item, document) VALUES (?, ?, 'work', 'reading', ?, ?, ?, ?, 'd1')");
+      const comparison = database.prepare("INSERT INTO events (at, kind, action, idem_key, item, document, n, detail) VALUES (?, 'items', 'compared', ?, ?, 'd1', ?, ?)");
+      reading.run(1, at, "reading-1", "owner-a", "zeta", "p1");
+      reading.run(2, at, "reading-2", "owner-b", "theta", "p1");
+      comparison.run(at, "comparison-1", "p1", 0, '{"rule":"layout-2","a":1,"b":2}');
+      // The first comparison takes id 3.
+      reading.run(4, at, "reading-4", "owner-a", "alpha", "p2");
+      reading.run(5, at, "reading-5", "owner-b", "beta", "p2");
+      comparison.run(at, "comparison-2", "p2", 3, '{"rule":"layout-2","a":4,"b":5}');
+    }
+  } finally {
+    database.close();
+  }
+  const fake = join(dir, "wrangler.mjs");
+  writeFileSync(fake, [
+    'import assert from "node:assert/strict";',
+    'import { appendFileSync } from "node:fs";',
+    'import { join } from "node:path";',
+    'import { DatabaseSync } from "node:sqlite";',
+    'const args = process.argv.slice(2);',
+    'appendFileSync(join(process.env.TMPDIR, "wrangler-calls"), JSON.stringify(args) + "\\n");',
+    'assert.deepEqual(args.slice(0, 8), ["d1", "execute", "stillalone-staging", "--env", "staging", "--remote", "--json", "--command"]);',
+    'assert.equal(args.length, 9);',
+    'if (process.env.FAKE_FAIL === "1") process.exit(1);',
+    'const database = new DatabaseSync(join(process.env.TMPDIR, "report.sqlite"), { readOnly: true });',
+    'try {',
+    '  const rows = database.prepare(args[8]).all();',
+    '  process.stdout.write(JSON.stringify([{ results: rows }]));',
+    '} finally { database.close(); }',
+    "",
+  ].join("\n"));
+  return { dir, fake, calls: join(dir, "wrangler-calls") };
+}
+
+function runReport(fixture: ReturnType<typeof reportFixture>, args: string[] = [], fail = false) {
+  const result = spawnSync(process.execPath, ["scripts/pool.ts", "report", "staging", ...args], {
+    cwd: root, encoding: "utf8", timeout: 15000,
+    env: { ...process.env, TMPDIR: fixture.dir, POOL_WRANGLER: fixture.fake, FAKE_FAIL: fail ? "1" : "0" },
+  });
+  assert.ifError(result.error);
+  return result;
+}
+
+function reportBounds(stdout: string, before: number, after: number) {
+  const lines = stdout.trimEnd().split("\n");
+  assert.equal(lines[0], "Agreement report, staging");
+  const match = /^From (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) UTC to (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) UTC \(excluded\)$/.exec(lines[1]);
+  assert.ok(match, "Both UTC bounds must appear in the second header line");
+  const start = Date.parse(match[1].replace(" ", "T") + "Z") / 1000;
+  const end = Date.parse(match[2].replace(" ", "T") + "Z") / 1000;
+  assert.equal(end - start, 604800);
+  assert.ok(end >= before && end <= after, "The default window must end at the command's current whole second");
+  return { start: match[1] + " UTC", end: match[2] + " UTC" };
+}
+
+test("report prints exact shares and refuses failed queries without an empty report", (t: TestContext) => {
+  const fixture = reportFixture(t, true);
+  const before = Math.floor(Date.now() / 1000);
+  const ok = runReport(fixture);
+  const after = Math.floor(Date.now() / 1000);
+  assert.equal(ok.status, 0, ok.stderr);
+  reportBounds(ok.stdout, before, after);
+  assert.match(ok.stdout, /50%/);
+  assert.match(ok.stdout, /alice \(project\)/);
+  assert.match(ok.stdout, /bob/);
+  assert.match(ok.stdout, /alpha, zeta/);
+  assert.match(ok.stdout, /beta, theta/);
+  assert.equal(ok.stdout.trimEnd().split("\n").at(-1),
+    "Comparisons in the period: 2 = counted 2 + superseded 0 + not counted 0");
+  assert.equal(readFileSync(fixture.calls, "utf8").trimEnd().split("\n").length, 1);
+
+  const failed = runReport(fixture, [], true);
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.match(failed.stderr, /D1 query failed/i);
+  assert.doesNotMatch(failed.stdout, /%|No comparison events/);
+  const failureLines = failed.stdout.trimEnd().split("\n").filter(Boolean);
+  assert.ok(failureLines.length <= 2, "A failed query must not print a table");
+  if (failureLines.length > 0) assert.equal(failureLines[0], "Agreement report, staging");
+  assert.equal(readFileSync(fixture.calls, "utf8").trimEnd().split("\n").length, 2);
+});
+
+test("report keeps rounded shares distinct from zero and full agreement", (t: TestContext) => {
+  const fixture = reportFixture(t, false);
+  const database = new DatabaseSync(join(fixture.dir, "report.sqlite"));
+  try {
+    database.exec("INSERT INTO people (id, handle, joined_at) VALUES ('owner-a', 'alice', 0), ('owner-b', 'bob', 0)");
+    const at = Math.floor(Date.now() / 1000) - 60;
+    const reading = database.prepare("INSERT INTO events (id, at, kind, action, idem_key, person, family, item) VALUES (?, ?, 'work', 'reading', ?, ?, ?, ?)");
+    const comparison = database.prepare("INSERT INTO events (at, kind, action, idem_key, item, document, n, detail) VALUES (?, 'items', 'compared', ?, ?, 'd1', ?, ?)");
+    let id = 1;
+    for (const [rule, identical] of [["layout-2", 1], ["layout-3", 200]] as const) {
+      for (let page = 0; page < 201; page++, id += 3) {
+        const item = rule + "/p" + page;
+        reading.run(id, at, "reading-" + id, "owner-a", "alpha", item);
+        reading.run(id + 1, at, "reading-" + (id + 1), "owner-b", "beta", item);
+        comparison.run(at, "comparison-" + id, item, page < identical ? 0 : 1,
+          JSON.stringify({ rule, a: id, b: id + 1 }));
+      }
+    }
+  } finally {
+    database.close();
+  }
+  const result = runReport(fixture);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\blayout-2\s+201\s+1\s+<1%\s/);
+  assert.match(result.stdout, /\blayout-3\s+201\s+200\s+>99%\s/);
+});
+
+test("report refuses bad periods before Wrangler and prints empty periods with both bounds", (t: TestContext) => {
+  const fixture = reportFixture(t, false);
+  for (const { args, problem } of [
+    { args: ["--to", "2026-12-07"], problem: /from/i },
+    { args: ["--from", "2026-02-30"], problem: /date|calendar|2026-02-30/i },
+  ]) {
+    const refused = runReport(fixture, args);
+    assert.equal(refused.status, 1, refused.stderr);
+    const errors = refused.stderr.trimEnd().split("\n");
+    assert.match(errors[0], problem);
+    assert.doesNotMatch(errors[0], /usage:/i);
+    assert.match(errors.slice(1).join("\n"), /^usage:.*report/im);
+    assert.equal(refused.stdout, "");
+    assert.equal(existsSync(fixture.calls), false);
+  }
+
+  const before = Math.floor(Date.now() / 1000);
+  const empty = runReport(fixture);
+  const after = Math.floor(Date.now() / 1000);
+  assert.equal(empty.status, 0, empty.stderr);
+  const bounds = reportBounds(empty.stdout, before, after);
+  assert.ok(empty.stdout.includes("No comparison events from " + bounds.start + " to " + bounds.end + "."));
+  assert.doesNotMatch(empty.stdout, /%/);
+  assert.equal(empty.stdout.trimEnd().split("\n").at(-1),
+    "Comparisons in the period: 0 = counted 0 + superseded 0 + not counted 0");
+  assert.equal(readFileSync(fixture.calls, "utf8").trimEnd().split("\n").length, 1);
 });

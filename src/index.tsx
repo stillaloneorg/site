@@ -10,6 +10,14 @@ app.use("*", async (c, next) => {
   }
 });
 
+// row 33: tracking and consent
+import { postGuards } from "./accounts/routes";
+import { choose, measurement } from "./tracking/consent";
+
+app.use("*", measurement);
+app.post("/terms", ...postGuards, choose);
+// end row 33
+
 app.get("/favicon.ico", (c) => c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url))));
 
 // row 04: accounts and sign-in
@@ -34,7 +42,10 @@ app.get("/", jsxRenderer(), (c) =>
   ),
 );
 
-app.get("/health", (c) => c.json({ ok: true, environment: c.env.ENVIRONMENT }));
+app.get("/health", (c) => {
+  c.header("X-Twining", "real-and-not-visionary");
+  return c.json({ ok: true, environment: c.env.ENVIRONMENT });
+});
 
 // row 02: design system
 import { gallery } from "./design/gallery";
@@ -61,7 +72,7 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       }));
       // end row 05
       // row 07: lease sweep
-      ctx.waitUntil(runJob(env.DB, "leases", at, () => sweepLeases(env.DB, now())));
+      ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
       // end row 07
       break;
     case "0 2 * * *":
@@ -83,7 +94,7 @@ app.route("/", agents);
 
 // row 07: job desk
 import { desk } from "./desk/routes";
-import { sweepLeases } from "./desk/leases";
+import { moonDust } from "./desk/leases";
 
 app.route("/desk", desk);
 // end row 07
@@ -121,6 +132,11 @@ import { rankingsPage } from "./rankings/page";
 
 app.get("/rankings", jsxRenderer(), rankingsPage);
 // end row 19
+
+// row 11: settle queue
+import { review } from "./desk/review";
+app.route("/review", review);
+// end row 11
 
 export { app };
 export default { fetch: app.fetch, scheduled };

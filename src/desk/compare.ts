@@ -1,7 +1,7 @@
 export const rule = "layout-2";
 export const W = 2_000_000;
 export type Item = { a_start: number; a_end: number; b_start: number; b_end: number };
-export type Choice = { span: Item; side: "A" | "B" };
+export type Choice = { span: Item; side: "A" | "B" } | { span: Item; text: string };
 export type Token = { text: string; start: number; end: number; line: number; brk: boolean };
 type Edit = "=" | "-" | "+";
 
@@ -199,12 +199,13 @@ function hasExcludedSign(raw: string, from: number, text: string): boolean {
 }
 
 function spanReader(raw: string, page: Token[]) {
-  let offset = 0, byte = 0, index = 0, inMark = false;
+  let offset = 0, byte = 0, index = 0, depth = 0;
   function advance(target: number) {
     while (byte < target) {
       const point = raw.codePointAt(offset)!;
-      if (point === 0x5b) inMark = true;
-      if (point === 0x5d || point === 13 || point === 10) inMark = false;
+      if (point === 0x5b) depth++;
+      if (point === 0x5d && depth > 0) depth--;
+      if (point === 13 || point === 10) depth = 0;
       byte += byteWidth(point);
       offset += point > 0xffff ? 2 : 1;
     }
@@ -212,7 +213,7 @@ function spanReader(raw: string, page: Token[]) {
   return (start: number, end: number): Passage => {
     advance(start);
     const from = offset;
-    const inside = inMark && offset < raw.length && raw[offset] !== "\r" && raw[offset] !== "\n";
+    const inside = depth > 0 && offset < raw.length && raw[offset] !== "\r" && raw[offset] !== "\n";
     advance(end);
     const text = raw.slice(from, offset);
     const mark = inside || text.includes("[") || text.includes("]");
@@ -337,17 +338,59 @@ export function normalize(text: string): string {
 
 export function agreedText(a: string, b: string, choices: Choice[]): string {
   const encoder = new TextEncoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   // Keep byte offsets while preventing a splice from turning two breaks into one CRLF.
   let result = encoder.encode(a.replace(/\r(?!\n)/g, "\n"));
   const originalB = encoder.encode(b.replace(/\r(?!\n)/g, "\n"));
-  for (const { span, side } of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
-    if (side === "A") continue;
-    const part = originalB.subarray(span.b_start, span.b_end);
+  for (const choice of [...choices].sort((x, y) => x.span.a_start - y.span.a_start).reverse()) {
+    const { span } = choice;
+    let part: Uint8Array;
+    if ("text" in choice) {
+      const old = decoder.decode(result.subarray(span.a_start, span.a_end));
+      const lead = old.match(/^[ \t\r\n]*/)![0];
+      const trail = old.slice(lead.length).match(/[ \t\r\n]*$/)![0];
+      part = encoder.encode((lead || " ") + choice.text + (trail || " "));
+    } else {
+      if (choice.side === "A") continue;
+      part = originalB.subarray(span.b_start, span.b_end);
+    }
     const next = new Uint8Array(result.length - (span.a_end - span.a_start) + part.length);
     next.set(result.subarray(0, span.a_start));
     next.set(part, span.a_start);
     next.set(result.subarray(span.a_end), span.a_start + part.length);
     result = next;
   }
-  return normalize(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(result));
+  return normalize(decoder.decode(result));
+}
+
+export type Closed = {
+  a_start: number; a_end: number; b_start: number; b_end: number;
+  status: "decided" | "returned"; answer: "a" | "b" | "text" | "neither"; text: string | null;
+};
+
+export function settledText(a: string, b: string, given: string, lines: Closed[]): { text: string; passages: { line: number; text: string }[] } {
+  if (given !== rule) throw new Error("comparison rule differs");
+  const { open, fromB } = compare(a, b);
+  const key = (span: Item) => [span.a_start, span.a_end, span.b_start, span.b_end].join(":");
+  const items = new Set(open.map(key));
+  const decided = new Set<string>();
+  const choices: Choice[] = fromB.map(span => ({ span, side: "B" }));
+  for (const line of lines) {
+    if (line.status === "returned") continue;
+    const span = key(line);
+    if (!items.has(span)) throw new Error("decision matches no open item: " + span);
+    if (decided.has(span)) throw new Error("duplicate final decision: " + span);
+    if (line.answer === "text") {
+      if (typeof line.text !== "string" || line.text.length === 0) throw new Error("typed answer text missing: " + span);
+      choices.push({ span: line, text: line.text });
+    } else if (line.answer === "a" || line.answer === "b") {
+      choices.push({ span: line, side: line.answer === "a" ? "A" : "B" });
+    } else {
+      throw new Error("final decision answer missing or invalid: " + span);
+    }
+    decided.add(span);
+  }
+  if (decided.size !== items.size) throw new Error("final decision missing for open item");
+  const text = agreedText(a, b, choices);
+  return { text, passages: text.split("\n").flatMap((text, i) => text === "" ? [] : [{ line: i + 1, text }]) };
 }
