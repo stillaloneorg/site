@@ -10,6 +10,8 @@ app.use("*", async (c, next) => {
   }
 });
 
+app.get("/favicon.ico", (c) => c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url))));
+
 // row 04: accounts and sign-in
 import { accounts } from "./accounts/routes";
 import { now, session } from "./accounts/session";

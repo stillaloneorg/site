@@ -5,7 +5,7 @@ The review was one round, run in two passes:
 - **Pass 1.** The read-only sandbox could not reach the change prompt, the planning folder or the row 02 and 03 branches. The reviewer reviewed the proposal anyway and returned findings 1 to 15, marked blocked.
 - **Pass 2.** The same reviewer read a bundle of copies of those files. It checked only what pass 1 could not: fidelity to the prompt and assumptions A1 to A8. It returned findings 16 to 25 and withdrew 15.
 
-The verdict over both passes was "rejected". It was given against the proposal before these edits. Grok was skipped, because it has no quota until 2026-12-03. The raw output is in `review-20261201-astra-raw.md` and the prompt in `review-20261201-astra-prompt.md`.
+The verdict over both passes was "rejected". It was given against the proposal before these edits. Grok was skipped, because it has no quota until 2026-12-03. The raw output is in `review-20261201-astra-raw.md` and the prompt is kept in the planning folder, outside this repository.
 
 | # | sev | Finding | Decision | What changed |
 |---|---|---|---|---|
