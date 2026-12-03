@@ -8,7 +8,7 @@ Writer: the executor the integrator names at build time (P118). The Claude sessi
 - [x] 1.2 `proposal.md`, `design.md`, `tasks.md` and the `nightly-stamp` delta
 - [x] 1.3 `openspec validate add-nightly-stamp --strict` green
 - [x] 1.4 Reviews of the draft (Astra high, read-only; Gemini Neon high), each finding accepted or refused with a reason, one fix round
-- [ ] 1.5 Review of the final text by Fable; its blockers fixed in one commit
+- [x] 1.5 Review of the final text by Fable; its blockers fixed in one commit
 - [ ] 1.6 Pull request `feat/add-nightly-stamp--proposal` → `feat/add-nightly-stamp`
 
 ## 2. Gate: Fred approves the proposal
@@ -16,7 +16,7 @@ Writer: the executor the integrator names at build time (P118). The Claude sessi
 - [ ] 2.1 Fred answers the Open Questions; the answers are recorded under "Answers" in `design.md`
 - [ ] 2.2 Row 13 built and merged to `main`; this proposal rebased on its merged names, differences listed in the pull request
 - [ ] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
-- [ ] 2.4 **Fred:** in `archive-staging`, Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to create and approve pull requests" on
+- [ ] 2.4 **Fred:** organisation `stillaloneorg` → Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to create and approve pull requests" on; then the same setting in `archive-staging` → Settings → Actions → General
 
 ## 3. The archive scripts (a pull request in `archive-staging`; Fred merges)
 
@@ -33,9 +33,9 @@ Writer: the executor the integrator names at build time (P118). The Claude sessi
 
 ## 5. The desk
 
-- **Files (site):** `migrations/0011_nightly_stamp.sql`, `src/desk/stamps.ts`, `src/desk/jobs.ts`, `src/desk/export.ts`, `src/index.tsx` (minute case), `test/nightly-stamp.test.ts`, `test/fixtures/archive/proofs/`, the export tests.
+- **Files (site):** `migrations/0011_nightly_stamp.sql`, `src/desk/stamps.ts`, `src/desk/jobs.ts`, `src/desk/export.ts`, `src/index.tsx` (minute case), `test/nightly-stamp.test.ts`, `test/fixtures/archive/proofs/` (manifests and statuses; placeholder proof bytes, since the desk never parses a proof), the export tests.
 
-- [ ] 5.1 Tests first: "A night is written once and confirmed later", "Overlapping mirror runs leave one event per key", "Staging reads only archive-staging and a failure shows in R8", "A manifest naming another repository is refused", "A dead stamp is a failure, not idle", "A revision stays pending until every file matches, then shows the latest block across nights", "The lowest confirmed height of each file decides, and a removal never matches"; untitled tests for `proof overdue`, a truncated `proofs` tree, a status without its proof, `stampState` returning `null` and raising on a failed read; the export and restore tests list `stamp_files`; record the red run
+- [ ] 5.1 Tests first: "A night is written once and confirmed later", "Overlapping mirror runs leave one event per key", "Staging reads only archive-staging and a failure shows in R8", "A manifest naming another repository is refused", "A dead stamp is a failure, not idle", "A revision stays pending until every file matches, then shows the latest block across nights", "The lowest confirmed height of each file decides, and a removal never matches"; untitled tests for `proof overdue`, a truncated `proofs` tree, a status without its proof, a `file.yaml` matched with identical bytes in an earlier night, `stampState` returning `null` and raising on a failed read; the export and restore tests list `stamp_files`; record the red run
 - [ ] 5.2 `0011`; `mirrorStamps` and `stampState`; `stamps` in `runJob`'s names; the hourly line in the minute case; green run; `npm run typecheck`, `npm test`; the query plan of `stampState` recorded
 - [ ] 5.3 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule
 
@@ -49,4 +49,4 @@ Writer: the executor the integrator names at build time (P118). The Claude sessi
 - [ ] 7.1 Migration `0011` on `stillalone-staging`; the build deployed; the `archive-staging` pull request merged; Fred's setting of task 2.4
 - [ ] 7.2 One real night on `archive-staging` only: record the covered head, changed paths, manifest SHA-256, submission time, the calendars that answered, Fred's merge, E9 `written`, `stampState` pending; on later nights the upgrade, the header check, its merge, E9 `confirmed`, height and block time, and the time from submission to confirmation [measured: staging run record]
 - [ ] 7.3 Someone with staging access, on a clean machine, follows the README recipe on a clone of `archive-staging`: both texts rebuilt, `verify.ts --stamp` exit 0, `ots verify` against their own node (or the result recorded as owed if no node is at hand); commands, versions and exit codes kept for row 15, with no private content or credential
-- [ ] 7.4 Owed to the launch, on Fred's word: `stamp.yml` added to `archive`, the setting of task 2.4 there, and the launch merge rules leaving proofs-only pull requests ungated by `verify.yml` (221)
+- [ ] 7.4 Owed to the launch, on Fred's word: `stamp.yml` added to `archive`, the repository setting of task 2.4 there, and how stamp pull requests pass the launch merge rules (221): closed and reopened by Fred so `verify.yml` runs, or merged with an administrator's bypass
