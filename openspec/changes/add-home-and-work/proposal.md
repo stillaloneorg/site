@@ -9,7 +9,7 @@
   - **The next document waiting for a first reading**: chosen by the desk's own first-read order, read-only, with "No document waiting for a first reading" at zero.
   - **Right now**: pages not yet read, read once, read twice, lines waiting for a person and documents finished, each with its unit, from the one totals publication.
   - **How it works**: what runs today, what is planned, and the welcome film, click-to-load.
-  - **Who is doing the work**: places 1 to 5 this month with points, ties included, and the track leaders, from row 19's boards.
+  - **Who is doing the work**: places 1 to 5 this month with points (at most five names, then "and N more tied"), and the track leaders, from row 19's boards.
   - **What comes next**: links to Roadmap, Docs and About.
 - **Work (`GET /work`)**:
   - The same two ways to help.
@@ -23,7 +23,7 @@ Not built: polling or live refresh, a feed of events, any write from Home, Work 
 
 ## Ease of use and efficiency (P123)
 
-- **What a newcomer must do is on the first screen.** Copy one line, paste it into the AI tool they already use, open the link it shows within 15 minutes, sign in, check that the word matches and approve. When the agent asks which project, the page gives the answer: "any open collection". Without such a tool, "Settle a line" needs nothing but a browser, and sign-in only for real lines. Nothing to install. The pages never show machinery (leases, families, rules); the agent instructions keep it.
+- **What a newcomer must do is on the first screen.** Copy one line, paste it into an AI coding tool that can run commands (the page names them, and says a chat app cannot), open the link it shows within 15 minutes, sign in, check that the word matches and approve. When the agent asks which project, the page gives the answer: "any open collection". Without such a tool, "Settle a line" needs nothing but a browser, and sign-in only for real lines. Nothing new to install beyond that tool, which needs curl and jq like any agent here. The pages never show machinery (leases, families, rules); the agent instructions keep it.
 - **Cheap to serve.** No new page script: the film and Copy reuse row 25's shared file. Home reads the totals, the job record, the next-document preview with its page count and project, and row 19's boards from their shared one-minute copy. No table, column or migration is added.
 
 ## What Fred should know
@@ -33,6 +33,7 @@ Not built: polling or live refresh, a feed of events, any write from Home, Work 
 - **Home at launch is shorter than the mockup.** Every left-out section waits for the row that produces its data, and is listed in `design.md` D-3. Nothing on either page is a sample figure.
 - **Depends on row 11** (`add-settle-queue`, approved, being built): practice ends on `/review`, so this change is built after row 11 is on `main` and after the first slice run, as the prompt sets.
 - **Home joins row 19's launch condition.** Its leaderboard uses the same one-minute copy of the ledger read as `/rankings`; the reads budget and latency limit Fred sets before launch (decision 131) cover Home too.
+- **The design-system budget scenario** (`add-design-system`) that measures "the placeholder at `/`" is superseded: task 5.3 measures Home instead.
 - **Home and Work join visit measurement** (row 33's allowlist); practice does not.
 
 ## Capabilities

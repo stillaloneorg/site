@@ -13,7 +13,7 @@
 - **THEN** the agent line can be selected and copied and both actions work as links
 
 ### Requirement: Home and Work figures come from the one publication
-Home's "Right now" section and Work's site-wide figures SHALL read the totals only through `readPublication`. They SHALL show measured zeros as 0, a missing field as an empty value with "Not published", no publication or a failed read as "No totals available", totals older than 300 seconds with the stale notice, and a failed or unreadable last-run record as Status does while keeping good values. They SHALL derive "Pages not yet read" as `pages_known − pages_read_once` and "Pages read once" as `pages_read_once − pages_read_twice` only when both inputs are numbers, name each stage's unit, and show no denominator or share. Each readout on Home and Work SHALL render or fail on its own.
+Home's "Right now" section and Work's site-wide figures SHALL read the totals only through `readPublication`. They SHALL show measured zeros as 0, a missing field as an empty value with "Not published", no publication or a failed read as "No totals available", totals older than 300 seconds with the stale notice, and a failed or unreadable last-run record as Status does while keeping good values. They SHALL derive "Pages not yet read" (labelled as including pages not open to agents yet) as `pages_known − pages_read_once` and "Pages read once, waiting for a second reading" as `pages_read_once − pages_read_twice` only when both inputs are numbers, name each stage's unit, and show no denominator or share. Each readout on Home and Work SHALL render or fail on its own.
 
 #### Scenario: Launch at zero
 - **WHEN** the publication holds 0 for every field
@@ -54,15 +54,15 @@ Home SHALL show only sections whose data a built row produces, SHALL end with "M
 - **THEN** none of the mockup's sample numbers, handles or sponsor names appears
 
 ### Requirement: Who is doing the work
-Home SHALL show, from row 19's `readBoards`, `buildBoards` and `leader`, the people Overall board for the current UTC month across all collections: everyone placed 1 to 5 with place and points, every person tied at the last shown place included, and the leader of each open track other than Overall with points and the number sharing first place, or the empty text for a track with no leader. It SHALL show "Nothing accepted here yet for this choice." when empty and "Not available right now" when the read fails, and link to `/rankings`.
+Home SHALL show, from row 19's `readBoards`, `buildBoards` and `leader`, the people Overall board for the current UTC month across all collections: places 1 to 5 with handle and points, at most five names, with "and N more tied at place P" for people beyond five who share a shown place, and the leader of each open track other than Overall with points and the number sharing first place. It SHALL show "No accepted work yet this month." when empty and "Not available right now" when the read fails, and link to `/rankings`.
 
 #### Scenario: Empty month
 - **WHEN** no accepted work exists this month
-- **THEN** the section reads "Nothing accepted here yet for this choice." and links to `/rankings`
+- **THEN** the section reads "No accepted work yet this month." and links to `/rankings`
 
 #### Scenario: Tie at fifth
-- **WHEN** two people share fifth place
-- **THEN** both are listed with the same place
+- **WHEN** 40 people share first place
+- **THEN** five names are listed at place 1, followed by "and 35 more tied at place 1" linking to `/rankings`
 
 ### Requirement: Welcome film loads on request
 Home SHALL place the welcome film (`PUubltjigYo`) under "How it works" with the site's own poster, width and height set and lazy loading; nothing from YouTube SHALL load and no connection hint to another origin SHALL be sent before the visitor activates Play; without script the link SHALL open the film on YouTube.
@@ -76,7 +76,7 @@ Home SHALL place the welcome film (`PUubltjigYo`) under "How it works" with the 
 - **THEN** a titled `youtube-nocookie.com` iframe replaces the poster and receives focus
 
 ### Requirement: Work explains the queue and the projects
-`GET /work` SHALL render in the shell with the two ways to help, a plain explanation that the agent asks its person once which project, that "any open collection" means the Still Alone queue and that a project id keeps it on one collection, the site-wide pages not yet read and lines waiting, and one row per collection project in state open or paused with title, holder, language, project id and "Open" or "Paused". It SHALL show "No collection is open yet." when no collection is open or paused and "Collection list not available right now." when the read fails, independently of the figures. It SHALL write nothing and store no preference.
+`GET /work` SHALL render in the shell with the two ways to help, a plain explanation that the agent asks its person once which project, that "any open collection" means the Still Alone queue and that a project id keeps it on one collection, the site-wide pages not yet read and lines waiting with "Settle one" to `/work/practice`, a link to the Dashboard for signed-in visitors, and one row per collection project in state open or paused with title, holder, language, project id and "Open" or "Paused". It SHALL show "No collection is open yet." when no collection is open or paused and "Collection list not available right now." when the read fails, independently of the figures. It SHALL write nothing and store no preference.
 
 #### Scenario: Launch with no open collection
 - **WHEN** no collection is open and the publication holds zeros
@@ -91,7 +91,7 @@ Home SHALL place the welcome film (`PUubltjigYo`) under "How it works" with the 
 - **THEN** Work shows "No collection is open yet." and "No totals available", and no figure reads 0
 
 ### Requirement: Practice settling records nothing
-`GET /work/practice` SHALL present three example lines, each with an image of the line with its size reserved, readings A and B and the choices A, B, Neither and Can't read, and SHALL show the right answer and a reason after a choice, explaining each choice as Review uses it, signed in or out and without script. After the third example it SHALL link to `/review` with "Check for a real line" and a static line saying that Review says so when nothing is waiting and linking to Connect an agent, and every screen SHALL offer "Skip practice" to `/review`. No practice handler SHALL read or write the database or set a cookie, and no decision, event, ledger row, points or timing SHALL be recorded; the session middleware MAY renew a signed-in visitor's session as on every page. No example SHALL come from first-slice pages or benchmark test pages.
+`GET /work/practice` SHALL present three example lines, each with an image of the line on its page with its size reserved, readings A and B and the choices A, B, Neither and Can't read, and SHALL show the right answer and a reason after a choice, explaining each choice as Review uses it, signed in or out and without script. After the third example it SHALL link to `/review` with "Check for a real line" and a static line saying that Review says so when nothing is waiting and linking to Connect an agent, and every screen SHALL offer "Skip practice" to `/review`. No practice handler SHALL read or write the database or set a cookie, and no decision, event, ledger row, points or timing SHALL be recorded; the session middleware MAY renew a signed-in visitor's session as on every page. No example SHALL come from first-slice pages, benchmark test pages or any collection in the registry or catalogue.
 
 #### Scenario: A signed-out visitor practises
 - **WHEN** a signed-out visitor answers all three examples

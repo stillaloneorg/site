@@ -15,7 +15,7 @@ The Worker SHALL add the consent notice or the measurement loader only to a resp
 
 #### Scenario: A signed-in page is eligible and private
 - **GIVEN** both test values, a valid session, and both cookies `granted`
-- **WHEN** `/agent-setup` and `/roadmap` are requested
+- **WHEN** `/agent-setup`, `/roadmap`, `/` and `/work` are requested
 - **THEN** each response contains one `<script defer src="/assets/tracking/v1/measure.js"` with `data-route` equal to its path, and `Cache-Control` containing `private, no-store`
 
 #### Scenario: No IDs, no measurement
