@@ -12,7 +12,7 @@ export type CardValues = {
   team: { name: string } | undefined | null;
 };
 const linkKinds = new Set(["Website", "X", "GitHub", "Other"]);
-function links(raw: string | null): { kind: string; url: string; host: string }[] {
+export function profileLinks(raw: string | null): { kind: string; url: string; host: string }[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? "[]");
     if (!Array.isArray(parsed)) return [];
@@ -38,6 +38,7 @@ export function ProfileCard({ values, download = false, square = false }: {
   const place = best ? ordinal(best.place) : "";
   const label = words?.slice(place.length + 1).split(", ");
   const name = profileName(person);
+  const links = profileLinks(person.links);
   return <div id="card" class={"pf-card" + (square ? " pc-sq" : "")}>
     <div class="pc-in"><div class="pc-main">
       <div class="pc-info">
@@ -45,11 +46,11 @@ export function ProfileCard({ values, download = false, square = false }: {
         <div class="pc-id">
           <h1 class="pc-n">{name}</h1>
           <div class="pc-h">@{person.handle}{team && <><span aria-hidden="true">·</span><span class="pc-team">Team {team.name}</span></>}{team === null && <span>Not available right now</span>}</div>
-          <div class="pc-m"><span class="pc-links">{links(person.links).map(link => download
+          <div class="pc-m">{links.length > 0 && <span class="pc-links">{links.map(link => download
             ? <span class="pc-host">{link.host}</span>
             : <a class="pc-link" href={link.url} rel="nofollow ugc noopener" aria-label={link.kind + ": " + link.host}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d={link.kind === "X" ? "M4 4l12 12M16 4L4 16" : link.kind === "GitHub" ? "M6 16v-3M14 16v-3M5 7L4 3l4 2h4l4-2-1 4c4 7-14 7-10 0Z" : link.kind === "Website" ? "M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM2 10h16M10 2c-5 5-5 11 0 16 5-5 5-11 0-16Z" : "M8 12l4-4M7 11l-2 2a3 3 0 0 0 4 4l3-3M8 6l3-3a3 3 0 0 1 4 4l-2 2"} /></svg>
-            </a>)}</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">{(link.kind === "Website" || link.kind === "Other") && <circle cx="12" cy="12" r="9" />}<path d={link.kind === "X" ? "M5 5l14 14M19 5L5 19" : link.kind === "GitHub" ? "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" : "M3 12h18M12 3c2.6 2.6 4 5.7 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.7-4-9s1.4-6.4 4-9z"} /></svg>
+            </a>)}</span>}
             <p class="pc-s">Volunteer since {new Date(person.joined_at * 1000).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</p>
           </div>
         </div>

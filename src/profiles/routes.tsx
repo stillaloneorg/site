@@ -48,8 +48,7 @@ export async function publicProfile(c: Context<AccountEnv, "/:handle">) {
     <link rel="stylesheet" href="/assets/profiles/v1/profiles.css" />
     <ProfilePage values={values} />
   </Shell>).toString();
-  // This public page is entirely static; native details in the shell still work.
-  return c.html("<!doctype html>" + html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ""));
+  return c.html("<!doctype html>" + html);
 }
 
 export async function profileCard(c: Context<AccountEnv, "/:handle">) {
@@ -64,10 +63,10 @@ export async function profileCard(c: Context<AccountEnv, "/:handle">) {
       if (!response.ok) throw new Error("Image style unavailable");
       return response.text();
     }
-    const [tokens, profile] = await Promise.all([
-      sheet("/assets/v4/tokens.css"), sheet("/assets/profiles/v1/profiles.css"),
+    const [tokens, card] = await Promise.all([
+      sheet("/assets/v4/tokens.css"), sheet("/assets/profiles/v1/card.css"),
     ]);
-    const svg = profileSvg(values, square, cookieTheme(c), { tokens, profile });
+    const svg = profileSvg(values, square, cookieTheme(c), { tokens, card });
     return c.body(svg, 200, {
       "Content-Type": "image/svg+xml; charset=utf-8",
       "X-Content-Type-Options": "nosniff",

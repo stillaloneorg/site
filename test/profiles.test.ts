@@ -423,7 +423,7 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
 // Public-page tests use real writers for the reading credit; large badge catalogues
 // use the same direct ledger fixture as the threshold tests above.
 const profileSheets = import.meta.glob<string>([
-  "../public/assets/v4/tokens.css", "../public/assets/profiles/v1/profiles.css",
+  "../public/assets/v4/tokens.css", "../public/assets/profiles/v1/profiles.css", "../public/assets/profiles/v1/card.css",
 ], { query: "?raw", import: "default", eager: true });
 const cardFiles = ["card-wide.svg", "card-square.svg"];
 afterEach(() => vi.useRealTimers());
@@ -435,14 +435,16 @@ function profileEnv(database = db, failedSheet = "") {
     return new Response(source ?? "Missing", { status: source && path !== failedSheet ? 200 : 503 });
   } } as Fetcher };
 }
-function profileGet(path = "/@alice", environment = profileEnv(), cookie = "") {
+function profileGet(path = "/@alice", environment: Omit<ReturnType<typeof profileEnv>, "GA4_MEASUREMENT_ID" | "CLARITY_PROJECT_ID"> & {
+  GA4_MEASUREMENT_ID: string; CLARITY_PROJECT_ID: string;
+} = profileEnv(), cookie = "") {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date((at + 60) * 1000));
   return app.request("https://site.test" + path, { headers: { Cookie: cookie } }, environment);
 }
 async function cardHtml(html: string) {
   let text = "";
-  await new HTMLRewriter().on("#card", { element(el) { el.onEndTag(end => end.before("PROFILE-CARD-END")); } })
+  await new HTMLRewriter().on("#card", { element(el) { el.onEndTag(end => { end.before("PROFILE-CARD-END"); }); } })
     .transform(new Response(html)).text().then(value => { text = value.split('id="card"')[1]?.split("PROFILE-CARD-END")[0] ?? ""; });
   return text;
 }
@@ -471,6 +473,9 @@ describe("Verified zero, unknown handle and unavailable source give different pa
     expect(card).toContain("No finished work to show yet.");
     expect(html).toContain("No accepted work yet");
     expect(html).toContain("No activity yet");
+    expect(card).not.toContain('class="pc-links"');
+    const activity = html.split('class="pf-block pf-act"')[1].split("</section>")[0];
+    for (const empty of ["pf-strip", "pf-ms", "pf-sub", "<table", "Week starting"]) expect(activity).not.toContain(empty);
     expect((await profileGet("/@ALICE")).status).toBe(200);
     await addPerson("deleted-person", "former");
     await deleteAccount(db, { person: "deleted-person", at });
@@ -530,7 +535,6 @@ describe("Downloaded images open offline and honour privacy; deletion removes th
     expect(html).toContain("Private biography");
     expect(html).not.toContain("Private team name");
     for (const secret of ["private@example.test", "reader-a", "agent-a"]) expect(html).not.toContain(secret);
-    expect(html).not.toContain("<script");
     const stamps = (card.match(/class="stamp(?: |")/g) ?? []).length;
     expect(stamps).toBe(2);
     for (const theme of ["light", "dark"]) for (const file of cardFiles) {
@@ -541,13 +545,16 @@ describe("Downloaded images open offline and honour privacy; deletion removes th
       expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
       const svg = await response.text();
       expect(svg).toContain("@alice");
-      expect(svg).toContain("10</b> <span>points this month");
+      expect(svg).toMatch(/class="cd-points"[^>]*>10<tspan[^>]*>points this month<\/tspan>/);
       expect(svg).toContain("&lt;b&gt;&amp;&quot;");
       expect((svg.match(/class="stamp(?: |")/g) ?? []).length).toBe(stamps);
       expect(svg).toContain(file.includes("wide") ? 'width="1200" height="630"' : 'width="1080" height="1080"');
       expect(svg).toContain("github.com");
       expect(svg).not.toContain("https://github.com");
       expect(svg).not.toMatch(/(?:xlink:)?href=["'](?:https?:|\/\/)|@import|url\(|<script|--/i);
+      expect(svg).not.toMatch(/foreignObject|xhtml|<image\b|<(?:div|span|p)\b|color-mix\(/i);
+      expect(svg).toContain('class="cd-picture"');
+      expect(svg).toContain('class="cd-logo"');
       for (const secret of ["Private team name", "Private biography", "private@example.test", "reader-a", "agent-a", "accuracy", "test score", "Documents and projects"]) expect(svg).not.toContain(secret);
     }
     const before = (await db.prepare("SELECT * FROM ledger WHERE person = 'reader-a' ORDER BY id").all()).results;
@@ -581,12 +588,40 @@ describe("Switches suppress data in HTML and both downloads; live visibility is 
 });
 
 describe("Public profile rendering and download failures", () => {
+  it("Keeps exactly the shell and consent scripts for the same visitor", async () => {
+    await addPerson("volunteer", "alice");
+    const environment = { ...profileEnv(), GA4_MEASUREMENT_ID: "G-TEST123", CLARITY_PROJECT_ID: "clarity-test" };
+    const scripts = (html: string) => (html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? [])
+      .map(script => script.replace(/ data-route="[^"]*"/, ""));
+    for (const cookie of ["", "theme=dark; __Host-sa_analytics=granted; __Host-sa_recordings=granted"]) {
+      const profile = scripts(await (await profileGet("/@alice", environment, cookie)).text());
+      const shell = scripts(await (await profileGet("/rankings", environment, cookie)).text());
+      expect(shell.length).toBe(cookie ? 2 : 1);
+      expect(profile).toEqual(shell);
+    }
+  });
+
+  it("Caps long drawn names within both native frames and resolves the viewer's theme", async () => {
+    await addPerson("volunteer", "alice");
+    await db.prepare("UPDATE people SET display_name = ? WHERE id = 'volunteer'").bind("W".repeat(100)).run();
+    for (const file of cardFiles) {
+      const light = await (await profileGet("/@alice/" + file, profileEnv(), "theme=light")).text();
+      const dark = await (await profileGet("/@alice/" + file, profileEnv(), "theme=dark")).text();
+      expect(light).toContain('font-size="32"');
+      expect(light).toContain("W".repeat(file.includes("wide") ? 11 : 29) + "…</text>");
+      expect(light).not.toContain("W".repeat(100));
+      expect(light).not.toMatch(/foreignObject|xhtml|--/i);
+      expect(dark).not.toMatch(/foreignObject|xhtml|--/i);
+      expect(dark).not.toBe(light);
+    }
+  });
+
   it("Fails each download closed when the person, board, badges or either stylesheet fails", async () => {
     await addPerson("volunteer", "alice");
     for (const environment of [
       profileEnv(failingDb(/FROM people WHERE handle/)), profileEnv(failingDb(/GROUP BY g.person/)),
       profileEnv(failingDb(/GROUP BY work, collection, month/)),
-      profileEnv(db, "/assets/v4/tokens.css"), profileEnv(db, "/assets/profiles/v1/profiles.css"),
+      profileEnv(db, "/assets/v4/tokens.css"), profileEnv(db, "/assets/profiles/v1/card.css"),
     ]) for (const file of cardFiles) {
       clearKept();
       const response = await profileGet("/@alice/" + file, environment);
@@ -599,15 +634,27 @@ describe("Public profile rendering and download failures", () => {
   it("Uses safe labelled links and the request origin, with the biography below the card", async () => {
     await addPerson("volunteer", "alice");
     await db.prepare("UPDATE people SET line = 'One line here', links = ? WHERE id = 'volunteer'")
-      .bind(JSON.stringify([{ kind: "Website", url: "https://example.org/path" }, { kind: "Other", url: "http://unsafe.test" }, { kind: "X", url: "invalid" }])).run();
+      .bind(JSON.stringify([{ kind: "Website", url: "https://example.org/path" }, { kind: "Other", url: "https://other.test" }, { kind: "GitHub", url: "https://github.com/example" }, { kind: "X", url: "https://x.com/example" }, { kind: "Other", url: "http://unsafe.test" }])).run();
     const html = await (await profileGet()).text();
     expect(html).toContain('aria-label="Website: example.org"');
     expect(html).toContain('rel="nofollow ugc noopener"');
+    const card = await cardHtml(html);
+    expect((card.match(/<circle cx="12" cy="12" r="9"/g) ?? [])).toHaveLength(2);
+    expect(card).toContain('d="M3 12h18M12 3c2.6 2.6 4 5.7 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.7-4-9s1.4-6.4 4-9z"');
+    expect(card).toContain('d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"');
+    expect(card).toContain('d="M5 5l14 14M19 5L5 19"');
+    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    expect(css).toMatch(/\.pc-link svg\{[^}]*fill:none;stroke:currentColor/);
     expect(html).not.toContain("unsafe.test");
     expect(html).not.toContain('href="invalid"');
     expect(html).toContain('value="https://site.test/@alice"');
     expect(await cardHtml(html)).not.toContain("One line here");
     expect(html.indexOf("One line here")).toBeGreaterThan(html.indexOf("Profile address"));
+    await db.prepare("UPDATE people SET links = ? WHERE id = 'volunteer'")
+      .bind(JSON.stringify([{ kind: "X", url: "invalid" }])).run();
+    const invalid = await cardHtml(await (await profileGet()).text());
+    expect(invalid).not.toContain('href="invalid"');
+    expect(invalid).not.toContain('class="pc-links"');
   });
 
   it("Caps the card at six stamps and uses unique arc ids across card and badge list", async () => {
@@ -618,6 +665,14 @@ describe("Public profile rendering and download failures", () => {
     expect((card.match(/class="stamp(?: |")/g) ?? []).length).toBe(6);
     expect(card).toContain('href="#badges"');
     expect(card).toContain("+2");
+    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    expect(css).toMatch(/\.pc-st\{[^}]*flex-wrap:nowrap/);
+    expect(css).toMatch(/\.pc-st \.stamp\{[^}]*flex:0 1 64px;min-width:0;height:auto;aspect-ratio:1/);
+    for (const file of cardFiles) {
+      const svg = await (await profileGet("/@alice/" + file)).text();
+      expect((svg.match(/class="stamp(?: |")/g) ?? [])).toHaveLength(6);
+      expect(svg).toContain('class="cd-more" x="446" y="543">+2</text>');
+    }
     const ids = [...html.matchAll(/id="(stamp-[^"]+)"/g)].map(match => match[1]);
     expect(ids.length).toBeGreaterThan(12);
     expect(new Set(ids).size).toBe(ids.length);
@@ -626,19 +681,23 @@ describe("Public profile rendering and download failures", () => {
     expect(failed.split('id="badges"')[1]).toContain("Not available right now");
   });
 
-  it("Draws fixed stamp inks, rotations, motifs and the catalogue's faint codes", () => {
+  it("Draws fixed stamp inks, rotations, motifs and the catalogue's faint codes", async () => {
     const rust = ["reader_10000", "settler_1000", "founding_volunteer", "three_seasons"];
     const codes = ["R·10K", "S·1K", "F·V", "3 S", "R·1K", "S·100", "COLL", "1ST"];
-    catalogue.forEach((badge, index) => {
+    for (const [index, badge] of catalogue.entries()) {
       const props = { badge, prefix: "test-" + index };
-      const earned = jsx(Stamp, { ...props, at }).toString();
-      expect(earned).toBe(jsx(Stamp, { ...props, at }).toString());
+      const earned = await jsx(Stamp, { ...props, at }).toString();
+      expect(earned).toBe(await jsx(Stamp, { ...props, at }).toString());
+      const native = await jsx(Stamp, { ...props, at, native: true }).toString();
+      expect(native).toMatch(/^<svg\b/);
+      expect(native).not.toContain("textPath");
+      expect(native).toContain('aria-label="' + badge.name + ". Earned 2026-12-01\"");
       expect(earned.includes("stamp-rust")).toBe(rust.includes(badge.id));
       expect(earned).toContain(badge.id.startsWith("reader") ? "motif-teletype" : badge.id.startsWith("settler") ? "motif-radar" : "motif-balloon");
       const rotation = Number(earned.match(/rotate\(([-.0-9]+)/)![1]);
       expect(Math.abs(rotation)).toBeLessThanOrEqual(3);
-      expect(jsx(Stamp, props).toString()).toContain(codes[index]);
-    });
+      expect(await jsx(Stamp, props).toString()).toContain(codes[index]);
+    }
   });
 
   it("Renders all visible record sections, zero and failed reads, and bounded earlier work", async () => {
@@ -652,6 +711,11 @@ describe("Public profile rendering and download failures", () => {
     expect(html).toContain("Week starting");
     expect((html.match(/class="wk w[0-4]"/g) ?? []).length).toBe(52);
     expect(html).toContain("All time: 10 points");
+    const points = html.split("Points by kind of work")[1].split("</section>")[0];
+    expect(points).toContain('class="pf-l pf-k-reading"');
+    expect((points.match(/class="pf-l pf-k-/g) ?? [])).toHaveLength(1);
+    expect(points).not.toMatch(/>0 points</);
+    expect(points).toContain("Not open yet:");
     expect(html).toContain("Still to earn");
     expect(html).toContain("Earned 2026-12-01");
     for (let i = 0; i < 9; i++) await awards("reader-a", "reading", 1, { prefix: "document-" + i, document: "volume/d" + i, start: at + i });

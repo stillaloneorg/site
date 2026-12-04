@@ -21,22 +21,23 @@ function units(count: number, unit: string) {
 }
 function Points({ month, all }: Pick<ProfileValues, "month" | "all">) {
   const total = month.boards.overall?.points ?? 0;
+  const kinds = openedKinds.filter(kind => (month.kinds[kind]?.points ?? 0) > 0);
   return <section class="pf-block">
     <h3>Points by kind of work</h3>
     <p class="pf-sub">Segment widths are points booked this month. Counts are printed in their own units.</p>
     {month.status === "unavailable" ? <p>Not available right now</p> : total === 0 ? <p>0 points this month</p> : <>
-      <div class="pf-bar" aria-hidden="true">{openedKinds.map(kind => {
+      <div class="pf-bar" aria-hidden="true">{kinds.map(kind => {
         const points = month.kinds[kind]?.points ?? 0;
         return points > 0 && <span class={"pf-seg pf-k-" + kind} style={{ width: points / total * 100 + "%" }} />;
       })}</div>
-      <svg class="pf-leaders" viewBox="0 0 1000 36" preserveAspectRatio="none" aria-hidden="true">{openedKinds.map((kind, index) => {
-        const before = openedKinds.slice(0, index).reduce((sum, key) => sum + (month.kinds[key]?.points ?? 0), 0);
+      <svg class="pf-leaders" viewBox="0 0 1000 36" preserveAspectRatio="none" aria-hidden="true">{kinds.map((kind, index) => {
+        const before = kinds.slice(0, index).reduce((sum, key) => sum + (month.kinds[key]?.points ?? 0), 0);
         const centre = (before + (month.kinds[kind]?.points ?? 0) / 2) / total * 1000;
-        const label = index / openedKinds.length * 1000;
+        const label = index / kinds.length * 1000;
         const height = 8 + index * 5;
         return (month.kinds[kind]?.points ?? 0) > 0 && <path d={`M${centre} 0V${height}H${label}V36`} />;
       })}</svg>
-      <div class="pf-ls">{openedKinds.map(kind => <div class={"pf-l pf-k-" + kind}>
+      <div class="pf-ls">{kinds.map(kind => <div class={"pf-l pf-k-" + kind}>
         <span>{kindMeta[kind].name}</span><b>{number(month.kinds[kind]?.points ?? 0)} points</b>
         <small>{units(month.kinds[kind]?.units ?? 0, kindMeta[kind].unit)}{kind === "reading" ? " read" : kind === "settling" ? " settled" : ""}</small>
       </div>)}</div>
@@ -51,8 +52,7 @@ function Activity({ activity }: { activity: Weeks | null }) {
   const end = cells.at(-1)?.start;
   return <section class="pf-block pf-act">
     <h3>{activity?.sinceLaunch ? "Activity since launch" : "Activity, last 52 weeks"}</h3>
-    {activity === null ? <p>Not available right now</p> : <>
-      {largest === 0 && <p>No activity yet</p>}
+    {activity === null ? <p>Not available right now</p> : largest === 0 ? <p>No activity yet</p> : <>
       <div class="pf-strip" style={{ gridTemplateColumns: `repeat(${cells.length},minmax(0,1fr))` }} aria-hidden="true">
         {cells.map(cell => <span class={"wk w" + (cell.points <= 0 || largest === 0 ? 0 : Math.min(4, Math.ceil(cell.points / largest * 4)))} />)}
       </div>
