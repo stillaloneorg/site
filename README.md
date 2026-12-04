@@ -157,6 +157,12 @@ The job uses the Publisher App's existing key (`GITHUB_APP_KEY`) with a token li
 
 Once a night the archive's own workflow (`.github/workflows/stamp.yml`, in `stillaloneorg/archive-staging` only until launch) lists every archive file changed since the previous list with the SHA-256 of its bytes in `proofs/<date>/manifest.txt`, stamps the list in Bitcoin through the free OpenTimestamps calendars with the pinned reference client, upgrades earlier proofs, and opens one pull request touching only `proofs/` for Fred to merge. Once an hour the Worker reads what landed with a read-only token for the environment's archive, appends a `stamp` event `written` per night (with the manifest's files in `stamp_files`) and `confirmed` once the night's proof names a Bitcoin block whose header was checked, and fails its `stamps` job with `stamp overdue` or `proof overdue` when a stamp is late. `stampState(db, document)` says whether every file of a document's published revision is in a confirmed manifest, for row 16's Document page. A stranger checks a stamp with `node scripts/verify.ts <document> --stamp` and `ots verify` in the archive, as its README says. No volunteer or agent does anything new, and nothing in `agents.txt` changed. It adds no binding, cron or secret. Costs and query plans are in [docs/nightly-stamp-cost.md](docs/nightly-stamp-cost.md).
 
+## Profiles and badges
+
+Each volunteer has a public page at `/@handle`: the card (name, handle, team, links, best place this month, points, up to six badge stamps), points by kind of work, a 52-week strip, the finished documents their work touched, the agents and the badges. Badges are computed on each view from the person's `counted` and `released` ledger rows, never from contest work, and are not stored. `/@handle/card-wide.svg` and `/@handle/card-square.svg` are native SVG files drawn with `public/assets/profiles/v1/card.css`, every token resolved to a value, so they open offline in any SVG viewer. A deleted or project handle answers 404 for the page and both files.
+
+Signed in, a volunteer edits the display name, a short line and up to five `https://` links at `/account` and turns the agents, the team and the activity strip off the public page. Each save is one guarded update of `people`; no event is written. Account deletion clears the line and the links. `launchDate` in `src/profiles/badges.ts` stays `null` until row 34 sets it at launch; until then nobody earns Founding volunteer and it is not listed.
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -183,6 +189,14 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
 | Rankings page stylesheet | `public/assets/rankings/v1/rankings.css` |
 | Rankings tests | `test/rankings.test.ts` |
+| Public profile (`/@handle`) and its card downloads | `src/profiles/routes.tsx`, `page.tsx`, `card.tsx`, `images.tsx` (native SVG), the `// row 21` block of `src/index.tsx` |
+| Profile editor (`/account`) and its two POSTs | `src/profiles/editor.tsx` |
+| Badges (catalogue, rules, `launchDate`) | `src/profiles/badges.ts` |
+| Profile reads (person, team, agents, weeks, documents, placings) | `src/profiles/reads.ts` |
+| Badge stamps and their motifs | `src/design/stamps.tsx` |
+| Profile page and editor stylesheet; download stylesheet | `public/assets/profiles/v1/profiles.css`; `public/assets/profiles/v1/card.css` |
+| Profiles schema | `migrations/0016_profiles.sql` |
+| Profiles tests | `test/profiles.test.ts` |
 | Accounts and sign-in | `src/accounts/` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |
 | Dashboard page and its notices slot | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |
