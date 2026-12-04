@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Every Blue Book page is stored as four checked copies
-The copies run SHALL take Blue Book's pages from series 597821, 595175 and 23857152 as the catalogue list names them, SHALL read each original from the originals bucket with GET only, SHALL refuse a page whose original's SHA-256 differs from the fetch record, and SHALL make from its decoded pixels a WebP quality 90 copy at native size in the page's original slot, a WebP quality 90 reading copy whose long edge is 2,576 px or the original's if smaller in its `read` slot, and the page and small display copies. It SHALL decode every copy again and SHALL upload none of a page's copies unless the full-size copy has the original's width and height, the reading copy has the expected long edge and aspect, the display copies have their widths, and the full-size copy's grey pixels differ from the original's by at most 3 of 255 on average. Each copy SHALL carry its own SHA-256 and the original's in its metadata.
+The copies run SHALL take Blue Book's pages from series 597821, 595175 and 23857152 as the catalogue list names them, SHALL read each original from the originals bucket with GET only, SHALL refuse a page whose original's SHA-256 differs from the fetch record, and SHALL make from its decoded pixels a WebP quality 90 copy at native size in the page's original slot, a WebP quality 90 reading copy whose long edge is 2,576 px or the original's if smaller in its `read` slot, and the page and small display copies. It SHALL decode every copy again and SHALL upload none of a page's copies unless the full-size copy has the original's width and height, the reading copy has the expected long edge and aspect, the display copies have their widths, and the full-size copy's grey pixels differ from the original's by at most 3 of 255 on average. Each copy SHALL carry its own SHA-256 and the original's in its metadata. An original that cannot be decoded SHALL stop its page the same way.
 
 #### Scenario: A JPEG 2000 page becomes four objects
 - **WHEN** the copies run converts one JPEG 2000 page whose original matches the fetch record
@@ -16,7 +16,7 @@ The copies run SHALL take Blue Book's pages from series 597821, 595175 and 23857
 - **THEN** the page stops naming the copy and the check, and none of its copies is uploaded
 
 ### Requirement: The copies run is safe to stop and keeps its cost ceiling
-The copies run SHALL write a page's line in its copies record only after all four copies are stored and confirmed, from one writer; SHALL make a page without a record line again in full and write its four objects again; SHALL never touch a page that has a record line; SHALL ignore an unreadable last line and refuse a record with two lines for one page; SHALL send no DELETE; and SHALL stop after the pages in hand when its projected total for the collection passes the given ceiling.
+The copies run SHALL list at its end every page it refused, by name and reason; SHALL write a page's line in its copies record only after all four copies are stored and confirmed, from one writer; SHALL make a page without a record line again in full and write its four objects again; SHALL never touch a page that has a record line; SHALL ignore an unreadable last line and refuse a record with two lines for one page; SHALL send no DELETE; and SHALL stop after the pages in hand when its projected total for the collection passes the given ceiling.
 
 #### Scenario: An interrupted page is made again
 - **WHEN** a run stopped after two of a page's copies were stored and the same command runs again
@@ -43,7 +43,7 @@ The registry validators SHALL accept on any page a `holder_url` that is a creden
 
 #### Scenario: A page the holder answered 404 for
 - **WHEN** a Blue Book list is written for a record with a page in `missing.jsonl`
-- **THEN** that page is `holder_link` with its catalogue address and no `holder_sha256`, and the list passes the validator
+- **THEN** that page is `scan: none` and `text: held` with its catalogue address and no `holder_sha256`, and the list passes the validator
 
 #### Scenario: A Blue Book list is mirrored
 - **WHEN** a merged Blue Book list has shown pages with all their digests
@@ -61,7 +61,7 @@ For a page whose unit has `scan_read_sha256`, `/desk/scan` SHALL send `scans/<pa
 - **THEN** it receives the original slot and the offered digest is `scan_sha256`, as before this change
 
 ### Requirement: Review zooms on the full-size copy of a Blue Book page
-On a page with a reading copy, Review's line page SHALL keep the page copy in its scan frame, SHALL point its zoom link and the frame image's `data-full` at the original slot's scan address, and its script SHALL load that address into the frame image on the first zoom; other pages SHALL keep the page copy's zoom.
+On a page with a reading copy, Review's line page SHALL keep the page copy in its scan frame, SHALL point its zoom link and the frame image's `data-full` at the original slot's scan address, and its script SHALL load that address on the first zoom and show it in the frame image once loaded, keeping the page copy visible until then; other pages SHALL keep the page copy's zoom.
 
 #### Scenario: Zooming a Blue Book line
 - **WHEN** a person zooms the scan of a Blue Book line
@@ -72,7 +72,11 @@ On a page with a reading copy, Review's line page SHALL keep the page copy in it
 - **THEN** no request for the original slot is made
 
 ### Requirement: Page-list pull requests merge only under guards
-`merge-lists` SHALL merge an index pull request only when its base is the environment's index `main`; its complete list of changed paths has 1 to 199 entries, each an added regular page list under `projects/<id>/` for one and the same `<id>`; `projects/<id>.yaml` on `main` has `kind: collection` and state `draft` or `approved` when read immediately before the merge; and the latest completed run of the index's `check.yml` workflow for the `pull_request` event on the pull request's head concluded `success`. It SHALL merge with a merge commit pinned to that head, and otherwise SHALL merge nothing and name the first failed guard.
+`merge-lists` SHALL merge an index pull request only when the signed-in GitHub user is the mirror's approver; its base is the environment's index `main`; its complete list of changed paths has 1 to 199 entries, each an added regular page list under `projects/<id>/` with `<id>` equal to the project it was given; `projects/<id>.yaml` on `main` has `kind: collection` and state `draft` or `approved` when read immediately before the merge; and the latest completed run of the index's `check.yml` workflow for the `pull_request` event on the pull request's head concluded `success`. It SHALL merge with a merge commit pinned to that head, and otherwise SHALL merge nothing and name the first failed guard.
+
+#### Scenario: Run under another GitHub sign-in
+- **WHEN** the signed-in GitHub user's id is not the mirror's approver id
+- **THEN** nothing is merged and the sign-in guard is named, before any other request about the pull request
 
 #### Scenario: A pull request that changes an existing list
 - **WHEN** a pull request modifies one page list and adds others
@@ -96,6 +100,10 @@ On a page with a reading copy, Review's line page SHALL keep the page copy in it
 #### Scenario: An extra or missing original
 - **WHEN** the originals bucket holds one key that is not in the fetch record and lacks one that is
 - **THEN** the check fails and names both keys
+
+#### Scenario: A partial check
+- **WHEN** the check runs with `--only` or on staging
+- **THEN** it prints "partial, not a deletion check" and exits non-zero
 
 #### Scenario: A missing reading copy
 - **WHEN** one shown page has no `read` object
