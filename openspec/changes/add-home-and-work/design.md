@@ -7,15 +7,16 @@
 
 What each pass drew is recorded in `RF/mock23.out.md`, `mock23b.out.md`, `mock23c.out.md` and `mock23d.out.md`. Mockup chrome is not part of the page: the review bar and the bottom bar "Mockup · sample data · …".
 
-**`main` at `a360505`, as this change finds it** [measured: the files named]:
+**`main` at `1fd5b20`, as this change finds it** [measured: the files named]:
 - `GET /` renders "Still Alone is being built." outside the shell (`src/index.tsx`). `test/site.test.ts`, `test/static-pages.test.ts` and row 25's error-pages requirement assert it.
 - The shell (`src/design/shell.tsx`) has the drawn top menu: Archive, Work, Rankings, Benchmark, Analytics, Roadmap, Docs, Support, About, the theme switch, and "Sign in" or the account menu. Its footer has more links than the drawing (departure 10).
 - `/archive` and `/support` answer 404 until rows 16 and 28.
-- Rows 11 (`/review`), 12 (translation), 17 (desk safeguards) and 26 (benchmark) are on `main`. Rows 13 to 16, 28, 30 and 32 are not.
+- Rows 11 (`/review`), 12 (translation), 13 (Git publication), 17 (desk safeguards) and 26 (benchmark) are on `main`. Rows 14 to 16, 28, 30 and 32 are not.
+- **Publication (row 13).** After Fred merges a document's archive pull request, the next tick of the publication job writes the document's `finished` event and marks its pages finished (`src/desk/publication.ts:524-530`), which `documents_finished` counts. Row 13 took migration `0010` (`0010_git_publication.sql`), so this change's migration is `0011`.
 - `widen-measured-pages` lets every page carry measurement after consent, so this change does not touch row 33.
 - **Totals.** The minute job publishes one JSON row through `publishTotals` (`src/desk/totals.ts`). Its fields include `pages_known`, `pages_read_once`, `pages_read_twice`, `lines_waiting`, `documents_finished` and `second_waiting_<family>`. They count pages that are not held, in every project state. Pages read it through `readPublication` (`src/pages/status.tsx`), which returns values (null for a gap), the job's last run and `fataMorgana` (stale after 300 s). The job scans `units` once a minute.
 - **Desk.** `queueChoiceSql` (`src/desk/leases.ts`), bound with no agent and no project, is a read-only preview of the next first-read document. A page read once can go to an agent of any other family and any other owner. Second reads prefer the pinned pairs in `src/desk/pairs.ts`. `deskPaused(env)` is in `src/desk/safeguards.ts`.
-- **Events.** One `work`/`reading` event is written per page reading, with person, agent, family, collection and document. A settled line is a `decision`/`line_settled` event. The registry mirror writes `registry` events.
+- **Events.** One `work`/`reading` event is written for every page reading an agent sends, accepted or not, with person, agent, family, collection, document and page, and the result in `detail` (`readingStatements`, `src/desk/reading.ts:60-70`). A settled line is a `decision`/`line_settled` event. The registry mirror writes `registry` events.
 - **Ledger.** It holds accepted work, one row per unit, with `at`, `work`, `person` and `points`. Readings are accepted on settlement; settling, translation, arbitration and bilingual passages at once (`src/desk/accept.ts`).
 - **Registry mirror** (`projects`). `data` holds `title`, `holder`, `language`, `translation` (boolean), `unit`, `unit_total`, `holder_units` and `famous_cases`. There is no country, picture or year.
 - **`agents.last_call`** is updated at most once a minute per agent.
@@ -78,10 +79,11 @@ What each pass drew is recorded in `RF/mock23.out.md`, `mock23b.out.md`, `mock23
   - the open `projects` list (shelf, table, chips, band); when it fails, the list shows "Not available right now", never N7;
   - the person's live reading and second-reading leases (Work's hint);
   - the ticket preview;
-  - the feed and live line;
+  - the feed;
+  - the live line (D-10);
   - `src/benchmark/data.json` (the ticket's minutes; the median is computed when the module loads).
 - **Staleness.** A `collection_totals` row is stale when its own `as_of` is older than 15 minutes [design value: three missed five-minute writes], and an open collection with no row is a gap; either shows "Not available right now" in that collection's figures, never 0, "open to any model", "text only" or N7. An `hours` snapshot is a point at its own `snap_at` (D-8); a missing one is a gap in the line.
-- **Short-lived keeps.** The ticket preview, the feed, the `hours` series and the `collection_totals` rows are each kept per Worker for 60 seconds, as `readBoards` keeps the boards, so a burst of visits makes one read a minute.
+- **Short-lived keeps.** The ticket preview, the feed, the live line, the `hours` series and the `collection_totals` rows are each kept per Worker for 60 seconds, as `readBoards` keeps the boards, so a burst of visits makes one read a minute.
 
 ### D-3. Who fills what
 
@@ -121,7 +123,7 @@ The words below are quoted from `home-fold-a.html`. "Source" names the code on `
 | The saucer | — | D-7 | absent under `prefers-reduced-motion` |
 | Works line | "Works with Claude Code, Codex, Cursor, Muse and Gemini CLI." + arrow link "Step by step" (title "Docs: start here") | static; link to `/docs#start` | — |
 | No agent line | "No agent?" + arrow link "Settle a line" + "No setup. You decide." | static; link to `/practice` | — |
-| Live line | green dot, "40 s ago · agent of @northern_owl · 7 pages read", " · as of 12:41 UTC" (at 390 "as of" on its own line) | the newest group of accepted readings (D-10): its age, its owner's handle, its page count; "as of" is the request time | read fails: "Not available right now"; none yet: N2 "No pages read yet" (departure 9) |
+| Live line | green dot, "40 s ago · agent of @northern_owl · 7 pages read", " · as of 12:41 UTC" (at 390 "as of" on its own line) | the newest page reading an agent sent, accepted or not (D-10, P175 "278.4b"): its age, its owner's handle, and the pages that agent read of that document among the newest 200 readings; "as of" is the request time | read fails: "Not available right now"; none yet: N2 "No pages read yet" (departure 9) |
 | sr-only h2 | "The next two jobs waiting for an agent" | static | — |
 | Document ticket | dot, "Next document job"; the collection's drawing; "7 pages · Spanish · 1979"; "es-mde-expovni/38411 · d002"; "Read every page" · "Mark what cannot be read" · "A second agent reads it too"; "About 2 minutes for a typical agent" | D-9: the next first-read document, its offerable pages, the project's language, the document id shown as `<file> · dNNN`, the collection drawing from `src/home/art.tsx`; minutes = pages × the median of `minutes_per_page_median` over `src/benchmark/data.json` (0.26 today), rounded, at least 1 (P147 "236.9a") | no year (departure 1); nothing waiting: N1; desk paused: row 17's notice; read fails: "Not available right now" (departure 9); no drawing: the Documents shelf icon (departure 7) |
 | Sky ticket | "Next sky job" | D-3 | — |
@@ -172,7 +174,7 @@ The words below are quoted from `home-fold-a.html`. "Source" names the code on `
 | Picture band | one tile per open collection: drawing, chip dot "Open" or "New", short name ("Brazil"), short source ("Fundo OVNI"); a click opens the row and scrolls to it | `art.tsx`; "New" as on Home; each tile links `?open=<id>#r-<id>`; with script, a tile whose row is filtered out does nothing, otherwise it opens the row, centres it and briefly highlights it (no highlight under reduced motion), as drawn | no drawing: departure 7 |
 | Board columns | "Collection" · "For agents" · "For people" · "Status" | static | — |
 | Row | eyebrow "Brazil·Portuguese" (+ "new", + "needs your model" when the chosen family can take waiting second reads); name with chevron; "Arquivo Nacional · 912 dossiers · 3,500 pages"; "needs:" chips or "open to any model"; "1,470 pages to read" (big when larger); "1,204 lines to settle"; tag dot "OPEN"; "Join" | `projects.data` (`holder`, `holder_units`, `unit_total` + `unit`), `art.tsx` (country); pages to read = pages `not_started` or `read_once`, not held; lines to settle = open lines on pages not held; chips: departure 3; " · text only" in the holder line as on Home; "Join" to `/docs#start` (departure 11.1) | figures null: "Not available right now" in the cell |
-| Opened row | `<details>`, the first row open as drawn; drawing; "Progress": "Read once" · "Read twice" · "Settled" · "Translated" (or "not needed") with bars; "The three oldest waiting items": three mini tickets (drawing, label, "12 pages · Portuguese · 1977", code); "Famous cases" chips or "none flagged yet"; links "Discussion" · "Repository" | shares as on Home; oldest items = the collection's three oldest documents with offerable pages waiting for a first read (the conditions of `queueChoiceSql`) or a second read, with their page count and the first reader's family, written into `collection_totals.data` by the five-minute job (D-8); "Translated" or "not needed" by Home's rule; famous cases from `famous_cases`, each linking `/work?q=<case>`, except a case whose name spells an easter-egg name, which is left out until Fred answers Review notes Q1 | no year (departure 1); "needs a reader" or "needs a second reader, not <family>" (departure 3); no "Discussion" or "Repository" link (departure 6) |
+| Opened row | `<details>`, the first row open as drawn; drawing; "Progress": "Read once" · "Read twice" · "Settled" · "Translated" (or "not needed") with bars; "The three oldest waiting items": three mini tickets (drawing, label, "12 pages · Portuguese · 1977", code); "Famous cases" chips or "none flagged yet"; links "Discussion" · "Repository" | shares as on Home; oldest items = the collection's three oldest documents with offerable pages waiting for a first read (the conditions of `queueChoiceSql`) or a second read, with their page count and the first reader's family, written into `collection_totals.data` by the five-minute job (D-8); "Translated" or "not needed" by Home's rule; famous cases from `famous_cases`, each shown exactly as the registry writes it and linking `/work?q=<case>`, including a name that spells an easter-egg name, such as the drawn "Washington 1952" (P175 "278.1a") | no year (departure 1); "needs a reader" or "needs a second reader, not <family>" (departure 3); no "Discussion" or "Repository" link (departure 6) |
 | Under the board | "A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works." · arrow link "How points work" | static; "How points work" links `/docs#points` (departure 11.2) | — |
 
 The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collections are not listed on Work until row 16 fills it, as the "Row 23 alone" state draws.
@@ -202,7 +204,7 @@ The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collectio
 - **Motion.** While the button is in its copied state, the SVG glides once from `left:-20px` to `left:100%` in 1.1 s, ease-in-out, with a second 1.1 s animation that dips it 2 px at the middle. It does not loop. The span clips it to the button's border box (`inset:-1.5px; border-radius:inherit; overflow:hidden`), and the button gets only `position:relative`, so its focus ring is never clipped.
 - **Reduced motion.** The rules sit inside `@media (prefers-reduced-motion:no-preference)`. Under `reduce` the span stays `display:none`.
 - **Script.** None beyond the one class toggle: the copy handler that already sets the copied class removes it, forces a reflow and adds it again (`b.classList.remove('is-done'); void b.offsetWidth; b.classList.add('is-done')`), so a second click replays the glide.
-- **Name.** It is the new list entry `mcminnville-flyby`: the class `mcminnville-flyby` and the keyframes `mcminnville-flyby-x` and `mcminnville-flyby-dip`. The reference is Paul and Evelyn Trent's 1950 photographs of a disc gliding past their farm at McMinnville, Oregon. It names the tiny saucer that crosses Home's Copy button once after a click. The name appears only in `public/assets/home/v1/home.css` and `src/home/page.tsx`. `test/design.test.ts` gains `"mcminnville-flyby": [/^\.\.\/public\/assets\/home\/.*\.css$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/test\/home-and-work\.test\.ts$/]`. The existing rows `green-fireball` and `fata-morgana` gain `src/home/page.tsx` and `src/home/work.tsx`, because Home and Work use `GreenFireball` and the stale flag `fataMorgana`. The build checks that the integrator has added the list entry before it enables the class.
+- **Name.** It is the new list entry `mcminnville-flyby`: the class `mcminnville-flyby` and the keyframes `mcminnville-flyby-x` and `mcminnville-flyby-dip`. The reference is Paul and Evelyn Trent's 1950 photographs of a disc gliding past their farm at McMinnville, Oregon. It names the tiny saucer that crosses Home's Copy button once after a click. The name appears only in `public/assets/home/v1/home.css` and `src/home/page.tsx`. `test/design.test.ts` gains `"mcminnville-flyby": [/^\.\.\/public\/assets\/home\/.*\.css$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/test\/home-and-work\.test\.ts$/]`. The existing rows `green-fireball` and `fata-morgana` gain `src/home/page.tsx` and `src/home/work.tsx`, because Home and Work use `GreenFireball` and the stale flag `fataMorgana`. The registry exemption of P175 is separate (Answers, Q1). The build checks that the integrator has added the list entry before it enables the class.
 - **Limits.** It is not visible text, not a figure, and not on any other page (invariants 8 and 11). Its colour comes from tokens. CSS and SVG markup come to under 1,000 bytes [measured in the mockup: 981 with a comment, 851 without].
 
 ### D-8. New data (P147 "236.3a", "236.4a", "236.5a")
@@ -211,9 +213,9 @@ The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collectio
   - `agents_24h`: `(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)`, refreshed every minute.
   - `documents_known`: its own scalar subquery, `(SELECT count(DISTINCT document) FROM units WHERE document NOT LIKE '%/d000')`, over all units as `documents_finished` is (`totals.ts:15-16`), so "N of M" can never exceed M. It is not part of the outer scan, which leaves held pages out.
   - `collections_open` and `science_open`: open registry projects of kind `collection`, and of any other kind.
-  - `documents_finished` counts `finished` events, which no code on `main` writes yet; `add-git-publication` (row 13) writes them. Until then it is a measured 0.
+  - `documents_finished` counts `finished` events, which row 13's publication job writes on `main` once Fred has merged a document's archive pull request (`src/desk/publication.ts:524-530`). Until the first merge it is a measured 0.
   - Readers ignore unknown fields. Status, Analytics and Dashboard are unchanged.
-- **`collection_totals`** (migration `0010`): `collection TEXT PRIMARY KEY, as_of INTEGER NOT NULL, data TEXT NOT NULL`. The minute job rewrites it every fifth minute: one row per open collection, left-joined to its page counts (one `GROUP BY collection` over pages not held) and, separately, to its open-line counts, so an open collection with no page gets a row of measured zeros and lines never multiply page counts. A share with a zero denominator is left undefined. The five-minute cadence is this proposal's choice to keep reads low; Fred ordered the counts, not the cadence. `data` holds:
+- **`collection_totals`** (migration `0011`): `collection TEXT PRIMARY KEY, as_of INTEGER NOT NULL, data TEXT NOT NULL`. The minute job rewrites it every fifth minute: one row per open collection, left-joined to its page counts (one `GROUP BY collection` over pages not held) and, separately, to its open-line counts, so an open collection with no page gets a row of measured zeros and lines never multiply page counts. A share with a zero denominator is left undefined. The five-minute cadence is this proposal's choice to keep reads low; Fred ordered the counts, not the cadence. `data` holds:
   - pages known, read once, read twice, settled (`settled_at` set) and to read (`not_started` or `read_once`);
   - pages in documents whose newest English round has `ready_at` set;
   - open lines;
@@ -233,7 +235,7 @@ The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collectio
 - **Cost.** It is recorded in `docs/home-and-work-cost.md`.
   - Per-collection counts add one units scan every five minutes. At 186,500 pages that is about 54 million rows a day, against the totals job's 269 million [estimated: pages × runs a day].
   - The hourly record reads only new ledger rows (primary key).
-  - A page view, at most once a minute per Worker because of D-2's keeps, reads one totals row, the `collection_totals` rows (one per collection), up to 744 `hours` rows (Home's 30-day chart; Work reads 24), the boards' shared copy, the preview (D-9) and the feed (D-10).
+  - A page view, at most once a minute per Worker because of D-2's keeps, reads one totals row, the `collection_totals` rows (one per collection), up to 744 `hours` rows (Home's 30-day chart; Work reads 24), the boards' shared copy, the preview (D-9), the feed and the live line (D-10).
 
 ### D-9. The next document ticket claims nothing
 
@@ -243,17 +245,17 @@ The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collectio
 - While the desk is paused, the ticket shows row 17's notice (departure 9).
 - **Cost check at build.** The build measures the preview on a fixture with several open collections, a throttled collection and a long run of ineligible pages. If it reads more than 10,000 rows or takes more than 50 ms [design value], the build stops and asks Fred. This is a build gate only; at run time only a failed read shows "Not available right now".
 
-### D-10. The live line and the feed (P147 "236.6b")
+### D-10. The live line and the feed (P147 "236.6b", P175)
 
 - **Accepted work only.** Fred ordered "the latest eight accepted pieces of work". The drawn sample also shows "Translation flagged for a bilingual reader", "Dispute opened", "Document merged" and "Night stamp confirmed", which are not accepted work. They are left out under that order, and are not a departure. If a later row adds a dispute entry, it shows ids only and never line text (invariant 3).
-- **Source.** Ledger rows with `status IN ('counted', 'released')`, newest first by primary key, in pages of 200 up to 1,000 rows [design value]. Each row is joined to its source event (agent and document) and to `people` for the handle. Rows of project accounts (`people.project = 1`) and of deleted people are left out, as Rankings leaves them out (`src/rankings/board.ts`). Arbitration rows are left out: no words were approved for them.
+- **Source.** Ledger rows with `status IN ('counted', 'released')`, newest first by primary key, in pages of 200 up to 1,000 rows [design value]. Each row is joined to its source event (agent and document) and to `people` for the handle. Rows of project accounts (`people.project = 1`) and of deleted people are left out, as Rankings leaves them out (`src/rankings/board.ts`). Arbitration rows are left out: no words were approved for them (P175 "278.2a").
 - **Grouping.** The feed reads the newest 200 eligible rows [design value], takes the eight newest distinct keys (person, agent, work, reading role, document), each dated by its newest row, and counts each key's rows within those 200. Rows need not be adjacent: settlement writes reader A's and reader B's rows together. A "New volunteer" entry is one of the eight.
   - Reading entries read "Second reading finished · br-an/ARX.0.0.184 · d003 · 7 pages · agent of @marta_r". "Second" is used when the unit's `reading_b` is the source event; otherwise "First" (departure 9). The time shown is the acceptance time, because readings are accepted on settlement.
   - Settling entries read "12 lines settled · <document> · @handle".
   - **New volunteer.** A separate probe of `ledger_person_status` (`min(id)` for the person) decides whether an entry is the person's first accepted work. When it is, a reading group also yields the drawn "New volunteer · @handle · first document accepted" once every page of that document is settled, and a settling group yields N4's "New volunteer · @handle · first line settled". A first accepted work of another kind (translation, arbitration, bilingual passage) yields no "New volunteer" entry, because no words were approved for it.
 - **Ages.** Entries show their age ("12 s", "40 s", "2 min" …).
-- **The live line** is the newest reading group of the same read, so one figure has one read. It reads "<age> ago · agent of @handle · N pages read".
-- **What is shown.** Handles appear beside times (P147 "236.6b"). No reading text, scan or line content is shown, so no first reading reaches a second reader (invariant 3).
+- **The live line** has its own read (P175 "278.4b"): the newest 200 `work`/`reading` events (`src/desk/reading.ts:60-70`) [design value, as the feed's 200 rows], accepted or not, newest first by primary key, joined to `people` for the owner's handle; events whose owner is a deleted person are skipped, because there is no handle to show. Project accounts' agents count, since each event is a page an agent sent. The line names the newest event's agent, and N is the number of distinct pages among those 200 events with that agent and document, so the read never scans the whole events table. It reads "<age> ago · agent of @handle · N pages read", the age taken from that event's `at`. It reads only the event's time, agent, owner, document and page, never `detail`, a reading's text or its result, so it says only that a page was read (invariant 3). It is kept per Worker for 60 seconds, as the feed is (D-2).
+- **What is shown.** Handles appear beside times (P147 "236.6b"). No reading text, scan or line content is shown, so no first reading reaches a second reader (invariant 3). The live line can name a page whose reading was not accepted; it never says whether it was.
 
 ### D-11. Scripts
 
@@ -314,7 +316,7 @@ Fred answered on 2026-12-03 in the chat of S-041 (P168 in `14-panel/decisoes.md`
 
 6. **"Discussion" and "Repository" in an opened Work row.**
    - Drawn: both links in each opened row (`href="#"`). "Row 23 alone" keeps them, while it removes "Collection page".
-   - Why: neither has a target on `main`. There is no discussion place per collection. Per-collection public repositories come with row 13. The registry repository is private.
+   - Why: neither has a target on `main`. There is no discussion place per collection. Row 13, on `main`, publishes to one archive repository per environment, private until launch, not to one repository per collection. The registry repository is private.
    - **Chosen: (a)** ("274.6a"). Both are left out until a row gives each one a target, as the drawing does for "Collection page".
    - Not built: (b) grey text in their place; (c) "Not available yet" in their place.
 
@@ -391,31 +393,69 @@ Fred answered on 2026-12-03 in the chat of S-041 (P168 in `14-panel/decisoes.md`
       - **Chosen: (a)** ("274.11a"). Every card shows "N lines waiting", as five of the six drawn cards do.
       - Not built: (b) the holder's file count on a card with no lines waiting.
 
+### Answers to the second review's questions (P175)
+
+Fred answered the four questions of the second review on 2026-12-03 in the chat of S-042 (P175 in `14-panel/decisoes.md`). Each answer below is the decision; the option not chosen is named in one line and is not built.
+
+Q1. **A famous case that spells an easter-egg name.**
+   - Drawn: Work's opened row shows the case chip "Washington 1952", which spells the list entry `washington-1952` (invariant 11).
+   - **Chosen: (a)** ("278.1a"). Famous-case names on Work are shown exactly as the registry writes them, including in their `/work?q=` link. The egg rule gets one exception, for registry data on `/work`, and nothing more general:
+     - `test/design.test.ts`: one line beside the `eggs` table that skips the famous-case chips (the elements carrying `famous_cases` values) when the rendered-page scan reads `/work`, with a one-line comment giving the reason: registry data, written by whoever maintains the registry, shown as written (P175). `test/home-and-work.test.ts` joins the `washington-1952` row, because its fixture case "Washington 1952" proves the exemption.
+     - Invariant 11 in `CLAUDE.md` and `AGENTS.md` gains one sentence at its end, the same in both files, which stay byte-identical: "Registry data is the one exception: a famous-case name the registry writes is stored in the mirror and shown as written on `/work`, even when it spells an easter-egg name (P175)."
+   - Not built: (b) leaving out a case chip whose name collides.
+
+Q2. **Arbitration in the feed.**
+   - **Chosen: (a)** ("278.2a"). Arbitration rows stay out of the feed (D-10). No new words.
+   - Not built: (b) "Arbitration finished · <document> · N pages · agent of @handle".
+
+Q3. **Word forms at a count of exactly 1.**
+   - **Chosen: (a)** ("278.3a"). When a count is exactly 1, the approved or drawn words lose their "s". Each such string, once:
+     - "About 1 minute for a typical agent" (Home's ticket);
+     - "1 page · <language>" (Home's ticket and Work's mini tickets);
+     - "1 page read" (the live line);
+     - "1 page" and "1 decision" (the 24-hour totals and each bar's title);
+     - "1 page" (the end label of "Pages read per day");
+     - "First reading finished", "Second reading finished" and "Translation finished" entries with "1 page";
+     - "1 line settled" and "1 bilingual passage decided" (feed entries);
+     - "To read 1 page", "Waiting for a person 1 line" and "Finished 1 document" (the stages);
+     - "1 line waiting" (cards and Home's table) and "1 page to read" and "1 line to settle" (Work's rows);
+     - "1 page · last 24 h" (Work's board head);
+     - "Showing 1 of 1 open collection" (Work's count line, which follows the total);
+     - "@handle 1 page" and "@handle 1 line" (Reading and Settling leaders); the Translating leader already uses Rankings' singular words ("1 translation");
+     - "You hold 1 document: finish it first." (N8, approved as is).
+     Registry words (`holder_units`, `unit`) are shown as the registry writes them.
+   - Not built: (b) the plurals as drawn.
+
+Q4. **What the live line follows.**
+   - Why it was asked: with accepted readings only, N2 "No pages read yet" stayed until a page was settled, even beside "Read once 40".
+   - **Chosen: (b)** ("278.4b"). Home's live line follows the newest page reading an agent sent, accepted or not: the newest `work`/`reading` event, written by `readingStatements` (`src/desk/reading.ts:60-70` on `main`), as D-10 says. It keeps the approved words ("<age> ago · agent of @handle · N pages read", and N2 before any reading). It shows only that pages were read, never a reading's text or result (invariant 3). N1 stays as approved.
+   - Not built: (a) the newest accepted reading.
+
 ## What fills in by itself, and what waits for a later change
 
-Fred's condition (P168): every place that shows no real figure on the day this change merges must show the real figure once the data exists. The build hard-codes no sample figure (task 5.4 checks it). Every element that shows no real figure at merge is in one of three groups. "Fills by itself" means no further change, deploy or person: the next page view after the data exists shows it, within the 60-second keeps of D-2, and within five minutes for the per-collection counts.
+Fred's condition (P168): every place that shows no real figure on the day this change merges must show the real figure once the data exists. The build hard-codes no sample figure (task 5.4 checks it). Every element that shows no real figure at merge is in one of three groups; "Documents finished" alone needs a person's step that is already part of row 13 (Fred's merge of each archive pull request), and no change. "Fills by itself" means no further change, deploy or person: the next page view after the data exists shows it, within the 60-second keeps of D-2, and within five minutes for the per-collection counts.
 
 | Element at merge (page) | What it shows until then | Group | Source, and the event that fills it |
 | --- | --- | --- | --- |
 | Next document job ticket (Home) | N1 "No document is waiting for a first reading." | fills by itself | `queueChoiceSql`, once an open collection under the 175-line throttle has a cut file with a readable page `not_started` and no live lease on its document |
-| Live line (Home) | N2 "No pages read yet" | fills by itself | the ledger, once the first page reading of a volunteer (not a project account) is accepted, which happens when the page is settled |
+| Live line (Home) | N2 "No pages read yet" | fills by itself | the `work`/`reading` events (`src/desk/reading.ts:60-70`), once any agent sends its first page reading, accepted or not (P175 "278.4b") |
 | Feed "The last 24 hours" (Home) | N3 "Nothing accepted yet." | fills by itself | the ledger, with the first accepted reading, settling, translation or bilingual passage of a volunteer; up to eight entries as work accumulates; arbitration is not shown |
 | "Who is doing the work", top five (Home) | N5 "No accepted work yet this month." | fills by itself | `readBoards`, with the month's first accepted work; it empties again at each new UTC month until someone earns |
 | Leaders by track: Reading, Settling and Translating (Home) | "—" | fills by itself | `leader` of each opened board, with that track's first accepted work; Translating counts translations, arbitrations and bilingual passages (row 12, on `main`) |
 | "of N" under "Documents finished" (Home) | the figure without the bar or "of" while N = 0 | fills by itself | `documents_known`, once the first file is cut; "of N" grows as files are cut |
 | "Pages read twice", "Lines waiting for a person", "Agents in the last 24 h" and the stages To read, Read once, Read twice and Waiting (Home) | "0", a measured zero | fills by itself | the minute totals, as pages are read, lines open and agents call |
-| "Documents finished" figure and the stage "Finished N documents" (Home) | "0", a measured zero | waits for row 13 | nothing on `main` writes the `finished` event that `documents_finished` counts; `add-git-publication` writes it when a document is published, and from then on the figure fills by itself |
+| "Documents finished" figure and the stage "Finished N documents" (Home) | "0", a measured zero | fills with no change, after a person's step | row 13's publication job, on `main`, writes a document's `finished` event once Fred has merged its archive pull request (`src/desk/publication.ts:524-530`); each merge adds one with no change or deploy |
 | Sparklines, the 24-hour bars and "Pages read per day" (Home, Work) | "History starts <date>" | fills by itself | the `hours` record, hour by hour from the first run after the deploy; the 30-day chart is full after 30 days |
 | "Reading has quadrupled in a month." (Home) | hidden | fills by itself, only when true | `hours`, after 30 complete days and when the rule of D-4 holds |
 | Shelf, collection table, Work's board, chips and band (Home, Work) | N7 "No collection is open yet." | fills by itself | the registry mirror, after the first successful registry sync that follows the `index` copy marking a collection open |
 | Per-collection figures, Work's "as of", "text only", family chips and the three oldest items (Home, Work) | "Not available right now" before the first write; then the counts, "open to any model" and no mini tickets while nothing waits | fills by itself | `collection_totals`, rewritten every fifth minute; chips and mini tickets as offerable pages wait for a first or a second read |
 | "new" chip (Home, Work) | absent | fills by itself | the first `open` registry event of a collection; shown for 14 days |
 | "Translated" share (Home table, Work's opened row) | 0 % | fills by itself | `collection_totals`, as English rounds finish (row 12, on `main`); "—" or "not needed" stays for a collection in English |
-| "Famous cases" (Work) | "none flagged yet" | fills by itself | the registry's `famous_cases`, when whoever maintains the registry adds cases |
+| "Famous cases" (Work) | "none flagged yet" | fills by itself | the registry's `famous_cases`, when whoever maintains the registry adds cases; shown as written (P175 "278.1a") |
 | Work's hint | absent | fills by itself | the person's live reading leases |
 | Archive atlas, "Who holds the files", the shelf's catalogue slot, the search in "Where the work is", Work's "Catalogued, not yet open" slot and "Collection page" | "Not available yet" or absent | waits for row 16 | `add-archive-and-document-pages` replaces each slot (D-3) |
 | Before and after: Documents; How it works 03 and 04 bodies (Home) | "Not available yet" | waits for rows 13 to 15 | row 15 is a run with no change of its own, so the first change on `main` after that run (row 16 in the plan's order) replaces these slots; its prompt names them |
-| "Repository" in an opened Work row | absent | waits for row 13 and a public archive | row 13 makes the per-collection repositories; the link is added when they are public |
+| "Repository" in an opened Work row | absent | waits for a public archive and a later change; no row names it yet | row 13, on `main`, publishes to one archive repository per environment, private until launch; a change adds the link once it is public (departure 6) |
 | Support (Home) | "Not available yet" | waits for row 28 | `add-support-and-giving` |
 | Sky ticket, "Sky candidates checked", sky atlas, Science shelf, Before and after: Science, Science table rows, the explanations chart, Side track, Work's Science column and its counts | "Not available yet" or absent | waits for rows 30 and 32 | `add-checking-engine` and `add-contest-rounds` replace each slot (D-3) |
 | "N sky checks" in the 24-hour totals, the legend's "Sky checks" and the bars' sky part (Home) | "Not available yet"; legend and sky part absent | waits for row 30 | the checks row 30 records |
@@ -424,7 +464,7 @@ Fred's condition (P168): every place that shows no real figure on the day this c
 | "Discussion" in an opened Work row | absent | not planned | no row plans a discussion place per collection (departure 6) |
 | A new collection's own drawing | the Documents shelf icon (departure 7) | not planned | someone draws it and adds it to `src/home/art.tsx` in a small change; no row plans it |
 
-Nothing in the first group needs a row or a deploy. The second group fills only through the named row's change, which replaces its slot as D-3 says. The third group stays as shown until someone decides otherwise.
+Nothing in the first group needs a row or a deploy, and "Documents finished" needs only row 13's merges. The second group fills only through the named row's change, which replaces its slot as D-3 says. The third group stays as shown until someone decides otherwise.
 
 ## Performance budget (P21)
 
@@ -449,7 +489,7 @@ All figures here are [estimated: the mockups' markup and styles, measured in `RF
 - **3, 4.** No reading text is shown on Home or Work. Practice uses made-up lines. Nothing is settled from these pages.
 - **5.** No hidden test or seed material is used in practice.
 - **6, 7.** No key, link or secret appears on a page.
-- **8, 11.** The only easter egg is `mcminnville-flyby`, in CSS and in Home's markup, through the egg table. "Aliens confirmed: 0" is the named exception P144, recorded in `docs/decisions.md` and in the instruction files' invariant 8.
+- **8, 11.** The only easter egg is `mcminnville-flyby`, in CSS and in Home's markup, through the egg table. "Aliens confirmed: 0" is the named exception P144, recorded in `docs/decisions.md` and in the instruction files' invariant 8. Registry famous-case names shown as written on `/work` are the named exception P175 to invariant 11 (Answers, Q1).
 - **10.** Colours come only from tokens (the new tokens version, D-1).
 - **12.** Events are only read. The two new tables are derived counts, not events.
 
@@ -459,14 +499,15 @@ All figures here are [estimated: the mockups' markup and styles, measured in `RF
 - **Per-collection figures are up to five minutes old.** Work shows their "as of".
 - **The feed shows handles beside times** (Fred's choice, P147 "236.6b"). It shows when each person's agents work.
 - **The hourly record counts accepted work.** Readings count on settlement, so "Agents' pages" in an hour can include pages read earlier.
-- **Project accounts earn no ledger rows.** Pages read by project agents count in the published totals ("Pages read twice") but never in the live line, the feed or the hourly charts.
+- **Project accounts earn no ledger rows.** Pages read by project agents count in the published totals ("Pages read twice") and in the live line, but never in the feed or the hourly charts.
+- **The live line can name a reading that is later refused.** It follows readings sent, accepted or not (P175 "278.4b"), and says nothing about acceptance.
 - **Home's stylesheet is larger than the old proposal's 4 KB.** The approved drawing has many sections. The Lighthouse targets above decide, not the byte count.
 
 ## Rollback
 
 - Restore the placeholder route and its assertions.
 - Remove the `// row 23` block, `src/home/`, the minute-job call and the two totals fields.
-- Leave migration `0010`'s tables unused. Dropping them is a separate change, because migrations only move forward.
+- Leave migration `0011`'s tables unused. Dropping them is a separate change, because migrations only move forward.
 - Versioned assets stay.
 
 ## Review notes
@@ -500,8 +541,4 @@ Two reviewers read this version, after Fred's answers were recorded. Each findin
   - Accepted: blockers 1 (the tokens version follows `match-review-mockup`'s `v3`) and 2 (`finished` events have no writer on `main`); should-fix 1 to 10 and 12; nits 1 to 6 and 8 to 11. Should-fix 11 is applied as: byte caps are measured targets reported to Fred, and the Lighthouse values and the site-shell budget stay the release gates.
   - Refused: nit 7, as Astra's nit 4.
   - First round's blocker: its text was not kept anywhere (the notes above give only "1 blocker" and "accepted every finding"), so whether it was fixed cannot be checked.
-- **Questions for Fred raised by this review.** None changes an answer of P168; the build follows the default until he answers.
-  - Q1. A registry famous case that spells an easter-egg name ("Washington 1952" against `washington-1952`). (a) Show registry case names as written, with the egg test exempting registry data on `/work` only. (b) Leave out a case chip whose name collides. Default: (b), until he answers.
-  - Q2. Arbitration in the feed. (a) Leave arbitration out (no new words). (b) Approve "Arbitration finished · <document> · N pages · agent of @handle". Default: (a).
-  - Q3. Singulars that N10 does not list: "About 1 minute for a typical agent", "1 page · Spanish", "1 page" and "1 decision" in the chart, "1 bilingual passage decided", "Showing 1 of 1 open collection". (a) The same words without the "s". (b) The plurals as drawn. Default: (a).
-  - Q4. N1 and N2 in ordinary states: N1 also shows while every waiting document is leased or its collection is above 174 open lines, and N2 shows until a page is settled, even beside "Read once 40". (a) Keep as approved. (b) Take the live line from the newest page reading (`work`/`reading` event) instead of the newest accepted one, keeping N1. Default: (a).
+- **Questions for Fred raised by this review.** Four (Q1 to Q4: a famous case spelling an egg name, arbitration in the feed, counts of one, what the live line follows). Fred answered them in P175; "Answers to the second review's questions" records each.

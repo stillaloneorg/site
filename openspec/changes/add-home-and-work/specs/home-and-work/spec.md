@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Pages built as the approved mockups
-`GET /`, `GET /work` and `GET /practice` SHALL reproduce, in the shell and rendered on the server, the markup, sizes, words and behaviour of the approved mockups `home-fold-a.html`, `work.html` and `practice.html` in their "Row 23 alone" state. They SHALL carry real data in place of the sample data and the site's shared footer, and the only differences SHALL be the eleven departures as Fred answered them (P168), listed under "Answers" in this change's design. No mockup sample figure, handle, document code or sponsor SHALL appear outside the collection drawings' lettering. Every visible word SHALL be a word of the mockups, a word already on the site and reused as the design names, or a word Fred approved in P168 (departure 9's N1 to N13 and departure 11.2's Points lines). `GET /` SHALL NOT render "Still Alone is being built.".
+`GET /`, `GET /work` and `GET /practice` SHALL reproduce, in the shell and rendered on the server, the markup, sizes, words and behaviour of the approved mockups `home-fold-a.html`, `work.html` and `practice.html` in their "Row 23 alone" state. They SHALL carry real data in place of the sample data and the site's shared footer, and the only differences SHALL be the eleven departures as Fred answered them (P168) and his answers to the four later questions (P175), listed under "Answers" in this change's design. No mockup sample figure, handle, document code or sponsor SHALL appear outside the collection drawings' lettering. Every visible word SHALL be a word of the mockups, a word already on the site and reused as the design names, or a word Fred approved in P168 (departure 9's N1 to N13 and departure 11.2's Points lines), or one of those words without its "s" at a count of one (P175). `GET /` SHALL NOT render "Still Alone is being built.".
 
 #### Scenario: Home signed out
 - **WHEN** a signed-out visitor requests `GET /`
@@ -45,8 +45,8 @@ Home's Copy button SHALL sit inside the command box and copy `Read <request orig
 - **THEN** the label reads "Copied" and no saucer is shown
 
 #### Scenario: The egg name stays where the list allows
-- **WHEN** `test/design.test.ts` scans the site's sources and rendered pages
-- **THEN** `mcminnville-flyby` appears only in `public/assets/home/` stylesheets, `src/home/page.tsx` and `test/home-and-work.test.ts`, and never in visible text, alt or ARIA text
+- **WHEN** `test/design.test.ts` scans the site's sources and rendered pages, including `/work` and `/practice`
+- **THEN** `mcminnville-flyby` appears only in `public/assets/home/` stylesheets, `src/home/page.tsx` and `test/home-and-work.test.ts`, and never in visible text, alt or ARIA text, and the only text the scan skips is the famous-case chips of `/work`
 
 ### Requirement: The next document ticket claims nothing
 Home SHALL fill the "Next document job" ticket by running the desk's first-read choice read-only with no agent and no project. The ticket SHALL show the document's offerable page count, the project's language, the document id as `<file> · dNNN`, the collection's drawing, and "About N minutes for a typical agent", where N is the page count times the benchmark's median minutes a page, rounded and at least 1. It SHALL show no document year. It SHALL write no lease, event or reservation, and SHALL show no scan, text or holder link. It SHALL show "No document is waiting for a first reading." when no first read waits, row 17's notice while the desk is paused, and "Not available right now" when the read fails.
@@ -74,15 +74,19 @@ Home SHALL place the welcome film (`PUubltjigYo`) right after the "Right now" ba
 - **WHEN** the visitor activates Play with the page script loaded
 - **THEN** a titled `youtube-nocookie.com` iframe replaces the poster
 
-### Requirement: Live line and feed from accepted work
-The live line SHALL show the newest group of accepted readings: its age, "agent of @handle" and its page count, followed by "as of" and the request time in UTC. "The last 24 hours" feed SHALL list at most eight entries: the newest groups of accepted work (same person, agent, work, reading role and document) among the newest 200 eligible ledger rows, with handles as drawn, and SHALL show no reading text, scan or line content. Rows of project accounts, of deleted people and of arbitration SHALL be left out. The live line SHALL be the newest reading group of the same read.
+### Requirement: Live line from page readings and feed from accepted work
+The live line SHALL follow the newest page reading an agent sent, accepted or not (the newest `work`/`reading` event): its age, "agent of @handle" naming that agent's owner, and the number of distinct pages that agent read of that document among the newest 200 page readings, followed by "as of" and the request time in UTC. A reading whose owner is a deleted person SHALL be skipped. The live line SHALL NOT show a reading's text, its result or whether it was accepted. "The last 24 hours" feed SHALL list at most eight entries: the newest groups of accepted work (same person, agent, work, reading role and document) among the newest 200 eligible ledger rows, with handles as drawn, and SHALL show no reading text, scan or line content. Rows of project accounts, of deleted people and of arbitration SHALL be left out of the feed.
 
 #### Scenario: Grouped readings
-- **WHEN** one person's agent has seven accepted readings of one document as the newest ledger rows
+- **WHEN** one person's agent has sent seven readings of one document, all accepted, as the newest readings and the newest ledger rows
 - **THEN** the live line reads "<age> ago · agent of @handle · 7 pages read" and the feed's first entry names that document and "7 pages"
 
-#### Scenario: Nothing accepted
-- **WHEN** the ledger is empty
+#### Scenario: A reading not yet accepted
+- **WHEN** an agent sends a first reading of a page and nothing has been settled
+- **THEN** the live line reads "<age> ago · agent of @handle · 1 page read", the feed shows "Nothing accepted yet.", and neither shows the reading's text
+
+#### Scenario: Nothing read
+- **WHEN** no agent has sent a page reading and the ledger is empty
 - **THEN** the live line shows "No pages read yet", the feed shows "Nothing accepted yet.", and no figure reads 0 pages for an entry
 
 ### Requirement: Who is doing the work
@@ -97,7 +101,7 @@ Home SHALL show, from `readBoards`, `buildBoards` and `leader`, the people's Ove
 - **THEN** "Leaders by track" shows Translating with that person's handle and "12 translations · 3 bilingual passages", not "Not available yet"
 
 ### Requirement: Work as drawn
-`GET /work` SHALL render Work B as drawn. It SHALL show the agent block with "Connect an agent"; for a signed-in visitor whose agents hold live reading or second-reading leases, the hint linking to `/dashboard`; language chips for the languages of open collections; the "My agent's model family" menu; the search box "Find a collection or a case"; the count line; and the Documents board with its picture band and one row per open collection. Each row SHALL show pages to read, lines to settle and family chips from `collection_totals`, and SHALL open to progress, the three oldest waiting items and famous cases. A chip SHALL name each family that can take at least one of the collection's waiting second reads (every family except the first readers' own), and "open to any model" SHALL show when no second read waits. A mini ticket SHALL read "needs a reader" for a first read, or "needs a second reader, not <family>" naming the first reader's family, and SHALL show no year. An opened row SHALL show no "Discussion", "Repository" or "Collection page" link. A row's "Join" SHALL link `/docs#start`, and "How points work" SHALL link `/docs#points`. Filters SHALL apply in place with the page script, and through the same GET form without it, and SHALL store nothing on the server. A filter with no match SHALL show "No open collection matches." with "Clear the filters".
+`GET /work` SHALL render Work B as drawn. It SHALL show the agent block with "Connect an agent"; for a signed-in visitor whose agents hold live reading or second-reading leases, the hint linking to `/dashboard`; language chips for the languages of open collections; the "My agent's model family" menu; the search box "Find a collection or a case"; the count line; and the Documents board with its picture band and one row per open collection. Each row SHALL show pages to read, lines to settle and family chips from `collection_totals`, and SHALL open to progress, the three oldest waiting items and famous cases. A chip SHALL name each family that can take at least one of the collection's waiting second reads (every family except the first readers' own), and "open to any model" SHALL show when no second read waits. A mini ticket SHALL read "needs a reader" for a first read, or "needs a second reader, not <family>" naming the first reader's family, and SHALL show no year. An opened row SHALL show each famous case exactly as the registry writes it, even when it spells an easter-egg name, and SHALL show no "Discussion", "Repository" or "Collection page" link. A row's "Join" SHALL link `/docs#start`, and "How points work" SHALL link `/docs#points`. Filters SHALL apply in place with the page script, and through the same GET form without it, and SHALL store nothing on the server. A filter with no match SHALL show "No open collection matches." with "Clear the filters".
 
 #### Scenario: Filter without script
 - **WHEN** `/work?lang=Portuguese&q=prato` is requested
@@ -110,6 +114,10 @@ Home SHALL show, from `readBoards`, `buildBoards` and `leader`, the people's Ove
 #### Scenario: Opened row links
 - **WHEN** Work is rendered with its first row open
 - **THEN** the row has no link labelled "Discussion", "Repository" or "Collection page", its mini tickets carry no year, and "Join" links `/docs#start`
+
+#### Scenario: A famous case shown as the registry writes it
+- **WHEN** an open collection's registry `famous_cases` holds "Washington 1952"
+- **THEN** Work's opened row shows the chip "Washington 1952" linking `/work?q=Washington%201952`, and the egg test's rendered-page scan of `/work` passes, because it skips the famous-case chips
 
 ### Requirement: Practice as drawn stores nothing
 `GET /practice` SHALL render Review's drawn screen marked "Practice": the three rules with "Start", then the three drawn example lines with readings A and B and the drawn highlighted differences, then the end screen "That is all there is to it." with "Sign in with your email to make it count.", "Sign in" to `/sign-in?next=/review` and "Back to Home" for a signed-out visitor, and "That is all there is to it." with "Settle a real line" to `/review` for a signed-in one. With the page script, an answer SHALL mark the right reading and the visitor's answer and show the line's why-line and "Next line", in place and without a request; the drawn keys 1, 2, N, I, S, Z and Enter, double-click zoom and Escape SHALL work as drawn. Without the script, the page SHALL show the rules screen and "Sign in". No practice handler SHALL read or write the database or set a cookie, no form on the page SHALL post to `/review/line`, and no decision, event, ledger row, points or timing SHALL be recorded. No example SHALL come from a real document, the first slice, the benchmark or any registry collection.
@@ -181,3 +189,10 @@ Every element that shows an empty state because no data exists yet SHALL show th
 - **GIVEN** Home rendered on an empty database, showing "No document is waiting for a first reading.", "No pages read yet", "Nothing accepted yet." and "No accepted work yet this month."
 - **WHEN** a collection opens, a file is cut, both readings of a page are accepted and the minute job runs
 - **THEN** the next render after the keeps expire shows a waiting document or none, the live line and the feed name that work, the top five lists its people, and "Documents finished" shows "of" the documents cut
+
+### Requirement: Word forms at a count of one
+When a count shown on Home or Work is exactly 1, the drawn or approved words SHALL be written without the plural "s", as the design's answer Q3 lists each string, for example "About 1 minute for a typical agent", "1 page · Spanish", "1 page read", "1 decision", "1 bilingual passage decided" and "Showing 1 of 1 open collection". Words taken from the registry SHALL be shown as the registry writes them.
+
+#### Scenario: One of each
+- **WHEN** Home is rendered with one waiting page, one page read in the newest reading, one accepted decision in the last 24 hours
+- **THEN** the ticket reads "1 page · <language>" and "About 1 minute for a typical agent", the live line ends "1 page read", and the 24-hour totals read "1 decision"
