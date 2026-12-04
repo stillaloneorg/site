@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { hash, now } from "../src/accounts/session";
 import { agreedText, compare } from "../src/desk/compare";
 import { exportDesk } from "../src/desk/export";
-import { sweepLeases } from "../src/desk/leases";
+import { moonDust } from "../src/desk/leases";
 import { canonical, holdStatements, inline, lineKind, seedSet, sha256, verifySet, type Hold, type Query, type Store } from "../src/desk/pool";
 import { decideLine, recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
-import { agent, fileRow, person } from "./desk-fixtures";
+import { fooFighter, fileRow, crashTestDummy } from "./desk-fixtures";
 import { device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const { DB: db, SCANS, EXPORTS } = testEnv();
@@ -32,9 +32,9 @@ async function collection(...files: string[]) {
   await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
     VALUES ('sample', 'collection', 'open', '{"language":"pt"}', 'sample', 0)`).run();
   for (const file of files) await fileRow(file, "sample", { cut: 0 });
-  for (const id of ["owner-a", "owner-b", "decider"]) await person(id);
-  await agent("agent-a", "owner-a", "claude", "sample-amber", "high");
-  await agent("agent-b", "owner-b", "gpt", "sample-blue", null);
+  for (const id of ["owner-a", "owner-b", "decider"]) await crashTestDummy(id);
+  await fooFighter("agent-a", "owner-a", "claude", "sample-amber", "high");
+  await fooFighter("agent-b", "owner-b", "gpt", "sample-blue", null);
 }
 
 async function addPage(file: string, n: number, a: string, b: string | null = a, shown = true) {
@@ -117,13 +117,13 @@ it("The seed keeps both readings and every decision of a settled page", async ()
     ],
     lines: [
       { line: lines[0].id, a: [6, 10], b: [6, 10], kind: "checkbox", status: "decided",
-        answer: "a", decider: "decider", at: 30, replacement: null },
+        answer: "a", text: null, control: null, decider: "decider", at: 30, replacement: null },
       { line: lines[1].id, a: [18, 30], b: [18, 24], kind: "mark", status: "decided",
-        answer: "b", decider: "decider", at: 31, replacement: null },
+        answer: "b", text: null, control: null, decider: "decider", at: 31, replacement: null },
       { line: lines[2].id, a: [36, 43], b: [30, 37], kind: "text", status: "returned",
-        answer: "neither", decider: "decider", at: 32, replacement },
+        answer: "neither", text: null, control: null, decider: "decider", at: 32, replacement },
       { line: replacement, a: [36, 43], b: [30, 37], kind: "text", status: "decided",
-        answer: "b", decider: "decider", at: 33, replacement: null },
+        answer: "b", text: null, control: null, decider: "decider", at: 33, replacement: null },
     ],
   });
 
@@ -146,6 +146,47 @@ it("The seed keeps both readings and every decision of a settled page", async ()
   await expect(seedSet(query, scans, observed, "sample", [f2])).rejects.toThrow();
   expect(put).not.toHaveBeenCalled();
   expect((await EXPORTS.list()).objects.map(o => o.key)).toEqual(objects.map(o => o.key));
+});
+
+it("The seed records a typed answer and builds the page text with the shared splice", async () => {
+  await collection(f1);
+  const a = "Wrap raincoat here\nInk amber\nSeal intact";
+  const b = "Wrap rain-\ncoat here\nInk teal\nSeal intact";
+  const sheet = await addPage(f1, 1, a, b);
+  expect(compare(a, b).open).toHaveLength(1);
+  expect(compare(a, b).fromB).toHaveLength(1);
+  await db.prepare("UPDATE units SET text_use = 'publish' WHERE id = ?").bind(sheet.page).run();
+  await SCANS.put("scans/" + sheet.page, "scan " + sheet.page, {
+    httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: sheet.fingerprint! },
+  });
+  const lines = await query.all<{ id: string }>("SELECT id FROM lines WHERE unit = ? AND status = 'open'", sheet.page);
+  expect(lines).toHaveLength(1);
+  const decision = await decideLine(db, { line: lines[0].id, decision: "seed-typed", person: "decider",
+    answer: "text", text: "faded ink", at: 30,
+    review: { control: "text", scan: sheet.fingerprint, sitting: 21, served_at: 24, delay: 0 },
+  });
+  expect(decision).toMatchObject({ status: "settled" });
+
+  const { pages, skipped, digest } = await seedSet(query, scans, output, "sample", [f1]);
+  expect({ pages, skipped }).toEqual({ pages: 1, skipped: 0 });
+  const set = await revision(digest);
+  const record = JSON.parse((await output.get(recordKey(set.pages[0].record)))!);
+  expect(record).toEqual({
+    page: "sample/f1/p001", file: "sample/f1", document: "sample/f1/d001", scan_use: "shown",
+    scan_sha256: sheet.fingerprint, rule: "layout-2", settled_at: 30,
+    text: "Wrap rain-\ncoat here\nInk faded ink\nSeal intact",
+    readings: [
+      { slot: "a", event: sheet.first.id, agent: "agent-a", owner: "owner-a", family: "claude", model: "sample-amber",
+        effort: "high", at: 10, sha256: sheet.first.digest, text: "Wrap raincoat here\nInk amber\nSeal intact" },
+      { slot: "b", event: sheet.second!.id, agent: "agent-b", owner: "owner-b", family: "gpt", model: "sample-blue",
+        effort: null, at: 20, sha256: sheet.second!.digest, text: "Wrap rain-\ncoat here\nInk teal\nSeal intact" },
+    ],
+    lines: [
+      { line: lines[0].id, a: [22, 28], b: [24, 29], kind: "text", status: "decided",
+        answer: "text", text: "faded ink", control: "text", decider: "decider", at: 30, replacement: null },
+    ],
+  });
+  expect(await verifySet(output, "sample", digest)).toEqual({ pages: 1, digest });
 });
 
 it("The seed reads back and a changed byte fails", async () => {
@@ -358,10 +399,10 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   const claudeA = await pairAgent(env, browser, "claude");
   const claudeB = await pairAgent(env, browser, "claude");
   const gpt = await pairAgent(env, browser, "gpt");
-  await person("owner-nils");
-  await agent("agent-nils", "owner-nils", "grok", "grok-built", null);
-  await agent("agent-nils-claude", "owner-nils", "claude", "claude-built", null);
-  await agent("agent-nils-gone", "owner-nils", "gemini", "gemini-built", null);
+  await crashTestDummy("owner-nils");
+  await fooFighter("agent-nils", "owner-nils", "grok", "grok-built", null);
+  await fooFighter("agent-nils-claude", "owner-nils", "claude", "claude-built", null);
+  await fooFighter("agent-nils-gone", "owner-nils", "gemini", "gemini-built", null);
   await db.prepare("UPDATE agents SET state = 'removed' WHERE id = ?").bind("agent-nils-gone").run();
   expect(await db.prepare("SELECT count(*) AS n FROM agents WHERE owner = ? AND family = 'muse'")
     .bind("owner-nils").first<number>("n")).toBe(0);
@@ -404,7 +445,7 @@ it("Fred's hold stops one owner's agents of a family and his release restores th
   const beforeMuse = await eventCount();
   await run({ action: "held", owner: "owner-nils", family: "muse", command: "hold-muse", at: now(), note: null });
   expect(await eventCount()).toBe(beforeMuse);
-  expect(await sweepLeases(db, now())).toBe(1);
+  expect(await moonDust(db, now())).toBe(1);
   const ended = await db.prepare("SELECT action, detail FROM events WHERE kind = 'lease' AND idem_key = ?")
     .bind(job.lease + ":ended").first<{ action: string; detail: string }>();
   expect(ended?.action).toBe("returned");
@@ -466,8 +507,8 @@ it("The hold SQL builder refuses a bad owner id, an unknown family, a note over 
   expect(() => holdStatements({ ...base, note: "bad\u0007note" })).toThrow();
   expect(holdStatements({ ...base, note: "a".repeat(200) })).toHaveLength(2);
 
-  await person("quote-owner");
-  await agent("quote-agent", "quote-owner", "claude", "reader", null);
+  await crashTestDummy("quote-owner");
+  await fooFighter("quote-agent", "quote-owner", "claude", "reader", null);
   const sql = holdStatements({ ...base, note: "Fred's note" });
   expect(sql).toHaveLength(2);
   expect(sql.join("\n")).toContain("'Fred''s note'");
