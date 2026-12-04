@@ -1672,7 +1672,7 @@ const reviewAssets = import.meta.glob<string>([
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
   expect(bytes("review/v2/review.js")).toBeLessThanOrEqual(4750);
-  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(28225);
+  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(23763);
   for (const [path, digest] of [
     ["review/v1/review.css", "e2d4ce0c642922d4952761a3106349153ebaf1aef305d38ccb4d0744d0737970"],
     ["review/v1/review.js", "f65dba3fcb420aa5d07c42625fd8eb7df885d5d0d901ebc91e7ffd9eb9cbb347"],
