@@ -119,6 +119,12 @@ describe("Document page", () => {
     expect(html).toContain("?page=p001"); expect(html).not.toContain("v=" + originalDigest);
     expect(html).not.toMatch(/src="(?:https:\/\/example.org\/holder|[^\"]*scans\/br-paper)/);
   });
+
+  it("D28 The first scan stays eager at low priority so the phone's hidden pane does not hold back the header", async () => {
+    await publish(); const html = await (await get()).text();
+    expect(html).toMatch(/<img class="scan-image"[^>]*loading="eager"[^>]*fetchpriority="low"/);
+    expect(html).not.toMatch(/<img class="scan-image"[^>]*loading="lazy"[^>]*fetchpriority/);
+  });
   it("D07 Staging signed out has no scan URL and sign-in reveals display copies", async () => {
     const html = await (await get("", false)).text();
     expect(words(html)).toContain("Sign in with a test account to see this scan."); expect(html).not.toContain("/archive/_scan");

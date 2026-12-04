@@ -85,7 +85,7 @@ function ScanContent({ page, signedOut, eager = false }: { page: PageRow; signed
   if (page.scan_use === "none") return <div class="scan-empty"><p>No scan is available here.</p></div>;
   if (page.scan_use === "holder_link") return <div class="scan-empty"><p>This page's scan is on the holder's site.</p>
     {holderAddress(page.holder_url) && <a href={holderAddress(page.holder_url)!}>Open at the holder's site</a>}</div>;
-  return page.scan_page_sha256 ? <><img class="scan-image" src={scanAddress(page, "page")} width="1000" height="1414" loading={eager ? "eager" : "lazy"} alt={"Scan " + last(page.id)} />
+  return page.scan_page_sha256 ? <><img class="scan-image" src={scanAddress(page, "page")} width="1000" height="1414" loading={eager ? "eager" : "lazy"} fetchpriority={eager ? "low" : undefined} alt={"Scan " + last(page.id)} />
     <p class="scan-error" hidden>— Scan unavailable.</p></> : <div class="scan-empty"><p>— Scan unavailable.</p></div>;
 }
 const last = (id: string) => id.split("/").at(-1)!;
