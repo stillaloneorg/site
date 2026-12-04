@@ -53,11 +53,11 @@ export function Form({ model, action, fields = {}, children, class: className }:
     {children}
   </form>;
 }
-function ButtonForm({ model, action, label, fields, quiet = false, aria }: {
-  model: TeamModel; action: string; label: string; fields?: Record<string, string>; quiet?: boolean; aria?: string;
+function ButtonForm({ model, action, label, fields, quiet = false, outline = false, small = true, aria }: {
+  model: TeamModel; action: string; label: string; fields?: Record<string, string>; quiet?: boolean; outline?: boolean; small?: boolean; aria?: string;
 }) {
-  return <Form model={model} action={action} fields={fields}>
-    <button type="submit" class={quiet ? "btn btn-quiet btn-sm" : "btn btn-primary btn-sm"} aria-label={aria}>{label}</button>
+  return <Form model={model} action={action} fields={fields} class="button-form">
+    <button type="submit" class={`btn ${quiet ? "btn-quiet" : outline ? "btn-outline" : "btn-primary"}${small ? " btn-sm" : ""}`} aria-label={aria}>{label}</button>
   </Form>;
 }
 const stars = [[12, 4, 2], [12, 20, 2], [4, 13, 2], [19, 10, 1.6]];
@@ -120,7 +120,7 @@ function Figures({ model, publicView }: { model: TeamModel; publicView: boolean 
       })}
       {!model.places!.month.boards.overall && !model.places!.all.boards.overall && <p>No points yet</p>}
     </> : <>
-      <div><b>{model.places!.month.boards.overall ? `${model.places!.month.boards.overall.place} of ${model.month!.length}` : "No place yet"}</b><span>rank, {monthWords(model.at)}</span></div>
+      <div><b>{model.places!.month.boards.overall ? <>{model.places!.month.boards.overall.place} <span>of {model.month!.length}</span></> : "No place yet"}</b><span>rank, {monthWords(model.at)}</span></div>
       <div><b>{number(model.places!.month.boards.overall?.points ?? 0)}</b><span>points this month</span></div>
     </>}
     {publicView ? team.created_at != null && <p>Founded {dateWords(team.created_at)}</p>
@@ -128,10 +128,10 @@ function Figures({ model, publicView }: { model: TeamModel; publicView: boolean 
         <span>{model.counts?.get(team.id) === 1 ? "member" : "members"}{team.created_at != null ? " · since " + isoDate(team.created_at) : ""}</span></div>}
   </div>;
 }
-function Confirmation({ model, action, label, children, fields, keep = "Keep" }: {
-  model: TeamModel; action: string; label: string; children: Child; fields?: Record<string, string>; keep?: string;
+function Confirmation({ model, action, label, children, fields, keep = "Keep", small = true }: {
+  model: TeamModel; action: string; label: string; children: Child; fields?: Record<string, string>; keep?: string; small?: boolean;
 }) {
-  return <details><summary class="btn btn-quiet btn-sm">{label}</summary><div class={keep === "Keep" ? "confirm mq" : "confirm"}>
+  return <details><summary class={`btn btn-quiet${small ? " btn-sm" : ""}`}>{label}</summary><div class={keep === "Keep" ? "confirm mq" : "confirm"}>
     <p>{children}</p><div class="row"><ButtonForm model={model} action={action} label={label} fields={fields} />
       <a class="btn btn-quiet btn-sm" href="/account/team">{keep}</a></div>
   </div></details>;
@@ -141,37 +141,37 @@ function Close({ model }: { model: TeamModel }) {
     Leave <b>{model.team!.name}</b>? Your past points stay with the team for the months you were in it.
   </Confirmation>;
 }
-function Card({ model, publicView = false, controls = false }: { model: TeamModel; publicView?: boolean; controls?: boolean }) {
+function Card({ model, publicView = false, controls = false, children }: { model: TeamModel; publicView?: boolean; controls?: boolean; children?: Child }) {
   const founder = model.person?.id === model.team?.founder;
   return <div class="tcard">
     {controls && <Booking model={model} />}
     <div class="thead"><Picture /><div>
       {controls && founder ? <><Edit model={model} /><Edit model={model} description /></> : <><h2 class="tnm">{model.team!.name}</h2><p class="tdesc">{model.team!.description}</p></>}
       <Figures model={model} publicView={publicView} />
-    </div></div>
+    </div></div>{children}
     {controls && (!founder ? <div class="tfoot">
       <details open={model.searching}><summary class="btn btn-outline">Switch team</summary><div class="swpanel">
         <div class="sw-h"><h4>Switch team</h4><a class="lnk" href="/account/team">Close</a></div>
         <TeamList model={model} switching /><Rules />
       </div></details>
-      <Confirmation model={model} action="/account/team/leave" label="Leave team" keep="Stay">Leave <b>{model.team!.name}</b>? Your past points stay with the team for the months you were in it.</Confirmation>
+      <Confirmation model={model} action="/account/team/leave" label="Leave team" keep="Stay" small={false}>Leave <b>{model.team!.name}</b>? Your past points stay with the team for the months you were in it.</Confirmation>
       <span class="hint tf-note">A switch starts on the first of next month.</span>
     </div> : model.founderWithMembers === false ? <div class="tfoot"><Close model={model} /></div>
-      : <p class="teamnote">{model.founderWithMembers === null ? gap : "Pass the founder role or remove the other members first."}</p>)}
+      : model.founderWithMembers === null && <p class="teamnote">{gap}</p>)}
   </div>;
 }
 function Rules() {
   return <ul class="rules"><li><b>1</b><span>You are in one team at a time.</span></li>
-    <li><b>2</b><span>A switch takes effect on the first day of next month, so a month's ranking never moves mid-season.</span></li>
+    <li><b>2</b><span>A switch takes effect on the first day of next month (00:00 UTC), so a month's ranking never moves mid-season.</span></li>
     <li><b>3</b><span>Points stay with the team you were in when you earned them.</span></li></ul>;
 }
-function RequestControl({ model, team }: { model: TeamModel; team: Team }) {
+function RequestControl({ model, team, list = false }: { model: TeamModel; team: Team; list?: boolean }) {
   if (!model.requests) return <p>{gap}</p>;
   const request = model.requests.find(row => row.team === team.id);
-  if (request?.answer === null) return <div>Asked on {dateWords(request.asked_at, new Date(request.asked_at * 1000).getUTCFullYear() !== new Date(model.at * 1000).getUTCFullYear())} · <ButtonForm model={model} action="/account/team/unask" fields={{ team: team.id }} label="Cancel request" quiet /></div>;
+  if (request?.answer === null) return <div class="request-note">Asked on {dateWords(request.asked_at, new Date(request.asked_at * 1000).getUTCFullYear() !== new Date(model.at * 1000).getUTCFullYear())} · <ButtonForm model={model} action="/account/team/unask" fields={{ team: team.id }} label="Cancel request" quiet /></div>;
   if (request?.answer === "declined" && request.answered_at! >= monthStart(model.at)) return <p>Declined · you can ask again from {dateWords(monthStart(model.at, 1))}</p>;
   if (model.requests.filter(row => row.answer === null).length >= 3) return <p>You have asked three teams. Cancel a request to ask another.</p>;
-  return <ButtonForm model={model} action="/account/team/ask" fields={{ team: team.id }} label="Ask to join" />;
+  return <ButtonForm model={model} action="/account/team/ask" fields={{ team: team.id }} label="Ask to join" outline={list} />;
 }
 function Action({ model, team, invite = false, list = false }: { model: TeamModel; team: Team; invite?: boolean; list?: boolean }) {
   const date = dateWords(monthStart(model.at, 1));
@@ -185,25 +185,25 @@ function Action({ model, team, invite = false, list = false }: { model: TeamMode
   if (isBooked(model) && model.person.team_next === team.id) return invite ? <Booking model={model} /> : <p>Moving here on {date}</p>;
   if (model.own?.founder === model.person.id) return <p>{model.founderWithMembers === null ? gap : model.founderWithMembers
     ? (invite ? "Pass the founder role or remove the other members first." : "Pass the founder role first") : "Close your team first"}</p>;
-  if (!invite && !team.open) return <RequestControl model={model} team={team} />;
+  if (!invite && !team.open) return <RequestControl model={model} team={team} list={list} />;
   let label = !list && invite ? `Join ${team.name}` : "Join";
   if (invite && isBooked(model)) label = `Join ${team.name} instead on ${date}`;
   else if (invite && model.person.effective) label = `Switch to ${team.name} on ${date}`;
   else if (!immediate(model, team)) label += ` on ${date}`;
   return <>
     {invite && isBooked(model) && <p>Moving to {model.bookingName ?? gap} on {date}</p>}
-    <ButtonForm model={model} action={invite ? "/join" : "/account/team/join"} fields={invite ? {} : { team: team.id }} label={label} />
+    <ButtonForm model={model} action={invite ? "/join" : "/account/team/join"} fields={invite ? {} : { team: team.id }} label={label} outline={list} small={!invite} />
   </>;
 }
 function TeamList({ model, switching = false }: { model: TeamModel; switching?: boolean }) {
   return <>
-    {!switching && model.total !== null && model.total > 0 && <p class="sub">The five largest this month. Search finds all {model.total}.</p>}
+    {!switching && !model.q && model.total !== null && model.total > 0 && <p class="sub">The five largest this month. Search finds all {model.total}.</p>}
     {model.total === null && <p>{gap}</p>}
     <form method="get" action="/account/team" class="search"><label class="sr-only" for="team-search">Search teams</label>
       <input class="fi" type="search" id="team-search" name="q" value={model.q} maxlength={100}
         placeholder={model.total ? `Search ${model.total} teams` : "Search teams"} />
     </form>
-    {switching && <p class="sw-l">The five largest this month</p>}
+    {switching && !model.q && <p class="sw-l">The five largest this month</p>}
     {!model.suggestions ? <p>{gap}</p> : <>
       <ul class="tlist">{model.suggestions.map(team => {
         const entry = model.month?.find(row => row.id === team.id);
@@ -220,9 +220,9 @@ function YourRequests({ model }: { model: TeamModel }) {
   if (!model.requests) return <p>{gap}</p>;
   const requests = model.requests.filter(row => row.answer === null);
   if (!requests.length) return null;
-  return <section><div class="blk-h"><h3>Your requests</h3></div><ul>{requests.map(row => <li class="request-row">
+  return <section class="requests"><div class="blk-h"><h3>Your requests</h3></div><ul>{requests.map(row => <li class="request-row">
     <a href={`/team/${row.team}`}>{row.name}</a> · asked {dateWords(row.asked_at, new Date(row.asked_at * 1000).getUTCFullYear() !== new Date(model.at * 1000).getUTCFullYear())}
-    <ButtonForm model={model} action="/account/team/unask" fields={{ team: row.team }} label="Cancel request" quiet />
+    {" "}<ButtonForm model={model} action="/account/team/unask" fields={{ team: row.team }} label="Cancel request" quiet />
   </li>)}</ul></section>;
 }
 function WaitingList({ model }: { model: TeamModel }) {
@@ -264,7 +264,7 @@ function Members({ model, publicView = false }: { model: TeamModel; publicView?:
         })}
       </div>{model.members.length > 200 && <p>and more members</p>}
     </>}
-    {!publicView && model.kept && model.members && model.members.length <= 200 && total !== model.places?.month.boards.overall?.points && (model.places?.month.boards.overall?.points ?? 0) > 0 && <p>The team's points include work by former members.</p>}
+    {!publicView && model.kept && model.members && model.members.length <= 200 && total !== model.places?.month.boards.overall?.points && (model.places?.month.boards.overall?.points ?? 0) > 0 && <p class="hint former-points">The team's points include work by former members.</p>}
   </section>;
 }
 function Ranking({ model }: { model: TeamModel }) {
@@ -301,7 +301,7 @@ function Create({ model }: { model: TeamModel }) {
       <label class="lbl" for="create-name">Team name</label><input class="fi" id="create-name" name="name" maxlength={30} value={input.name} placeholder="Southern Cross" />
       <label class="lbl" for="create-description">One line about it</label><input class="fi" id="create-description" name="description" maxlength={100} value={input.description} placeholder="What the team reads, and when" />
       <span class="lbl" id="create-open">Who can join</span><div class="seg seg-w" role="group" aria-labelledby="create-open">
-        <label><input type="radio" name="open" value="1" checked={input.open} />Anyone</label><label><input type="radio" name="open" value="0" checked={!input.open} />By invite link only</label>
+        <label><input class="sr-only" type="radio" name="open" value="1" checked={input.open} /><span>Anyone</span></label><label><input class="sr-only" type="radio" name="open" value="0" checked={!input.open} /><span>By invite link only</span></label>
       </div><button type="submit" class="btn btn-primary">Create team</button>
     </Form>}
   </section>;
@@ -314,7 +314,7 @@ export function TeamTab({ model }: { model: TeamModel }) {
       <NoticeLine model={model} />
       {model.stateFailed ? <p>{gap}</p> : <>
         <YourRequests model={model} />
-        <p class="hint">{membershipNotice}</p>
+        <p class="hint membership-note">{membershipNotice}</p>
         <div class="team-grid"><div class="tmain">
           {model.team ? <>
             <Card model={model} controls />
@@ -336,12 +336,11 @@ export function TeamTab({ model }: { model: TeamModel }) {
   </div>;
 }
 export function Moonwatch({ model, period }: { model: TeamModel; period: "month" | "all" }) {
-  return <div class="wrap teams-page public"><NoticeLine model={model} /><Card model={model} publicView />
+  return <div class="wrap teams-page public"><NoticeLine model={model} /><Card model={model} publicView>
+    <p class="hint season-note">{monthWords(model.at)}, closes 00:00 UTC on {dateWords(monthStart(model.at, 1), false)} · {model.kept ? "as of " + new Date(model.kept.asOf * 1000).toISOString().slice(11, 16) + " UTC" : gap} · <a href={rankingsUrl({ view: "teams", period, collection: null })}>See the Teams board</a></p>
+    </Card>
     {model.team!.closed_at != null && <p>This team is closed. Its page and past points stay.</p>}
-    {model.team!.closed_at == null && <><p class="hint">{membershipNotice}</p><Action model={model} team={model.team!} /></>}
-    <p>{monthWords(model.at)}, closes 00:00 UTC on {dateWords(monthStart(model.at, 1), false)}</p>
-    <p>{model.kept ? "as of " + new Date(model.kept.asOf * 1000).toISOString().slice(11, 16) + " UTC" : gap}</p>
-    <a href={rankingsUrl({ view: "teams", period, collection: null })}>See the Teams board</a>
+    {model.team!.closed_at == null && <><p class="hint membership-note">{membershipNotice}</p><Action model={model} team={model.team!} /></>}
     <Members model={model} publicView />
   </div>;
 }
@@ -350,7 +349,7 @@ export const PublicTeam = Moonwatch;
 export function Invite({ model, missing }: { model: TeamModel; missing?: boolean }) {
   return <div class="wrap teams-page public"><NoticeLine model={model} />
     {!model.team ? <p>{missing ? "Open your invite link again." : "This invite link no longer works. Ask the team's founder for a new one."}</p> : <>
-      <Card model={model} publicView /><p class="hint">{membershipNotice}</p><Action model={model} team={model.team} invite />
+      <Card model={model} publicView /><p class="hint membership-note">{membershipNotice}</p><Action model={model} team={model.team} invite />
     </>}
   </div>;
 }
