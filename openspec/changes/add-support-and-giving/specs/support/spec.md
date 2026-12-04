@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Support page
-The site SHALL serve `GET /support` in the shell with the menu item "Support" marked current, to anyone, in this order: the first screen with the heading "Help build the three tools this subject has never had: one timeline, one map, one search."; "What we are building" with the timeline, the map of connections and the full search drawn as server-rendered SVG and each labelled a future tool; "Why keep looking?" with the film "The plan", a "Support this" link to Give money, and the line "0 aliens confirmed. We publish that too."; Give money; Bring us the missing file (Documents, Archivists, Translators and Scientists with data; the checks of provenance and rights; no classified material or private details never released); Give time; What money never buys (no influence on results, no early access to data, no place in the rankings, no order on this page); Supporters. Drawn pages and results SHALL be labelled as illustrations and SHALL carry no archive reference, date or result presented as real. The page SHALL quote "Still Alone has no company of its own; gifts are received by the founder's company in Brazil and spent only on the project." exactly. No colour literal SHALL appear in the rendered HTML, including inline SVG `fill`, `stroke` and `style`. The page SHALL name no tier and no price of Patreon or Buy Me a Coffee.
+The site SHALL serve `GET /support` in the shell with the menu item "Support" marked current, to anyone, in this order: the first screen with the heading "Help build the three tools this subject has never had: one timeline, one map, one search."; "What we are building" with the timeline, the map of connections and the full search drawn as server-rendered SVG and each labelled a future tool; "Why keep looking?" with the film "The plan", a "Support this" link to Give money, and the line "0 aliens confirmed. We publish that too."; Give money (`id="give"`); Bring us the missing file (`id="missing"`; Documents, Archivists, Translators and Scientists with data; the checks of provenance and rights; no classified material or private details never released); Give time (`id="time"`); What money never buys (no influence on results, no early access to data, no place in the rankings, no order on this page); Supporters. Drawn pages and results SHALL be labelled as illustrations and SHALL carry no archive reference, date or result presented as real. The page SHALL quote "Still Alone has no company of its own; gifts are received by the founder's company in Brazil and spent only on the project." exactly. No colour literal SHALL appear in the rendered HTML, including inline SVG `fill`, `stroke` and `style`. The page SHALL name no tier and no price of Patreon or Buy Me a Coffee.
 
 #### Scenario: The page answers in order
 - **WHEN** `/support` is requested, signed in or not
@@ -15,64 +15,64 @@ The site SHALL serve `GET /support` in the shell with the menu item "Support" ma
 - **THEN** every section is visible, every tab group shown can be switched, and every same-origin link inside `main` answers 200 or is an in-page anchor
 
 ### Requirement: Giving rails and placeholders
-Every payment destination SHALL come from one file of entries per environment (`staging`, `production`), the Worker using the block named by `ENVIRONMENT`. Each entry SHALL be initialised to `UNSET` and marked `PLACEHOLDER — UNSET`: the one-off Stripe Payment Link, the Patreon link, the Buy Me a Coffee link and one address for each of BTC, ETH, SOL, ALGO, SUI, ADA, XMR and ZEC. A set entry SHALL carry what Fred verified it to be: for the Stripe link, that the donor types the amount; for addresses the network, and for ZEC whether the address is shielded only. The Patreon and Buy Me a Coffee entries of the staging block SHALL stay `UNSET`. The change SHALL NOT write any real or real-looking provider link, key, price id, product id, account id or address; tests SHALL use inert values on example domains. The same file SHALL hold a list of allowed link hosts, shipped as `www.patreon.com` and `buymeacoffee.com`. A link SHALL parse as a URL with the `https:` scheme, no user name or password, and a host on that list; an address SHALL be ASCII letters and digits only, at most 256 characters. An entry that is `UNSET`, empty, missing a verified field or refused by these checks SHALL be hidden with its choice; the other choices SHALL keep working. The provider tabs SHALL show only the ready providers, one ready provider SHALL show without tabs, and when no money choice is ready Give money SHALL read "Giving is not open yet." Every set entry in the shipped file SHALL pass the checks, and no set value SHALL appear in both environments' blocks. No request parameter SHALL choose a destination, amount or currency. The page SHALL load no Stripe, Patreon or Buy Me a Coffee script and SHALL hold no secret.
+Every payment destination SHALL come from one file of entries per environment (`staging`, `production`), the Worker using the block named by `ENVIRONMENT`. Each entry SHALL be initialised to `UNSET` and marked `PLACEHOLDER — UNSET`: the one-off Stripe Payment Link, the Patreon link, the Buy Me a Coffee link and one address for each of BTC, ETH, SOL, ALGO, SUI, ADA, XMR and ZEC. A set entry SHALL carry what Fred verified it to be: for the Stripe link, that the donor types the amount; for addresses the network, and for ZEC whether the address is shielded only. The Patreon and Buy Me a Coffee entries of the staging block SHALL stay `UNSET`. The build SHALL NOT write into the code or tests any real or real-looking provider link, key, price id, product id, account id or address, and as shipped every entry of both blocks SHALL be `UNSET`; tests SHALL use inert values on example domains. The same file SHALL hold one allowed host per provider, shipped as `patreon.com` and `www.patreon.com` for Patreon, `buymeacoffee.com` for Buy Me a Coffee and none for Stripe. A link SHALL parse as a URL with the `https:` scheme, no user name or password, and its own provider's host; an address SHALL be ASCII letters and digits only, at most 256 characters. An entry that is `UNSET`, empty, missing a verified field or refused by these checks SHALL be hidden with its choice; the other choices SHALL keep working. The provider tabs SHALL show only the ready providers, one ready provider SHALL show without tabs, and when no money choice is ready Give money SHALL read "Giving is not open yet." Every set entry in the shipped file SHALL pass the checks, and no set value SHALL appear in both environments' blocks. No request parameter SHALL choose a destination, amount or currency. The page SHALL load no Stripe, Patreon or Buy Me a Coffee script and SHALL hold no secret.
 
 #### Scenario: Every rail unset
 - **GIVEN** the rails file as this change ships it
 - **WHEN** `/support` is requested
 - **THEN** Give money reads "Giving is not open yet." and shows no payment choice, no tab and no crypto section
-- **AND** the page has no off-origin link except the film's watch link and `mailto:` links
+- **AND** inside `main` the page has no off-origin link except the film's watch link and `mailto:` links
 
 #### Scenario: One rail set
-- **GIVEN** the page render function called with rails where only the Buy Me a Coffee entry is set to a URL on an example domain that is on the given host list
-- **WHEN** the page is rendered
+- **GIVEN** the Give money render function called with rails where only the Buy Me a Coffee entry is set to a URL on its example host
+- **WHEN** it is rendered
 - **THEN** "Open our Buy Me a Coffee page" links to that URL, shown without the provider tabs
 - **AND** the Stripe and Patreon choices and the crypto section are absent
 
 #### Scenario: Two providers set
-- **GIVEN** the page render function called with rails where the Stripe and Patreon entries are set on listed example hosts
-- **WHEN** the page is rendered
+- **GIVEN** the Give money render function called with rails where the Stripe and Patreon entries are set on their example hosts
+- **WHEN** it is rendered
 - **THEN** the tabs read "Stripe" and "Patreon" and no Buy Me a Coffee tab is shown
-- **AND** the Stripe side reads "Card payments by Stripe. For a monthly gift, use Patreon or Buy Me a Coffee."
+- **AND** the Stripe side reads "Card payments by Stripe. For a monthly gift, use Patreon."
 
 #### Scenario: A missing field or malformed value is refused
-- **GIVEN** the page render function called with rails whose Stripe link has no verified field, whose Patreon link is `http://` or carries a user name, whose Buy Me a Coffee link is on a host not on the list, and whose ETH value contains a space, with a correct BTC entry
-- **WHEN** the page is rendered
+- **GIVEN** the Give money render function called with rails whose Stripe link has no verified field, whose Patreon link is `http://` or carries a user name, whose Buy Me a Coffee link is on the Patreon host, and whose ETH value contains a space, with a correct BTC entry
+- **WHEN** it is rendered
 - **THEN** only the BTC row is shown
 
 #### Scenario: The shipped file is consistent
 - **WHEN** the rails file is checked by the test suite
-- **THEN** every set entry passes the checks, the staging block's Patreon and Buy Me a Coffee entries are `UNSET`, and no set value appears in both the staging and the production block
+- **THEN** every entry of both blocks is `UNSET` (the rails pull request that sets an entry changes this expectation), every set entry passes the checks, the staging block's Patreon and Buy Me a Coffee entries are `UNSET`, and no set value appears in both the staging and the production block
 
 #### Scenario: No third party on first render
 - **WHEN** the HTML of `/support` is inspected
-- **THEN** every `script` with a `src`, and every `link`, `img`, `source` and `iframe` element, points to the same origin, except what row 33's measurement adds once a visitor allows it
+- **THEN** with both measurement IDs empty, as in staging and production, every `script` with a `src`, and every `link`, `img`, `source` and `iframe` element, points to the same origin
 - **AND** the page's own scripts are the shell's inline script and the one deferred `pages.js`
 
 ### Requirement: Provider choices
-The Stripe choice SHALL be one button "Give once" to the Stripe link, with no amount, currency or period printed by the site, followed by "Card payments by Stripe." and, when the Patreon or Buy Me a Coffee choice is ready, "For a monthly gift, use Patreon or Buy Me a Coffee." The Patreon choice SHALL read "Already on Patreon? Give there, monthly or yearly. The tiers and what each one gives are on Patreon; what Still Alone publishes stays public for everyone." with the button "Open our Patreon" and the note "Opens patreon.com in a new tab." The Buy Me a Coffee choice SHALL read "Already on Buy Me a Coffee? Give there, once or as a membership. The levels and what each one gives are on Buy Me a Coffee; what Still Alone publishes stays public for everyone." with the button "Open our Buy Me a Coffee page" and the note "Opens buymeacoffee.com in a new tab." The provider tabs SHALL be "Stripe", "Patreon" and "Buy Me a Coffee" in that order, as native radio inputs that switch without JavaScript.
+The Stripe choice SHALL be one button "Give once" to the Stripe link, with no amount, currency or period printed by the site, followed by "Card payments by Stripe." and, naming only the ready ones, "For a monthly gift, use Patreon or Buy Me a Coffee.", "For a monthly gift, use Patreon." or "For a monthly gift, use Buy Me a Coffee.", or nothing when neither is ready The Patreon choice SHALL read "Already on Patreon? Give there, monthly or yearly. The tiers and what each one gives are on Patreon; what Still Alone publishes stays public for everyone." with the button "Open our Patreon" and the note "Opens patreon.com in a new tab." The Buy Me a Coffee choice SHALL read "Already on Buy Me a Coffee? Give there, once or as a membership. The levels and what each one gives are on Buy Me a Coffee; what Still Alone publishes stays public for everyone." with the button "Open our Buy Me a Coffee page" and the note "Opens buymeacoffee.com in a new tab." The provider tabs SHALL be "Stripe", "Patreon" and "Buy Me a Coffee" in that order, as native radio inputs that switch without JavaScript.
 
 #### Scenario: All three ready
-- **GIVEN** the page render function called with the Stripe, Patreon and Buy Me a Coffee entries set on listed example hosts
-- **WHEN** the page is rendered with JavaScript disabled
-- **THEN** the tabs read "Stripe", "Patreon", "Buy Me a Coffee", each can be selected, and each panel shows its button and words above
+- **GIVEN** the Give money render function called with the Stripe, Patreon and Buy Me a Coffee entries set on their example hosts
+- **WHEN** it is rendered, and when that fixture is opened in a browser with JavaScript disabled
+- **THEN** the tabs read "Stripe", "Patreon", "Buy Me a Coffee", each can be selected by keyboard, and each panel shows its button and words above
 - **AND** no "Monthly" switch, amount preset or customer portal link appears
 
 ### Requirement: Crypto rows
 The crypto section SHALL list the ready rows among BTC, ETH, SOL, ALGO, SUI, ADA, XMR and ZEC, in that order. A ready row SHALL show the network's name and ticker, the address as selectable monospace text, and one line "Send only <coin> on the <network> network.", for ETH "Send only ETH on Ethereum mainnet, not a layer-2 network.". The section SHALL say that crypto gifts are one-off and cannot be refunded and that most of these networks show every gift publicly. The ZEC row SHALL be ready only when its entry says the address is shielded only. QR codes are not part of this change; they come with the change that sets the first address.
 
 #### Scenario: A ready row shows its own text
-- **GIVEN** the page render function called with rails where only the BTC entry is set to an inert test string of letters and digits
-- **WHEN** the page is rendered
+- **GIVEN** the Give money render function called with rails where only the BTC entry is set to an inert test string of letters and digits
+- **WHEN** it is rendered
 - **THEN** the crypto section shows one row, BTC, with that string and "Send only BTC on the Bitcoin network."
 
 ### Requirement: Return after giving
-`/support?gift=thanks` SHALL show above Give money the notice "Thank you. If you are not sure your payment went through, write to firstcontact@stillalone.org before trying again.", which asserts no payment. The page SHALL NOT state that Stripe sends a receipt until Fred has confirmed it in his account. The confirmation address SHALL carry no session or payer reference. The request SHALL write no payment, event, ledger or acknowledgement row, log nothing about the visitor and show no payer detail; any other value of `gift` SHALL be ignored. The page SHALL say beside the Stripe choice "Stripe shows the result of a payment on its own page. If you are not sure it went through, write to firstcontact@stillalone.org before trying again." The page SHALL NOT say "Nothing was charged".
+`/support?gift=thanks` SHALL show above Give money the notice "Thank you. If you are not sure your payment went through, write to firstcontact@stillalone.org before trying again.", which asserts no payment. The page SHALL NOT state that Stripe sends a receipt until Fred has confirmed it in his account. The confirmation address SHALL carry no session or payer reference. The request SHALL write no payment, event, ledger or acknowledgement row, the Worker SHALL log nothing about the visitor, and the page SHALL show no payer detail; row 33's measurement applies as on every page; any other value of `gift` SHALL be ignored. The page SHALL say beside the Stripe choice "If you are not sure a payment went through, write to firstcontact@stillalone.org before trying again." The page SHALL NOT say "Nothing was charged".
 
 #### Scenario: A forged return records nothing
 - **WHEN** `/support?gift=thanks` is requested twice by a visitor who never paid
 - **THEN** both responses show the same notice, which does not say a payment was made or a receipt was sent
-- **AND** the counts of `events` and `ledger` rows are unchanged and no line is logged
+- **AND** the counts of `events` and `ledger` rows are unchanged and the Worker logs no line
 
 ### Requirement: Mail drafts for large gifts and records
 "Underwrite a build" SHALL open in place under the id `underwrite` and offer four links "Write to the founder about <subject>" for the subjects "the timeline", "the map", "the search" and "one country's archive", each a `mailto:firstcontact@stillalone.org` link with the subject "Underwrite a build: <subject>" and a short body that names the subject again. "Tell us what you have" SHALL be a `mailto:` link to the same address with the subject "Records for Still Alone" and a body asking for the reference, the rights and a contact. No bank detail SHALL appear on the page.
@@ -98,7 +98,7 @@ The supporters list SHALL come from one reviewed file in the repository, compile
 - **THEN** the Supporters section reads "No supporters listed yet."
 
 #### Scenario: Order and anonymity
-- **GIVEN** the page render function called with a list of a named money gift, an unnamed crypto gift and a named documents contribution, on two dates
+- **GIVEN** the supporters render function called with a list of a named money gift, an unnamed crypto gift and a named documents contribution, on two dates
 - **WHEN** the page is rendered
 - **THEN** the rows appear in file order, the crypto row reads "anonymous · crypto", and no amount, tier, email or reference appears
 
