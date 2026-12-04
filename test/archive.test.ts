@@ -498,3 +498,359 @@ describe("checked publication copies", () => {
     expect((await readTotals(db, ["documents_finished"])).values.documents_finished).toBe(0);
   });
 });
+
+// Browse and capped word search. Mutation witnesses are recorded with the delivery.
+import { searchWords, searchArchive } from "../src/archive/search";
+import cases from "../src/archive/cases.json";
+
+describe("Archive Browse and results", () => {
+  let environment: ReturnType<typeof testEnv>;
+  const at = Math.floor(Date.now() / 1000);
+  const sha = "a".repeat(40);
+  const request = async (path = "/archive") => {
+    const response = await device(environment).get(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+    return response.text();
+  };
+  const text = (html: string) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
+    .replace(/<[^>]+>/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  async function project(id = "br-an", state = "open") {
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', ?, ?, 'fixture', 0)`).bind(id, state,
+      JSON.stringify({ title: "Invented paper collection " + id, holder: "Invented office", language: "pt", holder_units: "12 pages" })).run();
+  }
+  async function total(n: number, time = at) {
+    await db.prepare(`INSERT INTO totals (id, as_of, data) VALUES (1, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data`)
+      .bind(time, JSON.stringify({ documents_finished: n })).run();
+  }
+  async function copy(n = 1, options: { state?: string; held?: boolean; date?: string; country?: string; contributors?: number | null; language?: string; time?: number } = {}) {
+    const document = "br-an/paper/d" + String(n).padStart(3, "0");
+    const page = "br-an/paper/p" + String(n).padStart(3, "0");
+    const shortPage = page.split("/").at(-1)!;
+    const number = document.split("/").at(-1)!;
+    const event = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?) RETURNING id`)
+      .bind(options.time ?? at + n, `publication:${document}:1`, document, sha, JSON.stringify({ files: { [document + ".md"]: "b".repeat(64) } })).first<number>("id");
+    await db.prepare(`INSERT INTO units (id, collection, document, file, state, opened_at, changed_at, text_use, scan_use)
+      VALUES (?, 'br-an', ?, 'br-an/paper', 'finished', 0, 0, ?, 'none')`)
+      .bind(page, document, options.held ? "held" : "publish").run();
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, "commit", collection, country, language,
+      english, finished_at, excerpt, contributors, date) VALUES (?, 1, ?, ?, 0, ?, 'br-an', ?, ?, 1, ?, ?, ?, ?)`)
+      .bind(document, event, options.state ?? "ready", sha, options.country ?? "br", options.language ?? "pt", options.time ?? at + n,
+        JSON.stringify({ page: shortPage, lines: [{ n: 1, text: "Operação Prato <b>invented</b>" }], english: ["Invented English pair"] }),
+        options.contributors === undefined ? 2 : options.contributors, options.date ?? null).run();
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES (?, ?, ?, 'original')")
+      .bind("Operação Prato <b>invented</b>", document, shortPage + "-l1").run();
+    await environment.SCANS.put(`published/${document}/r1.json`, JSON.stringify({ document, revision: 1, commit: sha,
+      files: { [number + ".md"]: `=== ${shortPage} ===\nOperação Prato <b>invented</b>  <!-- l1 -->\n`,
+        [number + ".en.md"]: `=== ${shortPage} ===\n<!-- l1-l2 -->\nInvented English pair\n` } }));
+    return document;
+  }
+  async function progress(data: object, time = at) {
+    await db.prepare("CREATE TABLE IF NOT EXISTS collection_totals (collection TEXT PRIMARY KEY, as_of INTEGER NOT NULL, data TEXT NOT NULL)").run();
+    await db.prepare("INSERT OR REPLACE INTO collection_totals VALUES ('br-an', ?, ?)").bind(time, JSON.stringify(data)).run();
+  }
+  beforeEach(async () => {
+    environment = testEnv();
+    vi.spyOn(Date, "now").mockReturnValue(at * 1000);
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await project(); await total(0);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("B01 launch keeps the missing collection fields as gaps", async () => {
+    expect(environment.GA4_MEASUREMENT_ID).toBe(""); expect(environment.CLARITY_PROJECT_ID).toBe("");
+    const html = await request(); const words = text(html);
+    expect(words.match(/No documents finished yet\./g)).toHaveLength(2);
+    expect(words).toContain("Three ways in."); expect(words).not.toContain("By year");
+    expect(words).toContain("Catalogue release: 2026-11-29");
+    expect(words).toContain("— Collection status unavailable.");
+    expect(html).not.toContain("Operação Prato &lt;b&gt;");
+    await progress({ pages_known: 12, pages_settled: 0, documents_known: 1, documents_finished: 0 });
+    const measured = await request();
+    expect(text(measured)).toContain("0 finished"); expect(measured).not.toContain('class="bar"');
+    expect(measured).not.toContain("Open: 0%");
+  });
+  it("B02 open paused and draft rows respect registry eligibility", async () => {
+    await project("uk-paper", "paused"); await project("es-paper", "draft"); await project("ca-paper");
+    await db.prepare("UPDATE projects SET state = 'draft' WHERE id = 'br-an'").run();
+    const html = await request("/archive?by=collection");
+    expect(html).not.toContain('href="/archive/br-an"'); expect(html).toContain('href="/archive/uk-paper"');
+    expect(html).toContain('href="/archive/ca-paper"');
+    expect(text(html)).not.toContain("Invented paper collection br-an");
+    expect(text(html)).toContain(catalogue.collections.find(primary => primary.id === "C0047")!.original);
+    expect(html).not.toContain('href="/archive/es-paper"'); expect(text(html)).toContain("Paused");
+    expect(text(html)).toContain("Catalogued");
+  });
+  it("B03 country and door navigation are real links", async () => {
+    const html = await request("/archive?country=fr");
+    expect(text(html)).toContain("No collection is open in France yet.");
+    expect(html).toContain('href="/archive?by=collection"'); expect(html).toContain('href="/archive?by=case"');
+    expect(html).toContain('href="/archive?country=br"');
+    expect(text(await request("/archive?by=case"))).toContain("No named cases listed yet.");
+  });
+  it("B04 stale and failed totals leave the catalogue and rows readable", async () => {
+    await total(3, at - 301);
+    expect(text(await request())).toContain("Totals last published:");
+    expect(text(await request())).toContain("These totals are more than five minutes old.");
+    await db.prepare("DROP TABLE totals").run();
+    const html = await request(); expect(text(html)).toContain("— Finished count unavailable.");
+    expect(html).toContain('href="/archive/br-an"'); expect(text(html)).toContain("The archive atlas");
+  });
+  it("B05 failed registry and finished reads show separate gaps", async () => {
+    await db.prepare("DROP TABLE projects").run();
+    expect(text(await request())).toContain("— Collection status unavailable.");
+    await db.prepare("DROP TABLE copies").run();
+    const words = text(await request());
+    expect(words).toContain("— Finished documents unavailable."); expect(words).toContain("— Citation unavailable.");
+  });
+  it("B06 collection totals enforce the 900 second boundary per field", async () => {
+    await progress({ pages_known: 10, pages_settled: 5, documents_known: 4, documents_finished: 2 }, at - 900);
+    expect(text(await request())).toContain("Open: 50% settled"); expect(text(await request())).toContain("2 of 4 finished");
+    await progress({ pages_known: 10, pages_settled: 5 }, at - 901);
+    expect(text(await request())).toContain("— Collection progress unavailable.");
+    await progress({ pages_known: 10, pages_settled: 5 });
+    expect(text(await request())).toContain("— Collection status unavailable.");
+  });
+  it("B07 shelf selects the newest three ready unheld copies", async () => {
+    for (let n = 1; n <= 4; n++) await copy(n, { contributors: n === 4 ? null : 2 });
+    await copy(5, { held: true }); await copy(6, { state: "copying" });
+    const html = await request();
+    const shelf = html.slice(html.indexOf('class="rd-list"'), html.indexOf('id="holdH"'));
+    expect(shelf.match(/class="rd-card"/g)).toHaveLength(3);
+    expect(shelf.indexOf("d004")).toBeLessThan(shelf.indexOf("d003"));
+    expect(shelf).not.toContain("d005"); expect(shelf).not.toContain("d006"); expect(shelf).not.toContain("d001");
+    expect(shelf.slice(0, shelf.indexOf("d003"))).not.toContain("contributors");
+    expect(shelf).toContain("Original"); expect(shelf).toContain("English"); expect(shelf).toContain("No scan is shown here.");
+    expect(shelf).toContain("Language of the text");
+    expect(shelf).toContain("&lt;b&gt;invented&lt;/b&gt;");
+    expect(shelf).toContain("PLAIN TEXT · BR-AN"); expect(shelf).toContain('class="thair"');
+  });
+  it("B08 one and two shelf leads count the available copies", async () => {
+    await copy(); expect(text(await request())).toContain("One document, checked");
+    await copy(2); expect(text(await request())).toContain("Two documents, newest first.");
+  });
+  it("B09 citation reads the first original line and keeps the full attribution", async () => {
+    expect(text(await request())).toContain("Each published line has a permanent address.");
+    await copy(); await copy(2, { held: true }); const html = await request();
+    expect(text(html)).toContain("br-an/paper/p001/l1 · commit aaaaaaa");
+    expect(html).toContain("Still Alone, br-an/paper/d001, br-an/paper/p001/l1, commit " + sha);
+    expect(html).toContain("https://site.test/archive/br-an/paper/d001#p001-l1, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Quoted as published.");
+    expect(html).not.toContain("stamped 2026");
+  });
+  it("B10 stamp band distinguishes absent confirmed and failed reads", async () => {
+    expect(text(await request())).toContain("No confirmed stamp yet.");
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (?, 'stamp', 'confirmed', 'proofs/2026-11-30/confirmed', 'proofs/2026-11-30', '{"height":123456}')`).bind(at).run();
+    expect(text(await request())).toContain("At 02:30 UTC, with Bitcoin block 123,456 as of 2026-11-30.");
+    await db.prepare("DROP TABLE events").run();
+    expect(text(await request())).toContain("Stamped nightly. — Latest stamp unavailable.");
+  });
+  it("B11 dates reveal years only for ready unheld descriptions", async () => {
+    await copy(1, { held: true, date: "1977-10-12" });
+    expect(text(await request())).toContain("Three ways in.");
+    await copy(2, { date: "1977-10-12" });
+    await db.prepare(`UPDATE copies SET title = 'Invented title', title_en = 'Invented subtitle', issuer = 'Invented office', tags = '[{"kind":"case","text":"Invented case"}]' WHERE document = 'br-an/paper/d002'`).run();
+    const html = await request("/archive?by=year");
+    expect(text(html)).toContain("Four ways in."); expect(html).toContain('href="/archive?by=year"');
+    expect(text(html)).toContain("1977"); expect(html).not.toContain("Undated");
+    expect(text(html)).toContain("Invented title"); expect(text(html)).toContain("Invented subtitle");
+    expect(text(html)).toContain("1977-10-12 · Invented office · Portuguese");
+  });
+  it("B12 Archive head is canonical and has compact parseable collection data", async () => {
+    const title = 'Invented </script><b> & collection';
+    await db.prepare("UPDATE projects SET data = ? WHERE id = 'br-an'").bind(JSON.stringify({ title, holder: "Invented office", language: "pt", holder_units: "12 pages" })).run();
+    const html = await request("/archive?q=x&page=2");
+    expect(html.match(/name="description"/g)).toHaveLength(1);
+    expect(html).toContain('rel="canonical" href="https://site.test/archive"');
+    const encoded = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
+    expect(encoded.length).toBeLessThan(1024);
+    expect(JSON.parse(encoded)).toMatchObject({ "@type": "CollectionPage", name: "Archive", hasPart: [expect.objectContaining({ name: title, holdingArchive: "Invented office", inLanguage: "pt", numberOfPages: "12 pages", url: "https://site.test/archive/br-an" })] });
+    expect(encoded).not.toMatch(/[<>&]/);
+    expect(html).toContain('content="Government files on unidentified things in the sky, from 55 countries and international bodies."');
+  });
+  it("S01 word syntax is inert and bounded", () => {
+    expect(searchWords('operacao OR *')).toBe('"operacao" AND "OR"');
+    expect(searchWords('a I -- ¿? *')).toBe("");
+    expect(searchWords('aa bb cc dd ee ff gg hh ii')).toBe('"aa" AND "bb" AND "cc" AND "dd" AND "ee" AND "ff" AND "gg" AND "hh"');
+    expect(searchWords('"NEAR"')).toBe('"""NEAR"""');
+  });
+  it("S02 search folds accents and case but searches OR as a word", async () => {
+    await copy();
+    expect(text(await request("/archive?q=OPERACAO"))).toContain("1 passage in 1 document");
+    expect(text(await request("/archive?q=operacao+OR+*"))).toContain("No finished passage");
+    const prepare = vi.spyOn(db, "prepare"); await request("/archive?q=a+--+%C2%BF%3F");
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes("passages MATCH"))).toHaveLength(0);
+  });
+  it("S03 held unready and unpublished text never enters results or facets", async () => {
+    await copy(1, { held: true, country: "xx" }); await copy(2, { state: "copying", country: "yy" });
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES ('Colares invented secret', 'br-an/unpublished/d001', 'p001-l1', 'original')").run();
+    const result = await searchArchive(db, new URL("https://site.test/archive?q=operacao"));
+    expect(result.hits).toEqual([]); expect(result.documents).toEqual([]);
+    expect(text(await request("/archive?q=Colares"))).toContain("No finished passage");
+  });
+  it("S04 capped hits determine facets newest order grouping and paging", async () => {
+    for (let n = 1; n <= 12; n++) await copy(n, { country: n === 1 ? "xx" : "br" });
+    await db.prepare(`INSERT INTO passages (text, document, line, lang) SELECT 'Operação invented', 'br-an/paper/d012', 'p012-l' || value, 'original'
+      FROM json_each(?)`).bind(JSON.stringify(Array.from({ length: 2050 }, (_, i) => i + 2))).run();
+    const capped = await searchArchive(db, new URL("https://site.test/archive?q=operacao"));
+    expect(capped.hits).toHaveLength(2000); expect(capped.documents).toHaveLength(1);
+    expect(capped.hits[0].line).toBe("p012-l2051");
+    expect(capped.hits.every(hit => hit.document.endsWith("d012"))).toBe(true);
+    expect([...capped.facets.country]).toEqual([["br", 1]]);
+    expect(text(await request("/archive?q=operacao"))).toContain("Showing the newest 2,000 matching passages.");
+    await db.prepare("DELETE FROM passages WHERE rowid > 12").run();
+    const get = vi.spyOn(environment.SCANS, "get");
+    const first = await request("/archive?q=operacao"); const second = await request("/archive?q=operacao&page=2");
+    expect(first.match(/class="rs-card"/g)).toHaveLength(10); expect(second.match(/class="rs-card"/g)).toHaveLength(2);
+    expect(text(first)).toContain("Show 2 more documents"); expect(second.indexOf("d002")).toBeLessThan(second.indexOf("d001"));
+    // One citation read and ten pair reads on page one; one citation and two pairs on page two.
+    expect(get.mock.calls).toHaveLength(14);
+  });
+  it("S05 snippets escape markup and pairs come from the checked copy", async () => {
+    await copy(); const html = await request("/archive?q=operacao");
+    expect(html).toContain("<mark>Operação</mark>"); expect(html).toContain("&lt;b&gt;invented&lt;/b&gt;");
+    expect(html).not.toContain("<b>invented</b>"); expect(html).toContain("Invented English pair");
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES ('Invented English pair', 'br-an/paper/d001', 'p001-l1-l2', 'en')").run();
+    expect(await request("/archive?q=English")).toContain("Operação Prato &lt;b&gt;invented&lt;/b&gt;");
+  });
+  it("S06 filters apply before the cap and keep failed reads as gaps", async () => {
+    await copy(); await copy(2, { country: "es", language: "es" });
+    await db.prepare("UPDATE copies SET english = 0 WHERE document = 'br-an/paper/d002'").run();
+    expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao&country=br&collection=br-an&language=pt&english=1"))).documents).toEqual(["br-an/paper/d001"]);
+    expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao&english=1"))).documents).toEqual(["br-an/paper/d001"]);
+    await db.prepare("DROP TABLE passages").run();
+    expect(text(await request("/archive?q=operacao"))).toContain("— Search unavailable. Try again.");
+  });
+  it("S07 coverage stops before a pending E6 and accepts a failed copy", async () => {
+    expect(text(await request("/archive?q=missing"))).toContain("Waiting for the first search update.");
+    await copy(1, { time: 1793491200 }); const pending = await copy(2, { state: "copying", time: 1793577600 }); await copy(3, { time: 1793664000 });
+    let words = text(await request("/archive?q=missing"));
+    expect(words).toContain("Search covers changes up to 2026-11-01."); expect(words).toContain("Search is being updated.");
+    await db.prepare("UPDATE copies SET state = 'failed' WHERE document = ?").bind(pending).run();
+    words = text(await request("/archive?q=missing")); expect(words).not.toContain("Search is being updated.");
+    expect(words).toContain("Search covers changes up to 2026-11-03.");
+    await db.prepare("INSERT INTO job_runs (job, last_attempt, outcome) VALUES ('copies', 1, 'failed')").run();
+    expect(text(await request("/archive?q=missing"))).toContain("— Search update failed.");
+    await db.prepare("DROP TABLE job_runs").run();
+    expect(text(await request("/archive?q=missing"))).toContain("— Search coverage unavailable.");
+  });
+  it("S08 no match stays in the card column with checked examples only", async () => {
+    expect(text(await request("/archive?q=absent"))).toContain("Nothing finished yet.");
+    await copy();
+    const checked = { name: "Invented case", year: "1977", query: "invented case", collections: ["br-an"], checked: "2026-12-04" };
+    const mutable = cases as typeof checked[];
+    const html = await request("/archive?q=absent");
+    expect(html).toMatch(/class="rs-list"[^>]*><div class="rs-none"/);
+    expect(text(html)).toContain("The search reads the 1 finished documents only"); expect(html).not.toContain('class="sx-try"');
+    mutable.push(checked, { ...checked, name: "Unchecked case", checked: "" });
+    try {
+      const examples = await request("/archive?q=absent");
+      expect(examples).toContain('href="/archive?q=invented+case"'); expect(examples).not.toContain("Unchecked case");
+      expect(text(await request("/archive?by=case"))).toContain("Each name opens a checked search.");
+    } finally { mutable.splice(-2); }
+  });
+
+  it("B13 shown thumbnails use the small digest and first shown page", async () => {
+    await copy(1, { language: "en" });
+    await db.prepare("UPDATE units SET scan_use = 'shown', scan_small_sha256 = ? WHERE document = 'br-an/paper/d001'").bind("b".repeat(64)).run();
+    const html = await request();
+    expect(html).toContain("size=small&amp;v=" + "b".repeat(64));
+    expect(html).toMatch(/<img[^>]*width="280"[^>]*height="204"[^>]*loading="lazy"/);
+    expect(text(html)).toContain("English original");
+  });
+  it("B15 year links and the range form select dated finished copies", async () => {
+    await copy(1, { date: "1977-10-12" }); await copy(2, { date: "1980" }); await copy(3);
+    const html = await request("/archive?by=year&from=1977&to=1977");
+    const shelf = html.slice(html.indexOf('class="rd-list"'), html.indexOf('id="holdH"'));
+    expect(shelf).toContain("d001"); expect(shelf).not.toContain("d002"); expect(shelf).not.toContain("d003");
+    expect(html).toContain('name="by" value="year"');
+    expect(text(html)).toContain("Share finished");
+  });
+  it("B14 citation stamp uses the confirmed night and scheduled UTC time", async () => {
+    const document = await copy();
+    const file = document + ".md", digest = "b".repeat(64);
+    await db.prepare("INSERT INTO stamp_files (night, path, sha256) VALUES ('2026-11-30', ?, ?)").bind(file, digest).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (?, 'stamp', 'written', '2026-11-30/written', '2026-11-30', '{"submitted_at":1}')`).bind(at).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (?, 'stamp', 'confirmed', '2026-11-30/confirmed', '2026-11-30', '{"height":123456,"block_time":1,"block_time_source":"invented"}')`).bind(at).run();
+    expect(text(await request())).toContain("stamped 2026-11-30 02:30 UTC");
+  });
+  it("S10 missing pair text is a gap and a document shows at most three hits", async () => {
+    await copy();
+    await db.prepare(`INSERT INTO passages (text, document, line, lang) SELECT 'Operação invented', 'br-an/paper/d001', 'p001-l' || value, 'original' FROM json_each('[2,3,4,5]')`).run();
+    await environment.SCANS.delete("published/br-an/paper/d001/r1.json");
+    const html = await request("/archive?q=operacao");
+    expect(text(html)).toContain("— Text unavailable.");
+    expect(text(html)).toContain("2 more passages in this document");
+    expect(html.match(/class="ref"/g)).toHaveLength(3);
+  });
+
+  it("B16 search filters submit without scripts and preserve the selected year range", async () => {
+    await copy(1, { date: "1977-10-12" });
+    const html = await request("/archive?q=operacao&from=1977&to=1977&english=1");
+    expect(html).toMatch(/<form action="\/archive" method="get"[^>]*role="search"/);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*aria-label="Search the finished text"/);
+    expect(html).toContain('name="from" value="1977"'); expect(html).toContain('name="to" value="1977"');
+    expect(html).toMatch(/name="english"[^>]*checked/);
+    expect(html).not.toContain("Kind of page");
+  });
+
+  it("B17 new tags use the earliest file and the atlas and holder bar use sourced counts", async () => {
+    await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/paper', 'br-an', ?)").bind(at - 60).run();
+    const html = await request();
+    expect(html).toContain('class="chip">new</span>');
+    expect(text(html)).toContain(`${catalogue.meta.primaries} collections · 55 countries · international bodies · 1 open now`);
+    expect(html.match(/class="hseg"/g)).toHaveLength(9);
+    expect(html.match(/class="ccard/g)).toHaveLength(10);
+    expect(html).toContain('<feFlood flood-color="var(--ink)"');
+    await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/older', 'br-an', ?)").bind(at - 15 * 86400).run();
+    expect(await request()).not.toContain('class="chip">new</span>');
+  });
+
+  it("B18 empty open rows and failed text retain their own places", async () => {
+    await db.prepare("UPDATE projects SET state = 'draft'").run();
+    expect(text(await request())).toContain("No collections are open yet.");
+    await copy();
+    await db.prepare("UPDATE copies SET excerpt = NULL").run();
+    expect(text(await request())).toContain("— Text unavailable.");
+    await db.prepare("UPDATE copies SET excerpt = '{}'").run();
+    expect(text(await request())).toContain("— Text unavailable.");
+    await environment.SCANS.delete("published/br-an/paper/d001/r1.json");
+    expect(text(await request())).toContain("— Citation unavailable.");
+  });
+
+  it("S11 year facets count capped passages and paired ranges retain every original line", async () => {
+    const document = await copy(1, { date: "1977-10-12" });
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES ('Operacao invented pair', ?, 'p001-l1-l2', 'en')").bind(document).run();
+    const result = await searchArchive(db, new URL("https://site.test/archive?q=operacao"));
+    expect([...result.facets.year]).toEqual([["1977", 2]]);
+    await environment.SCANS.put(`published/${document}/r1.json`, JSON.stringify({ document, revision: 1, files: {
+      "d001.md": "=== p001 ===\nInvented first  <!-- l1 -->\nInvented second  <!-- l2 -->\n",
+      "d001.en.md": "=== p001 ===\n<!-- l1-l2 -->\nInvented English pair\n",
+    } }));
+    const html = await request("/archive?q=pair");
+    expect(html).toContain("Invented first\nInvented second");
+    expect(html).toContain('class="g-year"');
+    expect(text(await request("/archive?q=operacao&from=1980"))).toContain("No finished passage");
+  });
+
+  it("B19 stamp band calls the current UTC night today", async () => {
+    const night = new Date(at * 1000).toISOString().slice(0, 10);
+    await db.prepare("INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (?, 'stamp', 'confirmed', 'invented-current-stamp', ?, '{\"height\":123456}')").bind(at, night).run();
+    expect(text(await request())).toContain("At 02:30 UTC, with Bitcoin block 123,456 as of today.");
+  });
+
+});
+
+// Separate regressions for the checked-copy boundaries not exercised by display scans.
+describe("Archive search read contract", () => {
+  it("S09 an empty expression performs no match and facets stay empty", async () => {
+    const prepare = vi.spyOn(db, "prepare");
+    try {
+      const result = await searchArchive(db, new URL("https://site.test/archive?q=--+%C2%BF%3F"));
+      expect(result.facets.country.size).toBe(0);
+      expect(prepare.mock.calls).toHaveLength(0);
+    } finally { prepare.mockRestore(); }
+  });
+});

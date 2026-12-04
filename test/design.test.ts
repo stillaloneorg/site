@@ -4,6 +4,7 @@ import { exports } from "cloudflare:workers";
 import { jsx } from "hono/jsx";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
+import { catalogue } from "../src/archive/catalogue";
 import { Field } from "../src/design/components";
 import { jsonLd, Shell } from "../src/design/shell";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
@@ -24,7 +25,8 @@ const eggs: Record<string, RegExp[]> = {
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/],
   "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests],
-  "fata-morgana": [status, analytics],
+  "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/],
+  "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
   "x-twining": [index],
   "mj12": [hiddenTests],
@@ -78,7 +80,11 @@ async function elements(html: string, selector: string) {
 
 type Match = Awaited<ReturnType<typeof elements>>[number];
 
-async function eggsInPage(html: string, svg = false) {
+async function eggsInPage(html: string, svg = false, catalogueNames = false) {
+  // Holders’ own catalogue names are not project-chosen eggs.
+  if (catalogueNames) for (const primary of catalogue.collections) for (const name of [primary.english, primary.original, primary.holder]) {
+    if (name) html = html.replaceAll(name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"), "");
+  }
   const findings: string[] = [];
   const text = (await elements(svg ? `<html>${html}</html>` : html, "html")).map(el => el.text).join("");
   findings.push(...namesInText(text).map(name => `text: ${name}`));
@@ -316,12 +322,12 @@ it("Rendered pages and their headers carry no egg", async () => {
   const findings: string[] = [];
   for (const path of [
     "/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
-    "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
+    "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);
     if (path !== "/health") {
-      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg")))
+      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg"), path === "/archive"))
         .map(finding => `${path}: ${finding}`));
     }
     for (const [header, value] of response.headers) {
@@ -387,6 +393,8 @@ it("Eggs live only in the files the table lists", async () => {
   }
   const paths = Object.keys(publicFiles);
   expect(paths).toContain("../public/assets/fonts/v1/inter/inter-latin.woff2");
+  expect(paths).toContain("../public/assets/archive/v1/archive.css");
+  expect(paths).toContain("../public/assets/archive/v1/archive.js");
   for (const path of paths) {
     findings.push(...namesInText(path).map(name => `${path}: ${name}`));
   }
@@ -413,7 +421,7 @@ const tokensPath = "../public/assets/v3/tokens.css";
 const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css", "../public/assets/review/v2/review.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/archive/v1/archive.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }

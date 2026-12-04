@@ -853,6 +853,8 @@ describe("row 33: tracking and consent", () => {
   it("A route with a parameter must be left out or reviewed", () => {
     expect(app.routes.some(route => route.method === "GET" && route.path === "/l/:token")).toBe(true);
     expect(eligiblePath("/l/:token")).toBe(false);
+    expect(eligiblePath("/archive")).toBe(true);
+    expect(routesForReview([{ method: "GET", path: "/archive" }])).toEqual([]);
     expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
     const reviewed = reviewedRoutes.map(([registration]) => registration);
     expect(routesForReview(app.routes)).toEqual(reviewed);
