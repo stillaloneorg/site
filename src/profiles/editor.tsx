@@ -41,14 +41,15 @@ function Pencil() {
 function Lock() {
   return <span class="pf-lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg><span>Handles cannot be changed. Links to your page stay valid.</span></span>;
 }
-function Edit({ field, label, children, open, empty }: {
-  field: Field; label: string; children: Child; open: boolean; empty?: string;
+function Edit({ field, label, children, error, empty }: {
+  field: Field; label: string; children: Child; error?: string; empty?: string;
 }) {
-  return <details class="pf-edit" open={open || undefined}>
+  return <details class="pf-edit" open={!!error || undefined}>
     <summary class={empty ? "pf-pen pf-empty" : "pf-pen"} aria-label={label}><Pencil />{empty}</summary>
     <form method="post" action="/account/profile">
       <input type="hidden" name="field" value={field} />
       {children}
+      {error && <p class="note field-error" role="alert" id={field + "-error"}>{error}</p>}
       <div class="pf-actions"><button class="btn btn-primary btn-sm" type="submit">Save</button><a class="btn btn-quiet btn-sm" href="/account">Cancel</a></div>
     </form>
   </details>;
@@ -86,24 +87,26 @@ export async function editor(c: Context<AccountEnv>, refusal?: Refusal) {
   const values = person.project ? null : await readProfileValues(c, person, now());
   if (values && (values.month.status === "unknown" || values.all.status === "unknown")) return signedOut(c);
   const links = refusal?.field === "links" ? refusal.links! : profileLinks(person.links);
+  const invalid = (field: Field) => refusal?.field === field
+    ? { "aria-describedby": field + "-error", "aria-invalid": "true" as const } : {};
   const controls: ProfileEditor = {
-    name: <Edit field="display_name" label="Edit display name" open={refusal?.field === "display_name"}>
+    name: <Edit field="display_name" label="Edit display name" error={refusal?.field === "display_name" ? refusal.message : undefined}>
       <label for="display-name">Display name</label>
-      <input id="display-name" name="value" maxlength={40} value={refusal?.field === "display_name" ? refusal.value : person.display_name ?? ""} />
+      <input id="display-name" name="value" maxlength={40} value={refusal?.field === "display_name" ? refusal.value : person.display_name ?? ""} {...invalid("display_name")} />
     </Edit>,
     handle: <Lock />,
-    line: <Edit field="line" label="Edit a short line about yourself" empty={person.line ? undefined : "A short line about yourself"} open={refusal?.field === "line"}>
+    line: <Edit field="line" label="Edit a short line about yourself" empty={person.line ? undefined : "A short line about yourself"} error={refusal?.field === "line" ? refusal.message : undefined}>
       <label for="profile-line">A short line about yourself</label>
-      <textarea id="profile-line" name="value" maxlength={140} rows={3}>{refusal?.field === "line" ? refusal.value : person.line ?? ""}</textarea>
+      <textarea id="profile-line" name="value" maxlength={140} rows={3} {...invalid("line")}>{refusal?.field === "line" ? refusal.value : person.line ?? ""}</textarea>
     </Edit>,
-    links: <Edit field="links" label="Edit links" open={refusal?.field === "links"}>
+    links: <Edit field="links" label="Edit links" error={refusal?.field === "links" ? refusal.message : undefined}>
       <p class="pf-sub">Website, X, GitHub or anything else. Up to five.</p>
       {Array.from({ length: 5 }, (_, index) => <div class="pf-link-row">
         <label class="sr-only" for={"link-kind-" + index}>Website, X, GitHub, Other</label>
         <select id={"link-kind-" + index} name={"kind_" + index}>{[...kinds, ...(links[index] && !kinds.includes(links[index].kind) ? [links[index].kind] : [])].map(kind =>
           <option value={kind} selected={kind === (links[index]?.kind ?? "Website")}>{kind}</option>)}</select>
         <label class="sr-only" for={"link-url-" + index}>https://</label>
-        <input id={"link-url-" + index} name={"url_" + index} type="url" placeholder="https://" maxlength={2048} value={links[index]?.url ?? ""} />
+        <input id={"link-url-" + index} name={"url_" + index} type="url" placeholder="https://" maxlength={2048} value={links[index]?.url ?? ""} {...invalid("links")} />
       </div>)}
     </Edit>,
     team: !person.show_team ? <SwitchForm name="team" on={false} restore /> : undefined,
@@ -118,7 +121,7 @@ export async function editor(c: Context<AccountEnv>, refusal?: Refusal) {
     <div class="wrap pf-editor" data-private="">
       <div class="pf-heading"><h1>Profile and team</h1>{!person.project && <p>This is the page other people see. Use a pencil to change what is beside it.</p>}</div>
       {!person.project && <nav class="pf-tabs"><span aria-current="page">Profile</span><span>Team</span><a href="#account">Account</a></nav>}
-      {refusal ? <div role="alert">{refusal.message}</div> : c.req.query("saved") === "1" && <p class="pf-saved">Saved.</p>}
+      {refusal ? !refusal.field && <p class="note field-error" role="alert">{refusal.message}</p> : c.req.query("saved") === "1" && <p class="pf-saved">Saved.</p>}
       <div class={values ? "pf-editor-grid" : "pf-editor-grid pf-project"}>
         {values ? <ProfilePage values={values} editor={controls} /> : <p>Project accounts have no public profile.</p>}
         <Account person={person} />

@@ -1,7 +1,7 @@
 .cd-card{fill:var(--text);color:var(--text);font:17px var(--font)}
 .cd-frame{fill:var(--surface)}.cd-picture{fill:var(--pic-bg)}.cd-rule{stroke:var(--hair);stroke-width:1}.cd-footer{fill:color-mix(in srgb,var(--surface) 55%,var(--page))}
 .cd-logo .logo-light{fill:var(--light)}.cd-logo .logo-name{font:600 38px var(--font-logo)}
-.cd-name{font-family:var(--font);font-weight:600;letter-spacing:-.04em}.cd-handle{fill:var(--text-2);font:500 22px var(--mono)}.cd-team{fill:var(--action);font:600 20px var(--font)}.cd-host{fill:var(--text-2);font:13px var(--mono)}
+.cd-name{font-family:var(--font);font-weight:600;letter-spacing:-.04em}.cd-handle{fill:var(--text-2);font:500 22px var(--mono)}.cd-team{font:500 20px var(--font)}.cd-team-label{fill:var(--text-2)}.cd-team-name{fill:var(--text);font-weight:600}.cd-host{fill:var(--text-2);font:13px var(--mono)}
 .cd-note{fill:var(--text-2);font:20px var(--font)}.cd-place{font:600 48px var(--font);letter-spacing:-.05em}.cd-place-label{font:500 18px var(--font);letter-spacing:0}.cd-season{fill:var(--text-2);font:20px var(--mono)}.cd-asof{fill:var(--text-2);font:12px var(--mono)}.cd-points{font:600 36px var(--mono);letter-spacing:-.045em}.cd-points .cd-note{letter-spacing:0}.cd-more{fill:var(--action);font:500 18px var(--mono)}
 .cd-empty{fill:var(--text-2);font:24px var(--font)}.cd-address{font:500 17px var(--mono)}.cd-footer-note{fill:var(--text-2);font:17px var(--mono)}
 .stamp{color:var(--stamp);opacity:.95}.stamp-rust{color:color-mix(in srgb,var(--stamp2) 65%,var(--provider-anthropic))}:root[data-theme="dark"] .stamp{color:color-mix(in srgb,var(--stamp) 40%,var(--text))}:root[data-theme="dark"] .stamp-rust{color:color-mix(in srgb,color-mix(in srgb,var(--stamp2) 65%,var(--provider-anthropic)) 40%,var(--text))}

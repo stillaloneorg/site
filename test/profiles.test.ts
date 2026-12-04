@@ -744,7 +744,8 @@ async function editorOwner() {
 async function refused(response: Response, error: string) {
   expect(response.status).toBe(400);
   const html = await response.text();
-  expectError(html, error);
+  expect(html).toContain(error);
+  expect(html).toContain("<title>Error: ");
   expect(html.match(/role="alert"/g)).toHaveLength(1);
   return html;
 }
@@ -806,6 +807,77 @@ describe("Only the signed-in owner can edit; either sign-in returns to the edito
 });
 
 describe("Legacy defaults, field limits, link validation, concurrent edits and origin checks hold", () => {
+  it("Keeps field refusals beside the invalid controls inside their open form", async () => {
+    const { browser } = await editorOwner();
+    for (const [fields, message, ids] of [
+      [{ field: "display_name", value: "a".repeat(41) }, "Use up to 40 characters on one line.", ["display-name"]],
+      [{ field: "line", value: "a".repeat(141) }, "Use up to 140 characters on one line.", ["profile-line"]],
+      [linkFields(["http://example.org"]), "Use an https:// address of another site, up to 2,048 characters.",
+        Array.from({ length: 5 }, (_, index) => "link-url-" + index)],
+    ] as const) {
+      const html = await refused(await browser.post("/account/profile", fields), message);
+      const open = html.match(/<details class="pf-edit" open\b[^>]*>[\s\S]*?<\/details>/g) ?? [];
+      expect(open).toHaveLength(1);
+      const disclosure = open[0]!;
+      const form = disclosure.match(/<form\b[^>]*>([\s\S]*?)<\/form>/)![1]!;
+      expect(form).toContain('name="field" value="' + fields.field + '"');
+      const alert = form.match(/<p class="note field-error" role="alert" id="([^"]+)">([^<]+)<\/p>/);
+      expect(alert?.[2]).toBe(message);
+      expect(form).toContain(alert![0] + '<div class="pf-actions">');
+      for (const id of ids) {
+        const control = form.match(new RegExp('<(?:input|textarea)\\b[^>]*id="' + id + '"[^>]*>'))?.[0];
+        expect(control).toContain('aria-describedby="' + alert![1] + '"');
+        expect(control).toContain('aria-invalid="true"');
+      }
+      expect(html.split(message)).toHaveLength(2);
+      const otherForms = html.replace(disclosure, "");
+      expect(otherForms).not.toContain('role="alert"');
+      expect(otherForms).not.toContain('aria-invalid="true"');
+      expect(otherForms).not.toContain('aria-describedby="' + alert![1] + '"');
+    }
+  });
+
+  it("Keeps fieldless refusals in the error colour above the editor grid", async () => {
+    const { browser } = await editorOwner();
+    for (const [path, fields, message] of [
+      ["/account/switch", { name: "not_a_switch", value: "1" }, "That switch does not exist."],
+      ["/account/profile", { field: "not_a_field", value: "Text" }, "Use up to 40 characters on one line."],
+    ] as const) {
+      const html = await refused(await browser.post(path, fields), message);
+      expect(html).toContain('<p class="note field-error" role="alert">' + message + '</p><div class="pf-editor-grid">');
+      expect(html).not.toMatch(/<details class="pf-edit" open/);
+      expect(html).not.toContain('aria-invalid="true"');
+      expect(html.split(message)).toHaveLength(2);
+    }
+  });
+
+  it("Keeps the team together before the lock note and separates label and name inks on cards and downloads", async () => {
+    const { browser, person } = await editorOwner();
+    await db.prepare("INSERT INTO teams (id, name) VALUES ('editor-team', 'Southern Cross')").run();
+    await db.prepare("UPDATE people SET team = 'editor-team' WHERE id = ?").bind(person).run();
+    const row = '<div class="pc-h">@alice<span class="pc-team-group"><span aria-hidden="true">·</span><span class="pc-team">Team <span class="pc-team-name">Southern Cross</span></span></span></div>';
+    const html = await (await browser.get("/account")).text();
+    expect(html).toContain(row + '<span class="pf-lock">');
+    expect(html.indexOf('class="pc-team"')).toBeLessThan(html.indexOf('class="pf-lock"'));
+    const publicPage = await (await browser.get("/@alice")).text();
+    expect(publicPage.match(/<div class="pc-h">[\s\S]*?<\/div>/)?.[0]).toBe(row);
+    expect(publicPage).not.toContain('class="pf-lock"');
+    for (const page of [html, publicPage]) expect(page).toContain('href="/assets/profiles/v1/profiles.css"');
+    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    expect(css).toMatch(/\.pc-h\{[^}]*flex-wrap:wrap/);
+    expect(css).toContain(".pf-editor .pc-h{font-size:13.5px}");
+    expect(css).toMatch(/\.pc-team-group\{[^}]*display:inline-flex;[^}]*white-space:nowrap/);
+    expect(css).toContain(".pc-team{font-family:var(--font);color:var(--text-2)}");
+    expect(css).toContain(".pc-team-name{color:var(--text);font-weight:600}");
+    const cardCss = profileSheets["../public/assets/profiles/v1/card.css"];
+    expect(cardCss).toContain(".cd-team-label{fill:var(--text-2)}");
+    expect(cardCss).toContain(".cd-team-name{fill:var(--text);font-weight:600}");
+    for (const file of cardFiles) {
+      const svg = await (await browser.get("/@alice/" + file)).text();
+      expect(svg).toContain('<tspan class="cd-team-label">Team</tspan><tspan class="cd-team-name" dx="6">Southern Cross</tspan></text>');
+    }
+  });
+
   it("Draws legacy defaults, private native disclosures and the project-only Account column", async () => {
     const { browser, person } = await editorOwner();
     const response = await browser.get("/account");

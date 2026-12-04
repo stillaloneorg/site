@@ -85,7 +85,7 @@ export function profileSvg(values: CardValues, square: boolean, theme: Theme, cs
     <text class="cd-name" x="48" y="165" font-size={name.size}>{name.text}</text>
     <text class="cd-handle" x="48" y="207">@{person.handle}</text>
     {team && <text class="cd-team" x="48" y="238" textLength={Array.from("Team " + team.name).length * 20 > contentWidth ? contentWidth : undefined}
-      lengthAdjust="spacingAndGlyphs">Team {team.name}</text>}
+      lengthAdjust="spacingAndGlyphs"><tspan class="cd-team-label">Team</tspan><tspan class="cd-team-name" dx="6">{team.name}</tspan></text>}
     {team === null && <text class="cd-note" x="48" y="238">Not available right now</text>}
     {hosts.map((link, index) => <text class="cd-host" x="48" y={267 + index * 18}
       textLength={link.host.length * 13 > contentWidth ? contentWidth : undefined} lengthAdjust="spacingAndGlyphs">{link.host}</text>)}
