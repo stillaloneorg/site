@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GreenFireball } from "../src/design/components";
+import { publishTotals, readTotals } from "../src/desk/totals";
 import { app } from "../src/index";
 import { origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -189,9 +190,8 @@ describe("row 24: analytics", () => {
 
   it("An empty desk prints zeros", async () => {
     const env = testEnv();
-    await publish(env, {
-      pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0, documents_finished: 0,
-    });
+    await publishTotals(env.DB, Math.floor(Date.now() / 1000));
+    expect((await readTotals(env.DB)).values.pages_unread).toBe(0);
     const html = await getPage(env, "/analytics?view=work");
     expect((await elements(html, ".ro-l")).map(el => el.text)).toEqual(workLabels);
     expect((await elements(html, ".ro-v")).map(el => el.text)).toEqual(["0", "0", "0", "0", "0"]);

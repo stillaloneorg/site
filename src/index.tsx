@@ -59,6 +59,8 @@ app.get("/_gallery", jsxRenderer(), (c) =>
 import { exportDesk } from "./desk/export";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
+import { publish } from "./desk/publication";
+import { mirrorStamps } from "./desk/stamps";
 
 function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv | Cloudflare.ProductionEnv, ctx: ExecutionContext) {
   const at = Math.floor(controller.scheduledTime / 1000);
@@ -69,11 +71,20 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       // R8 records the failure, and the registry must not fail the minute tick.
       ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch((error: unknown) => {
         console.error(error instanceof Error ? error.message : "Registry sync failed");
-      }));
+      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
+        console.error("Publication job failed");
+      })));
       // end row 05
       // row 07: lease sweep
       ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
       // end row 07
+      // row 14: nightly stamp mirror
+      if (new Date(at * 1000).getUTCMinutes() === 7) {
+        ctx.waitUntil(runJob(env.DB, "stamps", at, () => mirrorStamps(env, at)).catch(() => {
+          console.error("Stamp mirror failed");
+        }));
+      }
+      // end row 14
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
