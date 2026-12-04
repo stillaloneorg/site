@@ -409,6 +409,7 @@ test("A box drawn over the image", async t => {
   ok(held);
   assert.deepEqual(effectivePage(validList(f, "boxed"), f.list("boxed").pages[0]), { scan: "none", text: "held" });
   assert.deepEqual(f.requests, []);
+  f.commit(); // The next inventory does not include boxed, so its list must be committed first.
   const checked = await f.batch([{ ...row, file: "checked", checked: "1" }], ["--apply"]);
   ok(checked);
   assert.doesNotMatch(checked.stdout, /^flagged /m);
