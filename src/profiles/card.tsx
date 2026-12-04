@@ -1,3 +1,4 @@
+import type { Child } from "hono/jsx";
 import { Logo } from "../design/logo";
 import { Stamp } from "../design/stamps";
 import { boards, type Placing } from "../rankings/board";
@@ -29,8 +30,10 @@ export function profileLinks(raw: string | null): { kind: string; url: string; h
 export const number = (value: number) => value.toLocaleString("en-US");
 export const profileName = (person: CardValues["person"]) => person.display_name || person.handle;
 
-export function ProfileCard({ values, download = false, square = false }: {
-  values: CardValues; download?: boolean; square?: boolean;
+export type CardEditor = { name: Child; handle: Child; links: Child; team?: Child };
+
+export function ProfileCard({ values, download = false, square = false, editor }: {
+  values: CardValues; download?: boolean; square?: boolean; editor?: CardEditor;
 }) {
   const { person, month, badges, team } = values;
   const best = bestPlace(month, boards);
@@ -44,14 +47,14 @@ export function ProfileCard({ values, download = false, square = false }: {
       <div class="pc-info">
         <div class="pc-logo"><Logo /></div>
         <div class="pc-id">
-          <h1 class="pc-n">{name}</h1>
-          <div class="pc-h">@{person.handle}{team && <><span aria-hidden="true">·</span><span class="pc-team">Team {team.name}</span></>}{team === null && <span>Not available right now</span>}</div>
+          <div class="pc-name-row">{editor ? <h2 class="pc-n">{name}</h2> : <h1 class="pc-n">{name}</h1>}{editor?.name}</div>
+          <div class="pc-h">@{person.handle}{editor?.handle}{editor?.team}{team && <><span aria-hidden="true">·</span><span class="pc-team">Team {team.name}</span></>}{team === null && <span>Not available right now</span>}</div>
           <div class="pc-m">{links.length > 0 && <span class="pc-links">{links.map(link => download
             ? <span class="pc-host">{link.host}</span>
             : <a class="pc-link" href={link.url} rel="nofollow ugc noopener" aria-label={link.kind + ": " + link.host}>
               <svg viewBox="0 0 24 24" aria-hidden="true">{(link.kind === "Website" || link.kind === "Other") && <circle cx="12" cy="12" r="9" />}<path d={link.kind === "X" ? "M5 5l14 14M19 5L5 19" : link.kind === "GitHub" ? "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" : "M3 12h18M12 3c2.6 2.6 4 5.7 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.7-4-9s1.4-6.4 4-9z"} /></svg>
             </a>)}</span>}
-            <p class="pc-s">Volunteer since {new Date(person.joined_at * 1000).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</p>
+            {editor?.links}<p class="pc-s">Volunteer since {new Date(person.joined_at * 1000).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</p>
           </div>
         </div>
         <div class="pc-r">

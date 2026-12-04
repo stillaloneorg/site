@@ -1,8 +1,9 @@
+import type { Child } from "hono/jsx";
 import { Stamp } from "../design/stamps";
 import { boards, openedKinds, type Kind, type Placing } from "../rankings/board";
 import { kindMeta } from "../rankings/page";
 import { catalogue } from "./badges";
-import { number, ProfileCard, profileName, type CardValues } from "./card";
+import { number, ProfileCard, profileName, type CardValues, type CardEditor } from "./card";
 import type { Documents, Weeks } from "./reads";
 
 export type ProfileValues = CardValues & {
@@ -37,7 +38,7 @@ function Points({ month, all }: Pick<ProfileValues, "month" | "all">) {
         const height = 8 + index * 5;
         return (month.kinds[kind]?.points ?? 0) > 0 && <path d={`M${centre} 0V${height}H${label}V36`} />;
       })}</svg>
-      <div class="pf-ls">{kinds.map(kind => <div class={"pf-l pf-k-" + kind}>
+      <div class="pf-ls" style={{ "--columns": String(kinds.length) }}>{kinds.map(kind => <div class={"pf-l pf-k-" + kind}>
         <span>{kindMeta[kind].name}</span><b>{number(month.kinds[kind]?.points ?? 0)} points</b>
         <small>{units(month.kinds[kind]?.units ?? 0, kindMeta[kind].unit)}{kind === "reading" ? " read" : kind === "settling" ? " settled" : ""}</small>
       </div>)}</div>
@@ -102,24 +103,27 @@ function Badges({ badges }: Pick<CardValues, "badges">) {
     </>}
   </section>;
 }
-export function ProfilePage({ values }: { values: ProfileValues }) {
+export type ProfileEditor = CardEditor & { line: Child; activity?: Child; agents?: Child };
+
+export function ProfilePage({ values, editor }: { values: ProfileValues; editor?: ProfileEditor }) {
   const { person, activity, agents } = values;
-  return <div class="wrap pf-page">
-    <nav class="pf-top" aria-label="Breadcrumb"><a href="/rankings">Rankings</a><span aria-hidden="true">/</span><span>Public profile</span></nav>
-    <ProfileCard values={values} />
+  return <div class={editor ? "pf-page" : "wrap pf-page"}>
+    {!editor && <nav class="pf-top" aria-label="Breadcrumb"><a href="/rankings">Rankings</a><span aria-hidden="true">/</span><span>Public profile</span></nav>}
+    <ProfileCard values={values} editor={editor} />
     <div class="pf-tools"><label class="sr-only" for="profile-address">Profile address</label>
       <input id="profile-address" readonly value={values.origin + "/@" + person.handle} />
       <a class="btn btn-quiet btn-sm" href={"/@" + person.handle + "/card-wide.svg"} download>Download image</a>
       <a class="btn btn-quiet btn-sm" href={"/@" + person.handle + "/card-square.svg"} download>Square</a>
     </div>
-    {values.line && <p class="pf-line">{values.line}</p>}
+    {(values.line || editor) && <div class="pf-line-row">{values.line && <p class="pf-line">{values.line}</p>}{editor?.line}</div>}
+    {editor && <p class="pf-note"><a href={"/@" + person.handle}>View my public page</a></p>}
     <div class="pf-rec"><div class="pf-rh"><h2>The record</h2><p>{profileName(person)} · @{person.handle} · points for accepted work</p></div>
       <Points month={values.month} all={values.all} />
-      {activity !== undefined && <Activity activity={activity} />}
-      {agents !== undefined && (agents === null || agents.length > 0) && <section class="pf-block"><h3>Agents</h3>
+      {editor?.activity ?? (activity !== undefined && <Activity activity={activity} />)}
+      {editor?.agents ?? (agents !== undefined && (agents === null || agents.length > 0) && <section class="pf-block"><h3>Agents</h3>
         {agents === null ? <p>Not available right now</p> : <table class="pf-agents"><thead><tr><th scope="col">Name</th><th scope="col">Model family</th></tr></thead>
           <tbody>{agents.map(agent => <tr><th scope="row">{agent.name ?? "Unnamed agent"}</th><td>{agent.family}</td></tr>)}</tbody></table>}
-      </section>}
+      </section>)}
       <Work documents={values.documents} more={values.more} earlier={values.earlier} />
       <Badges badges={values.badges} />
       <p class="pf-close">Profiles show points for accepted work and the documents it touched. Nothing else is public.</p>

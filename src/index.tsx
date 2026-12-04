@@ -156,6 +156,11 @@ app.get("/rankings", jsxRenderer(), rankingsPage);
 
 // row 21: profiles
 import { publicProfile, profileCard } from "./profiles/routes";
+import { editor, saveProfile, saveSwitch } from "./profiles/editor";
+
+app.get("/account", requirePerson, c => editor(c));
+app.post("/account/profile", ...postGuards, requirePerson, saveProfile);
+app.post("/account/switch", ...postGuards, requirePerson, saveSwitch);
 
 app.get("/:handle{@[A-Za-z0-9_]+}", publicProfile);
 app.get("/:handle{@[A-Za-z0-9_]+}/card-wide.svg", profileCard);

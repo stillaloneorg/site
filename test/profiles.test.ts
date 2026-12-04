@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { jsx } from "hono/jsx";
 import { app } from "../src/index";
 import { Stamp } from "../src/design/stamps";
-import { testEnv } from "./helpers/sign-in";
+import {
+  acceptTerms, ageLinks, confirmEmail, device, expectError, fakeGitHub, githubCallbackUrl,
+  pendingForm, redirect, signedInPerson, testEnv,
+} from "./helpers/sign-in";
+import { safeNext } from "../src/accounts/session";
 import { setHold } from "../src/desk/holds";
 import { deleteAccount } from "../src/desk/people";
 import { holdStatements } from "../src/desk/pool";
@@ -728,4 +732,287 @@ describe("Public profile rendering and download failures", () => {
     expect(failed).not.toContain("No activity yet");
     expect(failed.match(/Not available right now/g)!.length).toBeGreaterThanOrEqual(3);
   });
+});
+
+
+async function editorOwner() {
+  const environment = profileEnv();
+  const browser = device(environment);
+  const owner = await signedInPerson(environment, { handle: "alice", email: "alice@example.org" }, browser);
+  return { environment, browser, ...owner };
+}
+async function refused(response: Response, error: string) {
+  expect(response.status).toBe(400);
+  const html = await response.text();
+  expectError(html, error);
+  expect(html.match(/role="alert"/g)).toHaveLength(1);
+  return html;
+}
+function linkFields(urls: string[], kind = "Website") {
+  return Object.fromEntries([["field", "links"], ...urls.flatMap((url, index) => [
+    ["kind_" + index, kind], ["url_" + index, url],
+  ])]);
+}
+
+describe("Only the signed-in owner can edit; either sign-in returns to the editor", () => {
+  it("Keeps signed-out and foreign-origin writes away from the owner's settings", async () => {
+    const { environment, browser, person, cookie } = await editorOwner();
+    const signedOut = device(environment);
+    const gate = await (await signedOut.get("/account")).text();
+    expect(gate).toContain('href="/sign-in?next=%2Faccount"');
+    for (const [path, fields] of [
+      ["/account/profile", { field: "display_name", value: "Intruder" }],
+      ["/account/switch", { name: "team", value: "0" }],
+    ] as const) {
+      expect(await (await signedOut.post(path, fields)).text()).toContain("Sign in to continue");
+      for (const headers of [
+        { Origin: "https://other.test" },
+        { Origin: "https://other.test", "Sec-Fetch-Site": "cross-site" },
+        { Origin: "https://site.test", "Sec-Fetch-Site": "cross-site" },
+      ] as Record<string, string>[]) {
+        const response = await app.request("https://site.test" + path, {
+          method: "POST", headers: { ...headers, Cookie: cookie, "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams(fields),
+        }, environment);
+        expect(response.status).toBe(403);
+      }
+    }
+    expect(await db.prepare("SELECT display_name, show_team FROM people WHERE id = ?").bind(person).first())
+      .toEqual({ display_name: null, show_team: 1 });
+    const other = device(environment);
+    await signedInPerson(environment, { handle: "other_person", email: "other@example.org" }, other);
+    redirect(await other.post("/account/profile", { field: "display_name", value: "Other", person }), "/account?saved=1");
+    expect(await db.prepare("SELECT display_name FROM people WHERE id = ?").bind(person).first<string>("display_name")).toBeNull();
+    const response = await browser.get("/account");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Referrer-Policy")).not.toBe("no-referrer");
+  });
+
+  it("Returns email-link and GitHub sign-ins to the exact editor path", async () => {
+    const { environment } = await editorOwner();
+    expect(safeNext("/account", "https://site.test/sign-in")).toBe("/account");
+    for (const path of ["/account?x=1", "/account/other", "//other.test/account"]) expect(safeNext(path, "https://site.test/sign-in")).toBe("/");
+    const mail = device(environment);
+    await ageLinks(db, "alice@example.org");
+    const form = await (await mail.get("/sign-in?next=%2Faccount")).text();
+    redirect(await confirmEmail(environment, mail, "alice@example.org", form), "/account");
+    const github = device(environment);
+    const stub = fakeGitHub({ id: 211, emails: [{ email: "alice@example.org", primary: true, verified: true, visibility: null }] });
+    try {
+      const url = new URL(redirect(await github.get("/auth/github?next=%2Faccount")));
+      redirect(await github.get(githubCallbackUrl({ state: url.searchParams.get("state")!, code: "test-code" })), "/account");
+    } finally { stub.mockRestore(); }
+  });
+});
+
+describe("Legacy defaults, field limits, link validation, concurrent edits and origin checks hold", () => {
+  it("Draws legacy defaults, private native disclosures and the project-only Account column", async () => {
+    const { browser, person } = await editorOwner();
+    const response = await browser.get("/account");
+    const html = await response.text();
+    expect(html).not.toContain("Saved.");
+    expect(html).toContain('name="value" maxlength="40" value=""');
+    expect(html).toContain('maxlength="140"');
+    expect(html.match(/role="switch" aria-checked="true"/g)).toHaveLength(3);
+    expect(html.match(/<details class="pf-edit"/g)).toHaveLength(3);
+    expect(html.match(/<select /g)).toHaveLength(5);
+    expect(html).toContain('class="credit-slot" hidden');
+    expect(html).toContain('href="#account"');
+    expect(html).toContain('href="/@alice">View my public page');
+    expect(html).toContain("Handles cannot be changed. Links to your page stay valid.");
+    expect(html).not.toMatch(/Saved as you go|Enter saves|Add a link|Connect GitHub|Disconnect|Report this profile|character counter/);
+    const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
+      .transform(new Response(html)).text();
+    expect(masked).not.toMatch(/alice@example.org|@alice|name="field"|role="switch"/);
+    const baseline = await (await browser.get("/rankings")).text();
+    expect(html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g)).toEqual(baseline.match(/<script\b[^>]*>[\s\S]*?<\/script>/g));
+    await markProject(person);
+    const project = await (await browser.get("/account")).text();
+    expect(project).toContain("Project accounts have no public profile.");
+    expect(project).toContain("Only you see this");
+    expect(project).not.toMatch(/id="card"|class="pf-edit"|role="switch"/);
+    for (const [path, fields] of [["/account/profile", { field: "line", value: "No" }], ["/account/switch", { name: "team", value: "0" }]] as const) {
+      expect((await browser.post(path, fields)).status).toBe(200);
+    }
+    expect(await db.prepare("SELECT line, show_team FROM people WHERE id = ?").bind(person).first()).toEqual({ line: null, show_team: 1 });
+  });
+
+  it("Keeps refused text open and saves only the submitted field without an event", async () => {
+    const { browser, person } = await editorOwner();
+    const events = await db.prepare("SELECT count(*) AS n FROM events").first<number>("n");
+    for (const [field, length] of [["line", 140], ["display_name", 40]] as const) {
+      const value = "a".repeat(length + 1);
+      const html = await refused(await browser.post("/account/profile", { field, value }), `Use up to ${length} characters on one line.`);
+      expect(html).toContain(value);
+      expect(html).toMatch(/<details class="pf-edit" open/);
+      const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
+        .transform(new Response(html)).text();
+      expect(masked).not.toContain(value);
+      expect(masked).not.toContain('role="alert"');
+      for (const invalid of ["a\nb", "a\u0001b", "a\u007fb"]) await refused(await browser.post("/account/profile", { field, value: invalid }), `Use up to ${length} characters on one line.`);
+      redirect(await browser.post("/account/profile", { field, value: "  " + "a".repeat(length) + "  " }), "/account?saved=1");
+      expect(await db.prepare(`SELECT ${field} AS value FROM people WHERE id = ?`).bind(person).first<string>("value")).toBe("a".repeat(length));
+    }
+    expect(await (await browser.get("/account?saved=1")).text()).toContain("Saved.");
+    redirect(await browser.post("/account/profile", { field: "line", value: " " }), "/account?saved=1");
+    expect(await db.prepare("SELECT line, length(display_name) AS n FROM people WHERE id = ?").bind(person).first()).toEqual({ line: null, n: 40 });
+    expect(await db.prepare("SELECT count(*) AS n FROM events").first<number>("n")).toBe(events);
+  });
+
+  it("Refuses unsafe links and a sixth row, preserves inputs, and removes emptied links", async () => {
+    const { browser, person } = await editorOwner();
+    const message = "Use an https:// address of another site, up to 2,048 characters.";
+    for (const url of ["http://x.org", "https://user:pw@x.org", "https://x.org/" + "a".repeat(2035),
+      "https://site.test/l/private", "https://site.test/pair/private", "https://site.test/sign-in/github/callback?code=private",
+      "https://stillalone.org/l/private", "https://stillalone.org/pair/private", "https://stillalone.org/sign-in/github/callback?code=private"]) {
+      const html = await refused(await browser.post("/account/profile", linkFields([url])), message);
+      expect(html).toContain('value="' + url + '"');
+      expect(html).toMatch(/<details class="pf-edit" open/);
+    }
+    await refused(await browser.post("/account/profile", linkFields(Array(6).fill("https://x.org/"))), message);
+    await refused(await browser.post("/account/profile", linkFields(["https://x.org/"], "Invalid")), message);
+    const valid = "https://x.org/" + "a".repeat(2034);
+    redirect(await browser.post("/account/profile", linkFields([valid, "https://example.org/path"])), "/account?saved=1");
+    expect(JSON.parse((await db.prepare("SELECT links FROM people WHERE id = ?").bind(person).first<string>("links"))!))
+      .toEqual([{ kind: "Website", url: valid }, { kind: "Website", url: "https://example.org/path" }]);
+    redirect(await browser.post("/account/profile", linkFields(["", "https://example.org/path"], "Other")), "/account?saved=1");
+    expect(JSON.parse((await db.prepare("SELECT links FROM people WHERE id = ?").bind(person).first<string>("links"))!)).toEqual([{ kind: "Other", url: "https://example.org/path" }]);
+    redirect(await browser.post("/account/profile", linkFields([""])), "/account?saved=1");
+    expect(await db.prepare("SELECT links FROM people WHERE id = ?").bind(person).first<string>("links")).toBeNull();
+  });
+
+  it("Keeps two tabs independent and refuses unknown switch names or values", async () => {
+    const { browser, environment, cookie, person } = await editorOwner();
+    const oldTab = device(environment, cookie);
+    await oldTab.get("/account");
+    const events = await db.prepare("SELECT count(*) AS n FROM events").first<number>("n");
+    redirect(await browser.post("/account/switch", { name: "team", value: "0" }), "/account?saved=1");
+    redirect(await oldTab.post("/account/switch", { name: "activity", value: "0" }), "/account?saved=1");
+    for (const fields of [{ name: "not_a_switch", value: "1" }, { name: "agents", value: "2" }]) {
+      await refused(await browser.post("/account/switch", fields), "That switch does not exist.");
+    }
+    expect(await db.prepare("SELECT show_team, show_activity, show_agents FROM people WHERE id = ?").bind(person).first())
+      .toEqual({ show_team: 0, show_activity: 0, show_agents: 1 });
+    expect(await db.prepare("SELECT count(*) AS n FROM events").first<number>("n")).toBe(events);
+  });
+
+  it("Refuses a save authorised before deletion without restoring personal data", async () => {
+    for (const [index, path] of ["/account/profile", "/account/switch"].entries()) {
+      const environment = profileEnv();
+      const owner = await signedInPerson(environment, { handle: "deleted_" + index, email: `deleted${index}@example.org` });
+      let intercepted = false;
+      const database = new Proxy(db, { get(target, key: keyof D1Database) {
+        if (key === "prepare") return (sql: string) => {
+          const statement = target.prepare(sql);
+          if (!sql.startsWith("UPDATE people SET")) return statement;
+          return new Proxy(statement, { get(stmt, method: keyof D1PreparedStatement) {
+            if (method === "bind") return (...values: unknown[]) => {
+              const bound = stmt.bind(...values);
+              return new Proxy(bound, { get(saved, operation: keyof D1PreparedStatement) {
+                if (operation === "run") return async () => {
+                  intercepted = true;
+                  await deleteAccount(db, { person: owner.person });
+                  return saved.run();
+                };
+                return saved[operation].bind(saved);
+              } });
+            };
+            return stmt[method].bind(stmt);
+          } });
+        };
+        return target[key].bind(target);
+      } });
+      const browser = device({ ...environment, DB: database }, owner.cookie);
+      const response = await browser.post(path, index === 0 ? { field: "line", value: "Resurrected" } : { name: "team", value: "0" });
+      expect(intercepted).toBe(true);
+      expect(await response.text()).toContain("Sign in to continue");
+      expect(await db.prepare("SELECT line, links, display_name, show_team FROM people WHERE id = ?").bind(owner.person).first())
+        .toEqual({ line: null, links: null, display_name: null, show_team: 1 });
+    }
+  });
+
+  it("Keeps the reserved-handle refusal for two sign-ups choosing the same spelling", async () => {
+    const environment = profileEnv();
+    const a = device(environment), b = device(environment);
+    const formA = await pendingForm(environment, a, "first@example.org");
+    const formB = await pendingForm(environment, b, "second@example.org");
+    let raced = false;
+    const DB = new Proxy(db, { get(target, key: keyof D1Database) {
+      if (key === "batch") return async (statements: D1PreparedStatement[]) => {
+        if (!raced) {
+          raced = true;
+          redirect(await acceptTerms(a, formA, { handle: "same_handle" }), "/");
+        }
+        return target.batch(statements);
+      };
+      return target[key].bind(target);
+    } });
+    const oldForm = device({ ...environment, DB }, b.cookie("__Host-sa_signup"));
+    const response = await acceptTerms(oldForm, formB, { handle: "same_handle" });
+    expect(raced).toBe(true);
+    expectError(await response.text(), "That handle is not available.");
+  });
+});
+
+describe("Switches suppress data in HTML and both downloads; live visibility is independent", () => {
+  it("Applies each posted switch to visitor, owner and downloads while the editor offers Show it", async () => {
+    const { browser, environment, person, cookie } = await editorOwner();
+    await db.prepare("INSERT INTO teams (id, name) VALUES ('editor-team', 'Editor hidden team')").run();
+    await db.prepare("UPDATE people SET team = 'editor-team' WHERE id = ?").bind(person).run();
+    await fooFighter("editor-agent", person, "editor-family");
+    await db.prepare("UPDATE agents SET name = 'Editor hidden agent' WHERE id = 'editor-agent'").run();
+    await awards(person, "reading", 1);
+    const events = await db.prepare("SELECT count(*) AS n FROM events").first<number>("n");
+    for (const [name, secrets] of [
+      ["agents", ["Editor hidden agent", "editor-family"]],
+      ["team", ["Editor hidden team"]],
+      ["activity", ["Activity, last 52 weeks", "Week starting"]],
+    ] as const) {
+      redirect(await browser.post("/account/switch", { name, value: "0" }), "/account?saved=1");
+      for (const ownerCookie of ["", cookie]) {
+        const html = await (await profileGet("/@alice", environment, ownerCookie)).text();
+        for (const secret of secrets) expect(html).not.toContain(secret);
+      }
+      for (const file of cardFiles) {
+        const svg = await (await profileGet("/@alice/" + file, environment)).text();
+        for (const secret of secrets) expect(svg).not.toContain(secret);
+      }
+      const editor = await (await browser.get("/account")).text();
+      expect(editor).toContain("Hidden from your public page.");
+      expect(editor).toContain('value="1">Show it');
+      for (const secret of secrets) expect(editor).not.toContain(secret);
+    }
+    expect(await (await profileGet("/rankings", environment)).text()).toContain("@alice");
+    expect(await db.prepare("SELECT count(*) AS n FROM events").first<number>("n")).toBe(events);
+    redirect(await browser.post("/account/switch", { name: "agents", value: "1" }), "/account?saved=1");
+    expect(await (await browser.get("/account")).text()).toContain("Editor hidden agent");
+  });
+});
+
+describe("Deletion removes the card and keeps credit", () => {
+  it("Clears all editable text in the deletion batch and preserves ledger and team points", async () => {
+    await readers();
+    await db.prepare("INSERT INTO teams (id, name) VALUES ('kept-team', 'Kept team')").run();
+    await db.prepare("UPDATE people SET team = 'kept-team', display_name = 'Alice', line = 'Bio', links = '[]' WHERE id = 'reader-a'").run();
+    await accepted("delete-credit", at);
+    const ledger = (await db.prepare("SELECT * FROM ledger ORDER BY id").all()).results;
+    const points = await db.prepare("SELECT sum(points) AS n FROM ledger WHERE team = 'kept-team'").first<number>("n");
+    await deleteAccount(db, { person: "reader-a", at: at + 61 });
+    expect(await db.prepare("SELECT display_name, line, links FROM people WHERE id = 'reader-a'").first())
+      .toEqual({ display_name: null, line: null, links: null });
+    await absentProfile("alice");
+    expect((await db.prepare("SELECT * FROM ledger ORDER BY id").all()).results).toEqual(ledger);
+    expect(await db.prepare("SELECT sum(points) AS n FROM ledger WHERE team = 'kept-team'").first<number>("n")).toBe(points);
+  });
+});
+
+it("Connects each point segment to its own equal-width label column", async () => {
+  await addPerson("volunteer", "alice");
+  await awards("volunteer", "reading", 1, { points: 4200 });
+  await awards("volunteer", "settling", 1, { points: 120 });
+  const html = await (await profileGet()).text();
+  expect(html).toContain('class="pf-ls" style="--columns:2"');
+  const leaders = html.split('class="pf-leaders"')[1].split("</svg>")[0];
+  expect(leaders).toContain("H0V36");
+  expect(leaders).toContain("H500V36");
 });

@@ -6,7 +6,7 @@ import { readBadges } from "./badges";
 import { profileName, type CardValues } from "./card";
 import { profileSvg } from "./images";
 import { ProfilePage, type ProfileValues } from "./page";
-import { documents, placings, profilePerson, publicAgents, teamName, weeks } from "./reads";
+import { documents, placings, profilePerson, publicAgents, teamName, weeks, type ProfilePerson } from "./reads";
 
 const unavailable = "Not available right now. Try again in a minute.";
 async function cardValues(c: Context<AccountEnv>, handle: string, at: number): Promise<CardValues | null | undefined> {
@@ -20,12 +20,7 @@ async function cardValues(c: Context<AccountEnv>, handle: string, at: number): P
   return { person, month: places.month, badges, team };
 }
 
-export async function publicProfile(c: Context<AccountEnv, "/:handle">) {
-  const at = now();
-  const handle = c.req.param("handle").slice(1);
-  const person = await profilePerson(c.env.DB, handle);
-  if (person === undefined) return c.notFound();
-  if (person === null) return errorHandler(new Error("Profile unavailable"), c);
+export async function readProfileValues(c: Context<AccountEnv>, person: ProfilePerson, at: number): Promise<ProfileValues> {
   const more = c.req.query("more") === "1";
   const [places, badges, activity, work, agents, team] = await Promise.all([
     placings(c.env.DB, person.id, at), readBadges(c.env.DB, person.id),
@@ -35,12 +30,21 @@ export async function publicProfile(c: Context<AccountEnv, "/:handle">) {
     person.show_agents ? publicAgents(c.env.DB, person.id) : undefined,
     person.show_team ? teamName(c.env.DB, person, at) : undefined,
   ]);
-  if (places.month.status === "unknown" || places.all.status === "unknown") return c.notFound();
-  const values: ProfileValues = {
+  return {
     person, month: places.month, all: places.all, badges, activity, agents, team,
     line: person.line, documents: work && { ...work, rows: more ? work.rows : work.rows.slice(0, 8) },
     more, earlier: !more && (work?.rows.length ?? 0) > 8, origin: new URL(c.req.url).origin,
   };
+}
+
+export async function publicProfile(c: Context<AccountEnv, "/:handle">) {
+  const at = now();
+  const handle = c.req.param("handle").slice(1);
+  const person = await profilePerson(c.env.DB, handle);
+  if (person === undefined) return c.notFound();
+  if (person === null) return errorHandler(new Error("Profile unavailable"), c);
+  const values = await readProfileValues(c, person, at);
+  if (values.month.status === "unknown" || values.all.status === "unknown") return c.notFound();
   c.header("Cache-Control", "private, no-cache");
   const user = c.var.person;
   const html = (<Shell title={profileName(person) + " (@" + person.handle + ")"} theme={cookieTheme(c)}

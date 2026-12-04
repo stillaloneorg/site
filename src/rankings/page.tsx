@@ -175,7 +175,7 @@ function BoardTable({ board, scope, collectionName }: { board: Board; scope: Sco
     </tr></thead>
     <tbody>{board.entries.map(entry => <tr>
       <td>{entry.place}</td>
-      <td>{entry.name}</td>
+      <td>{scope.view === "people" ? <a href={"/" + entry.name}>{entry.name}</a> : entry.name}</td>
       <td>{entry.points}</td>
       <td>{extraCell(board.id, entry)}</td>
     </tr>)}</tbody>
@@ -204,7 +204,7 @@ function BoardBlock({ def, built, teamsEmpty, scope, collectionName }: {
   </section>;
 }
 
-function finderSentence(handle: string | null, result: Placing): string {
+function finderSentence(handle: string | null, result: Placing) {
   if (result.status === "placed" && handle) {
     const bits = ["@" + handle];
     for (const id of placeOrder) {
@@ -213,9 +213,9 @@ function finderSentence(handle: string | null, result: Placing): string {
       const title = boards.find(board => board.id === id)?.title ?? id;
       bits.push(title + " " + ordinal(item.place));
     }
-    return bits.join(" · ");
+    return <><a href={"/@" + handle}>@{handle}</a>{" · " + bits.slice(1).join(" · ")}</>;
   }
-  if (result.status === "no_place") return "No place in this choice yet";
+  if (result.status === "no_place") return <>{handle && <><a href={"/@" + handle}>@{handle}</a>{" · "}</>}No place in this choice yet</>;
   if (result.status === "unavailable") return "Not available right now";
   return "No volunteer with that handle";
 }
@@ -345,7 +345,7 @@ export async function rankingsPage(c: Context) {
           <BoardBlock def={def} built={byId.get(def.id) ?? null} teamsEmpty={teamsEmpty} scope={scope} collectionName={collectionName} />)}</div>
       </div>
       {yours && yours.status !== "unknown" && <section class="you" aria-label="You">
-        <p class="rk-you-line">{youSentence(yours)}</p>
+        <p class="rk-you-line"><a href={"/@" + person!.handle}>You</a>{" · " + youSentence(yours).replace(/^You · /, "")}</p>
         <p class="rk-you-note">Your header points count all your work this month; boards count ranked work in this choice.</p>
       </section>}
       <HowPoints />

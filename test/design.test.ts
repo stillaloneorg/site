@@ -218,7 +218,7 @@ describe("shell render", () => {
       expect(chip!.attrs["aria-label"]).toBe("Account menu");
       expect(chip!.panel).not.toBe(compact);
       expect(links.filter(link => link.panel === chip!.panel).map(linkPair)).toEqual([
-        account[0], account[1], ["Profile", "/account"], account[3],
+        account[0], account[1], account[2], ["My public page", "/" + user.handle], account[3],
       ]);
       const buttons = await elements(html, 'form[action="/sign-out"][method="post" i] button');
       expect(buttons.some(el => el.panel === chip!.panel && el.text.trim() === "Sign out"
