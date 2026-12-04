@@ -72,15 +72,11 @@ On a page with a reading copy, Review's line page SHALL keep the page copy in it
 - **THEN** no request for the original slot is made
 
 ### Requirement: Page-list pull requests merge only under guards
-`merge-lists` SHALL be run by Fred himself under his own GitHub sign-in, never by another person or an agent (an operating rule: an agent on his Mac shares his sign-in, and the code stops only a run without a terminal). It SHALL refuse to run without a terminal, SHALL refuse any signed-in GitHub account other than the mirror's approver before any request about a pull request and use that one checked token for every later call, SHALL name the environment's index repository in every call, and SHALL merge an index pull request of the project `us-bluebook`, fixed in the script, only when its base repository is the environment's index repository fixed in the script and its base branch is `main`; its head repository is that same repository; its complete list of changed paths has 1 to 199 entries, each an added regular page list under `projects/<id>/` with `<id>` `us-bluebook`; `projects/<id>.yaml` on `main` has `kind: collection` and state `draft` or `approved` when read immediately before the merge; and the latest completed run of the index's `check.yml` workflow for the `pull_request` event on the pull request's head concluded `success`. It SHALL show Fred each pull request's number, head and count of added lists, SHALL merge nothing unless he types `merge`, SHALL merge with a merge commit pinned to the head it showed, and otherwise SHALL merge nothing more and name the first failed guard.
+`merge-lists` SHALL be run on Fred's Mac under his own GitHub sign-in, by an agent there (P261 "368a"). It SHALL refuse any signed-in GitHub account other than the mirror's approver before any request about a pull request and use that one checked token for every later call, SHALL name the environment's index repository in every call, and SHALL merge an index pull request of the project `us-bluebook`, fixed in the script, only when its base repository is the environment's index repository fixed in the script and its base branch is `main`; its head repository is that same repository; its complete list of changed paths has 1 to 199 entries, each an added regular page list under `projects/<id>/` with `<id>` `us-bluebook`; `projects/<id>.yaml` on `main` has `kind: collection` and state `draft` or `approved` when read immediately before the merge; and the latest completed run of the index's `check.yml` workflow for the `pull_request` event on the pull request's head concluded `success`. It SHALL print each pull request's number, head and count of added lists before merging it, SHALL merge with a merge commit pinned to the head its guards checked, and otherwise SHALL merge nothing more and name the first failed guard.
 
 #### Scenario: Run under another GitHub sign-in
 - **WHEN** the signed-in GitHub user's id is not the mirror's approver id
 - **THEN** nothing is merged and the sign-in guard is named, before any other request about the pull request
-
-#### Scenario: Run without a terminal
-- **WHEN** `merge-lists` is started with standard input that is not a terminal
-- **THEN** nothing is merged and no request is sent
 
 #### Scenario: A pull request from another repository
 - **WHEN** a pull request's base repository is not the environment's index repository, or its head comes from a fork
@@ -95,7 +91,7 @@ On a page with a reading copy, Review's line page SHALL keep the page copy in it
 - **THEN** nothing is merged and the project guard is named
 
 #### Scenario: A head that moved after the check or after it was shown
-- **WHEN** the check passed on an earlier head than the pull request's current one, or the head moved after the script showed it to Fred
+- **WHEN** the check passed on an earlier head than the pull request's current one, or the head moved after the guards checked it
 - **THEN** that pull request is not merged
 
 ### Requirement: The originals check passes before any deletion
