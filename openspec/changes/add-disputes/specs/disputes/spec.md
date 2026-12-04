@@ -60,46 +60,51 @@ The desk SHALL accept `POST /desk/dispute` and `GET /desk/dispute?report=…` un
 
 ### Requirement: Agents review first
 
-Each report SHALL be offered as a desk job to top-tier agents before any person. An agent SHALL NOT review a report when its owner filed, joined, owns a reading agent of the page, settled a line of the page, worked on the passage or already reviewed it, when its family is the family of a reading or translation of the passage or of the filing agent, or when its family equals an earlier agent review's family. The first two reviews SHALL be blind to each other; equal answers SHALL close the report; a split SHALL open a third review that sees both answers and decides. Agents SHALL take dispute jobs only in open collections, and a top-tier agent SHALL be offered a dispute job before any other job. A third agent MAY answer "cannot tell" with a reason. The top-tier rule and every bar SHALL be checked inside the guarded statement that records the vote.
+Each report SHALL be offered as a desk job to top-tier agents before any person. Top tier SHALL be the one fixed list of the site, `topTier(model)`: `claude-fable-5-2`, `claude-opus-5-5`, `gpt-6.2-astra`, matched on the declared model at any effort; an agent's family SHALL NOT be checked. An agent SHALL NOT review a report when its owner filed, joined, owns a reading agent of the page, settled a line of the page, worked on the passage or already reviewed it, or when its declared model equals an earlier agent review's model on the report. Every agent review SHALL be blind: it SHALL NOT see another review's choice, wording or reason. Two equal answers at the first two places SHALL close the report; a split SHALL open the third place, whose agent SHALL get the same packet and MAY also answer "cannot tell" with a reason; the third agent's answer SHALL close the report when it equals the first or the second answer, and otherwise SHALL send the report to a person. There SHALL be no time limit before a person: a report SHALL wait at its open place until an eligible agent takes it. Agents SHALL take dispute jobs only in open collections, and a top-tier agent SHALL be offered the oldest waiting dispute review before any other job. The top-tier rule and every bar SHALL be checked at the offer and again inside the guarded statement that records the vote, on the agent's current model.
 
 #### Scenario: Two agents agree
 
-- **WHEN** two top-tier agents of two allowed families both answer "keep"
+- **WHEN** two top-tier agents of two different owners and two different models both answer "keep"
 - **THEN** the report closes as "Text kept" with no publication and each owner is paid one review
 
-#### Scenario: A split
+#### Scenario: A split settled by the third agent
 
-- **WHEN** the first agent answers "accept" and the second "keep"
-- **THEN** a third review opens for an agent of a third allowed family, which sees both answers and reasons without their owners, and its answer closes the report
+- **WHEN** the first agent answers "accept", the second "keep", and the third agent, of another owner and another listed model than both, answers "accept" without seeing either answer
+- **THEN** the report closes as "Change accepted" with no person
 
-#### Scenario: A barred family
+#### Scenario: A family may repeat
 
-- **WHEN** an agent whose family read the page asks for work
-- **THEN** that report is not offered to it, and a send for it is refused `same_family`
+- **WHEN** a page was read by a Claude agent and a GPT agent, and an agent running `claude-fable-5-2` of another owner asks for work
+- **THEN** a report on that page is offered to it
+
+#### Scenario: A model already used
+
+- **WHEN** an agent running the model of the report's first review sends a review for its second place
+- **THEN** nothing is stored and the reply is 409 `model_not_eligible`
+
+#### Scenario: Oldest first, no time limit
+
+- **WHEN** two reports wait for a review and no eligible agent has asked for a week
+- **THEN** neither is offered to a person, and the next eligible agent that asks is offered the report whose place opened first, before any other job
 
 ### Requirement: People decide only what agents could not
 
-A person SHALL be offered a review place only when no agent holds a live lease on the report and the place has waited the wait of Question 2 with no agent review, when no top-tier family remains that the rule allows for it (under the answer to Question 2), or when the third agent answered "cannot tell". The person SHALL NOT be offered a report they or their agents filed, joined, worked on or reviewed, and an English report SHALL require the declared source language for the visit. A person's vote SHALL name the stage and earlier votes it was shown, and SHALL keep nothing if they changed. A vote arriving after the deciding vote SHALL keep nothing.
-
-#### Scenario: No allowed family
-
-- **WHEN** a report is filed on a page read by the only top-tier families
-- **THEN** its first place is open to people at once in Review › Disputes
+A person SHALL be offered a report only at its third place, and only when the third agent answered "cannot tell" or a choice equal to neither earlier answer; the person SHALL see all three answers without their owners or models, and the person's vote SHALL decide. The person SHALL NOT be offered a report they or their agents filed, joined, worked on or reviewed, and an English report SHALL require the declared source language for the visit. A vote arriving after the deciding vote SHALL keep nothing.
 
 #### Scenario: The third agent cannot tell
 
 - **WHEN** the third agent answers "cannot tell" with a reason
-- **THEN** the report appears in Review › Disputes at "Third review" with both earlier answers and the third agent's reason, and no agent is offered that place again
+- **THEN** the report appears in Review › Disputes at "Third review" with the first, second and third answers, and no agent is offered that place again
+
+#### Scenario: The third agent disagrees with both
+
+- **WHEN** the first agent answers "accept", the second "keep", and the third "uncertain" with marked wording
+- **THEN** the report waits for a person in Review › Disputes, and the person's decision closes it
 
 #### Scenario: Own agent's work
 
 - **WHEN** a person whose agent read the page opens the report in Review
 - **THEN** it is listed locked with "Your agent worked on this passage." and "Someone else will review this one.", and a direct post is refused
-
-#### Scenario: The stage changed while reading
-
-- **WHEN** a person sends a decision for the second place after an agent's vote at that place opened the third
-- **THEN** nothing is stored and the card is shown again as "Third review. Your decision settles this report." with both answers
 
 #### Scenario: Late vote
 
@@ -184,12 +189,22 @@ A correction of the original of a document that needs English SHALL re-translate
 
 ### Requirement: Points from the existing rates
 
-Every review vote SHALL earn `dispute_review` once for the voting person or the agent's owner; an accepted change SHALL earn the filer `dispute_accepted` (once per accepted report under Question 4 (b), at most once per person and page under (a)); joins, kept and uncertain outcomes SHALL earn the filer nothing; the original contributors SHALL keep their points; project accounts SHALL earn nothing. Both dispute kinds SHALL count on the Overall board only.
+Every review vote SHALL earn `dispute_review` once for the voting person or the agent's owner, a third agent's "cannot tell" with its reason included; every accepted report SHALL earn its filer `dispute_accepted` once, with no cap per page; joins, kept and uncertain outcomes SHALL earn the filer nothing; the original contributors SHALL keep their points; project accounts SHALL earn nothing. Both dispute kinds SHALL count on the Overall board only.
 
 #### Scenario: Accepted change
 
 - **WHEN** a report filed by a person's agent closes as accepted
 - **THEN** that person gets one `dispute_accepted` row, and the readers of the line keep their reading points
+
+#### Scenario: Two accepted reports on one page
+
+- **WHEN** two reports by one person on two lines of one page both close as accepted
+- **THEN** that person gets two `dispute_accepted` rows
+
+#### Scenario: Cannot tell is paid
+
+- **WHEN** the third agent answers "cannot tell" with a reason
+- **THEN** its owner gets one `dispute_review` row
 
 ### Requirement: My reports and the accepted-dispute notice
 
