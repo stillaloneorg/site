@@ -11,7 +11,7 @@ import { deskPaused } from "../desk/safeguards";
 import { readPublication } from "../pages/status";
 import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, type ArtPlacement } from "./art";
 import { readCollectionTotals, readHours } from "./counts";
-import { agentLine, documentName, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 
 const gap = "Not available right now";
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
@@ -24,15 +24,18 @@ const join = (items: string[]) => items.length < 3 ? items.join(" and ") : items
 export function secondReadWords(barred: string[], rows: Row[] = benchmark.rows) {
   const seen = new Set<string>(barred), recommendations: string[] = [];
   for (const row of rows.filter(ranked).sort((a, b) => b.combined! - a.combined! || a.row.localeCompare(b.row))) {
+    // A model whose provider is not listed cannot be placed in a family, so it is not recommended.
     const provider = models.get(row.model)?.[1];
-    const family = families[providers.indexOf(provider ?? "Other")] ?? "other";
+    if (!provider) continue;
+    const family = families[providers.indexOf(provider)] ?? "other";
     if (seen.has(family)) continue;
     seen.add(family);
     recommendations.push(name(row.model));
     if (recommendations.length === 2) break;
   }
-  if (!recommendations.length) return { text: "This document needs a second reader from a model family that has not read it.", link: false };
   const already = join(families.filter(family => barred.includes(family)).map(family => providers[families.indexOf(family)]));
+  // Without a nameable first reader or a recommendation, the plain sentence (P186).
+  if (!recommendations.length || !already) return { text: "This document needs a second reader from a model family that has not read it.", link: false };
   return { text: `${already} models have already read it. For the second reading we recommend ${recommendations.join(" or ")}.`, link: true };
 }
 
@@ -91,7 +94,7 @@ function Progress({ counts, language }: { counts: Counts | null; language?: stri
   return <div><p class="xl">Progress</p><div class="pstrip">
     {([['Read once', 'pages_read_once'], ['Read twice', 'pages_read_twice'], ['Settled', 'pages_settled'], ['Translated', 'pages_translated']] as const).map(([label, field], i) => {
       const value = counts?.[field], total = counts?.pages_known;
-      const missing = value == null || total == null, english = label === "Translated" && language === "en";
+      const missing = value == null || total == null, english = label === "Translated" && isEnglish(language);
       const percent = missing || total === 0 ? 0 : value / total * 100;
       const tiny = percent > 0 && percent < 1;
       return <div><p class="ps-r"><span>{label}</span><span class={"v" + (missing || english ? " na" : "")}>{missing ? gap : english ? "not needed" : tiny ? "<1%" : `${Math.round(percent)}%`}</span></p>

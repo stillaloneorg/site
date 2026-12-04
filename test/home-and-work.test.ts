@@ -11,6 +11,8 @@ import { crashTestDummy, db, fileRow, fooFighter, page, rows } from "./desk-fixt
 const hour = Date.parse("2026-12-04T12:00:00Z") / 1000;
 const day = 86400;
 const at = hour + 120;
+// documents_known is recounted only on a fifth minute (P242 "345.2a").
+const fifth = hour + 5 * 60;
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
 type CollectionCounts = {
@@ -167,11 +169,11 @@ describe("counts", () => {
     for (const id of ["boundary", "recent", "paused", "old", "removed", "never"]) await fooFighter(id, "owner");
     await db.prepare(`UPDATE agents SET last_call = CASE id
       WHEN 'boundary' THEN ?1 - 86400 WHEN 'old' THEN ?1 - 86401 WHEN 'never' THEN NULL ELSE ?1 END,
-      state = CASE id WHEN 'removed' THEN 'removed' WHEN 'paused' THEN 'paused' ELSE 'active' END`).bind(at).run();
+      state = CASE id WHEN 'removed' THEN 'removed' WHEN 'paused' THEN 'paused' ELSE 'active' END`).bind(fifth).run();
     await addPage("one");
-    await publishTotals(db, at);
+    await publishTotals(db, fifth);
     expect(await readTotals(db, ["agents_24h", "documents_known", "collections_open", "science_open"]))
-      .toEqual({ as_of: at, values: { agents_24h: 3, documents_known: 1, collections_open: 2, science_open: 2 } });
+      .toEqual({ as_of: fifth, values: { agents_24h: 3, documents_known: 1, collections_open: 2, science_open: 2 } });
   });
 
   it("Finished documents remain known when all their pages are held", async () => {
@@ -184,7 +186,7 @@ describe("counts", () => {
       await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document)
         VALUES (?, 'finished', 'merged', ?, ?)`).bind(at, key, document).run();
     }
-    await publishTotals(db, at);
+    await publishTotals(db, fifth);
     const { values } = await readTotals(db, ["documents_known", "documents_finished"]);
     expect(values).toEqual({ documents_known: 2, documents_finished: 2 });
     expect(values.documents_known).toBeGreaterThanOrEqual(values.documents_finished!);
@@ -195,7 +197,7 @@ describe("counts", () => {
     await addPage("uncut-a", { document: "archive/file/d000" });
     await addPage("uncut-b", { document: "archive/file/d000" });
     await db.exec("UPDATE files SET cut_at = NULL");
-    await publishTotals(db, at);
+    await publishTotals(db, fifth);
     expect((await readTotals(db, ["documents_known", "documents_finished"])).values)
       .toEqual({ documents_known: 0, documents_finished: 0 });
   });
@@ -210,9 +212,51 @@ describe("counts", () => {
     }
     await addPage("same-document", { document: "archive/file/d040" });
     await addPage("still-uncut", { document: "archive/file/d000" });
-    await publishTotals(db, at);
+    await publishTotals(db, fifth);
     expect((await readTotals(db, ["documents_known", "documents_finished"])).values)
       .toEqual({ documents_known: 40, documents_finished: 2 });
+  });
+
+  it("Documents known is recounted only on a fifth minute and kept from the last count in between", async () => {
+    await project();
+    for (let n = 1; n <= 30; n++) await addPage("page-" + n, { document: "archive/file/d" + String(n).padStart(3, "0") });
+    // The units scan of the recount shows in the rows the publishing statement reads.
+    const batch = vi.spyOn(db, "batch");
+    const publishRows = async (when: number) => {
+      batch.mockClear();
+      await publishTotals(db, when);
+      return (await batch.mock.results[0].value as D1Result[])[1].meta.rows_read;
+    };
+    const counted = await publishRows(fifth);
+    await addPage("late", { document: "archive/file/d031" });
+    for (const minute of [6, 7, 9]) {
+      expect(await publishRows(hour + minute * 60)).toBeLessThan(counted - 25);
+      expect((await readTotals(db, ["documents_known", "pages_known"])).values)
+        .toEqual({ documents_known: 30, pages_known: 31 });
+    }
+    expect(await publishRows(hour + 10 * 60)).toBeGreaterThan(counted);
+    expect((await readTotals(db, ["documents_known"])).values).toEqual({ documents_known: 31 });
+  });
+
+  it("Documents known has no value before its first fifth-minute count", async () => {
+    await project();
+    await addPage("one");
+    await publishTotals(db, hour + 6 * 60);
+    expect((await readTotals(db, ["documents_known", "pages_known"])).values)
+      .toEqual({ documents_known: null, pages_known: 1 });
+  });
+
+  it("Documents known leaves out draft and approved collections", async () => {
+    await project();
+    await project("closed", "approved");
+    await project("planned", "draft");
+    await project("resting", "paused");
+    await addPage("open-page", { document: "archive/file/d001" });
+    await addPage("approved-page", { collection: "closed", document: "closed/file/d001" });
+    await addPage("draft-page", { collection: "planned", document: "planned/file/d001" });
+    await addPage("paused-page", { collection: "resting", document: "resting/file/d001" });
+    await publishTotals(db, fifth);
+    expect((await readTotals(db, ["documents_known"])).values).toEqual({ documents_known: 2 });
   });
 
   it("Collection minutes follow UTC multiples of five", () => {
@@ -1421,6 +1465,21 @@ describe("Home published figures", () => {
     expect(finished.text).toBe("Documents finished 2 of 40");
     expect((await homeOne(finished.html, '[role="img"]')).attrs["aria-label"]).toBe("5 percent");
     expect((await homeOne(finished.html, ".hair i")).attrs.style).toMatch(/width:\s*5(?:\.0)?%/);
+  });
+
+  it("Between recounts Home reads the last stored documents known, and before the first it shows a gap", async () => {
+    await project();
+    await addPage("one", { document: "archive/file/d001" });
+    await publishTotals(db, hour - 60);
+    let finished = await homeReadout((await getHome()).html, "Documents finished");
+    expect(finished.text).toBe(`Documents finished ${gap}`);
+    expect(await homeElements(finished.html, ".hair, .of")).toHaveLength(0);
+    await publishTotals(db, hour);
+    await addPage("two", { document: "archive/file/d002" });
+    await publishTotals(db, hour + 60);
+    await clearHome();
+    finished = await homeReadout((await getHome()).html, "Documents finished");
+    expect(finished.text).toBe("Documents finished 0 of 1");
   });
 
   it("Missing, stale and failed collection totals leave gaps in cards and table", async () => {
@@ -2977,6 +3036,15 @@ describe("Work rows, progress and waiting documents", () => {
       .toBe("Read once 50% Read twice 25% Settled 20% Translated not needed");
   });
 
+  it("A collection in a regional English needs no translation on Home or Work, as the desk opens no round", async () => {
+    await homeCollection("uk-tna", { language: "en-GB", title: "Island records" });
+    await homeCollectionCounts("uk-tna", { pages_known: 10, pages_read_once: 5 });
+    const home = await homeBox((await getHome()).html, "main table tr.row", "Island records");
+    expect((await homeElements(home.html, ".prog .v")).map(el => el.text).at(-1)).toBe("—");
+    const row = await workRow((await getWork()).html, "uk-tna");
+    expect((await homeOne(row.html, ".pstrip")).text).toContain("Translated not needed");
+  });
+
   it("Measured zero shares and shares below one percent follow Home's progress rule", async () => {
     await homeCollection();
     await homeCollectionCounts("fresh-records");
@@ -3093,6 +3161,16 @@ describe("Work second-read words from independent benchmark fixtures", () => {
     const words = await workWords();
     expect(words([...families], workFixtureRows())).toEqual({ text: secondFallback, link: false });
     expect(words(["gpt"], [])).toEqual({ text: secondFallback, link: false });
+  });
+
+  it("First readers the words cannot name, and a ranked model of unknown provider, give no wrong sentence", async () => {
+    const words = await workWords();
+    expect(words([], workFixtureRows())).toEqual({ text: secondFallback, link: false });
+    expect(words(["openai"], workFixtureRows())).toEqual({ text: secondFallback, link: false });
+    const rows = [workFixtureRow("unlisted-model", 99), workFixtureRow("grok", 50)];
+    expect(words(["gpt"], rows)).toEqual({
+      text: "OpenAI models have already read it. For the second reading we recommend Grok.", link: true,
+    });
   });
 
   it("Fewer than three complete runs, missing combined and missing confidence bounds are never recommended", async () => {

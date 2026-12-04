@@ -53,19 +53,20 @@ The preview ran alone six times in a row [measured]:
 | Without `c2`'s 20,000 uncut pages | 616 | 0 to 1 ms |
 | Also without `c1`'s 175 open lines | 270 | 0 to 1 ms |
 
-**The gate is exceeded on rows:** 40,616 > 10,000. Time stays under the gate's 50 ms. The rows come from the desk's own first-read choice walking past the uncut file, about two rows per page (`units_first_read`, then the file's cut check). Every agent's ask for work reads the same rows today (`src/desk/leases.ts`, `docs/reading-pipeline-cost.md`). Home adds at most one such read a minute per Worker. Under D-9 the build stops on this and asks Fred. The ticket is built as designed until he answers.
+**The gate is exceeded on rows:** 40,616 > 10,000. Time stays under the gate's 50 ms. **Accepted exception** (P241 "345.1a", 2026-12-04): Fred accepted the preview as built with these figures; the desk's queue walk past an uncut file is fixed later, in its own change. The rows come from the desk's own first-read choice walking past the uncut file, about two rows per page (`units_first_read`, then the file's cut check). Every agent's ask for work reads the same rows today (`src/desk/leases.ts`, `docs/reading-pipeline-cost.md`). Home adds at most one such read a minute per Worker. Under D-9 the build stopped on this and asked Fred.
 
 ## The minute job
 
 | Step | When | Rows read | Rows written | Wall |
 | --- | --- | ---: | ---: | ---: |
 | `publishTotals`, before this row | every minute | 44,975 | 1 | 25 ms |
-| `publishTotals`, with this row's four fields | every minute | 86,712 | 1 | 27 ms |
+| `publishTotals`, with this row's four fields, `documents_known` recounted | every fifth minute | 86,712 | 1 | 27 ms |
+| `publishTotals`, `documents_known` kept from the last count (P242) | the other four minutes | about 45,000 [estimated: 86,712 − 41,737] | 1 | – |
 | `writeCollectionTotals` | every fifth minute | 196,212 | 12 | 43 ms |
 | `recordHours`, first run over the 80,000-row ledger | once | 243,595 | 718 | 61 ms |
 | `recordHours`, a minute with nothing new | every minute | 2,166 | 1 | 1 ms |
 
-- **`publishTotals`:** of the four new fields, `documents_known` costs about one row per page every minute: `count(DISTINCT document)` over `units`, outside the shared scan. The other three read `agents` or `projects` [measured: 86,712 − 44,975 = 41,737 on 41,225 pages].
+- **`publishTotals`:** of the four new fields, `documents_known` costs about one row per page: `count(DISTINCT document)` over `units`, outside the shared scan. The other three read `agents` or `projects` [measured: 86,712 − 44,975 = 41,737 on 41,225 pages]. Since the owner's answer 345.2a (P242) it is recounted only on a fifth minute, with `collection_totals`; on the other minutes a `CASE` keeps the stored value and the recount's subquery does not run (`test/home-and-work.test.ts`, "Documents known is recounted only on a fifth minute …", checks the rows read). It leaves out units of `draft` and `approved` collections (decision 202).
 - **`writeCollectionTotals`:** about 4.8 rows per page [measured: 196,211 / 41,225]. Plan:
   - one `SCAN units` grouped by collection;
   - open lines through `lines_status`;
@@ -84,17 +85,17 @@ The figures below are [estimated: the measured rows per page, scaled linearly]:
 
 | Read | Rows a day | Design's estimate |
 | --- | ---: | ---: |
-| `documents_known`, every minute | 186,500 × 1,440 ≈ 269 million | not estimated |
+| `documents_known`, every fifth minute (P242) | 186,500 × 288 ≈ 54 million | not estimated |
 | `collection_totals`, every fifth minute | 186,500 × 4.76 × 288 ≈ 256 million | 54 million |
 | `hours` | about 3 million | "new ledger rows only" |
-| This row's minute job in all | about 528 million (about 15.8 billion a month) | about 54 million |
+| This row's minute job in all | about 313 million (about 9.4 billion a month) | about 54 million |
 
-The measured cost is about ten times the design's estimate.
+Before P242, with `documents_known` recounted every minute (186,500 × 1,440 ≈ 269 million a day), the row's minute job read about 528 million rows a day (about 15.8 billion a month). The change saves about 215 million rows a day, about 41 %. The cost is still about six times the design's estimate.
 
 - The design assumed one row per page for the per-collection scan. It did not count `documents_known` as a second scan of `units`.
 - `docs/d1-size-and-cost.md` uses an allowance of 25 billion rows read a month on the paid plan, then $0.001 per million. It projects 12.2 billion rows a month for the scheduled reads at 200,000 pages, so nothing is charged.
-- Adding about 15.8 billion gives about 28 billion. That is about 3 billion over the allowance, about $3 a month at full inventory [estimated: the same allowance and rate].
-- This goes to Fred under P155, together with the D-9 gate.
+- Adding about 9.4 billion gives about 21.6 billion, under the allowance, so nothing is charged at full inventory [estimated: the same allowance and rate]. Before P242 it was about 28 billion, about 3 billion over the allowance, about $3 a month.
+- Fred answered both items on 2026-12-04: the D-9 gate is an accepted exception (P241 "345.1a", below) and `documents_known` moved to the fifth minute (P242 "345.2a").
 
 ## Owed
 

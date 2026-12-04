@@ -12,7 +12,7 @@ import { buildBoards, leader, readBoards, type Entry } from "../rankings/board";
 import benchmark from "../benchmark/data.json";
 import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
-import { agentLine, documentName, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 
 const gap = "Not available right now";
 const unavailable = "Not available yet";
@@ -259,7 +259,7 @@ function CollectionRow({ project, counts }: { project: Project; counts: Counts |
   return <tr class="row"><td class="c-name"><b>{project.data.title ?? project.id}</b><span>{sourceLine(project)}</span></td>
     <td class="c-size">{sizes.join(" · ")}<span>{languageName(project.data.language ?? "")}{counts?.pages_scan_shown === 0 && " · text only"}</span></td>
     {([['Read once', 'pages_read_once'], ['Read twice', 'pages_read_twice'], ['Settled', 'pages_settled'], ['Translated', 'pages_translated']] as const)
-      .map(([label, field]) => <Progress label={label} value={counts?.[field] ?? null} total={counts?.pages_known ?? null} english={label === "Translated" && project.data.language === "en"} />)}
+      .map(([label, field]) => <Progress label={label} value={counts?.[field] ?? null} total={counts?.pages_known ?? null} english={label === "Translated" && isEnglish(project.data.language)} />)}
     <td class="c-wait" data-label="Lines waiting">{typeof counts?.lines_open === "number" ? <span class="waiting">{n(counts.lines_open)}</span> : <NA text={gap} />}</td>
     <td class="c-join"><a class="btn btn-outline btn-sm" href={joinHref(project.id)}>Join</a></td></tr>;
 }
