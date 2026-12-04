@@ -43,7 +43,8 @@ JOIN projects p ON p.id = f.collection AND p.kind = 'collection' AND p.state IN 
 WHERE f.kind = 'finished' AND f.idem_key IN (
   SELECT 'publication:' || coalesce(u.document, e.document) || ':1' FROM ledger g
   LEFT JOIN lines l ON g.work = 'settling' AND l.id = g.unit
-  LEFT JOIN units u ON g.work <> 'bilingual_passage' AND u.id = coalesce(l.unit, g.unit)
+  LEFT JOIN units u ON g.work <> 'bilingual_passage'
+    AND u.id = CASE WHEN g.work = 'settling' THEN l.unit ELSE g.unit END
   LEFT JOIN flags x ON g.work = 'bilingual_passage' AND x.id = g.unit
   LEFT JOIN english e ON e.id = x.round
   WHERE g.person = ?1 AND g.status IN ('counted', 'released')
@@ -52,20 +53,20 @@ AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = f.document AND h.text_u
 ORDER BY f.at DESC, f.id DESC LIMIT 3
 ```
 
-One walk of the person's ledger rows; each row's document is found by primary key (a page directly, a line's page, or a flag's round). The `IN` list removes repeats (one probe per document, not per page, line or passage), and the held and project filters apply before `LIMIT`, so a hidden document leaves its slot to the next one.
+One walk of the person's ledger rows; each row's document is found by primary key (a page directly, a line's page, or a flag's round). `ledger.unit` has no foreign key, so a `settling` row whose line is missing finds no page (the `CASE`), never a page that happens to share the line's id. The `IN` list removes repeats (one probe per document, not per page, line or passage), and the held and project filters apply before `LIMIT`, so a hidden document leaves its slot to the next one.
 
 Plan on the staging database (`EXPLAIN QUERY PLAN` through `wrangler d1 execute --remote`, 2026-12-04) [measured]: `LIST SUBQUERY` with `SEARCH g USING INDEX ledger_person_status (person=? AND status=?)`, then `SEARCH` by primary key on `l`, `u`, `x` and `e` (`LEFT-JOIN`); `SEARCH f USING INDEX sqlite_autoindex_events_1 (kind=? AND idem_key=?)`; `SEARCH h USING INDEX units_document (document=?)`; `SEARCH p USING INDEX sqlite_autoindex_projects_1 (id=?)`; a temporary B-tree for `ORDER BY`. No table scan; no new index. The synthetic load below, with no `ANALYZE` statistics like staging, gives the same plan.
 
-| | Person's ledger rows (agents / by hand) | Documents they reach | Time | Rows read |
+| | Person's ledger rows (agents / by hand) | Published documents they reach | Time | Rows read |
 | --- | ---: | ---: | ---: | ---: |
-| Staging today: 0 ledger rows, 0 `finished` events, 3 people, 20 pages, 51 lines, 87 events [measured] | 0 / 0 | 0 | 0.72 ms [measured, D1] | 3 [measured, D1] |
-| 128,733 pages, typical volunteer | 500 / 69 | 547 | 3 ms [measured, sqlite 3.54] | about 6,600 [estimated] |
-| 128,733 pages, heavy volunteer: 5% of all readings and 2,012 lines and 200 passages by hand | 13,874 / 2,212 | 13,874 | 110 ms [measured, sqlite 3.54] | about 161,000 [estimated] |
-| 128,733 pages, settler with no agent: 6,437 lines (5%) and 200 passages | 0 / 6,637 | 6,637 | 75 ms [measured, sqlite 3.54] | about 99,000 [estimated] |
+| Staging today: 0 ledger rows, 0 `finished` events, 3 people, 20 pages, 51 lines, 87 events [measured] | 0 / 0 [measured] | 0 [measured] | 0.72 ms [measured, D1] | 3 [measured, D1] |
+| 128,733 pages, typical volunteer | 500 / 69 [measured] | 447 [measured] | 3 ms [measured, sqlite 3.54] | about 6,500 to 7,100 [estimated: `.scanstats`] |
+| 128,733 pages, heavy volunteer: 5% of all readings, 2,012 lines and 200 passages by hand | 13,874 / 2,212 [measured] | 10,656 [measured] | 110 ms [measured, sqlite 3.54] | about 161,000 to 177,000 [estimated: `.scanstats`] |
+| 128,733 pages, settler with no agent: 6,437 lines (5%) and 200 passages | 0 / 6,637 [measured] | 6,637 [measured] | 75 ms [measured, sqlite 3.54] | about 99,000 to 106,000 [estimated: `.scanstats`] |
 
-The synthetic load (scratch, not committed; 2026-12-04): all migrations on `main`, 128,733 Blue Book pages in 12,874 documents of ten pages, 75% of them published, one page in 997 held; two readings per page and one line settled by hand per page in the ledger (386,199 rows); a second collection of 10,000 pages with 1,000 English rounds, 2,000 decided flags and 10,000 translation rows; about 410,000 events. Agent pages are spread across documents as the desk hands them out, so a heavy volunteer reaches nearly every published document: the worst case. Times are wall-clock, the best of five warm runs of the sqlite3 shell on a Mac whose load average was 64 at the time; D1 adds its own overhead. Rows read are the rows each plan step visited (`.scanstats`), summed, because local SQLite does not count rows the way D1 bills them; staging's figure is D1's own.
+The synthetic load (scratch, not committed; 2026-12-04; every size here [measured] by `count(*)` on it): all migrations on `main`; 128,733 Blue Book pages in 12,874 documents of ten pages, 75% of them published, one page in 997 held; two readings per page and one line settled by hand per page in the ledger (386,199 rows); a second collection of 10,000 pages with 1,000 English rounds, 2,000 decided flags and 10,000 translation rows (138,733 pages in all); 410,656 events. Agent pages are spread across documents as the desk hands them out, so a heavy volunteer reaches nearly every published document: the worst case. Times are wall-clock, the best of five warm runs of the sqlite3 shell on a Mac whose load average was 64 at the time [measured]; D1 adds its own overhead. Rows read are the rows each plan step visited (sqlite3 `.scanstats`), summed: the lower figure counts rows found, the higher also counts each `LEFT JOIN` probe that found nothing; with `ANALYZE` statistics (which staging does not have) SQLite scans the three-row `projects` table first and probes `finished` once per project, within the same range [measured]. Local SQLite does not count rows the way D1 bills them; staging's figure is D1's own.
 
-What the rows are: the held check reads every page of each reached published document (about 106,000 of the heavy volunteer's 161,000), the same `NOT EXISTS` row 16 uses for its pages; the person's ledger rows and their page, line or flag lookups are most of the rest. P261's hand work adds the `lines` and `flags` lookups: about 4,400 rows for the heavy volunteer over the agents-only read of the same data (156,900 [estimated, same method]). If a Dashboard ever reads slowly, a partial index on held pages (`units (document) WHERE text_use = 'held'`) would remove most of the held check's rows; nothing suggests it is needed, and this change adds no index.
+What the rows are: the held check reads every page of each reached published document (about 106,000 [estimated: `.scanstats`] of the heavy volunteer's rows), the same `NOT EXISTS` row 16 uses for its pages; the person's ledger rows and their page, line or flag lookups are most of the rest.
 
 ### D-3. The line
 
@@ -118,7 +119,7 @@ Rejected for the time before row 16 lands: linking to the document's file in the
 
 ### D-6. Cost (P155)
 
-No write, no request from the browser, no subrequest, no email; the Dashboard sends the same one batch with one more statement. Rows read per Dashboard view at 128,733 pages: about 6,600 for a typical volunteer and about 161,000 for a heavy one (D-2) [estimated]. A heavy volunteer opening the Dashboard 100 times a day adds about 480 million rows read a month [estimated: 161,000 × 100 × 30]. Workers Paid includes 25 billion rows read a month and charges $0.001 per million beyond that [estimated: Cloudflare's D1 pricing as read for `docs/d1-size-and-cost.md`; not re-read today]: no charge while the account stays under the included reads, and $0.48 a month for that volunteer if it were already over. No added charge is expected; the owner's approval of this proposal covers that possibility (P155).
+No write, no request from the browser, no subrequest, no email; the Dashboard sends the same one batch with one more statement. Rows read per Dashboard view at 128,733 pages: about 7,100 for a typical volunteer and about 177,000 for a heavy one, the upper figures of D-2 [estimated: `.scanstats`]. A heavy volunteer opening the Dashboard 100 times a day adds about 530 million rows read a month [estimated: 177,000 × 100 × 30]. Workers Paid includes 25 billion rows read a month and charges $0.001 per million beyond that [estimated: Cloudflare's D1 pricing as read for `docs/d1-size-and-cost.md`; not re-read today]: no charge while the account stays under the included reads, and $0.53 a month for that volunteer if it were already over [estimated: 530 × $0.001]. No added charge is expected; the owner's approval of this proposal covers that possibility (P155).
 
 ## Performance budget (P21)
 
@@ -129,8 +130,8 @@ Server-rendered, no script beyond the shell's inline script, no added stylesheet
 - 2 (a failed read is a gap): a failed batch shows "Not available right now" in Notices, never "No notices yet". No shared total is read.
 - 5 (no hidden test page or hold-out data): a line names only a document that is already published to the archive repository and that row 16's page serves; a document with a held page, or in a project that is not an open or paused collection, is never listed. Hidden tests are not built (row 10).
 - 6 (no keys or links in pages or logs): the lines carry document ids and public addresses only; the failure log stays the fixed "Dashboard read failed".
-- 8 (easter eggs only where `list.md` allows): "It's out there now:" is not on the list today, and the list's rule "Anything a visitor sees … The visible site stays dry" refuses it. The build waits for the owner's yes to the addition in Answers; the line is not a document, a legal text, an error a person must act on or a figure.
-- 11 (easter-egg names): no name from the list appears in the lines. The addition lists a phrase, not a name, so invariant 11 and `test/design.test.ts` do not change.
+- 8 (easter eggs only where `list.md` allows): "It's out there now:" is not on the list today, and the list's rule "Anything a visitor sees … The visible site stays dry" refuses it. The build waits for the owner's yes to the exception in Answers; the line is not a document, a legal text, an error a person must act on or a figure.
+- 11 (easter-egg names): no name from the list appears in the lines. The exception allows a phrase, not a name, so invariant 11 and `test/design.test.ts` do not change.
 - 10 (colours from tokens): no CSS change.
 - 12 (events append-only): read only.
 - 3, 4, 13: untouched; the read shows nothing of another person's reading, decides nothing and pays nothing.
@@ -153,22 +154,11 @@ Fred answered both questions on 2026-12-04 in chat S-048 (decisions P261 and P26
 | 1 | "376.1b" (P261, about 19:12): a document is also listed where the person settled lines in Review or decided translation flags by hand, besides their agents' readings, translations and arbitrations; one line per document even when the person and their agents both worked on it (D-1, D-2). |
 | 2 | "376.2b" (P262, 19:16): the newest line reads "It's out there now: a document you worked on is published: <document> · <time>"; every older line reads "A document you worked on is published: <document> · <time>" (D-3). He added that the nudge must be allowed by the project's easter-egg list (invariant 8). |
 
-**The easter-egg list, for the owner's yes.** `list.md` (`stillalone/08-brainstorm/easter-eggs/list.md`, the list invariant 8 names) has no entry for "It's out there now" or any visible phrase, and its section "Where easter eggs must not go" says "Anything a visitor sees: page text, alt text, ARIA labels, URLs, emails. The visible site stays dry." So the phrase is not allowed yet. The smallest addition the list's own rules need (one meaning and one place per entry, the reference stated, unsure facts marked, the proposer named), word for word:
+**The easter-egg list, for the owner's yes.** `list.md` (`stillalone/08-brainstorm/easter-eggs/list.md`, the list invariant 8 names) has no entry for "It's out there now" or any visible phrase, and its section "Where easter eggs must not go" says "Anything a visitor sees: page text, alt text, ARIA labels, URLs, emails. The visible site stays dry." So the phrase is not allowed yet. The smallest addition the list's rules need is one exception on that line, naming the phrase, its one place, its reference and the decision. Word for word, the bullet becomes:
 
-1. A new section after section 7:
+> - Anything a visitor sees: page text, alt text, ARIA labels, URLs, emails. The visible site stays dry. One exception (P262): "It's out there now:" opens the newest line of the Dashboard's Notices for a published document, once on the page, and nowhere else; a nod to "The truth is out there", a television series' tagline (unsure: whether the tagline is a trade mark; the phrase is not the tagline, and the series is never named).
 
-   > ## 8. Phrases a volunteer reads (1)
-   >
-   > Phrases, not names: invariant 11 does not apply to them. Each is used only where its row says, in words that speak directly to a volunteer (P140), never in a document, a legal text, an error a person must act on or a figure.
-   >
-   > | phrase | the reference | where it is used | proposed by |
-   > |---|---|---|---|
-   > | `It's out there now:` | "The truth is out there", a television series' tagline (unsure: whether the tagline is a trade mark; the phrase used here is not the tagline, and the series is never named) | opens the newest line of the Dashboard's Notices for a published document, once on the page (`add-dashboard-notices`) | Fred (P262) |
-
-2. In "Where easter eggs must not go", the last words of the visitor bullet become: "The visible site stays dry, except the phrases of section 8, each only where its row says."
-3. The count line "167 entries." becomes "168 entries."
-
-The build does not start until the owner says yes and the addition is in `list.md` (task 0.1). Nothing else in the list changes.
+The phrase is not a name of the list, so invariant 11 and `test/design.test.ts` do not change, and the entry count stays 167. The build does not start until the owner says yes and the exception is in `list.md` (task 0.1). Nothing else in the list changes.
 
 ## Reviews
 
