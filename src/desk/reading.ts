@@ -112,7 +112,7 @@ export const eligible = `NOT EXISTS (SELECT 1 FROM events AS reading JOIN agents
   WHERE reading.id IN (u.reading_a, u.reading_b) AND a.owner = ?1)`;
 
 type Review = {
-  control: "a" | "b" | "text" | "illegible"; scan: string | null; sitting: number; served_at: number; delay: 0 | 5;
+  control: "a" | "b" | "text" | "illegible"; scan: string | null; sitting: number; served_at: number; delay: 0 | 1 | 2 | 3 | 4 | 5;
 };
 type Decision = {
   line: string;
