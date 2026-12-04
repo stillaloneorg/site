@@ -10,6 +10,7 @@ import { app } from "../src/index";
 import { clearKept, readBoards } from "../src/rankings/board";
 import { now } from "../src/accounts/session";
 import { ask, moonDust, send } from "../src/desk/leases";
+import { publishTotals, readTotals } from "../src/desk/totals";
 import { scienceTaken } from "../src/science/desk";
 import { write } from "../src/desk/write";
 import { origin, testEnv } from "./helpers/sign-in";
@@ -795,4 +796,108 @@ it("Science send rechecks owner model project and holder inside the write", asyn
     await noCheckWrites(job.lease, before); expect(await rows("SELECT * FROM ledger")).toEqual(ledger);
     await db.prepare(restore).run();
   }
+});
+
+// Science totals read working queues and published results independently.
+async function scienceTotals() {
+  await publishTotals(db, 500);
+  return (await readTotals(db)).values;
+}
+const scienceKeys = (id: string) => ["searched", "raised", "checked", "unexplained", "people"].map(key => `science_${key}:${id}`);
+function expectScience(values: Record<string, number | null>, id: string, expected: number[]) {
+  expect(scienceKeys(id).map(key => values[key])).toEqual(expected);
+}
+
+it("Science totals zero items keeps all open project keys and the statement pair", async () => {
+  const value = batch(); value.items = [];
+  await intake(value, "ships", "open");
+  const lengths: number[] = [];
+  const counted = new Proxy(db, { get(target, key) {
+    if (key === "batch") return (statements: D1PreparedStatement[]) => {
+      lengths.push(statements.length); return target.batch(statements);
+    };
+    const member = Reflect.get(target, key); return typeof member === "function" ? member.bind(target) : member;
+  } });
+  await publishTotals(counted, 500);
+  expect(lengths).toEqual([2]);
+  const { values } = await readTotals(db);
+  expectScience(values, "ships", [0, 0, 0, 0, 0]);
+  expect(values.science_people_waiting).toBe(0);
+});
+it("Science totals one published item counts searched units raised checked and leads", async () => {
+  await intake(batch("signal"), "solar", "open");
+  await db.exec("UPDATE science_items SET state = 'closed', final = 'none_fits', lead = 1");
+  await db.exec("UPDATE science_batches SET published_at = 400");
+  expectScience(await scienceTotals(), "solar", [1, 1, 1, 1, 0]);
+});
+it("Science totals many items and batches excludes more_evidence and separates projects", async () => {
+  const value = batch();
+  value.items = Array.from({ length: 4 }, (_, n) => ({ ...value.items[0], id: "entry-" + n }));
+  const { gh, bindings } = await intake(value, "ships", "open");
+  const next = batch("text", "second"); next.items[0].id = "later";
+  gh.commit({ "ships/second.yaml": JSON.stringify(next) });
+  await syncRegistry(bindings, 200, gh.fetch);
+  gh.commit({ "solar.yaml": checking("draft", "solar"), "solar/first.yaml": JSON.stringify(batch("signal")) });
+  gh.commit({ "solar.yaml": checking("approved", "solar") });
+  gh.commit({ "solar.yaml": checking("open", "solar") });
+  await syncRegistry(bindings, 300, gh.fetch);
+  await db.exec("UPDATE science_items SET state = 'closed', final = 'weather'");
+  await db.exec("UPDATE science_items SET final = 'more_evidence' WHERE id = 'entry-0'");
+  await db.exec("UPDATE science_items SET final = NULL WHERE id = 'entry-1'");
+  await db.exec("UPDATE science_items SET state = 'person', final = NULL, person_label = 'different' WHERE id = 'later'");
+  await db.exec("UPDATE science_batches SET published_at = 400");
+  const values = await scienceTotals();
+  expectScience(values, "ships", [2, 5, 2, 0, 1]);
+  expectScience(values, "solar", [1, 1, 1, 0, 0]);
+  expect(values.science_people_waiting).toBe(1);
+});
+it("Searched with nothing found", async () => {
+  const value = batch(); value.items = [];
+  value.parents[0].units = 17; value.parents[1].units = 91;
+  await intake(value, "ships", "open");
+  await db.exec("UPDATE science_batches SET published_at = 400");
+  expectScience(await scienceTotals(), "ships", [17, 0, 0, 0, 0]);
+});
+it("A lead before publication", async () => {
+  await intake(batch("signal"), "solar", "open");
+  await db.exec("UPDATE science_items SET state = 'closed', final = 'none_fits', lead = 1");
+  expectScience(await scienceTotals(), "solar", [0, 0, 0, 0, 0]);
+});
+it("Science totals closed unpublished item is not checked", async () => {
+  await intake(batch(), "ships", "open");
+  await db.exec("UPDATE science_items SET state = 'closed', final = 'weather'");
+  expectScience(await scienceTotals(), "ships", [0, 0, 0, 0, 0]);
+});
+it("Science totals paused backlog keeps its keys but not the open people queue", async () => {
+  await intake(batch(), "ships", "open");
+  await db.exec("UPDATE projects SET state = 'paused'");
+  await db.exec("UPDATE science_items SET state = 'person', person_label = 'different'");
+  const values = await scienceTotals();
+  expectScience(values, "ships", [0, 0, 0, 0, 1]);
+  expect(values.science_people_waiting).toBe(0);
+});
+it("Science totals draft and approved checking projects get no keys", async () => {
+  const { gh, bindings } = await intake(batch(), "ships");
+  gh.commit({ "solar.yaml": checking("draft", "solar"), "solar/first.yaml": JSON.stringify(batch()) });
+  gh.commit({ "solar.yaml": checking("approved", "solar") });
+  await syncRegistry(bindings, 200, gh.fetch);
+  await db.exec("UPDATE science_batches SET published_at = 400");
+  const values = await scienceTotals();
+  for (const id of ["ships", "solar"]) for (const key of scienceKeys(id)) expect(Object.hasOwn(values, key)).toBe(false);
+  expect(values.science_people_waiting).toBe(0);
+});
+it("Science totals missing key reads as a gap and no checking project adds no project key", async () => {
+  const values = await scienceTotals();
+  expect(Object.keys(values).filter(key => key.startsWith("science_")).sort()).toEqual(["science_people_waiting"]);
+  expect(values.science_people_waiting).toBe(0);
+  expect((await readTotals(db, ["science_checked:missing"])).values).toEqual({ "science_checked:missing": null });
+});
+it("Science totals each item reaching a person then closed counts once", async () => {
+  const { c } = await atThird(); await checked(c, "cannot_tell");
+  expectScience(await scienceTotals(), "ships", [0, 0, 0, 0, 1]);
+  await db.exec("UPDATE science_items SET state = 'closed', final = 'weather'");
+  await db.exec("UPDATE science_batches SET published_at = 400");
+  const values = await scienceTotals();
+  expectScience(values, "ships", [1, 1, 1, 0, 0]);
+  expect(values.science_people_waiting).toBe(0);
 });

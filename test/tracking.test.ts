@@ -1240,3 +1240,32 @@ describe("row 33: tracking and consent", () => {
     expect(page.window.location.reload).toHaveBeenCalledTimes(2);
   });
 });
+
+async function scienceMeasurement(path: string) {
+  const site = new Hono<any>();
+  site.use("*", measurement);
+  site.get("*", c => c.html("<!DOCTYPE html><html><body><main>Sample</main></body></html>"));
+  return (await site.request(origin + path, { headers: { Cookie: grantedBoth } }, trackingEnv())).text();
+}
+it("Project page visit", async () => {
+  for (const path of ["/work/solar-images", "/work/ships/log"]) {
+    expect(eligiblePath(path)).toBe(false);
+    const html = await scienceMeasurement(path);
+    expect(html).not.toContain(measureSrc);
+    expect(await consentNotices(html)).toHaveLength(0);
+  }
+});
+it("Science item and frame pages have no measurement after consent", async () => {
+  for (const path of ["/review/science/ships/entry-1", "/review/science/frame?item=entry-1&n=0"]) {
+    expect(eligiblePath(new URL(path, origin).pathname)).toBe(false);
+    const html = await scienceMeasurement(path);
+    expect(html).not.toContain(measureSrc);
+    expect(await consentNotices(html)).toHaveLength(0);
+  }
+});
+it("Work and Science decisions index pages stay measured", async () => {
+  for (const path of ["/work", "/review/science"]) {
+    expect(eligiblePath(path)).toBe(true);
+    expect(await scienceMeasurement(path)).toContain(measureSrc);
+  }
+});

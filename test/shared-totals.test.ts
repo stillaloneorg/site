@@ -15,7 +15,7 @@ it("Two readers at the same moment get the same values and as_of", async () => {
   const reads = await Promise.all([readTotals(db), readTotals(db)]);
   expect(reads[0]).toEqual({ as_of: at, values: {
     pages_known: 2, pages_read_once: 1, pages_read_twice: 1, pages_unread: 0, lines_waiting: 1, lines_settled_today: 0, "lines_waiting:archive": 1,
-    english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null,
+    english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null, science_people_waiting: 0,
     documents_finished: 1, volunteers: 0, project_readers_last_seen: 11, first_event_at: firstEvent,
     second_waiting_claude: 0, second_oldest_wait_claude: null, second_mean_wait_claude: null,
     second_waiting_gpt: 0, second_oldest_wait_gpt: null, second_mean_wait_gpt: b.at - a.at,
@@ -38,7 +38,7 @@ it("A total whose read failed comes back as a gap", async () => {
 it("A failed read of the totals row gives gaps for every total", async () => {
   const gaps = { as_of: null, values: {
     pages_known: null, pages_read_once: null, pages_read_twice: null, pages_unread: null, lines_waiting: null, lines_settled_today: null,
-    english_waiting: null, english_oldest_wait: null, flags_waiting: null, flags_oldest_wait: null,
+    english_waiting: null, english_oldest_wait: null, flags_waiting: null, flags_oldest_wait: null, science_people_waiting: null,
     documents_finished: null, volunteers: null, project_readers_last_seen: null, first_event_at: null,
     second_waiting_claude: null, second_oldest_wait_claude: null, second_mean_wait_claude: null,
     second_waiting_gpt: null, second_oldest_wait_gpt: null, second_mean_wait_gpt: null,
