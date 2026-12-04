@@ -5,7 +5,15 @@ import { stringify } from "yaml";
 import { validateBatch, type ScienceBatch } from "../src/science/batch";
 import { afterThird, afterTwo, thirdEligible, topTier, topTierModels, topTierSql } from "../src/science/rule";
 import { syncRegistry } from "../src/registry/sync";
-import { db, rows } from "./desk-fixtures";
+import { crashTestDummy, db, fileRow, rows } from "./desk-fixtures";
+import { app } from "../src/index";
+import { clearKept, readBoards } from "../src/rankings/board";
+import { now } from "../src/accounts/session";
+import { ask, moonDust, send } from "../src/desk/leases";
+import { scienceTaken } from "../src/science/desk";
+import { write } from "../src/desk/write";
+import { origin, testEnv } from "./helpers/sign-in";
+import { translationFixtures } from "./translation-fixtures";
 import { FakeGitHub, pages, project, registryEnv } from "./registry-github-fake";
 
 function batch(path: "text" | "signal" = "text", name = "first"): ScienceBatch {
@@ -348,4 +356,443 @@ it.each([
 it("Unaudited agreements and audited none_fits use the different label", () => {
   expect(afterThird("weather", "weather", "instrument", false)).toEqual({ outcome: "person", label: "different" });
   expect(afterThird("none_fits", "none_fits", "weather", true)).toEqual({ outcome: "person", label: "different" });
+});
+
+// Desk tests use the same agent and HTTP helpers as the English pipeline.
+const scienceBindings = () => testEnv();
+const scienceFixtures = translationFixtures(scienceBindings);
+type CheckJob = { status: string; kind: string; lease: string; expires_at: number; project: string;
+  item: string; results: string[]; receipt: number; field?: string; frames?: { url: string; sha256: string }[] };
+async function checkReply(key: string, path = "ask", body: object = {}, status = "leased", http = 201,
+  bindings = scienceBindings()) {
+  const response = await app.request(origin + "/desk/" + path, { method: "POST",
+    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" }, body: JSON.stringify(body) }, bindings);
+  expect(response.status).toBe(http);
+  const result = await response.json<CheckJob>();
+  expect(result.status).toBe(status);
+  return result;
+}
+async function checkAgents() {
+  for (const id of ["check-a", "check-b", "check-c"]) await crashTestDummy(id);
+  const a = await scienceFixtures.agent("check-a", "check-a", "claude", "claude-opus-5-5");
+  const b = await scienceFixtures.agent("check-b", "check-b", "gpt", "gpt-6.2-astra");
+  const c = await scienceFixtures.agent("check-c", "check-c", "claude", "claude-fable-5-2");
+  return { a, b, c };
+}
+async function scienceDesk(path: "text" | "signal" = "text", count = 1) {
+  const value = batch(path);
+  value.results.push("bird");
+  value.items = Array.from({ length: count }, (_, i) => ({ ...value.items[0], id: "entry-" + (i + 1) }));
+  await intake(value, "ships", "open");
+  await db.prepare("UPDATE science_items SET audit = 0").run();
+  return { ...await checkAgents(), value };
+}
+function checkInput(job: CheckJob, result = "weather", evidence: unknown = { quotes: ["Light above the sea"] }) {
+  return { lease: job.lease, result, reason: "Observed in the supplied packet", evidence };
+}
+async function checked(key: string, result = "weather", project = "ships") {
+  const job = await checkReply(key, "ask", { project });
+  await checkReply(key, "send", checkInput(job, result), "received", 200);
+  return job;
+}
+async function atThird() {
+  const keys = await scienceDesk();
+  await checked(keys.a, "weather");
+  await checked(keys.b, "instrument");
+  return keys;
+}
+async function noCheckWrites(lease: string, before: unknown) {
+  expect(await rows("SELECT * FROM events WHERE kind IN ('work','items')")).toEqual(before);
+  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", lease)).toEqual([{ ended_at: null }]);
+}
+async function firstRead() {
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('archive', 'collection', 'open', '{"language":"en"}', 'sample', 0)`).run();
+  await fileRow("archive/notes", "archive", { cut: 0 });
+  await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at,
+    scan_use, text_use, holder_url) VALUES ('read-page', 'archive', 'archive/notes/d001', 'archive/notes', 1,
+    'not_started', 0, 0, 'holder_link', 'publish', 'https://example.org/page')`).run();
+}
+
+it("Item ids holding a slash are refused", () => {
+  const value = batch(); value.items[0].id = "parent/item";
+  expect(validateBatch("projects/ships/first.yaml", JSON.stringify(value), true).ok).toBe(false);
+  for (const id of ["", "a".repeat(101), "space here", "é"]) {
+    value.items[0].id = id;
+    expect(validateBatch("projects/ships/first.yaml", JSON.stringify(value), true).ok).toBe(false);
+  }
+  value.items[0].id = "A_z-1.0";
+  expect(validateBatch("projects/ships/first.yaml", JSON.stringify(value), true).ok).toBe(true);
+});
+
+it("Desk Named project pins a twenty minute check lease and repeats its packet", async () => {
+  const { a, value } = await scienceDesk();
+  await db.prepare("UPDATE agents SET model = 'ordinary-model' WHERE id = 'check-a'").run();
+  const job = await checkReply(a, "ask", { project: "ships" });
+  expect(job).toMatchObject({ kind: "check", project: "ships", item: "entry-1", question: value.question,
+    ref: "Remark 1", text: "Light above the sea", context: "Before dawn", source: value.source,
+    results: ["weather", "instrument", "bird", "none_fits"] });
+  const [lease] = await rows("SELECT * FROM leases WHERE id = ?", job.lease);
+  expect(lease).toMatchObject({ kind: "check", collection: "ships", document: "science/ships/entry-1" });
+  expect(Number(lease.expires_at) - Number(lease.taken_at)).toBe(1200);
+  const [event] = await rows("SELECT detail FROM events WHERE idem_key = ?", job.lease + ":taken");
+  expect(JSON.parse(String(event.detail))).toMatchObject({ kind: "check", slot: "a", item: "entry-1",
+    blob: (await rows("SELECT blob FROM science_batches"))[0].blob });
+  expect(await checkReply(a, "ask", {}, "lease_held", 409)).toEqual({ ...job, status: "lease_held" });
+});
+it("A check packet carries the project's language on initial and held replies", async () => {
+  const { a } = await scienceDesk();
+  await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'fr') WHERE id = 'ships'").run();
+  const job = await checkReply(a, "ask", { project: "ships" });
+  expect(job).toMatchObject({ kind: "check", project: "ships", language: "fr" });
+  expect(await checkReply(a, "ask", {}, "lease_held", 409))
+    .toMatchObject({ kind: "check", project: "ships", lease: job.lease, language: "fr" });
+});
+it("Desk First reads before first checks", async () => {
+  const { a } = await scienceDesk(); await firstRead();
+  expect((await checkReply(a)).kind).toBe("reading");
+});
+it("Desk Third checks before first reads", async () => {
+  const { c } = await atThird(); await firstRead();
+  expect((await checkReply(c)).kind).toBe("check");
+});
+it("Desk B checks before first reads", async () => {
+  const { a, b } = await scienceDesk(); await checked(a); await firstRead();
+  expect((await checkReply(b)).kind).toBe("check");
+});
+it("Named checking queue offers C then B then A and only its own items", async () => {
+  const { a, b, c } = await scienceDesk("text", 3);
+  await db.prepare("UPDATE agents SET family = 'gemini' WHERE id = 'check-c'").run();
+  await checked(a, "weather"); await checked(a, "weather");
+  await checked(b, "instrument");
+  const first = await checkReply(c, "ask", { project: "ships" }); expect(first.item).toBe("entry-1");
+  await checkReply(c, "return", { lease: first.lease, reason: "other" }, "returned", 200);
+  const second = await checkReply(c, "ask", { project: "ships" }); expect(second.item).toBe("entry-2");
+  await checkReply(c, "return", { lease: second.lease, reason: "other" }, "returned", 200);
+  expect((await checkReply(c, "ask", { project: "ships" })).item).toBe("entry-3");
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('empty-checks','checking','open','{}','sample',0)`).run();
+  await checkReply(b, "ask", { project: "empty-checks" }, "no_work", 200);
+});
+it("Oldest waiting third check uses B event order rather than opening order", async () => {
+  const { a, b, c } = await scienceDesk("text", 2);
+  await checked(a); await checked(a);
+  // B lands on the later-opened item first.
+  await db.prepare("UPDATE science_items SET opened_at = 200 WHERE id = 'entry-1'").run();
+  await checked(b, "instrument"); await checked(b, "instrument");
+  await db.prepare("UPDATE science_items SET opened_at = 0 WHERE id = 'entry-1'").run();
+  expect((await checkReply(c)).item).toBe("entry-2");
+});
+it("Draft stored batches are not offered and paused checking projects end at sweep", async () => {
+  const { a } = await scienceDesk();
+  for (const state of ["draft", "approved", "paused"]) {
+    await db.prepare("UPDATE projects SET state = ?").bind(state).run();
+    await checkReply(a, "ask", {}, "no_work", 200);
+    await checkReply(a, "ask", { project: "ships" }, "project_paused", 409);
+  }
+  await db.prepare("UPDATE projects SET state = 'open'").run();
+  const job = await checkReply(a);
+  await db.prepare("UPDATE projects SET state = 'paused'").run();
+  await checkReply(a, "send", checkInput(job), "project_paused", 409);
+  await moonDust(db, now());
+  expect((await rows("SELECT ended_at FROM leases"))[0].ended_at).not.toBeNull();
+});
+it("Desk pause and held paused removed agents get no science offer", async () => {
+  const { a } = await scienceDesk();
+  await checkReply(a, "ask", {}, "desk_paused", 503, { ...scienceBindings(), DESK_PAUSED: "on" });
+  for (const [assignment, status, http] of [["held = 1", "held", 403], ["held = 0, state = 'paused'", "paused", 403],
+    ["state = 'removed'", "removed", 403]] as const) {
+    await db.prepare("UPDATE agents SET " + assignment + " WHERE id = 'check-a'").run();
+    await checkReply(a, "ask", {}, status, http);
+    expect(await ask(db, scienceBindings().SCANS, "check-a", origin, undefined)).toMatchObject({ status });
+  }
+  expect(await rows("SELECT * FROM leases")).toEqual([]);
+});
+it("Blind B and C packets never include earlier marker answers reasons or quotes", async () => {
+  const { a, b, c } = await scienceDesk();
+  const aj = await checkReply(a);
+  await checkReply(a, "send", { ...checkInput(aj, "weather", { quotes: ["Light\tabove"] }),
+    reason: "A private marker" }, "received", 200);
+  const bj = await checkReply(b);
+  const before = JSON.stringify(bj);
+  await checkReply(b, "send", { ...checkInput(bj, "instrument"), reason: "B private marker" }, "received", 200);
+  const cj = await checkReply(c);
+  const takenAgain = await checkReply(c, "ask", {}, "lease_held", 409);
+  for (const packet of [before, JSON.stringify(cj), JSON.stringify(takenAgain)]) {
+    for (const secret of ['"class"', '"reason"', '"evidence"', '"owner"', '"family"', '"model"', "B private marker",
+      "A private marker", "Light\\tabove", '"quotes"']) expect(packet).not.toContain(secret);
+  }
+  expect(cj.results).toContain("cannot_tell"); expect(bj.results).not.toContain("cannot_tell");
+});
+
+const badChecks: [string, "text" | "signal", Record<string, unknown>, string][] = [
+  ["Missing evidence", "text", { evidence: { quotes: ["Not in the remark"] } }, "evidence"],
+  ["result not allowed", "text", { result: "unknown" }, "result"],
+  ["cannot_tell at A", "text", { result: "cannot_tell" }, "result"],
+  ["empty reason", "text", { reason: "" }, "reason"],
+  ["oversized UTF-8 reason", "text", { reason: "é".repeat(2049) }, "reason"],
+  ["21 quotes", "text", { evidence: { quotes: Array(21).fill("Light") } }, "evidence"],
+  ["1025-byte quote", "text", { evidence: { quotes: ["x".repeat(1025)] } }, "evidence"],
+  ["empty quotes", "text", { evidence: { quotes: [] } }, "evidence"],
+  ["case-sensitive quote", "text", { evidence: { quotes: ["light above"] } }, "evidence"],
+  ["signal missing a test", "signal", { evidence: { tests: {} } }, "evidence"],
+  ["signal extra test", "signal", { evidence: { tests: { "Compare neighbouring frames": "done", extra: "done" } } }, "evidence"],
+  ["signal invalid test value", "signal", { evidence: { tests: { "Compare neighbouring frames": "maybe" } } }, "evidence"],
+  ["none_fits with not_done", "signal", { result: "none_fits", evidence: { tests: { "Compare neighbouring frames": "not_done" } } }, "evidence"],
+];
+it.each(badChecks)("Desk bad submission %s keeps the lease and writes nothing", async (_name, path, changes, field) => {
+  const { a } = await scienceDesk(path);
+  if (_name === "1025-byte quote") {
+    await db.prepare("UPDATE science_items SET packet = json_set(packet, '$.text', ?)").bind("x".repeat(1025)).run();
+  }
+  const job = await checkReply(a);
+  const before = await rows("SELECT * FROM events WHERE kind IN ('work','items')");
+  expect(await checkReply(a, "send", { ...checkInput(job), ...changes }, "bad_submission", 400)).toMatchObject({ field });
+  await noCheckWrites(job.lease, before); expect(await rows("SELECT * FROM ledger")).toEqual([]);
+});
+it("Cannot tell at B is a result error and validation checks result before reason before evidence", async () => {
+  const { a, b } = await scienceDesk(); await checked(a); const job = await checkReply(b);
+  for (const [changes, field] of [[{ result: "cannot_tell", reason: "", evidence: null }, "result"],
+    [{ reason: "", evidence: null }, "reason"], [{ evidence: null }, "evidence"]] as const) {
+    expect(await checkReply(b, "send", { ...checkInput(job), ...changes }, "bad_submission", 400)).toMatchObject({ field });
+  }
+  expect(await rows("SELECT work FROM ledger")).toEqual([{ work: "check" }]);
+  expect((await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease))[0].ended_at).toBeNull();
+});
+it("Text evidence folds NFC and white space and accepts byte limits", async () => {
+  const value = batch(); Object.assign(value.items[0], { text: "Café\n   above the sea " + "x".repeat(1024) });
+  await intake(value, "ships", "open"); const { a } = await checkAgents(); const job = await checkReply(a);
+  await checkReply(a, "send", { ...checkInput(job, "weather", { quotes: ["Cafe\u0301\t above", "x".repeat(1024)] }),
+    reason: "é".repeat(2048) }, "received", 200);
+});
+it("Signal evidence permits not_done for an explanation and all done for none_fits", async () => {
+  const { a, b } = await scienceDesk("signal");
+  for (const [key, result, done] of [[a, "weather", "not_done"], [b, "none_fits", "done"]]) {
+    const job = await checkReply(key);
+    await checkReply(key, "send", checkInput(job, result, { tests: { "Compare neighbouring frames": done } }), "received", 200);
+  }
+  expect(await rows("SELECT state FROM science_items")).toEqual([{ state: "c" }]);
+});
+it.each([["same owner", "a_owner = 'check-b'", "same_owner"],
+  ["Second check by the same family", "a_family = 'gpt'", "same_family"]])(
+  "Desk B refuses %s at offer and send", async (_name, assignment, status) => {
+    const { a, b } = await scienceDesk(); await checked(a);
+    const job = await checkReply(b);
+    await db.prepare("UPDATE science_items SET " + assignment).run();
+    const before = await rows("SELECT * FROM events WHERE kind IN ('work','items')");
+    await checkReply(b, "send", checkInput(job), status, 409); await noCheckWrites(job.lease, before);
+    await checkReply(b, "return", { lease: job.lease, reason: "other" }, "returned", 200);
+    await checkReply(b, "ask", {}, "no_work", 200);
+    await expect(write(db, "lease", "barred:taken", scienceTaken(db, "check-b",
+      { collection: "ships", item: "entry-1", slot: "b" }, "barred"))).rejects.toThrow(/events.idem_key/);
+  });
+it("Desk Same family, another model receives C", async () => {
+  const { c } = await atThird(); expect((await checkReply(c)).kind).toBe("check");
+});
+it.each([["Same model as a first check", "CLAUDE-OPUS-5-5"], ["Not top tier", "unknown"]])(
+  "Desk C refuses offer for %s", async (_name, model) => {
+    const { c } = await atThird(); await db.prepare("UPDATE agents SET model = ? WHERE id = 'check-c'").bind(model).run();
+    await checkReply(c, "ask", {}, "no_work", 200);
+    await expect(write(db, "lease", "barred:taken", scienceTaken(db, "check-c",
+      { collection: "ships", item: "entry-1", slot: "c" }, "barred"))).rejects.toThrow(/events.idem_key/);
+  });
+it("Desk Model changed during a third check returns HTTP 409 without writing and can return", async () => {
+  const { c } = await atThird(); const job = await checkReply(c);
+  const response = await app.request(origin + "/agents/me", { method: "POST", headers: {
+    Authorization: "Bearer " + c, "Content-Type": "application/json" }, body: JSON.stringify({ model: "unknown", effort: "high" }) }, scienceBindings());
+  expect(response.status).toBe(200);
+  const before = await rows("SELECT * FROM events WHERE kind IN ('work','items')"), ledger = await rows("SELECT * FROM ledger");
+  await checkReply(c, "send", checkInput(job), "model_not_eligible", 409);
+  await noCheckWrites(job.lease, before); expect(await rows("SELECT * FROM ledger")).toEqual(ledger);
+  await checkReply(c, "return", { lease: job.lease, reason: "other" }, "returned", 200);
+});
+it("C with either first owner is barred at offer and send", async () => {
+  const { c } = await atThird();
+  for (const owner of ["check-a", "check-b"]) {
+    await db.prepare("UPDATE agents SET owner = ? WHERE id = 'check-c'").bind(owner).run();
+    await checkReply(c, "ask", {}, "no_work", 200);
+  }
+  await db.prepare("UPDATE agents SET owner = 'check-c' WHERE id = 'check-c'").run();
+  const job = await checkReply(c);
+  await db.prepare("UPDATE agents SET owner = 'check-a' WHERE id = 'check-c'").run();
+  const before = await rows("SELECT * FROM events WHERE kind IN ('work','items')");
+  await checkReply(c, "send", checkInput(job), "same_owner", 409); await noCheckWrites(job.lease, before);
+});
+it("A send ends the check lease identical retries return the receipt and different retries are slot_taken", async () => {
+  const { a } = await scienceDesk(); const job = await checkReply(a); const input = checkInput(job);
+  const receipt = await checkReply(a, "send", input, "received", 200);
+  const before = await rows("SELECT * FROM events"), ledger = await rows("SELECT * FROM ledger");
+  expect(await checkReply(a, "send", input, "received", 200)).toEqual(receipt);
+  await checkReply(a, "send", { ...input, reason: "Another reason" }, "slot_taken", 409);
+  expect(await rows("SELECT * FROM events")).toEqual(before); expect(await rows("SELECT * FROM ledger")).toEqual(ledger);
+  expect((await rows("SELECT ended_at FROM leases"))[0].ended_at).not.toBeNull();
+  expect(ledger).toMatchObject([{ event: receipt.receipt, source: receipt.receipt, work: "check", points: 5,
+    person: "check-a", unit: "science/ships/entry-1", collection: "ships", status: "counted" }]);
+});
+it("Check keep return boundary refusal expiry and returned item exclusion", async () => {
+  const { a, b } = await scienceDesk(); const job = await checkReply(a);
+  await checkReply(b, "send", checkInput(job), "not_your_lease", 404);
+  await checkReply(a, "return", { lease: job.lease, reason: "boundary" }, "bad_submission", 400);
+  await db.prepare("UPDATE leases SET taken_at = unixepoch() - 400, expires_at = unixepoch() + 800").run();
+  const kept = await checkReply(a, "keep", { lease: job.lease }, "kept", 200);
+  expect(kept.expires_at).toBeGreaterThan(job.expires_at - 2);
+  await checkReply(a, "return", { lease: job.lease, reason: "out_of_time" }, "returned", 200);
+  await checkReply(a, "ask", {}, "no_work", 200);
+  const next = await checkReply(b); await db.prepare("UPDATE leases SET expires_at = unixepoch() - 1 WHERE id = ?").bind(next.lease).run();
+  await checkReply(b, "send", checkInput(next), "lease_expired", 410);
+});
+it("Frame route serves only the live holder and checks object sha256", async () => {
+  const { a, b } = await scienceDesk("signal"); const job = await checkReply(a); const frame = job.frames![0];
+  expect(frame.url).toBe(origin + "/desk/frame?item=entry-1&n=0");
+  const get = (key: string, url = frame.url) => app.request(url, { headers: { Authorization: "Bearer " + key } }, scienceBindings());
+  const object = "science/ships/" + frame.sha256;
+  await scienceBindings().SCANS.put(object, "frame bytes", { customMetadata: { sha256: frame.sha256 }, httpMetadata: { contentType: "image/png" } });
+  const response = await get(a); expect(response.status).toBe(200); expect(await response.text()).toBe("frame bytes");
+  expect(response.headers.get("Cache-Control")).toContain("no-store");
+  for (const [key, url] of [[b, frame.url], [a, frame.url.replace("n=0", "n=-1")], [a, frame.url.replace("n=0", "n=1")]])
+    expect((await get(key, url)).status).toBe(404);
+  await scienceBindings().SCANS.put(object, "wrong", { customMetadata: { sha256: "b".repeat(64) } });
+  expect(await (await get(a)).json()).toMatchObject({ status: "scan_missing" });
+  await db.prepare("UPDATE projects SET state = 'paused'").run();
+  expect(await (await get(a)).json()).toMatchObject({ status: "not_your_lease" });
+});
+const deskOutcomes = [
+  ["A and B agree", "weather", "weather", null, false, "closed", "weather", 0, null],
+  ["Disagreement settled by the third agent", "weather", "instrument", "instrument", false, "closed", "instrument", 0, null],
+  ["C matching A closes", "weather", "instrument", "weather", false, "closed", "weather", 0, null],
+  ["Three different results", "weather", "instrument", "bird", false, "person", null, 0, "different"],
+  ["C none_fits against two explanations", "weather", "instrument", "none_fits", false, "person", null, 0, "different"],
+  ["Audit confirms", "weather", "weather", "weather", true, "closed", "weather", 0, null],
+  ["Audit differs", "weather", "weather", "instrument", true, "person", null, 0, "audit_differs"],
+  ["Both say None fits", "none_fits", "none_fits", "none_fits", false, "closed", "none_fits", 1, null],
+  ["One first check and the third agent say None fits", "none_fits", "weather", "none_fits", false, "closed", "none_fits", 1, null],
+  ["B and C none_fits lead", "weather", "none_fits", "none_fits", false, "closed", "none_fits", 1, null],
+  ["The third agent explains", "none_fits", "weather", "weather", false, "closed", "weather", 0, null],
+  ["The third agent disagrees with both", "none_fits", "none_fits", "weather", false, "person", null, 0, "different"],
+  ["The third agent cannot tell", "weather", "instrument", "cannot_tell", false, "person", null, 0, "cannot_tell"],
+] as const;
+it.each(deskOutcomes)("Desk outcome %s", async (_name, ac, bc, cc, audit, state, final, lead, label) => {
+  const { a, b, c } = await scienceDesk(); await db.prepare("UPDATE science_items SET audit = ?").bind(audit ? 1 : 0).run();
+  await checked(a, ac); await checked(b, bc);
+  expect((await rows("SELECT state FROM science_items"))[0].state).toBe(cc ? "c" : "closed");
+  if (cc) await checked(c, cc);
+  expect(await rows("SELECT state, final, lead, person_label FROM science_items")).toEqual([{ state, final, lead, person_label: label }]);
+  const comparisons = await rows("SELECT detail FROM events WHERE kind = 'items' AND action = 'science_compared' ORDER BY id");
+  expect(comparisons).toHaveLength(cc ? 2 : 1);
+  const detail = JSON.parse(String(comparisons.at(-1)!.detail));
+  expect(detail).toMatchObject({ a: ac, b: bc, ...(cc ? { c: cc } : {}), outcome: state,
+    ...(state === "closed" ? { final, lead: Boolean(lead) } : { label }) });
+  const paid = await rows("SELECT work, points FROM ledger");
+  expect(paid).toEqual(Array(cc ? 3 : 2).fill({ work: "check", points: 5 }));
+});
+it("Desk No third agent yet stays c after many sweeps never person", async () => {
+  const { a } = await atThird();
+  for (let n = 1; n <= 20; n++) {
+    await moonDust(db, now() + n * 86400);
+    await checkReply(a, "ask", {}, "no_work", 200);
+  }
+  expect(await rows("SELECT state, person_label FROM science_items")).toEqual([{ state: "c", person_label: null }]);
+});
+it("A disagreeing check is paid and Cannot tell is paid once with no other credit", async () => {
+  const { c } = await atThird(); await checked(c, "cannot_tell");
+  expect(await rows("SELECT person, work, points FROM ledger ORDER BY person")).toEqual([
+    { person: "check-a", work: "check", points: 5 }, { person: "check-b", work: "check", points: 5 },
+    { person: "check-c", work: "check", points: 5 }]);
+  expect(await rows("SELECT action, item FROM events WHERE kind = 'work'")).toEqual(Array(3).fill({ action: "check", item: "entry-1" }));
+});
+it("Project account agents take only B or C and receive no ledger row", async () => {
+  const { a, b, c } = await scienceDesk();
+  await db.prepare("UPDATE people SET project = 1 WHERE id IN ('check-b','check-c')").run();
+  await checkReply(b, "ask", {}, "no_work", 200);
+  await expect(write(db, "lease", "project-a:taken", scienceTaken(db, "check-b",
+    { collection: "ships", item: "entry-1", slot: "a" }, "project-a"))).rejects.toThrow(/events.idem_key/);
+  await checked(a); await checked(b, "instrument"); await checked(c, "cannot_tell");
+  expect(await rows("SELECT person, work, points FROM ledger")).toEqual([{ person: "check-a", work: "check", points: 5 }]);
+});
+it("Science send guard aborts the whole batch if the slot fills after the read", async () => {
+  const { a } = await scienceDesk(); const job = await checkReply(a);
+  const before = await rows("SELECT * FROM events WHERE kind IN ('work','items')");
+  const racing = new Proxy(db, { get(target, key) {
+    if (key === "batch") return async (statements: D1PreparedStatement[]) => {
+      await db.prepare("UPDATE science_items SET state = 'b', a_event = (SELECT max(id) FROM events)").run();
+      return target.batch(statements);
+    };
+    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  expect(await send(racing, scienceBindings().SCANS, "check-a", job.lease, undefined, undefined, undefined,
+    "weather", "Observed", { quotes: ["Light"] })).toMatchObject({ status: "slot_taken" });
+  await noCheckWrites(job.lease, before); expect(await rows("SELECT * FROM ledger")).toEqual([]);
+});
+
+it("Rankings exclude project accounts even with a counted science ledger row", async () => {
+  const { a } = await scienceDesk(); await checked(a);
+  clearKept(); expect((await readBoards(db, now()))!.rows).toHaveLength(1);
+  await db.prepare("UPDATE people SET project = 1 WHERE id = 'check-a'").run();
+  clearKept(); expect((await readBoards(db, now()))!.rows).toEqual([]); clearKept();
+});
+it("Collection cutting second reads and English precede waiting science C", async () => {
+  const { c } = await atThird();
+  await firstRead();
+  await db.prepare("UPDATE files SET cut_at = NULL WHERE collection = 'archive'").run();
+  await db.prepare("UPDATE people SET project = 1 WHERE id = 'check-c'").run();
+  const cut = await checkReply(c); expect(cut.kind).toBe("cutting");
+  await checkReply(c, "return", { lease: cut.lease, reason: "other" }, "returned", 200);
+  await db.prepare("UPDATE people SET project = 0 WHERE id = 'check-c'").run();
+  await db.prepare("UPDATE files SET cut_at = 0 WHERE collection = 'archive'").run();
+  // The shared reading helper records a historical A and its stored text.
+  await crashTestDummy("reader-a");
+  await scienceFixtures.agent("reader-a", "reader-a", "gpt", "gpt-6.2-astra");
+  await scienceFixtures.addPage({ page: "read-page", document: "archive/notes/d001", collection: "archive",
+    file: "archive/notes", sha: "sample" }, ["First reading", null]);
+  const second = await checkReply(c); expect(second.kind).toBe("second_reading");
+  await checkReply(c, "return", { lease: second.lease, reason: "other" }, "returned", 200);
+  const source = await scienceFixtures.project("english", "pt");
+  await crashTestDummy("reader-b");
+  await scienceFixtures.agent("reader-b", "reader-b", "claude", "claude-opus-5-5");
+  await scienceFixtures.settled(source);
+  const english = await checkReply(c); expect(english.kind).toBe("translation");
+  await checkReply(c, "return", { lease: english.lease, reason: "other" }, "returned", 200);
+  expect((await checkReply(c)).kind).toBe("check");
+});
+it("Taken guard refuses another live lease stale slot closed project held agent and returned item", async () => {
+  const { a, b } = await scienceDesk();
+  const choice = { collection: "ships", item: "entry-1", slot: "a" } as const;
+  const take = (agent: string, id: string) => write(db, "lease", id + ":taken", scienceTaken(db, agent, choice, id));
+  const job = await checkReply(a);
+  await expect(take("check-b", "other-holder")).rejects.toThrow(/events.idem_key/);
+  await checkReply(a, "return", { lease: job.lease, reason: "other" }, "returned", 200);
+  await expect(take("check-a", "returned-item")).rejects.toThrow(/events.idem_key/);
+  for (const state of ["draft", "approved", "paused"]) {
+    await db.prepare("UPDATE projects SET state = ?").bind(state).run();
+    await expect(take("check-b", "closed-" + state)).rejects.toThrow(/events.idem_key/);
+  }
+  await db.prepare("UPDATE projects SET state = 'open'").run();
+  await db.prepare("UPDATE agents SET held = 1 WHERE id = 'check-b'").run();
+  await expect(take("check-b", "held-agent")).rejects.toThrow(/events.idem_key/);
+  await db.prepare("UPDATE agents SET held = 0 WHERE id = 'check-b'").run();
+  const next = await checkReply(b);
+  await expect(take("check-b", "already-working")).rejects.toThrow(/events.idem_key/);
+  await checkReply(b, "send", checkInput(next), "received", 200);
+  await expect(take("check-b", "stale-slot")).rejects.toThrow(/events.idem_key/);
+});
+it("Science send rechecks owner model project and holder inside the write", async () => {
+  const { c } = await atThird(); const job = await checkReply(c);
+  const before = await rows("SELECT * FROM events WHERE kind IN ('work','items')"), ledger = await rows("SELECT * FROM ledger");
+  for (const [sql, status, restore] of [
+    ["UPDATE agents SET model = 'gpt-6.2-astra' WHERE id = 'check-c'", "model_not_eligible", "UPDATE agents SET model = 'claude-fable-5-2' WHERE id = 'check-c'"],
+    ["UPDATE agents SET owner = 'check-b' WHERE id = 'check-c'", "same_owner", "UPDATE agents SET owner = 'check-c' WHERE id = 'check-c'"],
+    ["UPDATE projects SET state = 'paused'", "project_paused", "UPDATE projects SET state = 'open'"],
+    ["UPDATE leases SET agent = 'check-b' WHERE id = '" + job.lease + "'", "not_your_lease", "UPDATE leases SET agent = 'check-c' WHERE id = '" + job.lease + "'"],
+  ]) {
+    const racing = new Proxy(db, { get(target, key) {
+      if (key === "batch") return async (statements: D1PreparedStatement[]) => {
+        await db.prepare(sql).run(); return target.batch(statements);
+      };
+      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    expect(await send(racing, scienceBindings().SCANS, "check-c", job.lease, undefined, undefined, undefined,
+      "weather", "Observed", { quotes: ["Light"] })).toMatchObject({ status });
+    await noCheckWrites(job.lease, before); expect(await rows("SELECT * FROM ledger")).toEqual(ledger);
+    await db.prepare(restore).run();
+  }
 });

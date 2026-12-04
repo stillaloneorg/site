@@ -109,7 +109,9 @@ export function validateBatch(path: string, text: string | null, projectAccepted
     for (const item of value.items) {
       const common = ["id", "parent", "ref", "date", "limitations"];
       fields(item, "items", [...common, ...(value.path === "text" ? ["text", "context", "image"] : ["frames", "known_objects"])]);
-      nonempty(item.id, "item.id");
+      if (typeof item.id !== "string" || !/^[A-Za-z0-9._-]{1,100}$/.test(item.id)) {
+        throw new Error("item.id must contain 1 to 100 letters, digits, dots, underscores or hyphens");
+      }
       if (ids.has(item.id)) throw new Error("duplicate item id");
       ids.add(item.id);
       if (!parents.has(item.parent)) throw new Error("item.parent must name a parent in this batch");
