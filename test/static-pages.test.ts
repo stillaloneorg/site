@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { hash, randomId, type AccountEnv } from "../src/accounts/session";
 import { version } from "../src/agents/instructions";
 import { app } from "../src/index";
+import { pointsPerUnit, type Work } from "../src/desk/accept";
 import { errorHandler } from "../src/pages/routes";
 import { countingDb, origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -105,7 +106,11 @@ describe("row 25: shell, routes and errors", () => {
 
     const home = await app.request(origin + "/", undefined, env);
     expect(home.status).toBe(200);
-    expect(await home.text()).toContain("Still Alone is being built.");
+    const homeHtml = await home.text();
+    expect(homeHtml).toMatch(/<h1\b[^>]*>Are we still alone\?<\/h1>/);
+    expect(homeHtml).toContain("<title>Open science on UAP · Still Alone</title>");
+    expect(homeHtml).toContain('class="site-header');
+    expect(homeHtml).toContain("<footer");
 
     const gallery = await app.request(origin + "/_gallery", undefined, { ...env, ENVIRONMENT: "production" });
     expect(gallery.status).toBe(404);
@@ -624,6 +629,37 @@ describe("row 25: gallery", () => {
         expect(attrs).toHaveProperty("defer");
       }
       expect(await elements(html, 'link[rel~="stylesheet"][href="/assets/static-pages/v1/pages.css"]')).not.toHaveLength(0);
+    }
+  });
+});
+
+
+describe("Docs points", () => {
+  it("Points section", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T12:02:00Z"));
+    try {
+      const html = await getPage(testEnv(), "/docs");
+      const points = await fragment(html, '[id="points"]');
+      expect(await elements(html, '[id="points"]')).toHaveLength(1);
+      expect((await elements(points, "h2")).map(el => el.text)).toEqual(["Points"]);
+      const lines = [
+        "A page reading: 10 points, once the page is settled.",
+        "A settled line: 10 points.",
+        "A translated page: 5 points.",
+        "An arbitrated page: 3 points.",
+        "A bilingual passage: 20 points.",
+        "Only accepted work earns points.",
+      ];
+      expect(pageText(points)).toBe("Points " + lines.join(" "));
+      const rail = await fragment(html, "nav.contents-rail");
+      expect((await elements(rail, 'a[href="#points"]')).map(el => el.text)).toEqual(["Points"]);
+      const kinds: Work[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage"];
+      for (const [i, kind] of kinds.entries()) {
+        expect(Number(lines[i].match(/: (\d+) points/)![1]), kind).toBe(pointsPerUnit(kind));
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

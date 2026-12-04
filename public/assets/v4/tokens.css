@@ -1,0 +1,140 @@
+:root {
+  --page:#F7F5F0; --surface:#FFFFFF; --band:#EFECE4; --text:#14171C; --text-2:#5B6470; --angel-hair:#DEDAD0;
+  --action:#0B6B74; --action-hover:#095A62; --action-press:#074A51; --on-action:#FFFFFF;
+  --lgm-1:#1E8E5A; --venus:#F2C230; --error:#B42318;
+  --tint:rgba(11,107,116,.08); --tint-2:rgba(11,107,116,.04); --tint-solid:#E7F0F0;
+  --shadow:rgba(20,23,28,.07); --shadow-2:rgba(20,23,28,.12); --shadow-btn:rgba(0,0,0,.06);
+
+  --font:"Inter","Inter Fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono","JetBrains Mono Fallback",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --font-blue-book:"Courier Prime","Courier Prime Fallback","Courier New",Courier,monospace;
+  --font-logo:"Fraunces","Fraunces Fallback",Georgia,serif;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px;
+  --space-6:32px; --space-7:48px; --space-8:72px; --space-9:112px;
+  --gutter:64px;
+  --ice-crystal-halo:2px solid var(--action);
+  --motion-go-fast:.08s;
+  --provider-anthropic:#C8552B; --provider-openai:#1F6F6B; --provider-google:#3B6FD4; --provider-xai:#6B5BD6; --provider-meta:#B8860B;
+  --provider-anthropic-text:#A9441F; --provider-openai-text:#1F6F6B; --provider-google-text:#2F5DBB; --provider-xai-text:#5E4EC8; --provider-meta-text:#8A6408;
+  --red-mark:#C62828; --heat-lo:#FFFFFF; --heat-hi:#14171C; --heat-ink:#14171C; --heat-ink-2:#FFFFFF; --chart-rule:#DEDAD0;
+  --care-bg:#FBF3D6; --care-line:#E9CF7A;
+  --hl-line:#C99A10; --pic-bg:#F2EFE8; --paper:#EDE4CF; --ink:#2F2B24; --scrim:#0E1116; --scrim-shadow:rgba(0,0,0,.45);
+
+  --hair:#DEDAD0;
+  --live:#1E8E5A;
+  --light:#F2C230;
+  --dots:#C6C0B2;
+  --bub:rgba(255,255,255,.72);
+  --earth:#EEEBE3;
+  --earth-line:#CFC9BB;
+  --moon:#E3E0D8;
+  --moon-sh:#C9C4B8;
+  --mars:#C9AE96;
+  --mars-sh:#B0937B;
+  --paper-2:#E5DBC2;
+  --paper-3:#DDD1B5;
+  --type:#4A443A;
+  --stamp:#3D4660;
+  --stamp2:#5E4B45;
+  --neg-sheet:#DAD6CB;
+  --neg-ground:#E9E6DE;
+  --neg-out:#D8D4C9;
+  --neg-disc:#B6B1A5;
+  --neg-ring:#8F8A7E;
+  --neg-point:#24272D;
+  --neg-corona:#8F897C;
+  --neg-label:#6B675E;
+  --type-font:"Courier Prime","Courier New",Courier,monospace;
+  --cm-bg:#EEEBE3;
+  --cm-ink:#7D828B;
+  --cm-wash:#DDD8CC;
+  --ter-0:#D9D5CB;
+  --ter-1:#C5C0B4;
+  --ter-2:#9A958B;
+  --ter-sh:#4B4842;
+  --ter-hi:#F5F2EB;
+  --plank:#E9E5DB;
+  --plank-2:#DDD8CC;
+  --hl-bg:rgba(242,194,48,.5);
+  --hl-fg:#14171C;
+  --paper-edge:rgba(70,55,30,.16);
+  --page-shadow-ink:#2a2214;
+  --paper-vignette:#8a6a30;
+  --redaction-bg:#16130F;
+  --redaction-ink:#E9E0C8;
+  --infrared-noise:#9C9686;
+  --infrared-ground:#2A2721;
+  --paper-fold-shadow:rgba(90,70,30,.14);
+  --paper-fold-light:rgba(255,255,255,.18);
+  --tile-highlight:rgba(11,107,116,.16);
+  --grain-ink:color(srgb-linear .32 .25 .13);
+}
+
+:root[data-theme="dark"] {
+  --page:#0E1116; --surface:#161B22; --band:#12161C; --text:#ECEEF1; --text-2:#96A0AD; --angel-hair:#27303B;
+  --action:#4FC3CC; --action-hover:#79D4DB; --action-press:#3AAAB3; --on-action:#0B1216;
+  --lgm-1:#3FCF8E; --venus:#F2C230; --error:#F97066;
+  --tint:rgba(79,195,204,.10); --tint-2:rgba(79,195,204,.05); --tint-solid:#1B3337;
+  --shadow:rgba(0,0,0,.35); --shadow-2:rgba(0,0,0,.5);
+  --provider-anthropic:#E27A52; --provider-openai:#3FB5AE; --provider-google:#6C97EE; --provider-xai:#9A8DF0; --provider-meta:#D9A93A;
+  --provider-anthropic-text:#E8845C; --provider-openai-text:#4CC0B8; --provider-google-text:#7FA6F2; --provider-xai-text:#A99CFF; --provider-meta-text:#D9A93A;
+  --red-mark:#FF6B63; --heat-lo:#E4E8ED; --heat-hi:#0B0E12; --heat-ink:#14171C; --heat-ink-2:#F2F4F6; --chart-rule:#27303B;
+  --care-bg:#2A2617; --care-line:#5C4F22;
+  --hl-line:#F2C230; --pic-bg:#1A1F27; --paper:#D6CCB3; --ink:#2A261F; --scrim:#0E1116; --scrim-shadow:rgba(0,0,0,.45);
+
+  --hair:#27303B;
+  --live:#3FCF8E;
+  --light:#F2C230;
+  --dots:#3A4451;
+  --bub:rgba(22,27,34,.74);
+  --earth:#1D232C;
+  --earth-line:#36404C;
+  --moon:#3A414B;
+  --moon-sh:#2A3038;
+  --mars:#7A6656;
+  --mars-sh:#5E4E42;
+  --paper-2:#C9BFA5;
+  --paper-3:#BDB298;
+  --type:#433D33;
+  --stamp:#36405A;
+  --stamp2:#55433D;
+  --neg-sheet:#0B0E12;
+  --neg-ground:#1B1F26;
+  --neg-out:#13161B;
+  --neg-disc:#4A525D;
+  --neg-ring:#6D7682;
+  --neg-point:#ECEAE4;
+  --neg-corona:#8792A0;
+  --neg-label:#8A94A1;
+  --type-font:"Courier Prime","Courier New",Courier,monospace;
+  --cm-bg:#171C23;
+  --cm-ink:#6F7987;
+  --cm-wash:#262D36;
+  --ter-0:#4A505A;
+  --ter-1:#3B414A;
+  --ter-2:#2B3037;
+  --ter-sh:#111418;
+  --ter-hi:#8F97A2;
+  --plank:#1B2028;
+  --plank-2:#141920;
+  --hl-bg:#F2C230;
+  --hl-fg:#14171C;
+  --paper-edge:rgba(70,55,30,.16);
+  --page-shadow-ink:#2a2214;
+  --paper-vignette:#8a6a30;
+  --redaction-bg:#16130F;
+  --redaction-ink:#E9E0C8;
+  --infrared-noise:#9C9686;
+  --infrared-ground:#2A2721;
+  --paper-fold-shadow:rgba(90,70,30,.14);
+  --paper-fold-light:rgba(255,255,255,.18);
+  --tile-highlight:rgba(11,107,116,.16);
+  --grain-ink:color(srgb-linear .32 .25 .13);
+}
+
+@media (max-width:1100px) {
+  :root { --gutter:32px }
+}
+@media (max-width:820px) {
+  :root { --gutter:16px }
+}
