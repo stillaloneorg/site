@@ -29,7 +29,7 @@ A Document page SHALL show the document's state from its units, open lines, file
 #### Scenario: Paused wins over English pending
 - **GIVEN** a settled Portuguese document with no ready English round in a collection that is paused
 - **WHEN** a visitor opens its Document page
-- **THEN** it shows "The original has been settled. This collection is paused." and not "English is pending."
+- **THEN** it shows "The original has been settled. This collection is paused." and not "Translation is checked next."
 
 ### Requirement: Published text comes from a checked copy
 A job SHALL claim each published document without a copy before any GitHub call, SHALL read its landed files from its environment's archive by the blob ids its publication recorded, SHALL check that the set of paths and the SHA-256 of each decoded file, `file.yaml` included, equal the E6's, and SHALL then write one private object and make the document visible, with its search rows, in one database batch. A document whose files do not match SHALL get a failed copy and no object. Overlapping runs SHALL never copy or index a document twice. A Document page SHALL read the published text only from that object. The job SHALL make no GitHub call when no published document lacks a copy.
@@ -63,7 +63,7 @@ Search SHALL look only in copied, published documents with no held page, SHALL a
 - **THEN** no passage of it is returned
 
 ### Requirement: Scans are served only under current rights
-The scan route SHALL serve a page's scan only when the page exists, its document has no held page, its scan may be shown, the requested fingerprint matches, and, on staging, the request is signed in; otherwise it SHALL return 404 with no image. It SHALL send `Cache-Control: private, no-cache` and never a public cache or bucket address. A page whose scan is shown only by the holder SHALL link to the holder's address and SHALL NOT proxy it.
+The scan route SHALL serve a page's scan only when the page exists, its document has no held page, its scan may be shown, the requested fingerprint matches, and, on staging, the request is signed in; otherwise it SHALL return 404 with no image. It SHALL send `Cache-Control: private, no-cache` to a signed-out request and `private, no-store` to a signed-in one, and never a public cache or bucket address. A page whose scan is shown only by the holder SHALL link to the holder's address and SHALL NOT proxy it.
 
 #### Scenario: A replaced object
 - **GIVEN** a shown scan whose stored object's SHA-256 differs from the unit's fingerprint
@@ -101,8 +101,8 @@ A published Document page SHALL show its E6 commit and pull request in its envir
 
 #### Scenario: Through sign-in
 - **GIVEN** a signed-out visitor on a Document page with two lines waiting
-- **WHEN** they follow "Open this document in Review" and sign in
-- **THEN** Review offers a line of that document
+- **WHEN** they follow "Open this document in Review", whether the public Review line (M-15) is on `main` or not, and sign in
+- **THEN** any line shown before sign-in and the line offered after it are of that document
 
 #### Scenario: A malformed return
 - **GIVEN** a sign-in link whose return is `/review/line?document=x&collection=y`
@@ -122,7 +122,7 @@ Archive and Document pages SHALL be readable and navigable without scripts, SHAL
 - **THEN** every step works through links and forms
 
 ### Requirement: Collection and file pages show sourced progress
-A collection page SHALL exist only for a registry project of kind `collection` in state `open` or `paused`, SHALL take its progress from `collection_totals` with its stale rule, and SHALL show a gap when that row is missing or stale. A file page SHALL list the file's current documents other than `d000`, without held documents, with their state words.
+Every `/archive/<project>/…` route and the scan route SHALL answer only for a registry project of kind `collection` in state `open` or `paused`, and SHALL otherwise return the shared 404; each SHALL set `Cache-Control: private, no-cache` itself. A collection page SHALL take its progress from `collection_totals` with its stale rule, and SHALL show a gap when that row is missing or stale. A file page SHALL list the file's current documents other than `d000`, without held documents, with their state words.
 
 #### Scenario: A paused collection
 - **GIVEN** a paused collection with three settled pages of ten
@@ -130,8 +130,8 @@ A collection page SHALL exist only for a registry project of kind `collection` i
 - **THEN** it shows "This collection is paused.", its progress figures and no "Join"
 
 #### Scenario: A draft project
-- **WHEN** a visitor opens `/archive/<id>` of a draft project
-- **THEN** the response is the shared 404
+- **WHEN** a visitor opens `/archive/<id>`, one of its file or Document pages, or a scan of one of its pages, for a draft project whose page list is synced
+- **THEN** each response is the shared 404 with no image
 
 ### Requirement: The reader keeps the published lines and their numbers
 The Document page of a published document SHALL show each line of the published original with its number, SHALL keep blank lines and their numbers, SHALL escape all text other than the archive's marks, and SHALL show each English block beside the original lines of its range.
