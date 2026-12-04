@@ -1,23 +1,27 @@
 ## Context
 
-This change stamps row 14's nightly manifest on Algorand once a day, from a post-quantum account. Row 14 (`add-nightly-stamp`, approved with (a) on its five questions, P126, not built) writes `proofs/<date>/manifest.txt` in the archive with a nightly GitHub workflow, stamps it on Bitcoin with the OpenTimestamps client and opens one pull request that Fred merges. This change adds steps to that workflow. Facts come from:
+This change stamps row 14's nightly manifest on Algorand once a night, from a post-quantum account. Row 14 (`add-nightly-stamp`, approved with (a) on its five questions, P126) writes `proofs/<date>/manifest.txt` in the archive with a nightly GitHub workflow, stamps it on Bitcoin with the OpenTimestamps client and opens one pull request that Fred merges. Its site half is on `main` (`a5e41b3`). Its archive half is four patches, not yet applied, for the recreated `archive-staging` (row 14 task 7.1; `14-panel/prompts/review-fixes/build-add-nightly-stamp-archive/`). This change adds steps to that workflow. Facts come from:
 
 - `08-brainstorm/algorand-stamp-research.md`, read 2026-12-03 from primary pages only and cited as R1 to R7;
-- row 14's design on `feat/add-nightly-stamp` (`16f83b5`);
-- `main` at `a360505`.
+- row 14's design at first on `feat/add-nightly-stamp` (`16f83b5`); this text was checked on 2026-12-04 against row 14 as merged: `main` at `a5e41b3` (`openspec/changes/add-nightly-stamp/`, `docs/nightly-stamp-cost.md`, decisions 185 to 188) and the four archive patches, whose `stamp.yml` is the one patch `0004` leaves (Row 14 as merged, below);
+- `main` at `a360505`;
+- the Algorand engineer's reply, pasted by Fred (P191).
 
 | Fact | Where | Consequence here |
 | --- | --- | --- |
 | Native Falcon-1024 accounts (`pqsig`, scheme `f1`) have been on MainNet since consensus v42, round 64,318,659, 2026-08-22. The logic-signature route and its 4-transaction group are superseded | R1, research section 0 [verified; measured] | One ordinary transaction per stamp, signed with Falcon-1024 (D-3) |
-| A Falcon-signed transaction's minimum fee is 3,000 µAlgo. The minimum balance is 100,000 µAlgo. A note of up to 1,024 bytes adds nothing. Under congestion, the node's threshold is the fee per byte times the whole signed transaction's length | R2 [verified] | 0.003 ALGO a stamp at a flat fee; a congested night is refused and retried (D-5, Risks) |
+| A Falcon-signed transaction's minimum fee is 3,000 µAlgo. The minimum balance is 100,000 µAlgo. A note of up to 1,024 bytes adds nothing. Under congestion, the node's threshold is the fee per byte times the whole signed transaction's length | R2 [verified] | 0.003 ALGO a stamp at a flat fee [estimated until the TestNet run measures the fee paid, task 5.2]; a congested night is refused and retried (D-5, Risks) |
 | The Python SDK sets the fee per byte unless `flat_fee` is set; its own Falcon example sets `flat_fee = True` and `fee = 3000` | `py-algorand-sdk` v2.12.0 `transaction.py` and `examples/falcon.py` [verified by the Grok review; same example as R1 1.17] | `flat_fee=True`, fee 3,000, suggested fee ignored (D-5) |
 | A zero-ALGO payment to oneself with the digest in its note is the smallest stamp; a box needs an application and costs minimum balance per byte | R3 [verified; computed] | The note (D-2, Question 2) |
 | The Python SDK 2.12 signs with `Falcon1024AlgorandSigner`; the key comes from `mnemonic.to_pq_seed(words, b"f1")` and `algorand_falcon.falcon1024.Signer.generate(seed)`; 25 words for 32 random bytes come from `mnemonic.from_master_derivation_key` | R1 1.17, 1.18 [verified] | The key is made and used by the same Python code; no algokey, no node software on Fred's Mac (D-3) |
 | An algod node gives a transaction's Merkle proof in its block (`GET /v2/blocks/{round}/transactions/{txid}/proof`: `idx`, `proof`, `stibhash`, `treedepth`, `hashtype` `sha512_256`); a leaf is SHA512-256("TL" ‖ txid ‖ stibhash) | R3 3.11 [verified]; free MainNet endpoint answered today [measured]; go-algorand `data/bookkeeping/txn_merkle.go`, `protocol/hash.go` [verified] | Git keeps the proof and the block header, so the stamp can be checked against the block without an indexer (D-6, D-7) |
 | Nodely's free algod and indexer endpoints are archival, need no token and have no SLA. From 2027-01-01 they allow 128,000 requests a day and 5 a second for scripts. The indexer's `note-prefix` takes standard base64 and is a prefix match; results come in pages (`next`) | R3 3.6, 3.9, R4 [verified]; base64 required, by a live call [verified by the Grok review] | Strict match, all pages read (D-5) |
 | GitHub schedules can be delayed or dropped at busy times; the shortest interval is 5 minutes; secrets are redacted in logs, "not guaranteed" | R5 [verified] | Row 14's 02:30 run is off the hour; the key is read by one step, which runs code from the default branch (D-5) |
-| An Algorand engineer advised a GitHub Actions schedule for a regular frequency, and a small server only for a stamp per event | P161 | GitHub Actions now (Question 1) |
+| An Algorand engineer advised a GitHub Actions schedule for a regular frequency, and a small server only for a stamp per event | P161 | GitHub Actions (Question 1, answered) |
+| The engineer's reply: the archive is a Git repository; a GitHub Actions job in it stamps on chain; the key is kept in GitHub's secrets and signs there; "you are PQ as long as the full GitHub infra is PQ". He suggested stamping the commit hash that lands on `main`, on each merge | P191 (pasted by Fred) | Where it runs and where the key lives is settled as this design's default (Question 1). His caveat is stated wherever the stamp is described (D-3, Risks, task 4.5). The manifest's SHA-256 is stamped, not the commit hash (D-1); one stamp a night at launch (The end goal) |
+| The engineer did not answer whether `algorand-falcon` 0.1.0 with the Python SDK is the right way to sign from a native Falcon account in an unattended job | P171, P191 | An assumption, proven on TestNet before MainNet (task 5.5) |
 | Row 14 writes one manifest per UTC date, once. It upgrades every pending proof each night and commits only named files under `proofs/` on `stamp/nightly`; one pull request carries every unmerged night. With no open pull request it restarts `stamp/nightly` from `main`. It has no secret. The desk mirrors a night's `manifest.txt`, `manifest.txt.ots` and `status.json` until the night is confirmed, and reads nothing else | row 14 `design.md` D-1 to D-6 | `algorand.json` sits beside them; the desk is unchanged (What this changes in row 14) |
+| Row 14's workflow as merged does its D-4 steps 1 to 6 in ONE shell step ("Upgrade and submit nightly proofs"), after a checkout of `main` with `persist-credentials: false`, a `.ots` virtual environment and `node --test` of three named test files. That step first copies `main`'s `scripts/` to `$RUNNER_TEMP/scripts` and runs only that copy. When the Bitcoin stamp fails, it deletes that date's `manifest.txt` and `.ots` before committing. The job runs only when `github.repository == 'stillaloneorg/archive-staging'`, on `ubuntu-24.04` | archive patches `0002`, `0004` | The Algorand steps go between two halves of that step (D-5). A night without a Bitcoin stamp has no manifest, so it gets no Algorand stamp either |
 | The Roadmap promises "Every night, the fingerprint of everything added to the record is written to Algorand" and "1 ALGO pays for hundreds of stamps" | `src/pages/roadmap.tsx`, `strengthen-algorand-roadmap` (P147) | Built as promised; 1 / 0.003 = 333 stamps per ALGO [computed] |
 
 ## Goals / Non-Goals
@@ -32,8 +36,8 @@ Goals:
 
 Non-goals:
 
-- More than one stamp a day, or a stamp per event (research R6).
-- The desk knowing about the stamp, or any page showing it (Question 5).
+- More than one stamp a night, or a stamp per document or per event (The end goal).
+- The desk knowing about the stamp, or any page showing it (Question 5; the Document page's icon is row 16's).
 - A donation address (row 28).
 - A logic signature or an application.
 - MainNet before launch.
@@ -43,6 +47,8 @@ Non-goals:
 ### D-1. What is stamped
 
 The SHA-256 of each `proofs/<date>/manifest.txt`, which is the digest row 14's Bitcoin proof commits to and its `status.json` records as `manifest_sha256`. There is no new digest. Each manifest gets one Algorand stamp. A date without a manifest gets none, and a manifest more than 7 days old when first seen gets none (D-5 step 4).
+
+The manifest lists every changed archive file with the SHA-256 of its bytes (row 14 D-3), so each document is provable on its own from the first night: its files' hashes are lines of a manifest whose digest is on the chain. The engineer suggested the Git commit hash alone (P191); it is not what is stamped, because Git's commit hash is SHA-1 (row 14 D-3: the archive uses SHA-1 object ids). The manifest names the commit it covers on its `head` line, so that hash is inside what is stamped.
 
 ### D-2. The transaction
 
@@ -75,7 +81,9 @@ The lease makes the network refuse a second transaction with the same sender and
 
 - **The account.** A new native Falcon-1024 account (`f1`), used for nothing but stamps.
 - **Made by the same code that signs.** `scripts/algorand-stamp.py new-key` draws 32 random bytes and prints their 25 words (`mnemonic.from_master_derivation_key`) and the address (`to_pq_seed(words, b"f1")`, `Signer.generate`, `Falcon1024AlgorandSigner`), and writes nothing. `scripts/algorand-stamp.py address` reads the words at a hidden prompt and prints the address, so Fred can check a paper copy. Making the key with the code that signs removes any doubt about two tools deriving the same address (research 1.21) and spares Fred Algorand's node software.
-- **Where the key lives.** The words are the GitHub Actions secret `ALGORAND_STAMP_MNEMONIC`. The address is a repository variable, `ALGORAND_STAMP_ADDRESS`, which is not secret. `archive-staging` holds the TestNet pair; `archive` holds the MainNet pair at launch. The step derives the key in memory and writes it nowhere.
+- **Where the key lives.** The words are the GitHub Actions secret `ALGORAND_STAMP_MNEMONIC`. The address is a repository variable, `ALGORAND_STAMP_ADDRESS`, which is not secret. `archive-staging` holds the TestNet pair; `archive` holds the MainNet pair at launch. The step derives the key in memory and writes it nowhere. The engineer confirmed this place (P191).
+- **What is post-quantum, and what is not.** The signature on the chain is post-quantum (Falcon-1024). The key's custody is only as strong as GitHub's: in the engineer's words, "you are PQ as long as the full GitHub infra is PQ" (P191). No text of this change, in the archive or anywhere else, claims more than that.
+- **The signing library is an assumption.** That `py-algorand-sdk` 2.12.x with `algorand-falcon` 0.1.0 is the right way to sign from a native Falcon account in an unattended job was asked of the engineer and not answered (P171, P191). The TestNet run proves it before any MainNet step (task 5.5).
 - **Why the words, not a key file.** algokey's key-file format is not documented (R1) [not found].
 - **Packages.** `py-algorand-sdk` 2.12.x and `algorand-falcon` 0.1.0 go in their own file, `scripts/algorand-requirements.txt`, with every dependency's hash. They are installed in their own virtual environment, `.algorand`, so neither the OpenTimestamps client's packages nor a failed install touch the other (D-5).
 
@@ -96,13 +104,13 @@ The script chooses the network from `GITHUB_REPOSITORY` alone. It reads `GET /v2
 
 ### D-5. The steps in row 14's run
 
-Three steps go after row 14's stamp (its D-4 step 3) and before its commit (step 5), each marked to continue on error:
+Row 14's merged workflow does its D-4 steps 1 to 6 in one shell step, "Upgrade and submit nightly proofs" (Row 14 as merged). The build splits that step in two: the first half ends after the Bitcoin stamp (D-4 steps 1 to 4), and the second half (steps 5 and 6: staging the named files, the commit, the push, the pull request and row 14's own failure) begins with the values the first half sets (`OPEN`, `LEASE`, `STAMP_FAILED`), passed through `$GITHUB_ENV`. Three steps are added, each marked to continue on error:
 
-1. **Setup**, with no secret. It checks out the default branch into `.main/`, so the script and its requirements come from `main` and never from `stamp/nightly`, which is only data here. Then it creates `.algorand` from `.main/scripts/algorand-requirements.txt` with `--require-hashes`.
-2. **Tests**, with no secret: `python -m unittest` in `.main/scripts/`.
-3. **Stamp**, the only step given `ALGORAND_STAMP_MNEMONIC`: `.algorand/bin/python .main/scripts/algorand-stamp.py stamp proofs`, run in the proof branch's working tree.
+1. **Setup**, with no secret, after row 14's `.ots` install and while the working tree is still the `main` checkout. It creates `.algorand` from `scripts/algorand-requirements.txt` with `--require-hashes`.
+2. **Tests**, with no secret, right after row 14's tests: `.algorand/bin/python -m unittest discover -s scripts -p 'test_algorand_*.py'`.
+3. **Stamp**, between the two halves, the only step given `ALGORAND_STAMP_MNEMONIC`: `.algorand/bin/python "$RUNNER_TEMP/scripts/algorand-stamp.py" stamp proofs`, run in the proof branch's working tree. `$RUNNER_TEMP/scripts` is the copy of `main`'s scripts that row 14's first half makes before it checks out `stamp/nightly`, so the script never comes from the proof branch, which is only data here. Row 14's checkout keeps no token (`persist-credentials: false`), and this step is given none.
 
-After row 14's push and pull request, a last step fails the run when any of the three failed, and GitHub sends Fred its failed-run notice. Row 14's commit names `algorand.json` too, so a night whose only change is a new `algorand.json` is still committed.
+After row 14's push and pull request, a last step fails the run when any of the three failed, and GitHub sends Fred its failed-run notice. Row 14's staging of named files includes `algorand.json` too, so a night whose only change is a new `algorand.json` is still committed.
 
 `stamp` does this:
 
@@ -185,19 +193,19 @@ The README says which address is the project's for each network, from which roun
 
 **What the check proves.** The manifest's bytes existed before that round's block time, and the project's post-quantum account signed them.
 
-**What it does not prove.** Check 4 trusts whoever serves the header. Today that is any archival node, the stranger's own included (about 2 TB in 2023 [verified: R3 3.10]). Which source lasts until 2040, or whether state proofs should anchor the header, is engineer question E1.
+**What it does not prove.** Check 4 trusts whoever serves the header. Today that is any archival node, the stranger's own included (about 2 TB in 2023 [verified: R3 3.10]). Which source lasts for decades, or whether state proofs should anchor the header, is not answered here: Fred dropped that question to the engineer (E1, P171). Nor does a stamp prove the key was never taken from GitHub: the signature is post-quantum, and the key's custody is only as strong as GitHub's (D-3).
 
 ## What this changes in row 14
 
-The build edits row 14's archive files after row 14 is merged. Row 14's approved text changes only in these places:
+The build edits row 14's archive files after row 14's archive patches are merged in the recreated `archive-staging` (row 14 task 7.1). Row 14's approved text changes only in these places:
 
 - **D-1.** The workflow has one secret, `ALGORAND_STAMP_MNEMONIC`, given to the Algorand stamp step alone, and one variable. Row 14's "No secret" holds for every other step.
 - **D-4.**
-  - Step 3 is followed by this change's three steps (D-5).
-  - Step 5's named files gain `algorand.json`.
+  - The one shell step that does steps 1 to 6 is split after step 3's Bitcoin stamp; this change's stamp step goes between the halves, and its setup and tests go after row 14's own (D-5).
+  - Step 5's named files gain `algorand.json`: the `find` that stages `manifest.txt`, `manifest.txt.ots` and `status.json` also stages it.
   - "Files change only when a night is stamped, its proof is upgraded or it is confirmed" gains "or it gets its Algorand stamp".
   - After step 6, the run fails if an Algorand step failed.
-- **Requirement "Proofs live in the archive and are upgraded until confirmed".** "Only the named files" now includes `algorand.json`. When this proposal is rebased on row 14's merged names (task 2.3), that requirement becomes a MODIFIED delta of `nightly-stamp` in this change.
+- **Requirement "Proofs live in the archive and are upgraded until confirmed".** "Only the named files" now includes `algorand.json`. That requirement becomes a MODIFIED delta of `nightly-stamp` in this change once row 14's change is archived into `openspec/specs/` (task 2.6); today it is on `main` only as the unarchived change `add-nightly-stamp`, and a MODIFIED delta needs the archived spec.
 - **Not changed:**
   - The manifest, its date rule and its bytes.
   - `status.json`.
@@ -206,6 +214,21 @@ The build edits row 14's archive files after row 14 is merged. Row 14's approved
   - The site's Worker, D1 and pages.
 
 An Algorand failure never fails row 14's Bitcoin steps. The run's final failure is reported after the Bitcoin proofs are pushed.
+
+### Row 14 as merged: corrections of 2026-12-04
+
+This proposal was written before row 14 landed. It was checked against `main` at `a5e41b3` and the four archive patches (`stamp.yml` as patch `0004` leaves it). Each correction below is applied in this text:
+
+1. **Source.** Row 14's design on `feat/add-nightly-stamp` (`16f83b5`) became `main` at `a5e41b3` and the four archive patches (Context).
+2. **"Built and merged".** Row 14's site half is merged. Its archive half is four patches that go into the recreated `archive-staging` (row 14 task 7.1, after row 13's staging run and decision 184's recreation). This change's archive pull request waits for that merge, not for `main` (proposal → Depends on; tasks 2.3, 2.5).
+3. **Separate steps.** The text placed three workflow steps "after row 14's stamp (its D-4 step 3) and before its commit (step 5)". As merged, steps 1 to 6 are one shell step, so it is split in two, with the values the second half needs passed through `$GITHUB_ENV` (D-5).
+4. **Scripts from `main`.** The text checked out `main` a second time into `.main/` and ran `.main/scripts/algorand-stamp.py`. Row 14 already runs from a `main` checkout and copies `main`'s `scripts/` to `$RUNNER_TEMP/scripts` before it switches to `stamp/nightly`. The second checkout is dropped. Setup reads `scripts/algorand-requirements.txt` from the `main` checkout, and the stamp runs `$RUNNER_TEMP/scripts/algorand-stamp.py` (D-5).
+5. **Tests.** The text had `python -m unittest` in `.main/scripts/`. It is now `.algorand/bin/python -m unittest discover -s scripts -p 'test_algorand_*.py'`, run in the `main` checkout after row 14's `node --test` of its three named test files (D-5).
+6. **Named files.** Row 14 stages the named files with one `find` for `manifest.txt`, `manifest.txt.ots` and `status.json`; `algorand.json` joins that list (What this changes in row 14).
+7. **A failed Bitcoin stamp.** Row 14 as merged deletes that date's `manifest.txt` and `.ots` before committing. Such a night has no manifest, so it gets no Algorand stamp either, and the next date's manifest covers it (Context table).
+8. **The `nightly-stamp` delta.** The text said row 14's spec "is not on `main` yet" and that the delta would be written "at rebase". It is on `main` as the unarchived change `add-nightly-stamp`. A MODIFIED delta needs it archived into `openspec/specs/`, so the delta waits for that (proposal → Modified Capabilities; task 2.6).
+
+Checked and unchanged: `.github/workflows/stamp.yml`, its cron `30 2 * * *`, `concurrency` group `stamp`, the branch `stamp/nightly` and the pull request "Stamp proofs", `proofs/<date>/manifest.txt`, `manifest.txt.ots` and `status.json` with `manifest_sha256`, the manifest's `repository` and `head` lines, the `.ots` virtual environment, row 14 tasks 7.1 and 7.4, and the job's `if: github.repository == 'stillaloneorg/archive-staging'`, which task 7.4 changes at launch.
 
 ## Owner's steps
 
@@ -239,7 +262,7 @@ python3 -m venv ~/algorand-stamp-venv
    ```
 4. Fund the address at https://lora.algokit.io/testnet/fund, where the TestNet dispenser's old address now leads [verified: research R5, and a 301 redirect read 2026-12-03]. It is free.
 
-**Launch (MainNet)**, on Fred's word, with row 14 task 7.4, after he approves the cost.
+**Launch (MainNet)**, on Fred's word, with row 14 task 7.4, after he approves the cost and after the TestNet run has proven the signing library (task 5.5).
 
 1. Make the MainNet key the same way, then write the 25 words on paper and keep them offline. They are the only backup.
 2. Check the paper copy: type the words from paper at the hidden prompt. The address printed must be the one from step 1.
@@ -253,9 +276,9 @@ python3 -m venv ~/algorand-stamp-venv
    ```bash
    gh variable set ALGORAND_STAMP_ADDRESS --repo stillaloneorg/archive
    ```
-4. From his own wallet, send the float chosen in Question 3 to the address. The transfer itself costs his wallet's fee: 0.001 ALGO from an ordinary account, 0.003 from a post-quantum one [verified: R2 2.1].
+4. From his own wallet, send 10 ALGO to the address (P170 "275.3"). The transfer itself costs his wallet's fee: 0.001 ALGO from an ordinary account, 0.003 from a post-quantum one [verified: R2 2.1].
 
-**If a key leaks.** Whoever holds it can spend the float, sign notes from the project's address and rekey the account away. In that case:
+**If a key leaks.** Whoever holds it can spend what is left of the 10 ALGO, sign notes from the project's address and rekey the account away. In that case:
 
 1. Make a new key and set it as above.
 2. Move what is left, if the account is still the project's.
@@ -263,17 +286,17 @@ python3 -m venv ~/algorand-stamp-venv
 
 Only stamps recorded in the archive's Git count as the project's, so a note signed by a thief and not merged by Fred is not one.
 
-## Later rungs
+## The end goal (P191)
 
-The frequency is one setting, the `cron` line of `stamp.yml`, now `30 2 * * *`. It can usefully rise only once row 14 writes a manifest more often than once per UTC date. Each faster rung is its own change, with its cost put to Fred then. Research R6 gives the costs (26.28 ALGO a year hourly, 1,576.8 a minute) and the schedulers. Nothing here is built or shaped for them.
+One stamp a night at launch (P191, "296"). The end goal is one record per document and per science result, reached through hourly stamps, as traction and donations allow; in Fred's words, "lets start with nightly at launch ... thats why we decided to start with nightly and increase the frequency with the end-goal". At launch size that goal is about 345,000 transactions and 1,000 ALGO; hourly is about 26 ALGO a year [estimated: P191]. Each step is its own change, with its cost put to Fred then. Nothing here is built for it: no flag, no setting, no queue.
 
 ## Expected cost (P21, P155)
 
 | Item | Daily | Source |
 | --- | --- | --- |
-| Fees | 0.003 ALGO a stamp; 1.095 ALGO a year; at most 0.021 ALGO in one night after a backlog | [computed: R2 2.6; D-5 step 4] |
+| Fees | 0.003 ALGO a stamp; 1.095 ALGO a year; at most 0.021 ALGO in one night after a backlog | [estimated: R2 2.6, until the TestNet run measures the fee paid, task 5.2; computed from it: D-5 step 4] |
 | Minimum balance | 0.1 ALGO held. Closing the account returns it minus the closing fee of 0.003 ALGO | [verified: R2 2.8; R2 2.1] |
-| Float | Question 3 | — |
+| Funding | 10 ALGO from Fred at the start (P170 "275.3"): about 3,300 stamps, about nine years at one a night | [computed: (10 − 0.1) / 0.003] |
 | Staging | 0 (TestNet) | [verified: R5] |
 | GitHub minutes | About 1 more minute a night (a second virtual environment, one send, under a minute's wait) in private `archive-staging`, about 30 a month. That is $0 within the free plan's $12 of included compute, or $0.18 a month if it were billed [computed: 30 × $0.006]. 0 once the archive is public | [estimated: R5; measured at the staging run, task 5.2] |
 | Node requests | About 12 a night: params, search, account, send, about 5 waits, pending, header and proof. Limit from 2027: 128,000 a day | [estimated: count of D-5's calls; R4] |
@@ -284,12 +307,14 @@ The frequency is one setting, the `cron` line of `stamp.yml`, now `30 2 * * *`. 
 
 - **Congestion.** At a flat 3,000 µAlgo the transaction is refused when the fee per byte times its ~3.2 KB exceeds 3,000 [verified: R2 2.7], and a later run tries again within the 7-day window.
 - **The free endpoint.** Nodely's free tier has no SLA and tightens its limits on 2027-01-01; a failed night is retried. Its backup hostnames exist [verified: R4] and are not used, to keep one path.
-- **Two new packages in the step that holds the key.** They are pinned with hashes, in their own environment, and run from `main`. `algorand-falcon` has had one release, 0.1.0 [verified: PyPI]. A hostile package could take the float and sign notes from the address (Owner's steps, "If a key leaks").
+- **Two new packages in the step that holds the key.** They are pinned with hashes, in their own environment, and run from the copy of `main`'s scripts. `algorand-falcon` has had one release, 0.1.0 [verified: PyPI]. A hostile package could take the float and sign notes from the address (Owner's steps, "If a key leaks").
 - **Who can read the secret.** Anyone who can merge a workflow change to the archive's default branch can read it; today that is Fred.
+- **The key's custody is GitHub's.** The signature on the chain is post-quantum; the key is only as safe as GitHub's secrets and runners ("you are PQ as long as the full GitHub infra is PQ", P191). A thief of the key can take at most the 10 ALGO and sign notes that are not in the archive's Git (Owner's steps, "If a key leaks").
+- **The signing library is unproven.** If `algorand-falcon` 0.1.0 with the Python SDK fails on TestNet, MainNet waits and the question goes back to Fred (task 5.5).
 - **The orphaned stamp of a lost commit.** It costs 0.003 ALGO (D-5) and is accepted.
 - **GitHub drops or delays a scheduled run.** The next run covers it, as for row 14. In a public repository with no activity for 60 days the schedule is disabled [verified: R5]. With no merges there are no new manifests to stamp, but row 14's upgrades also stop; that is row 14's to handle at launch.
 - **`hashlib` without SHA512-256.** Some Python builds lack SHA512-256. The check then says so and exits 1 [estimated: depends on the OpenSSL Python is built with; tested on macOS and Linux, task 4.4].
-- **Checking decades from now** needs a trusted source of block headers (E1).
+- **Checking decades from now** needs a trusted source of block headers. The question (E1) was dropped by Fred (P171); today any archival node, the stranger's own included, serves the header.
 - **The chain's consensus is not yet post-quantum.** The account's signature is, and the chain's history is sealed by Falcon-signed state proofs; block agreement still uses Ed25519 [verified: R1 1.9, 1.12].
 
 ## Rollback
@@ -307,11 +332,14 @@ Keep every `algorand.json`. There is nothing to roll back in the site.
 | Native Falcon accounts exist or not | `platform-facts.md` section 9: the May 2026 post against the technology page | Both right at their dates; native since v42, 2026-08-22 [measured] (research section 0) |
 | Stamps per ALGO | `strengthen-algorand-roadmap`'s fact line: "the minimum fee of 0.001 ALGO gives about a thousand stamps per ALGO" | A Falcon-signed transaction costs 0.003, so 333 per ALGO. The Roadmap's own words ("hundreds") still hold; the fact line is out of date and is reported to the integrator (task 7.2), not changed here |
 | The workflow holds no secret | row 14 D-1 | One secret, read by one step that runs code from `main` (What this changes in row 14) |
-| A private repository to cooperate in | the engineer's advice (P161) | Question 1 (c), not suggested: a second credential that writes to the archive |
-| A small server per event | the engineer's advice (P161) | The site's existing minute job covers it (research R6); not built |
+| A private repository to cooperate in | the engineer's advice (P161) | Not built: his reply (P191) puts the job and the key in the archive repository itself |
+| A small server per event | the engineer's advice (P161) | Not built: one stamp a night at launch; per document and result is the end goal (The end goal) |
+| Stamp the Git commit hash that lands on `main`, on each merge | the engineer's reply (P191) | The manifest's SHA-256, once a night: Git's commit hash is SHA-1, and the manifest names every file's own hash and the `head` commit (D-1) |
 | Make the key with algokey (the documented tool) | the research's first reading of R1 | The same Python code that signs makes the key: no node software on Fred's Mac, and no doubt about two tools agreeing (Neon review) |
 
 ## Questions put to Fred
+
+Kept as asked, with their options. Fred answered all five (P170, P172, P191); the answers are under Answers below, and this design builds only what he chose.
 
 1. **Where does the stamp run?**
    - (a) **Steps in row 14's nightly workflow in the archive (GitHub Actions).**
@@ -419,14 +447,26 @@ Keep every `algorand.json`. There is nothing to roll back in the site.
 
 ## Answers
 
-Not answered yet.
+Fred answered Questions 2 to 5 on 2026-12-03 at about 22:20 in the chat of S-041 (P170). He sent Question 1 to the Algorand engineer (P172), whose reply he pasted on 2026-12-04 at about 10:20 in the chat of S-043 (P191). The same message settled the frequency at launch ("296"). Each is recorded in `14-panel/decisoes.md`. The answers below are the decision.
+
+1. **Where does the stamp run?** **Chosen: (a)**, the engineer's answer (P191, 2026-12-04; 275.1, P172). Fred's words: "275.1 this should be a question to the engineer, i cant answer now what is the best setup" (P172). The engineer replied: "GitHub actions offer basically 100% of the automation you need ... Keys can be stored in GitHub secretes and manage transaction signing (note: you are PQ as long as the full GitHub infra is PQ)". The stamp runs as a GitHub Actions job in the archive repository, in row 14's nightly workflow, with the key as that repository's secret. His caveat is part of the answer: the signature on the chain is post-quantum, and the key's custody is only as strong as GitHub's. No text claims more (D-3, Risks, task 4.5).
+2. **Where on the chain does the stamp go?** **Chosen: (a)** ("275.2a", P170): the note of a zero-ALGO payment from the stamping account to itself.
+3. **How much does the MainNet account hold?** **Chosen: 10 ALGO**, Fred's own figure ("275.3 i will fund it myself 10 ALGO in the beginning and let it run nightly, then we increase frequency once we receive donations", P170). That is about nine years of nightly stamps at 0.003 ALGO [computed], and 10 ALGO is the most a leaked key can take (Owner's steps, Expected cost).
+4. **Where do ALGO donations go?** **Chosen: (a)** ("275.4a", P170): to a separate account Fred holds; he tops up the stamping account from it. The address is row 28's.
+5. **What do visitors see of the Algorand stamp now?** **Chosen: (a)** ("275.5a but ideally we'd have probably an icon in each page that takes it to explorer of that transaction proof", P170): nothing new on the site in this change. The icon on each Document page that opens the stamp's transaction in a public explorer is row 16's (`add-archive-and-document-pages`), drawn in its mockup for his approval; its reader of each document's stamp is approved at about $0 a month and is built only once this proposal is approved (P179 "283.5a"). That icon's words, and any later copy about the stamp, say no more than the engineer's caveat allows.
+
+**Frequency at launch ("296", P191, 2026-12-04).** Fred's words: "ok so lets start with nightly at launch, prepare the answer to the engineering saying that this our objective to move to a per-document/result record, but that number depends on traction and donations, thats why we decided to start with nightly and increase the frequency with the end-goal". One stamp a night at launch. The end goal is one record per document and per science result, reached through hourly stamps as traction and donations allow (The end goal). Only the nightly stamp is built.
+
+**What is stamped (P191, integrator's synthesis).** The SHA-256 digest of row 14's nightly manifest, which lists every changed archive file with its hash, so each document is provable on its own from the first night. Git's commit hash alone, the engineer's suggestion, is not stamped, because it is SHA-1 (D-1).
+
+**Still an assumption (P191).** The signing-library question (is `algorand-falcon` 0.1.0 with the Python SDK the right way to sign from a native Falcon account in an unattended job; P171) was asked and not answered. It is proven by the TestNet run before MainNet (task 5.5). The fee of 0.003 ALGO a stamp is [estimated] until that run measures it (task 5.2). Engineer question E1, which source of block headers lasts for decades, was dropped (P171).
 
 ## Ease of use first, efficiency second (P123)
 
 - **Volunteers** install, run and read nothing. Agents' instructions and every page are unchanged.
-- **Fred** does a once-only setup on his Mac (a clone and a virtual environment) and a few short steps per network, then tops up a float about every year or two.
+- **Fred** does a once-only setup on his Mac (a clone and a virtual environment) and a few short steps per network, then funds the MainNet account once with 10 ALGO, about nine years of stamps.
 - **A stranger** checks a stamp with one command and nothing to install.
-- **Efficiency.** One transaction a day of about 3.2 KB, one more minute of a run that already exists, no new server, table, cron or page byte, and no code in the site.
+- **Efficiency.** One transaction a night of about 3.2 KB, one more minute of a run that already exists, no new server, table, cron or page byte, and no code in the site.
 
 ## Review notes
 
@@ -455,7 +495,7 @@ Draft `bf5b4d8` was reviewed by Astra (Codex `gpt-6.2-astra`, high, read-only), 
 | Drop the easter-egg naming task | Astra 3.2 | Accepted |
 | A deleted secret leaves production green | Astra Other 2 | Accepted: `algorand: key missing` once the address variable is set (D-5 step 1) |
 | Fixtures need a funded TestNet key before Fred sets one up; tests must run without the secret; an idle night's new `algorand.json` must be committed | Neon Other 1, 2; Astra Other 2 | Accepted (tasks 3, 4; D-5) |
-| A `nightly-stamp` delta for the named files | Astra Other 1 | Accepted as task 2.3: row 14's spec is not on `main` yet, so the delta is written at rebase |
+| A `nightly-stamp` delta for the named files | Astra Other 1 | Accepted as task 2.3: row 14's spec is not on `main` yet, so the delta is written at rebase (since 2026-12-04, task 2.6: it waits for row 14's change to be archived) |
 | Closing returns 0.1 ALGO less the closing fee | Grok Other | Accepted (Expected cost) |
 | Record the signed attempt durably before broadcast | Astra 2.1 | Refused: a mid-run commit and push for a 0.003 ALGO, rare case (stated in D-5) |
 | A check script that recomputes the Falcon signature offline | Astra 4.2 | Refused: the scheme is checked on the chain (D-7 step 5); a stamp proves time, not authorship |

@@ -3,8 +3,9 @@
 ### Requirement: Each recent nightly manifest is stamped once on Algorand from a post-quantum account
 After the Bitcoin stamp and before its commit, the archive's nightly workflow SHALL stamp each `proofs/<date>/manifest.txt` on its branch that has no `algorand.json`, under these rules:
 
+- **When.** Only inside row 14's nightly run: one stamping run a night at launch, with no schedule of its own.
 - **Which dates.** Only dates within the last 7 UTC days, oldest first, and at most 7 in one run.
-- **The digest.** The SHA-256 of the manifest's bytes SHALL equal the `manifest_sha256` of that date's `status.json`.
+- **The digest.** The stamp SHALL carry the SHA-256 of the manifest's bytes, never a Git commit hash alone, and that SHA-256 SHALL equal the `manifest_sha256` of that date's `status.json`.
 - **The transaction.** One payment of zero from the project's Falcon-1024 account to itself, with:
   - a flat fee of 3,000 µAlgo;
   - a validity window of 20 rounds;
@@ -120,6 +121,8 @@ Online, it SHALL then check:
 - that one archival indexer shows the transaction signed by the recorded address with `pqsig` scheme `f1`.
 
 The network SHALL come from the record. The default hosts SHALL be replaceable with `--node` and `--indexer`. It SHALL exit 0 only when every check passes, and 3 when the offline checks pass and no node answers.
+
+The archive's README SHALL say that the signature on the chain is post-quantum and that the key's custody is only as strong as GitHub's, and no text of this change SHALL claim more.
 
 #### Scenario: The check confirms a staging stamp
 - **GIVEN** a clone of `archive-staging` holding a night stamped on TestNet
