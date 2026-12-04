@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Contest page shows one contest's round, entries and results
-`GET /contests/:project` SHALL render, for a registry project of kind `contest` in state `approved`, `open` or `paused`, the approved layout A: breadcrumb, header, round strip, Standings when the current round is scored, Entries once a round has opened, Your entries, Candidates for checking, Past rounds, How to enter, and Kit and rules. Every other project id SHALL get the shared 404. The page SHALL work without scripts and SHALL load no script of its own.
+`GET /contests/:project` SHALL render, for a registry project of kind `contest` in state `approved`, `open` or `paused`, the approved layout A: breadcrumb, header, round strip, Standings when the current round is scored, Entries once a round has opened, Your entries, Candidates for checking, Past rounds, How to enter, and Kit and rules once a round file pins a kit. Every other project id SHALL get the shared 404. The page SHALL work without scripts and SHALL load no script of its own.
 
 #### Scenario: A draft or unknown project
 - **GIVEN** a registry project `radio-pulses` in state `draft` and no project `nowhere`
@@ -11,7 +11,7 @@
 #### Scenario: Before the first round
 - **GIVEN** a contest project in state `approved` with no round file
 - **WHEN** a visitor opens its page
-- **THEN** the strip shows "Not open yet", "Opening date pending." and "This contest is waiting to open." with "Read the rules", "Entries received" is 0, the Entries and Standings sections are absent, and Past rounds says "No official rounds yet."
+- **THEN** the strip shows "Not open yet", "Opening date pending." and "This contest is waiting to open." with no action, "Entries received" is 0, the Entries, Standings and Kit and rules sections are absent, and Past rounds says "No official rounds yet."
 
 #### Scenario: Without scripts
 - **GIVEN** a scored current round with three entries and a scored previous round
@@ -19,12 +19,17 @@
 - **THEN** each entry opens with its summary, every link works, the chart is visible, and the hand-off line can be selected
 
 ### Requirement: Receipts are the site's own observations of pull requests
-The contest job SHALL read the contest repository's pull requests only while a registry project of kind `contest` is `open` and has a mirrored round file, and only after importing records in the same run. It SHALL append an observation (pull request, head commit, state, eligibility, observation time) whenever a pull request's head or state differs from its last observation. A revision's receipt time SHALL be the time of the first observation of its head. A head SHALL be eligible only when the compare of the list item's base and head commits changes exactly `entries/<kit>/detect.py` for the kit of an open project's current round file. GitHub's `updated_at`, commit times, typed handles and file contents SHALL NOT decide a receipt or an author; the author SHALL be the pull request's numeric user id with its current login.
+The contest job SHALL read the contest repository's pull requests only while a registry project of kind `contest` is `open` and has a mirrored round file, and only after importing records in the same run. It SHALL append an observation (pull request, head commit, state, GitHub's `closed_at`, eligibility, observation time) whenever a pull request's head or state differs from its last observation. A revision's receipt time SHALL be the job's own clock read after the pulls response that first shows its head, never the tick's scheduled time. A head SHALL be eligible only when the pull request's base is `main` and the compare of the list item's base and head commits changes exactly `entries/<kit>/detect.py` for the kit of an open project's current round file. GitHub's `updated_at`, commit times, typed handles and file contents SHALL NOT decide a receipt or an author; the author SHALL be the pull request's numeric user id with its current login.
 
 #### Scenario: A comment does not make a late push early
 - **GIVEN** a round closing at 23:59:00 UTC, a comment on pull request 9 at 23:58:00 UTC, and a new head pushed at 23:59:30 UTC and first observed at 23:59:50 UTC
 - **WHEN** the job records it
 - **THEN** the head's receipt time is 23:59:50 UTC and it belongs to the next round
+
+#### Scenario: A delayed tick
+- **GIVEN** a tick scheduled at 23:58:00 UTC whose pulls response arrives at 23:59:10 UTC with a head pushed at 23:59:05 UTC, and a close at 23:59:00 UTC
+- **WHEN** the job records the head
+- **THEN** its receipt time is 23:59:10 UTC and it belongs to the next round
 
 #### Scenario: Extra files
 - **GIVEN** a pull request whose head changes `entries/radio-pulses-v1/detect.py` and `README.md`
@@ -47,7 +52,7 @@ The contest job SHALL read the contest repository's pull requests only while a r
 - **THEN** the first shows the new login on all its entries and the second shows "Deleted GitHub account"
 
 ### Requirement: The frozen revision is the last one observed before the close
-Round n's window SHALL be the half-open interval from the close of round n−1 to its own close. At the freeze, each pull request with a revision in the window SHALL be recorded in the round file's `received` with its outcome, and SHALL be admitted only with the head of its last observation strictly before the close, and only if that observation is open and eligible, the revision's review is `approved` with `entry_sha256` equal to its bytes, and its commit carries a `Signed-off-by:` line when Fred approves Departure 2. A revision received at or after the close SHALL wait for a later round. A withdrawal at or after the close SHALL leave the frozen revision entered. The freeze SHALL refuse unless the job has a successful read after the close. A round with no admitted entry SHALL be recorded as `empty`, with no set drawn.
+Round n's window SHALL be the half-open interval from the close of round n−1 to its own close. At the freeze, each pull request with an eligible observation in the window SHALL be recorded in the round file's `received` with its outcome, and SHALL be admitted only with the head of its last observation strictly before the close, and only if it is not withdrawn, that observation is eligible, that commit was not admitted in an earlier round, and the revision's review is `approved` with `entry_sha256` equal to the SHA-256 of the bytes fetched at the freeze. The sign-off check (Departure 2) and the copy rule (Question 3) SHALL apply only as Fred answers them. A pull request SHALL be withdrawn when an observation shows it closed unmerged with GitHub's `closed_at` strictly before the close and no later observation before the close shows it open. A revision received at or after the close SHALL wait for a later round. A withdrawal at or after the close SHALL leave the frozen revision entered. The freeze SHALL refuse unless a complete pulls read started at or after the close. A round with no admitted entry SHALL be recorded as `empty`, with no set drawn.
 
 #### Scenario: Change after the close
 - **GIVEN** pull request 14 with revision A received before the close and revision B received after it
@@ -55,12 +60,12 @@ Round n's window SHALL be the half-open interval from the close of round n−1 t
 - **THEN** A is entered in the round, B shows inside the same row "Received after close" and "This revision can enter a later open round.", and the practice column shows "Revision changed"
 
 #### Scenario: Withdrawal and reopen
-- **GIVEN** pull request 20 closed unmerged by its author one hour before the close, and pull request 21 closed and reopened before the close
+- **GIVEN** pull request 20 closed unmerged by its author at 23:58:40 UTC and first observed closed at 23:59:20 UTC with a close at 23:59:00 UTC, and pull request 21 closed and reopened before the close
 - **WHEN** the round is frozen
 - **THEN** 20 is recorded `withdrawn` and its row shows "Withdrawn before close", and 21 is admitted
 
 #### Scenario: Reviewed bytes only
-- **GIVEN** a revision whose review's `entry_sha256` differs from its bytes
+- **GIVEN** a revision whose review's `entry_sha256` differs from the SHA-256 of the bytes the freeze fetches at its commit
 - **WHEN** the round is frozen
 - **THEN** it is recorded `changed_after_review` and not admitted
 
@@ -91,7 +96,7 @@ Each entry row SHALL show its practice and weekly round outcomes in two labelled
 - **THEN** the file is refused, the last valid copy is still shown, and no code or text from the refused file reaches the page or the log
 
 ### Requirement: Standings follow the published scores and the champion rule
-Standings SHALL be read only from the round file's `standings`, computed from its official results: volunteer entries with status `scored` ordered by published score descending; equal published scores sharing a place and the next place skipping; project entries and the kit baseline unranked and never champion. Every challenger SHALL be compared with the round's incumbent on the same set, the kit incumbent included; a challenger SHALL replace the champion only when its conclusion is `replaces` and its score is the highest unique score among such challengers. An empty or failed round SHALL name no champion and SHALL keep the previous one.
+Standings SHALL be read only from the round file's `standings`, computed from its official results: volunteer entries with status `scored` ordered by published score descending; equal published scores sharing a place and the next place skipping; project entries and the kit baseline unranked and never champion. Every challenger SHALL be compared with the round's incumbent on the same set, the kit incumbent included, and with the kit incumbent instead when Fred answers Question 4 (a) and the incumbent does not score on the set; a challenger SHALL replace the champion only when its conclusion is `replaces` and its score is the highest unique score among such challengers. An empty or failed round SHALL name no champion and SHALL keep the previous one.
 
 #### Scenario: First round over the kit incumbent
 - **GIVEN** round 1 with the kit incumbent as incumbent and one volunteer entry whose conclusion is `replaces`
@@ -122,7 +127,7 @@ Round, entry and delivery files SHALL hold only the fields their typed schemas n
 - **THEN** the file is refused, the previous valid round is still shown, and the log names only the refusal code
 
 ### Requirement: Imports come only from commits Fred merged and agree with each other
-The contest job SHALL import round, entry and delivery files only from first-parent commits of `contests` `main` that came from a pull request Fred merged, as the registry sync does, and SHALL import them whenever a contest project is `approved`, `open` or `paused`. A round file SHALL be checked against its own kit `MANIFEST` and `kit.json` at its `kit_commit`, its project against the registry, and, for the current round of an open project, its kit fingerprint against the registry's. Its results SHALL be bound to its admitted entries, one set, one kit and one scorer, and its standings SHALL name only admitted, scored, non-project entries in score order. Staging SHALL read no contest repository.
+The contest job SHALL import round, entry and delivery files only from first-parent commits of `contests` `main` that came from a pull request Fred merged, as the registry sync does, and SHALL import them whenever a contest project is `approved`, `open` or `paused`. A round file SHALL be checked against its own kit `MANIFEST` and `kit.json` at its `kit_commit`, its project against the registry, and, for the current round of an open project, its kit fingerprint against the registry's. Its results SHALL be bound to its admitted entries, one set, one kit and one scorer; its standings SHALL name only admitted, scored, non-project entries in score order; and a frozen round's `received` SHALL equal the job's own observations for that window. Staging SHALL read no contest repository.
 
 #### Scenario: A direct push
 - **GIVEN** a commit on `contests` `main` that no merged pull request carries
@@ -140,7 +145,7 @@ The contest job SHALL import round, entry and delivery files only from first-par
 - **THEN** the file is refused and the last valid copy is still shown
 
 ### Requirement: Contest events earn nothing
-On import the job SHALL append, when a round leaves `open`, one E2 `work`/`contest` per admitted entry with its entry digest as `programHash`, no `person`, accepted at rate 0 with no ledger row, and E8 `round` events for opened, frozen, published and corrected, each idempotent by its key. A repeated import SHALL append nothing.
+On import the job SHALL append E8 `opened` when a round's phase is first seen `open` and, when a round leaves `open`, one E2 `work`/`contest` per admitted entry with its entry digest as `programHash`, no `person`, accepted at rate 0 with no ledger row, and E8 `round` events for frozen, published and corrected, each idempotent by its key. A repeated import SHALL append nothing.
 
 #### Scenario: Import twice
 - **GIVEN** a frozen round file with three admitted entries

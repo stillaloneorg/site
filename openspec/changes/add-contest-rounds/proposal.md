@@ -21,7 +21,7 @@ Not built here: any scorer, kit or private preparation (row 31); the first publi
 - **Your answers are built as given** (`design.md` → Answers): layout A, results through the Publisher App, you start practice on your machine after each agent review, and every bundled default as suggested.
 - **Agent-first (P184)**: no step of this change asks a person to judge anything. Entry review is row 31's agent; scoring, replay and publication are mechanical runs; checking goes to row 30's agents. What stays a person's, and why, is in `design.md` → "Agent-first (P184)". One visible sentence changes (Departure 1).
 - **Departures from the approved mockup: 4** (`design.md` → Departures): the Docs sentence on who checks candidates, a missing sign-off, close scores, and an author link with no entries; each with (a) build as drawn or (b) the departure. Nothing of a departure is built without your yes.
-- **Three questions** (`design.md` → Questions for Fred): which change builds the first public kit (radio pulses) and when; how a round's size (units per round) is set; and whether a copy of an earlier entry's program is admitted.
+- **Four questions** (`design.md` → Questions for Fred): which change builds the first public kit (radio pulses) and when; how a round's size (units per round) is set, with the weekly ceiling of the scoring machine; how copies of another entry are handled, including a tie-break that amends Q4a; and what challengers are compared with when the champion fails on a new set.
 - **Your steps, all free**: add `contests` to the Publisher App's installation once (288.2a); before launch, turn on GitHub's "Require contributors to sign off on web-based commits" for `contests` and make it public (decisions 213, 214); name the project's GitHub account for project entries. Per entry about 10 to 15 minutes and per week about 20 to 30 minutes hands-on, plus 3.5 to 5 machine hours per round of 20 units with replay and 1 to 1.6 hours per further entry before replay, about as much again with it [estimated: row 31 design D-14, not measured on the scoring machine]. Publication to `contests` `main` stays yours.
 - **Depends on** row 31's build (its tools and `result.v1`), row 23's build (`add-home-and-work`, approved, not built: the Home and Work slots and the copy script `static-pages/v2/pages.js`), and row 30 (`add-checking-engine`, proposal being written: the checking queue). The site part builds and tests on fixtures before any of them lands.
 
@@ -46,7 +46,8 @@ None in `openspec/specs/` (empty until earlier rows are archived). Shared files 
   - `src/desk/export.ts`: the new tables in `tables` (caller: the nightly export; `test/database-operations.test.ts`).
   - `src/tracking/consent.tsx`: `/contests` in the left-out paths (callers: the measurement middleware, `test/tracking.test.ts`).
   - `src/pages/docs.tsx`: the detector-contest item.
-  - `src/agents/agents.txt` (`Version:` raised by one), `test/agent-instructions.test.ts`.
+  - `src/agents/agents.txt` (`Version:` raised by one) and `src/agents/instructions.ts` if it carries the version, `test/agent-instructions.test.ts`.
+  - `src/design/gallery.tsx`: the contest states (caller: the staging gallery route).
   - Row 23's Home and Work modules, once built: the contest parts of the science slots.
 - **Pages:** one new page; no new script; every page stays within the budget (`design.md` → Performance).
 - **Cost:** $0 in new services [estimated: `design.md` → Expected cost].
