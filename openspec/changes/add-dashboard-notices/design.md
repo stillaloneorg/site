@@ -4,16 +4,17 @@ Row 22 built the Dashboard with a Notices section that renders "No notices yet",
 
 What is already kept (on `main`, 3a633f1):
 
-- `ledger` (`migrations/0001_desk.sql`): one row per accepted unit of work, with `person`, `work`, `unit` and `status` (`counted`, `held`, `released`); index `ledger_person_status (person, status)`. For the three kinds of agent work, `person` is the agent's owner and `unit` is the page (`units.id`): `reading` (`src/desk/reading.ts`, written when the page settles) and `translation` and `arbitration` (`src/desk/translation.ts`, one row per page the passages touch). Project accounts get no such row (`p.project = 0`). Human work has other units: `settling` a line id, `bilingual_passage` a flag id.
+- `ledger` (`migrations/0001_desk.sql`): one row per accepted unit of work, with `person`, `work`, `unit` and `status` (`counted`, `held`, `released`); index `ledger_person_status (person, status)`. For the three kinds of agent work, `person` is the agent's owner and `unit` is the page (`units.id`): `reading` (`src/desk/reading.ts`, written when the page settles) and `translation` and `arbitration` (`src/desk/translation.ts`, one row per page the passages touch). Project accounts get no such row (`p.project = 0`). Human work has other units: `settling` a line id (`src/desk/reading.ts`, written when the person settles the line in Review) and `bilingual_passage` a flag id (`src/desk/translation.ts`, written when the person decides a translation flag); both carry the person who decided.
+- `lines` (page in `unit`) and `flags` (English round in `round`); `english` (the round's `document`). All three are read here by primary key only.
 - `units`: one row per page, with its current `document` (after any recut) and `text_use` (`publish` or `held`); indexes on `id` and `units_document`.
 - The `finished` event (`src/desk/publication.ts`, `finish`): written once per published document with `kind = 'finished'`, `idem_key = 'publication:<document>:1'`, `document`, `collection`, `at` (the confirmation time) and `ref`. `publicationState` and row 16's document page read it by that key, through the unique index on `(kind, idem_key)`.
 - Row 16 (`add-archive-and-document-pages`, build PR 126 into its base, not on `main` yet) serves the document page at `/archive/:project/:file/:document` (`archiveDocument`), builds the address with `path(id)` in `src/archive/collection.tsx`, and answers 404 unless the project is a collection in state `open` or `paused` (`src/archive/guard.ts`) and no page of the document is held (`src/archive/state.ts`).
 
 ## Goals / Non-Goals
 
-**Goals:** fill Notices with one line per published document that the person's agents worked on, linking to its page, from one indexed read in the existing batch.
+**Goals:** fill Notices with one line per published document that the person worked on (their agents' accepted work or their own Review work), linking to its page, from one indexed read in the existing batch.
 
-**Non-Goals:** the opt-in email digest (P260: a later proposal of its own); any other kind of notice (badges, disputes, team answers, stamps, holds, points); read state, counts badge, "All notices", per-person settings; a notice table; notices for project accounts (their agents earn no ledger row); any change to the agent, `agents.txt` or the desk.
+**Non-Goals:** the opt-in email digest (P260: a later proposal of its own); any other kind of notice (badges, disputes, team answers, stamps, holds, points); read state, counts badge, "All notices", per-person settings; a notice table; notices for the work of project accounts' agents (it earns no ledger row); any change to the agent, `agents.txt` or the desk.
 
 ## Decisions
 
@@ -21,13 +22,16 @@ What is already kept (on `main`, 3a633f1):
 
 A document is listed when all hold:
 
-1. the signed-in person has a ledger row of work `reading`, `translation` or `arbitration` with `status IN ('counted', 'released')`, and that row's page is now in the document (`units.document` through `ledger.unit`, so a page moved by a recut counts for the document it is in now);
+1. the signed-in person has a ledger row with `status IN ('counted', 'released')` that leads to it:
+   - work `reading`, `translation` or `arbitration` (their agents' work): the row's page is now in the document (`units.document` through `ledger.unit`);
+   - work `settling` (a line they settled by hand in Review): the line's page is now in the document (`lines.unit`, then `units.document`);
+   - work `bilingual_passage` (a translation flag they decided by hand): the flag's English round is for the document (`flags.round`, then `english.document`, the document published with that English);
 2. the document has a `finished` event (published, revision 1);
 3. row 16's page answers for it: its project is a collection in state `open` or `paused`, and none of its pages is held.
 
-This is the owner's wording: documents the person's agents read or translated (arbitration is an agent's choice between two translations). Lines and passages the person settled by hand do not list a document (Question 1 asks whether they should). Work under a hold (`held`) does not list a document until released, as it does not show in "Last six accepted".
+This is the owner's rule: P260 "366b" (documents an agent of the person worked on) and P261 "376.1b" (also documents where the person settled lines or passages by hand). It is the one rule for who gets a notice; nothing else lists a document. A document the person and their agents both worked on, or worked on through many pages, lines and passages, is one line (D-2's `IN` list). A page moved by a recut counts for the document it is in now. Work under a hold (`held`) does not list a document until released, as it does not show in "Last six accepted". Other ledger work (`check`, disputes, science decisions, contests) has no document and lists nothing.
 
-Rejected: the source event's `document` (it is the document at reading time; Astra reproduced a recut page published under another id that this missed); reading `units.reading_a`/`reading_b` and `english` to find agents and then `agents.owner` (three tables and no index by owner, where the ledger already names the owner).
+Rejected: the source event's `document` (it is the document at reading time; Astra reproduced a recut page published under another id that this missed); reading `units.reading_a`/`reading_b` and `english` to find agents and then `agents.owner` (three tables and no index by owner, where the ledger already names the owner); three `UNION ALL` branches, one per kind of unit (each walks the person's ledger rows again: three times the rows for the same answer).
 
 ### D-2. The read
 
@@ -37,40 +41,56 @@ One statement, added as the third in the Dashboard's `db.batch` (after `ownedAge
 SELECT f.id, f.document, f.at FROM events f
 JOIN projects p ON p.id = f.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused')
 WHERE f.kind = 'finished' AND f.idem_key IN (
-  SELECT 'publication:' || u.document || ':1' FROM ledger g JOIN units u ON u.id = g.unit
-  WHERE g.person = ?1 AND g.status IN ('counted', 'released') AND g.work IN ('reading', 'translation', 'arbitration'))
+  SELECT 'publication:' || coalesce(u.document, e.document) || ':1' FROM ledger g
+  LEFT JOIN lines l ON g.work = 'settling' AND l.id = g.unit
+  LEFT JOIN units u ON g.work <> 'bilingual_passage' AND u.id = coalesce(l.unit, g.unit)
+  LEFT JOIN flags x ON g.work = 'bilingual_passage' AND x.id = g.unit
+  LEFT JOIN english e ON e.id = x.round
+  WHERE g.person = ?1 AND g.status IN ('counted', 'released')
+    AND g.work IN ('reading', 'translation', 'arbitration', 'settling', 'bilingual_passage'))
 AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = f.document AND h.text_use = 'held')
 ORDER BY f.at DESC, f.id DESC LIMIT 3
 ```
 
-The `IN` list removes repeats (one probe per document, not per page), and the held and project filters apply before `LIMIT`, so a hidden document leaves its slot to the next one.
+One walk of the person's ledger rows; each row's document is found by primary key (a page directly, a line's page, or a flag's round). The `IN` list removes repeats (one probe per document, not per page, line or passage), and the held and project filters apply before `LIMIT`, so a hidden document leaves its slot to the next one.
 
-Plan on the staging database (`EXPLAIN QUERY PLAN` through `wrangler d1 execute --remote`, 2026-12-04) [measured]: `LIST SUBQUERY` with `SEARCH g USING INDEX ledger_person_status (person=? AND status=?)` and `SEARCH u USING INDEX sqlite_autoindex_units_1 (id=?)`; `SEARCH f USING INDEX sqlite_autoindex_events_1 (kind=? AND idem_key=?)`; `SEARCH h USING INDEX units_document (document=?)`; `SEARCH p USING INDEX sqlite_autoindex_projects_1 (id=?)`; a temporary B-tree for `ORDER BY`. No table scan; no new index.
+Plan on the staging database (`EXPLAIN QUERY PLAN` through `wrangler d1 execute --remote`, 2026-12-04) [measured]: `LIST SUBQUERY` with `SEARCH g USING INDEX ledger_person_status (person=? AND status=?)`, then `SEARCH` by primary key on `l`, `u`, `x` and `e` (`LEFT-JOIN`); `SEARCH f USING INDEX sqlite_autoindex_events_1 (kind=? AND idem_key=?)`; `SEARCH h USING INDEX units_document (document=?)`; `SEARCH p USING INDEX sqlite_autoindex_projects_1 (id=?)`; a temporary B-tree for `ORDER BY`. No table scan; no new index. The synthetic load below, with no `ANALYZE` statistics like staging, gives the same plan.
 
-| | Person's agent rows | Their documents (published) | Time | Rows read |
+| | Person's ledger rows (agents / by hand) | Documents they reach | Time | Rows read |
 | --- | ---: | ---: | ---: | ---: |
-| Staging today: 0 ledger rows, 0 `finished` events, 3 people, 87 events in all [measured] | 0 | 0 | 0.30 ms [measured] | 3 [measured] |
-| Synthetic load, typical volunteer | 400 | 400 (300) | 5 ms [measured, sqlite 3.54] | about 5,000 [estimated] |
-| Synthetic load, heavy volunteer (5% of all pages) | 10,200 | 800 (600) | 12 ms [measured, sqlite 3.54] | about 38,000 [estimated] |
+| Staging today: 0 ledger rows, 0 `finished` events, 3 people, 20 pages, 51 lines, 87 events [measured] | 0 / 0 | 0 | 0.72 ms [measured, D1] | 3 [measured, D1] |
+| 128,733 pages, typical volunteer | 500 / 69 | 547 | 3 ms [measured, sqlite 3.54] | about 6,600 [estimated] |
+| 128,733 pages, heavy volunteer: 5% of all readings and 2,012 lines and 200 passages by hand | 13,874 / 2,212 | 13,874 | 110 ms [measured, sqlite 3.54] | about 161,000 [estimated] |
+| 128,733 pages, settler with no agent: 6,437 lines (5%) and 200 passages | 0 / 6,637 | 6,637 | 75 ms [measured, sqlite 3.54] | about 99,000 [estimated] |
 
-The synthetic load (scratch, not committed): all migrations, 415,000 events, 200,000 pages in 20,000 documents of ten pages, 15,000 published, two readings per page each in the ledger, one page in 997 held. Rows read are counted from the plan (index entry, ledger row and page per agent row; per document one `finished` probe, its pages for the held check and the project) because local D1 does not report them; staging's figure is D1's own. The read grows with the person's agent rows, like the "Last six accepted" read beside it, which also walks all of them to sort. A covering index on `ledger (person, status, work, unit)` would roughly halve it if a Dashboard ever reads slowly; nothing suggests it is needed at the projected 200,000 pages.
+The synthetic load (scratch, not committed; 2026-12-04): all migrations on `main`, 128,733 Blue Book pages in 12,874 documents of ten pages, 75% of them published, one page in 997 held; two readings per page and one line settled by hand per page in the ledger (386,199 rows); a second collection of 10,000 pages with 1,000 English rounds, 2,000 decided flags and 10,000 translation rows; about 410,000 events. Agent pages are spread across documents as the desk hands them out, so a heavy volunteer reaches nearly every published document: the worst case. Times are wall-clock, the best of five warm runs of the sqlite3 shell on a Mac whose load average was 64 at the time; D1 adds its own overhead. Rows read are the rows each plan step visited (`.scanstats`), summed, because local SQLite does not count rows the way D1 bills them; staging's figure is D1's own.
+
+What the rows are: the held check reads every page of each reached published document (about 106,000 of the heavy volunteer's 161,000), the same `NOT EXISTS` row 16 uses for its pages; the person's ledger rows and their page, line or flag lookups are most of the rest. P261's hand work adds the `lines` and `flags` lookups: about 4,400 rows for the heavy volunteer over the agents-only read of the same data (156,900 [estimated, same method]). If a Dashboard ever reads slowly, a partial index on held pages (`units (document) WHERE text_use = 'held'`) would remove most of the held check's rows; nothing suggests it is needed, and this change adds no index.
 
 ### D-3. The line
 
-Each line is one paragraph written by the page:
+Each line is one paragraph written by the page. The newest line (P262 "376.2b"):
+
+```html
+<p>It's out there now: a document you worked on is published: <a href="/archive/c1/f1/d002">c1/f1/d002</a> · 2026-12-04 09:12 UTC</p>
+```
+
+Every older line:
 
 ```html
 <p>A document you worked on is published: <a href="/archive/c1/f1/d001">c1/f1/d001</a> · 2026-12-04 07:41 UTC</p>
 ```
 
-- The sentence is fixed text, the owner's choice in Question 2. The document id is the link text and the address is row 16's `path(document)`; the time is the `finished` event's `at` through the page's existing `utc()`. Nothing from an event's `detail` is printed.
+- These are the only two sentences. The first line in the D-2 order (newest `finished` time) opens with "It's out there now: a document"; every other line opens with "A document". One line alone is the newest and carries the opening; the desk pause notice above the lines does not change which line is newest.
+- The opening "It's out there now:" is a nudge under P140 (words that speak directly to a volunteer may carry one, few and self-contained): it reads as "now public" to anyone who misses the reference, and it appears once on the page. It ships only once the easter-egg list allows it (invariant 8; Answers).
+- The document id is the link text and the address is row 16's `path(document)`; the time is the `finished` event's `at` through the page's existing `utc()`. Nothing from an event's `detail` is printed.
 - Up to three lines, newest `finished` time first, ties by the event's id, larger first.
 
 Departures from the approved drawing (`docs/mockups/dashboard.html`, Notices panel), each only where the drawing does not already hold it:
 
 | Drawn | Built | Why |
 | --- | --- | --- |
-| Three kinds of entry (a dispute accepted, a badge earned, the nightly stamp); no entry for a published document | "A document you worked on is published:" (or the nudge of Question 2, option b, on the newest line only) | P260 adds this kind; the drawing has none. The words await the owner (Question 2, P140). |
+| Three kinds of entry (a dispute accepted, a badge earned, the nightly stamp); no entry for a published document | "It's out there now: a document you worked on is published:" on the newest line, "A document you worked on is published:" on the others | P260 adds this kind; the drawing has none. The words are the owner's (P262). |
 | A second line under the sentence: the item's id in monospace (`us-nara/597821 · p007 · l5`), or an explanation (`Your agents' pages passed 1,000 read twice.`) | The document id inline as the link, in the body font; no explanation | The id is the working link D-7 requires and the sentence explains itself; a monospace second line needs a stylesheet change and a new versioned asset path. |
 | Time as "Today 07:41 UTC" or "Yesterday" | "2026-12-04 07:41 UTC" | The format the page already uses for "Last call" and "Last six accepted"; no relative-date code. |
 | An icon per entry | No icon | One kind of entry; an icon tells the reader nothing more and adds markup. |
@@ -98,7 +118,7 @@ Rejected for the time before row 16 lands: linking to the document's file in the
 
 ### D-6. Cost (P155)
 
-No write, no request from the browser, no subrequest, no email; the Dashboard sends the same one batch with one more statement. Rows read per Dashboard view: about 5,000 for a volunteer with 400 agent rows and about 38,000 for one with 10,200 (D-2) [estimated]. A heavy volunteer opening the Dashboard 100 times a day adds about 115 million rows read a month. Workers Paid includes 25 billion rows read a month and charges $0.001 per million beyond that [estimated: Cloudflare's D1 pricing as read for `docs/d1-size-and-cost.md`; not re-read today]: no charge while the account stays under the included reads, and $0.12 a month for that volunteer if it were already over. No added charge is expected; the owner's approval of this proposal covers that possibility (P155).
+No write, no request from the browser, no subrequest, no email; the Dashboard sends the same one batch with one more statement. Rows read per Dashboard view at 128,733 pages: about 6,600 for a typical volunteer and about 161,000 for a heavy one (D-2) [estimated]. A heavy volunteer opening the Dashboard 100 times a day adds about 480 million rows read a month [estimated: 161,000 × 100 × 30]. Workers Paid includes 25 billion rows read a month and charges $0.001 per million beyond that [estimated: Cloudflare's D1 pricing as read for `docs/d1-size-and-cost.md`; not re-read today]: no charge while the account stays under the included reads, and $0.48 a month for that volunteer if it were already over. No added charge is expected; the owner's approval of this proposal covers that possibility (P155).
 
 ## Performance budget (P21)
 
@@ -107,11 +127,13 @@ Server-rendered, no script beyond the shell's inline script, no added stylesheet
 ## Invariants
 
 - 2 (a failed read is a gap): a failed batch shows "Not available right now" in Notices, never "No notices yet". No shared total is read.
+- 5 (no hidden test page or hold-out data): a line names only a document that is already published to the archive repository and that row 16's page serves; a document with a held page, or in a project that is not an open or paused collection, is never listed. Hidden tests are not built (row 10).
 - 6 (no keys or links in pages or logs): the lines carry document ids and public addresses only; the failure log stays the fixed "Dashboard read failed".
-- 8 and 11 (easter eggs): no easter-egg name in the lines; a nudge ships only if the owner picks it in Question 2.
+- 8 (easter eggs only where `list.md` allows): "It's out there now:" is not on the list today, and the list's rule "Anything a visitor sees … The visible site stays dry" refuses it. The build waits for the owner's yes to the addition in Answers; the line is not a document, a legal text, an error a person must act on or a figure.
+- 11 (easter-egg names): no name from the list appears in the lines. The addition lists a phrase, not a name, so invariant 11 and `test/design.test.ts` do not change.
 - 10 (colours from tokens): no CSS change.
 - 12 (events append-only): read only.
-- 3, 4, 5, 13: untouched; the read shows nothing of another person's reading, decides nothing and pays nothing.
+- 3, 4, 13: untouched; the read shows nothing of another person's reading, decides nothing and pays nothing.
 
 ## Risks / Trade-offs
 
@@ -122,10 +144,31 @@ Server-rendered, no script beyond the shell's inline script, no added stylesheet
 
 Revert the build commit. Nothing is stored, so nothing needs cleaning.
 
-## Questions for Fred
+## Answers
 
-1. **Should hand-settled work list a document too.** (a) Only the person's agents' work (readings, translations, arbitrations), as P260 says and as built in D-1. (b) Also the lines and passages the person settled by hand, so people who help without an agent hear when those documents are published; the read adds one lookup through `lines` and `flags` for those rows. Suggested: (a), because it is what you asked for and the smallest read; (b) can follow if settlers ask.
-2. **The exact words of a line (P140).** (a) Plain on every line: "A document you worked on is published: `<document id>` · `<time>`". (b) The newest line carries one nudge, the older ones stay plain: "It's out there now: a document you worked on is published: `<document id>` · `<time>`" (one nudge in the panel, self-contained: it reads as "now public" to anyone who misses the reference). Suggested: (a), because the same sentence repeats on each line and P140 asks for nudges in few places. The spec carries (a)'s words; an answer (b) changes that requirement in the answers commit, before the build.
+Fred answered both questions on 2026-12-04 in chat S-048 (decisions P261 and P262). The build follows them.
+
+| # | Answer |
+| --- | --- |
+| 1 | "376.1b" (P261, about 19:12): a document is also listed where the person settled lines in Review or decided translation flags by hand, besides their agents' readings, translations and arbitrations; one line per document even when the person and their agents both worked on it (D-1, D-2). |
+| 2 | "376.2b" (P262, 19:16): the newest line reads "It's out there now: a document you worked on is published: <document> · <time>"; every older line reads "A document you worked on is published: <document> · <time>" (D-3). He added that the nudge must be allowed by the project's easter-egg list (invariant 8). |
+
+**The easter-egg list, for the owner's yes.** `list.md` (`stillalone/08-brainstorm/easter-eggs/list.md`, the list invariant 8 names) has no entry for "It's out there now" or any visible phrase, and its section "Where easter eggs must not go" says "Anything a visitor sees: page text, alt text, ARIA labels, URLs, emails. The visible site stays dry." So the phrase is not allowed yet. The smallest addition the list's own rules need (one meaning and one place per entry, the reference stated, unsure facts marked, the proposer named), word for word:
+
+1. A new section after section 7:
+
+   > ## 8. Phrases a volunteer reads (1)
+   >
+   > Phrases, not names: invariant 11 does not apply to them. Each is used only where its row says, in words that speak directly to a volunteer (P140), never in a document, a legal text, an error a person must act on or a figure.
+   >
+   > | phrase | the reference | where it is used | proposed by |
+   > |---|---|---|---|
+   > | `It's out there now:` | "The truth is out there", a television series' tagline (unsure: whether the tagline is a trade mark; the phrase used here is not the tagline, and the series is never named) | opens the newest line of the Dashboard's Notices for a published document, once on the page (`add-dashboard-notices`) | Fred (P262) |
+
+2. In "Where easter eggs must not go", the last words of the visitor bullet become: "The visible site stays dry, except the phrases of section 8, each only where its row says."
+3. The count line "167 entries." becomes "168 entries."
+
+The build does not start until the owner says yes and the addition is in `list.md` (task 0.1). Nothing else in the list changes.
 
 ## Reviews
 
