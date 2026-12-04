@@ -8,11 +8,12 @@ import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments } from "./state";
 import { parseOriginal } from "./text";
+import { Band } from "./browse";
 
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
 type Totals = Record<string, number | undefined>;
 type FileRow = { id: string; documents: number; pages: number; held: number; readable: number; started: number; settled: number; changed: number };
-type Recent = { document: string; title: string | null; title_en: string | null; finished_at: number; contributors: number | null };
+type Recent = { document: string; commit: string; title: string | null; title_en: string | null; finished_at: number; contributors: number | null };
 const number = (n: number) => n.toLocaleString("en-US");
 export const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
 const gap = "— Collection progress unavailable.";
@@ -113,9 +114,9 @@ function Documents({ result, file, project }: { result: Awaited<ReturnType<typeo
       {!result ? <tr><td colspan={3}>— Document list unavailable.</td></tr> : result.uncut ?
         <tr><td colspan={3}>Waiting for the file to be divided into documents.</td></tr> : <>
           {result.cutAt === null && <tr><td colspan={3}>Waiting for the file to be divided again.</td></tr>}
-          {result.documents.map(row => <tr class="row"><td>{row.found
-            ? <a href={path(row.document)}>{row.document.split("/").at(-1)}</a> : "—"}</td>
-            <td>{row.found ? number(row.pages) : "—"}</td><td>
+          {result.documents.map(row => !row.found ? <tr class="row"><td colspan={3}>{documentWords.held}</td></tr> : <tr class="row"><td>
+            <a href={path(row.document)}>{row.document.split("/").at(-1)}</a></td>
+            <td>{number(row.pages)}</td><td>
               {row.chip && <span class="state-b">{row.chip}</span>}{row.message && row.message !== row.chip && <span class="sub">{row.message}</span>}
             </td></tr>)}
         </>}
@@ -139,11 +140,12 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const files = file ? null : await filesPage(c.env.DB, project.id, page, dir);
   let recent: Recent[] | null;
   try {
-    recent = (await c.env.DB.prepare(`SELECT document, title, title_en, finished_at, contributors FROM copies c
+    recent = (await c.env.DB.prepare(`SELECT document, "commit", title, title_en, finished_at, contributors FROM copies c
       WHERE c.collection = ? AND c.revision = 1 AND c.state = 'ready'
         AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = c.document AND h.text_use = 'held')
       ORDER BY c.finished_at DESC, c.document DESC LIMIT 5`).bind(project.id).all<Recent>()).results;
   } catch { recent = null; }
+  const band = await Band({ c, newest: recent?.[0], failed: recent === null });
   const named = (cases as { name: string; year: number | string; query: string; collections: string[] }[]).filter(item => item.collections.includes(project.id) || !!primary && item.collections.includes(primary.id));
   const canonical = new URL(path(file ?? project.id), c.req.url).href;
   const structured = { "@context": "https://schema.org", "@type": "Collection", name: file ?? data.title,
@@ -153,7 +155,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
     description={data.title} canonical={canonical} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v1/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
-    <div class="archive-page collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/archive">Archive</a><span class="sep" aria-hidden="true">›</span>
+    <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/archive">Archive</a><span class="sep" aria-hidden="true">›</span>
       <a href={"/archive?" + new URLSearchParams({ country })}>{countryName}</a><span class="sep" aria-hidden="true">›</span>
       {file ? <><a href={path(project.id)}>{data.title}</a><span class="sep" aria-hidden="true">›</span><span aria-current="page">{file.slice(project.id.length + 1)}</span></>
         : <span aria-current="page">{data.title}</span>}</nav>
@@ -171,7 +173,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
             : ["", "", "Two", "Three", "Four", "Five"][recent.length] + " documents, newest first."}</p><ul class="recent">{recent.map(row => <li><a href={path(row.document)}>{row.title || row.document}</a>{row.title_en && <span class="en">{row.title_en}</span>}
             <span class="m">{new Date(row.finished_at * 1000).toISOString().slice(0, 10)}{row.contributors !== null && ` · ${number(row.contributors)} contributor${row.contributors === 1 ? "" : "s"}`}</span></li>)}</ul></>}</aside>
       </div>
-    </div>
+    </div>{band}</div>
   </Shell>}`);
 }
 

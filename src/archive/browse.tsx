@@ -258,7 +258,7 @@ function Cases({ projects }: { projects: Project[] }) {
     <p class="wall-note">A named case gathers the documents about one event, across collections and countries. Each name opens a checked search.</p></> : <p>No named cases listed yet.</p>;
 }
 
-async function Band({ c, newest, failed }: { c: Context<AccountEnv>; newest?: Pick<CopyRow, "document" | "commit">; failed: boolean }) {
+export async function Band({ c, newest, failed }: { c: Context<AccountEnv>; newest?: Pick<CopyRow, "document" | "commit">; failed: boolean }) {
   let citation: { address: string; payload: string; sha: string; stamped: string } | null = null, citationFailed = failed;
   if (newest) {
     try {

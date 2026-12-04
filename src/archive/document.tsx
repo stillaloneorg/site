@@ -197,10 +197,10 @@ function BentwatersWoodbridge({ c, pages, state, original, english, audit, compa
         <div class="find" role="search"><input id="findIn" type="search" placeholder="Find a word" aria-label="Find a word in this document" disabled={!published} autocomplete="off" />
           <span class="find-n" id="findN" role="status" /></div></div>
       {published && (original ? <Reader original={original} english={english} audit={audit} comparisons={comparisons} language={language} mode={mode} /> : <p class="text-gap">{documentWords.copyUnavailable}</p>)}
-      {published && <details class="src acc" id="src" open><summary><h2>Source</h2><span aria-hidden="true">⌄</span></summary><div class="src-body"><dl class="kv">
+      <details class="src acc" id="src" open><summary><h2>Source</h2><span aria-hidden="true">⌄</span></summary><div class="src-body"><dl class="kv">
         <dt>Holder</dt><dd>{source.holder}</dd><dt>Holder's reference</dt><dd class="mono">{source.file}</dd>
         <dt>Collection</dt><dd>{source.title}{source.size && " · " + source.size}</dd></dl><p>Our transcription and translation are open (CC BY 4.0).</p>
-        {holderAddress(pages[0].holder_url) && <p class="src-link"><a href={holderAddress(pages[0].holder_url)!}>See it at {source.holder}</a></p>}</div></details>}
+        {holderAddress(pages[0].holder_url) && <p class="src-link"><a href={holderAddress(pages[0].holder_url)!}>See it at {source.holder}</a></p>}</div></details>
     </article>
   </div>;
 }

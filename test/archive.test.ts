@@ -240,11 +240,12 @@ describe("Document page", () => {
     await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
     html = await (await get()).text(); expect(words(html)).toContain("— Scan fingerprint unavailable.");
   });
-  it("D21 Open lines link to scoped Review while unpublished source and credits stay hidden", async () => {
+  it("D21 Open lines link to scoped Review and show Source while credits and proof stay hidden", async () => {
     await db.prepare(`INSERT INTO lines (id, unit, status, a_start, a_end, b_start, b_end, opened_at)
       VALUES ('invented-open', ?, 'open', 0, 1, 0, 1, 1)`).bind(file + "/p001").run();
     const html = await (await get()).text(); expect(html).toContain("/review/line?document=" + encodeURIComponent(document));
     expect(words(html)).toContain("Open this document in Review"); expect(html).not.toContain("Reading A"); expect(html).not.toContain("Proof");
+    expect(words(html)).toContain("Holder's reference slips"); expect(words(html)).toContain("Our transcription and translation are open (CC BY 4.0).");
   });
   it("D22 Every unpublished D-5 state keeps private copy contents off the page", async () => {
     await publish();
@@ -1435,6 +1436,18 @@ describe("Archive collection, file and document states", () => {
     expect(JSON.parse(structured)).toMatchObject({ "@type": "Collection", identifier: "br-an", numberOfPages: 3300 });
   });
 
+  it("S14 collection and file pages carry the shared band and the drawn held row", async () => {
+    await unit();
+    for (const suffix of ["", "/slips"]) {
+      const text = plain(await (await get(suffix)).text());
+      expect(text).toContain("How to cite a passage"); expect(text).toContain("How this text was made");
+      expect(text).toContain("Something wrong or private?");
+      expect(text).toContain("Each published line has a permanent address. Add the archive commit to cite the wording you read.");
+    }
+    await db.prepare("UPDATE units SET text_use = 'held'").run();
+    const html = await (await get("/slips")).text();
+    expect(plain(html)).toContain("Held back: rights not cleared"); expect(html).not.toContain('href="/archive/br-paper/slips/d001"');
+  });
   it("S13 grouped states use one query and retain English readiness and ready copy parity", async () => {
     await unit();
     await db.prepare("UPDATE units SET settled_at = 5, state = 'read_twice'").run();
