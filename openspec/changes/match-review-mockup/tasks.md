@@ -41,16 +41,16 @@ TDD: tests first; record the red run; the green suite ends each phase. Each MODI
 
 ## 5. The look check
 
-- [ ] 5.1 Screenshots of the built page (local, signed in, fixture data shaped like the mockup's first line) at true 1440, 1240 and 390 px viewports, beside the mockup's same state, for every layout listed in design M-13, light and dark for the word line, and the two flag pages beside the mockup's flags tab; saved under `14-panel/prompts/review-fixes/match-review-mockup-shots/`
-- [ ] 5.2 A list of every remaining visible difference, each named with its answer number, its M-14 row, or fixed; the list is empty or every item is named
+- [x] 5.1 Screenshots of the built page (local, signed in, fixture data shaped like the mockup's first line) at true 1440, 1240 and 390 px viewports, beside the mockup's same state, for every layout listed in design M-13, light and dark for the word line, and the two flag pages beside the mockup's flags tab; saved under `14-panel/prompts/review-fixes/match-review-mockup-shots/`
+- [x] 5.2 A list of every remaining visible difference, each named with its answer number, its M-14 row, or fixed; the list is empty or every item is named
 - [ ] 5.3 The strip count of answer 1a: on the staging pages, how many offered lines sit inside the strip the frame shows and how many fall outside, by eye, with the count and the share; reported to Fred
 
 ## 6. Performance and cost
 
 - [ ] 6.1 Lighthouse mobile on the authenticated staging line page with the largest staging scan: performance 95 or more, LCP 2.5 s or less, CLS 0.1 or less; record the figures in the pull request
-- [ ] 6.2 Rows read and D1 time of one totals run with 10,000 open lines; above 50 ms, tell Fred before merge
+- [x] 6.2 Rows read and D1 time of one totals run with 10,000 open lines; above 50 ms, tell Fred before merge
 - [ ] 6.3 Requests per answer in the browser with scripts (the scan fetched once per line; frame, thumbnail and dialog share it)
-- [ ] 6.4 Sizes of `review.js`, `review.css`, `tokens.css` `v3` and the line page HTML, [measured]
+- [x] 6.4 Sizes of `review.js`, `review.css`, `tokens.css` `v3` and the line page HTML, [measured]
 
 ## 7. Translation flags in the drawn tab (after the owner approves the words, P159, 257.7a)
 
@@ -72,10 +72,10 @@ TDD: tests first; record the red run; the green suite ends each phase. Each MODI
 - [x] 8.1 Fred has seen the drawing in his Chrome and answered C1 to C3; the design and spec follow any answer other than the suggestion
 - [x] 8.2 Tests first: "Review" in the public menu signed in and out; signed-out `/review` with the counts, no rank, the rules, the three practice lines and both buttons, and no reading text; a signed-out line with both readings, the scan or the holder's link, "Sign in to settle this line" and "Next line", each reading a button opening the sign-in popover, no form and no decision id; the pick walks at most 100 open lines; lines on held pages never offered signed out; the public scan check refuses holder-linked pages and stale fingerprints; `X-Robots-Tag: noindex, nofollow` on signed-out line and scan responses; `/review/done` and the flag pages still answer the sign-in card; a POST without a person is refused as today
 - [x] 8.3 Build M-15: the menu, the three GET routes without `requirePerson`, `publicLine`, the public scan check, the signed-out markup
-- [ ] 8.4 Rows read and R2 calls of one signed-out line view at 10,000 open lines [measured]; above the estimate of the proposal's C1, tell Fred before merge
-- [ ] 8.5 The look check of 5.1 for the signed-out start and line, beside `review-public.html`
+- [x] 8.4 Rows read and R2 calls of one signed-out line view at 10,000 open lines [measured]; above the estimate of the proposal's C1, tell Fred before merge
+- [x] 8.5 The look check of 5.1 for the signed-out start and line, beside `review-public.html`
 
 ## 9. Knowledge layer and pull request
 
-- [ ] 9.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": Review stylesheet and script `v2`, tokens `v3`; State: Review in the public menu and signed out), `docs/decisions.md` (P159 and Fred's answers to C1 to C3)
+- [x] 9.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live": Review stylesheet and script `v2`, tokens `v3`; State: Review in the public menu and signed out), `docs/decisions.md` (P159 and Fred's answers to C1 to C3)
 - [ ] 9.2 Self-review of the diff against the base; pull request `feat/match-review-mockup--impl` → `feat/match-review-mockup` with the checks, the screenshots and the list of 5.2
