@@ -282,10 +282,11 @@ const browserPrelude = `<script>
     await flush();
     if ((o.method || "GET").toUpperCase() === "POST") {
       const body = Object.fromEntries(o.body instanceof FormData ? [...o.body.entries()] : new URLSearchParams(o.body || ""));
-      T.posts.push({ url: String(url), body });
+      T.posts.push({ url: String(url), body, keepalive: o.keepalive });
       const r = T.post.length ? T.post.shift() : "OK";
       if (r === "LOST") throw new TypeError("lost");
-      return new Response(r === "OK" ? T.okPage : r, { status: 200, headers: { "content-type": "text/html" } });
+      if (r === "OK") return new Response(null, { status: 204 });
+      return new Response(r === "SIGNIN" ? '<h1>Sign in to continue</h1>' : r, { status: 200, headers: { "content-type": "text/html" } });
     }
     T.gets.push(String(url)); const r = T.next.shift();
     if (!r || r === "FAIL") throw new TypeError("fail");
@@ -313,7 +314,7 @@ const scenarios: Record<string, string> = {
     T.ok('B3 a sixth bar', (q('#spk').dataset.s || '').split(',').length === 6 || q('#spk').querySelectorAll('rect,i').length === 6);
     T.ok('B4 toast words and Undo', /Settled/.test(txt('#toast')) && /\\+10/.test(txt('#toast')) && /Undo/.test(txt('#toast')));
     await T.tick(4200);
-    T.ok('B6 posted once after five seconds', T.posts.length === 1 && T.posts[0].body.decision === 'D1aaaaaaaaaaaaaaaaaaaa' && T.posts[0].body.delay === '5' && T.posts[0].body.answer === 'a');
+    T.ok('B6 posted once after five seconds', T.posts.length === 1 && T.posts[0].body.decision === 'D1aaaaaaaaaaaaaaaaaaaa' && T.posts[0].body.delay === '5' && T.posts[0].body.answer === 'a' && T.posts[0].keepalive === true);
     await T.tick(6000); T.ok('B6 still once', T.posts.length === 1);
     T.ok('B4 toast ends by CSS after five seconds', !q('#toast .toast') || /gone/.test(getComputedStyle(q('#toast .toast')).animationName));`,
   undo: `T.next.push(P.next);
@@ -463,6 +464,9 @@ const heldPage = (html: string) => html.replace(
 const pages = {
   line: fixture("line"), next: heldPage(fixture("next")), next3: heldPage(fixture("next3")),
   skipnext: fixture("skipnext"), refused: fixture("refused"), punct: fixture("punct"),
+  layout: fixture("layout").replace("/* styles */", () => ["tokens", "site"].map(name =>
+    readFileSync(new URL(`../public/assets/v3/${name}.css`, import.meta.url), "utf8")).join("\n") +
+    readFileSync(new URL("../public/assets/review/v2/review.css", import.meta.url), "utf8")),
 };
 
 function findChrome() {
@@ -535,6 +539,95 @@ test("Undo or closing the tab during the browser wait sends no POST", () => {
 });
 
 test("Skip with scripts can be undone", () => browserScenario("Skip with Undo", scenarios.skip));
+
+test("Clicking Undo restores an answered line without posting", () => {
+  browserScenario("Click Undo after answer", `T.next.push(P.next);
+    key('1'); await T.tick(1000); q('#undo').click();
+    T.ok('Click Undo restores L1', q('#decide [name=line]').value === 'L1');
+    T.ok('Click Undo confirms restoration', txt('#toast') === 'Undone. The line is back.');
+    await T.tick(6000); T.ok('Click Undo cancels the POST', T.posts.length === 0 && T.submits.length === 0);`);
+});
+
+test("Clicking Undo restores a skipped line", () => browserScenario("Click Undo after Skip",
+  scenarios.skip.replace("key('u')", "q('#undo').click()")));
+
+test("Clicking Undo after Skip respects the five-second window", () => {
+  browserScenario("Expired click Undo", `T.next.push(P.skipnext);
+    key('s'); await T.tick(1000); q('#undo kbd').click();
+    T.ok('Live click Undo restores L1', q('#decide [name=line]').value === 'L1');
+    T.next.push(P.skipnext); key('s'); await T.tick(1000); await T.tick(5000); q('#undo').click();
+    T.ok('Expired click Undo keeps L2', q('#decide [name=line]').value === 'L2');`);
+});
+
+test("A sign-in response is retried once, then reported and figures re-read", () => {
+  browserScenario("Sign-in instead of recording", `T.next.push(P.next, P.line); T.post.push('SIGNIN', 'SIGNIN');
+    key('1'); await T.tick(6000);
+    T.ok('Sign-in responses lose the answer', txt('#toast') === 'That answer was not recorded.');
+    T.ok('Exactly two identical POSTs', T.posts.length === 2 && T.posts[0].body.line === 'L1' && JSON.stringify(T.posts[0].body) === JSON.stringify(T.posts[1].body));
+    T.ok('Figures re-read from data-u', T.gets.length === 2 && T.gets[1] === new URL(q('#rv').dataset.u, location).href);
+    T.ok('Figures corrected', txt('#s-n') === '12' && txt('#hp') === '48,210 pts');
+    await T.tick(6000); T.ok('No third POST', T.posts.length === 2);`);
+});
+
+for (const [ms, delay] of [[400, "0"], [2000, "2"], [2600, "3"]] as const) {
+  test(`Pause flushes an answer held ${ms} ms with delay ${delay}`, () => {
+    browserScenario("Early flush delay", `T.next.push(P.next);
+      key('1'); await T.tick(${ms});
+      q('#pause').addEventListener('click', e => e.preventDefault()); q('#pause').click(); await T.tick(10);
+      T.ok('Rounded seconds held', T.posts.length === 1 && T.posts[0].body.delay === '${delay}');
+      await T.tick(6000); T.ok('Flushed only once', T.posts.length === 1);`);
+  });
+}
+
+test("Disputes blocks page shortcuts and Settle restores them", () => {
+  browserScenario("Disputes shortcuts", `location.hash = '#disputes';
+    let paused = false; q('#pause').addEventListener('click', e => { e.preventDefault(); paused = true; });
+    for (const k of ['1', '2', 's', 'n', 'i', 'z', 'p', '?']) key(k);
+    await T.tick(6000);
+    T.ok('No work on Disputes', T.posts.length === 0 && T.gets.length === 0 && !q('#rv').hasAttribute('data-pick'));
+    T.ok('No hidden controls activated', !q('#neither').checked && !q('#scan').classList.contains('zoomed') && !paused && !q(':popover-open'));
+    location.hash = ''; T.next.push(P.next); key('1'); await T.tick(1000);
+    T.ok('Settle can hold an answer', q('#decide [name=line]').value === 'L2' && T.posts.length === 0);
+    location.hash = '#disputes'; key('u'); await T.tick(6000);
+    T.ok('Disputes still allows Undo', q('#decide [name=line]').value === 'L1' && T.posts.length === 0);`);
+});
+
+const layoutFrame = `const f = document.createElement('iframe'); f.style.cssText = 'width:390px;height:900px;border:0';
+  const loaded = new Promise(resolve => f.onload = resolve); f.srcdoc = P.layout; document.body.append(f); await loaded;
+  const doc = f.contentDocument, win = f.contentWindow, el = s => doc.querySelector(s), box = s => el(s).getBoundingClientRect();`;
+
+test("Empty-state buttons wrap inside the card at 390 px and keep one-line height", () => {
+  browserScenario("Empty-state wrapping", layoutFrame + `
+    const card = box('.state-card'), long = box('#long'), short = box('#short');
+    T.ok('390 px viewport', win.innerWidth === 390);
+    T.ok('No page overflow', doc.documentElement.scrollWidth === win.innerWidth);
+    T.ok('Long button stays in card', long.left >= card.left && long.right <= card.right);
+    T.ok('Long button grows without clipping', long.height > short.height && el('#long').scrollHeight <= el('#long').clientHeight);
+    T.ok('Short button retains 44 px height', short.height === 44);`);
+});
+
+test("The scan hint matches the tag ground and stays hidden on mobile and without scripts", () => {
+  browserScenario("Scan hint ground", layoutFrame + `
+    T.ok('Hint hidden at 390 px', win.getComputedStyle(el('.scan-hint')).display === 'none');
+    f.style.width = '1000px'; await T.tick(20);
+    const tag = win.getComputedStyle(el('.scan-tag')), hint = win.getComputedStyle(el('.scan-hint'));
+    T.ok('Hint visible on desktop', hint.display !== 'none');
+    for (const p of ['backgroundColor', 'color', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'padding', 'borderRadius', 'fontSize'])
+      T.ok('Hint matches tag ' + p, hint[p] === tag[p]);
+    T.ok('Hint has full opacity', hint.opacity === '1');
+    T.ok('Hint keeps bottom-left position', hint.left === '12px' && hint.bottom === '12px');
+    doc.documentElement.classList.remove('js');
+    T.ok('Hint hidden without scripts', win.getComputedStyle(el('.scan-hint')).display === 'none');`);
+});
+
+test("Only the settled-original label keeps its language next to the dot", () => {
+  browserScenario("Original language label", layoutFrame + `
+    const label = el('.orig-b .lbl'), range = doc.createRange(); range.setStart(label.firstChild, 0); range.setEnd(label.firstChild, label.firstChild.textContent.trimEnd().length);
+    const words = range.getBoundingClientRect(), language = box('.orig-b .lbl span');
+    T.ok('Original words unchanged', label.textContent === 'Settled original · Portuguese');
+    T.ok('Language follows dot with existing gap', Math.abs(language.left - words.right - 8) < 1 && Math.abs(language.top - words.top) < 6);
+    T.ok('Translation labels retain spacing', win.getComputedStyle(el('.tcard .lbl')).justifyContent === 'space-between');`);
+});
 
 test("A refused held post shows its refusal and corrects the counts", () => {
   browserScenario("Refused held post", scenarios.refused);
