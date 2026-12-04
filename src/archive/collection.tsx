@@ -14,7 +14,7 @@ type Totals = Record<string, number | undefined>;
 type FileRow = { id: string; documents: number; pages: number; held: number; readable: number; started: number; settled: number; changed: number };
 type Recent = { document: string; title: string | null; title_en: string | null; finished_at: number; contributors: number | null };
 const number = (n: number) => n.toLocaleString("en-US");
-const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
+export const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
 const gap = "— Collection progress unavailable.";
 
 async function readProgress(db: D1Database, collection: string): Promise<Totals> {
@@ -175,7 +175,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   </Shell>}`);
 }
 
-async function archiveNotFound(c: Context<AccountEnv>) {
+export async function archiveNotFound(c: Context<AccountEnv>) {
   const response = await c.notFound();
   response.headers.set("Cache-Control", "private, no-cache");
   return response;

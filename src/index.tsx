@@ -158,11 +158,13 @@ app.route("/review", review);
 import { archiveScan } from "./archive/scan";
 import { archiveBrowse } from "./archive/browse";
 import { archiveCollection, archiveFile, archiveLine } from "./archive/collection";
+import { archiveDocument } from "./archive/document";
 
 app.get("/archive/_scan", archiveScan);
 app.get("/archive", archiveBrowse);
 app.get("/archive/:project", archiveCollection);
 app.get("/archive/:project/:file", archiveFile);
+app.get("/archive/:project/:file/:document", archiveDocument);
 app.get("/archive/:project/:file/:page/:line", archiveLine);
 // end row 16
 

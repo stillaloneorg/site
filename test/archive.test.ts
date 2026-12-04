@@ -17,6 +17,296 @@ import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
 import { translationFixtures } from "./translation-fixtures";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
+import * as stamps from "../src/desk/stamps";
+
+describe("Document page", () => {
+  const collection = "br-paper", file = collection + "/slips", document = file + "/d001";
+  const at = 1_800_000_000, commit = "a".repeat(40), proofCommit = "b".repeat(40);
+  const digest = "c".repeat(64), small = "d".repeat(64), originalDigest = "e".repeat(64);
+  const rawA = "Écho\r\n=== p999 ===\r\ncafé A\r\nlast";
+  const rawB = "Écho\r\n=== p999 ===\r\ncafé B\r\nlast";
+  const byte = (text: string) => new TextEncoder().encode(text).length;
+  let environment: ReturnType<typeof testEnv>;
+  const words = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  const get = (query = "", production = true) => device(production ? Object.assign({}, environment, { ENVIRONMENT: "production" }) : environment)
+    .get("/archive/" + document + query);
+  function files() {
+    return {
+      "d001.md": "=== p001 ===\nÉcho <b>  <!-- l1 -->\n\n[illegible] [?café?] [redacted: X]  <!-- l3 -->\nA <!-- l9 --> B  <!-- l4 -->\n=== p002 ===\nSecond page  <!-- l1 -->\n",
+      "d001.en.md": "=== p001 ===\n<!-- l1-l4 -->\nKept wording.\n\n=== p002 ===\n",
+      "d001.raw-1.md": "=== p001 ===\n" + rawA + "\n=== p002 ===\n\n",
+      "d001.raw-2.md": "=== p001 ===\n" + rawB + "\n=== p002 ===\n\n",
+      "file.yaml": JSON.stringify({ pages: [{ page: "p001", sha256: originalDigest }, { page: "p002", sha256: null }, { page: "p003", sha256: "f".repeat(64) }] }),
+      "d001.audit.json": JSON.stringify({ format: 1, document, revision: 1, language: "pt",
+        readers: { r1: { owner: "reed", family: "claude", model: "invented-a" }, r2: { owner: "former volunteer", family: "gpt", model: "invented-b" },
+          r3: { owner: "moss", family: "gemini", model: "invented-c" } },
+        pages: [{ page: "p001", raw: [{ reader: "r1", bytes: byte(rawA) }, { reader: "r2", bytes: byte(rawB) }],
+          choices: [{ a: [byte(rawA.slice(0, rawA.indexOf("café"))), byte(rawA.slice(0, rawA.indexOf("last")))],
+            b: [byte(rawB.slice(0, rawB.indexOf("café"))), byte(rawB.slice(0, rawB.indexOf("last")))], answer: "text", text: "café kept\nnext", by: "linen" }] },
+        { page: "p002", raw: [{ reader: "r2", bytes: 0 }, { reader: "r1", bytes: 0 }], choices: [] }],
+        settlers: ["linen"], deciders: ["willow"], english: { translators: ["r1", "r2"], arbiter: "r3",
+          blocks: [{ id: file + "/p001/l1", lines: [1, 4], question: "Which wording?", answer: "text", text: "Kept wording.", by: "willow" }] } }),
+    };
+  }
+  async function publish(contents = files()) {
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?, ?)`)
+      .bind(at, "publication:" + document + ":1", collection, document, commit,
+        JSON.stringify({ pr: 17, files: { ["br/" + file + "/d001.md"]: digest } })).run();
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, "commit", contributors)
+      VALUES (?, 1, 1, 'ready', ?, ?, NULL)`).bind(document, at, commit).run();
+    await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
+  }
+  beforeEach(async () => {
+    environment = testEnv();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', 'open', ?, 'invented', 0)`)
+      .bind(collection, JSON.stringify({ title: "Invented slips", holder: "Invented office", language: "pt" })).run();
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)").bind(file, collection).run();
+    for (const n of [1, 2]) await db.prepare(`INSERT INTO units
+      (id, collection, file, document, holder_page, state, text_use, scan_use, holder_url, scan_sha256, scan_page_sha256, scan_small_sha256, opened_at, changed_at)
+      VALUES (?, ?, ?, ?, ?, 'not_started', 'publish', 'shown', 'https://example.org/holder', ?, ?, ?, 0, 0)`)
+      .bind(file + "/p00" + n, collection, file, document, n, originalDigest, digest, small).run();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("D01 Read once hides text, readers and proof in raw HTML", async () => {
+    await db.prepare("UPDATE units SET state = 'read_once' WHERE document = ?").bind(document).run();
+    const read = vi.spyOn(environment.SCANS, "get"), response = await get(), html = await response.text();
+    expect(response.status).toBe(200); expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+    expect(words(html)).toContain("Waiting for a second reading.");
+    for (const secret of ["Écho", "reed", "Proof", 'class="record"', "raw-1", commit]) expect(html).not.toContain(secret);
+    expect(html).toContain('id="findIn"'); expect(html).toContain("disabled"); expect(read).not.toHaveBeenCalled();
+  });
+  it("D02 Held after publication and invalid or unknown addresses are shared 404", async () => {
+    await publish(); await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(file + "/p002").run();
+    for (const address of [document, file + "/d000", file + "/d999", file + "/bad"]) {
+      const response = await device(environment).get("/archive/" + address);
+      expect(response.status).toBe(404); expect(await response.text()).not.toContain("Écho");
+    }
+  });
+  it("D03 Paused wins over English pending and hides Review and the agent box", async () => {
+    await db.prepare("UPDATE units SET settled_at = 3, state = 'read_twice' WHERE document = ?").bind(document).run();
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+    const html = await (await get()).text(); expect(words(html)).toContain("The original has been settled. This collection is paused.");
+    expect(html).not.toContain("English pending"); expect(html).not.toContain("Open this document in Review");
+    expect(html).not.toContain("Connect an agent");
+    await db.prepare("UPDATE units SET settled_at = NULL WHERE document = ?").bind(document).run();
+    await db.prepare("INSERT INTO lines (id, unit, status, opened_at) VALUES ('invented-paused', ?, 'open', 1)").bind(file + "/p001").run();
+    const waiting = await (await get()).text(); expect(words(waiting)).toContain("This collection is paused.");
+    expect(waiting).not.toContain("Open this document in Review"); expect(waiting).not.toContain("Connect an agent");
+  });
+  it("D04 English pending uses the chip and notice band without the record", async () => {
+    await db.prepare("UPDATE units SET settled_at = 3, state = 'read_twice' WHERE document = ?").bind(document).run();
+    const html = await (await get()).text(); expect(words(html)).toContain("English pending");
+    expect(html).toContain('class="banner"'); expect(html).toContain("The original has been settled. English is pending.");
+    expect(html).not.toContain('class="record"'); expect(html).not.toContain("How to verify this yourself");
+  });
+  it("D05 A matching copy is read once and a failed digest keeps Finished and D1 proof", async () => {
+    await publish(); const read = vi.spyOn(environment.SCANS, "get");
+    expect(await (await get()).text()).toContain("Écho &lt;b&gt;");
+    expect(read.mock.calls.map(([key]) => key)).toEqual(["published/" + document + "/r1.json"]);
+    await db.prepare("UPDATE copies SET state = 'failed', note = 'copy digest' WHERE document = ?").bind(document).run();
+    const html = await (await get()).text(); expect(words(html)).toContain("Finished");
+    expect(words(html)).toContain("— Published text unavailable."); expect(html).toContain("/commit/" + commit);
+    expect(html).not.toContain("Écho"); expect(read).toHaveBeenCalledTimes(1);
+  });
+  it("D06 Display copies and page links never expose an original scan URL", async () => {
+    await publish(); const html = await (await get("?page=p002&view=both")).text();
+    expect(html).toContain("size=page&amp;v=" + digest); expect(html).toContain("size=small&amp;v=" + small);
+    expect(html).toContain('loading="lazy"'); expect(html).toContain('width="1000"');
+    expect(html).toContain("?page=p001"); expect(html).not.toContain("v=" + originalDigest);
+    expect(html).not.toMatch(/src="(?:https:\/\/example.org\/holder|[^\"]*scans\/br-paper)/);
+  });
+  it("D07 Staging signed out has no scan URL and sign-in reveals display copies", async () => {
+    const html = await (await get("", false)).text();
+    expect(words(html)).toContain("Sign in with a test account to see this scan."); expect(html).not.toContain("/archive/_scan");
+    const person = await signedInPerson(environment);
+    const response = await device(environment, person.cookie).get("/archive/" + document);
+    expect(await response.text()).toContain("/archive/_scan"); expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+  it("D08 Holder link, none and missing display copies keep the scan controls", async () => {
+    await db.prepare("UPDATE units SET scan_use = 'holder_link' WHERE document = ?").bind(document).run();
+    let html = await (await get()).text(); expect(words(html)).toContain("This page's scan is on the holder's site.");
+    expect(words(html)).toContain("Open at the holder's site"); expect(html).not.toContain("/archive/_scan");
+    await db.prepare("UPDATE units SET scan_use = 'none' WHERE document = ?").bind(document).run();
+    expect(words(await (await get()).text())).toContain("No scan is available here.");
+    await db.prepare("UPDATE units SET scan_use = 'shown', scan_page_sha256 = NULL, scan_small_sha256 = NULL WHERE document = ?").bind(document).run();
+    html = await (await get()).text(); expect(words(html)).toContain("— Scan unavailable."); expect(html).toContain('id="zIn"');
+    expect(html).not.toContain("/archive/_scan");
+  });
+  it("D09 Blank lines and marks keep line numbers, escape non-ASCII text and reader-written markers", async () => {
+    await publish(); const html = await (await get()).text();
+    expect(html).toContain('id="p001-l2"'); expect(html).toContain('href="#p001-l3"');
+    expect(html).toContain("Écho &lt;b&gt;"); expect(html).toContain("A &lt;!-- l9 --&gt; B");
+    expect(html).not.toContain('id="p001-l9"'); expect(html).toContain('title="Illegible"');
+    expect(html).toContain('title="Uncertain"'); expect(html).toContain('title="Redacted: X"');
+  });
+  it("D10 Every mark kind including a nested mark is drawn and has its written form", async () => {
+    const contents = files(); contents["d001.md"] = "=== p001 ===\n[handwritten: café] [stamp: FILE [illegible] COPY] [signature] [image: oval] [folio: 12] [redacted] [?x?] [] [x] [ ] <svg>  <!-- l1 -->\n";
+    await publish(contents); const html = await (await get()).text();
+    for (const kind of ["hand", "stamp", "ill", "glyph", "folio", "red", "q"]) expect(html).toContain('class="mk-' + kind);
+    for (const label of ["Signature", "Image", "Handwritten", "Stamp"]) expect(html).toContain('title="' + label);
+    expect(html).toContain("FILE"); expect(html).toContain("COPY"); expect(html).toContain("[folio: 12]");
+    expect(html).toContain("[stamp: FILE [illegible] COPY]"); expect(html).toContain("Show marks as written");
+    expect(html).toContain("[] [x] [ ] &lt;svg&gt;");
+  });
+  it("D11 English blocks are beside their first original line with the audit flag", async () => {
+    await publish(); const html = await (await get("?view=both")).text();
+    const first = html.slice(html.indexOf('id="p001-l1"'), html.indexOf('id="p001-l2"'));
+    expect(first).toContain("Kept wording."); expect(first).toContain("Which wording?"); expect(first).toContain("willow");
+    expect(html).toContain("?view=original"); expect(html).toContain("?view=english"); expect(html).toContain("?view=both");
+  });
+  it("D12 Raw spans use audited UTF-8 byte lengths across CRLF and marker-like lines", async () => {
+    await publish(); const html = await (await get()).text();
+    const table = html.slice(html.indexOf('class="rec-settled"'));
+    expect(table).toContain("café A\r\n"); expect(table).toContain("café B\r\n"); expect(table).toContain("café kept\nnext");
+    expect(table).toContain("@linen"); expect(html).toContain('class="settled-dot"'); expect(html).toContain("former volunteer");
+    expect(html).not.toContain("@former volunteer"); expect(words(html)).not.toMatch(/\d+ contributors/);
+  });
+  it("D13 Missing audit and raw comparisons are independent gaps and hide dots", async () => {
+    const contents = files(); contents["d001.raw-1.md"] = "broken"; await publish(contents);
+    let html = await (await get()).text(); expect(words(html)).toContain("— Reading comparison unavailable.");
+    expect(html).not.toContain('class="settled-dot"'); expect(html).toContain("Écho &lt;b&gt;");
+    contents["d001.audit.json"] = "broken";
+    await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
+    html = await (await get()).text(); expect(words(html)).toContain("— Document record unavailable."); expect(html).toContain("Écho &lt;b&gt;");
+  });
+  it("D14 No English block and no person choices keep the original and English-language record", async () => {
+    const contents = files(), audit = JSON.parse(contents["d001.audit.json"]);
+    audit.pages.forEach((p: { choices: unknown[] }) => { p.choices = []; }); delete audit.english;
+    contents["d001.audit.json"] = JSON.stringify(audit); contents["d001.en.md"] = "";
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'en') WHERE id = ?").bind(collection).run();
+    await publish(contents); const html = await (await get("?view=english")).text();
+    expect(html).toContain("Écho &lt;b&gt;"); expect(words(html)).toContain("No lines needed a person.");
+    expect(words(html)).toContain("Written in English: no translation needed."); expect(words(html)).toContain("Written in English. No translation.");
+    expect(html).not.toContain("?view=both");
+  });
+  it("D15 No descriptions yet and a description filled later use the same header places", async () => {
+    await publish(); let html = await (await get()).text();
+    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>'); expect(html).not.toContain('id="tags"');
+    await db.prepare(`UPDATE copies SET title = 'Invented title', title_en = 'English title', date = '1977-10-12', issuer = 'Invented issuer', tags = ? WHERE document = ?`)
+      .bind(JSON.stringify([{ kind: "place", text: "Invented place" }, { kind: "case", text: "Invented case" }]), document).run();
+    html = await (await get()).text(); expect(words(html)).toContain("Invented title English title");
+    expect(words(html)).toContain("1977-10-12 · Invented issuer · Invented office · 2 pages · Portuguese");
+    expect(html).toContain('id="tags"'); expect(html).toContain("Invented place"); expect(html).toContain("Invented case");
+  });
+  it("D16 A published Document has a canonical head without queries and safe structured data", async () => {
+    await publish(); await db.prepare("UPDATE copies SET title = ? WHERE document = ?").bind("Invented </script> & title", document).run();
+    const html = await (await get("?view=both&page=p002")).text();
+    expect(html).toContain('<link rel="canonical" href="https://site.test/archive/' + document + '"');
+    const json = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
+    expect(json).not.toContain("</script>"); expect(JSON.parse(json)).toMatchObject({ "@type": "ArchiveComponent", identifier: document,
+      holdingArchive: "Invented office", isPartOf: "https://site.test/archive/" + collection, inLanguage: "pt", numberOfPages: 2,
+      license: "https://creativecommons.org/licenses/by/4.0/", url: "https://github.com/stillaloneorg/archive/commit/" + commit });
+    expect(html.match(/type="application\/ld\+json"/g)).toHaveLength(1);
+  });
+  it("D17 Waiting for the nightly stamp keeps text verification at E6 in both wait places", async () => {
+    await publish(); const html = await (await get("", false)).text(), text = words(html);
+    expect(text.match(/Waiting for the nightly stamp since /g)).toHaveLength(2);
+    expect(text).toContain("Waiting for the nightly stamp since " + new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC.");
+    expect(text).toContain("waiting for the nightly stamp"); expect(text).toContain("git checkout " + commit);
+    expect(text).toContain("node scripts/verify.ts br/" + document); expect(html).toContain("stillaloneorg/archive-staging");
+    expect(html).not.toContain("Proof file"); expect(html).not.toContain("--stamp"); expect(html).not.toContain("Algorand");
+  });
+  it("D18 Proof covers null, Bitcoin wait and failed reads without hiding the text", async () => {
+    await publish(); const state = vi.spyOn(stamps, "stampState").mockResolvedValue(null);
+    let html = await (await get()).text(); expect(html).not.toContain("<dt>Bitcoin</dt>");
+    state.mockResolvedValue({ state: "pending", reason: "bitcoin", since: at });
+    html = await (await get()).text(); expect(words(html).match(/Waiting for Bitcoin since /g)).toHaveLength(2);
+    state.mockRejectedValue(new Error("Private upstream error")); html = await (await get()).text();
+    expect(words(html)).toContain("— Bitcoin stamp unavailable."); expect(html).not.toContain("How to verify this yourself");
+    expect(html).not.toContain("Private upstream error"); expect(html).toContain("Écho &lt;b&gt;");
+  });
+  it("D19 Stamped proof checks text at E6 and stamp at confirmed E9 with block time", async () => {
+    await publish(); vi.spyOn(stamps, "stampState").mockResolvedValue({ state: "stamped", night: "2026-12-03", height: 978412,
+      block_time: at - 7200, block_time_source: "blockstream", files: 1 });
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, ref, detail)
+      VALUES (?, 'stamp', 'confirmed', '2026-12-03/confirmed', '2026-12-03', ?, '{}')`).bind(at, proofCommit).run();
+    const html = await (await get()).text(), text = words(html);
+    expect(text).toContain("block 978,412 · nightly stamp 2026-12-03 02:30 UTC"); expect(text).toContain("Block time from Blockstream Explorer:");
+    expect(text).toContain("Block time from Blockstream Explorer: " + new Date((at - 7200) * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC");
+    expect(html).toContain("/blob/" + proofCommit + "/proofs/2026-12-03/manifest.txt.ots");
+    expect(text).toContain("git checkout " + commit); expect(text).toContain("git checkout " + proofCommit);
+    expect(text).toContain("node scripts/verify.ts br/" + document + " --stamp"); expect(html).toContain("stillaloneorg/archive.git");
+    expect(text).toContain("#17");
+  });
+  it("D20 Scan fingerprints include only this document and unreadable files show a gap", async () => {
+    const contents = files(); await publish(contents); let html = await (await get()).text();
+    expect(html).toContain(originalDigest); expect(html).not.toContain("f".repeat(64));
+    expect(words(html)).toContain("No scan fingerprint was recorded.");
+    contents["file.yaml"] = "broken";
+    await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
+    html = await (await get()).text(); expect(words(html)).toContain("— Scan fingerprint unavailable.");
+  });
+  it("D21 Open lines link to scoped Review while unpublished source and credits stay hidden", async () => {
+    await db.prepare(`INSERT INTO lines (id, unit, status, a_start, a_end, b_start, b_end, opened_at)
+      VALUES ('invented-open', ?, 'open', 0, 1, 0, 1, 1)`).bind(file + "/p001").run();
+    const html = await (await get()).text(); expect(html).toContain("/review/line?document=" + encodeURIComponent(document));
+    expect(words(html)).toContain("Open this document in Review"); expect(html).not.toContain("Reading A"); expect(html).not.toContain("Proof");
+  });
+  it("D22 Every unpublished D-5 state keeps private copy contents off the page", async () => {
+    await publish();
+    // A fake state read exercises page rendering independently of D-5's separately tested reducer.
+    const states = await import("../src/archive/state");
+    const base = await states.documentState(db, document);
+    const state = vi.spyOn(states, "documentState");
+    for (const name of ["publishing", "stopped", "queued", "settled_paused", "recut", "paused", "reading", "not_started", "unavailable"] as const) {
+      state.mockResolvedValue({ ...base, state: name, message: "Invented wait", chip: null });
+      const html = await (await get()).text(); expect(html).toContain("Invented wait");
+      for (const value of ["Écho", "agent of", "Reading A", "Proof", commit, 'class="record"']) expect(html).not.toContain(value);
+    }
+  });
+  it("D23 Chosen A and B spans and a missing English block preserve record wording", async () => {
+    const contents = files(), audit = JSON.parse(contents["d001.audit.json"]);
+    audit.pages[0].choices[0].answer = "a";
+    audit.pages[1].raw.forEach((raw: { bytes: number }) => { raw.bytes = 4; });
+    audit.pages[1].choices = [{ a: [0, 4], b: [0, 4], answer: "b", by: "moss" }];
+    contents["d001.raw-1.md"] = contents["d001.raw-1.md"].slice(0, -1) + "left\n";
+    contents["d001.raw-2.md"] = contents["d001.raw-2.md"].slice(0, -1) + "next\n";
+    audit.english.blocks = []; contents["d001.en.md"] = ""; contents["d001.audit.json"] = JSON.stringify(audit);
+    await publish(contents); const html = await (await get("?view=both")).text();
+    expect(html).toContain('class="rd won"'); expect(words(html)).toContain("chosen"); expect(html).toContain("Écho &lt;b&gt;");
+    expect(html).not.toContain("Kept wording.");
+    expect(html).toContain('class="rd won">next');
+  });
+  it("D24 Missing or mismatched copy shows independent verification and text gaps", async () => {
+    await publish(); await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit: "wrong", files: files() }));
+    const html = await (await get()).text(); expect(words(html)).toContain("— Published text unavailable.");
+    expect(words(html)).toContain("— Verification files unavailable."); expect(html).not.toContain("Écho");
+    expect(html).toContain("/commit/" + commit);
+  });
+  it("D25 Draft and non-collection projects cannot expose a Document", async () => {
+    await publish();
+    for (const [state, kind] of [["draft", "collection"], ["approved", "collection"], ["open", "contest"]]) {
+      await db.prepare("UPDATE projects SET state = ?, kind = ? WHERE id = ?").bind(state, kind, collection).run();
+      expect((await get()).status).toBe(404);
+    }
+  });
+  it("D26 Verification shell-quotes the archive folder including apostrophes", async () => {
+    const name = "slip's & notes", doc = collection + "/" + name + "/d001";
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)").bind(collection + "/" + name, collection).run();
+    await db.prepare("UPDATE units SET document = ?, file = ? WHERE document = ?").bind(doc, collection + "/" + name, document).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?)`)
+      .bind(at, "publication:" + doc + ":1", doc, commit, JSON.stringify({ pr: 17, files: { ["br/" + doc + ".md"]: digest } })).run();
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, "commit") VALUES (?, 1, 1, 'ready', 0, ?)`)
+      .bind(doc, commit).run();
+    const contents = files();
+    await environment.SCANS.put("published/" + doc + "/r1.json", JSON.stringify({ document: doc, revision: 1, commit, files: contents }));
+    const response = await device(environment).get("/archive/" + collection + "/" + encodeURIComponent(name) + "/d001");
+    expect(response.status).toBe(200);
+    expect(words(await response.text())).toContain("node scripts/verify.ts 'br/br-paper/slip'\\''s & notes/d001'");
+  });
+  it("D27 Not started offers Agent setup and the current reading rate without a reading", async () => {
+    const html = await (await get()).text();
+    expect(words(html)).toContain("No agent has read this yet"); expect(html).toContain('href="/agent-setup"');
+    expect(words(html)).toContain(`2 pages, ${pointsPerUnit("reading")} points a page.`);
+    expect(words(html)).toContain("Read https://stillalone.org/agents.txt and follow it.");
+    expect(html).not.toContain("Reading A");
+  });
+});
 
 describe("Archive display scans", () => {
   const collection = "br-paper", file = collection + "/slips", document = file + "/d001", page = file + "/p001";

@@ -294,8 +294,12 @@ async function Band({ c, newest, failed }: { c: Context<AccountEnv>; newest?: Pi
       <li>{raw(methodIcons[0])}<div><b>Two readers.</b> <span>Each reads the page alone and types what is there.</span></div></li>
       <li>{raw(methodIcons[1])}<div><b>People settle.</b> <span>Where the readers differ, a person decides the line.</span></div></li>
       <li>{raw(methodIcons[2])}<div><b>{stampWords[0]}</b> <span>{stampWords[1]}</span></div></li></ol></div>
-    <div><h2>Something wrong or private?</h2><p>A misread letter, a name that should not be public, a page the holder withdrew.</p>
-      <p>Write to <a href="mailto:firstcontact@stillalone.org">firstcontact@stillalone.org</a>.</p></div></div></section>;
+    <PrivacyNotice /></div></section>;
+}
+
+export function PrivacyNotice() {
+  return <div><h2>Something wrong or private?</h2><p>A misread letter, a name that should not be public, a page the holder withdrew.</p>
+    <p>Write to <a href="mailto:firstcontact@stillalone.org">firstcontact@stillalone.org</a>.</p></div>;
 }
 
 function Snippet({ text }: { text: string }) {
