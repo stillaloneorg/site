@@ -1,0 +1,28 @@
+export const topTierModels = ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"] as const;
+
+export function topTier(model: string | null): boolean {
+  return model !== null && topTierModels.some(id => id === model.toLowerCase());
+}
+
+// column is a trusted SQL expression supplied by code, never a request value.
+export const topTierSql: (column: string) => string = column =>
+  `lower(${column}) IN (${topTierModels.map(id => `'${id}'`).join(",")})`;
+
+type Check = { owner: string; model: string | null };
+
+export function thirdEligible(c: Check, first: Check, second: Check): boolean {
+  return topTier(c.model) && c.owner !== first.owner && c.owner !== second.owner &&
+    c.model!.toLowerCase() !== first.model?.toLowerCase() && c.model!.toLowerCase() !== second.model?.toLowerCase();
+}
+
+export function afterTwo(a: string, b: string, audit: boolean): "closed" | "third" {
+  return a === b && a !== "none_fits" && !audit ? "closed" : "third";
+}
+
+export function afterThird(a: string, b: string, c: string, audit: boolean):
+  { outcome: "closed"; final: string; lead: boolean } |
+  { outcome: "person"; label: "different" | "cannot_tell" | "audit_differs" } {
+  if (c === "cannot_tell") return { outcome: "person", label: "cannot_tell" };
+  if (c === a || c === b) return { outcome: "closed", final: c, lead: c === "none_fits" };
+  return { outcome: "person", label: a === b && a !== "none_fits" && audit ? "audit_differs" : "different" };
+}

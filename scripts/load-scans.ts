@@ -16,7 +16,7 @@ type Row = { number: number; file: string; url: string; source: string; pages: s
 type Image = { page: number; body: Buffer; fingerprint: string; contentType: string };
 type Client = { fetch(url: string, init?: RequestInit): Promise<Response> };
 // Only messages composed here may reach stderr: subprocess and HTTP errors can contain secrets or signed URLs.
-class LoaderError extends Error {}
+export class LoaderError extends Error {}
 function fail(message: string): never { throw new LoaderError(message); }
 function rowFail(row: Row, message: string): never { fail(`row ${row.number} (${row.file}): ${message}`); }
 function sha256(bytes: Buffer | string) { return createHash("sha256").update(bytes).digest("hex"); }
@@ -75,9 +75,13 @@ function git(checkout: string, ...args: string[]) {
     return execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
   } catch { fail("index checkout: git command failed"); }
 }
-function checkTarget(options: Options) {
+export function r2Target() {
   const api = endpointOverride("LOAD_SCANS_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4");
   const endpoint = endpointOverride("LOAD_SCANS_R2_ENDPOINT", `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`);
+  return { api, endpoint };
+}
+function checkTarget(options: Options) {
+  const { api, endpoint } = r2Target();
   // Inspect configured names before Git transport rewrites (the tests redirect transport locally).
   const fetchUrls = git(options.checkout, "config", "--get-all", "remote.origin.url").trim().split("\n");
   const pushConfig = git(options.checkout, "config", "--get-regexp", "^remote\\.origin\\.(url|pushurl)$");
@@ -382,7 +386,7 @@ function printPlan(plans: Plan[]) {
     if (plan.yaml !== plan.original) console.log(`write ${plan.path}`);
   }
 }
-async function stagingClient(api: string): Promise<Client> {
+export async function stagingClient(api: string): Promise<Client> {
   let token: string;
   try { token = execFileSync("cred", ["get", "stillalone/cloudflare-r2/staging/site"], { encoding: "utf8", stdio: "pipe" }).trim(); }
   catch { fail("Could not read the staging R2 credential"); }
@@ -401,11 +405,17 @@ async function safeFetch(fetcher: Client["fetch"], url: string, init: RequestIni
 function objectUrl(options: Options, endpoint: string, file: string, page: number) {
   return `${endpoint.replace(/\/$/, "")}/stillalone-scans-${options.env}/scans/${options.project}/${encodeURIComponent(file)}/${pageId(page)}`;
 }
-async function head(client: Client, url: string) {
+export async function head(client: Client, url: string) {
   const response = await safeFetch(client.fetch.bind(client), url, { method: "HEAD", redirect: "error" });
   await response.body?.cancel();
   if (response.status !== 200 && response.status !== 404) fail(`HEAD returned HTTP ${response.status}`);
   return { exists: response.status === 200, fingerprint: response.headers.get("x-amz-meta-sha256") };
+}
+export async function put(client: Client, url: string, body: ArrayBuffer, contentType: string, fingerprint: string): Promise<Response> {
+  const response = await safeFetch(client.fetch.bind(client), url, { method: "PUT", redirect: "error", body,
+    headers: { "If-None-Match": "*", "Content-Type": contentType, "x-amz-meta-sha256": fingerprint } });
+  await response.body?.cancel();
+  return response;
 }
 function compareStored(stored: Awaited<ReturnType<typeof head>>, plan: Plan, image: Image) {
   if (stored.fingerprint !== image.fingerprint) fail(`The saved scan differs. Nothing was replaced.\n${plan.row.file} page ${image.page}: stored ${stored.fingerprint && /^[0-9a-f]{64}$/.test(stored.fingerprint) ? stored.fingerprint : "(missing or invalid sha256)"}, extracted ${image.fingerprint}`);
@@ -428,9 +438,7 @@ async function applyPlans(plans: Plan[], options: Options, api: string, endpoint
       const url = objectUrl(options, endpoint, plan.row.file, image.page);
       const stored = await head(client!, url);
       if (stored.exists) { compareStored(stored, plan, image); skipped++; continue; }
-      const response = await safeFetch(client!.fetch.bind(client), url, { method: "PUT", redirect: "error", body: new Uint8Array(image.body).buffer,
-        headers: { "If-None-Match": "*", "Content-Type": image.contentType, "x-amz-meta-sha256": image.fingerprint } });
-      await response.body?.cancel();
+      const response = await put(client!, url, new Uint8Array(image.body).buffer, image.contentType, image.fingerprint);
       if (response.status === 412) {
         const raced = await head(client!, url);
         if (!raced.exists) fail("Conditional PUT lost a race but no stored scan was found");
@@ -569,8 +577,10 @@ async function run() {
     await applyPlans(plans, options, api, endpoint, start);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-try { await run(); }
-catch (error) {
-  console.error(error instanceof LoaderError ? error.message : "Could not complete scan loading");
-  process.exitCode = 1;
+if (import.meta.main) {
+  try { await run(); }
+  catch (error) {
+    console.error(error instanceof LoaderError ? error.message : "Could not complete scan loading");
+    process.exitCode = 1;
+  }
 }

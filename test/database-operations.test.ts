@@ -48,7 +48,18 @@ it("The export can be read back into an empty database", async () => {
     VALUES ('portuguese-file/d001', 1, 'portuguese-file', 'stillaloneorg/archive-staging', 'failed', 'evidence', 40)`).run();
   await db.prepare("INSERT INTO stamp_files (night, path, sha256) VALUES (?, ?, ?)")
     .bind("2026-12-01", "br/br-test/INVENTED.0.0.2/d001.md", "a".repeat(64)).run();
-  const tables = ["stamp_files", "publications", "teams", "people", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  await db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at, branch, files, pr, head, pub_state, published_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind("ships", "first", "text", "accepted-blob", "{}", 10, "science/ships/first", "{}", 12, "head-blob", "merged", 50).run();
+  await db.prepare(`INSERT INTO science_parents (project, batch, parent, ref, status, units, usable, total, unit, domain)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind("ships", "first", "log-1", "Log 1", "searched", 1, 8, 10, "entries", "Sea").run();
+  await db.prepare(`INSERT INTO science_items (project, id, batch, parent, path, packet, audit, opened_at,
+    a_event, a_owner, a_family, a_model, a_class, state, final, lead, closed_event, closed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind("ships", "entry-1", "first", "log-1", "text", "{}", 1, 10, a.id, "reader-a", "claude", "claude-opus-5-5",
+      "weather", "closed", "weather", 0, a.id, 40).run();
+  const tables = ["stamp_files", "publications", "teams", "people", "handles", "agents", "leases", "events", "science_batches", "science_parents", "science_items", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
