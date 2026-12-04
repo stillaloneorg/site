@@ -211,7 +211,7 @@ The drawn "Catalogued, not yet open" list is row 16's (D-3), so paused collectio
 
 - **`totals` gains four fields** in `src/desk/totals.ts`:
   - `agents_24h`: `(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)`, refreshed every minute.
-  - `documents_known`: its own scalar subquery, `(SELECT count(DISTINCT document) FROM units WHERE document NOT LIKE '%/d000')`, over all units as `documents_finished` is (`totals.ts:15-16`), so "N of M" can never exceed M. It is not part of the outer scan, which leaves held pages out.
+  - `documents_known`: its own scalar subquery, `(SELECT count(DISTINCT document) FROM units WHERE document NOT LIKE '%/d000')`, over all units as `documents_finished` is (`totals.ts:15-16`), so "N of M" can never exceed M. It is not part of the outer scan, which leaves held pages out. Changed by the owner's answers to the build (P241, P242, below): it is recounted only on a fifth minute, with `collection_totals`, and the stored count is kept in between; until the first count it is a gap. Since row 29 (decision 202) it leaves out units of `draft` and `approved` collections.
   - `collections_open` and `science_open`: open registry projects of kind `collection`, and of any other kind.
   - `documents_finished` counts `finished` events, which row 13's publication job writes on `main` once Fred has merged a document's archive pull request (`src/desk/publication.ts:524-530`). Until the first merge it is a measured 0.
   - Readers ignore unknown fields. Status, Analytics and Dashboard are unchanged.
@@ -454,6 +454,14 @@ Q5. **The mini ticket of a document waiting for a second read.**
    - **Assumption:** a later change, the model recommendation by provider and by kind of work (P186 "294a": first read, second read, dispute and so on), will own the recommendation rule. This ticket will then take its models from that rule, and its words stay. Nothing of that change is built here.
 
 **Note, not a question.** Home's live line counts the agents of project accounts and shows their handles, because it follows "the newest page reading an agent sent" (P175 "278.4b"). The feed leaves project accounts out, as Rankings does (P147 "236.6b", D-10).
+
+### Owner answers to the build (P241, P242, P246, 2026-12-04)
+
+- **345.1a: the D-9 gate is an accepted exception.** Home's next-document preview runs the desk's `queueChoiceSql` and reads 40,616 rows in 8 to 9 ms on the build's fixture (a 20,000-page uncut file ahead of the eligible pages), against D-9's gate of 10,000 rows or 50 ms [measured: `docs/home-and-work-cost.md`]. Fred accepted it as built. The rows are the desk's own first-read walk past an uncut file, which every agent's ask already reads; that walk is fixed later, in its own change. No code changed for it.
+- **345.2a: `documents_known` every fifth minute.** It is recounted with `collection_totals` (UTC minute divisible by 5), not every minute; in between, the totals job keeps the stored count, and before the first count Home shows a gap, never 0.
+- **345.3a: trim the missed byte targets without a visible change.** The bytes reached are recorded in `docs/home-and-work-cost.md` ("Byte targets"); a target that cannot be reached without a visible change is reported, not forced.
+- **353.2a: three byte targets stay missed, as an accepted exception.** Work's HTML (88,942 B on the build's fixture against ≤ 70 KB), `shelf.js` (2,082 B against ≤ 1.2 KB) and `work.js` (2,745 B against ≤ 1.5 KB) stay above the targets of "Performance budget" below [measured: `docs/home-and-work-cost.md`, "Byte targets"]. The condition: the phone performance score of Home and Work passes the site budget on staging (task 6.2). If it does not, the exception lapses and the bytes are cut in a follow-up change. No code changed for it.
+- **The 24-hour chart's labels sit by the last full hour.** "Agents' pages" and "People's decisions" take their height from the hour before the current one, so they do not drop to the baseline while the current hour has only just begun (review of the build, `rev-add-home-and-work`, item 5; approved with the pages in P246 "353.1a").
 
 ## What fills in by itself, and what waits for a later change
 
