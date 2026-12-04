@@ -493,6 +493,7 @@ The build checked this design against `main` at `922bb2d`, `archive-staging` at 
 - **SHA-1.** The archive's object format is SHA-1 [measured: `git rev-parse --show-object-format`], so D-1's reason no longer rests on an estimate.
 - **The head commit in the note** (the engineer's first question, P202). Not added: the manifest's `head` line is inside the stamped digest, and a second copy would be one more field to parse and check.
 - **Window.** "A validity window of 20 rounds" is built as last valid = first valid + 20, with first valid the node's last round.
+- **Review fix round (archive patch `0004`, tree `8ac7bac`).** The wait reads the transaction once more after the node's round passes its last valid round, so a send confirmed inside its window is never reported `not confirmed`. The indexer search follows `next-token` until there is none, so an empty page that names a next page cannot hide a stamp and lead to a second payment. The stamp step runs only when both setup and tests succeeded ("a failed setup or test never reaches the key"). Six tests were added for lines no test guarded, each red when its line is undone. The README's key steps ask for Python 3.10 or later, which the SDK needs, and tell the reader of the check to compare the printed address with the project's.
 
 ## Review notes
 
