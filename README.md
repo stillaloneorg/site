@@ -81,13 +81,25 @@ npx wrangler d1 execute DB --env staging --remote --command "UPDATE registry_cur
 
 ## Loading scans
 
-The loader needs `poppler` and the Keychain entry `stillalone/cloudflare-r2/staging/site`. Supply the holder's PDF URL and the path to a clean checkout of `index-staging`.
+The loader needs `poppler` (`pdfinfo`, `pdfimages`, `pdftocairo`) and a clean checkout of the environment's index (`stillaloneorg/index-staging` or `stillaloneorg/index`) on its fetched `main`. Every run is a dry run unless it has `--apply`: the dry run reads no credential, sends nothing to the bucket or Cloudflare's API, changes nothing in the checkout, and prints the lists it would write, the pages by permission, the most bytes and requests `--apply` could send, the pages the render check flags, each link-only page count and byte-identical repeated pages. `--apply` on staging needs the Keychain entry `stillalone/cloudflare-r2/staging/site`.
 
 ```sh
 npm run load-scans -- --env staging --project br-an --file ARX.0.0.197 --url <holder PDF URL> --index <clean checkout of index-staging>
 ```
 
-The loader refuses `--env production`, a dirty checkout or one whose HEAD differs from the fetched `origin/main`, a holder file whose fingerprint has changed, and a stored scan with a different fingerprint. The operator opens a pull request with the page list. Fred merges it.
+A batch of up to 199 files comes from a tab-separated inventory kept outside the checkout (`file url source pages held checked`):
+
+```sh
+npm run load-scans -- --env staging --project <id> --inventory <file.tsv> --index <checkout>
+```
+
+`--ready` prints the mirrored state, the cursor, files not accepted, the last state change and refusals; with `--inventory` on an approved collection it is the opening check (it reads the database through a signed-in `wrangler` and HEADs each shown scan).
+
+```sh
+npm run load-scans -- --ready --env staging --project <id> --index <checkout> --inventory <file.tsv>
+```
+
+The loader refuses a wrong environment or origin before any credential, a checkout whose HEAD differs from the fetched `origin/main` or with changes other than its own lists, a holder file whose fingerprint has changed, a stored scan with a different fingerprint, a page the render check flags unless it is held or checked, and, before the launch rehearsal, any production scan upload; production link-only lists need no credential. The operator opens a pull request with the page lists. Fred merges it. The steps from rights record to opening are in `docs/collection-opening.md`.
 
 ## Private seed and holds
 
