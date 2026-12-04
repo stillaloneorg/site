@@ -9,7 +9,7 @@ import { placing } from "../rankings/board";
 import { pointsPerUnit } from "./accept";
 import { decideLine } from "./reading";
 import { finishedDocuments, nextLine, openProjects, ownLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
-  type OfferedLine, type Side } from "./settle";
+  type Offer, type OfferedLine, type Side } from "./settle";
 import { readTotals } from "./totals";
 
 export const review = new Hono<AccountEnv>();
@@ -20,7 +20,8 @@ review.use("*", async (c, next) => {
     await next();
     if (!c.var.person && c.req.path !== "/review") {
       c.header("X-Robots-Tag", "noindex, nofollow");
-      c.header("Cache-Control", "private, no-store");
+      // A visitor's browser may keep a scan it was shown (owner decision P204, 2026-12-04); never a shared cache, never a signed-in person.
+      if (c.req.path !== "/review/scan" || c.res.status !== 200) c.header("Cache-Control", "private, no-store");
     }
     return;
   }
@@ -307,7 +308,7 @@ function ScanFrame({ line, scan }: { line: OfferedLine; scan: string }) {
     <span class="scan-tag">{tag}</span>
     {!line.scan_ok ? <p>The scan for this page is unavailable.</p> : line.scan_use === "holder_link" ?
       <div><p>This page's scan is on the holder's site.</p><a href={line.holder_url!} rel="noopener noreferrer" target="_blank">Open page {line.holder_page} there</a></div> : <>
-        <div class="scan-vp" id="scan" style={"--f:" + ((line.line_number - .5) / line.line_count).toFixed(3)}><img src={scan} alt="Page scan" /></div>
+        <div class="scan-vp" id="scan" style={"--f:" + ((line.line_number - .5) / line.line_count).toFixed(3)}><img src={scan} alt="Page scan" fetchpriority="high" /></div>
         <span class="scan-hint">Double-click to zoom</span><div class="scan-tools">
           <a class="tool" id="zoom-link" href={scan}><ZoomIcon /><span class="tl">Zoom</span></a>
           <button class="tool" type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false" aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span> <kbd>Z</kbd></button>
@@ -386,9 +387,18 @@ function Shelf({ pages, capped }: { pages: number | null; capped: boolean }) {
 
 review.get("/line", async c => {
   const at = now(), collection = c.req.query("collection") ?? "", skip = (c.req.queries("skip") ?? []).slice(-20);
-  const offer = c.var.person ? await nextLine(c.env.DB, c.env.SCANS, c.var.person.id, { collection: collection || null, skip })
-    : { ...await publicLine(c.env.DB, c.env.SCANS, collection || null, skip), own: 0 };
-  const f = await frame(c, offer.state === "line" ? "line" : "empty", at, offer.own);
+  let picked: Offer, f: Frame;
+  if (c.var.person) {
+    picked = await nextLine(c.env.DB, c.env.SCANS, c.var.person.id, { collection: collection || null, skip });
+    f = await frame(c, picked.state === "line" ? "line" : "empty", at, picked.own);
+  } else {
+    // A visitor's frame reads nothing that depends on the offer, so both run in the same round.
+    const [publicOffer, visitorFrame] = await Promise.all([
+      publicLine(c.env.DB, c.env.SCANS, collection || null, skip), frame(c, "line", at, 0)]);
+    picked = { ...publicOffer, own: 0 };
+    f = { ...visitorFrame, state: picked.state === "line" ? "line" : "empty" };
+  }
+  const offer = picked; // A const, so the `repair` test below narrows it.
   if (offer.state === "line") {
     const line = offer.line, scan = "/review/scan?page=" + encodeURIComponent(line.page) + "&v=" + encodeURIComponent(line.scan_sha256 ?? "");
     return settlePage(c, f, <RobertsonPanel line={line} f={f} served_at={at} scan={scan} />,
@@ -457,7 +467,8 @@ review.get("/scan", async c => {
     return c.notFound();
   }
   return c.body(object.body, 200, { "Content-Type": object.httpMetadata?.contentType ?? "application/octet-stream",
-    "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" });
+    "Cache-Control": c.var.person ? "private, no-store" : "private, max-age=86400",
+    ...(!c.var.person ? { Vary: "Cookie" } : {}), "X-Content-Type-Options": "nosniff" });
 });
 
 review.get("/done", async c => {
