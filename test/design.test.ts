@@ -342,6 +342,8 @@ it("Eggs live only in the files the table lists", async () => {
   for (const [key, source] of Object.entries(repositoryText)) {
     const path = repositoryPath(key);
     if (knowledge.test(path) || path === "../test/design.test.ts") continue;
+    // The third-party catalogue uses holders' real file names, not project-chosen eggs.
+    if (path === "../src/archive/catalogue.json") continue;
     for (const name of new Set([...namesInText(source), ...namesInText(path)])) {
       if (!eggs[name].some(pattern => pattern.test(path))) findings.push(`${path}: ${name}`);
     }
