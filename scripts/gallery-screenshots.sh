@@ -109,8 +109,9 @@ if (id && secret) {
   await send("Fetch.enable", { patterns: [{ urlPattern: originPattern + "/*", requestStage: "Request" }] });
 }
 const paths = [
-  ["home", "/"], // row 23: practice joins here in its page change.
+  ["home", "/"],
   ["work", "/work"],
+  ["practice", "/practice"],
   ["gallery", "/_gallery"],
   ["roadmap", "/roadmap"],
   ["docs", "/docs"],

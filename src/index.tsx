@@ -31,9 +31,11 @@ app.route("/", accounts);
 // row 23: home and work
 import { home } from "./home/page";
 import { work } from "./home/work";
+import { practice } from "./home/practice";
 
 app.get("/", home);
 app.get("/work", work);
+app.get("/practice", practice);
 // end row 23
 
 app.get("/health", (c) => {

@@ -3579,3 +3579,326 @@ describe("Home look", () => {
     expect(hasHiddenUtility(workCss) || linkedHome.length === 1).toBe(true);
   });
 });
+
+
+// Practice's DOM contract is documented in practice-script.node-test.ts. These tests
+// inspect the server HTML as well, so a fake-DOM fixture cannot conceal a markup drift.
+import { compare as comparePracticeTexts } from "../src/desk/compare";
+
+const practiceRefs = ["practice · p001 · l4", "practice · p001 · l9", "practice · p001 · l14"];
+const practiceTexts = [
+  ["arrived at 21.40 hrs and remained until 22.15", "arrived at 21.40 hrs and remained until 22.45"],
+  ["the object was seen by the the pilot", "the object was seen by the pilot"],
+  ["reported to Wing Commander Hal", "reported to Wing Commander Hall"],
+];
+const practiceWhys = [
+  "The page says 22.15. Reading A copied it; reading B did not.",
+  "The page repeats “the”. Copy what is there, mistakes included: reading A.",
+  "The page is cut off after “Hal”. Nothing from knowledge: reading A. If you could not tell, Skip would also have been right.",
+];
+const practiceReviewModules = import.meta.glob<{
+  practiceLines: { ref: string; texts: [string, string]; readings: unknown[]; answer: string; right: "a" | "b" | "skip"; why: string }[];
+}>("../src/desk/review.tsx");
+
+async function getPractice(bindings = testEnv(), cookie?: string) {
+  const response = await app.request(homeOrigin + "/practice", { headers: cookie ? { Cookie: cookie } : {} }, bindings);
+  expect(response.status).toBe(200);
+  return { response, html: await response.text() };
+}
+
+// Include internal tables, counts, maximum rowids and every declared primary-key
+// column, plus complete rows: counts alone would miss an UPDATE to points or timing.
+async function practiceDatabase() {
+  const tables = await rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
+  const result: Record<string, { summary: Record<string, unknown>[]; data: Record<string, unknown>[] }> = {};
+  const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
+  for (const table of tables) {
+    const name = String(table.name), quoted = quote(name);
+    const keys = (await rows(`PRAGMA table_info(${quoted})`)).filter(column => Number(column.pk) > 0);
+    const maxima = keys.map(column => `max(${quote(String(column.name))}) AS ${quote("max_" + column.name)}`);
+    result[name] = {
+      summary: await rows(`SELECT count(*) AS count, max(rowid) AS max_rowid${maxima.length ? ", " + maxima.join(", ") : ""} FROM ${quoted}`),
+      data: await rows(`SELECT * FROM ${quoted} ORDER BY rowid`),
+    };
+  }
+  return result;
+}
+
+async function practiceVisible(html: string, selector: string) {
+  const node = await homeOne(html, selector);
+  expect(await homeElements(html, `[hidden] ${selector}`), selector + " has no hidden ancestor").toHaveLength(0);
+  expect(node.attrs).not.toHaveProperty("hidden");
+  expect(node.attrs.style ?? "").not.toMatch(/(?:display\s*:\s*none|visibility\s*:\s*hidden)/i);
+  return node;
+}
+
+describe("Practice server screens", () => {
+  homeHooks();
+
+  it("Practice without script shows the rules and Sign in, hides Start and leaves the thumbnail empty", async () => {
+    const { html } = await getPractice();
+    const rules = await practiceVisible(html, "#rulesScreen");
+    expect(rules.text).toContain("Three rules, once per session");
+    expect((await homeOne(rules.html, "#goBtn")).attrs).toHaveProperty("hidden");
+    const fallback = await practiceVisible(html, "#practiceSignIn");
+    expect([fallback.text, fallback.attrs.href]).toEqual(["Sign in", "/sign-in?next=/review"]);
+    expect((await homeOne(html, "#thumb")).html).toMatch(/^<button\b[^>]*>\s*<\/button>$/);
+    expect((await homeOne(html, "#tbar")).attrs).toHaveProperty("hidden");
+    for (const selector of ["#practiceLine1", "#practiceLine2", "#practiceLine3", "#endScreen"])
+      expect((await homeOne(html, selector)).attrs, selector).toHaveProperty("hidden");
+  });
+
+  it("Practice renders the drawn Review heading, keys, bar and shortcuts without a current menu item", async () => {
+    const { html } = await getPractice();
+    expect((await homeOne(html, "main h1")).text).toBe("Review");
+    expect((await homeOne(html, ".rv-sub")).text).toBe("Where a person decides what two readings could not agree on.");
+    expect((await homeElements(html, ".st-left .keys dd")).map(el => el.text))
+      .toEqual(["Reading A or B", "Neither", "Can't read it", "Skip", "Zoom the scan"]);
+    expect((await homeElements(html, ".st-left .keys kbd")).map(el => el.text)).toEqual(["1", "2", "N", "I", "S", "Z"]);
+    for (const [selector, text] of [["#tbRef", practiceRefs[0]], ["#tbColl", "Example page"],
+      ["#tbar .who-tag", "Practice"], ["#pCount", "Practice line 1 of 3"], ["#moreMenu button", "Keyboard shortcuts ?"]])
+      expect((await homeOne(html, selector)).text).toBe(text);
+    expect(await homeElements(html, 'header a[aria-current="page"]')).toHaveLength(0);
+    expect(await homeElements(html, "header, main, footer")).toHaveLength(3);
+    expect(html).not.toContain("mcminnville-flyby");
+    expect(await homeElements(html, "#rvb, .mockbar")).toHaveLength(0);
+  });
+
+  it("Practice renders three numbered rule cards with their pictures and exact rules", async () => {
+    const { html } = await getPractice();
+    expect((await homeOne(html, "#rulesScreen .rules-sub")).text)
+      .toBe("About ten seconds a line. One person decides each line, so care matters more than speed.");
+    const cards = await homeElements(html, "#rulesScreen .rule");
+    expect(cards).toHaveLength(3);
+    const words = ["The page is the authority: copy what is there, mistakes included.",
+      "Nothing from knowledge: if it is cut off, it stays cut off.",
+      "Not sure? Skip. A wrong answer costs more than no answer."];
+    for (const [i, card] of cards.entries()) {
+      expect((await homeOne(card.html, ".n")).text).toBe(`${i + 1} of 3`);
+      expect((await homeOne(card.html, "p")).text).toBe(words[i]);
+      expect(await homeElements(card.html, "svg")).toHaveLength(1);
+    }
+  });
+
+  it("Practice renders the signed-out end screen with the final sign-in and Home destinations", async () => {
+    const { html } = await getPractice();
+    const end = await homeOne(html, "#endScreen");
+    expect((await homeOne(end.html, "h2")).text).toBe("That is all there is to it.");
+    expect((await homeOne(end.html, "p")).text).toBe("Sign in with your email to make it count.");
+    expect((await homeElements(end.html, "a")).map(el => [el.text, el.attrs.href]))
+      .toEqual([["Sign in", "/sign-in?next=/review"], ["Back to Home", "/"]]);
+  });
+
+  it("Practice renders N9 for a signed-in visitor without the sign-in sentence or link", async () => {
+    const bindings = testEnv();
+    const { cookie } = await signedInPerson(bindings);
+    const { html } = await getPractice(bindings, cookie);
+    const end = await homeOne(html, "#endScreen");
+    expect((await homeOne(end.html, "h2")).text).toBe("That is all there is to it.");
+    const links = await homeElements(end.html, "a");
+    expect(links.map(el => [el.text, el.attrs.href])).toContainEqual(["Settle a real line", "/review"]);
+    expect(end.text).not.toContain("Sign in");
+    expect(links.some(el => el.attrs.href.includes("/sign-in"))).toBe(false);
+    expect(html).not.toContain("Sign in with your email to make it count.");
+  });
+
+  it("Practice contains no decision form, scan URL or request target for either visitor", async () => {
+    const bindings = testEnv();
+    const { cookie } = await signedInPerson(bindings);
+    for (const visitor of [undefined, cookie]) {
+      const { html } = await getPractice(bindings, visitor);
+      expect(await homeElements(html, "main form")).toHaveLength(0);
+      for (const element of await homeElements(html, "[action], [formaction]")) {
+        expect(element.attrs.action ?? "").not.toContain("/review/line");
+        expect(element.attrs.formaction ?? "").not.toContain("/review/line");
+      }
+      expect(html).not.toMatch(/\/(?:review|desk)\/scan|https?:[^\s"'<>]*\bscan\b/i);
+      expect(html).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon\s*\(/);
+      expect((await homeOne(html, "main")).html).not.toMatch(/\b(?:method|data-method)=["']post["']|formaction=|data-(?:post|fetch|url)=/i);
+      expect(await homeElements(html, ".practice-line .scan-vp > svg")).toHaveLength(3);
+      expect(await homeElements(html, ".practice-line img, .practice-line iframe")).toHaveLength(0);
+    }
+  });
+
+  it("Practice signed out leaves every table count, maximum id and row unchanged and sets no cookie", async () => {
+    await project("practice-private");
+    await addPage("practice-private-page", { collection: "practice-private" });
+    await line("practice-private-line", "practice-private-page");
+    const before = await practiceDatabase();
+    const { response, html } = await getPractice();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(await practiceDatabase()).toEqual(before);
+    expect(html).not.toContain("practice-private");
+  });
+
+  it("Practice signed in changes at most the current session last_seen and renews only its cookie", async () => {
+    const bindings = testEnv();
+    const { person, cookie } = await signedInPerson(bindings);
+    const current = await db.prepare("SELECT id_hash FROM sessions WHERE person = ?").bind(person).first<string>("id_hash");
+    expect(current).toBeTypeOf("string");
+    await db.prepare("UPDATE sessions SET last_seen = ? WHERE id_hash = ?").bind(at - 3601, current).run();
+    await db.prepare(`INSERT INTO sessions (id_hash, person, device, created_at, last_seen)
+      VALUES ('practice-other-session', ?, 'Other device', ?, ?)`)
+      .bind(person, at - 7200, at - 3601).run();
+    const before = await practiceDatabase();
+    const { response } = await getPractice(bindings, cookie);
+    const after = await practiceDatabase();
+    const seen = after.sessions.data.find(row => row.id_hash === current)!;
+    expect([at - 3601, at]).toContain(seen.last_seen);
+    seen.last_seen = before.sessions.data.find(row => row.id_hash === current)!.last_seen;
+    expect(after).toEqual(before);
+    for (const renewed of response.headers.getSetCookie()) expect(renewed.split(";", 1)[0]).toBe(cookie);
+  });
+
+  it("Practice imports the three made-up examples whose plain texts differ under compare", async () => {
+    const { practiceLines } = await practiceReviewModules["../src/desk/review.tsx"]();
+    expect(practiceLines).toBeDefined();
+    expect(practiceLines).toHaveLength(3);
+    for (const [i, example] of practiceLines.entries()) {
+      expect(example.ref).toBe(practiceRefs[i]);
+      expect(example.texts).toEqual(practiceTexts[i]);
+      expect(example.readings).toHaveLength(2);
+      expect(example.right).toBe("a");
+      expect(example.why).toBe(practiceWhys[i]);
+      expect(example.answer).toBe(practiceWhys[i]);
+      expect(comparePracticeTexts(...example.texts).open.length, example.ref).toBeGreaterThan(0);
+    }
+    expect(homeSources["../src/home/practice.tsx"])
+      .toMatch(/import\s*\{[^}]*\bpracticeLines\b[^}]*\}\s*from\s*["']\.\.\/desk\/review["']/);
+  });
+
+  it("Practice keeps the drawn marks, all three why-lines and the script controls in server HTML", async () => {
+    const { html } = await getPractice();
+    const marks = [["1", "4"], ["the", "‸"], ["‸", "l"]];
+    const ids = (await homeElements(html, "[id]")).map(el => el.attrs.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (let i = 0; i < 3; i++) {
+      const line = await homeOne(html, `#practiceLine${i + 1}`);
+      expect(line.attrs["data-ref"]).toBe(practiceRefs[i]);
+      expect(line.attrs["data-right"]).toBe("a");
+      const readings = await homeElements(line.html, ".rb");
+      expect(readings).toHaveLength(2);
+      for (const [k, reading] of readings.entries()) {
+        expect(reading.attrs["data-k"]).toBe(String(k));
+        expect(reading.tag).toBe("button");
+        expect(reading.attrs.type).toBe("button");
+        const tx = await homeOne(reading.html, ".tx");
+        // Strip only the drawn empty-span caret, preserving both actual plain texts.
+        expect(homeText(tx.html.replace(/<[^>]+>/g, "")).replaceAll("‸", "")).toBe(practiceTexts[i][k]);
+        expect((await homeOne(tx.html, "mark")).text).toBe(marks[i][k]);
+        expect(await homeElements(reading.html, "svg.ok")).toHaveLength(1);
+      }
+      for (const selector of [".whyHost", ".page-art"]) expect((await homeOne(line.html, selector)).attrs).toHaveProperty("hidden");
+      expect((await homeOne(line.html, ".reason")).attrs.role).toBe("status");
+      expect((await homeOne(line.html, ".reason p")).text).toBe(practiceWhys[i]);
+      expect((await homeOne(line.html, ".nextBtn")).text).toBe("Next line");
+      expect((await homeElements(line.html, ".qb")).map(el => el.attrs["data-q"]))
+        .toEqual(["neither", "cant", "skip"]);
+      for (const selector of [".zoomBtn", ".wholeBtn", ".scan-vp > svg", ".page-art > svg"])
+        expect(await homeElements(line.html, selector), selector).toHaveLength(1);
+    }
+  });
+});
+
+describe("Practice HTTP and asset contracts", () => {
+  homeHooks();
+
+  it("Practice uses private no-cache signed out and private no-store signed in with staging noindex", async () => {
+    const bindings = testEnv();
+    const { cookie } = await signedInPerson(bindings);
+    for (const visitor of [undefined, cookie]) {
+      const { response, html } = await getPractice(bindings, visitor);
+      expect(response.headers.get("Cache-Control")).toBe(visitor ? "private, no-store" : "private, no-cache");
+      expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
+      expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect((await homeOne(html, "body > header")).text).toContain(visitor ? "@marta_r" : "Sign in");
+      expect(html).not.toContain("mcminnville-flyby");
+    }
+    const health = await app.request(homeOrigin + "/health", undefined, bindings);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ ok: true, environment: "staging" });
+    const desk = await app.request(homeOrigin + "/desk/ask", { method: "POST" }, bindings);
+    expect(desk.status).toBe(401);
+    expect(await desk.json()).toMatchObject({ status: "unknown_key" });
+  });
+
+  it("Practice loads only same-origin assets and its versioned script is deferred", async () => {
+    const bindings = testEnv();
+    const { cookie } = await signedInPerson(bindings);
+    for (const visitor of [undefined, cookie]) {
+      const { html } = await getPractice(bindings, visitor);
+      for (const { attrs } of await homeElements(html, "script, link, img, source, iframe, video, audio, object, svg use, svg image")) {
+        const urls = [attrs.src, attrs.href, attrs["xlink:href"], attrs.poster, attrs.data];
+        for (const list of [attrs.srcset, attrs.imagesrcset]) for (const candidate of (list ?? "").split(","))
+          if (candidate.trim()) urls.push(candidate.trim().split(/\s+/)[0]);
+        for (const url of urls) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
+      }
+      const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
+      expect(sheets).toEqual(expect.arrayContaining([
+        "/assets/review/v2/review.css", "/assets/home/v1/practice.css", "/assets/home/v1/art.css",
+      ]));
+      const scripts = await homeElements(html, "script[src]");
+      expect(scripts.map(el => el.attrs.src)).toEqual(["/assets/home/v1/practice.js"]);
+      for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
+      const inline = await homeElements(html, "script:not([src])");
+      expect(inline).toHaveLength(1);
+      const content = inline[0].html.replace(/^<script\b[^>]*>/, "").replace(/<\/script>$/, "");
+      expect(new TextEncoder().encode(content).length).toBeLessThanOrEqual(1024);
+      expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
+    }
+    for (const path of ["../public/assets/home/v1/practice.css", "../public/assets/home/v1/practice.js", "../public/assets/home/v1/art.css"])
+      expect(homeSources[path]?.length, path).toBeGreaterThan(0);
+  });
+
+  it("Practice styles and rendered paints use tokens and visibly style the answer marks", async () => {
+    const { html } = await getPractice();
+    const css = homeSources["../public/assets/home/v1/practice.css"];
+    expect(css).toBeTypeOf("string");
+    for (const source of [css, homeSources["../public/assets/home/v1/art.css"]]) {
+      const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(stripped).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\s*\(/i);
+      for (const declaration of stripped.matchAll(/(?:^|[;{])\s*(?:color|background-color|border-color|fill|stroke)\s*:\s*([^;}]+)/gi))
+        expect(declaration[1]).not.toMatch(/^(?:white|black|red|green|blue|yellow|orange|purple|gray|grey)\b/i);
+    }
+    for (const el of await homeElements(html, "[style], [fill], [stroke], [stop-color], [flood-color]"))
+      for (const key of ["style", "fill", "stroke", "stop-color", "flood-color"])
+        expect(el.attrs[key] ?? "").not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\(/i);
+    const rules = homeCssRules(css);
+    expect(rules.some(rule => /\.rb\.chosen/.test(rule.head) && /background\s*:[^;]*var\(/.test(rule.body))).toBe(true);
+    expect(rules.some(rule => /\.rb\.chosen\s+\.ok/.test(rule.head) && /display\s*:\s*block/.test(rule.body))).toBe(true);
+    expect(rules.some(rule => /\.rb\.dim/.test(rule.head) && /opacity\s*:/.test(rule.body))).toBe(true);
+    expect(rules.some(rule => /\.qb\[aria-pressed/.test(rule.head) && /(?:background|color)\s*:[^;]*var\(/.test(rule.body))).toBe(true);
+  });
+});
+
+
+describe("Practice has no data-dependent handler", () => {
+  homeHooks();
+
+  it("Practice makes no database query beyond the ordinary signed-in session middleware", async () => {
+    const bindings = testEnv();
+    const { cookie } = await signedInPerson(bindings);
+    for (const visitor of [undefined, cookie]) {
+      const prepared: string[] = [];
+      const guarded = new Proxy(db, {
+        get(target, key: keyof D1Database) {
+          if (key === "prepare") return (sql: string) => {
+            prepared.push(sql);
+            // The existing session query also reads the account's points. The
+            // Practice handler itself has no reason to ask D1 for anything.
+            expect(sql).toMatch(/\bFROM sessions s JOIN people p\b|^UPDATE sessions SET last_seen =/i);
+            return target.prepare(sql);
+          };
+          if (key === "batch" || key === "exec") return () => {
+            prepared.push(String(key));
+            throw new Error("Practice must not batch or execute SQL");
+          };
+          const value = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      await getPractice({ ...bindings, DB: guarded }, visitor);
+      expect(prepared).toHaveLength(visitor ? 1 : 0);
+    }
+  });
+});

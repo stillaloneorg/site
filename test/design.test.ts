@@ -290,7 +290,7 @@ it("Rendered pages and their headers carry no egg", async () => {
     })).run();
   const findings: string[] = [];
   for (const path of [
-    "/", "/work", "/work?q=Washington%201952", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
+    "/", "/work", "/work?q=Washington%201952", "/practice", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
     "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
