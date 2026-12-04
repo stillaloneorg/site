@@ -42,6 +42,32 @@ The offer stays under the design's 50 ms of D1 time at 10,000 open lines, so no 
 
 Only Review loads them; the script only on the line state, with `defer`. The shell, tokens and shared stylesheet are unchanged, so every other page adds 0 bytes [measured: `git diff` of `src/design`, `public/assets/v1`, `v2`, `v3` and `public/_headers` is empty].
 
+## Review as drawn: reads per view (`match-review-mockup`, fix round)
+
+Measured on 2026-12-04 in the local Workers test pool with a throwaway test that wrapped `env.DB` and summed `meta.rows_read` per request (deleted after the run). Fixture: three open collections; the first holds one real paired page and N − 1 copies of its line (10 a page, 10 pages a document, all in one holder file); the last holds one real paired page; a fourth open collection holds no line and N unread pages, half not started and half read once. The visitor and a settler who owns no agent; the "owner" owns the agent that read every page. Whole request, D1 rows read, before (head `b8fb9f0`) and after this round [measured]:
+
+| View | 1,000 open lines: before → after | 10,000 open lines: before → after |
+| --- | ---: | ---: |
+| Signed out, `/review/line`, a line | 144 → 533 | 1,044 → 1,433 |
+| Signed out, a later `?collection=` | 2,033 → 36 | 20,033 → 36 |
+| Signed out, an unknown `?collection=` | 4,009 → 11 | 40,009 → 11 |
+| Signed out, empty collection with the shelf | 4,009 → 1,013 | 40,009 → 1,013 |
+| Signed out, every open line held (empty, all collections) | 2,407 → 309 | 20,407 → 309 |
+| Signed in, start, owns no agent | 8,026 → 14 | 80,024 → 12 |
+| Signed in, start, owns an agent | 5,021 → 5,022 | 50,021 → 50,022 |
+| Signed in, `/review/line`, owns no agent | 20,193 → 13,186 | 201,273 → 131,266 |
+| Signed in, a later `?collection=` | 67 → 60 | 67 → 60 |
+| Signed in, empty collection with the shelf | 2,024 → 1,025 | 20,024 → 1,025 |
+| Signed in, own work only, owns an agent | 13,044 → 10,044 | 130,134 → 100,134 |
+| Signed in, every open line held, owns no agent | 16,047 → 7,040 | 160,137 → 70,130 |
+
+- **Signed out the walk is now bounded:** the pick reads at most about 400 rows (100 index entries, their 100 lines, 100 `units` probes and the sort of those 100), whatever the number of open lines, plus the pair read (16) and the document's lines. "A line" rose from 144 to 533 because the old walk stopped as soon as 100 lines of the first collection passed, while the new one always reads its 100; the 1,002 rows of the 10,000 column are the fixture's file page count (all copies share one holder file), not the pick. Design M-15's estimate of "about 220" was low by about half; the bound holds.
+- **A crawler** at one request a second on the worst signed-out URL (an empty collection with 1,000 or more unread pages) reads 86,400 × 1,013 ≈ 88 million rows a day, about 2.6 billion a month; on a line or an unknown collection about 450 and 11 rows a view, about 1.2 billion and 29 million a month. These no longer grow with the queue (before: about 104 billion a month at 10,000 open lines on an unknown collection) [estimated from the measured rows].
+- **Signed in:** the start of a person who owns no agent reads 12 rows instead of 8 per open line. The offer reads about 13 rows per open line for a person without agents (about 20 before) and about 10 for an owner (about 13 before; the owner's start still counts own lines, about 5 per open line). At 10,000 open lines the 12.8 billion reads a month left after the projection cover about 3,250 offers a day (12,826,220,000 / 30 / 131,266) [estimated]. A cheaper own-agent count for owners needs new indexes (events by agent, units by reading): not in this round.
+- **The shelf:** "All open collections" reads `pages_unread` from the minute totals (no extra rows in the totals run: one more filter on its existing scan of `units`); a chosen collection counts at most 1,001 index entries that pass and shows "1,000+" beyond. Risk accepted: held or scanless pages in the `read_once` index are walked without counting toward the cap; such pages are few.
+
+**Rollout:** migration `0011_review_reads.sql` must be applied before the merge to `main` deploys this Worker (`npx wrangler d1 migrations apply stillalone-staging --env staging --remote`), and to production before its manual deploy: `lines_settled_today` names the index `lines_settled`, and SQLite refuses a statement whose named index is missing, so without it the minute totals job fails and every total on Status, Analytics and Review goes stale.
+
 ## Owed
 
 - Task 6.4: authenticated mobile Lighthouse on staging with the largest page image (performance, LCP, CLS); the scan's bytes and transfer time cold and for a second line of the same page; zoom and the readings with scripts off.
