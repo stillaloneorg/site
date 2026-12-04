@@ -28,19 +28,11 @@ app.use("*", session);
 app.route("/", accounts);
 // end row 04
 
-app.get("/", jsxRenderer(), (c) =>
-  c.render(
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <title>Still Alone</title>
-      </head>
-      <body>
-        <p>Still Alone is being built.</p>
-      </body>
-    </html>,
-  ),
-);
+// row 23: home and work
+import { home } from "./home/page";
+
+app.get("/", home);
+// end row 23
 
 app.get("/health", (c) => {
   c.header("X-Twining", "real-and-not-visionary");

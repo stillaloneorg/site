@@ -105,7 +105,11 @@ describe("row 25: shell, routes and errors", () => {
 
     const home = await app.request(origin + "/", undefined, env);
     expect(home.status).toBe(200);
-    expect(await home.text()).toContain("Still Alone is being built.");
+    const homeHtml = await home.text();
+    expect(homeHtml).toMatch(/<h1\b[^>]*>Are we still alone\?<\/h1>/);
+    expect(homeHtml).toContain("<title>Open science on UAP · Still Alone</title>");
+    expect(homeHtml).toContain('class="site-header');
+    expect(homeHtml).toContain("<footer");
 
     const gallery = await app.request(origin + "/_gallery", undefined, { ...env, ENVIRONMENT: "production" });
     expect(gallery.status).toBe(404);

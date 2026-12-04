@@ -15,16 +15,17 @@ const status = /^\.\.\/src\/pages\/status\.tsx$/, analytics = /^\.\.\/src\/analy
 const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-tests\.test\.ts$/;
 const translationTests = /^\.\.\/test\/translation-pipeline\.test\.ts$/;
 const eggs: Record<string, RegExp[]> = {
+  "mcminnville-flyby": [/^\.\.\/public\/assets\/home\/.*\.css$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
   "missing-time": [/^\.\.\/src\/desk\/stamps\.ts$/],
   "golden-record": [/^\.\.\/test\/git-publication\.test\.ts$/],
   "venus": [css, design], "lgm-1": [css, design], "angel-hair": [css, design],
   "font-blue-book": [css, design], "motion-go-fast": [css, design], "ice-crystal-halo": [css, design],
   "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],
-  "green-fireball": [css, design, status, analytics, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
+  "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/],
   "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests],
-  "fata-morgana": [status, analytics],
+  "fata-morgana": [status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/],
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
   "x-twining": [index],
   "mj12": [hiddenTests],
