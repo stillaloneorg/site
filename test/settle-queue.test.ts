@@ -1135,7 +1135,8 @@ describe("Review reads", () => {
     const sql = prepared.mock.calls.find(([sql]) => sql.includes("WITH pending AS"))![0];
     const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(reviewer.person, collection, "[]")
       .all<{ detail: string }>();
-    expect(results.filter(row => row.detail === "SCAN pending")).toHaveLength(2);
+    // A scalar subquery over pending can show as SEARCH (automatic index) as well as SCAN.
+    expect(results.filter(row => /^(SCAN|SEARCH) pending\b/.test(row.detail))).toHaveLength(2);
   });
 
   it("Unread pages count publishable first and second reads in open collections", async () => {
