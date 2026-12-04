@@ -67,7 +67,7 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
@@ -90,16 +90,23 @@ it("The export can be read back into an empty database", async () => {
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 5, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 7, totals: 1,
   });
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'publication'")).toEqual([{
+    outcome: "ok", items_changed: 0, note: null,
+  }]);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'hours'")).toEqual([{
+    outcome: "ok", items_changed: 0, note: null,
+  }]);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'collections'")).toEqual([{
     outcome: "ok", items_changed: 0, note: null,
   }]);
   expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'copies'")).toEqual([{
     outcome: "ok", items_changed: 0, note: null,
   }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
+    agents_24h: 0, documents_known: 0, collections_open: 0, science_open: 0,
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_unread: 0, lines_waiting: 0, lines_settled_today: 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null,
     documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null,

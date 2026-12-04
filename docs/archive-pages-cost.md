@@ -35,7 +35,7 @@ The loader renders each size with one `pdftoppm` call per file over the pages th
 | `public/assets/archive/v1/archive.js` (Archive, Collection and File) | 5,986 B [measured] | 1,881 B | about 5 KB raw, 2 KB gzip |
 | `public/assets/archive/v1/document.js` (Document) | 10,889 B [measured] | 3,246 B | none stated |
 
-The stylesheet is above the design's estimate; the budget is the Lighthouse result below, and splitting the file waits for a measured miss (decision 211).
+The stylesheet is above the design's estimate; the budget is the Lighthouse result below, and splitting the file waits for a measured miss (decision 221).
 
 ## Lighthouse mobile, local [measured]
 
@@ -55,7 +55,7 @@ Lighthouse 13.7.0, mobile form factor, simulated throttling, headless Chrome, on
 
 Before the first scan got `fetchpriority="low"`, two of five Document runs missed the LCP limit: 96 with 2.7 s and 95 with 2.9 s. In those runs the largest paint was the title, and the 169 KB scan competed with the fonts in Lighthouse's simulation. On a phone with scripts on, that scan sits in a closed sheet anyway. The image stays eager, as the design asks (Performance: "the first scan eager"), only at low priority; test D28 holds it.
 
-Both Review line pages meet the budget with the page copy, so the P204 exception is removed (decision 212). Accessibility on the published Document is 93: the "Finished" chip's text and background tokens give a contrast of 3.42 against 4.5 (the drawing's colours); the reader's line-number links are 26 by 22 px and the settled dot 10 by 14 px against 24 by 24; the reader tables have no header cells. All three come from the approved drawing and are left for the integrator.
+Both Review line pages meet the budget with the page copy, so the P204 exception is removed (decision 222). Accessibility on the published Document is 93: the "Finished" chip's text and background tokens give a contrast of 3.42 against 4.5 (the drawing's colours); the reader's line-number links are 26 by 22 px and the settled dot 10 by 14 px against 24 by 24; the reader tables have no header cells. All three come from the approved drawing and are left for the integrator.
 
 ## Reads per view
 

@@ -6,7 +6,7 @@ import { needsEnglish } from "./reading";
 import { reviewPage } from "./review";
 import { decideFlag, englishSourceUnchanged, flagEligible, readSource, readTranslation } from "./translation";
 
-const languages: Record<string, string> = {
+export const languages: Record<string, string> = {
   pt: "Portuguese", es: "Spanish", fr: "French", de: "German", it: "Italian", ru: "Russian", ja: "Japanese",
 };
 const refusals: Record<string, string> = {
