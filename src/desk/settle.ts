@@ -86,17 +86,19 @@ type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "line_count" | "kind
   object: string | null; digest: string | null; scan_key: string | null;
 };
 
-async function rawText(scans: R2Bucket, objects: Map<string, unknown>, { object, page, digest }: Pick<Source, "object" | "page" | "digest">) {
+async function rawText(scans: R2Bucket, objects: Map<string, Promise<unknown>>, { object, page, digest }: Pick<Source, "object" | "page" | "digest">) {
   if (!object || !digest) return null;
   if (!objects.has(object)) {
-    const body = await scans.get(object);
-    try {
-      objects.set(object, body ? await body.json() : null);
-    } catch {
-      objects.set(object, null);
-    }
+    objects.set(object, (async () => {
+      const body = await scans.get(object);
+      try {
+        return body ? await body.json() : null;
+      } catch {
+        return null;
+      }
+    })());
   }
-  const entries = objects.get(object);
+  const entries = await objects.get(object);
   if (!Array.isArray(entries) || !entries.every(entry => typeof entry?.page === "string"
     && typeof entry.text === "string" && typeof entry.sha256 === "string")) return null;
   const matches = entries.filter(entry => entry?.page === page);
@@ -146,7 +148,7 @@ export async function publicLine(db: D1Database, scans: R2Bucket, collection: st
 }
 
 async function offerLines(db: D1Database, scans: R2Bucket, ids: string[], person?: string): Promise<PublicOffer> {
-  const objects = new Map<string, unknown>();
+  const objects = new Map<string, Promise<unknown>>();
   const withheld: string[] = [];
   for (const id of ids) {
     const line = await pairedLine(db, scans, objects, id, person);
@@ -157,7 +159,7 @@ async function offerLines(db: D1Database, scans: R2Bucket, ids: string[], person
   return { state: "empty", withheld };
 }
 
-async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, unknown>, id: string,
+async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, Promise<unknown>>, id: string,
   person?: string): Promise<OfferedLine | null> {
   const pair = await db.prepare(`SELECT l.id, u.id AS page, u.document, u.collection, u.file, p.data ->> '$.title' AS title,
     u.holder_page, u.scan_use, u.scan_sha256, u.holder_url, ${scanKey} AS scan_key,
@@ -174,12 +176,20 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     ORDER BY side.key`).bind(person ?? null, id).all<Source>();
   if (pair.results.length !== 2) return null;
   const [left, right] = pair.results;
-  const a = await rawText(scans, objects, left);
-  const b = await rawText(scans, objects, right);
-  if (a === null || b === null) return null;
   const { page, document, collection, file, title, holder_page, scan_use, scan_sha256, holder_url } = left;
-  const scan_ok = scan_use === "holder_link" ||
-    (left.scan_key !== null && (await scans.head(left.scan_key))?.customMetadata?.sha256 === scan_sha256);
+  const [a, b, scan_ok, page_count, { results: lines }] = await Promise.all([
+    rawText(scans, objects, left),
+    rawText(scans, objects, right),
+    scan_use === "holder_link" ||
+      (left.scan_key !== null && scans.head(left.scan_key).then(scan => scan?.customMetadata?.sha256 === scan_sha256)),
+    db.prepare("SELECT count(*) AS n FROM units INDEXED BY units_file WHERE file = ?")
+      .bind(file).first<number>("n"),
+    db.prepare(`SELECT l.id FROM units u INDEXED BY units_document
+    JOIN lines l INDEXED BY lines_unit_status ON l.unit = u.id
+    WHERE u.document = ? AND u.text_use = 'publish' AND l.status IN ('open', 'decided') ORDER BY u.holder_page, l.a_start, l.id`)
+      .bind(document).all<{ id: string }>(),
+  ]);
+  if (a === null || b === null) return null;
   let first: ReturnType<typeof excerpt>, second: ReturnType<typeof excerpt>;
   try {
     first = excerpt(a, left.a_start, left.a_end);
@@ -188,12 +198,6 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     // An offset inside a UTF-8 character withholds this line too.
     return null;
   }
-  const page_count = (await db.prepare("SELECT count(*) AS n FROM units INDEXED BY units_file WHERE file = ?")
-    .bind(file).first<number>("n"))!;
-  const { results: lines } = await db.prepare(`SELECT l.id FROM units u INDEXED BY units_document
-    JOIN lines l INDEXED BY lines_unit_status ON l.unit = u.id
-    WHERE u.document = ? AND u.text_use = 'publish' AND l.status IN ('open', 'decided') ORDER BY u.holder_page, l.a_start, l.id`)
-    .bind(document).all<{ id: string }>();
   const spans = [first.side.span.trim(), second.side.span.trim()];
   const [aPoints, bPoints] = spans.map(span => Array.from(span));
   let start = 0, end = 0;
@@ -205,7 +209,7 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     : punctuation.some(span => span !== "") && punctuation.every(span => /^\p{P}*$/u.test(span)) ? "punct" : "word";
   const line_count = Math.max(1, a.replace(/(?:\r\n|[\r\n])$/, "").split(/\r\n|[\r\n]/).length);
   return { id, page, document, collection, file, title, holder_page, scan_use, scan_sha256,
-    holder_url, scan_ok, line_number: first.line_number, line_count, kind, page_count,
+    holder_url, scan_ok, line_number: first.line_number, line_count, kind, page_count: page_count!,
     progress: { place: lines.findIndex(line => line.id === id) + 1, total: lines.length }, a: first.side, b: second.side };
 }
 
@@ -228,7 +232,7 @@ export async function settledPage(db: D1Database, scans: R2Bucket, page: string)
     WHERE u.id = ? AND ((side.key = 'a' AND w.id = u.reading_a) OR (side.key = 'b' AND w.id = u.reading_b))
     ORDER BY side.key`).bind(page).all<Pick<Source, "page" | "object" | "digest"> & { comparison: number; rule: string; event: number }>();
   if (pair.length !== 2) throw new Error(page + ": comparison or submission missing");
-  const objects = new Map<string, unknown>();
+  const objects = new Map<string, Promise<unknown>>();
   const a = await rawText(scans, objects, pair[0]);
   const b = await rawText(scans, objects, pair[1]);
   if (a === null || b === null) throw new Error(page + ": reading text missing or hash differs");
