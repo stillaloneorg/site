@@ -154,6 +154,14 @@ import { rankingsPage } from "./rankings/page";
 app.get("/rankings", jsxRenderer(), rankingsPage);
 // end row 19
 
+// row 21: profiles
+import { publicProfile, profileCard } from "./profiles/routes";
+
+app.get("/:handle{@[A-Za-z0-9_]+}", publicProfile);
+app.get("/:handle{@[A-Za-z0-9_]+}/card-wide.svg", profileCard);
+app.get("/:handle{@[A-Za-z0-9_]+}/card-square.svg", profileCard);
+// end row 21
+
 // row 11: settle queue
 import { review } from "./desk/review";
 import { flagRoutes } from "./desk/flags";

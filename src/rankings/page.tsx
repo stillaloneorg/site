@@ -12,7 +12,7 @@ const collectionPattern = /^[a-z0-9-]+$/;
 const partOrder = ["reading", "settling", "translating", "side_track", "disputes"] as const;
 const placeOrder = ["reading", "settling", "translating", "side_track", "overall"] as const;
 
-const kindMeta: Record<Kind, { name: string; unit: string; one: string; many: string; board: string }> = {
+export const kindMeta: Record<Kind, { name: string; unit: string; one: string; many: string; board: string }> = {
   reading: { name: "Reading", unit: "page", one: "credited reading", many: "credited readings", board: "Reading" },
   settling: { name: "Settling", unit: "line", one: "line", many: "lines", board: "Settling" },
   translation: { name: "Translation", unit: "page", one: "translation", many: "translations", board: "Translating" },

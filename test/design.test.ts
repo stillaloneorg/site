@@ -288,8 +288,17 @@ it("Rendered pages and their headers carry no egg", async () => {
       famous_cases: ["Washington 1952"], gate: { criteria: [], thresholds: {} },
       test_set: { sha256: null, size: 0 },
     })).run();
+  await env.DB.prepare("INSERT INTO people (id, handle, joined_at) VALUES ('profile-visitor', 'profile_reader', 0)").run();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+      VALUES (1, 'work', 'reading', 'profile-page-credit', 'profile-visitor', 'public-records', 'file/d001', 'profile-page-credit')`),
+    env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+      SELECT id, id, person, 'reading', collection, item, 10, '1970-01', 1, 'counted'
+      FROM events WHERE idem_key = 'profile-page-credit'`),
+  ]);
   const findings: string[] = [];
   for (const path of [
+    "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
     "/", "/work", "/work?q=Washington%201952", "/practice", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
     "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
   ]) {
