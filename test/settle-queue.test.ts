@@ -1329,6 +1329,8 @@ it("Start, empty and end states use the drawn cards", async () => {
   const empty = await htmlAt(reviewer.browser, linePath + "&sitting=" + start);
   expect(visible(empty)).toContain("Nothing waiting here.");
   expect(visible(empty)).toContain("0 lines waiting · 13 pages to read first");
+  await db.prepare("UPDATE units SET scan_use = 'none' WHERE file = ? AND holder_page > 2").bind(file).run();
+  expect(visible(await htmlAt(reviewer.browser, linePath + "&sitting=" + start))).toContain("0 lines waiting · 1 page to read first");
   expect(visible(empty)).toContain("5 lines wait in Other slips.");
   expect(link(empty, "Switch to Other slips")).toBe("/review/line?collection=other-slips&sitting=" + start);
   const end = await htmlAt(reviewer.browser, "/review/done?collection=" + collection + "&sitting=" + start);
@@ -1382,6 +1384,8 @@ it("The frame, thumbnail and dialog share one URL at the estimated place", async
   }
   const html = await htmlAt(reviewer.browser, linePath);
   expect(html).toContain('id="scan" style="--f:0.173"');
+  const viewport = html.match(/<div class="scan-vp" id="scan" style="--f:0\.173">([\s\S]*?)<\/div>/)?.[1];
+  expect(viewport).toMatch(/^<img\b[^>]*>$/);
   expect(html).toMatch(/<button\b[^>]*class="thumb"[^>]*style="--f:0\.173"/);
   expect(html).toContain('class="whole-image" style="--f:0.173"');
   expect(visible(html)).toContain("Scan · p007 · line 5");
@@ -1530,7 +1534,7 @@ const reviewAssets = import.meta.glob<string>([
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
   expect(bytes("review/v2/review.js")).toBeLessThanOrEqual(4750);
-  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(29191);
+  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(29385);
   for (const [path, digest] of [
     ["review/v1/review.css", "e2d4ce0c642922d4952761a3106349153ebaf1aef305d38ccb4d0744d0737970"],
     ["review/v1/review.js", "f65dba3fcb420aa5d07c42625fd8eb7df885d5d0d901ebc91e7ffd9eb9cbb347"],

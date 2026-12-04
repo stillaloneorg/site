@@ -1,7 +1,8 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>Review</title>
 <style>
 .edit{display:none}#neither:checked~.edit{display:block}
-.scan{height:300px;width:720px;overflow:auto}.scan img{width:100%;height:100%;object-fit:cover}.scan.zoomed img{width:200%;height:auto}
+.scan{position:relative;width:720px;overflow:hidden}.scan-vp{height:300px;overflow:auto}.scan-vp img{width:100%;height:100%;object-fit:cover}.scan-vp.zoomed img{width:200%;height:auto}
+.scan-tag{position:absolute;top:12px;left:12px}.scan-tools{position:absolute;right:12px;bottom:12px}
 :not(.js)>body #zoom,.js #zoom-link{display:none}:not(.js)>body .ins{display:none}
 .pline .lb{display:none}.pline:has(~.fb:is(:hover,:focus)) .lb{display:block}.pline:has(~.fb:is(:hover,:focus)) .la{display:none}
 .toast{animation:gone 0s 5s forwards}@keyframes gone{to{visibility:hidden}}
@@ -32,10 +33,10 @@
         <a href="#take" id="chg">Change collection</a>
         <button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button></div></div>
     <div class="stage" id="stage">
-      <div class="scan" id="scan" style="--f:.173"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Page scan" width="100" height="141">
-        <span class="stag">Scan · p007 · line 5</span>
-        <a id="zoom-link" href="/review/scan?page=x">Zoom</a><button type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false">Zoom <kbd>Z</kbd></button>
-        <button type="button" popovertarget="whole" class="tool">Whole page</button></div>
+      <div class="scan"><span class="scan-tag">Scan · p007 · line 5</span>
+        <div class="scan-vp" id="scan" style="--f:.173"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Page scan" width="100" height="141"></div>
+        <div class="scan-tools"><a id="zoom-link" href="/review/scan?page=x">Zoom</a><button type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false">Zoom <kbd>Z</kbd></button>
+        <button type="button" popovertarget="whole" class="tool">Whole page</button></div></div>
       <form method="post" action="/review/line" id="decide">
         <input type="hidden" name="line" value="L3"><input type="hidden" name="decision" value="D3aaaaaaaaaaaaaaaaaaaa">
         <input type="hidden" name="delay" value="0">

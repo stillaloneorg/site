@@ -301,12 +301,11 @@ function PageIcon() {
 
 function ScanFrame({ line, scan }: { line: OfferedLine; scan: string }) {
   const tag = `Scan · p${String(line.holder_page).padStart(3, "0")} · line ${line.line_number}`;
-  return <div class={line.scan_ok && line.scan_use === "shown" ? "scan" : "scan unavailable"} id={line.scan_ok && line.scan_use === "shown" ? "scan" : undefined}
-    style={"--f:" + ((line.line_number - .5) / line.line_count).toFixed(3)}>
+  return <div class={line.scan_ok && line.scan_use === "shown" ? "scan" : "scan unavailable"}>
     <span class="scan-tag">{tag}</span>
     {!line.scan_ok ? <p>The scan for this page is unavailable.</p> : line.scan_use === "holder_link" ?
       <div><p>This page's scan is on the holder's site.</p><a href={line.holder_url!} rel="noopener noreferrer" target="_blank">Open page {line.holder_page} there</a></div> : <>
-        <img src={scan} alt="Page scan" />
+        <div class="scan-vp" id="scan" style={"--f:" + ((line.line_number - .5) / line.line_count).toFixed(3)}><img src={scan} alt="Page scan" /></div>
         <span class="scan-hint">Double-click to zoom</span><div class="scan-tools">
           <a class="tool" id="zoom-link" href={scan}><ZoomIcon /><span class="tl">Zoom</span></a>
           <button class="tool" type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false" aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span> <kbd>Z</kbd></button>
@@ -380,7 +379,7 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
 function Shelf({ pages }: { pages: number }) {
   return <svg class="ill" viewBox="0 0 320 120" aria-hidden="true"><rect class="shelf" x="40" y="70" width="240" height="10" rx="2" />
     {[60, 118, 176].map(x => <rect x={x} y="30" width="44" height="40" rx="3" fill="none" style="stroke:var(--text-2)" stroke-dasharray="3 3" />)}
-    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {format(pages)} pages to read first</text></svg>;
+    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {format(pages)} {pages === 1 ? "page" : "pages"} to read first</text></svg>;
 }
 
 review.get("/line", async c => {
