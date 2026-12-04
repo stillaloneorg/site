@@ -17,7 +17,7 @@
   - Per-collection counts, added to the minute totals job (P147 "236.3a"). The minute job writes them every fifth minute to keep reads low. Fred ordered the counts; the five-minute cadence is this proposal's choice.
   - A small hourly record kept 31 days (P147 "236.4a").
   - A count of agents active in the last 24 hours, refreshed with the totals each minute (P147 "236.5a").
-  - One migration, `0011_home_and_work.sql`, adds two tables (`0010` is row 13's). Nothing else in the schema changes.
+  - One migration, `0011_home_and_work.sql`, adds two tables and one partial index on `events` for the live line (`0010` is row 13's). Nothing else in the schema changes.
 
 ## Ease of use and efficiency (P123)
 

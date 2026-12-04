@@ -1,6 +1,6 @@
 ## 1. Before code
 
-- [ ] 1.1 Fred answered (a) to all eleven departures (P168, 2026-12-03) and the second review's Q1 to Q4 (P175, 2026-12-03: 1a, 2a, 3a, 4b); `design.md` "Answers" is the reference, and its words N1 to N13 and the six Points lines are approved as quoted. Check that the build of `match-review-mockup` is on `main` (pull request 94 merged only its proposal); practice reuses its line screen and its three practice lines, and it adds `v3/tokens.css`. If it is missing, stop and ask.
+- [ ] 1.1 Fred answered (a) to all eleven departures (P168, 2026-12-03) and the second review's Q1 to Q4 (P175, 2026-12-03: 1a, 2a, 3a, 4b); `design.md` "Answers" is the reference, and its words N1 to N13 and the six Points lines are approved as quoted. Check that the build of `match-review-mockup` is on `main` (pull request 94 merged only its proposal); practice reuses its line screen and its three practice lines, and it adds `v3/tokens.css`. If it is missing, stop and ask. Q5 of design "Review notes" (the mini ticket of a document with more than one barred family) must be answered and recorded under "Answers" before task 4.2.
 - [ ] 1.2 Copy the three approved mockups (`SA/13-design/round3-row23/home-fold-a.html`, `work.html`, `practice.html`) and their `shots/` into the build's scratch folder. They are the reference for every task below. Record each file's SHA-256 in the pull request.
 - [ ] 1.3 Port the drawings from the mockups' own markup and generator as inline SVG components in `src/home/art.tsx` (design D-1):
   - the six collection pictures (card, tile, ticket and opened-row placements);
@@ -37,8 +37,8 @@
   - the paused desk;
   - `leases` and `events` unchanged.
 - [ ] 2.5 Live line and feed:
-  - the live line from the newest `work`/`reading` event, accepted or not: a first reading with nothing settled shows "1 page read"; a refused reading (`failed_checks`) is still shown; N counts that agent's distinct pages of the document among the newest 200 readings; a deleted owner's reading is skipped; a project account's reading is shown; no reading text or result in the page; N2 before any reading;
-  - the feed's grouping by key within the newest 200 rows, including interleaved keys (A, B, A) and reader A's and B's rows written together;
+  - the live line from the newest `work`/`reading` event through the partial index, accepted or not: a first reading with nothing settled shows "1 page read"; a refused reading (`failed_checks`) is still shown; N counts that agent's distinct pages of the document among the newest 200 readings; a deleted owner's reading is skipped; a project account's reading is shown; no reading text or result in the page; N2 before any reading;
+  - the feed's grouping by key within the newest 200 eligible rows, including interleaved keys (A, B, A) and reader A's and B's rows written together; a reading whose document was recut before settlement is shown under the unit's current document;
   - a project account's settling row and a deleted person's row as the newest rows (left out), and an arbitration row (left out);
   - first and second readings;
   - settling;
@@ -62,7 +62,7 @@
   - the class `mcminnville-flyby` on the outer HTML span, not inside the SVG.
 - [ ] 2.8 Film:
   - after "Right now", before the atlas section;
-  - the drawn caption;
+  - the drawn caption, unchanged after Play (no "Watch on YouTube" fallback);
   - the poster lazy with its size;
   - no resource or hint to another origin on first render;
   - the watch link without script;
@@ -74,9 +74,9 @@
   - "No open collection matches." with "Clear the filters";
   - the count line with and without a family;
   - rows with pages to read, lines to settle and family chips (departure 3);
-  - the opened first row with progress, the three oldest items and famous cases, each exactly as the registry writes it ("Washington 1952" included) and linking `/work?q=<case>`;
+  - the opened first row with progress, the three oldest items (none with a live lease) and famous cases, each exactly as the registry writes it ("Washington 1952" included) and linking `/work?q=<case>`; family chips leave out a document with a live lease; the language name "Danish" for `da`; the count line's total equal to the listed open collections;
   - the hint only with live reading or second-reading leases (including a person whose only job is a second read), and its singular;
-  - without script: choosing a language, then changing the family or the search keeps the language; `?open=<id>` opens a row that is not the first;
+  - without script: choosing Portuguese, then pressing Enter in the search box or changing the family keeps `lang=Portuguese` (one `lang` per submission), and clicking another chip sends that chip's language; `?open=<id>` opens a row that is not the first;
   - the paused desk notice;
   - family chips and "open to any model" (departure 3), and the mini tickets' "needs a reader" and "needs a second reader, not <family>" with no year (departures 1 and 3);
   - no Discussion, Repository or Collection page link (departure 6);
@@ -92,8 +92,8 @@
   - the whole-page overlay, the `?` shortcut, backdrop dismissal and focus return.
 - [ ] 2.11 Counts:
   - `agents_24h`, `documents_known` (a finished document whose pages are all held stays within it), `collections_open` and `science_open`;
-  - `collection_totals` every fifth minute, with held pages left out, a row of zeros for an open collection with no page, a page with several open lines counted once, the whole-document family rule, and the three oldest waiting documents;
-  - `hours`: increments from new ledger rows only (status `counted` or `released`, pages as distinct units), the current hour's snapshots, deletion after 31 days, a rerun with nothing new, a failed batch that changes neither the hours nor the cursor, two overlapping runs from one cursor adding each row once, `snap_at` equal to the publication's `as_of`, and 31 quiet days that do not prune the cursor.
+  - `collection_totals` every fifth minute, with held pages left out, a row of zeros for an open collection with no page, a page with several open lines counted once, the whole-document family rule, a document with a live lease left out of family counts and mini tickets, a share over zero pages as 0 %, and the three oldest waiting documents with every barred family;
+  - `hours`: increments from new ledger rows only (status `counted` or `released`, pages as distinct units), the current hour's snapshots, deletion after 31 days, a rerun with nothing new, a failed batch that changes neither the hours nor the cursor, two overlapping runs from one cursor adding each row once, a run whose new rows span two hours adding both hours and raising the cursor once, a project account's settled line left out of decisions, `snap_at` equal to the publication's `as_of`, no snapshot when the publication is older than the current hour, and 31 quiet days that do not prune the cursor.
 - [ ] 2.12 Home's answered departures:
   - the ticket with no year, and N1 when no first read waits (departures 1 and 9);
   - "Documents finished" with "of" `documents_known`, and the figure alone while it is 0 (departure 2);
@@ -104,7 +104,7 @@
   - the shared footer (departure 10).
 - [ ] 2.13 Fills by itself (design, "What fills in by itself"): render Home and Work on an empty database, then add, in separate fixtures, an open collection, a cut file, both readings of a page accepted, a settled line, a translation, a live lease and a famous case; run the minute job and advance the clock past the 60-second keeps, the fifth minute, the hour and the month. Every element of that section's first group shows its real figure with no other step (the live line as soon as a page reading is sent, before it is accepted), a missed snapshot shows as a gap, and "Documents finished" stays a measured 0 until a `finished` event exists, then counts it.
 - [ ] 2.14 Docs: the "Points" section with `id="points"`, the six approved lines in order, its contents-rail link, and each figure equal to `src/desk/accept.ts` (in `test/static-pages.test.ts`).
-- [ ] 2.15 Counts of one (P175 "278.3a"): render each string of design "Answers" Q3 at a count of exactly 1, and its plural at 0 and 2.
+- [ ] 2.15 Counts of one (P175 "278.3a"): render each string of design "Answers" Q3 at a count of exactly 1, and its plural at 2, and at 0 wherever the element still shows a count (the hint disappears at 0).
 - [ ] 2.16 All three routes:
   - `Cache-Control` `private, no-cache` signed out and `private, no-store` signed in;
   - same-origin assets only;
@@ -115,14 +115,14 @@
 
 ## 3. Data
 
-- [ ] 3.1 `migrations/0011_home_and_work.sql` (`0010` is row 13's): `collection_totals` and `hours` (design D-8).
-- [ ] 3.2 `src/desk/totals.ts`: `agents_24h` and `documents_known`. `src/home/counts.ts`: the per-collection rewrite every fifth minute and the hourly record. The minute handler in `src/index.tsx` calls both after the totals, each failing on its own.
+- [ ] 3.1 `migrations/0011_home_and_work.sql` (`0010` is row 13's): `collection_totals`, `hours` and the partial index `events_page_readings` (design D-8, D-10).
+- [ ] 3.2 `src/desk/totals.ts`: `agents_24h`, `documents_known`, `collections_open` and `science_open`. `src/home/counts.ts`: the per-collection rewrite every fifth minute and the hourly record. The minute handler in `src/index.tsx` calls both after the totals, each failing on its own.
 
 ## 4. Pages
 
 - [ ] 4.1 `src/home/page.tsx`: Home, section by section as design D-4, with `public/assets/home/v1/home.css` and `shelf.js`.
 - [ ] 4.2 `src/home/work.tsx`: Work as design D-5, with `work.css` and `work.js`.
-- [ ] 4.3 `src/home/practice.tsx`: practice as design D-6, with `practice.css` and `practice.js` (≤ 2.5 KB raw).
+- [ ] 4.3 `src/home/practice.tsx`: practice as design D-6, with `practice.css` and `practice.js` (its size measured and recorded, design D-6).
 - [ ] 4.4 `public/assets/static-pages/v2/pages.js` (design D-11). Home's film is its own drawn markup with the `data-film` contract; `src/design/film.tsx` and `pages.css` are not changed.
 - [ ] 4.5 `src/index.tsx`: remove the placeholder route, and add one `// row 23` block for `/`, `/work` and `/practice`.
 - [ ] 4.6 `scripts/gallery-screenshots.sh`: the three pages.
@@ -131,14 +131,14 @@
 ## 5. Checks (before the pull request)
 
 - [ ] 5.1 Through the machine's lock wrapper: `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh`.
-- [ ] 5.2 Record in `docs/home-and-work-cost.md`: `EXPLAIN QUERY PLAN`, rows read and time for Home's whole view, Work and the minute job's new statements, on a fixture with several open collections, a throttled collection and a long ledger. Apply design D-9's cost guard if it is exceeded.
+- [ ] 5.2 Record in `docs/home-and-work-cost.md`: `EXPLAIN QUERY PLAN`, rows read and time for Home's whole view (the live line's events read included), Work and the minute job's new statements, on a fixture with several open collections, a throttled collection and a long ledger. Apply design D-9's cost guard if it is exceeded.
 - [ ] 5.3 Mobile Lighthouse per page at 390 px: command, score, LCP, CLS, requests, and raw and transferred bytes, with fresh cookies and again with consent given and a measurement ID set. Also record each page's HTML, script and stylesheet bytes against the design's caps (targets, reported to Fred when missed), and the requests before and after Play. The Lighthouse values and the site-shell budget are release gates: a miss stops the pull request and goes to Fred with the figure.
 - [ ] 5.4 Sample sweep (Fred's condition, P168). List every sample number (with and without thousands separators), handle, document code and sponsor name that the three mockups show, leaving out the drawn static words (for example "0" of "Aliens confirmed", "1 min 07 s", "24 h", "1 of 3"). Check the text of every data-bearing element of `/`, `/work` and `/practice`, signed in and out, on an empty database and on two fixtures with different figures, against the values the fixture implies, so a figure that does not move with the data fails; grep the rendered HTML and the files under `src/home/` and `public/assets/home/` for the distinctive handles, document codes and sponsor names exactly. A hit outside a collection drawing's lettering fails the check. List the hits inside the drawings' lettering in the pull request, one line each.
 
 ## 6. Staging run
 
 - [ ] 6.1 On staging, check the three pages signed in and out, with the keyboard, with reduced motion and without script. Also check: an empty desk; one page reading appearing in the live line after a reload, and in the feed once it is accepted; a failed totals run; the paused desk.
-- [ ] 6.2 Repeat 5.3 on staging.
+- [ ] 6.2 Repeat 5.3 on staging with fresh cookies and with consent given; staging's measurement IDs are empty, so the run with an ID set stays local.
 
 ## 7. Knowledge layer
 
@@ -159,11 +159,11 @@
 - [ ] 8.1 Screenshot each built page at 1440 × 900 and 390 × 844, full page, in light theme, plus dark at 1440. Use the states below, with the matching mockup screenshot taken from the approved file in the same state and at the same size:
   - Home, shipped state against `home-fold-a.html?state=r23`;
   - Home's first screen with the copied state and the saucer mid-glide against `shots/home-fold-a-copy-2-1440.png` and `-390.png`;
-  - Home with Day-one data against `?state=day1`;
+  - Home's Day-one sections (charts, sparklines, short lists, "—" leaders) against the same sections of `?state=day1`;
   - Work, shipped state against `work.html?state=r23`;
   - Work with a family chosen, and with a search that matches nothing;
   - Work with the opened first row;
-  - a share below 1 % ("<1%"), a tie between the two counts in Work's board head, Work's phone band and Science header at 390, and Day-one charts with their axes;
+  - a share below 1 % ("<1%"), a tie between the two counts in a Work row, Work's phone band and Science header at 390, and Day-one charts with their axes;
   - Practice: rules, line 1 answered wrong, line 2 answered right, line 3 skipped, and the end screen, against `practice.html` and its `shots/practice-*.png`.
 - [ ] 8.2 Put each pair side by side in one image per state and size, under `docs/screenshots/row23/` in the pull request (or attached to it). Bring the built pages to Fred in his Chrome before the build is approved (P149).
 - [ ] 8.3 List every visible difference in the pull request, one line each, as either "departure N" (answered) or "difference to fix". Real data in place of sample data is not a difference. Known in advance: a collection whose scans are not shown carries "· text only" (for example Brazil, whose pages are `holder_link`), which the drawing does not show. Any line marked "difference to fix" is fixed before the pull request is marked ready.
