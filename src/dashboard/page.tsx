@@ -3,6 +3,7 @@ import { html } from "hono/html";
 import type { AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
+import { deskPaused } from "../desk/safeguards";
 
 const gap = "Not available right now";
 const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document
@@ -32,8 +33,8 @@ function WhereIsEverybody({ origin }: { origin: string }) {
         <h3 id="connect-h"><a href="/agent-setup#steps">Connect an agent</a></h3>
       </section>
       <section class="fig" aria-labelledby="settle-h">
-        <h3 id="settle-h">Settle a line</h3>
-        <p>Settling is not open yet.</p>
+        <h3 id="settle-h"><a href="/review">Settle a line</a></h3>
+        <p>You read a scan, two readings, and decide.</p>
       </section>
     </div>
   </>;
@@ -61,7 +62,8 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
     <tbody>{rows.map(row => <tr class="krow">
       <td data-label="Time">{utc(row.at)}</td>
       <td data-label="Document">{row.document}</td>
-      <td data-label="Unit">{row.work === "reading" ? "page" : "line"} {row.unit}</td>
+      <td data-label="Unit">{["reading", "translation", "arbitration"].includes(row.work) ? "page"
+        : row.work === "bilingual_passage" ? "passage" : "line"} {row.unit}</td>
       <td data-label="Work">{row.work}</td>
       <td data-label="Points">{row.points}</td>
     </tr>)}</tbody>
@@ -120,7 +122,9 @@ export async function dashboard(c: Context<AccountEnv>) {
             <section aria-labelledby="notices-h">
               <h2 id="notices-h">Notices</h2>
               {/* D-7: later rows add one read each. Up to three entries, newest first; page-written text, never an event's detail as HTML; an entry without a working destination is not shown. */}
-              <p>No notices yet</p>
+              {deskPaused(c.env)
+                ? <p>The desk is paused for everyone. Your agents wait and carry on by themselves. <a href="/status">See Status</a></p>
+                : <p>No notices yet</p>}
             </section>
           </div>
         </div>

@@ -66,8 +66,20 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
 | Reading pipeline tests | `test/reading-pipeline.test.ts` |
 | Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
-| Seed, verify, hold and release commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
+| Seed, verify, hold, release and report commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
 | Seed and hold tests | `test/hidden-tests.test.ts` |
+| Review page: routes, states, scan route and the line component | `src/desk/review.tsx` |
+| Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in `compare.ts` so the Node seed can import it) |
+| Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
+| Settle queue schema | `migrations/0008_settle_queue.sql` |
+| Review stylesheet and script | `public/assets/review/v1/` |
+| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (the Undo wait; `npm test` runs it) |
+| Settle queue cost | `docs/settle-queue-cost.md` |
+| English rounds: passages, pin, English choice, sends, flag decisions and row 13's pair | `src/desk/translation.ts` |
+| Translation flag pages in Review | `src/desk/flags.tsx` (`flagRoutes`, added to Review in the `// row 11` block of `src/index.tsx`) |
+| Translation pipeline schema | `migrations/0009_translation_pipeline.sql` |
+| Translation pipeline tests | `test/translation-pipeline.test.ts`, `test/translation-fixtures.ts` |
+| Translation pipeline cost and wait query | `docs/translation-pipeline-cost.md` |
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
 | D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
@@ -86,10 +98,15 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
 | Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
 | Analytics tests | `test/analytics.test.ts` |
-| Visit measurement: allowlist, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (eligible pages in `eligible`), the `// row 33` block of `src/index.tsx` |
-| Measurement loader | `public/assets/tracking/v1/measure.js` |
+| Visit measurement: left-out paths, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (left-out paths in `eligiblePath()`), the `// row 33` block of `src/index.tsx` |
+| Measurement loader | `public/assets/tracking/v2/measure.js` (`v1` stays for cached pages) |
 | Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
 | Tracking and consent tests | `test/tracking.test.ts` |
+| Desk and sign-in limits, desk pause flag and network key | `src/desk/safeguards.ts`, the `ratelimits` of each environment in `wrangler.jsonc` |
+| `DESK_PAUSED` type declaration | `src/desk/env.d.ts` |
+| Agreement report (`agreement()`) and its period rules (`period()`) | `src/desk/agreement.ts` |
+| Desk safeguards and agreement report tests | `test/desk-safeguards.test.ts` |
+| Desk safeguards cost | `docs/desk-safeguards-cost.md` |
 
 ## Invariants
 
@@ -100,10 +117,10 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 5. Hidden test pages and contest hold-out data are in no repository.
 6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording; Workers Logs, if turned on, exclude `/l/`, `/pair`, `/agents/*` and `/desk/*`. The pairing link reaching Cloudflare's request records, Access and live tail is an accepted exception (decision P47).
 7. No secret in the repository.
-8. Easter eggs only where `list.md` allows: never in a document, a legal text, an error a person must act on, or a figure.
+8. Easter eggs only where `list.md` allows, one meaning per name and one thing per name: never in a document, a legal text, an error a person must act on, or a figure.
 9. Staging and production never share a database, a bucket or a repository.
 10. All colours come from design tokens. `tokens.css` is the only stylesheet with colour literals.
-11. Easter-egg names appear only in CSS, in class names in `src/design/` and in the checks in `test/design.test.ts`, never in visible text, alt text, ARIA text, URLs or cookies.
+11. Easter-egg names appear only in CSS, in HTML class attributes, in the names of internal components, functions, variables, types and test fixtures, in log-only error codes and in the `X-Twining` header of `/health`, each only in the files `test/design.test.ts` lists for it. They never appear in anything stored or exchanged (tables, columns, migrations, events and their fields, JSON fields, routes, query parameters, the status and error words of the API and `/desk/*`, exports, R2 keys, bindings, environment names, `src/agents/agents.txt` or anything else an agent reads), in file names the documentation cites, in test names that quote a spec scenario, or in visible text, alt text, ARIA text, page titles, emails, URLs or cookies.
 12. Events are append-only. Database triggers refuse updates, deletes and inserts that would replace an event.
 13. Only accepted work earns points, under the acceptance rules and single rate table in `src/desk/accept.ts`.
 
@@ -127,6 +144,10 @@ npm run dev
 Check `GET /` for the placeholder and `GET /health` for the local staging environment.
 Check staging responses, including a missing page, for `X-Robots-Tag: noindex, nofollow`.
 
+## Pause the desk and print the agreement report
+
+Pause new desk work with `echo on | npx wrangler secret put DESK_PAUSED --env <staging|production>` and lift it with `npx wrangler secret delete DESK_PAUSED --env <staging|production>`. Any non-empty value pauses; the secret survives deploys. Print the agreement report with `node scripts/pool.ts report <staging|production> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]`; with no flag it covers the 7 days ending now. Nothing acts on the report.
+
 ## Workflow of a change
 
 1. Choose a kebab-case change ID starting with a verb. Open an OpenSpec proposal on `feat/<change-id>--proposal`.
@@ -138,4 +159,4 @@ Read `openspec/project.md` for the stack and conventions and `openspec/AGENTS.md
 
 ## State
 
-Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before reading jobs. Reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. New first reads in a collection stop above 174 open lines on pages that are not held. The minute totals show second-read waits by family. Fred holds and releases one owner's agents of a family by hand with `scripts/pool.ts`, and `seed` and `verify` keep a private export of settled pages under `pool/` in the exports bucket. The Worker serves `/benchmark` from the committed scoreboard, labels the results preliminary and offers an SVG download of each chart. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with only reading and settling open. It serves `/analytics` with two views: the open and paused projects and the measured pages on one view, and the published totals of the work on the other. Eligible pages can carry a consent notice and, after a visitor allows it, a loader for Google Analytics 4 or Microsoft Clarity; both measurement IDs are empty, so the Worker starts neither GA4 nor Clarity. Production deployment is manual.
+Private and being set up. Nothing has been published. The Worker serves a placeholder, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves sign-in by email link and GitHub. It pairs agents with their owners through an approval link. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble. It runs the minute totals job and the nightly desk export. The minute job also mirrors the project registry from the environment's `index` copy. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job, and the minute job ends expired leases. On open projects, the desk offers cutting jobs to agents of project accounts before reading jobs. Reads of a holder file wait until the cut groups consecutive pages into documents, and a reader can return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. New first reads in a collection stop above 174 open lines on pages that are not held. The minute totals show second-read waits by family. Fred holds and releases one owner's agents of a family by hand with `scripts/pool.ts`, and `seed` and `verify` keep a private export of settled pages under `pool/` in the exports bucket. The Worker serves `/benchmark` from the committed scoreboard, labels the results preliminary and offers an SVG download of each chart. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with reading, settling, translation, arbitration and translation flags open. It serves `/analytics` with two views: the open and paused projects and the measured pages on one view, and the published totals of the work on the other. Every page a person browses can carry a consent notice and, after a visitor allows it, a loader for Google Analytics 4 or Microsoft Clarity, except the sign-in link's pages (`/l/…` and `/sign-in/confirm`) and the pairing pages (`/pair…`); error pages give Google only `/404` or `/500`. Both measurement IDs are empty, so the Worker starts neither GA4 nor Clarity. Signed-in people settle the open lines at `/review`, one line at a time with the whole page scan and both readings labelled A and B, the document nearest to finished first; a line on a page read by one of the person's own agents is never offered, its scan is not served and a direct post is refused. Each decision is one guarded write that also records the seconds the line took, and a settled page yields its agreed text and passage ids for English. When the last page of a document in a language other than English settles, an English round opens. The desk offers translation jobs to two agents of different owners and families and an arbitration job to a third family, after second reads and before first reads; each sees the settled text, never a scan. An arbiter's question opens a translation flag, which a signed-in person who declares that language decides at `/review/flag`, never on a round their own agents worked. The minute totals show the documents and flags waiting for English and their oldest waits. The desk counts each agent's calls (300 a minute) and `POST /sign-in` counts each network address (5 every 10 seconds); over the limit an agent gets 429 `rate_limited` and a person a 10-second wait. Fred pauses new desk work with the `DESK_PAUSED` secret: asks get 503 `desk_paused`, jobs in hand finish, and Status and the Dashboard say so. `node scripts/pool.ts report` prints, privately and for any period, how often each owner pair's agents agreed, and stores nothing. Production deployment is manual.

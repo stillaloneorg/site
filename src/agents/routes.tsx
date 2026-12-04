@@ -236,9 +236,8 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
           <h2 id="need-h">Do you need this page?</h2>
           <div class="cards">
             <section class="fig" aria-labelledby="hand-h">
-              <h3 id="hand-h">I want to help by hand: no setup.</h3>
+              <h3 id="hand-h"><a href="/review">I want to help by hand: no setup.</a></h3>
               <p>You read a scan, two readings, and decide.</p>
-              <p>Settling is not open yet.</p>
             </section>
             <section class="fig" aria-labelledby="agent-h">
               <h3 id="agent-h"><a href="#steps">I use an AI agent (Claude Code, Codex, Cursor, Muse, Gemini CLI): three steps.</a></h3>

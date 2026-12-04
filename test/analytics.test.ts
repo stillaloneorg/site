@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LiveDot } from "../src/design/components";
+import { GreenFireball } from "../src/design/components";
 import { app } from "../src/index";
 import { origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -262,7 +262,7 @@ describe("row 24: analytics", () => {
     // Stale is age > 300 seconds, so 299 is still fresh.
     await publish(env, { pages_known: 3, documents_finished: 3 });
     await addRun(env, Math.floor(Date.now() / 1000), "ok");
-    const live = String(LiveDot());
+    const live = String(GreenFireball());
     const staleNotice = "These totals are more than five minutes old.";
     async function mains(age: number) {
       await env.DB.prepare("UPDATE totals SET as_of = ? WHERE id = 1")
