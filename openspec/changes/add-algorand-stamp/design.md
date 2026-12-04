@@ -476,6 +476,24 @@ Fred answered Questions 2 to 5 on 2026-12-03 at about 22:20 in the chat of S-041
 - **A stranger** checks a stamp with one command and nothing to install.
 - **Efficiency.** One transaction a night of about 3.2 KB [estimated: R2 2.7], one more minute [estimated: Expected cost] of a run that already exists, no new server, table, cron or page byte, and no code in the site.
 
+## Build notes (2026-12-04)
+
+The build checked this design against `main` at `922bb2d`, `archive-staging` at `5a4640f` with row 14's four patches, PyPI, the SDK's repository at `v2.12.0`, GitHub's documentation and public TestNet (read only, no key). What it found, and what it built differently:
+
+- **The SDK does not bring the Falcon package.** The engineer advised the SDK as the only dependency, with Falcon as a transitive package (P202). `py-algorand-sdk` 2.12.0 declares only `pynacl`, `pycryptodomex`, `msgpack` and `typing_extensions`, and its own `examples/falcon.py` says: "The SDK is signature scheme agnostic and never bundles a post-quantum implementation ... It is not a dependency of the SDK" [verified]. So both packages stay top-level pins, as D-3 says, in one lock file with every dependency's hash (8 packages, none published after 2026-11-20).
+- **No GitHub environment while the archive is private.** The organisation's plan is GitHub Free and both archives are private [measured]. GitHub: "Users with GitHub Free plans can only configure environments for public repositories"; environment secrets are "only available in public repositories" on GitHub Free [verified: docs.github.com, "Managing environments for deployment"]. The key stays a repository secret read by one step (D-3). The engineer's protected environment, limited to `main`, is an owner step in the archive README for the day an archive is public; an environment applies to a whole job, so the `stamp` job then gains `environment: algorand`.
+- **The three GitHub Actions behaviours D-5 relies on** [verified]:
+  - a failed step with `continue-on-error` has the outcome `failure` and the conclusion `success`, and `success()` "Returns `true` when all previous steps have succeeded" (docs.github.com, "Contexts reference" → `steps`; "Expressions" → `success`);
+  - a step stopped by `timeout-minutes` ends as failed and then has `continue-on-error` applied (not in the documentation; `actions/runner` `src/Runner.Worker/StepsRunner.cs` at `59540b3`), so the last step sees its outcome `failure`;
+  - "Any user with write access to your repository has read access to all secrets configured in your repository" (docs.github.com, "Secure use reference"), as Risks says.
+- **The step limits** of 3, 2 and 5 minutes stay [chosen]; they are measured at task 5.2.
+- **macOS's own Python lacks SHA512-256** [measured: `/usr/bin/python3` 3.9.6 with LibreSSL raises `unsupported hash type`]. The check would have exited 1 on a stock Mac (Risks, "`hashlib` without SHA512-256"). `scripts/algorand-check.py` instead carries a short pure-Python SHA-512/256 used only when `hashlib` lacks it, and keeps to Python 3.9.
+- **The Merkle inner-node rule** (D-7 step 3) is SHA512-256("MA" ‖ left ‖ right), elements from the leaf upward, the side from `idx`'s low bit; an all-zero element is hashed as 32 zero bytes [verified on two recorded TestNet proofs, indexes 0 and 9].
+- **The fee.** Other accounts' native Falcon self-payments on TestNet pay a flat 3,000 µAlgo [measured]; this project's fee is still measured at task 5.2.
+- **SHA-1.** The archive's object format is SHA-1 [measured: `git rev-parse --show-object-format`], so D-1's reason no longer rests on an estimate.
+- **The head commit in the note** (the engineer's first question, P202). Not added: the manifest's `head` line is inside the stamped digest, and a second copy would be one more field to parse and check.
+- **Window.** "A validity window of 20 rounds" is built as last valid = first valid + 20, with first valid the node's last round.
+
 ## Review notes
 
 Draft `bf5b4d8` was reviewed by Astra (Codex `gpt-6.2-astra`, high, read-only), Gemini Neon (`gemini-4-neon-high`, plan mode) and Grok (high, read-only). All three said "not ready", and they agreed on the blockers, so no Fable review was needed (P126). One fix round applied the accepted findings. Facts were checked against the source before acceptance; where a reviewer read a source this author had not, the line says so. Where several raised the same point it is listed once.

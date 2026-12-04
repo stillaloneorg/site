@@ -22,14 +22,14 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 ## 2. Gate: Fred approves the proposal and its cost
 
 - [x] 2.1 Fred answers Questions 1 to 5 (P170, P172, P191). Record the answers under "Answers" in `design.md` and fit the text to them in one commit
-- [ ] 2.2 Fred approves the proposal and its cost in writing (P155):
+- [x] 2.2 Fred approves the proposal and its cost in writing (P155):
   - 0.003 ALGO a stamp [estimated: R2, until task 5.2];
   - 1.095 ALGO a year at one a night [computed];
   - at most 0.021 ALGO a night [computed: 7 × 0.003];
   - 0.1 ALGO minimum balance [verified: R2 2.8];
   - the 10 ALGO he funds the MainNet account with (P170).
 - [x] 2.3 Row 14 (`add-nightly-stamp`) site half merged on `main` (`a5e41b3`). This proposal is checked against row 14 as merged, and each correction is listed in `design.md` → Row 14 as merged and in the pull request.
-- [ ] 2.4 The signing-library question goes to the engineer in Fred's reply (drafted for him to send: `ai/claude/20261204-algorand-stamp-reply.md`, P191). Record any answer in `design.md`. Until then it is an assumption that task 5.5 proves; it does not block the build. Engineer question E1 was dropped (P171)
+- [x] 2.4 The signing-library question goes to the engineer in Fred's reply (drafted for him to send: `ai/claude/20261204-algorand-stamp-reply.md`, P191). Record any answer in `design.md`. Until then it is an assumption that task 5.5 proves; it does not block the build. Engineer question E1 was dropped (P171)
 - [ ] 2.5 Row 14's four archive patches are merged in the recreated `archive-staging` (row 14 task 7.1). Implementation of the archive part starts after this
 - [ ] 2.6 Once row 14's change is archived into `openspec/specs/`, add the MODIFIED `nightly-stamp` delta for `algorand.json` among the named files (design → What this changes in row 14)
 
@@ -37,7 +37,7 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 
 - **Files (archive):** `scripts/test_algorand_stamp.py`; `test/fixtures/algorand/`.
 
-- [ ] 3.1 Record the read-only fixtures from public TestNet with no key and no send:
+- [x] 3.1 Record the read-only fixtures from public TestNet with no key and no send:
   - params, with the genesis id and hash;
   - an indexer search with two pages;
   - an account reply;
@@ -46,7 +46,7 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
   - a `pqsig` transaction, as found on the indexer.
 
   Build the error replies (400, 500, never confirmed) by hand. Before 3.2, check the inner-node rule of the Merkle proof against a recorded proof and header (design D-7, step 3)
-- [ ] 3.2 Write the titled tests of the spec, plus untitled tests for:
+- [x] 3.2 Write the titled tests of the spec, plus untitled tests for:
   - an unknown repository;
   - an address set with no key;
   - a low balance;
@@ -66,17 +66,17 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
   - row 14's: `.github/workflows/stamp.yml`;
   - updated: `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/decisions.md`.
 
-- [ ] 4.1 Pin `py-algorand-sdk` 2.12.x and `algorand-falcon` 0.1.0, with every dependency's hash, in `scripts/algorand-requirements.txt`. In `docs/decisions.md`, record:
+- [x] 4.1 Pin `py-algorand-sdk` 2.12.x and `algorand-falcon` 0.1.0, with every dependency's hash, in `scripts/algorand-requirements.txt`. In `docs/decisions.md`, record:
   - the versions;
   - the pinned genesis hashes;
   - the node and indexer fields the scripts read.
-- [ ] 4.2 `scripts/algorand-stamp.py` (design D-1 to D-6), in three modes:
+- [x] 4.2 `scripts/algorand-stamp.py` (design D-1 to D-6), in three modes:
   - `stamp`, with the fixed messages only and the key derived in memory and written nowhere;
   - `new-key`;
   - `address`, which reads the words at a hidden prompt.
 
   End with a green run
-- [ ] 4.3 `stamp.yml` (design D-5 and What this changes in row 14):
+- [x] 4.3 `stamp.yml` (design D-5 and What this changes in row 14):
   - row 14's step "Upgrade and submit nightly proofs" split in two after the Bitcoin stamp and its removal of a failed date's files, with `OPEN`, `LEASE` and `STAMP_FAILED` passed through `$GITHUB_ENV`. Both halves keep `shell: bash`, `set -euo pipefail`, `GH_TOKEN` and `REPOSITORY`; the second defines `auth_git` again. A handled Bitcoin failure lets the first half end well, and row 14's `exit 1` stays the second half's last line;
   - setup into `$RUNNER_TEMP/algorand` from the `main` checkout, after row 14's `.ots` install;
   - tests with no secret, after row 14's `node --test`;
@@ -84,8 +84,8 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
   - each Algorand step continues on error, with `timeout-minutes` of 3, 2 and 5;
   - `algorand.json` in row 14's `find` of named files;
   - a last step that fails the run when any Algorand step's `outcome` is `failure`.
-- [ ] 4.4 `scripts/algorand-check.py` (design D-7), standard library only. Test it on macOS's and Linux's Python 3, including a build without SHA512-256
-- [ ] 4.5 Documentation:
+- [x] 4.4 `scripts/algorand-check.py` (design D-7), standard library only. Test it on macOS's and Linux's Python 3, including a build without SHA512-256. Built: macOS's own Python 3.9.6 and Homebrew's 3.14 here; Linux's is the workflow's test step on `ubuntu-24.04`, first run at task 5.2 (no Linux here)
+- [x] 4.5 Documentation:
   - `README.md`: the one-command check, which address is the project's for each network and from which round (filled after task 5.3 and at launch), and the key-rotation note. It says that the signature on the chain is post-quantum and that the key's custody is only as strong as GitHub's ("you are PQ as long as the full GitHub infra is PQ", P191), and claims no more;
   - `CLAUDE.md` and `AGENTS.md`: "Where things live", "Run and verify" and "State";
   - `docs/decisions.md`.
@@ -110,5 +110,5 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 
 ## 7. Knowledge layer (site)
 
-- [ ] 7.1 `docs/decisions.md` in the site: the decision row for this change
-- [ ] 7.2 Report to the integrator that the fact line of `strengthen-algorand-roadmap` ("about a thousand stamps per ALGO") is out of date. At 0.003 ALGO a stamp [estimated, task 5.2] it is 333 per ALGO [computed]; the Roadmap's own words stand
+- [x] 7.1 `docs/decisions.md` in the site: the decision row for this change
+- [x] 7.2 Report to the integrator that the fact line of `strengthen-algorand-roadmap` ("about a thousand stamps per ALGO") is out of date. At 0.003 ALGO a stamp [estimated, task 5.2] it is 333 per ALGO [computed]; the Roadmap's own words stand
