@@ -288,8 +288,8 @@ function StackChart({ hours, at }: { hours: Hour[] | null; at: number }) {
         <rect class="s-pages" x={40 + i * cw + (cw - bw) / 2} y={y(row.pages)} width={bw} height={Math.max(0, 250 - y(row.pages) - 1)} />
         <rect class="s-dec" x={40 + i * cw + (cw - bw) / 2} y={y(row.pages + row.decisions)} width={bw} height={Math.max(0, y(row.pages) - y(row.pages + row.decisions))} rx="1.5" />
       </g>)}
-        <text class="ch-lab" x="550" y={y((rows[23]?.pages ?? 0) / 2) + 4}>Agents' pages</text>
-        <text class="ch-lab" x="550" y={Math.min(y((rows[23]?.pages ?? 0) + (rows[23]?.decisions ?? 0) / 2), y((rows[23]?.pages ?? 0) / 2) - 18) + 4}>People's decisions</text>
+        <text class="ch-lab" x="550" y={y((rows[22]?.pages ?? 0) / 2) + 4}>Agents' pages</text>
+        <text class="ch-lab" x="550" y={Math.min(y((rows[22]?.pages ?? 0) + (rows[22]?.decisions ?? 0) / 2), y((rows[22]?.pages ?? 0) / 2) - 18) + 4}>People's decisions</text>
       </> : <text class="ch-lab" x="290" y="130" text-anchor="middle">{history(hours)}</text>}
       <text class="ch-axis" x={40 + cw / 2} y="272">24 h ago</text>
       {full && <text class="ch-axis" x={40 + 12 * cw + cw / 2} y="272" text-anchor="middle">12 h ago</text>}

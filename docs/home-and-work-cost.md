@@ -97,6 +97,20 @@ Before P242, with `documents_known` recounted every minute (186,500 × 1,440 ≈
 - Adding about 9.4 billion gives about 21.6 billion, under the allowance, so nothing is charged at full inventory [estimated: the same allowance and rate]. Before P242 it was about 28 billion, about 3 billion over the allowance, about $3 a month.
 - Fred answered both items on 2026-12-04: the D-9 gate is an accepted exception (P241 "345.1a", below) and `documents_known` moved to the fifth minute (P242 "345.2a").
 
+## Byte targets
+
+Raw bytes against the targets of the design's "Performance budget" [measured: `wc -c` and `gzip -c | wc -c` on the files at the last layer; Work's HTML from the build's fixture].
+
+| File | Raw | Gzipped | Target (raw) |
+| --- | ---: | ---: | ---: |
+| Work's HTML (`GET /work`) | 88,942 B (87,691 B on the review's seed) | not measured | ≤ 70 KB |
+| `public/assets/home/v1/shelf.js` | 2,082 B (2,162 B before P241's trim) | 1,020 B | ≤ 1.2 KB |
+| `public/assets/home/v1/work.js` | 2,745 B (2,763 B before P241's trim) | 1,390 B | ≤ 1.5 KB |
+
+- P241 "345.3a" trimmed what could go with no screenshot changed; nine of ten compared pictures stayed byte-identical and the tenth differed only in its clock.
+- About 49 KB of Work's HTML is the 12 inline drawing symbols; moving them to an external SVG loses the token colours in the dark theme. `shelf.js` is D-11's arrows, drag, wheel, snap and meter; `work.js` is the filtering, phone switch, tiles, menu submit and hint.
+- **Accepted exception** (P246 "353.2a", 2026-12-04): the three stay above their targets on the condition that the phone performance score passes the site budget on staging (task 6.2). If it does not, the exception lapses and the bytes are cut in a follow-up change.
+
 ## Owed
 
 - Rows read and written on staging, under D1's own counts.

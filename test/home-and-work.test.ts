@@ -1544,6 +1544,15 @@ describe("Home published figures", () => {
     expect(full.html.toLowerCase()).not.toContain("sky checks");
   });
 
+  it("The 24-hour chart's labels sit by the last full hour, not the current one", async () => {
+    for (let h = 23; h > 0; h--) await homeHour(hour - h * 3600, 6, 6);
+    await homeHour(hour, 0, 0); // The current hour has only just begun.
+    const last = await homeSection((await getHome()).html, "The last 24 hours");
+    // max 12, y(v) = 250 - v / 12 * 240: pages' middle y(3) = 190, decisions' middle y(9) = 70, each + 4.
+    expect((await homeElements(last.html, "#stackChart .ch-lab")).map(el => [el.text, el.attrs.y]))
+      .toEqual([["Agents' pages", "194"], ["People's decisions", "74"]]);
+  });
+
   it("Shelf lead uses published counts and approved words through twenty", async () => {
     for (const [collections_open, science_open, sentence] of [
       [0, 0, "Zero document collections are open today. The rest are waiting their turn."],
