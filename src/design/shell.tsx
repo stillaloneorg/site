@@ -140,13 +140,27 @@ document.addEventListener('keydown',event=>{
   }
 });`;
 
-export function Shell({ title, theme, current, user, children }: HeaderProps & { title: string; children?: Child }) {
+export function jsonLd(value: object): string {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g,
+    character => "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
+export function Shell({ title, theme, current, user, children, description, canonical, structured }: HeaderProps & {
+  title: string;
+  children?: Child;
+  description?: string;
+  canonical?: string;
+  structured?: object;
+}) {
   return (
     <html lang="en" data-theme={theme}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title} · Still Alone</title>
+        {description !== undefined && <meta name="description" content={description} />}
+        {canonical !== undefined && <link rel="canonical" href={canonical} />}
+        {structured !== undefined && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structured) }} />}
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
         <link rel="stylesheet" href="/assets/v3/tokens.css" />
         <link rel="stylesheet" href="/assets/v3/site.css" />
