@@ -235,7 +235,6 @@
 .fchips::-webkit-scrollbar{display:none}
 .fchip{flex:none}
 .fright{margin-left:0;width:100%;display:grid;grid-template-columns:1fr;gap:10px}
-.fright .sel-wrap{display:grid;gap:6px}
 .sel{display:block}
 .sel select{width:100%}
 .fright .search{width:100%}
@@ -313,7 +312,6 @@
 .seg{display:none}
 .cols:not([data-track]) #colSci{display:block}
 .seg.is-ready{display:grid}
-.sel-wrap{display:grid;gap:6px}
 }
 @media(prefers-reduced-motion:reduce){
 main *,main *::before,main *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
