@@ -9,40 +9,40 @@ Writer: the executor the integrator names at build time (P118). The Claude sessi
 - [x] 1.3 `openspec validate add-nightly-stamp --strict` green
 - [x] 1.4 Reviews of the draft (Astra high, read-only; Gemini Neon high), each finding accepted or refused with a reason, one fix round
 - [x] 1.5 Review of the final text by Fable; its blockers fixed in one commit
-- [ ] 1.6 Pull request `feat/add-nightly-stamp--proposal` → `feat/add-nightly-stamp`
+- [x] 1.6 Pull request `feat/add-nightly-stamp--proposal` → `feat/add-nightly-stamp`
 
 ## 2. Gate: Fred approves the proposal
 
 - [x] 2.1 Fred answers the questions put to him; the answers are recorded under "Answers" in `design.md`
-- [ ] 2.2 Row 13 built and merged to `main`; this proposal rebased on its merged names, differences listed in the pull request
-- [ ] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
+- [x] 2.2 Row 13 built and merged to `main`; this proposal rebased on its merged names, differences listed in the pull request
+- [x] 2.3 Proposal merged into the accumulator; `main` merged in. Implementation starts after this
 - [ ] 2.4 **Fred:** organisation `stillaloneorg` → Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to create and approve pull requests" on; then the same setting in `archive-staging` → Settings → Actions → General
 
 ## 3. The archive scripts (a pull request in `archive-staging`; Fred merges)
 
 - **Files (archive):** `scripts/stamp-requirements.txt`, `scripts/manifest.ts`, `scripts/stamp-status.ts`, `scripts/verify.ts` (`--stamp`), `scripts/*.test.ts`, `test/fixtures/stamp/`.
 
-- [ ] 3.1 Pin the client: version, every dependency with its hash in `scripts/stamp-requirements.txt`; read from its source and record in `docs/decisions.md` the default calendars and minimum answers, what crosses the network (the blinded digest), the "still pending" output and exit code of `ots upgrade`, the `ots info` lines `stamp-status.ts` and `verify.ts` read, how the root a Bitcoin attestation commits to is read with the client's library, and the Blockstream Explorer endpoint for a header at a height; record one pending and one upgraded proof of an invented manifest, with the explorer's header for its block, as fixtures. If the root cannot be read, stop and ask Fred before building `confirmed`
-- [ ] 3.2 Tests first: "The manifest bytes match the fixture", "A day without change writes no stamp and proof-only commits cannot start another", "A missed night is covered by the next and a date is stamped once", "Status is read from the client's own output", "The verifier fails on a changed digest and reports pending with its own code"; untitled tests for a base that is not an ancestor, a path with a control character, a first manifest with no base, a missing `.ots` (exit 2) and two Bitcoin attestations; record the red run
-- [ ] 3.3 The three scripts; `node --test scripts/` green on Node 24
+- [x] 3.1 Pin the client: version, every dependency with its hash in `scripts/stamp-requirements.txt`; read from its source and record in `docs/decisions.md` the default calendars and minimum answers, what crosses the network (the blinded digest), the "still pending" output and exit code of `ots upgrade`, the `ots info` lines `stamp-status.ts` and `verify.ts` read, how the root a Bitcoin attestation commits to is read with the client's library, and the Blockstream Explorer endpoint for a header at a height; record one pending and one upgraded proof of an invented manifest, with the explorer's header for its block, as fixtures. If the root cannot be read, stop and ask Fred before building `confirmed`
+- [x] 3.2 Tests first: "The manifest bytes match the fixture", "A day without change writes no stamp and proof-only commits cannot start another", "A missed night is covered by the next and a date is stamped once", "Status is read from the client's own output", "The verifier fails on a changed digest and reports pending with its own code"; untitled tests for a base that is not an ancestor, a path with a control character, a first manifest with no base, a missing `.ots` (exit 2) and two Bitcoin attestations; record the red run
+- [x] 3.3 The three scripts; `node --test scripts/` green on Node 24
 
 ## 4. The workflow (same pull request)
 
-- [ ] 4.1 `.github/workflows/stamp.yml` (D-1, D-4): schedule and manual dispatch, `concurrency`, full checkout, Node 24, the client in a virtual environment from the hashed requirements, `node --test scripts/`, the bot identity and the operator's `Signed-off-by:` line (row 13 task 2.5), `stamp/nightly` pushed with `--force-with-lease`, one pull request; `permissions` limited to contents and pull requests
-- [ ] 4.2 `README.md` (the recipe of D-8), `CLAUDE.md` and `AGENTS.md` ("Where things live", "Run and verify", "State"), `docs/decisions.md`
+- [x] 4.1 `.github/workflows/stamp.yml` (D-1, D-4): schedule and manual dispatch, `concurrency`, full checkout, Node 24, the client in a virtual environment from the hashed requirements, `node --test scripts/`, the bot identity and the operator's `Signed-off-by:` line (row 13 task 2.5), `stamp/nightly` pushed with `--force-with-lease`, one pull request; `permissions` limited to contents and pull requests
+- [x] 4.2 `README.md` (the recipe of D-8), `CLAUDE.md` and `AGENTS.md` ("Where things live", "Run and verify", "State"), `docs/decisions.md`
 
 ## 5. The desk
 
 - **Files (site):** `migrations/0011_nightly_stamp.sql`, `src/desk/stamps.ts`, `src/desk/jobs.ts`, `src/desk/export.ts`, `src/index.tsx` (minute case), `test/nightly-stamp.test.ts`, `test/fixtures/archive/proofs/` (manifests and statuses; placeholder proof bytes, since the desk never parses a proof), the export tests.
 
-- [ ] 5.1 Tests first: "A night is written once and confirmed later", "Overlapping mirror runs leave one event per key", "Staging reads only archive-staging and a failure shows in R8", "A manifest naming another repository is refused", "A dead stamp is a failure, not idle", "A revision stays pending until every file matches, then shows the latest block across nights", "The lowest confirmed height of each file decides, and a removal never matches"; untitled tests for `proof overdue`, a truncated `proofs` tree, a status without its proof, a `file.yaml` matched with identical bytes in an earlier night, `stampState` returning `null` and raising on a failed read; the export and restore tests list `stamp_files`; record the red run
-- [ ] 5.2 `0011`; `mirrorStamps` and `stampState`; `stamps` in `runJob`'s names; the hourly line in the minute case; green run; `npm run typecheck`, `npm test`; the query plan of `stampState` recorded
-- [ ] 5.3 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule
+- [x] 5.1 Tests first: "A night is written once and confirmed later", "Overlapping mirror runs leave one event per key", "Staging reads only archive-staging and a failure shows in R8", "A manifest naming another repository is refused", "A dead stamp is a failure, not idle", "A revision stays pending until every file matches, then shows the latest block across nights", "The lowest confirmed height of each file decides, and a removal never matches"; untitled tests for `proof overdue`, a truncated `proofs` tree, a status without its proof, a `file.yaml` matched with identical bytes in an earlier night, `stampState` returning `null` and raising on a failed read; the export and restore tests list `stamp_files`; record the red run
+- [x] 5.2 `0011`; `mirrorStamps` and `stampState`; `stamps` in `runJob`'s names; the hourly line in the minute case; green run; `npm run typecheck`, `npm test`; the query plan of `stampState` recorded
+- [x] 5.3 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule
 
 ## 6. Cost note and knowledge layer
 
-- [ ] 6.1 `docs/nightly-stamp-cost.md`: the workflow's minutes, the calendars' calls, GitHub calls of the mirror on idle and per night, D1 statements and rows per night written, manifest bytes for the fixture and for the staging night, the time from submission to confirmation; every figure labelled
-- [ ] 6.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`
+- [x] 6.1 `docs/nightly-stamp-cost.md`: the workflow's minutes, the calendars' calls, GitHub calls of the mirror on idle and per night, D1 statements and rows per night written, manifest bytes for the fixture and for the staging night, the time from submission to confirmation; every figure labelled
+- [x] 6.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`
 
 ## 7. Staging run (owed, on Fred's word, after row 13's staging publication)
 
