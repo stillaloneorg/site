@@ -46,7 +46,7 @@ function commitList(data: Commit[]) {
 }
 
 export async function installationToken(env: GitHubEnv, repository: string,
-  permissions: { contents: "read" | "write"; pull_requests: "read" | "write" },
+  permissions: { contents: "read" | "write"; pull_requests?: "read" | "write"; actions?: "read" },
   label: "Registry" | "Archive", fetchFn = fetch) {
   if (!repository.startsWith("stillaloneorg/")) throw new Error("Unknown archive repository");
   const headers = {
