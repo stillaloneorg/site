@@ -1,0 +1,13 @@
+{
+  "state": "confirmed",
+  "manifest_sha256": "bd3c5cd3bc69aecc983b5f524d34cd2f511f5be4572e68056f933d5f30ef8399",
+  "submitted_at": 1796349600,
+  "calendars": [
+    "https://calendar-a.example.invalid",
+    "https://calendar-b.example.invalid"
+  ],
+  "height": 900105,
+  "block_time": 1796353200,
+  "block_time_source": "Blockstream Explorer",
+  "confirmed_at": 1796356800
+}
