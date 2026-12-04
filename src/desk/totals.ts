@@ -47,7 +47,7 @@ export async function publishTotals(db: D1Database, at: number) {
     db.prepare(`INSERT INTO totals (id, as_of, data)
       SELECT 1, ?1, json_patch(json_object(${fields}), (SELECT json_group_object('lines_waiting:' || collection, n)
         FROM (SELECT lines.collection, count(*) AS n FROM lines JOIN units ON units.id = lines.unit
-          WHERE lines.status = 'open' AND units.text_use <> 'held' AND lines.collection IS NOT NULL GROUP BY lines.collection))) FROM units WHERE text_use <> 'held'
+          WHERE lines.status = 'open' AND units.text_use <> 'held' AND lines.collection IS NOT NULL GROUP BY lines.collection))) FROM units WHERE text_use <> 'held' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
       RETURNING data`).bind(at),
   ]);

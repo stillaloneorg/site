@@ -331,7 +331,8 @@ it("A visitor looks at a waiting line read only", async () => {
     const response = await visitor.get(url);
     expect(response.status).toBe(status);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Cache-Control")).toBe(status === 200 ? "private, max-age=86400" : "private, no-store");
+    expect(response.headers.get("Vary")).toBe(status === 200 ? "Cookie" : null);
     if (status === 200) {
       expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(response.headers.get("Content-Type")).toBe("image/png");
@@ -348,6 +349,80 @@ it("A visitor looks at a waiting line read only", async () => {
     expect(response.headers.get("X-Robots-Tag")).toBeNull();
   }
   expect(await snapshot()).toEqual(before);
+});
+
+// Moving frame after publicLine, or awaiting the two rawText calls in sequence, must add a round.
+it("A visitor's line view reads in three rounds", async () => {
+  await desk();
+  await addPage(1, one, 1);
+  await addPage(2, two, 2);
+  await totals({ lines_waiting: 3, ["lines_waiting:" + collection]: 3 });
+  vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  let inFlight = 0, rounds = 0, release = () => {};
+  let done = Promise.resolve();
+  async function tracked<T>(call: () => Promise<T>): Promise<T> {
+    if (inFlight++ === 0) {
+      rounds++;
+      done = new Promise<void>(resolve => { release = resolve; });
+    }
+    const current = done;
+    try {
+      await new Promise(resolve => setTimeout(resolve, 5));
+      return await call();
+    } finally {
+      if (--inFlight === 0) release();
+      // Release a round together so binding completion order cannot merge successive rounds.
+      await current;
+    }
+  }
+  const originals = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+  function statement(stmt: D1PreparedStatement): D1PreparedStatement {
+    const wrapped = new Proxy(stmt, {
+      get(target, key: keyof D1PreparedStatement) {
+        if (key === "bind") return (...args: unknown[]) => statement(target.bind(...args));
+        const method = target[key];
+        if (["first", "all", "run", "raw"].includes(key)) {
+          return (...args: unknown[]) => tracked(() => Reflect.apply(method, target, args));
+        }
+        return method.bind(target);
+      },
+    });
+    originals.set(wrapped, stmt);
+    return wrapped;
+  }
+  const wrappedEnv = Object.assign({}, env, {
+    DB: new Proxy(env.DB, {
+      get(target, key: keyof D1Database) {
+        if (key === "prepare") return (sql: string) => statement(target.prepare(sql));
+        if (key === "batch") return (stmts: D1PreparedStatement[]) =>
+          tracked(() => target.batch(stmts.map(stmt => originals.get(stmt) ?? stmt)));
+        return target[key].bind(target);
+      },
+    }),
+    SCANS: new Proxy(env.SCANS, {
+      get(target, key) {
+        const value = Reflect.get(target, key, target);
+        if (key === "get" || key === "head") {
+          return (...args: unknown[]) => tracked(async () => Reflect.apply(value, target, args));
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }),
+  });
+  const response = await device(wrappedEnv).get(linePath), html = await response.text();
+  expect(response.status).toBe(200);
+  expect(html).toBe(await htmlAt(device(env), linePath));
+  expect(rounds).toBe(3);
+  expect(inFlight).toBe(0);
+  const images = [...html.matchAll(/<img\b[^>]*>/g)].map(match => match[0]);
+  const main = html.match(/<div\b[^>]*class="scan-vp"[^>]*>(<img\b[^>]*>)/)?.[1];
+  expect(main).toContain('alt="Page scan"');
+  expect(main).toContain('fetchpriority="high"');
+  expect(images).toHaveLength(3);
+  expect(images.filter(image => image.includes('fetchpriority="high"'))).toEqual([main]);
+  const whole = images.filter(image => image.includes('loading="lazy"'));
+  expect(whole).toHaveLength(1);
+  expect(whole[0]).not.toContain("fetchpriority");
 });
 
 it("An eligible person gets the document with the fewest open lines", async () => {
@@ -492,6 +567,7 @@ it("Only the current shown scan loads and a holder-linked page makes no image re
   const imageResponse = await browser.get(url.href);
   expect(imageResponse.status).toBe(200);
   expect(imageResponse.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(imageResponse.headers.get("Vary")).toBeNull();
   expect(imageResponse.headers.get("Content-Type")).toBe("image/png");
   expect(new Uint8Array(await imageResponse.arrayBuffer())).toEqual(new TextEncoder().encode(shown.bytes));
   url.searchParams.set("v", old);
@@ -1672,7 +1748,7 @@ const reviewAssets = import.meta.glob<string>([
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
   expect(bytes("review/v2/review.js")).toBeLessThanOrEqual(4750);
-  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(28225);
+  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(23763);
   for (const [path, digest] of [
     ["review/v1/review.css", "e2d4ce0c642922d4952761a3106349153ebaf1aef305d38ccb4d0744d0737970"],
     ["review/v1/review.js", "f65dba3fcb420aa5d07c42625fd8eb7df885d5d0d901ebc91e7ffd9eb9cbb347"],
