@@ -14,7 +14,7 @@
 - **THEN** the finished count shows "— Finished count unavailable." and the catalogue and open rows still render
 
 ### Requirement: Document state before publication shows no text
-A Document page SHALL show the document's state from its units, open lines, file, project and publication state, in the order fixed by the design, and SHALL show no reading, settled text, reader, credit or proof until the document is published. A document with any held page SHALL return the shared 404, also after its publication, SHALL appear on the file page only as a row "Held back: rights not cleared" with no link, and SHALL be absent from the shelf, the citation example, the search and its facets, and from `documents_finished`. `dNNN` equal to `d000` and unknown documents SHALL return the shared 404.
+A Document page SHALL show the document's state from its units, open lines, file, project and publication state, in the order fixed by the design, and SHALL show no reading, settled text, reader, credit or proof until the document is published. A document with any held page SHALL return the shared 404, also after its publication, SHALL appear on the file page only as a row "Held back: rights not cleared" with no link, and SHALL be absent from the shelf, the finished cards, Recently finished, the citation example, the search and its facets, and from `documents_finished`. `dNNN` equal to `d000` and unknown documents SHALL return the shared 404.
 
 #### Scenario: Read once
 - **GIVEN** a document whose pages are all read once
@@ -125,14 +125,14 @@ A published Document page SHALL show its E6 commit and pull request in its envir
 - **THEN** Review says "No lines are waiting in this document." and offers no line of another document
 
 ### Requirement: The pages stay within the performance budget
-Archive and Document pages SHALL be readable and navigable without scripts, SHALL make no request to another origin on first render, SHALL load only their own deferred script with a size stated in the build's pull request, and SHALL meet the site's mobile budget on staging or report the measured regression.
+Archive and Document pages SHALL be readable and navigable without scripts, SHALL make no request to another origin on first render, SHALL load only their own deferred script with a size stated in the build's pull request, and SHALL meet the site's mobile budget on staging; a page that misses it SHALL be fixed and measured again before the change is done.
 
 #### Scenario: No scripts
 - **WHEN** a visitor with JavaScript disabled opens Browse, runs a search, opens a collection, a file, a Document, changes the scan page and follows a line link
 - **THEN** every step works through links and forms
 
 ### Requirement: Collection and file pages show sourced progress
-Every `/archive/<project>/…` route and the scan route SHALL answer only for a registry project of kind `collection` in state `open` or `paused`, and SHALL otherwise return the shared 404; each SHALL set `Cache-Control: private, no-cache` itself. A collection page SHALL take its progress from `collection_totals` with its stale rule, and SHALL show a gap when that row is missing or stale. A file page SHALL list the file's current documents other than `d000`, without held documents, with their state words.
+Every `/archive/<project>/…` route and the scan route SHALL answer only for a registry project of kind `collection` in state `open` or `paused`, and SHALL otherwise return the shared 404; each SHALL set `Cache-Control: private, no-cache` itself. A collection page SHALL take its progress from `collection_totals` with its stale rule, and SHALL show a gap when that row is missing or stale. A file page SHALL list the file's current documents other than `d000` with their state words, a document with a held page only as "Held back: rights not cleared" with no link.
 
 #### Scenario: A paused collection
 - **GIVEN** a paused collection with three settled pages of ten

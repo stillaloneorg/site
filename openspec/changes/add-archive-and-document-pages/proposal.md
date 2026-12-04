@@ -22,7 +22,7 @@ Not built here: the Algorand reader and its row until `add-algorand-stamp` (pull
 
 ## What Fred should know
 
-- **Every answer is recorded and built as given** (`design.md` → Answers): the five of P179, round 4 as drawn (P183), the 29 departures as suggested and Questions 1 and 2 as (a) (P205). Nothing is left open.
+- **Every answer is recorded and built as given** (`design.md` → Answers): the five of P179, round 4 as drawn (P183), departures 2 to 15 and 17 to 29 as suggested, departures 1 and 16 as (b) with their places kept ready, and Questions 1 and 2 as (a) (P205). Nothing is left open.
 - **Cost:** the display copies of scans, about $0.20 a month at launch size [estimated], approved at that figure; the build measures it on the slice and brings back any higher figure (P155). Everything else stays within the included R2 and D1 allowances [estimated: `design.md` → Expected cost].
 - **Depends on** row 13 and row 14 (on `main`) and row 23 (`add-home-and-work`, approved, building) for `collection_totals`; this row's build starts after row 23 is on `main`. The Algorand row waits for `add-algorand-stamp`'s build. The Review page (M-15) is on `main`; this row adds the document filter to it.
 

@@ -19,7 +19,7 @@
 - [ ] 3.5 Copy job: base64 decoded and hashed against the E6; a wrong digest, a missing or extra path writes `failed` and no object; two overlapping runs claim different documents and never double the index; a stale claim is retaken; an interrupted run (object written, batch not) is invisible and retried; a batch failing three times gives `copy write`; inserts go through `json_each` in chunks of about 80 KB; a sibling's later `file.yaml` does not fail an older document; no GitHub call when idle; recovery after resetting a row.
 - [ ] 3.6 Reader: blank lines kept with their numbers, every mark kind and nested marks, marker-like text inside a line, English blocks beside their first line, a flagged block, non-ASCII text escaped.
 - [ ] 3.7 Search: accents and case; `"`, `OR`, `NEAR`, `*` and one-character words inert; words that leave no token (`--`, `¿?`); at most 8 words; the 2,000 cap and its notice, with the match ordered by `rowid DESC` so a common word stops at the cap; stable order; grouping and paging; facets from the same capped set; held, unready and unpublished documents excluded from hits and facets; snippets escaped with the highlight kept; the original/English pair read from the copy; coverage line states including a failed copy; no match with and without named cases.
-- [ ] 3.8 Scans: shown, holder link, none; page and small copies each checked against their own column and object digest; no request for the original when copies exist; a page with no copies yet served the original under the same checks; wrong `v`; object metadata differing from the unit; held document; staging signed out and signed in; production public; headers set by the route (`private, no-cache` signed out, also with no measurement ID configured; `private, no-store` signed in), ETag and `304` only after the checks, nosniff; no body on refusal; Proof's fingerprints only for the document's own pages.
+- [ ] 3.8 Scans: shown, holder link, none; page and small copies each checked against their own column and object digest; no request for the original; a shown page with no copies yet shows "— Scan unavailable."; wrong `v`; object metadata differing from the unit; held document; staging signed out and signed in; production public; headers set by the route (`private, no-cache` signed out, also with no measurement ID configured; `private, no-store` signed in), ETag and `304` only after the checks, nosniff; no body on refusal; Proof's fingerprints only for the document's own pages.
 - [ ] 3.9 Routes: `_scan` before projects; one project guard on every `/archive/:project/…` route and on `_scan`: draft, approved and non-collection projects give 404 on collection, file, Document, line and scan; every route sends `Cache-Control: private, no-cache` with both measurement IDs empty; line address to its current document after a recut of unsettled pages, an uncut page to the file page, an unknown page 404, a line beyond a published page 404; file table columns and last change with `cut_at` NULL; the server sorts only by reference.
 - [ ] 3.10 Proof: E6 commit and pull request linked in the environment's archive; stamp null, pending nightly ("Waiting for the nightly stamp since …", text check shown, stamp check left out), pending bitcoin, stamped (02:30 UTC), failed read (verify box left out); the text check at the E6 commit and the stamp check at the confirmed E9's `ref`; the archive folder path; About's `#citing` and `#verify`.
 - [ ] 3.11 Review scope: signed out → sign in → `/review/line?document=<id>` kept by `safeNext` and re-encoded; duplicate or extra parameters, encoded delimiters, a malformed id or `d000` fall back to `/review`, an external target still to `/`; the document carried through skip, submit and resume; the last line settled meanwhile gives "No lines are waiting in this document."; own-agent lines never offered.
@@ -38,7 +38,7 @@
 ## 5. Copy and index
 
 - [ ] 5.1 Migration: `copies` with the five empty description columns (D-19), the FTS5 table `passages` (D-3, D-6) and `units.scan_page_sha256`, `units.scan_small_sha256` (D-8); applied to the staging database by the integrator after review.
-- [ ] 5.3 Display copies (D-8): the loader writes the page and small copies and their digests into the page list; the validator and the sync carry them to `units`; the operator runs the loader once more for the staging slice and records the bytes in `docs/archive-pages-cost.md`.
+- [ ] 5.3 Display copies (D-8): the loader writes the page and small copies and their digests into the page list; the validator and the sync carry them to `units`; the operator runs the loader once more for the staging slice before this row's build reaches staging, and records the bytes in `docs/archive-pages-cost.md`.
 - [ ] 5.2 The `copies` job in `src/archive/`, its name in `src/desk/jobs.ts`, and its line in the minute case after the publication job (`// row 03` block).
 
 ## 6. Pages
@@ -48,7 +48,7 @@
 - [ ] 6.3 Results (D-6).
 - [ ] 6.4 Collection and file (D-4, D-5).
 - [ ] 6.5 Document: header and state (D-5), scan pane and phone sheet (D-8), reader (D-9), record and source (D-10), proof and verify (D-11).
-- [ ] 6.6 Scan route (D-8): page and small copies, the original only for a page with no copies yet.
+- [ ] 6.6 Scan route (D-8): page and small copies only; a shown page with no copies yet shows "— Scan unavailable."
 - [ ] 6.8 The `Shell` head slot and its values on the two page types (D-20); the description places and the Years door, filter and histogram (D-19).
 - [ ] 6.7 `public/assets/archive/v1/` styles and scripts, colours from tokens only.
 
@@ -57,8 +57,8 @@
 - [ ] 7.1 `documents_finished` and row 23's `documents_known` in `src/desk/totals.ts` leave out held documents (one population); row 23's `collection_totals` producer gains paused rows and the two per-collection counts as separate subqueries (D-4).
 - [ ] 7.2 `nextLine` document filter, Review passing `document`, `safeNext`'s one exception, and, when M-15 is on `main`, the same filter in `publicLine` and its sign-in link (D-12).
 - [ ] 7.3 About `#citing` and `#verify` (D-11, D-14).
-- [ ] 7.4 `scripts/reset-db.sh` skips the FTS5 shadow tables (names whose parent is a virtual table); run it once on staging after the migration and record the result.
-- [ ] 7.5 Serve the display copy on Review's scan frame (`/review/scan` with `size=page`; the frame, zoom link and whole-page preview) and remove the Review line page's exception from the performance rule (P204, written by `fix-review-line-speed` in `CLAUDE.md`, `AGENTS.md` or the site-shell spec, wherever it landed), once Lighthouse mobile shows that page within the budget on staging (8.2); if it does not, report the numbers and keep the exception.
+- [ ] 7.4 `scripts/reset-db.sh` skips the FTS5 shadow tables (names whose parent is a virtual table); check the DROP list it builds against a local D1 with the migration applied and record the result (never run it on the shared staging database for this check).
+- [ ] 7.5 Serve the display copy on Review's scan frame (`/review/scan` with `size=page`; the frame, zoom link and whole-page preview) and remove the Review line page's exception from the performance rule (P204, written by `fix-review-line-speed` in `CLAUDE.md`, `AGENTS.md` or the site-shell spec, wherever it landed), after Lighthouse mobile on staging (8.2) shows that page within the budget; a remaining miss is fixed in this change and measured again (P204 ends the exception with the smaller copy).
 
 ## 8. Checks and documents
 
