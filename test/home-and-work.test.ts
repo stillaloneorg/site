@@ -701,3 +701,149 @@ describe("counts", () => {
     expect(await readHours(db, at + 1, 24)).not.toEqual(hours);
   });
 });
+
+describe("art", () => {
+  const ids = ["br-an", "es-mde-expovni", "uk-tna", "us-nara", "us-dow-pursue", "dk-forsvaret"] as const;
+  const placements = ["card", "ticket", "tile", "opened", "mini"] as const;
+  const module = import("../src/home/art");
+  const sources = import.meta.glob<string>([
+    "../src/home/art.tsx", "../public/assets/home/v1/art.css", "../public/assets/v4/tokens.css",
+  ], { query: "?raw", import: "default", eager: true });
+  const attributes = (html: string, name: string) =>
+    Array.from(html.matchAll(new RegExp(`\\b${name}="([^"]*)"`, "g")), m => m[1]);
+
+  for (const id of ids) for (const placement of placements) {
+    it(`${id} ${placement} references its defined symbol`, async () => {
+      const { Art, ArtSymbols, collectionArt } = await module;
+      const html = await Art({ id, placement }).toString();
+      const symbols = await ArtSymbols({ ids: [id], placements: [placement] }).toString();
+      const name = `art-${placement}-${id}`;
+      expect(html).toMatch(/^<svg\b/);
+      expect(html).toContain('aria-hidden="true"');
+      expect(html).toContain('focusable="false"');
+      expect(html).toContain(`<use href="#${name}"`);
+      expect(symbols).toContain(`<symbol id="${name}"`);
+      expect(symbols.match(/<symbol\b/g)).toHaveLength(1);
+      expect(attributes(html, "viewBox")).toEqual(attributes(symbols, "viewBox"));
+      expect(collectionArt(id)).toMatchObject({ country: expect.any(String), short: expect.any(String), source: expect.any(String) });
+    });
+  }
+
+  it("defines each used pair once, with stable unique local targets and resolved shared definitions", async () => {
+    const { Art, ArtDefs, ArtSymbols } = await module;
+    const props = { ids: [...ids, ...ids, "unknown"], placements: [...placements, ...placements] };
+    const symbols = await ArtSymbols(props).toString();
+    const defs = await ArtDefs().toString();
+    const html = defs + symbols;
+    const targets = attributes(html, "id");
+    expect(symbols.match(/<symbol\b/g)).toHaveLength(ids.length * placements.length);
+    expect(new Set(targets).size).toBe(targets.length);
+    expect(targets.every(id => /^[a-zA-Z][a-zA-Z0-9-]*$/.test(id))).toBe(true);
+    expect(html).not.toContain("__art");
+    for (const match of html.matchAll(/(?:href="#|url\(#)([^"\s)]+)/g)) expect(targets).toContain(match[1]);
+    expect(defs).toMatch(/^<svg width="0" height="0"/);
+    expect(defs).toContain('aria-hidden="true"');
+    expect(defs).toContain('focusable="false"');
+    for (const id of ["grain", "rough", "pageShadow", "paperVig", "plateVig", "corona"]) {
+      expect(targets).toContain(`art-def-${id}`);
+    }
+    await Art({ id: ids[1], placement: "ticket" }).toString();
+    const reversed = await ArtSymbols({ ids: [...ids].reverse(), placements: [...placements].reverse() }).toString();
+    for (const symbol of symbols.match(/<symbol\b[\s\S]*?<\/symbol>/g) ?? []) expect(reversed).toContain(symbol);
+    expect(await ArtSymbols(props).toString()).toBe(symbols);
+  });
+
+  it("uses the drawn Documents icon for unknown ids and returns no collection label", async () => {
+    const { Art, ArtSymbols, ShelfIcon, collectionArt } = await module;
+    const icon = ShelfIcon({ kind: "documents" }).toString();
+    const paths = icon.match(/<path\b[^>]*\/>/g);
+    expect(paths?.length).toBeGreaterThan(0);
+    for (const id of ["unknown", "__proto__", "constructor", 'unknown\" onload=\"bad']) {
+      expect(collectionArt(id)).toBeNull();
+      for (const placement of placements) {
+        const html = await Art({ id, placement }).toString();
+        expect(html).toMatch(/^<svg\b/);
+        expect(html).toContain('fill="var(--pic-bg)"');
+        expect(html).toContain('x="120" y="82" width="40" height="40"');
+        expect(html).not.toContain("<use");
+        for (const path of paths ?? []) expect(html).toContain(path);
+        expect(await ArtSymbols({ ids: [id], placements: [placement] }).toString()).not.toContain("<symbol");
+      }
+    }
+  });
+
+  it("defines only the requested pairs when a page mixes placements", async () => {
+    const { ArtSymbols } = await module;
+    const symbols = await ArtSymbols({
+      ids: [...ids, "__proto__"],
+      placements: { "br-an": ["card", "card"], "es-mde-expovni": ["ticket"] },
+    }).toString();
+    expect(attributes(symbols, "id").filter(id => !id.includes("-detail-")))
+      .toEqual(["art-card-br-an", "art-ticket-es-mde-expovni"]);
+  });
+
+  it("keeps the drawn short labels and the distinct card and ticket illustrations", async () => {
+    const { collectionArt, ArtSymbols } = await module;
+    expect(ids.map(collectionArt)).toEqual([
+      { country: "Brazil", short: "Brazil", source: "Fundo OVNI" },
+      { country: "Spain", short: "Spain", source: "Expedientes" },
+      { country: "United Kingdom", short: "UK", source: "MoD files" },
+      { country: "United States", short: "Blue Book", source: "US archives" },
+      { country: "United States", short: "PURSUE", source: "Releases 1–8" },
+      { country: "Denmark", short: "Denmark", source: "Air Force" },
+    ]);
+    expect(await ArtSymbols({ ids: [ids[1]], placements: ["card"] }).toString()).toContain("TELEGRAMA");
+    expect(await ArtSymbols({ ids: [ids[1]], placements: ["ticket"] }).toString()).toContain("EJÉRCITO DEL AIRE");
+  });
+
+  it("exports the shelf, step and rule drawings and all three made-up practice crops and page states", async () => {
+    const { ShelfIcon, StepIcon, RulePicture, PracticeCrop, PracticePage } = await module;
+    const pictures = [ShelfIcon({ kind: "documents" }), ShelfIcon({ kind: "science" }), PracticePage()];
+    for (const step of [1, 2, 3, 4] as const) pictures.push(StepIcon({ step }));
+    for (const line of [1, 2, 3] as const) {
+      pictures.push(RulePicture({ rule: line }), PracticeCrop({ line }), PracticePage({ line }));
+      const whole = PracticePage({ line, whole: true }).toString();
+      expect(whole).toContain(`>l${[4, 9, 14][line - 1]}</text>`);
+    }
+    for (const picture of pictures) {
+      const html = picture.toString();
+      expect(html).toMatch(/^<svg\b/);
+      expect(html).toContain('aria-hidden="true"');
+      expect(html).toContain('focusable="false"');
+    }
+    expect(PracticeCrop({ line: 1 }).toString()).toContain("arrived at 21.40 hrs and remained until 22.15");
+    expect(PracticeCrop({ line: 2 }).toString()).toContain("the object was seen by the the pilot");
+    expect(PracticeCrop({ line: 3 }).toString()).toContain("reported to Wing Commander Hal");
+    expect(PracticeCrop({ line: 3 }).toString()).toContain('fill:var(--pic-bg)');
+  });
+
+  it("keeps colour literals out of the drawing module and stylesheet", () => {
+    for (const path of ["../src/home/art.tsx", "../public/assets/home/v1/art.css"]) {
+      const source = sources[path];
+      expect(source, path).toBeTruthy();
+      expect(source, path).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\s*\(/i);
+      const paints = [
+        ...Array.from(source.matchAll(/\b(?:fill|stroke|stop-color|flood-color)="([^"]+)"/g), m => m[1]),
+        ...Array.from(source.matchAll(/(?:^|[;{])\s*(?:fill|stroke|stop-color|flood-color)\s*:\s*([^;}"]+)/gm), m => m[1]),
+      ];
+      for (const paint of paints) {
+        expect(paint.trim(), path).toMatch(/^(?:none|currentColor|transparent|var\(--[\w-]+\)|url\(#[\w-]+\))$/);
+      }
+    }
+  });
+
+  it("defines every drawing variable in the light and dark token palettes", () => {
+    const tokens = sources["../public/assets/v4/tokens.css"];
+    const declarations = (body: string) => Object.fromEntries(
+      Array.from(body.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+)/g), m => [m[1], m[2].trim()]),
+    );
+    const light = declarations(tokens.match(/:root\s*\{([^{}]*)\}/)?.[1] ?? "");
+    const dark = declarations(tokens.match(/:root\[data-theme="dark"\]\s*\{([^{}]*)\}/)?.[1] ?? "");
+    const drawingSource = sources["../src/home/art.tsx"] + sources["../public/assets/home/v1/art.css"];
+    for (const [, token] of drawingSource.matchAll(/var\((--[\w-]+)\)/g)) {
+      expect(light[token], `light ${token}`).toBeTruthy();
+      // Existing font tokens inherit from :root in v3 and v4; every new token is explicit in dark.
+      expect(({ ...light, ...dark })[token], `dark ${token}`).toBeTruthy();
+    }
+  });
+});
