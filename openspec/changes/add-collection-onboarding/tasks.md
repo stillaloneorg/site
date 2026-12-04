@@ -3,6 +3,8 @@
 - [ ] 1.1 Wait for Fred's answers to Open Questions 1 to 3 and his approval of the proposal. Build only the defaults (a) unless he chooses otherwise; record his answers in `design.md`.
 - [ ] 1.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
 - [ ] 1.3 Read the landed state of rows 14, 16, 23 and 27 and of `match-review-mockup` at build time: the next free `agents.txt` version, any new key or predicate in `publishTotals`, and whether row 27's removal route exists (the runbook's Brazil step names it either way).
+- [ ] 1.4 On staging, merge one invented 1,500-page list to `index-staging` with today's code and record whether the mirror applies it, its D1 statements and rows. If it applies, drop D-3 and the 100-list cap (and tasks 3.1 and 5.4) and record it in `design.md`.
+- [ ] 1.5 Run the page rule and the render check on the PURSUE fact sheet's 13 sample files; record how many pass; if many fail, take PURSUE's route back to Fred before building.
 
 ## 2. Tests first: desk (`test/collection-onboarding.test.ts`, Workers pool, `test/desk-fixtures.ts`, `test/registry-github-fake.ts`)
 
@@ -13,10 +15,12 @@
 - [ ] 2.5 Pause with a pending recut: an open collection with a boundary-returned document is paused (no cut offered) and resumed; the recut is offered again and the file's pages are not offered for reading until it lands.
 - [ ] 2.6 Pause after all reading: resume succeeds, the desk offers no new job for it, and held pages stay held.
 - [ ] 2.7 Totals (`test/shared-totals.test.ts` or the new file): a draft and an approved collection add nothing to any total; opening adds their non-held pages to `pages_known`; pausing keeps them; a held page counts in none of these states; units with no `projects` row still count. `test/registry-pages.test.ts`'s held-page case moves its project to `open`.
+- [ ] 2.8 An unnamed project ask takes an uncut file of an open collection before an older file of an approved one; a project agent naming an approved collection after a lost race gets the cut or `no_work`, never `project_paused`.
+- [ ] 2.9 An approved collection with a live cutting lease is absent from Rankings, Analytics, Review, Translation flags and Roadmap and shows on the project owner's Dashboard only.
 
 ## 3. Tests first: mirror (`test/registry-sync.test.ts`, `test/registry-pages.test.ts`)
 
-- [ ] 3.1 A 2,000-page list and a 100-list commit sync in one run each; ids, documents, permissions, `holder_url` and timestamps equal what the per-page write produced; a permission change on one page updates only that row's `changed_at`.
+- [ ] 3.1 (Only if task 1.4 fails.) The batch holds one unit statement per list; a 2,000-page list and a 100-list commit sync in one run each; ids, documents, permissions, `holder_url` and timestamps equal what the per-page write produced; a permission change on one page updates only that row's `changed_at`.
 - [ ] 3.2 The existing sync tests pass unchanged (wrong merger, direct push, mixed refusal, `base_changed`, cursor retry).
 
 ## 4. Tests first: loader (`scripts/load-scans-test.ts`, `node --test`)
@@ -25,11 +29,12 @@
 - [ ] 4.2 A wrong `--env`, an origin naming the other environment's repository, and a non-loopback endpoint override each stop before the credential is read.
 - [ ] 4.3 Production: a link-only inventory writes lists with no credential and no request to the bucket; `--apply` on a batch with a shown page stops with "No production scan token exists before the launch rehearsal." before any request, even when a production credential exists in `cred`.
 - [ ] 4.4 Inventory: more than 100 rows, an inventory inside the checkout, a bad header, a name publication refuses (`a..b`, leading `.`, over 100 bytes), a name equal to another list except for case, a symbolic-link source, an unsupported source type, a link-only row without `pages`, and an `http://` or credential-bearing holder address on a list with a `holder_link` page are each refused with the row named; a `holder_link` default with a shown exception reads its source; a held range on production `br-an` keeps `holder_link`; a held range on a shown file gives `scan: none`.
+- [ ] 4.4a The inventory is tab-separated; a tab inside a field, a missing column and an unknown header are refused; the dry run prints each link-only page count.
 - [ ] 4.5 A single JPEG and a single PNG load as one-page files stored byte for byte; an inventory row with a shown page and no `source` is refused; the single-file mode without `--source` still downloads `--url`.
-- [ ] 4.6 The PURSUE fixture (an invented image in `r03-X` and an invented PDF in `r04-X` with the same holder id) and the Denmark fixture (an invented part whose pages 1–10 repeat another part's 81–90 byte for byte) produce the expected lists, counts and repeated-fingerprint pairs. Render check: a PDF with a box drawn over its image is flagged and refused at apply until held or checked; the staging dossier's pages are not flagged; record how `pdftocairo -svg` writes an invisible text layer and set the rule accordingly.
+- [ ] 4.6 The PURSUE fixture (an invented image in `r03-X` and an invented PDF in `r04-X` with the same holder id) and the Denmark fixture (an invented part whose pages 1–10 repeat another part's 81–90 byte for byte) produce the expected lists and counts. Render check: a PDF with a box drawn over its image is flagged and refused at apply until held or checked; a PDF with an invisible OCR layer and the staging dossier's pages are not flagged.
 - [ ] 4.7 Re-running on an existing list keeps its defaults, exceptions and comments; the `held` column adds holds on every run.
 - [ ] 4.8 `--apply`: a stored object with another fingerprint stops the run with "The saved scan differs. Nothing was replaced."; a changed holder file stops it with "The holder file changed. Check the new copy before loading it."; a `412` on PUT followed by a matching HEAD counts as stored; an interrupted batch repeated with the same inputs uploads nothing twice; uncommitted changes other than this inventory's own lists stop the run (a hand edit to another list of the project included); the fixture's push URL follows the origin check.
-- [ ] 4.9 `--ready` against a fake `wrangler` (as `scripts/pool-test.ts` does) and a loopback bucket: prints the status for draft, approved, open and paused; passes on a cut approved collection; fails, naming the cause, for a project not `approved`, a cursor behind `origin/main`, an unaccepted or refused list or project file, an accepted path missing from Git, a missing inventory, an inventory row with no list and a list with no row, an uncut file with readable pages, a file with pages in `d000`, a missing or mismatched scan object, an `http://` holder link on a sibling page, and a collection with no readable page; prints but does not fail on a wholly held file and a mixed document.
+- [ ] 4.9 `--ready` against a fake `wrangler` (as `scripts/pool-test.ts` does) and a loopback bucket: prints the status for draft, approved, open and paused; passes on a cut approved collection; fails, naming the cause, for a project not `approved`, a cursor behind `origin/main`, an unaccepted or refused list or project file, an accepted path missing from Git, a missing inventory, an inventory row with no list and a list with no row, an uncut file with readable pages, a file with pages in `d000`, a missing or mismatched scan object, an `http://` holder link on a sibling page, a file name publication refuses, and a collection with no readable page; an inventory of 400 rows is accepted by `--ready`; the database, bucket and checkout are unchanged after any `--ready` run; prints but does not fail on a wholly held file and a mixed document.
 - [ ] 4.10 The existing loader tests pass, updated only where the dry-run default and the production rule change them.
 
 ## 5. Build
@@ -37,10 +42,10 @@
 - [ ] 5.1 `src/desk/cutting.ts`: D-1 in `cuttingChoiceSql` and `cuttingTaken`.
 - [ ] 5.2 `src/desk/leases.ts`: the shared lease predicate in `jobFailure`, `scan`, `moonDust` and `currentJob` (including `choice_closed`); the named-ask rule in `ask`.
 - [ ] 5.3 `src/desk/totals.ts`: D-2's predicate.
-- [ ] 5.4 `src/registry/sync.ts`: D-3's one-statement write.
+- [ ] 5.4 (Only if task 1.4 fails.) `src/registry/sync.ts`: D-3's one-statement write.
 - [ ] 5.5 `scripts/load-scans.ts`: D-4 to D-6.
-- [ ] 5.6 `src/agents/agents.txt`: D-9 (sections 7 and 11) and the version, its pins and examples; a test that the served sections name the new rule.
-- [ ] 5.7 `docs/collection-opening.md`: D-8, with the prompt's per-collection evidence table and no private path.
+- [ ] 5.6 `src/agents/agents.txt`: D-9 (sections 7 and 11) and the version, its pins and examples (the test that the served sections name the new rule is written first, with section 2).
+- [ ] 5.7 `docs/collection-opening.md`: D-8, with the prompt's per-collection evidence table and no private path; a reviewer walks it step by step against D-8 and the spec's runbook requirement (Brazil stays closed without the mail proof) before the pull request.
 
 ## 6. Checks
 
@@ -52,8 +57,8 @@
 
 - [ ] 7.1 D-12's run with invented PURSUE-shaped and Denmark-shaped batches: dry run, apply, interrupt and repeat, pull request, merge, `--ready`, approve, cut by a project agent while an ordinary agent asks, open, pause with a pending recut and resume, pause after all reading and resume.
 - [ ] 7.2 A 2,000-page invented list and a 100-list commit through the mirror; record D1 statements and rows for the commit and whether D1 counted the batch's statements against the 1,000-query limit.
-- [ ] 7.3 Record requests by type, bytes, D1 statements and rows, the cutting choice's query plan and rows read, GitHub calls, the mirror delay and operator and agent minutes in `docs/collection-opening.md`; stop and bring to Fred any count above what he approved.
+- [ ] 7.3 Record requests by type, bytes, D1 statements and rows, the cutting choice's query plan and rows read (also with wholly held files at the head of the queue), GitHub calls, the mirror delay and operator and agent minutes in `docs/collection-opening.md`; stop and bring to Fred any count above what he approved.
 
 ## 8. Knowledge layer
 
-- [ ] 8.1 `README.md`, `CLAUDE.md` ("Where things live": loader, runbook, opening check; "State": cutting before opening, totals), `AGENTS.md`, `docs/decisions.md` (D-1 to D-3 and Fred's answers).
+- [ ] 8.1 `docs/scans-and-sync-cost.md` (its D1 batch note, with task 1.4's result), `README.md` (the loader command, whose default becomes a dry run), `CLAUDE.md` ("Where things live": loader, runbook, opening check; "State": cutting before opening, totals), `AGENTS.md`, `docs/decisions.md` (D-1 to D-3 and Fred's answers).

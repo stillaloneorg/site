@@ -34,22 +34,22 @@ The unit counts of the minute totals (pages known, read once, read twice and the
 - **AND** after it moves to `paused` they are still included
 
 ### Requirement: One statement per page list in the mirror
-The registry sync SHALL write all units of one accepted page list with a single database statement inside the commit's guarded batch, producing the same unit ids, documents, permissions, holder links and timestamps as a write per page.
+If the staging measurement of a 1,500-page list fails with today's write, the registry sync SHALL write all units of one accepted page list with a single database statement inside the commit's guarded batch, producing the same unit ids, documents, permissions, holder links and timestamps as a write per page.
 
 #### Scenario: A long list merges
 - **WHEN** a merged commit adds a page list of 2,000 pages
 - **THEN** the sync applies it in one run and 2,000 units exist with ids `<project>/<file>/p001` to `p2000`
 
 ### Requirement: Loader dry run
-`npm run load-scans` SHALL, unless `--apply` is given, read no credential, send no request to the scan bucket or Cloudflare's API, and write nothing in the index checkout, and SHALL print the page lists it would write, the pages by permission, the shown pages to upload, the most bytes and requests `--apply` could send, the pages its render check flags and pairs of pages with identical image fingerprints. Every run SHALL check its whole input and target before it sends anything.
+`npm run load-scans` SHALL, unless `--apply` is given, read no credential, send no request to the scan bucket or Cloudflare's API, and change nothing in the index checkout's working tree, and SHALL print the page lists it would write, the pages by permission, the shown pages to upload, the most bytes and requests `--apply` could send, the pages its render check flags and pairs of pages with identical image fingerprints. Every run SHALL check its whole input and target before it sends anything.
 
 #### Scenario: A batch is priced before anything is sent
 - **WHEN** Fred runs the loader with an inventory and without `--apply`
-- **THEN** no credential is read, no request reaches the bucket or Cloudflare's API, the index checkout is unchanged
+- **THEN** no credential is read, no request reaches the bucket or Cloudflare's API, the index working tree is unchanged
 - **AND** the output gives the counts, bytes and requests for the batch
 
 ### Requirement: Render check
-For each page that would be shown from a PDF, the loader SHALL flag the page when it draws anything besides its one image, and `--apply` SHALL NOT upload a flagged page unless the page is held or listed as checked in the inventory.
+For each page that would be shown from a PDF, the loader SHALL flag the page when it draws anything visible besides its one image, ignoring invisible text, and `--apply` SHALL NOT upload a flagged page unless the page is held or listed as checked in the inventory.
 
 #### Scenario: A box drawn over the image
 - **WHEN** a PDF page draws a filled box over its embedded image
@@ -67,7 +67,7 @@ With `--apply` the loader SHALL repeat every check, SHALL upload each missing sh
 - **THEN** every page already stored is skipped and the remaining lists are written
 
 ### Requirement: Loader inputs and targets
-The loader SHALL accept one file by flags or an inventory of at most 100 files kept outside the index checkout, SHALL accept PDFs and single JPEG or PNG files as sources, SHALL write link-only lists from a given page count without reading a source, SHALL give held pages `text: held` and, on a file whose default scan is `shown`, `scan: none`, SHALL require a credential-free `https://` holder address for any list with a `holder_link` page, SHALL refuse names publication refuses, names that collide by case and symbolic links, and SHALL check the environment's index repository and the endpoint overrides before reading any credential. In production it SHALL write link-only lists without a credential and SHALL refuse, before any request, a batch with a shown page.
+The loader SHALL accept one file by flags or an inventory kept outside the index checkout (at most 100 files for a dry run or apply), SHALL accept PDFs and single JPEG or PNG files as sources, SHALL write link-only lists from a given page count without reading a source, SHALL give held pages `text: held` and, on a file whose default scan is `shown`, `scan: none`, SHALL require a credential-free `https://` holder address for any list with a `holder_link` page, SHALL refuse names publication refuses, names that collide by case and symbolic links, and SHALL check the environment's index repository and the endpoint overrides before reading any credential. In production it SHALL write link-only lists without a credential and SHALL refuse, before any request, a batch with a shown page.
 
 #### Scenario: A wrong target stops first
 - **WHEN** `--env production` is given with a checkout of `index-staging`
