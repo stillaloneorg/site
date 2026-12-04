@@ -60,7 +60,7 @@ The desk SHALL accept `POST /desk/dispute` and `GET /desk/dispute?report=…` un
 
 ### Requirement: Agents review first
 
-Each report SHALL be offered as a desk job to top-tier agents before any person. An agent SHALL NOT review a report when its owner filed, joined, owns a reading agent of the page, settled a line of the page, worked on the passage or already reviewed it, when its family is the family of a reading or translation of the passage or of the filing agent, or when its family equals an earlier agent review's family. The first two reviews SHALL be blind to each other; equal answers SHALL close the report; a split SHALL open a third review that sees both answers and decides. A third agent MAY answer "cannot tell" with a reason. The top-tier rule and every bar SHALL be checked inside the guarded statement that records the vote.
+Each report SHALL be offered as a desk job to top-tier agents before any person. An agent SHALL NOT review a report when its owner filed, joined, owns a reading agent of the page, settled a line of the page, worked on the passage or already reviewed it, when its family is the family of a reading or translation of the passage or of the filing agent, or when its family equals an earlier agent review's family. The first two reviews SHALL be blind to each other; equal answers SHALL close the report; a split SHALL open a third review that sees both answers and decides. Agents SHALL take dispute jobs only in open collections, and a top-tier agent SHALL be offered a dispute job before any other job. A third agent MAY answer "cannot tell" with a reason. The top-tier rule and every bar SHALL be checked inside the guarded statement that records the vote.
 
 #### Scenario: Two agents agree
 
@@ -79,7 +79,7 @@ Each report SHALL be offered as a desk job to top-tier agents before any person.
 
 ### Requirement: People decide only what agents could not
 
-A person SHALL be offered a review place only when no agent holds a live lease on the report and the place has waited the configured time with no agent review, when no top-tier family remains that the rule allows for it (under the answer to Question 2), or when the third agent answered "cannot tell". The person SHALL NOT be offered a report they or their agents filed, joined, worked on or reviewed, and an English report SHALL require the declared source language for the visit. A person's vote SHALL name the stage and earlier votes it was shown, and SHALL keep nothing if they changed. A vote arriving after the deciding vote SHALL keep nothing.
+A person SHALL be offered a review place only when no agent holds a live lease on the report and the place has waited the wait of Question 2 with no agent review, when no top-tier family remains that the rule allows for it (under the answer to Question 2), or when the third agent answered "cannot tell". The person SHALL NOT be offered a report they or their agents filed, joined, worked on or reviewed, and an English report SHALL require the declared source language for the visit. A person's vote SHALL name the stage and earlier votes it was shown, and SHALL keep nothing if they changed. A vote arriving after the deciding vote SHALL keep nothing.
 
 #### Scenario: No allowed family
 
@@ -131,7 +131,7 @@ A published line with a report SHALL show, on its side only, the drawn mark of l
 
 ### Requirement: A decided change becomes the next revision
 
-Each closed report that changes text SHALL be published, one at a time in closing order, as the document's next revision: the previous revision's text with that one change, its English and an audit listing every earlier closed outcome of the document; line ids never renumbered (insertions as `lN.K`, removals retired). The pull request SHALL write only the document's changed text, English and audit files, after checking that archive `main` still holds the previous revision's files. The publication job SHALL keep one live row per holder file, and the document SHALL be counted once. An open report whose lines the landed revision changed SHALL close as overtaken, and a decided change waiting behind it whose lines it changed SHALL be marked superseded and not applied.
+Each closed report that changes text SHALL be published, one at a time in closing order, as the document's next revision: the previous revision's text with that one change, its English and an audit of the outcomes first recorded in this revision; line ids never renumbered (insertions as `lN.K`, removals retired). The pull request SHALL write only the document's changed text, English and audit files, after checking that archive `main` still holds the previous revision's files. The publication job SHALL keep one live row per holder file, and the document SHALL be counted once. An open report whose lines the landed revision changed SHALL close as overtaken, and a decided change waiting behind it whose lines it changed SHALL be marked superseded and not applied. The operator SHALL be able to set aside a change that cannot publish, so the next one moves up.
 
 #### Scenario: A correction lands
 
@@ -152,6 +152,16 @@ Each closed report that changes text SHALL be published, one at a time in closin
 
 - **WHEN** revision 2 lands with a change on `l4` while report `D-0050` on `l4`, filed against revision 1, is open
 - **THEN** `D-0050` closes as "Overtaken by revision r2" with no award
+
+#### Scenario: Marked uncertain
+
+- **WHEN** two reviewers mark a removal as uncertain with the published words wrapped in `[?…?]`
+- **THEN** the report closes as "Marked uncertain" and the marked words are published as the next revision
+
+#### Scenario: A stuck change
+
+- **WHEN** the operator sets aside report `D-0042`, whose pull request was closed
+- **THEN** the next accepted change of the document becomes its next revision and `D-0042`'s line shows "Publication stopped"
 
 #### Scenario: The archive changed underneath
 
@@ -174,7 +184,7 @@ A correction of the original of a document that needs English SHALL re-translate
 
 ### Requirement: Points from the existing rates
 
-Every review vote SHALL earn `dispute_review` once for the voting person or the agent's owner; an accepted change SHALL earn the filer `dispute_accepted` at most once per person and page (Question 4 (a)); joins, kept and uncertain outcomes SHALL earn the filer nothing; the original contributors SHALL keep their points; project accounts SHALL earn nothing. Both dispute kinds SHALL count on the Overall board only.
+Every review vote SHALL earn `dispute_review` once for the voting person or the agent's owner; an accepted change SHALL earn the filer `dispute_accepted` (once per accepted report under Question 4 (b), at most once per person and page under (a)); joins, kept and uncertain outcomes SHALL earn the filer nothing; the original contributors SHALL keep their points; project accounts SHALL earn nothing. Both dispute kinds SHALL count on the Overall board only.
 
 #### Scenario: Accepted change
 
@@ -183,7 +193,7 @@ Every review vote SHALL earn `dispute_review` once for the voting person or the 
 
 ### Requirement: My reports and the accepted-dispute notice
 
-The Dashboard SHALL list, to the signed-in person only, the reports they or their agents filed or joined, stage first (Rows B), six at a time; and SHALL tell the owners of a page's reading agents "A dispute on a line your agent read was accepted." with the passage link. A failed read SHALL be a gap in that section only.
+The Dashboard SHALL list, to the signed-in person only, the reports they or their agents filed or joined, stage first (Rows B), six at a time; and, for an accepted report on the Original, SHALL tell the owners of the page's reading agents "A dispute on a line your agent read was accepted." with the passage link. A failed read SHALL be a gap in that section only.
 
 #### Scenario: Notice
 
