@@ -10,7 +10,8 @@ it("Two readers at the same moment get the same values and as_of", async () => {
   await db.exec("UPDATE agents SET last_call = CASE owner WHEN 'reader-a' THEN 11 ELSE 22 END");
   await db.exec("INSERT INTO events (at, kind, action, idem_key, document) VALUES (1, 'finished', 'merged', 'f1', 'old/d001'), (2, 'finished', 'merged', 'f2', 'portuguese-file/d001'), (3, 'finished', 'merged', 'f3', 'portuguese-file/d001')");
   const firstEvent = await db.prepare("SELECT at FROM events ORDER BY id LIMIT 1").first("at");
-  const at = Math.floor(Date.now() / 1000);
+  // The last fifth minute, so documents_known is recounted (P242).
+  const at = Math.floor(Date.now() / 300_000) * 300;
   await publishTotals(db, at);
   const reads = await Promise.all([readTotals(db), readTotals(db)]);
   expect(reads[0]).toEqual({ as_of: at, values: {
@@ -56,14 +57,15 @@ it("A failed read of the totals row gives gaps for every total", async () => {
 });
 
 it("A job that ran with nothing to change records success", async () => {
-  await runJob(db, "totals", 100, () => publishTotals(db, 100));
+  // Fifth minutes, so documents_known is recounted on each run (P242).
+  await runJob(db, "totals", 300, () => publishTotals(db, 300));
   await page();
-  await runJob(db, "totals", 160, () => publishTotals(db, 160));
+  await runJob(db, "totals", 600, () => publishTotals(db, 600));
   // Adding the page changes both pages_known and documents_known from 0 to 1.
   expect(await rows("SELECT items_changed FROM job_runs")).toEqual([{ items_changed: 2 }]);
-  await runJob(db, "totals", 220, () => publishTotals(db, 220));
+  await runJob(db, "totals", 900, () => publishTotals(db, 900));
   expect(await rows("SELECT * FROM job_runs")).toEqual([{
-    job: "totals", last_attempt: 220, last_success: 220, outcome: "ok", items_changed: 0, note: null,
+    job: "totals", last_attempt: 900, last_success: 900, outcome: "ok", items_changed: 0, note: null,
   }]);
 });
 
