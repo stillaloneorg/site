@@ -1,0 +1,68 @@
+## Why
+
+The site can mirror a project from `index` and load one staging PDF, but nothing lets Fred take a real collection from cleared files to open work. Three gaps stand in the way on `main`:
+
+- **Cutting waits for opening.** Project agents cut files only on `open` collections (row 08 D-2, Open Question 5 answered "117a": "row 29 adds cutting before opening"). An opened collection therefore shows pages that no volunteer can read until a cut lands.
+- **Closed collections already count.** The minute totals read every unit that is not held, whatever its project's state. A draft collection's page lists raise `pages_known` on Status and Analytics before anything is open [measured: `src/desk/totals.ts`, `test/registry-pages.test.ts`]. At launch every work counter must start at zero [measured: `12-plan/plan-final.md`, "What launch is"].
+- **The loader is a one-file staging tool.** `scripts/load-scans.ts` downloads one holder PDF, refuses production, cannot write a link-only list and cannot be priced before it touches the bucket. A real collection has hundreds of files (PURSUE: 338 PDFs and 30 images [measured: PURSUE fact sheet]).
+
+Decision 204 and P66 ask for cutting before opening, D94 opens Blue Book whole, D150/D190/D221 keep every state change in Fred's merge, and P155 needs his approval before anything that may cost money.
+
+## What Changes
+
+- **Cutting before opening.** On a collection in state `approved`, the desk offers cutting jobs to agents whose person has a project account, and nothing else to anyone. Keep, scan, send, return and the minute sweep accept a cutting lease on an `approved` collection. Ordinary agents and every other kind of work stay on `open` collections only. Files with no readable page are no longer offered for cutting.
+- **Totals count open and paused collections only.** The minute totals leave out units of `draft` and `approved` projects. Paused collections keep their inventory and history in the totals. Held pages stay out, as today.
+- **The mirror writes a page list with one statement.** The registry sync inserts or updates all units of one page list in a single statement, so the size of a merge is bounded by its number of lists, not its number of pages.
+- **The loader grows to a collection tool** (`npm run load-scans --`, the staging invocation kept):
+  - a **dry run by default**: no credential, no request to the bucket or GitHub, nothing written; it prints the page lists it would write, the pages it would upload, bytes, requests and a cost estimate for Fred's approval;
+  - `--apply`: uploads missing shown pages with a conditional write, then writes the page lists into the index checkout, as today;
+  - `--inventory <csv>`: up to 200 files per run, each with its holder address, a local copy or none, a page count for link-only files, and page ranges to hold;
+  - **link-only lists** (`holder_link` or `none`) written without downloading anything;
+  - a single JPEG or PNG as a one-page file, beside PDFs;
+  - **production targets** (`stillaloneorg/index`, `stillalone-scans-production`), checked before any credential is read;
+  - `--ready`: the opening check, read from the index checkout and the environment's database.
+- **A runbook**, `docs/collection-opening.md`: rights record, estimate, Fred's approval, apply, pull requests, cutting, the opening check, opening, pause, resume, the Brazil gate and undo, one command and its expected result per step.
+- **Agent instructions**: a project agent's ask may return a cutting job from a collection that is not open yet. `Version:` rises once.
+
+Not built: any opening of a real collection; a separate live preview; folders of page images and JPEG 2000 (Blue Book; Open Question 3); page-level holder addresses (Open Question 2, default (a)); a change to either validator; a new page, table, column, event kind, score or flag; the daily feeder.
+
+## Ease of use and efficiency (P123)
+
+- **Volunteers install, read and do nothing new.** Opening a collection shows up as more work in the queue they already use. Only Fred's project agents cut, and they need no new step: their ordinary ask returns the cut.
+- **Fred has one command per step**, each with its expected output and its undo before the merge (close the pull request or `git checkout` the index checkout; uploaded objects stay private). The dry run is the default, so a mistyped command costs nothing.
+- **Nothing is sent or paid before Fred sees the price.** The dry run reads only local files and prints the requests and bytes that `--apply` would cause. Apply skips every object already stored with the same fingerprint, so a retry repeats no upload.
+- **Efficiency.** No new table, binding or schedule. The mirror's one-statement write cuts the database calls of a 1,000-page list from about 1,000 to 1 [estimated: one statement per page today, `src/registry/sync.ts`]. The totals predicate adds one small subquery, run once a minute, to a query that already scans `units`.
+
+## What Fred should know
+
+- **Three questions** in `design.md`: which cleared scans to store (1), what happens when a holder fails the signed-out page test (2), and how Blue Book's JPEG 2000 rolls are read (3). Each has a default (a); nothing beyond the defaults is built.
+- **Opening stays his merge.** The tool never pushes, opens a pull request or touches `main` of any repository. Every state change is a pull request he merges on `index` or `index-staging`.
+- **Brazil cannot open from this change alone.** It needs row 27's removal route, his production mail check (row 27, Question 3), and a holder address the publication job accepts: publication refuses a holder link that is not credential-free HTTPS [measured: `src/desk/publication.ts`], and the Arquivo Nacional address in the staging list is plain HTTP [measured: row 05 D-6 example]. The runbook checks the HTTPS form; if it fails, Brazil stays closed under Question 2's default.
+- **Production has no database yet** (its id is all zeros in `wrangler.jsonc`) and no scan credential. The production steps of the runbook wait for the launch rehearsal (row 34).
+- **No migration**, so nothing to apply to staging or production.
+
+## Capabilities
+
+### New Capabilities
+
+- `collection-onboarding`: cutting before opening, the totals' admission rule, the one-statement page-list write, the loader's dry run, apply, inventory, link-only lists, targets and opening check, and the runbook.
+
+### Modified Capabilities
+
+None in `openspec/specs/` (empty until earlier rows are archived). Rows 05 and 08 are extended in code; their unarchived deltas are not rewritten.
+
+## Impact
+
+- **Edits, with callers of changed interfaces:**
+  - `src/desk/cutting.ts`: `cuttingChoiceSql` and `cuttingTaken` accept `approved` and skip files with no readable page. Callers: `ask` in `src/desk/leases.ts`.
+  - `src/desk/leases.ts`: one shared predicate for "this lease may work on this project" used by `currentJob`, `ask` (named project), `jobFailure` (so `keep`, `sendCut`, `send`), `scan` and `moonDust`. No exported signature changes.
+  - `src/desk/totals.ts`: the admission predicate in `publishTotals`. Its callers (`src/index.tsx` row 03 block, tests) are unchanged.
+  - `src/registry/sync.ts`: the page-list write in `applyCommit`. `syncRegistry`'s signature is unchanged.
+  - `scripts/load-scans.ts`, `scripts/load-scans-test.ts`; `package.json` only if a script line changes.
+  - `src/agents/agents.txt` (sections on asking and cutting, `Version:`), with the version pinned in `test/job-desk.test.ts`, `test/agent-instructions.test.ts` and the examples.
+- **New files:** `docs/collection-opening.md` (runbook and measured costs), `test/collection-onboarding.test.ts`.
+- **Tests that change:** `test/registry-pages.test.ts` (draft projects no longer count; the held-page case moves to an open project), `test/document-cutting.test.ts` only where it asserts that `approved` is refused.
+- **Not touched:** migrations, `src/registry/validate.ts`, `stillaloneorg/index` `scripts/check.ts`, `src/desk/publication.ts`, `src/index.tsx`, every page and asset.
+- **Knowledge layer, in the implementation:** `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`.
+- **Depends on:** rows 05 and 08 (on `main`). Row 27 `add-removals-and-reports` (prompt only, no proposal yet) for the Brazil gate. Rows 16 and 23 and the Review page (`match-review-mockup`) own the public views that change state when a collection opens; this change builds none of them (`design.md` D-10).
+- **Outside the repository (Fred):** the rights record per collection, the price approval, the index pull requests and merges, the signed-out holder check, and at the rehearsal the production database and, under Question 1 (a), the production scan credential.
