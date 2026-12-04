@@ -60,6 +60,7 @@ import { exportDesk } from "./desk/export";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
+import { mirrorStamps } from "./desk/stamps";
 
 function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv | Cloudflare.ProductionEnv, ctx: ExecutionContext) {
   const at = Math.floor(controller.scheduledTime / 1000);
@@ -77,6 +78,13 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       // row 07: lease sweep
       ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
       // end row 07
+      // row 14: nightly stamp mirror
+      if (new Date(at * 1000).getUTCMinutes() === 7) {
+        ctx.waitUntil(runJob(env.DB, "stamps", at, () => mirrorStamps(env, at)).catch(() => {
+          console.error("Stamp mirror failed");
+        }));
+      }
+      // end row 14
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));

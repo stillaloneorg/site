@@ -141,6 +141,10 @@ The minute job, after the registry sync of the same tick, publishes each finishe
 
 The job uses the Publisher App's existing key (`GITHUB_APP_KEY`) with a token limited to the environment's archive and `contents: write, pull_requests: write`; it adds no binding, cron or secret. The status query, the costs and the statement that clears a stopped row are in [docs/git-publication-cost.md](docs/git-publication-cost.md). The archive's verifier is `node scripts/verify.ts <country>/<project>/<file>/dNNN` in the archive repository, on Node.js 24.
 
+## Nightly stamp
+
+Once a night the archive's own workflow (`.github/workflows/stamp.yml`, in `stillaloneorg/archive-staging` only until launch) lists every archive file changed since the previous list with the SHA-256 of its bytes in `proofs/<date>/manifest.txt`, stamps the list in Bitcoin through the free OpenTimestamps calendars with the pinned reference client, upgrades earlier proofs, and opens one pull request touching only `proofs/` for Fred to merge. Once an hour the Worker reads what landed with a read-only token for the environment's archive, appends a `stamp` event `written` per night (with the manifest's files in `stamp_files`) and `confirmed` once the night's proof names a Bitcoin block whose header was checked, and fails its `stamps` job with `stamp overdue` or `proof overdue` when a stamp is late. `stampState(db, document)` says whether every file of a document's published revision is in a confirmed manifest, for row 16's Document page. A stranger checks a stamp with `node scripts/verify.ts <document> --stamp` and `ots verify` in the archive, as its README says. No volunteer or agent does anything new, and nothing in `agents.txt` changed. It adds no binding, cron or secret. Costs and query plans are in [docs/nightly-stamp-cost.md](docs/nightly-stamp-cost.md).
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -201,7 +205,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Settle queue schema | `migrations/0008_settle_queue.sql` |
 | Review stylesheet and script | `public/assets/review/v2/` (`v1` stays for cached pages) |
 | Approved Review drawing (signed in) | `docs/mockups/review.html` |
-| Review reads schema (`lines_settled_today` index) | `migrations/0011_review_reads.sql` |
+| Review reads schema (`lines_settled_today` index) | `migrations/0012_review_reads.sql` |
 | Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v2` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
 | Settle queue cost | `docs/settle-queue-cost.md` |
 | English rounds: passages, pin, English choice, sends, flag decisions and row 13's pair | `src/desk/translation.ts` |
@@ -214,6 +218,8 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Git publication schema | `migrations/0010_git_publication.sql` |
 | Git publication tests, fake archive and shared archive fixture | `test/git-publication.test.ts`, `test/archive-github-fake.ts`, `test/fixtures/archive/` |
 | Git publication cost and status query | `docs/git-publication-cost.md` |
+| Nightly stamp mirror, `stampState` and the overdue check | `src/desk/stamps.ts`, the `// row 14` block of `src/index.tsx` |
+| Nightly stamp schema, tests and cost | `migrations/0011_nightly_stamp.sql`, `test/nightly-stamp.test.ts`, `docs/nightly-stamp-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |

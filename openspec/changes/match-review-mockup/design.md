@@ -268,7 +268,7 @@ Fred answered the eight departures on 2026-12-03 (P159): 1a, 2b, 3a, 4b, 5a with
 
 ## Findings of the reviews
 
-Review of the build (PR 101, 2026-12-04, verdict fix first): one blocker (the toast's Undo could not be clicked) and nine should-fix items. The fix round fixed them within this design, amended M-5's kind rule (P181) and the timing sentence of M-7, and measured the reads again (decision rows 191 to 193, `docs/settle-queue-cost.md`).
+Review of the build (PR 101, 2026-12-04, verdict fix first): one blocker (the toast's Undo could not be clicked) and nine should-fix items. The fix round fixed them within this design, amended M-5's kind rule (P181) and the timing sentence of M-7, and measured the reads again (decision rows 195 to 197, `docs/settle-queue-cost.md`).
 
 Script passes of 2026-12-03 (answer 5a): Opus, Astra high, Grok and Fable each rewrote the whole reference script on their own, and the merge took the best of each (M-7a). Grok found that Undo during the slide could let the incoming line paint over the restored one; the merged script ignores Undo until the swap ends (B7b). Astra's run ended "BLOCKED" on B9, and B9 stays as designed (M-7a).
 
