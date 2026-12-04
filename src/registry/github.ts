@@ -34,8 +34,8 @@ function nonempty(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
-function checked(response: Response) {
-  if (!response.ok) throw new Error(`Registry GitHub HTTP ${response.status}`);
+function checked(response: Response, label: "Registry" | "Archive" = "Registry") {
+  if (!response.ok) throw new Error(`${label} GitHub HTTP ${response.status}`);
   return response;
 }
 
@@ -45,21 +45,35 @@ function commitList(data: Commit[]) {
   return data;
 }
 
+export async function installationToken(env: GitHubEnv, repository: string,
+  permissions: { contents: "read" | "write"; pull_requests?: "read" | "write"; actions?: "read" },
+  label: "Registry" | "Archive", fetchFn = fetch) {
+  if (!repository.startsWith("stillaloneorg/")) throw new Error("Unknown archive repository");
+  const headers = {
+    Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": label === "Registry" ? "stillalone-registry" : "stillalone-publisher",
+  };
+  const minted = checked(await fetchFn(`${api}/app/installations/${installation}/access_tokens`, {
+    method: "POST", headers: { ...headers, Authorization: "Bearer " + await signJwt(env.GITHUB_APP_KEY),
+      "Content-Type": "application/json" },
+    body: JSON.stringify({ repositories: [repository.split("/")[1]], permissions }),
+  }), label);
+  // A JSON parse error can quote the token response in the scheduled job's log.
+  const data = await minted.json<{ token?: string } | null>().catch(() => {
+    throw new Error("Invalid installation token response");
+  });
+  const token = data?.token;
+  if (!nonempty(token)) throw new Error("Missing installation token");
+
+  return token;
+}
+
 export async function registryClient(env: GitHubEnv, fetchFn = fetch) {
   const repository = repositoryFor(env.ENVIRONMENT);
   const headers = {
     Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "stillalone-registry",
   };
-  const minted = checked(await fetchFn(`${api}/app/installations/${installation}/access_tokens`, {
-    method: "POST", headers: { ...headers, Authorization: "Bearer " + await signJwt(env.GITHUB_APP_KEY),
-      "Content-Type": "application/json" },
-    body: JSON.stringify({ repositories: [repository.split("/")[1]], permissions: { contents: "read", pull_requests: "read" } }),
-  }));
-  // A JSON parse error can quote the token response in the scheduled job's log.
-  const { token } = await minted.json<{ token: string }>().catch(() => {
-    throw new Error("Invalid installation token response");
-  });
-  if (!nonempty(token)) throw new Error("Missing installation token");
+  const token = await installationToken(env, repository, { contents: "read", pull_requests: "read" }, "Registry", fetchFn);
 
   const prefix = `/repos/${repository}/`;
   const get = (path: string) => fetchFn(api + prefix + path, { headers: { ...headers, Authorization: "Bearer " + token } });

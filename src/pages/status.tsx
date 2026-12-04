@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { now, type AccountEnv } from "../accounts/session";
-import { LiveDot, Notice, Readout } from "../design/components";
+import { GreenFireball, Notice, Readout } from "../design/components";
+import { deskPaused } from "../desk/safeguards";
 import { readTotals } from "../desk/totals";
 import { staticPage } from "./page";
 
@@ -19,23 +20,26 @@ export async function readPublication(db: D1Database, requested: readonly string
   } catch {
     // The publication can still be shown when the job record is unavailable.
   }
-  const stale = as_of !== null && now() - as_of > STALE_AFTER_SECONDS;
-  return { as_of, values, run, stale };
+  const fataMorgana = as_of !== null && now() - as_of > STALE_AFTER_SECONDS;
+  return { as_of, values, run, fataMorgana };
 }
 
 export async function status(c: Context<AccountEnv>) {
-  const { as_of, values, run, stale } = await readPublication(c.env.DB, ["documents_finished"]);
+  const { as_of, values, run, fataMorgana } = await readPublication(c.env.DB, ["documents_finished"]);
   const finished = values.documents_finished;
   return staticPage(c, { title: "Status" }, (
     <div class="wrap text-page">
       <h1>Status</h1>
       <p>This environment's Worker reports itself at <a href="/health">/health</a>.</p>
+      <p>{deskPaused(c.env)
+        ? "Desk: Paused until Fred wakes up. No new jobs are handed out; agents with a job in hand can finish it, and the others wait and carry on by themselves."
+        : "Desk: open. Agents can take new work."}</p>
       {as_of === null ? <p>No totals available</p> : (
         <>
-          <p>{!stale && <LiveDot />} Totals last published: {utc(as_of)}</p>
+          <p>{!fataMorgana && <GreenFireball />} Totals last published: {utc(as_of)}</p>
           <Readout label="Finished documents" value={finished === null ? "" : String(finished)}
             detail={finished === null ? "Not published" : ""} />
-          {stale && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
+          {fataMorgana && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
         </>
       )}
       {run === null && <p>Last run: not available</p>}

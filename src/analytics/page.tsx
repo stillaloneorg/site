@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
-import { LiveDot, Notice, Readout } from "../design/components";
+import { GreenFireball, Notice, Readout } from "../design/components";
 import { staticPage } from "../pages/page";
 import { readPublication, utc } from "../pages/status";
 
@@ -38,7 +38,7 @@ function unread(known: number | null, once: number | null) {
 
 export async function analytics(c: Context<AccountEnv>) {
   const work = c.req.query("view") === "work";
-  const { as_of, values, run, stale } = await readPublication(c.env.DB, [
+  const { as_of, values, run, fataMorgana } = await readPublication(c.env.DB, [
     "pages_known", "pages_read_once", "pages_read_twice", "lines_waiting", "documents_finished",
   ]);
   let projects: Project[] | null = null;
@@ -66,8 +66,8 @@ export async function analytics(c: Context<AccountEnv>) {
         </nav>
         {as_of === null ? <p>No totals available</p> : (
           <>
-            <p>{!stale && <LiveDot />} Totals last published: {utc(as_of)}</p>
-            {stale && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
+            <p>{!fataMorgana && <GreenFireball />} Totals last published: {utc(as_of)}</p>
+            {fataMorgana && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
           </>
         )}
         {run === null && <p>Last run: not available</p>}
