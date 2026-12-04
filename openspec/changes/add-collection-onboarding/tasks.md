@@ -5,7 +5,7 @@
 - [x] 1.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
 - [x] 1.3 Read the landed state of rows 14, 16, 23 and 27 and of `match-review-mockup` at build time: the next free `agents.txt` version, any new key or predicate in `publishTotals`, and whether row 27's removal route exists (the runbook's Brazil step names it either way).
 - [x] 1.4 On staging, merge one invented 1,500-page list to `index-staging` with today's code and record whether the mirror applies it, its D1 statements and rows. If it applies, drop D-3 and the 100-list cap (and tasks 3.1 and 5.4; the cap becomes row 05's fewer than 200 everywhere) and record it in `design.md`. Settled by documentation: a D1 batch counts as one query (design → Build notes); D-3 dropped, the cap is 199; the batch time is measured in 7.2.
-- [x] 1.5 Run the page rule and the render check on the PURSUE fact sheet's 13 sample files [measured: PURSUE fact sheet]; record how many pass; if many fail, take PURSUE's route back to Fred before building. Measured: 4 of 13 pass; PURSUE's route goes back to Fred (design → Build notes).
+- [x] 1.5 Run the page rule and the render check on the PURSUE fact sheet's 13 sample files [measured: PURSUE fact sheet]; record how many pass; if many fail, take PURSUE's route back to Fred before building. Measured: 4 of 13 pass; PURSUE's route went back to Fred: holder links at launch (329c, P225; design → Answers).
 
 ## 2. Tests first: desk (`test/collection-onboarding.test.ts`, Workers pool, `test/desk-fixtures.ts`, `test/registry-github-fake.ts`)
 
