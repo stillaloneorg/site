@@ -3,6 +3,7 @@ import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
 import { now, randomId, requirePerson, type AccountEnv } from "../accounts/session";
+import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { placing } from "../rankings/board";
 import { pointsPerUnit } from "./accept";
@@ -209,7 +210,8 @@ function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?
         </div>
         {flags ? <section class="wrap panel" id="flags">{content}</section>
           : <section class="wrap panel" id="settle"><div class="st"><Rail f={settle!} /><div class="st-main">{content}</div><aside class="st-right">{right}</aside></div></section>}
-        <section class="wrap panel" id="disputes"><p>Not available yet.</p></section>
+        <section class="wrap panel" id="disputes">{person ? <p>Not available yet.</p>
+          : <Card title="Sign in to continue" text="This page needs an account." action="Sign in" href="/sign-in?next=/review" />}</section>
         {!flags && person && <Shortcuts />}
       </div>
       <div id="toast">{flags ? toast : person ? <Toast c={c} f={settle!} /> : undefined}</div>
@@ -328,7 +330,7 @@ function LineReadings({ line, signedOut = false }: { line: OfferedLine; signedOu
   const readable = line.a.span.trim() === "[illegible]" ? line.b : line.a;
   const unreadable = readable === line.a ? line.b : line.a;
   return <>
-    {line.kind === "punct" && <div class="pline"><input class="sr-only" type="radio" name={signedOut ? undefined : "show"} id="show-a" checked /><input class="sr-only" type="radio" name={signedOut ? undefined : "show"} id="show-b" />
+    {line.kind === "punct" && <div class="pline"><input class="sr-only" type="radio" name="show" id="show-a" checked /><input class="sr-only" type="radio" name="show" id="show-b" />
       <span class="tx la"><Reading side={line.a} other={line.b} /></span><span class="tx lb"><Reading side={line.b} other={line.a} /></span>
       <div class="seg" role="group" aria-label="Show reading"><label for="show-a">Show A</label><label for="show-b">Show B</label></div></div>}
     <div class={line.kind === "punct" ? "readings two" : "readings"} role="group" aria-label="The two readings">
@@ -376,10 +378,10 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
   </div></>;
 }
 
-function Shelf({ pages }: { pages: number }) {
+function Shelf({ pages, capped }: { pages: number | null; capped: boolean }) {
   return <svg class="ill" viewBox="0 0 320 120" aria-hidden="true"><rect class="shelf" x="40" y="70" width="240" height="10" rx="2" />
     {[60, 118, 176].map(x => <rect x={x} y="30" width="44" height="40" rx="3" fill="none" style="stroke:var(--text-2)" stroke-dasharray="3 3" />)}
-    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {format(pages)} {pages === 1 ? "page" : "pages"} to read first</text></svg>;
+    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {capped ? "1,000+" : format(pages)} {pages === 1 ? "page" : "pages"} to read first</text></svg>;
 }
 
 review.get("/line", async c => {
@@ -392,16 +394,16 @@ review.get("/line", async c => {
     return settlePage(c, f, <RobertsonPanel line={line} f={f} served_at={at} scan={scan} />,
       line.scan_ok && line.scan_use === "shown" ? <PagePreview line={line} scan={scan} /> : undefined);
   }
-  // This count is read only when drawing an empty state, never for a line or the rules.
-  const pages = await unreadPages(c.env.DB, collection || null);
   const empty = count(f, collection) === 0;
   const chosenTitle = f.projects.find(project => project.id === collection)?.title;
   const other = orderedProjects(f).find(project => project.id !== collection && (count(f, project.id) ?? 0) > 0);
   const repair = offer.state === "empty" && offer.withheld.length > 0;
   const own = offer.state === "own_work";
+  const shelf = empty && !own && !repair;
+  const pages = shelf ? collection ? await unreadPages(c.env.DB, collection) : f.totals.values.pages_unread ?? null : null;
   const heading = repair ? "Some lines are waiting for repair." : own || empty ? "Nothing waiting here." : "Nothing is waiting here for you now.";
   return settlePage(c, f, <>{empty && !own && !repair && <Topbar f={f} />}<div class="state-card stage">
-    {empty && !own && !repair && <Shelf pages={pages} />}<h2>{heading}</h2>
+    {shelf && <Shelf pages={pages} capped={!!collection && pages === 1001} />}<h2>{heading}</h2>
     {own ? <p>The lines waiting here are on pages your agents read. Someone else settles them.</p> : empty && !repair && <p>
       {other ? <>{f.projects.find(p => p.id === collection)?.title ?? "All open collections"} has no lines for a person yet: agents are still reading them. {format(count(f, other.id))} lines wait in {other.title}.</>
         : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
@@ -423,7 +425,7 @@ review.post("/line", ...postGuards, async c => {
   if ((answer !== "a" && answer !== "b" && answer !== "text" && answer !== "illegible")
     || typeof decision !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(decision)
     || typeof line !== "string" || !line || typeof scan !== "string"
-    || served_at === null || sitting === null || (fields.delay !== "0" && fields.delay !== "5")
+    || served_at === null || sitting === null || typeof fields.delay !== "string" || !/^[0-5]$/.test(fields.delay)
     || (answer === "text" && typeof text !== "string")) return refuse("bad_answer");
   if (answer === "text" && !(text as string).trim()) return refuse("no_text");
   try {
@@ -431,7 +433,7 @@ review.post("/line", ...postGuards, async c => {
       line, decision, person: c.var.person!.id,
       answer: answer === "illegible" || answer === "text" ? "text" : answer,
       text: answer === "illegible" ? "[illegible]" : answer === "text" ? text as string : undefined,
-      review: { control: answer, scan: scan === "" ? null : scan, sitting, served_at, delay: fields.delay === "5" ? 5 : 0 },
+      review: { control: answer, scan: scan === "" ? null : scan, sitting, served_at, delay: Number(fields.delay) as 0 | 1 | 2 | 3 | 4 | 5 },
     });
     // The script already fetched its next line; a successful POST must not run the offer again.
     const mode = c.req.header("Sec-Fetch-Mode");

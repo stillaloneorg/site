@@ -43,6 +43,8 @@ export async function publicScanObject(db: D1Database, page: string, v: string):
 }
 
 export async function ownLines(db: D1Database, person: string, collection: string | null): Promise<number> {
+  if (!await db.prepare("SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ? LIMIT 1")
+    .bind(person).first()) return 0;
   return (await db.prepare(`SELECT count(*) AS n
     FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
     JOIN units u ON u.id = l.unit
@@ -51,14 +53,19 @@ export async function ownLines(db: D1Database, person: string, collection: strin
     .bind(person, collection).first<number>("n"))!;
 }
 
-export async function unreadPages(db: D1Database, collection: string | null): Promise<number> {
-  return (await db.prepare(`SELECT
-    (SELECT count(*) FROM projects p JOIN units u INDEXED BY units_first_read ON u.collection = p.id
-      WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1)
-        AND u.state = 'not_started' AND u.text_use = 'publish' AND u.scan_use <> 'none') +
-    (SELECT count(*) FROM projects p JOIN units u INDEXED BY units_second_pair ON u.collection = p.id
-      WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1)
-        AND u.state = 'read_once' AND u.text_use = 'publish' AND u.scan_use <> 'none') AS n`)
+export async function unreadPages(db: D1Database, collection: string): Promise<number> {
+  // UNION ALL streams both seeks through one LIMIT, including the overflow sentinel.
+  // units_second_pair also visits excluded pages: its partial predicate is only read_once.
+  return (await db.prepare(`SELECT count(*) AS n FROM (
+      SELECT 1 FROM projects p CROSS JOIN units u INDEXED BY units_first_read ON u.collection = p.id
+      WHERE p.id = ?1 AND p.kind = 'collection' AND p.state = 'open'
+        AND u.state = 'not_started' AND u.text_use = 'publish' AND u.scan_use <> 'none'
+      UNION ALL
+      SELECT 1 FROM projects p CROSS JOIN units u INDEXED BY units_second_pair ON u.collection = p.id
+      WHERE p.id = ?1 AND p.kind = 'collection' AND p.state = 'open'
+        AND u.state = 'read_once' AND u.text_use = 'publish' AND u.scan_use <> 'none'
+      LIMIT 1001
+    )`)
     .bind(collection).first<number>("n"))!;
 }
 
@@ -102,17 +109,19 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
   // Count before filtering. The oldest eligible line ranks its entire current document.
   const { results } = await db.prepare(`WITH pending AS (
       SELECT l.id, l.opened_at, l.a_start, u.document, u.holder_page, (${readable}) AS can_read,
-        (${hasPair}) AS paired, (${eligible}) AS not_own, count(*) OVER (PARTITION BY u.document) AS remaining
+        (${hasPair}) AS paired, CASE WHEN EXISTS (SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ?1)
+          THEN (${eligible}) ELSE 1 END AS not_own, count(*) OVER (PARTITION BY u.document) AS remaining
       FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
       JOIN units u ON u.id = l.unit
       WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2) AND l.status = 'open'
     ), picks AS (
       SELECT id, remaining, document, holder_page, a_start, min(opened_at) OVER (PARTITION BY document) AS oldest FROM pending
       WHERE can_read AND paired AND not_own AND id NOT IN (SELECT value FROM json_each(?3))
+    ), tally AS (
+      SELECT coalesce(sum(can_read AND paired AND NOT not_own), 0) AS own,
+        max(CASE WHEN can_read THEN not_own END) = 0 AS own_work FROM pending
     )
-    SELECT id, (SELECT count(*) FROM pending WHERE can_read AND paired AND NOT not_own) AS own,
-      (SELECT max(not_own) FROM pending WHERE can_read) = 0 AS own_work
-    FROM (SELECT 1) LEFT JOIN picks ON true
+    SELECT id, own, own_work FROM tally LEFT JOIN picks ON true
     ORDER BY remaining, oldest, document, holder_page, a_start, id LIMIT 3`)
     .bind(person, choice.collection, JSON.stringify(choice.skip.slice(-20)))
     .all<{ id: string | null; own: number; own_work: number | null }>();
@@ -126,9 +135,9 @@ export async function publicLine(db: D1Database, scans: R2Bucket, collection: st
   skip: string[]): Promise<PublicOffer> {
   // LIMIT belongs before the rights and pair filters: a public view walks at most 100 open lines.
   const { results } = await db.prepare(`SELECT l.id FROM (
-      SELECT l.* FROM lines l INDEXED BY lines_open_collection JOIN projects p ON p.id = l.collection
-      WHERE l.status = 'open' AND p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1)
-      ORDER BY l.collection, l.unit LIMIT 100
+      SELECT l.* FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
+      WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1) AND l.status = 'open'
+      ORDER BY p.id, l.unit LIMIT 100
     ) l JOIN units u ON u.id = l.unit
     WHERE ${hasPair} AND ${readable} AND l.id NOT IN (SELECT value FROM json_each(?2))
     ORDER BY l.collection, l.unit LIMIT 3`)
@@ -183,10 +192,15 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     .bind(file).first<number>("n"))!;
   const { results: lines } = await db.prepare(`SELECT l.id FROM units u INDEXED BY units_document
     JOIN lines l INDEXED BY lines_unit_status ON l.unit = u.id
-    WHERE u.document = ? AND l.status IN ('open', 'decided') ORDER BY u.holder_page, l.a_start, l.id`)
+    WHERE u.document = ? AND u.text_use = 'publish' AND l.status IN ('open', 'decided') ORDER BY u.holder_page, l.a_start, l.id`)
     .bind(document).all<{ id: string }>();
   const spans = [first.side.span.trim(), second.side.span.trim()];
-  const punctuation = spans.map(span => span.replace(/\s/gu, ""));
+  const [aPoints, bPoints] = spans.map(span => Array.from(span));
+  let start = 0, end = 0;
+  while (start < aPoints.length && start < bPoints.length && aPoints[start] === bPoints[start]) start++;
+  while (end < aPoints.length - start && end < bPoints.length - start
+    && aPoints[aPoints.length - 1 - end] === bPoints[bPoints.length - 1 - end]) end++;
+  const punctuation = [aPoints, bPoints].map(points => points.slice(start, points.length - end).join("").replace(/\s/gu, ""));
   const kind = spans.some((span, i) => span === "[illegible]" && spans[1 - i] !== "") ? "illegible"
     : punctuation.some(span => span !== "") && punctuation.every(span => /^\p{P}*$/u.test(span)) ? "punct" : "word";
   const line_count = Math.max(1, a.replace(/(?:\r\n|[\r\n])$/, "").split(/\r\n|[\r\n]/).length);

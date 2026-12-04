@@ -190,7 +190,11 @@ it("A visitor sees the signed-out start and returns to /review after signing in 
   await db.prepare("INSERT INTO totals (id, as_of, data) VALUES (1, ?, ?)").bind(now(), '{"lines_waiting":783}').run();
   const publicStart = await htmlAt(device(env), "/review");
   expect(publicStart).toContain("Three practice lines");
-  expect(publicStart).not.toContain("Sign in to continue");
+  const disputes = publicStart.match(/<section[^>]*id="disputes">([\s\S]*?)<\/section>/)?.[1] ?? "";
+  expect(visible(disputes)).toContain("Sign in to continue");
+  expect(visible(disputes)).toContain("This page needs an account.");
+  expect(link(disputes, "Sign in")).toBe("/sign-in?next=/review");
+  expect(disputes).not.toContain("Not available yet.");
   const visitor = device(env);
   const card = await htmlAt(visitor, "/review/done");
   expect(card).toContain("Sign in to continue");
@@ -304,7 +308,7 @@ it("A visitor looks at a waiting line read only", async () => {
   expect(first).toContain(shown.scanUrl.replaceAll("&", "&amp;"));
   expect((first.match(/<img\b/g) ?? [])).toHaveLength(3);
   for (const key of ["1", "2"]) expect(first).toMatch(new RegExp('<button[^>]*popovertarget="signin"[^>]*aria-keyshortcuts="' + key + '"'));
-  expect(visible(first)).toContain("Line 2 of 3 waiting in this document");
+  expect(visible(first)).toContain("Line 1 of 2 waiting in this document");
   const nextUrl = link(first, "Next line");
   expect(new URL(nextUrl, origin).searchParams.getAll("skip")).toEqual([shown.lines[0].id]);
   const secondResponse = await visitor.get(nextUrl), second = await secondResponse.text();
@@ -829,6 +833,20 @@ it("The server records seconds since the line was served in E5 detail, including
   expect(last.event.detail).toMatchObject({ seconds: 17, delay: 5, served_at: t + 12, sitting: t });
 });
 
+it("Early held answers record three seconds of delay and reject out-of-range delays", async () => {
+  const { reviewer } = await desk();
+  await addPage(1, one, 1);
+  const t = now(), clock = vi.spyOn(Date, "now").mockReturnValue(t * 1000);
+  const { fields } = await offer(reviewer.browser);
+  for (const delay of ["6", "-1", "1.5", "03", ""]) {
+    await refused(reviewer.browser, fields, "a", "bad_answer", { delay });
+  }
+  clock.mockReturnValue((t + 12) * 1000);
+  const { event } = await settled(reviewer, fields, "a", { delay: "3" });
+  expect(event.detail).toMatchObject({ seconds: 12, delay: 3, served_at: t, sitting: t });
+  expect(await sitting(db, reviewer.person, t)).toEqual({ median: 9, count: 1, points: 10, seconds: [9] });
+});
+
 it("Skipped, undone and repeated decisions do not enter session timing", async () => {
   const { reviewer } = await desk();
   const firstPage = await addPage(1, three, 3);
@@ -1035,6 +1053,30 @@ describe("Review reads", () => {
     }
   });
 
+  it("Only differing punctuation gets the drawn layout through the real reading pipeline", async () => {
+    const { reviewer } = await desk();
+    const punct = await addPage(1, ["Recorded at 21.40 in the register", "Recorded at 21,40 in the register"], 1);
+    const word = await addPage(2, one, 1);
+    const mixed = await addPage(3, ["Recorded at 22.15 in the register", "Recorded at 22,45 in the register"], 1);
+    const skip: string[] = [];
+    for (const [sheet, kind] of [[punct, "punct"], [word, "word"], [mixed, "word"]] as const) {
+      expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip }))
+        .toMatchObject({ state: "line", line: { id: sheet.lines[0].id, kind } });
+      expect(await publicLine(db, env.SCANS, collection, skip))
+        .toMatchObject({ state: "line", line: { id: sheet.lines[0].id, kind } });
+      skip.push(sheet.lines[0].id);
+    }
+    for (const browser of [reviewer.browser, device(env)]) {
+      const html = await htmlAt(browser, linePath);
+      expect(html).toContain('class="pline"');
+      expect(html).toContain('class="reading frag frag-a"');
+      expect(html).toContain('class="reading frag frag-b"');
+      const radios = html.match(/<input\b[^>]*type="radio"[^>]*>/g) ?? [];
+      expect(radios).toHaveLength(2);
+      for (const radio of radios) expect(radio).toContain('name="show"');
+    }
+  });
+
   it("Document progress counts open and decided lines in page order, excluding returned lines", async () => {
     const { reviewer } = await desk();
     const second = await addPage(2, two, 2);
@@ -1071,6 +1113,31 @@ describe("Review reads", () => {
     expect(await ownLines(db, person, collection)).toBe(0);
   });
 
+  it("A person without agents skips the own-line walk and still gets a line", async () => {
+    const { reviewer } = await desk();
+    const sheet = await addPage(1, one, 1);
+    const prepared = vi.spyOn(db, "prepare");
+    expect(await ownLines(db, reviewer.person, collection)).toBe(0);
+    expect(prepared.mock.calls).toHaveLength(1);
+    const sql = prepared.mock.calls[0][0];
+    const plan = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(reviewer.person).all<{ detail: string }>();
+    expect(plan.results.map(row => row.detail).join("\n")).toMatch(/SEARCH .*agents_owner.*owner=\?/);
+    expect(sql).not.toMatch(/\b(?:FROM|JOIN)\s+lines\b/);
+    expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] }))
+      .toMatchObject({ state: "line", own: 0, line: { id: sheet.lines[0].id } });
+  });
+
+  it("The signed-in offer reads pending twice for picks and the own-work tally", async () => {
+    const { reviewer } = await desk();
+    await addPage(1, one, 1);
+    const prepared = vi.spyOn(db, "prepare");
+    await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] });
+    const sql = prepared.mock.calls.find(([sql]) => sql.includes("WITH pending AS"))![0];
+    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(reviewer.person, collection, "[]")
+      .all<{ detail: string }>();
+    expect(results.filter(row => row.detail === "SCAN pending")).toHaveLength(2);
+  });
+
   it("Unread pages count publishable first and second reads in open collections", async () => {
     await desk();
     await addPage(1, [one[0], null], 0);
@@ -1081,11 +1148,16 @@ describe("Review reads", () => {
     await db.exec(`UPDATE units SET state = 'not_started', reading_a = NULL WHERE holder_page IN (1, 3, 4)`);
     await db.exec("UPDATE units SET text_use = 'held' WHERE holder_page = 3");
     await db.exec("UPDATE units SET scan_use = 'none' WHERE holder_page = 4");
+    const prepared = vi.spyOn(db, "prepare");
     expect(await unreadPages(db, collection)).toBe(2);
-    expect(await unreadPages(db, null)).toBe(2);
+    const sql = prepared.mock.calls[0][0];
+    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(collection).all<{ detail: string }>();
+    const plan = results.map(row => row.detail).join("\n");
+    expect(plan).toMatch(/SEARCH u USING INDEX units_first_read \(collection=\?\)/);
+    expect(plan).toMatch(/SEARCH u USING INDEX units_second_pair \(collection=\?\)/);
     expect(await unreadPages(db, "missing-collection")).toBe(0);
     await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
-    expect(await unreadPages(db, null)).toBe(0);
+    expect(await unreadPages(db, collection)).toBe(0);
   });
 
   it("Sitting seconds stay in decision order while the median uses a sorted copy", async () => {
@@ -1120,7 +1192,7 @@ describe("Review reads", () => {
   });
 
   it("Public offers omit held pages first in index order, ignore ownership and honour the last twenty skips", async () => {
-    const { owners } = await desk();
+    const { reviewer, owners } = await desk();
     const held = await addPage(1, one, 1);
     const first = await addPage(2, one, 1);
     const second = await addPage(3, one, 1);
@@ -1130,7 +1202,9 @@ describe("Review reads", () => {
     const before = await snapshot();
     const result = await publicLine(db, env.SCANS, null, []);
     expect(result).toMatchObject({ state: "line", line: { id: first.lines[0].id, file,
-      line_count: 1, page_count: 3, progress: { place: 2, total: 3 } } });
+      line_count: 1, page_count: 3, progress: { place: 1, total: 2 } } });
+    expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] }))
+      .toMatchObject({ state: "line", line: { id: first.lines[0].id, page_count: 3, progress: { place: 1, total: 2 } } });
     expect(result).not.toHaveProperty("own");
     expect(await publicLine(db, env.SCANS, collection, [first.lines[0].id]))
       .toMatchObject({ state: "line", line: { id: second.lines[0].id } });
@@ -1163,6 +1237,22 @@ describe("Review reads", () => {
     await db.prepare("UPDATE lines SET status = 'returned' WHERE id = 'bounded-line-99'").run();
     expect(await publicLine(db, env.SCANS, collection, []))
       .toMatchObject({ state: "line", line: { id: last.lines[0].id } });
+  });
+
+  it("The public walk seeks each collection without sorting the bounded lines", async () => {
+    await desk();
+    await addPage(1, one, 1);
+    const prepared = vi.spyOn(db, "prepare");
+    expect(await publicLine(db, env.SCANS, "missing-collection", [])).toEqual({ state: "empty", withheld: [] });
+    const sql = prepared.mock.calls.find(([sql]) => sql.includes("SELECT l.id FROM ("))![0];
+    const walk = sql.slice(sql.indexOf("SELECT l.*"), sql.indexOf(") l JOIN units"));
+    for (const choice of [collection, "missing-collection", null]) {
+      const { results } = await db.prepare("EXPLAIN QUERY PLAN " + walk).bind(choice).all<{ detail: string }>();
+      const plan = results.map(row => row.detail).join("\n");
+      expect(plan).toMatch(/SEARCH l USING INDEX lines_open_collection \(collection=\?\)/);
+      expect(plan).not.toContain("USE TEMP B-TREE");
+      expect(plan).not.toContain("SCAN l");
+    }
   });
 
   it("Public scan checks require a current shown paired page with publishable text", async () => {
@@ -1252,7 +1342,9 @@ it("The line state carries the drawn frame without scripts", async () => {
   expect(html).toContain('href="/review/flags"');
   expect(html).toContain('href="/review" aria-current="page"');
   expect(visible(html)).toContain("Translation flags 7");
-  expect(visible(html)).toContain("Not available yet.");
+  const disputes = html.match(/<section[^>]*id="disputes">([\s\S]*?)<\/section>/)?.[1] ?? "";
+  expect(visible(disputes)).toBe("Not available yet.");
+  expect(disputes).not.toContain("Sign in to continue");
   const rows = [...html.matchAll(/<a class="wbar"[^>]*>[\s\S]*?<\/a>/g)].map(m => m[0]);
   expect(rows).toHaveLength(3);
   expect(rows[1]).toContain(title);
@@ -1340,20 +1432,65 @@ it("Start, empty and end states use the drawn cards", async () => {
   for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
   expect(end).not.toContain('class="tbar"');
   // A chosen collection keeps its name when there is no alternative with waiting lines.
-  await totals({ lines_waiting: 0 });
+  await totals({ lines_waiting: 0, pages_unread: 13 });
   const noOther = await htmlAt(reviewer.browser, linePath);
   expect(noOther).toContain('<span class="ref-wide">' + collection + ' · 0 lines waiting</span>');
   expect(visible(noOther)).toContain(title + " has no lines for a person yet: agents are still reading them.");
   expect(link(noOther, "Back to the dashboard")).toBe("/dashboard");
   const allEmpty = await htmlAt(reviewer.browser, "/review/line");
   expect(allEmpty).toContain('<span class="ref-wide">All open collections · 0 lines waiting</span>');
+  expect(visible(allEmpty)).toContain("0 lines waiting · 13 pages to read first");
   expect(visible(allEmpty)).toContain("No collection has lines for a person yet: agents are still reading them.");
+});
+
+it("The all-collections shelf uses the published unread total and leaves missing totals as gaps", async () => {
+  const { reviewer } = await desk();
+  await addPage(1, [one[0], null], 0);
+  const prepare = db.prepare.bind(db);
+  let failTotals = false;
+  vi.spyOn(db, "prepare").mockImplementation(sql => {
+    if (sql.includes("units_first_read") || sql.includes("units_second_pair")) throw new Error("unexpected unread walk");
+    if (failTotals && sql === "SELECT as_of, data FROM totals WHERE id = 1") throw new Error("totals down");
+    return prepare(sql);
+  });
+  await totals({ lines_waiting: 0, pages_unread: 1234 });
+  expect(visible(await htmlAt(reviewer.browser, "/review/line")))
+    .toContain("0 lines waiting · 1,234 pages to read first");
+  await totals({ lines_waiting: 0 });
+  expect(visible(await htmlAt(reviewer.browser, "/review/line")))
+    .toContain("0 lines waiting · – pages to read first");
+  failTotals = true;
+  const failed = await htmlAt(reviewer.browser, "/review/line");
+  expect(figure(failed, "w")).toBe("–");
+  expect(visible(failed)).not.toContain("0 pages to read first");
+});
+
+it("The chosen-collection shelf caps first and second reads together at one thousand plus", async () => {
+  const { reviewer } = await desk();
+  await db.batch(Array.from({ length: 1002 }, (_, i) => db.prepare(`INSERT INTO units
+    (id, collection, document, file, holder_page, state, opened_at, changed_at, text_use, scan_use)
+    VALUES (?, ?, ?, ?, ?, ?, 0, 0, 'publish', 'shown')`)
+    .bind(file + "/cap" + i, collection, file + "/d001", file, i + 1, i < 600 ? "not_started" : "read_once")));
+  await totals({ lines_waiting: 0 });
+  expect(await unreadPages(db, collection)).toBe(1001);
+  expect(visible(await htmlAt(reviewer.browser, linePath))).toContain("0 lines waiting · 1,000+ pages to read first");
+  await db.prepare("UPDATE units SET scan_use = 'none' WHERE holder_page > 1000").run();
+  expect(await unreadPages(db, collection)).toBe(1000);
+  expect(visible(await htmlAt(reviewer.browser, linePath))).toContain("0 lines waiting · 1,000 pages to read first");
+  expect(await unreadPages(db, "missing-collection")).toBe(0);
+  await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+  expect(await unreadPages(db, collection)).toBe(0);
 });
 
 it("Lines waiting for others give the short empty card", async () => {
   const { reviewer } = await desk();
   const sheet = await addPage(1, one, 1);
   await totals({ lines_waiting: 1, ["lines_waiting:" + collection]: 1 });
+  const prepare = db.prepare.bind(db);
+  vi.spyOn(db, "prepare").mockImplementation(sql => {
+    if (sql.includes("units_first_read") || sql.includes("units_second_pair")) throw new Error("unexpected unread walk");
+    return prepare(sql);
+  });
   const html = await htmlAt(reviewer.browser, linePath + "&skip=" + sheet.lines[0].id);
   expect(visible(html)).toContain("Nothing is waiting here for you now.");
   expect(html).not.toContain('class="ill"');
