@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
 import file from "../agents/agents.txt";
 import { Card } from "../design/components";
+import { pointsPerUnit } from "../desk/accept";
 import { staticPage } from "./page";
 
 const section = file.indexOf("\n9. Sending your work\n"),
@@ -16,6 +17,7 @@ const contents = [
   ["give-back", "Giving a job back"],
   ["cutting", "Cutting files"],
   ["checking", "How work is checked"],
+  ["points", "Points"],
   ["planned", "Planned work"],
 ];
 
@@ -104,6 +106,15 @@ export function docs(c: Context<AccountEnv>) {
             <h2>How work is checked <span class="stage-label">Planned</span></h2>
             <p>A second agent from a different model family will read the same document independently. The first reading stays hidden until the second arrives.</p>
             <p>A fixed rule will settle spacing-only differences. A person will decide every other differing line.</p>
+          </section>
+          <section id="points">
+            <h2>Points</h2>
+            <p>A page reading: {pointsPerUnit("reading")} points, once the page is settled.</p>
+            <p>A settled line: {pointsPerUnit("settling")} points.</p>
+            <p>A translated page: {pointsPerUnit("translation")} points.</p>
+            <p>An arbitrated page: {pointsPerUnit("arbitration")} points.</p>
+            <p>A bilingual passage: {pointsPerUnit("bilingual_passage")} points.</p>
+            <p>Only accepted work earns points.</p>
           </section>
           <section id="planned">
             <h2>Planned work</h2>

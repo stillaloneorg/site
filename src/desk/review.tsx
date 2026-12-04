@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
 import { now, randomId, requirePerson, type AccountEnv } from "../accounts/session";
@@ -224,6 +224,12 @@ const rulePictures = [html`<svg viewBox="0 0 300 140" aria-hidden="true"><rect x
 html`<svg viewBox="0 0 300 140" aria-hidden="true"><path d="M20 38H152L149 46 155 54 150 62 154 70 149 78 155 86 150 94 153 102H20z" class="pp"/><path d="M20 38H152L149 46 155 54 150 62 154 70 149 78 155 86 150 94 153 102H20z" filter="url(#grain)" opacity=".5"/><text x="30" y="63" class="pk" font-size="13">Maj. H. Quintan</text><text x="30" y="86" class="pk" font-size="13" opacity=".8">USAF, Project</text><path d="M161 56h17M173 51l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="185" y="42" width="96" height="26" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/><text x="233" y="59" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text)" font-size="12">Quintan</text><rect x="185" y="76" width="96" height="26" rx="6" fill="none" style="stroke:var(--text-2)" stroke-width="1" stroke-dasharray="3 2"/><text x="233" y="93" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text-2)" font-size="12" text-decoration="line-through">Quintanilla</text></svg>`,
 html`<svg viewBox="0 0 300 140" aria-hidden="true"><path d="M150 37v78M132 115h36" fill="none" style="stroke:var(--text-2)" stroke-width="1.6" stroke-linecap="round"/><path d="M74.74 47.58L52.74 77.6M74.74 47.58L96.74 77.6M225.26 26.42L203.26 56.4M225.26 26.42L247.26 56.4" fill="none" style="stroke:var(--text-2)" stroke-width="1"/><path d="M52.74 77.6Q74.74 90.6 96.74 77.6Z" fill="none" style="stroke:var(--text-2)" stroke-width="1.2" stroke-linejoin="round"/><rect x="65.74" y="65.6" width="18" height="12" rx="1.5" style="fill:var(--text)" opacity=".8"/><path d="M203.26 56.4Q225.26 69.4 247.26 56.4Z" fill="none" style="stroke:var(--text-2)" stroke-width="1.2" stroke-dasharray="2 2" stroke-linejoin="round"/><line x1="74.74" y1="47.58" x2="225.26" y2="26.42" style="stroke:var(--text)" stroke-width="1.8" stroke-linecap="round"/><circle cx="150" cy="37" r="3" style="fill:var(--text)"/><text x="74.74" y="102" text-anchor="middle" style="font-family:var(--mono);fill:var(--text)" font-size="12">a wrong answer</text><text x="225.26" y="81" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">a skip</text></svg>`];
 
+export function RuleCards({ pictures = rulePictures }: { pictures?: Child[] } = {}) {
+  return <div class="rule-cards">{["The page is the authority: copy what is there, mistakes included.",
+      "Nothing from knowledge: if it is cut off, it stays cut off.", "Not sure? Skip. A wrong answer costs more than no answer."].map((rule, i) =>
+      <div class="rule">{pictures[i]}<span class="n">{i + 1} of 3</span><p>{rule}</p></div>)}</div>;
+}
+
 review.get("/", async c => {
   const f = await frame(c, "start", now());
   return settlePage(c, f, <div class="stage"><svg width="0" height="0" class="filters" aria-hidden="true" focusable="false"><defs>{html`<filter id="grain" x="0" y="0" width="100%" height="100%">
@@ -232,9 +238,7 @@ review.get("/", async c => {
     </filter>`}</defs></svg>
     <h2 class="rules-h">Three rules, once per session</h2>
     <p class="rules-sub">About ten seconds a line. One person decides each line, so care matters more than speed.</p>
-    <div class="rule-cards">{["The page is the authority: copy what is there, mistakes included.",
-      "Nothing from knowledge: if it is cut off, it stays cut off.", "Not sure? Skip. A wrong answer costs more than no answer."].map((rule, i) =>
-      <div class="rule">{rulePictures[i]}<span class="n">{i + 1} of 3</span><p>{rule}</p></div>)}</div>
+    <RuleCards />
     {f.signedOut && <Practice />}
     <div class="rules-go">{f.signedOut ? <><a class="btn btn-primary btn-lg" href="/sign-in?next=/review">Sign in to settle lines</a>
       <a class="btn btn-quiet" href="/review/line">Look at a waiting line</a></>
@@ -242,20 +246,23 @@ review.get("/", async c => {
   </div>);
 });
 
-function Practice() {
-  const examples = [
-    { ref: "practice · p001 · l4", readings: [<>arrived at 21.40 hrs and remained until 22.<mark>1</mark>5</>,
+export const practiceLines = [
+    { ref: "practice · p001 · l4", texts: ["arrived at 21.40 hrs and remained until 22.15", "arrived at 21.40 hrs and remained until 22.45"] as [string, string], readings: [<>arrived at 21.40 hrs and remained until 22.<mark>1</mark>5</>,
       <>arrived at 21.40 hrs and remained until 22.<mark>4</mark>5</>],
       answer: "The page says 22.15. Reading A copied it; reading B did not." },
-    { ref: "practice · p001 · l9", readings: [<>the object was seen by the <mark>the </mark>pilot</>,
+    { ref: "practice · p001 · l9", texts: ["the object was seen by the the pilot", "the object was seen by the pilot"] as [string, string], readings: [<>the object was seen by the <mark>the </mark>pilot</>,
       <>the object was seen by the <mark title="nothing here">‸</mark>pilot</>],
       answer: "The page repeats “the”. Copy what is there, mistakes included: reading A." },
-    { ref: "practice · p001 · l14", readings: [<>reported to Wing Commander Hal<mark title="nothing here">‸</mark></>,
+    { ref: "practice · p001 · l14", texts: ["reported to Wing Commander Hal", "reported to Wing Commander Hall"] as [string, string], readings: [<>reported to Wing Commander Hal<mark title="nothing here">‸</mark></>,
       <>reported to Wing Commander Hal<mark>l</mark></>],
       answer: "The page is cut off after “Hal”. Nothing from knowledge: reading A. If you could not tell, Skip would also have been right." },
-  ];
+].map(example => ({ ...example, right: "a" as const, why: example.answer }));
+
+export type PracticeLine = (typeof practiceLines)[number];
+
+function Practice() {
   return <section class="prac" aria-labelledby="pracH"><h3 id="pracH">Three practice lines</h3><p>Made-up lines. Decide, then open the answer.</p>
-    {examples.map(example => <div class="prac-ex"><span class="ref">{example.ref}</span><div class="readings">
+    {practiceLines.map(example => <div class="prac-ex"><span class="ref">{example.ref}</span><div class="readings">
       {example.readings.map((text, i) => <div class="reading"><span class="tg">{"AB"[i]}</span><span class="tx">{text}</span></div>)}
     </div><details class="hint"><summary><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" /></svg>The answer</summary><p class="hv">{example.answer}</p></details></div>)}
   </section>;
@@ -327,7 +334,15 @@ function PagePreview({ line, scan }: { line: OfferedLine; scan: string }) {
     </div></>;
 }
 
-function LineReadings({ line, signedOut = false }: { line: OfferedLine; signedOut?: boolean }) {
+// The example path is presentation only: it accepts no scan, form or decision state.
+export function LineReadings(props: { line: OfferedLine; signedOut?: boolean } | { example: PracticeLine }) {
+  if ("example" in props) return <div class="reads readings" role="group" aria-label="The two readings">
+    {props.example.readings.map((text, i) => <button class="rb reading" type="button" data-k={i}>
+      <span class="tg">{"AB"[i]}</span><span class="tx">{raw(text.toString().replaceAll('<mark title="nothing here">', '<mark class="gap" title="nothing here">'))}</span>
+      <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><kbd>{i + 1}</kbd>
+    </button>)}
+  </div>;
+  const { line, signedOut = false } = props;
   const readable = line.a.span.trim() === "[illegible]" ? line.b : line.a;
   const unreadable = readable === line.a ? line.b : line.a;
   return <>
