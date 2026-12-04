@@ -296,7 +296,7 @@ export function archiveFor(environment: string): string {
 }
 
 const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
-type PublisherEnvironment = Environment & { GITHUB_APP_KEY: string };
+type PublisherEnvironment = Environment & { GITHUB_APP_KEY: string; PUBLICATION_PAUSED?: string };
 type StoredFiles = Record<string, { blob: string; sha256: string }>;
 type Publication = {
   document: string; revision: number; file: string; repository: string; branch: string;
@@ -305,7 +305,7 @@ type Publication = {
 };
 type Pull = {
   number: number; state: "open" | "closed"; merged: boolean; merge_commit_sha: string | null;
-  head: { sha: string }; base: { ref: string; repo: { full_name: string } };
+  head: { sha: string; ref: string | null; repo: string | null }; base: { ref: string; repo: { full_name: string } };
 };
 class GitHubRefusal extends Error {}
 const replyError = () => new Error("Archive GitHub reply");
@@ -329,9 +329,13 @@ function parsePull(value: unknown): Pull {
   const data = object(value);
   if ((data.state !== "open" && data.state !== "closed") || typeof data.merged !== "boolean"
     || (data.merged && (typeof data.merge_commit_sha !== "string" || !data.merge_commit_sha))) throw replyError();
+  const head = object(data.head);
+  const repo = head.repo && typeof head.repo === "object" && !Array.isArray(head.repo)
+    ? (head.repo as Record<string, unknown>).full_name : null;
   return { number: pullNumber(data.number), state: data.state, merged: data.merged,
     merge_commit_sha: data.merged ? nonempty(data.merge_commit_sha) : null,
-    head: { sha: nonempty(object(data.head).sha) },
+    head: { sha: nonempty(head.sha), ref: typeof head.ref === "string" && head.ref.length ? head.ref : null,
+      repo: typeof repo === "string" && repo.length ? repo : null },
     base: { ref: nonempty(object(data.base).ref), repo: { full_name: nonempty(object(object(data.base).repo).full_name) } } };
 }
 function rateLimit(response: Response) {
@@ -346,7 +350,7 @@ function rateLimit(response: Response) {
 async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, delay: number) {
   const repository = archiveFor(env.ENVIRONMENT);
   const tokenFetch: typeof fetch = async (input, init) => rateLimit(await fetchFn(input, init));
-  const token = await installationToken(env, repository, { contents: "write", pull_requests: "write" }, "Archive", tokenFetch);
+  const token = await installationToken(env, repository, { contents: "write", pull_requests: "write", actions: "read" }, "Archive", tokenFetch);
   const prefix = `https://api.github.com/repos/${repository}/`;
   const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "stillalone-publisher", Authorization: "Bearer " + token, "Content-Type": "application/json" };
@@ -391,6 +395,37 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
     return { pr: pullNumber(data.number), head: nonempty(object(data.head).sha) };
   };
   const getPull = async (pr: number) => parsePull(await request("GET", "pulls/" + pr));
+  const verifierRun = async (head: string) => {
+    const value = object(await request("GET", "actions/workflows/verify.yml/runs?head_sha=" + encodeURIComponent(head) + "&event=pull_request"));
+    if (!Array.isArray(value.workflow_runs)) throw replyError();
+    const runs = value.workflow_runs.map(item => {
+      const run = object(item);
+      if (!Number.isSafeInteger(run.id) || typeof run.status !== "string"
+        || (run.conclusion !== null && typeof run.conclusion !== "string")) throw replyError();
+      return { id: run.id as number, status: run.status, conclusion: run.conclusion };
+    });
+    return runs.sort((a, b) => b.id - a.id)[0] ?? null;
+  };
+  const brings = async (head: string, files: StoredFiles) => {
+    const value = object(await request("GET", "compare/main..." + encodeURIComponent(head)));
+    if (!Number.isSafeInteger(value.ahead_by) || (value.ahead_by as number) < 0
+      || !Array.isArray(value.commits) || !Array.isArray(value.files)) throw replyError();
+    const commits = value.commits.map(item => nonempty(object(item).sha));
+    const entries = value.files.map(item => {
+      const entry = object(item);
+      return { path: nonempty(entry.filename), status: nonempty(entry.status), sha: nonempty(entry.sha) };
+    });
+    if (value.ahead_by !== 1 || commits.length !== 1 || commits[0] !== head) return false;
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (!Object.hasOwn(files, entry.path) || seen.has(entry.path) || entry.sha !== files[entry.path].blob
+        || (last(entry.path) === "file.yaml" ? !["added", "modified"].includes(entry.status) : entry.status !== "added")) return false;
+      seen.add(entry.path);
+    }
+    return Object.keys(files).every(path => last(path) === "file.yaml" || seen.has(path));
+  };
+  const merge = (pr: number, head: string, title: string) => request("PUT", "pulls/" + pr + "/merge",
+    { merge_method: "merge", sha: head, commit_title: title, commit_message: signOff }, [405, 409]);
   const close = async (pr: number) => {
     const value = await request("PATCH", "pulls/" + pr, { state: "closed" }, [422]);
     // The close can race a merge. Always read again if the close reports it merged.
@@ -453,7 +488,7 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
     } else head = nonempty(object(object(reference).object).sha);
     return open(bundle, bundle.branch, head, since);
   }
-  return { find, ref, getPull, close, landedFiles, open, create };
+  return { find, ref, getPull, verifierRun, brings, merge, close, landedFiles, open, create };
 }
 
 // Existing publications survive a cleared cut and a paused project.
@@ -476,22 +511,24 @@ function readFiles(row: Publication): StoredFiles {
 }
 const fixedPublicationError = (error: unknown): Error => {
   const message = error instanceof Error ? error.message : "";
-  return new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Unknown archive repository|Archive GitHub reply|rate limited|registry stale|not ready|unknown environment|publication failed)( \(document [0-9a-f]{16}\))?$/.test(message)
+  return new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Unknown archive repository|Archive GitHub reply|Verify archive failed|Verify archive missing|Archive head moved|rate limited|registry stale|not ready|unknown environment|publication failed)( \(document [0-9a-f]{16}\))?$/.test(message)
     ? message : "publication failed");
 };
 
 export async function publish(env: PublisherEnvironment, at: number, fetchFn = fetch, delay = 1000): Promise<number> {
+  const paused = !!env.PUBLICATION_PAUSED;
   try {
     const db = env.DB, repository = archiveFor(env.ENVIRONMENT);
     const { results: live } = await db.prepare(`SELECT * FROM publications INDEXED BY publications_live
-      WHERE state IN ('opening', 'open') AND repository = ? ORDER BY checked_at NULLS FIRST LIMIT 10`).bind(repository).all<Publication>();
-    const nextCandidate = await candidate(db);
+      WHERE state IN ('opening', 'open')${paused ? " AND state = 'open'" : ""} AND repository = ? ORDER BY checked_at NULLS FIRST LIMIT 10`).bind(repository).all<Publication>();
+    const nextCandidate = paused ? null : await candidate(db);
     if (!live.length && !nextCandidate) return 0;
     const registry = await db.prepare("SELECT last_success FROM job_runs WHERE job = 'registry'").first<number>("last_success");
     if (registry !== at) throw new Error("registry stale");
     let clientPromise: ReturnType<typeof archiveClient> | undefined;
     const client = () => clientPromise ??= archiveClient(env, fetchFn, delay);
     let creationUsed = false;
+    let mergeUsed = false;
     let firstError: Error | undefined;
     const changed = new Set<string>();
     async function update(row: Publication, state: string, reason: string | null = null, landed: string | null = null) {
@@ -545,7 +582,24 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
       if (row.pr === null) throw replyError();
       let pull = await github.getPull(row.pr);
       if (pull.state === "open" && !pull.merged) {
-        if (await stillPublishable(db, row.document)) return;
+        if (await stillPublishable(db, row.document)) {
+          if (paused || mergeUsed) return;
+          if (pull.head.sha !== row.head || pull.head.ref !== row.branch || pull.head.repo !== repository
+            || pull.base.repo.full_name !== repository || pull.base.ref !== "main") throw new Error("Archive head moved");
+          const run = await github.verifierRun(row.head);
+          if (run === null || run.status !== "completed") {
+            if (at - row.opened_at > 3600) throw new Error("Verify archive missing");
+            return;
+          }
+          if (run.conclusion !== "success") throw new Error("Verify archive failed");
+          if (!await github.brings(row.head, readFiles(row))) throw new Error("Archive head moved");
+          mergeUsed = true;
+          const result = await github.merge(row.pr, row.head, `Publish ${row.document} (revision 1) (#${row.pr})`);
+          if (result === 405 || result === 409) {
+            mergeUsed = false; throw new Error(`Archive GitHub HTTP ${result}`);
+          }
+          return;
+        }
         pull = await github.close(row.pr);
         if (!pull.merged) { await update(row, "withdrawn", "ineligible"); return; }
       }
@@ -617,7 +671,7 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         }
       }
     }
-    if (!creationUsed) {
+    if (!paused && !creationUsed) {
       let document: string | undefined;
       try {
         // A confirmation above may have released the next document of the same file.
