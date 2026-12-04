@@ -196,15 +196,17 @@ function prepareLists(options: Options, rows: Row[]) {
         page_count: count ?? 1, scan: options.scan, text: options.text, pages: [] })) doc.set(key, value);
     }
     const list = (previous ? structuredClone(previous) : doc.toJS()) as PageList;
+    // The inventory's address wins, so a corrected holder link (such as http:// to https://) reaches the list.
+    list.holder_url = row.url;
     const applyHolds = (count: number) => {
       ranges(row.held, count); ranges(row.checked, count);
       list.page_count = count;
       list.pages = Array.from({ length: count }, (_, i) => ({ ...previous?.pages.find(entry => entry.page === i + 1), page: i + 1 }));
       for (const entry of list.pages) {
-        if (contains(held, entry.page)) {
-          entry.text = "held";
-          if (effectivePage(list, entry).scan === "shown") entry.scan = "none";
-        }
+        if (contains(held, entry.page)) entry.text = "held";
+        // A held page's scan is never uploaded, whether the held column, an exception or the default holds it.
+        const use = effectivePage(list, entry);
+        if (use.text === "held" && use.scan === "shown") entry.scan = "none";
         if (effectivePage(list, entry).scan !== "shown") delete entry.sha256;
       }
     };
@@ -479,8 +481,9 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
   for (const path of differs) console.log(`differs ${path}`);
   const last = query<{ action: string; at: number }>(`SELECT action, at FROM events WHERE kind = 'registry' AND collection = ${projectValue} AND action IN ('draft','approved','open','paused') ORDER BY id DESC LIMIT 1`)[0];
   console.log(`last-state-change ${last?.action ?? "none"} ${last?.at ?? "none"}`);
-  const refusals = query<{ path: string; reason: string }>(`SELECT detail ->> '$.path' AS path, detail ->> '$.reason' AS reason FROM events WHERE kind = 'registry' AND collection = ${projectValue} AND action = 'refused' ORDER BY id`);
-  for (const refusal of refusals) console.log(`refused ${refusal.path} ${refusal.reason}`);
+  // Each refusal carries its time, so a refusal older than the merge being checked can be told apart.
+  const refusals = query<{ path: string; reason: string; at: number }>(`SELECT detail ->> '$.path' AS path, detail ->> '$.reason' AS reason, at FROM events WHERE kind = 'registry' AND collection = ${projectValue} AND action = 'refused' ORDER BY id`);
+  for (const refusal of refusals) console.log(`refused ${refusal.path} ${refusal.reason} ${refusal.at}`);
   if (!options.inventory) return;
 
   const failures = new Set<string>();

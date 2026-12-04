@@ -202,10 +202,20 @@ it("A guessed cutting lease and a closed Review scan are refused", async () => {
   await scanStatus(reader);
   const { person, cookie } = await signedInPerson(env);
   await db.prepare("UPDATE agents SET owner = ? WHERE id = 'reader'").bind(person).run();
-  const response = await app.fetch(new Request(origin + "/review/scan?" + new URLSearchParams({
+  const reviewScan = () => app.fetch(new Request(origin + "/review/scan?" + new URLSearchParams({
     page: file + "/p001", v: fingerprint(1),
   }), { headers: { Cookie: cookie } }), env);
-  expect(response.status).toBe(404);
+  expect((await reviewScan()).status).toBe(404);
+  // Give the page an otherwise eligible open line, so only the collection's state refuses the scan.
+  const event = await db.prepare("SELECT min(id) AS id FROM events").first<number>("id");
+  await db.batch([
+    db.prepare("UPDATE units SET reading_a = ?1, reading_b = ?1 WHERE id = ?2").bind(event, file + "/p001"),
+    db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, a_start, a_end, b_start, b_end)
+      VALUES ('closed-line', ?, 'open', 0, ?, ?, 0, 5, 0, 5)`).bind(file + "/p001", collection, event),
+  ]);
+  expect((await reviewScan()).status).toBe(404);
+  await move("open");
+  expect((await reviewScan()).status).toBe(200);
   await noPoints();
 });
 
@@ -300,6 +310,20 @@ it("The approved lease exception requires a collection and a cutting job", async
     expect(await moonDust(db, now())).toBe(1);
     expect(await ending(lease)).toEqual([{ action: "returned", detail: JSON.stringify({ reason: "project_paused" }) }]);
   }
+});
+
+it("A draft collection is never cut", async () => {
+  await prepare("draft");
+  await syncFile(1);
+  await storeScans();
+  await reply("ask", {}, 200, "no_work");
+  await reply("ask", { project: collection }, 409, "project_paused");
+  expect(await rows("SELECT id FROM leases")).toEqual([]);
+  const lease = await liveLease();
+  await reply("keep", { lease }, 409, "project_paused");
+  await scanStatus(cutter);
+  expect(await moonDust(db, now())).toBe(1);
+  expect(await ending(lease)).toEqual([{ action: "returned", detail: JSON.stringify({ reason: "project_paused" }) }]);
 });
 
 it("No reading before opening", async () => {

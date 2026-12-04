@@ -514,6 +514,34 @@ test("A held range on a shown file never uploads its held pages", async t => {
   assert.deepEqual(f.list("held"), list);
 });
 
+test("A page held by the list default or an exception never uploads its scan", async t => {
+  const f = await fixture(t);
+  f.write(f.path("excepted"), stringify({ file: "excepted", holder_url: "https://holder.invalid/file", file_sha256: sha256(jpeg),
+    page_count: 1, scan: "shown", text: "publish", pages: [{ page: 1, text: "held", sha256: sha256(jpeg) }] }));
+  f.commit();
+  const source = f.source("held.jpg", jpeg);
+  const result = await f.batch([{ file: "excepted", source, pages: 1 }, { file: "default", source, pages: 1 }],
+    ["--text", "held", "--apply"]);
+  ok(result);
+  assert.equal(f.requests.some(r => r.startsWith("PUT ")), false, "a held page must not be uploaded");
+  for (const name of ["excepted", "default"]) {
+    const list = validList(f, name);
+    assert.deepEqual(effectivePage(list, list.pages[0]), { scan: "none", text: "held" });
+    assert.equal(list.pages[0].sha256, undefined);
+  }
+});
+
+test("A corrected holder address in the inventory reaches an existing list", async t => {
+  const f = await fixture(t);
+  f.write(f.path("moved"), stringify({ file: "moved", holder_url: "http://holder.invalid/file", file_sha256: null,
+    page_count: 1, scan: "holder_link", text: "publish", pages: [{ page: 1 }] }));
+  f.commit();
+  const result = await f.batch([{ file: "moved", url: "https://holder.invalid/moved", pages: 1 }], ["--apply"]);
+  ok(result);
+  line(result, "lists new=0 changed=1 unchanged=0");
+  assert.equal(validList(f, "moved").holder_url, "https://holder.invalid/moved");
+});
+
 test("A conditional PUT race is checked again and counted as stored", async t => {
   const f = await fixture(t);
   f.races.add(f.key("race"));
@@ -586,7 +614,7 @@ test("Ready status prints each state and registry evidence without bucket access
     line(result, `state ${state}`);
     line(result, `cursor ${head} main ${head} equal`);
     line(result, `last-state-change ${state} 100`);
-    line(result, `refused ${f.path("refused")} invalid`);
+    line(result, `refused ${f.path("refused")} invalid 101`);
     assert.doesNotMatch(result.stdout, /^opening check:/m, "omitting inventory requests status only");
     assert.deepEqual(f.requests, []);
     assert.equal(existsSync(f.marker), false);
@@ -635,7 +663,7 @@ for (const [name, path] of [["project", "projects/br-an.yaml"], ["list", "projec
       const status = await ready(f);
       ok(status);
       line(status, `differs ${path}`);
-      line(status, `refused ${f.path("refused")} invalid`);
+      line(status, `refused ${f.path("refused")} invalid 101`);
       const result = await ready(f, f.inventory([{ file: "roll", pages: 1 }]));
       openingFailure(result, "differs", path);
     }
