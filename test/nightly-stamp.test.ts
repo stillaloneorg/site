@@ -170,6 +170,44 @@ it("A night is written once and confirmed later", async () => {
   expect(await events()).toHaveLength(4);
 });
 
+it("Confirmation refuses a digest different from the written manifest", async () => {
+  const archive = new FakeArchive(), pending = fixtureNight(), confirmed = fixtureNight(true);
+  await archive.advance(nightFiles("2026-12-04", pending));
+  await job(archive);
+  const written = await events();
+  expect(written).toHaveLength(1);
+  confirmed.status.manifest_sha256 = "0".repeat(64);
+  await archive.advance({ "proofs/2026-12-04/status.json": JSON.stringify(confirmed.status) });
+  await failedJob(archive, "stamp manifest", at + 1);
+  expect(await events()).toEqual(written);
+});
+
+it("Confirmation refuses a manifest blob different from the written manifest", async () => {
+  const archive = new FakeArchive(), pending = fixtureNight(), confirmed = fixtureNight(true);
+  await archive.advance(nightFiles("2026-12-04", pending));
+  await job(archive);
+  const written = await events();
+  expect(written).toHaveLength(1);
+  await archive.advance({
+    "proofs/2026-12-04/manifest.txt": pending.manifest + "c".repeat(64) + " A " + root + "d061.md\n",
+    "proofs/2026-12-04/status.json": JSON.stringify(confirmed.status),
+  });
+  await failedJob(archive, "stamp manifest", at + 1);
+  expect(await events()).toEqual(written);
+});
+
+it("Confirmation refuses a missing proof after the night was written", async () => {
+  const archive = new FakeArchive(), confirmed = fixtureNight(true);
+  await archive.advance(nightFiles("2026-12-04", fixtureNight()));
+  await job(archive);
+  const written = await events();
+  expect(written).toHaveLength(1);
+  await archive.advance({ "proofs/2026-12-04/status.json": JSON.stringify(confirmed.status),
+    "proofs/2026-12-04/manifest.txt.ots": null });
+  await failedJob(archive, "stamp manifest", at + 1);
+  expect(await events()).toEqual(written);
+});
+
 it("Overlapping mirror runs leave one event per key", async () => {
   const archive = new FakeArchive(), environment = await registryEnv();
   await archive.advance(nightFiles("2026-12-04", fixtureNight()));
@@ -198,7 +236,8 @@ it("Staging reads only archive-staging and a failure shows in R8", async () => {
   expect(await rows("SELECT count(*) AS n FROM stamp_files WHERE night = '2026-12-04'")).toEqual([{ n: 0 }]);
   expect(archive.tokenRequests).toHaveLength(2);
   for (const body of archive.tokenRequests) expect(body).toEqual({ repositories: ["archive-staging"], permissions: { contents: "read" } });
-  expect(archive.archiveCalls.every(request => request.url.pathname.startsWith("/repos/stillaloneorg/archive-staging/"))).toBe(true);
+  expect(archive.requests.filter(request => !request.url.pathname.startsWith("/app/installations/"))
+    .every(request => request.url.pathname.startsWith("/repos/stillaloneorg/archive-staging/"))).toBe(true);
   expect(archive.writes).toEqual([]);
 });
 
@@ -248,6 +287,27 @@ it("A revision stays pending until every file matches, then shows the latest blo
     block_time: confirmed.status.block_time, block_time_source: "Blockstream Explorer", files: 6 });
 });
 
+it("Changed file.yaml bytes count only from the document's own night onward", async () => {
+  const archive = new FakeArchive(), environment = await registryEnv();
+  const own = [{ path: root + "d001.md", sha256: "a".repeat(64) },
+    { path: root + "d001.audit.json", sha256: "b".repeat(64) }];
+  await finished(Object.fromEntries([...own.map(line => [line.path, line.sha256]), [root + "file.yaml", "f".repeat(64)]]), at - 64 * hour);
+  await archive.advance({
+    ...nightFiles("2026-11-30", await night("2026-11-30", [{ path: root + "file.yaml", sha256: "e".repeat(64) }], 100, at - 100 * hour)),
+    ...nightFiles("2026-12-01", await night("2026-12-01", own, 105, at - 63 * hour)),
+  });
+  await mirrorStamps(environment, at - 5 * hour, archive.fetch);
+  expect(await stampState(db, document)).toEqual({ state: "pending", reason: "nightly", since: at - 64 * hour });
+  await failedJob(archive, "stamp overdue");
+  const later = await night("2026-12-02", [{ path: root + "file.yaml", sha256: "c".repeat(64) }], 110, at - 40 * hour);
+  await archive.advance(nightFiles("2026-12-02", later));
+  await job(archive, at + 1);
+  expect(await stampState(db, document)).toEqual({ state: "stamped", night: "2026-12-02", height: 110,
+    block_time: later.status.block_time, block_time_source: "Blockstream Explorer", files: 3 });
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'stamps'"))
+    .toEqual([{ outcome: "ok", items_changed: 1, note: null }]);
+});
+
 it("The lowest confirmed height of each file decides, and a removal never matches", async () => {
   const archive = new FakeArchive(), environment = await registryEnv();
   const first = { path: root + "d001.md", sha256: "a".repeat(64) };
@@ -268,6 +328,53 @@ it("The lowest confirmed height of each file decides, and a removal never matche
   await mirrorStamps(environment, at + 1, archive.fetch);
   expect(await stampState(db, document)).toEqual({ state: "stamped", night: "2026-12-03", height: 200,
     block_time: last.status.block_time, block_time_source: "Blockstream Explorer", files: 3 });
+});
+
+it("An unmatched publication is healthy after 59 hours", async () => {
+  const archive = new FakeArchive();
+  await archive.advance();
+  await finished({ [root + "d001.md"]: "a".repeat(64) }, at - 59 * hour);
+  await job(archive);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'stamps'"))
+    .toEqual([{ outcome: "ok", items_changed: 0, note: null }]);
+});
+
+it("An unmatched publication is overdue after 61 hours", async () => {
+  const archive = new FakeArchive();
+  await archive.advance();
+  await finished({ [root + "d001.md"]: "a".repeat(64) }, at - 61 * hour);
+  await failedJob(archive, "stamp overdue");
+});
+
+it("An unmatched publication older than seven days is outside the overdue window", async () => {
+  const archive = new FakeArchive();
+  await archive.advance();
+  await finished({ [root + "d001.md"]: "a".repeat(64) }, at - 7 * 86400 - hour);
+  await job(archive);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'stamps'"))
+    .toEqual([{ outcome: "ok", items_changed: 0, note: null }]);
+});
+
+it("An unconfirmed night is healthy 71 hours after it was written", async () => {
+  const archive = new FakeArchive();
+  await archive.advance(nightFiles("2026-12-01", await night("2026-12-01", [
+    { path: root + "d001.md", sha256: "a".repeat(64) },
+  ], undefined, at - 100 * hour)));
+  await job(archive, at - 71 * hour);
+  expect((await events())[0]).toMatchObject({ at: at - 71 * hour, action: "written" });
+  await job(archive);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'stamps'"))
+    .toEqual([{ outcome: "ok", items_changed: 0, note: null }]);
+});
+
+it("An unconfirmed night is overdue 73 hours after it was written", async () => {
+  const archive = new FakeArchive();
+  await archive.advance(nightFiles("2026-12-01", await night("2026-12-01", [
+    { path: root + "d001.md", sha256: "a".repeat(64) },
+  ], undefined, at - 100 * hour)));
+  await job(archive, at - 73 * hour);
+  expect((await events())[0]).toMatchObject({ at: at - 73 * hour, action: "written" });
+  await failedJob(archive, "proof overdue");
 });
 
 it("proof overdue", async () => {
@@ -300,6 +407,15 @@ it("A status.json without its proof fails with stamp manifest", async () => {
   expect(await rows("SELECT * FROM stamp_files")).toEqual([]);
 });
 
+it("A night without status.json fails without recording a stamp", async () => {
+  const archive = new FakeArchive(), value = fixtureNight();
+  await archive.advance({ "proofs/2026-12-04/manifest.txt": value.manifest,
+    "proofs/2026-12-04/manifest.txt.ots": value.proof });
+  await failedJob(archive, "stamp manifest");
+  expect(await events()).toEqual([]);
+  expect(await rows("SELECT * FROM stamp_files")).toEqual([]);
+});
+
 it("A file.yaml matched with identical bytes in an earlier night counts", async () => {
   const archive = new FakeArchive(), environment = await registryEnv();
   const own = { path: root + "d001.md", sha256: "a".repeat(64) };
@@ -326,6 +442,23 @@ it("stampState returns null for an unpublished document", async () => {
 it("stampState raises on a failed read", async () => {
   const failed = { prepare() { throw new Error("Invented database failure"); } } as unknown as D1Database;
   await expect(stampState(failed, document)).rejects.toThrow();
+});
+
+it("stampState raises when its file coverage query fails", async () => {
+  await finished({ [root + "d001.md"]: "a".repeat(64) });
+  let reads = 0;
+  const failed = new Proxy(db, {
+    get(target, key) {
+      if (key === "prepare") return (sql: string) => {
+        if (++reads === 2) throw new Error("Invented database failure");
+        return target.prepare(sql);
+      };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  await expect(stampState(failed, document)).rejects.toThrow(/^Invented database failure$/);
+  expect(reads).toBe(2);
 });
 
 it("Idle reads are bounded by unconfirmed nights", async () => {

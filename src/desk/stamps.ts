@@ -94,6 +94,8 @@ export async function mirrorStamps(env: Environment, at: number, fetchFn = fetch
     const { results } = await db.prepare("SELECT idem_key FROM events WHERE kind = 'stamp'").all<{ idem_key: string }>();
     const keys = new Set(results.map(row => row.idem_key));
     let changed = 0;
+    // TODO(row 14 review, nit 16): no cap on nights written per run; about 20 launch-size nights merged at once
+    // would near D1's 1,000 queries per invocation. If that happens, stop after N written nights; the next hour continues.
     for (const night of nights) {
       if (keys.has(night.path + "/confirmed")) continue;
       const entries = await tree(night.sha);
@@ -124,6 +126,12 @@ export async function mirrorStamps(env: Environment, at: number, fetchFn = fetch
       }
       if (status.state === "confirmed") {
         if (!manifest || !proof) throw new Error("stamp manifest");
+        if (!wrote) {
+          const written = await db.prepare(`SELECT detail ->> '$.manifest_sha256' AS digest,
+            detail ->> '$.manifest_blob' AS blob FROM events WHERE kind = 'stamp' AND idem_key = ?`)
+            .bind(night.path + "/written").first<{ digest: string; blob: string }>();
+          if (!written || status.manifest_sha256 !== written.digest || manifest.sha !== written.blob) throw new Error("stamp manifest");
+        }
         await write(db, "stamp", night.path + "/confirmed", [
           db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, ref, detail)
             VALUES (?, 'stamp', 'confirmed', ?, ?, ?, ?) RETURNING id, at`)
