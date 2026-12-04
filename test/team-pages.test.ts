@@ -162,13 +162,15 @@ it("Both periods match row 19 after a move, deletion, late settlement or project
   await env.DB.prepare("UPDATE people SET team = ?, deleted_at = ?, handle = NULL WHERE id = ?")
     .bind(B.id, at, deleted.person).run();
   await env.DB.prepare("UPDATE people SET project = 1 WHERE id = ?").bind(project.person).run();
-  // Accepted ledger fixtures include a late settlement, prior-month credit and an excluded project award.
-  for (const [who, month, points, work] of [[deleted.person, "2026-11", 30, "reading"],
-    [deleted.person, "2026-12", 5, "settling"], [project.person, "2026-12", 90, "reading"]] as const) {
+  // Beta's prior-month credit makes Alpha's place and ranked-team count differ between periods.
+  // Accepted ledger fixtures also include a late settlement and an excluded project award.
+  for (const [who, team, month, points, work] of [[deleted.person, A.id, "2026-11", 30, "reading"],
+    [deleted.person, A.id, "2026-12", 5, "settling"], [project.person, A.id, "2026-12", 90, "reading"],
+    [B.person, B.id, "2026-11", 50, "reading"]] as const) {
     const event = await env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person)
       VALUES (?, 'account', 'fixture', ?, ?) RETURNING id`).bind(at, `${who}:${month}`, who).first<number>("id");
     await env.DB.prepare(`INSERT INTO ledger (event, source, person, team, work, unit, collection, points, status, month, at)
-      VALUES (?, ?, ?, ?, ?, ?, 'archive', ?, 'counted', ?, ?)`).bind(event, event, who, A.id, work, who, points, month, at).run();
+      VALUES (?, ?, ?, ?, ?, ?, 'archive', ?, 'counted', ?, ?)`).bind(event, event, who, team, work, who, points, month, at).run();
   }
   const kept = (await readBoards(env.DB, at))!;
   const html = await get(`/team/${A.id}`);
