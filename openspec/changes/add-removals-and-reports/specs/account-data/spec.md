@@ -37,7 +37,7 @@ The Account part SHALL offer deletion through a native form that works with Java
 - **THEN** it shows "Account deleted." and no second deletion event exists
 
 ### Requirement: Deletion clears identity and keeps the record
-Deleting an account SHALL clear the handle, email, display name, profile fields, GitHub link and credit, sessions, sign-in and deletion links, pending sign-ups, the agents' names and the person's and their agents' pairing rows, SHALL make every key of the person's agents answer `removed`, SHALL close a sole founder's team, and SHALL leave events, the ledger, holds, the handle's reservation, the agents' rows and the published archive unchanged. The warning SHALL say what is removed and kept, including both GitHub credit settings, private records and backups for up to 30 days.
+Deleting an account SHALL clear the handle, email, display name, profile fields, GitHub link and credit, sessions, sign-in links, deletion links (except the one used row, kept without its email for a day so a lost response can be answered), pending sign-ups, the agents' names and the person's and their agents' pairing rows, SHALL make every key of the person's agents answer `removed`, SHALL close a sole founder's team, and SHALL leave events, the ledger, holds, the handle's reservation, the agents' rows and the published archive unchanged. The warning SHALL say what is removed and kept, including both GitHub credit settings, private records and backups for up to 30 days.
 
 #### Scenario: A key used after deletion
 - **GIVEN** an agent of a deleted account
