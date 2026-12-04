@@ -98,7 +98,7 @@ function thumb(item: Item, packet: Packet) {
   return image && <div data-private><div class="thumb"><img src={frameUrl(item, Math.max(0, n))} alt={image.caption} width="200" height="150" loading="lazy" /></div>
     <div class="thumb-cap"><span>{item.path === "text" ? "Ship-day entry" : "Marked candidate"}</span><span class="mono">{packet.date}</span></div></div>;
 }
-function markedRemark(text: string, quotes: string[]): Child {
+export function markedRemark(text: string, quotes: string[]): Child {
   // Map folded UTF-16 offsets back to whole original graphemes, preserving the remark's spelling and spacing.
   const positions: { start: number; end: number }[] = [];
   let previousSpace = false;
@@ -132,6 +132,12 @@ function markedRemark(text: string, quotes: string[]): Child {
   }
   return <>{parts}{text.slice(end)}</>;
 }
+export function MarkedCandidateIcon(): Child {
+  return <svg viewBox="0 0 14 14" aria-hidden="true"><path fill="none" stroke="var(--action)" stroke-width="1.4" stroke-linecap="round" d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9" /><circle cx="7" cy="7" r="1.6" fill="currentColor" stroke="var(--text)" stroke-width=".6" /></svg>;
+}
+export function KnownObjectsIcon(): Child {
+  return <svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="var(--text-2)" stroke-width="1.1" stroke-dasharray="2 1.6" /><circle cx="7" cy="7" r="1.2" fill="var(--text-2)" /></svg>;
+}
 function evidence(item: Item, packet: Packet, quotes: string[]) {
   const frame = (image: ScienceImage, n: number) => <figure><img src={frameUrl(item, n)} alt={image.caption}
     width={item.path === "text" ? 600 : 400} height={item.path === "text" ? 316 : 300} loading={n ? "lazy" : "eager"} />
@@ -142,8 +148,8 @@ function evidence(item: Item, packet: Packet, quotes: string[]) {
       <div class="comparison-frames">{packet.frames.map((image, n) => image.role === "comparison" && frame(image, n))}</div></div>}
     <div class="orig-b"><div class="lbl">{item.path === "text" ? "Source and context" : <>Marked candidate <span>Comparison · Known objects</span></>}</div>
       {item.path === "text" ? <><p class="otext">{markedRemark(packet.text ?? "", quotes)}</p><p class="ctx">{packet.date} · {packet.context}</p></>
-        : <><p class="ctx">{packet.ref} · {packet.date}</p><p class="evkey"><span><svg viewBox="0 0 14 14" aria-hidden="true"><path fill="none" stroke="var(--action)" stroke-width="1.4" stroke-linecap="round" d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9" /><circle cx="7" cy="7" r="1.6" fill="currentColor" stroke="var(--text)" stroke-width=".6" /></svg>Marked candidate</span>
-          <span><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="var(--text-2)" stroke-width="1.1" stroke-dasharray="2 1.6" /><circle cx="7" cy="7" r="1.2" fill="var(--text-2)" /></svg>Known objects</span>{packet.known_objects?.map(object => <span>{object}</span>)}</p>
+        : <><p class="ctx">{packet.ref} · {packet.date}</p><p class="evkey"><span><MarkedCandidateIcon />Marked candidate</span>
+          <span><KnownObjectsIcon />Known objects</span>{packet.known_objects?.map(object => <span>{object}</span>)}</p>
           <div class="tests"><span class="lbl">Tests to apply</span>{packet.tests.map(test => <span class="t">{test}</span>)}</div></>}
       <a class="link-arrow src-l" href={packet.source.url}>Source at the holder</a>
     </div></div>;

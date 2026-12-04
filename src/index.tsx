@@ -153,5 +153,12 @@ scienceReviewRoutes(review);
 app.route("/review", review);
 // end row 11
 
+// row 30: checking project pages
+import { scienceProject, scienceProjectFrame } from "./science/project";
+
+app.get("/work/:id/frame", scienceProjectFrame);
+app.get("/work/:id", scienceProject);
+// end row 30
+
 export { app };
 export default { fetch: app.fetch, scheduled };

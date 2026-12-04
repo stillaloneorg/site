@@ -101,6 +101,8 @@ const reviewedRoutes = [
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
   ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Science evidence needs an independent signed-in person and is excluded from measurement; no secret link or email is served."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
+  ["GET /work/:id", "Public checking log; answers appear only after publication. Excluded from measurement by D-12."],
+  ["GET /work/:id/frame", "Published permitted checking images, verified against stored SHA metadata. Excluded from measurement."],
   ["GET /review/science/:project/:item", "Stored checking evidence for an independent signed-in person, or a refusal or private receipt. No secret link or email; excluded from measurement."],
 ];
 
