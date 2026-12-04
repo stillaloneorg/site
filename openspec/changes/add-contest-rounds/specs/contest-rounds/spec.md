@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Contest page shows one contest's round, entries and results
-`GET /contests/:project` SHALL render, for a registry project of kind `contest` in state `approved`, `open` or `paused`, the approved layout A: breadcrumb, header, round strip, Standings when the current round is scored, Entries once a round has opened, Your entries, Candidates for checking, Past rounds, How to enter, and Kit and rules once a round file pins a kit. Every other project id SHALL get the shared 404. The page SHALL work without scripts and SHALL load no script of its own.
+`GET /contests/:project` SHALL render, for a registry project of kind `contest` in state `approved`, `open` or `paused`, the approved layout A: breadcrumb, header, round strip, Standings when the current round is scored, Entries once round 1 is announced or a round has opened, Your entries, Candidates for checking, Past rounds, How to enter, and Kit and rules once a round file pins a kit. Every other project id SHALL get the shared 404. The page SHALL work without scripts and SHALL load no script of its own.
 
 #### Scenario: A draft or unknown project
 - **GIVEN** a registry project `radio-pulses` in state `draft` and no project `nowhere`
@@ -12,6 +12,16 @@
 - **GIVEN** a contest project in state `approved` with no round file
 - **WHEN** a visitor opens its page
 - **THEN** the strip shows "Not open yet", "Opening date pending." and "This contest is waiting to open." with no action, "Entries received" is 0, the Entries, Standings and Kit and rules sections are absent, and Past rounds says "No official rounds yet."
+
+#### Scenario: Round 1 announced before it opens
+- **GIVEN** an `open` contest project whose round 1 file is merged with phase `announced` and `close` null, and two eligible pull requests observed
+- **WHEN** a visitor opens its page
+- **THEN** the strip shows "Practice open", "Round 1", "Coming in a few days", "Entries made now get a practice score and can enter round 1 when it opens." and "Enter on GitHub", "Entries received" is 2, the Entries section and Kit and rules are shown, and no date or time of a close appears anywhere on the page
+
+#### Scenario: Nothing opens by a timer
+- **GIVEN** round 1 `announced` for 30 days with no new round file merged
+- **WHEN** the minute job runs and a visitor opens the page
+- **THEN** the strip still shows "Coming in a few days", no E8 `opened` is written, and round 1 becomes open only when a merged round file sets its phase to `open` with a close
 
 #### Scenario: Without scripts
 - **GIVEN** a scored current round with three entries and a scored previous round
@@ -52,7 +62,7 @@ The contest job SHALL read the contest repository's pull requests only while a r
 - **THEN** the first shows the new login on all its entries and the second shows "Deleted GitHub account"
 
 ### Requirement: The frozen revision is the last one observed before the close
-Round n's window SHALL be the half-open interval from the close of round n−1 to its own close. At the freeze, each pull request with an eligible observation in the window SHALL be recorded in the round file's `received` with its outcome, and SHALL be admitted only with the head of its last observation strictly before the close, and only if it is not withdrawn, that observation is eligible, that commit was not admitted in an earlier round, and the revision's review is `approved` with `entry_sha256` equal to the SHA-256 of the bytes fetched at the freeze. The sign-off check (Departure 2) and the copy rule (Question 3) SHALL apply only as Fred answers them. A pull request SHALL be withdrawn when an observation shows it closed unmerged with GitHub's `closed_at` strictly before the close and no later observation before the close shows it open. A revision received at or after the close SHALL wait for a later round. A withdrawal at or after the close SHALL leave the frozen revision entered. The freeze SHALL refuse unless a complete pulls read started at or after the close. A round with no admitted entry SHALL be recorded as `empty`, with no set drawn.
+Round n's window SHALL be the half-open interval from the close of round n−1 to its own close; round 1's window SHALL have no start, so a revision received while round 1 was announced can enter it with no new commit. At the freeze, each pull request with an eligible observation in the window SHALL be recorded in the round file's `received` with its outcome, and SHALL be admitted only with the head of its last observation strictly before the close, and only if it is not withdrawn, that observation is eligible, that commit was not admitted in an earlier round, and the revision's review is `approved` with `entry_sha256` equal to the SHA-256 of the bytes fetched at the freeze. A revision whose bytes equal another author's entry admitted earlier in the contest or received earlier in the same round SHALL be recorded `duplicate` and not admitted; an author's own unchanged program with a new commit SHALL NOT count as a copy. A revision whose head commit has no `Signed-off-by:` line SHALL be recorded `no_signoff` and not admitted, if task 1.1 finds that the web sign-off setting reaches a browser commit in the entrant's fork. A pull request SHALL be withdrawn when an observation shows it closed unmerged with GitHub's `closed_at` strictly before the close and no later observation before the close shows it open. A revision received at or after the close SHALL wait for a later round. A withdrawal at or after the close SHALL leave the frozen revision entered. The freeze SHALL refuse unless a complete pulls read started at or after the close. A round with no admitted entry SHALL be recorded as `empty`, with no set drawn.
 
 #### Scenario: Change after the close
 - **GIVEN** pull request 14 with revision A received before the close and revision B received after it
@@ -68,6 +78,16 @@ Round n's window SHALL be the half-open interval from the close of round n−1 t
 - **GIVEN** a revision whose review's `entry_sha256` differs from the SHA-256 of the bytes the freeze fetches at its commit
 - **WHEN** the round is frozen
 - **THEN** it is recorded `changed_after_review` and not admitted
+
+#### Scenario: A copy of another author's program
+- **GIVEN** pull request 30 by author X admitted in round 2, and in round 3 pull request 41 by author Y whose revision has the same bytes, and pull request 30's author re-entering the same bytes with a new commit
+- **WHEN** round 3 is frozen
+- **THEN** 41 is recorded `duplicate` and its row shows "Same program as an earlier entry.", and X's new commit is admitted
+
+#### Scenario: Entered while announced
+- **GIVEN** pull request 7 received while round 1 was announced and not changed since, and round 1 opened later
+- **WHEN** round 1 is frozen
+- **THEN** pull request 7's revision is in `received` and admitted if its review is approved
 
 #### Scenario: Nothing qualified
 - **GIVEN** a window with two received pull requests, one withdrawn and one refused
@@ -96,7 +116,7 @@ Each entry row SHALL show its practice and weekly round outcomes in two labelled
 - **THEN** the file is refused, the last valid copy is still shown, and no code or text from the refused file reaches the page or the log
 
 ### Requirement: Standings follow the published scores and the champion rule
-Standings SHALL be read only from the round file's `standings`, computed from its official results: volunteer entries with status `scored` ordered by published score descending; equal published scores sharing a place and the next place skipping; project entries and the kit baseline unranked and never champion. Every challenger SHALL be compared with the round's incumbent on the same set, the kit incumbent included, and with the kit incumbent instead when Fred answers Question 4 (a) and the incumbent does not score on the set; a challenger SHALL replace the champion only when its conclusion is `replaces` and its score is the highest unique score among such challengers. An empty or failed round SHALL name no champion and SHALL keep the previous one.
+Standings SHALL be read only from the round file's `standings`, computed from its official results: volunteer entries with status `scored` ordered by published score descending; equal published scores sharing a place and the next place skipping; project entries and the kit baseline unranked and never champion. Every challenger SHALL be compared with the round's incumbent on the same set, the kit incumbent included, and with the kit incumbent instead when the incumbent does not score on the set; a challenger SHALL replace the champion only when its conclusion is `replaces` and its score is the highest among such challengers, and when two or more share that score the one whose admitted revision was received first SHALL replace it (this amends Q4a's "tied winners leave champion unchanged"). An empty or failed round SHALL name no champion and SHALL keep the previous one.
 
 #### Scenario: First round over the kit incumbent
 - **GIVEN** round 1 with the kit incumbent as incumbent and one volunteer entry whose conclusion is `replaces`
@@ -104,9 +124,14 @@ Standings SHALL be read only from the round file's `standings`, computed from it
 - **THEN** the champion line shows "New champion" with "Kit baseline" as the program replaced
 
 #### Scenario: Tie at the top
-- **GIVEN** two volunteer entries both at +44.5 with conclusion `replaces`
+- **GIVEN** two volunteer entries both at +44.5 with conclusion `replaces`, pull request 12 received before pull request 9
 - **WHEN** the standings are computed and shown
-- **THEN** both show place 1 with "Shared place 1", the next entry shows place 3, and the champion line shows "Champion retained" and "Qualifying challengers tied."
+- **THEN** both show place 1 with "Shared place 1", the next entry shows place 3, and the champion line shows "New champion" with pull request 12
+
+#### Scenario: The champion fails on the new set
+- **GIVEN** a volunteer champion whose official status on the round's set is `timeout`, and a challenger whose conclusion against the kit incumbent is `replaces`
+- **WHEN** the standings are computed and shown
+- **THEN** the challenger becomes champion and the champion line says "The champion did not score on this set; challengers were compared with the kit baseline."
 
 #### Scenario: Project entries only
 - **GIVEN** a scored round whose only scored entry is a project entry
@@ -190,7 +215,7 @@ Once row 23 is on `main`, Home and Work SHALL show each open or paused contest i
 - **THEN** it shows places 1 and 2 and one place 3 with "More programs share this place" linked to the standings
 
 ### Requirement: Docs and agent instructions describe entering
-The Docs "Detector contests" item SHALL show one of four states (planned, available, no intake, read failed) from the registry and the mirror. `src/agents/agents.txt` SHALL carry a dry contest-entry section and a raised `Version:`.
+The Docs "Detector contests" item SHALL show one of four states (planned, available, no intake, read failed) from the registry and the mirror; a contest whose round 1 is announced SHALL count as available. `src/agents/agents.txt` SHALL carry a dry contest-entry section and a raised `Version:`.
 
 #### Scenario: First contest opens
 - **GIVEN** one open contest project with an open round
