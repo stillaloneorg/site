@@ -16,11 +16,11 @@ const paths = new Map([
   ["Dashboard", "/dashboard"], ["Review", "/review"], ["Profile and team", "/account"],
   ["Agent setup", "/agent-setup"], ["Sign out", "/sign-out"], ["Method", "/about#method"],
   ["How to verify a document", "/about#verify"], ["Status", "/status"],
-  ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
+  ["Terms", "/terms"], ["Privacy", "/terms#privacy"], ["Cookie choices", "/terms#cookie-choices"],
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
-const main = ["Archive", "Work", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
+const main = ["Archive", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
 const account = ["Dashboard", "Review", "Profile and team", "Agent setup"];
 
 type HeaderProps = {
@@ -58,9 +58,9 @@ export function Header({ theme, current, user }: HeaderProps) {
             </button>
             {user ? (
               <>
-                <span class="pts" title="Points this month"><b>{points}</b> pts</span>
+                <span class="pts" id="hp" data-f="hp" title="Points this month"><b>{points}</b> pts</span>
                 <details class="me">
-                  <summary class="me-btn" aria-label={`Account menu, ${user.handle}`}>
+                  <summary class="me-btn" aria-label="Account menu">
                     <span class="av" aria-hidden="true">{initials}</span>
                     <span class="hd">{user.handle}</span>
                     <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -79,7 +79,7 @@ export function Header({ theme, current, user }: HeaderProps) {
             <details class="compact-menu">
               <summary class="btn btn-quiet menu-btn"><span class="menu-label">Menu</span><span class="close-label">Close</span></summary>
               <nav class="menu-panel" aria-label="Main (compact)">
-                {user && <div class="me-line"><b>{user.handle}</b> · <span class="mono">{points} pts</span></div>}
+                {user && <div class="me-line" id="mp" data-f="mp"><b>{user.handle}</b> · <span class="mono">{points} pts</span></div>}
                 {mainLinks}
                 {!user && <a class="signin-m" href={paths.get("Sign in")}>Sign in</a>}
               </nav>
@@ -101,7 +101,7 @@ function Footer() {
     ["The project", ["About", "Method", "How to verify a document", "Roadmap", "Support", "Status"]],
     ["The work", ["Archive", "Work", "Docs", "Rankings", "Benchmark", "Analytics"]],
     ["Elsewhere", ["GitHub", "X"]],
-    ["Contact", ["firstcontact@stillalone.org", "Removal requests", "Terms", "Privacy"]],
+    ["Contact", ["firstcontact@stillalone.org", "Removal requests", "Terms", "Privacy", "Cookie choices"]],
   ] as const;
   return (
     <footer class="footer">
@@ -148,8 +148,8 @@ export function Shell({ title, theme, current, user, children }: HeaderProps & {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title} · Still Alone</title>
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <link rel="stylesheet" href="/assets/v2/tokens.css" />
-        <link rel="stylesheet" href="/assets/v2/site.css" />
+        <link rel="stylesheet" href="/assets/v4/tokens.css" />
+        <link rel="stylesheet" href="/assets/v3/site.css" />
       </head>
       <body>
         <a class="saucer-skip" href="#main">Skip to content</a>

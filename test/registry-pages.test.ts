@@ -21,7 +21,9 @@ it("A British file loads as holder link with text published", async () => {
 it("A held PURSUE item adds nothing to pages known", async () => {
   const env = await registryEnv();
   const gh = new FakeGitHub();
-  gh.commit({ "pursue.yaml": project("draft", "pursue"), "pursue/A.yaml": pages("A", "publish") });
+  gh.commit({ "pursue.yaml": project("draft", "pursue") });
+  gh.commit({ "pursue.yaml": project("approved", "pursue") });
+  gh.commit({ "pursue.yaml": project("open", "pursue"), "pursue/A.yaml": pages("A", "publish") });
   await syncRegistry(env, 100, gh.fetch);
   const id = "pursue/A/p001";
   await db.prepare("UPDATE units SET state = 'waiting', document = 'pursue/A/d002' WHERE id = ?").bind(id).run();

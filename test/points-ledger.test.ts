@@ -3,7 +3,7 @@ import { publishTotals, readTotals } from "../src/desk/totals";
 import { recordReading } from "../src/desk/reading";
 import { setHold } from "../src/desk/holds";
 import {
-  agent, counts, db, decide, first, firstReader, page, person, rows, second, secondReader, waiting,
+  fooFighter, counts, db, decide, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting,
 } from "./desk-fixtures";
 
 const comparison = "SELECT action, idem_key, collection, document, item, n FROM events WHERE kind = 'items'";
@@ -48,7 +48,7 @@ it("Two first readings racing for one page fill the first slot once", async () =
 
   // The other reader can still take the second slot, but only once.
   const other = attempts[0].status === "fulfilled" ? "agent-b" : "agent-a";
-  const next = { page: "p1", agent: other, result: "passed_checks" as const, comparison: { reading: id, lines: [] } };
+  const next = { page: "p1", agent: other, result: "passed_checks" as const, comparison: { reading: id, items: [] } };
   await recordReading(db, { ...next, attempt: "second" });
   await expect(recordReading(db, { ...next, attempt: "another-second" })).rejects.toThrow();
 });
@@ -56,14 +56,14 @@ it("Two first readings racing for one page fill the first slot once", async () =
 it("Two second readings racing for one page write one comparison", async () => {
   await firstReader();
   await secondReader();
-  await person("reader-c");
-  await agent("agent-c", "reader-c");
+  await crashTestDummy("reader-c");
+  await fooFighter("agent-c", "reader-c", "gemini");
   const a = await first();
   const attempts = await Promise.allSettled([
     second(a.id, ["line-b"]),
     recordReading(db, {
       page: "p1", attempt: "other-second", agent: "agent-c", result: "passed_checks",
-      comparison: { reading: a.id, lines: ["line-c"] },
+      comparison: { reading: a.id, items: [{ a_start: 0, a_end: 0, b_start: 0, b_end: 0 }] },
     }),
   ]);
   const winners = attempts.filter(result => result.status === "fulfilled");
@@ -75,90 +75,90 @@ it("Two second readings racing for one page write one comparison", async () => {
   expect(await rows("SELECT reading_a, reading_b FROM units WHERE id = 'p1'")).toEqual([{ reading_a: a.id, reading_b: b }]);
   expect(await rows("SELECT id FROM events WHERE kind = 'work' AND item = 'p1' ORDER BY id")).toEqual([{ id: a.id }, { id: b }]);
   expect(await rows(comparison)).toEqual(compared(1, readerBWon ? "a2" : "other-second"));
-  expect(await rows("SELECT id FROM lines")).toEqual([{ id: readerBWon ? "line-b" : "line-c" }]);
+  expect(await rows("SELECT id FROM lines")).toEqual([{ id: readerBWon ? "a2:1" : "other-second:1" }]);
 });
 
 it("A reading whose page has lines waiting for a person has earned nothing", async () => {
   const { a, b } = await waiting(["l1", "l2"]);
   expect(await rows(comparison)).toEqual(compared(2));
   expect(await rows("SELECT id, status FROM lines ORDER BY id"))
-    .toEqual([{ id: "l1", status: "open" }, { id: "l2", status: "open" }]);
+    .toEqual([{ id: "a2:1", status: "open" }, { id: "a2:2", status: "open" }]);
   expect(await rows("SELECT state, settled_at FROM units")).toEqual([{ state: "waiting", settled_at: null }]);
   expect(await rows(awards)).toEqual([]);
-  await person("s1");
-  const d1 = await decide("l1", "d1", "s1");
-  expect(await rows(awards)).toEqual([settling("l1", d1.id)]);
+  await crashTestDummy("s1");
+  const d1 = await decide("a2:1", "d1", "s1");
+  expect(await rows(awards)).toEqual([settling("a2:1", d1.id)]);
   expect(await rows("SELECT person FROM ledger")).toEqual([{ person: "s1" }]);
-  const d2 = await decide("l2", "d2", "s1");
+  const d2 = await decide("a2:2", "d2", "s1");
   expect(await rows(awards)).toEqual([
-    reading(a.id, d2.id), reading(b.id, d2.id), settling("l1", d1.id), settling("l2", d2.id),
+    reading(a.id, d2.id), reading(b.id, d2.id), settling("a2:1", d1.id), settling("a2:2", d2.id),
   ]);
 });
 
 it("Two people settle the last two open lines at the same moment", async () => {
   const { a, b } = await waiting(["l1", "l2"]);
-  await person("s1");
-  await person("s2");
-  const [d1, d2] = await Promise.all([decide("l1", "d1", "s1"), decide("l2", "d2", "s2")]);
+  await crashTestDummy("s1");
+  await crashTestDummy("s2");
+  const [d1, d2] = await Promise.all([decide("a2:1", "d1", "s1"), decide("a2:2", "d2", "s2")]);
   const last = d1.id > d2.id ? d1 : d2;
   expect(await rows("SELECT id, status FROM lines ORDER BY id"))
-    .toEqual([{ id: "l1", status: "decided" }, { id: "l2", status: "decided" }]);
+    .toEqual([{ id: "a2:1", status: "decided" }, { id: "a2:2", status: "decided" }]);
   expect(await rows("SELECT state, settled_at FROM units")).toEqual([{ state: "read_twice", settled_at: last.at }]);
   expect(await rows(awards)).toEqual([
-    reading(a.id, last.id), reading(b.id, last.id), settling("l1", d1.id), settling("l2", d2.id),
+    reading(a.id, last.id), reading(b.id, last.id), settling("a2:1", d1.id), settling("a2:2", d2.id),
   ]);
 });
 
 it("A returned line can be decided under a fresh line id", async () => {
   const { a, b } = await waiting(["l1"]);
-  await person("s1");
-  const d1 = await decide("l1", "d1", "s1", "neither");
+  await crashTestDummy("s1");
+  const d1 = await decide("a2:1", "d1", "s1", "neither");
   const lines = await rows("SELECT id, status FROM lines WHERE unit = 'p1' ORDER BY status");
-  expect(lines).toEqual([{ id: expect.any(String), status: "open" }, { id: "l1", status: "returned" }]);
+  expect(lines).toEqual([{ id: expect.any(String), status: "open" }, { id: "a2:1", status: "returned" }]);
   const fresh = String(lines[0].id);
-  expect(fresh).not.toBe("l1");
+  expect(fresh).not.toBe("a2:1");
   expect(await rows("SELECT item, json_extract(detail, '$.replacement_line') AS replacement FROM events WHERE id = ?", d1.id))
-    .toEqual([{ item: "l1", replacement: fresh }]);
-  expect(await rows(awards)).toEqual([settling("l1", d1.id)]);
+    .toEqual([{ item: "a2:1", replacement: fresh }]);
+  expect(await rows(awards)).toEqual([settling("a2:1", d1.id)]);
   const d2 = await decide(fresh, "d2", "s1");
   expect(await rows("SELECT id, action, item FROM events WHERE kind = 'decision' ORDER BY id")).toEqual([
-    { id: d1.id, action: "line_settled", item: "l1" }, { id: d2.id, action: "line_settled", item: fresh },
+    { id: d1.id, action: "line_settled", item: "a2:1" }, { id: d2.id, action: "line_settled", item: fresh },
   ]);
   expect(await rows("SELECT status FROM lines WHERE id = ?", fresh)).toEqual([{ status: "decided" }]);
   expect(await rows("SELECT state, settled_at FROM units")).toEqual([{ state: "read_twice", settled_at: d2.at }]);
   const paid = await rows(awards);
   expect(paid).toHaveLength(4);
   expect(paid).toEqual(expect.arrayContaining([
-    settling("l1", d1.id), settling(fresh, d2.id), reading(a.id, d2.id), reading(b.id, d2.id),
+    settling("a2:1", d1.id), settling(fresh, d2.id), reading(a.id, d2.id), reading(b.id, d2.id),
   ]));
 });
 
 it("A second decision on the same line is refused", async () => {
   await waiting(["l1"]);
-  await person("s1");
-  const d1 = await decide("l1", "d1", "s1");
-  await expect(decide("l1", "d2", "s1")).rejects.toThrow();
+  await crashTestDummy("s1");
+  const d1 = await decide("a2:1", "d1", "s1");
+  await expect(decide("a2:1", "d2", "s1")).rejects.toThrow();
   expect(await rows("SELECT id FROM events WHERE kind = 'decision'")).toEqual([{ id: d1.id }]);
-  expect(await rows("SELECT source FROM ledger WHERE unit = 'l1'")).toEqual([{ source: d1.id }]);
+  expect(await rows("SELECT source FROM ledger WHERE unit = 'a2:1'")).toEqual([{ source: d1.id }]);
 });
 
 it("Work by the reader's own owner is refused", async () => {
   await firstReader();
   await secondReader();
-  await agent("also-a", "reader-a");
+  await fooFighter("also-a", "reader-a");
   const a = await first();
   async function state() {
     return [await counts(), await rows("SELECT * FROM units"), await rows("SELECT * FROM lines"), await rows(awards)];
   }
   const once = await state();
   await expect(recordReading(db, {
-    page: "p1", attempt: "same-owner", agent: "also-a", result: "passed_checks", comparison: { reading: a.id, lines: ["l1"] },
+    page: "p1", attempt: "same-owner", agent: "also-a", result: "passed_checks", comparison: { reading: a.id, items: [{ a_start: 0, a_end: 0, b_start: 0, b_end: 0 }] },
   })).rejects.toThrow();
   expect(await state()).toEqual(once);
   await second(a.id, ["l1"]);
   const open = await state();
   for (const owner of ["reader-a", "reader-b"]) {
-    await expect(decide("l1", "own-line", owner)).rejects.toThrow();
+    await expect(decide("a2:1", "own-line", owner)).rejects.toThrow();
     expect(await state()).toEqual(open);
   }
 });
@@ -175,16 +175,16 @@ it("An attempt that fails a hidden test is logged with no points", async () => {
 
 it("A skipped line writes nothing", async () => {
   await waiting(["l1", "l2"]);
-  await person("settler");
+  await crashTestDummy("settler");
   const skipped = db.prepare(`SELECT
-    (SELECT count(*) FROM events WHERE item = 'l1') AS events,
-    (SELECT count(*) FROM ledger WHERE unit = 'l1') AS awards`);
+    (SELECT count(*) FROM events WHERE item = 'a2:1') AS events,
+    (SELECT count(*) FROM ledger WHERE unit = 'a2:1') AS awards`);
   const before = await skipped.first();
   // The person passes over l1 and submits a decision only for the next line.
-  await decide("l2", "d2", "settler");
+  await decide("a2:2", "d2", "settler");
   expect(await skipped.first()).toEqual(before);
   expect(await rows("SELECT id, status FROM lines ORDER BY id"))
-    .toEqual([{ id: "l1", status: "open" }, { id: "l2", status: "decided" }]);
+    .toEqual([{ id: "a2:1", status: "open" }, { id: "a2:2", status: "decided" }]);
 });
 
 function utc(date: string) {

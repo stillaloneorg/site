@@ -4,7 +4,7 @@ import instructions from "../src/agents/agents.txt";
 import { queueChoiceSql } from "../src/desk/leases";
 import { app } from "../src/index";
 import { syncRegistry } from "../src/registry/sync";
-import { agent, db, rows } from "./desk-fixtures";
+import { fooFighter, db, first, rows } from "./desk-fixtures";
 import { origin, testEnv } from "./helpers/sign-in";
 import { FakeGitHub, pages, project, registryEnv } from "./registry-github-fake";
 
@@ -20,7 +20,7 @@ let reader: string;
 async function pairedAgent(id: string, project = false) {
   // Seed the owner, project mark and paired key so each request uses real authentication.
   await db.prepare("INSERT INTO people (id, joined_at, project) VALUES (?, 0, ?)").bind(id, Number(project)).run();
-  await agent(id, id);
+  await fooFighter(id, id);
   const key = "sa_" + randomId(32);
   await db.prepare("UPDATE agents SET key_hash = ? WHERE id = ?").bind(await hash(key), id).run();
   return key;
@@ -350,22 +350,26 @@ it("A recut keeps page ids, readings and lines on their pages", async () => {
 });
 
 it("A recut ends open leases on changed documents with reason recut", async () => {
-  await syncFile(3);
-  await cut(2, 3);
-  await boundary(reader, (await ask(reader)).lease);
-  // Splitting d001 puts d003 and d004 side by side, with d002 on page 3.
-  await cut(1, 2, 3);
+  await syncFile(4);
+  await cut(1, 2, 3, 4);
+  await fooFighter("agent-a", "reader", "gpt", "gpt-6.2-astra", "high");
+  await first(now(), shown(3).page);
+  const secondReader = await pairedAgent("second");
+  const second = await ask(secondReader);
+  expect([second.kind, second.document]).toEqual(["second_reading", file + "/d003"]);
   const keptReader = await pairedAgent("kept");
   const changedReader = await pairedAgent("changed");
-  const changed = await ask(changedReader);
   const flag = await ask(reader);
   const kept = await ask(keptReader);
-  expect([changed.document, flag.document, kept.document]).toEqual([file + "/d003", file + "/d004", file + "/d002"]);
+  const changed = await ask(changedReader);
+  expect([flag.document, kept.document, changed.document]).toEqual([file + "/d001", file + "/d002", file + "/d004"]);
   await boundary(reader, flag.lease);
-  await cut(2, 3);
-  await leaseEvent(changed.lease, "returned", { reason: "recut" });
-  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", changed.lease)).toEqual([{ ended_at: expect.any(Number) }]);
-  await reply("keep", { lease: changed.lease }, 410, "lease_expired", changedReader);
+  await cut(1, 2, 4);
+  for (const [lease, holder] of [[changed.lease, changedReader], [second.lease, secondReader]]) {
+    await leaseEvent(lease, "returned", { reason: "recut" });
+    expect(await rows("SELECT ended_at FROM leases WHERE id = ?", lease)).toEqual([{ ended_at: expect.any(Number) }]);
+    await reply("keep", { lease }, 410, "lease_expired", holder);
+  }
   await reply("keep", { lease: kept.lease }, 200, "kept", keptReader);
 });
 

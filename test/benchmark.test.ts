@@ -116,7 +116,7 @@ it("Benchmark colours come from the v2 tokens", async () => {
     }
   }
   const html = await Shell({ title: "Benchmark", theme: "light", current: "Benchmark" }).toString();
-  expect(html).toContain('href="/assets/v2/tokens.css"');
+  expect(html).toContain('href="/assets/v4/tokens.css"');
   expect(html).not.toContain('href="/assets/v1/tokens.css"');
 });
 
@@ -490,7 +490,7 @@ it("Anonymous rendering needs no D1 and stays within D-16", async () => {
   expect((await elements(html, 'link[rel~="preload"][as="font"]')).length).toBeLessThanOrEqual(1);
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v2/tokens.css", "/assets/v2/site.css", "/assets/v1/benchmark.css",
+    "/assets/v4/tokens.css", "/assets/v3/site.css", "/assets/v1/benchmark.css",
   ]));
   for (const { attrs } of resources) {
     const urls = [attrs.src, attrs.href];
@@ -557,6 +557,29 @@ it("Sections follow the approved order under the preliminary label", async () =>
       .toContain("Reading: weighted mean of the real and generated medians.");
   }
   expect(await oneText(html, chart("real-generated"))).toContain("12% character error = 0");
+});
+
+it("Gemini 4 Neon is named and its refusals are explained", async () => {
+  const neon = committed.rows.find(row => row.row === "project/gemini-4-neon/medium");
+  expect(neon?.parts?.reading_real).toBe(0);
+
+  const html = await served();
+  const explained = "Gemini 4 Neon (medium) declined to transcribe 4 of the 18 real documents "
+    + "in each of its three runs, answering that its output was blocked by content filters "
+    + "as resembling published material. Those answers are scored as readings with 94 to 99% "
+    + "character error and as failed checks: they bring its score for reading real scans "
+    + "to 0.0 and lower its faithfulness. On the other 14 documents its "
+    + "character error is 7 to 8%.";
+  expect((await oneText(html, section("ladH"))).replace(/\s+/g, " ")).toContain(explained);
+
+  const header = section("tbH") + ' tr[data-row="project/gemini-4-neon/medium"] th';
+  const label = await oneText(html, header);
+  expect(label).toContain("Gemini 4 Neon (medium) · Google");
+  expect(label).not.toContain("Provider unknown");
+  expect(await oneText(html, "body")).not.toContain("gemini-4-neon (medium)");
+
+  const plain = await render(fixture([pageRow("claude-opus-5-5")]));
+  expect(await oneText(plain, section("ladH"))).not.toContain("declined to transcribe");
 });
 
 it("Overlaps tie and run ticks show actual coverage", async () => {

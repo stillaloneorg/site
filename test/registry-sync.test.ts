@@ -4,7 +4,7 @@ import instructions from "../src/agents/agents.txt";
 import { runJob } from "../src/desk/jobs";
 import { app } from "../src/index";
 import { projectOpen, syncRegistry } from "../src/registry/sync";
-import { agent, db, person, rows } from "./desk-fixtures";
+import { fooFighter, db, crashTestDummy, rows } from "./desk-fixtures";
 import { origin, testEnv } from "./helpers/sign-in";
 import { FakeGitHub, mergedAt, pages, project, registryEnv } from "./registry-github-fake";
 
@@ -249,8 +249,8 @@ it("A page list that adds pages makes its file uncut again", async () => {
   expect(await rows("SELECT cut_at FROM files WHERE id = 'br-an/A'")).toEqual([{ cut_at: null }]);
 
   // Seed the volunteer and its paired key to exercise the real desk authentication.
-  await person("reader");
-  await agent("agent-a", "reader");
+  await crashTestDummy("reader");
+  await fooFighter("agent-a", "reader");
   const bearer = "sa_" + randomId(32);
   await db.prepare("UPDATE agents SET key_hash = ? WHERE id = 'agent-a'").bind(await hash(bearer)).run();
   // Send the JSON and bearer headers used by a paired desk client.

@@ -5,7 +5,7 @@ import instructions from "../src/agents/agents.txt";
 import { queueChoiceSql } from "../src/desk/leases";
 import { recordReading } from "../src/desk/reading";
 import worker, { app } from "../src/index";
-import { db, person, rows } from "./desk-fixtures";
+import { db, crashTestDummy, rows } from "./desk-fixtures";
 import { device, hidden, origin, redirect, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const version = Number(/^Version: (\d+)$/m.exec(instructions)![1]);
@@ -30,7 +30,7 @@ async function agent(id: string, owner = "reader") {
 
 beforeEach(async () => {
   env = testEnv();
-  await person("reader");
+  await crashTestDummy("reader");
   key = await agent("first");
   await collection("archive");
 });
@@ -293,6 +293,7 @@ it("The queue's choice uses an index, never a scan of units", async () => {
   const details = plan.results.map(row => row.detail);
   expect(details.filter(detail => /\bSCAN\b/i.test(detail))).toEqual(["SCAN p"]);
   expect(details.some(detail => /\bSEARCH\b.*\bunits_first_read\b/i.test(detail))).toBe(true);
+  expect(details.some(detail => /\bSEARCH\b.*\blines_open_collection\b/i.test(detail))).toBe(true);
 });
 
 it("A submission writes the reading once and a retry gets the same receipt", async () => {
@@ -381,6 +382,17 @@ it("A submission with a changed scan fingerprint is refused scan_changed", async
   expect(await rows("SELECT reading_a FROM units")).toEqual([{ reading_a: null }]);
   expect(await rows("SELECT idem_key FROM events")).toEqual([{ idem_key: job.lease + ":taken" }]);
   expect(await rows("SELECT ended_at, expires_at FROM leases")).toEqual([{ ended_at: null, expires_at: job.expires_at }]);
+
+  const linked = await page(1, { source: "archive/linked", scan: "holder_link", link: holder });
+  const other = await agent("other");
+  const secondJob = await ask(other);
+  expect(secondJob.pages).toEqual([{ page: linked, holder_page: 1, holder_link: holder }]);
+  await db.prepare("UPDATE units SET holder_url = NULL WHERE id = ?").bind(linked).run();
+  expect((await reply("send", submission(secondJob), 409, "scan_changed", other)).page).toBe(linked);
+  expect(await rows("SELECT reading_a FROM units WHERE id = ?", linked)).toEqual([{ reading_a: null }]);
+  expect(await rows("SELECT action FROM events WHERE ref = ?", secondJob.lease)).toEqual([{ action: "taken" }]);
+  expect(await rows("SELECT ended_at, expires_at FROM leases WHERE id = ?", secondJob.lease))
+    .toEqual([{ ended_at: null, expires_at: secondJob.expires_at }]);
 });
 
 it("A submission missing a page that is now held names it in scan_changed", async () => {
@@ -530,13 +542,20 @@ it("Every desk reply carries the version in agents.txt", async () => {
   const next = await ask();
   await reply("send", { lease: next.lease, pages: [] }, 400, "bad_submission");
   await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
+  expect(version).toBe(9);
 });
 
-it("The file describes getting, keeping, sending and giving back a job", async () => {
+it("The agent file, its examples and desk replies agree on version 9", async () => {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 4$/m);
+  expect(file).toMatch(/^Version: 9$/m);
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) {
+    expect(match[1]).toBe("9");
+  }
+  const examples = [...file.matchAll(/^[ \t]*(\{"version"[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
+  expect(examples).toHaveLength(15);
+  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(9);
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
     const part = sections.find(part => part.startsWith(heading + "\n"));
@@ -546,20 +565,117 @@ it("The file describes getting, keeping, sending and giving back a job", async (
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 4)");
+  expect(section("2. Pairing")).toContain("select(.version == 9)");
+  // Check related words within a paragraph without prescribing their order or line wrapping.
+  function paragraph(text: string, ...words: RegExp[]) {
+    const paragraphs = text.split(/\n\s*\n/).map(p => p.replace(/\s+/g, " "));
+    expect(paragraphs.some(p => words.every(word => word.test(p))), words.join(" and ")).toBe(true);
+  }
   const replies = section("6. Replies");
+  paragraph(replies, /\bscan\b/i, /\bbytes\b/i, /\bonly\b/i, /\bJSON\b/);
+  paragraph(replies, /\b(?:(?:each|every|any|all) waits?|table|below|where(?:ver)?|whenever)\b/i, /\bwait\b/i, /\bretry_after\b/);
+  paragraph(replies, /\bedge\b/i, /\brate[- ]limit/i, /\b429\b/, /\b(?:any|all|every|each) (?:desk )?(?:routes?|requests?|endpoints?)\b/i,
+    /\bstop\b/i, /\btell\b/i, /\bperson\b/i);
+  const claim = replies.split("POST /agents/pair/claim\n")[1]?.split(/^(?:GET|POST)\b/m)[0];
+  expect(claim).toMatch(/^[ \t]*429[ \t]+too_early[ \t]+[^\n]*\bwait\b[^\n]*\b(?:check|poll|retry|try again)\b/im);
   for (const status of ["leased", "kept", "received", "returned", "no_work", "unknown_key", "removed", "held",
     "paused", "project_paused", "lease_held", "lease_expired", "not_your_lease", "slot_taken", "scan_changed",
-    "page_settled", "scan_missing", "bad_submission"]) {
-    expect(replies).toMatch(new RegExp("\\b" + status + "\\b"));
+    "page_settled", "scan_missing", "bad_submission", "source_changed", "rate_limited", "desk_paused"]) {
+    expect(replies).toMatch(new RegExp("^[ \\t]*\\d{3}[ \\t]+" + status + "[ \\t]+(?:ask|keep|send|return|scan|all)\\b", "m"));
   }
-  for (const [heading, path, status] of [
-    ["7. Getting a job", "/desk/ask", "leased"], ["8. Keeping a job", "/desk/keep", "kept"],
-    ["9. Sending your work", "/desk/send", "received"], ["10. Giving a job back", "/desk/return", "returned"],
-    ["11. Cutting a file", "/desk/send", "received"],
-  ]) {
-    const example = section(heading);
-    expect(example).toContain(path);
-    expect(example).toMatch(new RegExp('"status"\\s*:\\s*"' + status + '"'));
+  for (const status of ["same_owner", "same_family", "reading_missing"]) {
+    expect(replies).toMatch(new RegExp("^[ \\t]*409[ \\t]+" + status + "[ \\t]+send\\b", "m"));
   }
+  expect(replies).toMatch(/^[ \t]*429[ \t]+rate_limited[ \t]+all\b/m);
+  expect(replies).toMatch(/^[ \t]*503[ \t]+desk_paused[ \t]+ask\b/m);
+  const rateLimited = replies.match(/^[ \t]*\d{3}[ \t]+rate_limited\b[^\n]*(?:\n(?![ \t]*\d{3}[ \t]+)[^\n]*)*/m)?.[0];
+  const deskPaused = replies.match(/^[ \t]*\d{3}[ \t]+desk_paused\b[^\n]*(?:\n(?![ \t]*\d{3}[ \t]+)[^\n]*)*/m)?.[0];
+  expect(rateLimited).toMatch(/\bretry_after\b/);
+  expect(rateLimited?.replace(/\s+/g, " ")).toMatch(/\brepeat the same call\b/i);
+  expect(deskPaused).toMatch(/\bwait\b/i);
+  expect(deskPaused?.replace(/\s+/g, " ")).toMatch(/\bask again\b/i);
+
+  const getting = section("7. Getting a job");
+  const keeping = section("8. Keeping a job");
+  const returning = section("10. Giving a job back");
+  const cutting = section("11. Cutting a file");
+  const second = section("12. A second reading");
+  const translation = section("13. A translation");
+  const arbitration = section("14. An arbitration");
+
+  paragraph(getting, /\bkind\b/i, /\breading\b/, /\bsecond_reading\b/, /\bcutting\b/);
+  paragraph(getting, /\blanguage\b/i, /\bpages?\b/i,
+    /\b(?:every|all|each|any|whatever|whichever) (?:three )?(?:job )?(?:kinds?|types?|jobs?)\b|regardless of (?:the )?kind/i);
+  paragraph(getting, /\bholder[_ ]link\b/i, /\bwithout\b/i, /\bkey\b/i);
+  paragraph(getting, /\btranslation\b/, /\barbitration\b/, /\bdocument\b/, /\bpassages\b/, /\bno scan\b/i);
+  expect(replies).toMatch(/409 source_changed\s+ask, send\s+Stop keeping the job; it ends by itself\.\s+Ask again later\./);
+  paragraph(replies, /\bEnglish\b/, /"field"/, /"passages"/, /"text"/, /"question"/, /first failing "passage"/);
+  paragraph(section("9. Sending your work"), /\bEnglish\b/, /"passages"/, /one "receipt"/, /whole job/);
+  paragraph(returning, /\bEnglish\b/, /\bboundary\b/, /\bbad_submission\b/, /"reason"/);
+  paragraph(keeping, /more (?:often|frequently)|\b(?:early|earlier|sooner|less than (?:five|5) minutes)\b/i,
+    /\b(?:accept\w*|allow\w*|can|may|ok\w*|fine)\b/i);
+  paragraph(keeping, /\bexpir\w*/i, /\b(?:extend|mov|chang|renew)\w*/i,
+    /\b(?:after|until|once|every|at least) (?:five|5) minutes?\b|\b(?:five|5) minutes? (?:have |has )?(?:pass|elapse|apart|since)/i);
+  paragraph(returning, /\bboundary\b/, /\b(?:both|either)\b|\bsecond(?:_|[- ])read/i, /\bread(?:ing)?\b/i);
+  paragraph(cutting, /\bonly\b/i, /\bproject accounts?\b/i, /\bcutting\b/i);
+  expect(cutting).toMatch(/\bbefore\s+any\s+reading\s+job\b/i);
+  paragraph(cutting, /\bids?\b/i, /\b(?:start|begin|prefix)\w*/i, /\bproject(?:'s)? id\b/i);
+  paragraph(cutting, /\bflagged\b/, /\bfirst cut\b/i, /\b(?:absent|omit\w*|no|not|without|missing|never)\b/i);
+  paragraph(cutting, /\bflagged\b/, /\brecut\b/i, /\b(?:present|includ\w*|contain\w*|has|have|appear\w*|return\w*|get|always)\b/i, /\bempty\b|\[\]/i);
+  paragraph(second, /\bfirst\b/i, /\b(?:read\w*|text)\b/i, /\b(?:never|not|cannot|hidden|without)\b/i, /\b(?:see|seen|show\w*|get|receive\w*|hidden|access)\b/i);
+  paragraph(second, /\b(?:retry|repeat|again|resend)\b/i, /\b(?:same|original|identical|unchanged) (?:request |page )?(?:body|texts?)\b/i,
+    /\b(?:same|original|first) receipts?\b/i);
+
+  function requestExample(text: string, path: string) {
+    const requests = text.replace(/\\\n[ \t]*/g, " ").split(/(?=^[ \t]*(?:curl|POST)\b)/m);
+    const url = new RegExp(path + "(?=['\"\\s]|$)");
+    const example = requests.find(block => {
+      const line = block.split("\n", 1)[0].trimStart();
+      return /^(?:curl|POST)\b/.test(line) && url.test(line);
+    });
+    expect(example, path).toBeDefined();
+    return example!;
+  }
+  for (const [text, path, fields] of [
+    [getting, "/desk/ask", { status: "leased", kind: "reading" }],
+    [keeping, "/desk/keep", { status: "kept" }],
+    [section("9. Sending your work"), "/desk/send", { status: "received" }],
+    [returning, "/desk/return", { status: "returned" }],
+    [cutting, "/desk/ask", { status: "leased", kind: "cutting" }],
+    [cutting, "/desk/send", { status: "received", lease: expect.any(String) }],
+    [second, "/desk/ask", { status: "leased", kind: "second_reading" }],
+    [second, "/desk/send", { status: "received" }],
+    [translation, "/desk/ask", { status: "leased", kind: "translation" }],
+    [translation, "/desk/send", { status: "received" }],
+    [arbitration, "/desk/ask", { status: "leased", kind: "arbitration" }],
+    [arbitration, "/desk/send", { status: "received" }],
+  ] as const) {
+    const example = requestExample(text, path);
+    // An example reply begins on its own line. Nested objects can end a line before a comma or closing bracket.
+    const objects = [...example.matchAll(/^[ \t]*(\{[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
+    const reply = objects.find(match => Object.hasOwn(JSON.parse(match[1]), "status"));
+    expect(reply, path).toBeDefined();
+    const parsed = JSON.parse(reply![1]);
+    expect(parsed).toMatchObject({ version: 9, ...fields });
+    if (text === translation || text === arbitration) {
+      if (path === "/desk/ask") {
+        expect(Object.keys(parsed).sort()).toEqual([
+          "document", "expires_at", "kind", "language", "lease", "passages", "project", "round", "status", "version",
+        ]);
+        expect(parsed).toMatchObject({ lease: expect.any(String), expires_at: expect.any(Number),
+          document: "sample/notes/d001", project: "sample", language: "pt", round: expect.any(String) });
+        expect(parsed.passages).toEqual([{ id: "sample/notes/p001/l1",
+          ...(text === arbitration ? { text: "Papel claro [illegible]", a: "Light-coloured paper [illegible]",
+            b: "Transparent paper [illegible]" } : { text: "4 de maio de 1977 [illegible]" }) }]);
+      } else {
+        expect(parsed).toEqual({ version: 9, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
+        expect(text).toContain('passages:[{id:"sample/notes/p001/l1",text:$p1');
+        if (text === arbitration) expect(text).toContain("question:$question");
+      }
+    }
+    if (text === cutting && path === "/desk/send") {
+      expect(example.slice(0, reply!.index)).toMatch(/["']?documents["']?\s*:/);
+    }
+  }
+  expect(requestExample(second, "/desk/return")).toMatch(/["']?reason["']?\s*:\s*"boundary"/);
 });

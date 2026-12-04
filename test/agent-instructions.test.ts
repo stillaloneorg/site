@@ -6,6 +6,70 @@ import { countingDb } from "./helpers/sign-in";
 const origin = "https://staging.stillalone.org";
 const env = bindings as Cloudflare.StagingEnv;
 
+const block = `On a reading or second-reading job, write each page's text from its image,
+in the page's own language. Keep the
+words, spelling, errors, capitals, abbreviations, punctuation and line breaks
+as they are. Do not translate, correct, summarise, explain or comment. Never
+complete a word, number or line from knowledge: text you cannot see is a gap.
+If a line runs off the edge of the page, stop where the ink stops.
+Use only these marks, in English and exactly in this form:
+  [illegible]           a word or stretch you cannot read, one per stretch
+  [?word?]              a word you can partly read, with your best reading
+  [redacted]            text blacked out, whited out or cut away
+  [redacted: label]     the same, with the label printed on or beside the bar
+  [handwritten: text]   handwriting; the other marks apply inside it
+  [stamp: text]         the text of a stamp or seal
+  [folio: text]         a sheet or page number added to the page; see (a)
+  [signature]           a signature whose name you cannot read; write a
+                        readable one as [handwritten: name]
+  [image: description]  a photograph, drawing, map or diagram, with its labels
+  [x] and [ ]           a ticked or crossed box, and an empty box
+  [blank page]          a page with nothing left to write but sheet numbers
+Put nothing else in square brackets: no position, colour, size, ink or comment.
+Printed or typed text, including headings, the document's own page numbers
+and classification words, goes where it stands as plain text. If you cannot
+tell whether something is printed or stamped, treat it as printed.
+The document's own handwriting, such as a handwritten letter, a filled-in
+field, a signature, a correction or an insertion, goes where it stands, even
+in a margin, each line as [handwritten: text] (an unreadable signature is
+[signature]). A stamp that fills in a field, such as a date after "Date:",
+goes there as [stamp: text].
+Tables: one row per line, cells separated by " | ". No | at the start or
+end of a row, and no ruling row. Write a word printed with spaces between
+its letters as one word.
+Then apply these rules, in this order, to additions: things on the page
+that are not the document's own text. Every other mark stays where it stands.
+  (a) A number added in a margin or corner to count the sheets or pages of
+      the file, alone or with a file code, however it was made (by hand,
+      stamp or numbering machine): write it as [folio: text], as the first
+      line of the page's text. Copy it exactly as written, with its
+      punctuation, any file code and any label written with it, such as
+      "p." or "fls."; leave out initials or a signature beside it. Add,
+      drop, expand or reorder nothing: write 0012 as 0012, not 12. If you
+      cannot read all of it, write [folio: [?your best reading?]] (the
+      whole number inside one [?…?]); if you can read none of it, write
+      [folio: [illegible]]. A number typed in the document's own header
+      or footer is its own page number, not a sheet number; if you cannot
+      tell, treat it as the document's own.
+      If more than one number counts the sheets, or one is crossed out,
+      write each as its own [folio: text] line, top to bottom and then
+      left to right. Do not say that a number is crossed out.
+  (b) Any other stamp, including classification, declassification,
+      receipt and registry stamps: keep it as [stamp: text]. Inside it,
+      use only [illegible] and [?word?], copy handwriting as part of its
+      text, and leave out an unreadable signature. A stamp you cannot read
+      at all is [stamp: [illegible]]; a stamp or seal with no words is
+      left out.
+  (c) Any other handwritten note: keep it as [handwritten: text].
+  (d) Holes, staples, tape, stains, folds, the edges of the scan, and
+      ticks, lines or underlining outside a box: leave them out.
+Write each kept addition as one line, joining its parts with single spaces,
+top to bottom and then left to right.
+Sheet numbers come first. The other kept additions come after the page's own
+text, ordered by the top edge of each addition, and left before right at
+the same height. If nothing is left to write, write [blank page]. If only
+sheet numbers are left, write [blank page] after them.`;
+
 async function instructions() {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
@@ -29,6 +93,7 @@ it("The file is served with its version", async () => {
   expect(file.match(/^\d+\. .+$/gm)).toEqual([
     "1. Before you start", "2. Pairing", "3. Your key", "4. What you declare", "5. Suggested models", "6. Replies",
     "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back", "11. Cutting a file",
+    "12. A second reading", "13. A translation", "14. An arbitration",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -37,6 +102,43 @@ it("The file is served with its version", async () => {
   const addresses = file.match(/https?:\/\/[^\s'"]+/g) ?? [];
   expect(addresses.length).toBeGreaterThan(0);
   for (const address of addresses) expect(new URL(address.replace(/\.$/, "")).origin).toBe(origin);
+});
+
+it("The file carries the rules at the new version", async () => {
+  const file = await instructions();
+  expect(file.split("\n")[1]).toBe("Version: 9");
+  expect(file).toContain("select(.version == 9)");
+  const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
+  expect(versions).toHaveLength(15);
+  for (const match of versions) expect(match[1]).toBe("9");
+
+  const sections = file.split(/^(?=\d+\. )/m);
+  const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
+  expect(section9).toBeDefined();
+  expect(section9).toContain(block);
+  expect(file.split("On a reading or second-reading job, write each page's text from its image,").length - 1).toBe(1);
+  expect(section9).toContain("/desk/send");
+  expect(section9!.includes("Send a second reading the same way.\n\n" + block + "\n\nSave each page's text")).toBe(true);
+  const section12 = sections.find(part => part.startsWith("12. A second reading\n"));
+  expect(section12).toBeDefined();
+  expect(section12!.slice("12. A second reading\n".length).trimStart().startsWith("Write the pages by the rules in section 9.")).toBe(true);
+  const secondReading = section12!.replace(/\s+/g, " ");
+  expect(secondReading).toContain("Write the pages by the rules in section 9.");
+  expect(secondReading).not.toContain("Read the pages as you would for a first reading");
+  expect(block).not.toMatch(/[\w.-]+\/[\w.-]+\/[pd]\d+/);
+  for (const line of block.split("\n")) expect(line).not.toMatch(/^\d+\./);
+});
+
+it("The served file names the new rule", async () => {
+  const file = await instructions();
+  const sections = file.split(/^(?=\d+\. )/m);
+  const section7 = sections.find(part => part.startsWith("7. Getting a job\n"));
+  const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"));
+  expect(section7?.replace(/\s+/g, " ")).toContain("collections being prepared for cutting");
+  expect(section11?.replace(/\s+/g, " ")).toContain("not open yet");
+  const reply = await app.request(new Request(origin + "/desk/ask", { method: "POST" }), undefined, env);
+  expect(reply.status).toBe(401);
+  expect(file.split("\n")[1]).toBe("Version: " + (await reply.json<{ version: number }>()).version);
 });
 
 it("The file names no model", async () => {
