@@ -83,7 +83,7 @@ Skip SHALL move to the next line without any write, and a skipped line SHALL not
 #### Scenario: The next line is drawn with the held answers counted and stores nothing
 - **GIVEN** a person with 2 lines settled in the sitting, 20 points, 4 lines waiting and 100 points this month
 - **WHEN** the person requests the next line with `held=9&held=12`, and then without `held`
-- **THEN** the first page shows 4 settled, 40 pts, 2 lines waiting, 120 points in the header and two more bars of 9 and 12 seconds, the second page shows 2 settled, 20 pts, 4 lines waiting and 100 points, and no event or ledger row was written
+- **THEN** the first page shows 4 settled, 40 pts, 4 lines waiting (the totals row as read), 120 points in the header and two more bars of 9 and 12 seconds, the second page shows 2 settled, 20 pts, 4 lines waiting and 100 points, and no event or ledger row was written
 
 #### Scenario: A refused held post shows its refusal and corrects the counts
 - **GIVEN** a person on a line with the script, the line settled by someone else before the five seconds end, and no further line for the person
