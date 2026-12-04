@@ -2,8 +2,10 @@
 const counts = {
   agents_24h: "(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)",
   // Recounted every fifth minute (P242 "345.2a"); in between the stored count is kept, and none is a gap.
-  documents_known: `CASE WHEN CAST(?1 / 60 AS INTEGER) % 5 = 0 THEN (SELECT count(DISTINCT document) FROM units
+  // A document with a held page leaves the count, as it leaves documents_finished (row 16 D-4).
+  documents_known: `CASE WHEN CAST(?1 / 60 AS INTEGER) % 5 = 0 THEN (SELECT count(*) FROM (SELECT document FROM units
     WHERE document NOT LIKE '%/d000' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
+    GROUP BY document HAVING count(*) FILTER (WHERE text_use = 'held') = 0)
   ) ELSE (SELECT data ->> '$.documents_known' FROM totals WHERE id = 1) END`,
   collections_open: "(SELECT count(*) FROM projects WHERE kind = 'collection' AND state = 'open')",
   science_open: "(SELECT count(*) FROM projects WHERE kind <> 'collection' AND state = 'open')",

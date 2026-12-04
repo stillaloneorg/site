@@ -18,6 +18,7 @@ type Family = typeof families[number];
 type CollectionCounts = {
   pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number;
   pages_to_read: number; pages_translated: number; lines_open: number; pages_scan_shown: number;
+  documents_known: number; documents_finished: number;
   second_by_family: Record<Family, number>;
   oldest: { document: string; pages: number; read: "first" | "second"; barred: Family[] }[];
 };
@@ -27,6 +28,7 @@ function zeroCounts(): CollectionCounts {
   return {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0,
     pages_to_read: 0, pages_translated: 0, lines_open: 0, pages_scan_shown: 0,
+    documents_known: 0, documents_finished: 0,
     second_by_family: { claude: 0, gpt: 0, gemini: 0, grok: 0, muse: 0, other: 0 }, oldest: [],
   };
 }
@@ -176,7 +178,7 @@ describe("counts", () => {
       .toEqual({ as_of: fifth, values: { agents_24h: 3, documents_known: 1, collections_open: 2, science_open: 2 } });
   });
 
-  it("Finished documents remain known when all their pages are held", async () => {
+  it("A document with a held page leaves both documents_known and documents_finished (row 16 D-4)", async () => {
     await project();
     await addPage("held-a", { text: "held", state: "finished" });
     await addPage("held-b", { text: "held", state: "finished" });
@@ -188,7 +190,7 @@ describe("counts", () => {
     }
     await publishTotals(db, fifth);
     const { values } = await readTotals(db, ["documents_known", "documents_finished"]);
-    expect(values).toEqual({ documents_known: 2, documents_finished: 2 });
+    expect(values).toEqual({ documents_known: 1, documents_finished: 1 });
     expect(values.documents_known).toBeGreaterThanOrEqual(values.documents_finished!);
   });
 
@@ -310,9 +312,9 @@ describe("counts", () => {
     await project("empty");
     await project("paused", "paused");
     await project("science", "open", "checking");
-    expect(await writeCollectionTotals(db, at)).toBe(1);
+    expect(await writeCollectionTotals(db, at)).toBe(2);
     expect(await collectionRow("empty")).toEqual({ collection: "empty", as_of: at, data: zeroCounts() });
-    expect(await rows("SELECT collection FROM collection_totals")).toEqual([{ collection: "empty" }]);
+    expect(await rows("SELECT collection FROM collection_totals ORDER BY collection")).toEqual([{ collection: "empty" }, { collection: "paused" }]);
     // Shares have no stored field: these measured zero numerators and denominator produce 0 % in the page layer.
   });
 
@@ -427,14 +429,32 @@ describe("counts", () => {
     }
   });
 
-  it("The collection rewrite removes a collection that is no longer open", async () => {
+  it("The collection rewrite keeps open and paused collections and removes one that is neither (row 16 D-4)", async () => {
     await project();
     await project("remaining");
     expect(await writeCollectionTotals(db, at)).toBe(2);
     await db.exec("UPDATE projects SET state = 'paused' WHERE id = 'archive'");
-    expect(await writeCollectionTotals(db, at + 300)).toBe(1);
+    expect(await writeCollectionTotals(db, at + 300)).toBe(2);
+    await db.exec("UPDATE projects SET state = 'approved' WHERE id = 'remaining'");
+    expect(await writeCollectionTotals(db, at + 600)).toBe(1);
     expect(await rows("SELECT collection, as_of FROM collection_totals ORDER BY collection"))
-      .toEqual([{ collection: "remaining", as_of: at + 300 }]);
+      .toEqual([{ collection: "archive", as_of: at + 600 }]);
+  });
+
+  it("Per-collection documents leave out held documents and ignore open lines and events (row 16 D-4)", async () => {
+    await project();
+    await addPage("done-a", { state: "finished", settled: at - 2 });
+    await addPage("done-b", { state: "finished", settled: at - 2 });
+    await addPage("held", { document: "archive/file/d002", text: "held", state: "finished" });
+    await addPage("open", { document: "archive/file/d003", state: "waiting" });
+    for (const id of ["l1", "l2", "l3"]) await line(id, "open");
+    await addPage("uncut", { document: "archive/file/d000" });
+    for (const [key, document] of [["one", "archive/file/d001"], ["again", "archive/file/d001"], ["held", "archive/file/d002"]]) {
+      await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document)
+        VALUES (?, 'finished', 'merged', ?, ?)`).bind(at, key, document).run();
+    }
+    await writeCollectionTotals(db, at);
+    expect((await collectionRow()).data).toMatchObject({ documents_known: 2, documents_finished: 1, pages_known: 4, lines_open: 3 });
   });
 
   it("Unreadable and held first readers do not bar a family's second read", async () => {

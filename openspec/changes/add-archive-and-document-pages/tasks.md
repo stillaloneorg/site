@@ -1,6 +1,6 @@
 ## 1. Before the build
 
-- [ ] 1.1 Confirm row 23 (`add-home-and-work`) is merged on `main` (row 14 and M-15 are, 922bb2d); read its merged `collection_totals` producer and follow it where it differs from its design (A-1). Take the next free migration number (A-2).
+- [x] 1.1 Confirm row 23 (`add-home-and-work`) is merged on `main` (row 14 and M-15 are, 922bb2d); read its merged `collection_totals` producer and follow it where it differs from its design (A-1). Take the next free migration number (A-2).
 - [ ] 1.2 Check that FTS5 with `unicode61 remove_diacritics 2` works in the Workers test pool and on the staging database (one throwaway table, dropped). If either refuses it, stop and report to the integrator before writing the index.
 - [x] 1.3 Fred's answers to round 4, every departure and Questions 1 and 2 are recorded in `design.md` → Answers (P183, P205, 2026-12-04); build each as recorded.
 - [x] 1.4 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
@@ -24,7 +24,7 @@
 - [x] 3.10 Proof: E6 commit and pull request linked in the environment's archive; stamp null, pending nightly ("Waiting for the nightly stamp since …", text check shown, stamp check left out), pending bitcoin, stamped (02:30 UTC), failed read (verify box left out); the text check at the E6 commit and the stamp check at the confirmed E9's `ref`; the archive folder path; About's `#citing` and `#verify`.
 - [x] 3.11 Review scope: signed out → sign in → `/review/line?document=<id>` kept by `safeNext` and re-encoded; duplicate or extra parameters, encoded delimiters, a malformed id or `d000` fall back to `/review`, an external target still to `/`; the document carried through skip, submit and resume; the last line settled meanwhile gives "No lines are waiting in this document."; own-agent lines never offered.
 - [x] 3.12 Reader and record: the audit's per-page byte lengths split the raw files (CRLF, multibyte, marker-like lines); typed, multi-line and flagged choices; a document with no English block; contributor count left out with a `former volunteer`; the citation's copied form.
-- [ ] 3.13 Collection totals: paused rows; global and per-collection `documents_known` and `documents_finished` both leave out held documents; per collection unaffected by the number of open lines or events; Home and Work output unchanged.
+- [x] 3.13 Collection totals: paused rows; global and per-collection `documents_known` and `documents_finished` both leave out held documents; per collection unaffected by the number of open lines or events; Home and Work output unchanged.
 - [x] 3.14 The route audit in `test/tracking.test.ts` lists the new routes; keyboard use and both themes on both pages.
 - [x] 3.15 Descriptions ready (D-19): fixtures with no field and with every field filled; the id as title, no subtitle, date, issuer or chips, "Three ways in." and no Years door while empty; title, subtitle, facts line, chips, the Years door, filter and histogram and "Four ways in." when filled; a held dated document leaves the Years door hidden.
 - [x] 3.16 Head slot (D-20): description, canonical without a query (results to `/archive`), one JSON-LD block with `</script>` in a value escaped, no document text before publication; another page's head unchanged.
@@ -54,7 +54,7 @@
 
 ## 7. Shared edits
 
-- [ ] 7.1 `documents_finished` and row 23's `documents_known` in `src/desk/totals.ts` leave out held documents (one population); row 23's `collection_totals` producer gains paused rows and the two per-collection counts as separate subqueries (D-4).
+- [x] 7.1 `documents_finished` and row 23's `documents_known` in `src/desk/totals.ts` leave out held documents (one population); row 23's `collection_totals` producer gains paused rows and the two per-collection counts as separate subqueries (D-4).
 - [x] 7.2 `nextLine` document filter, Review passing `document`, `safeNext`'s one exception, and, when M-15 is on `main`, the same filter in `publicLine` and its sign-in link (D-12).
 - [x] 7.3 About `#citing` and `#verify` (D-11, D-14).
 - [x] 7.4 `scripts/reset-db.sh` skips the FTS5 shadow tables (names whose parent is a virtual table); check the DROP list it builds against a local D1 with the migration applied and record the result (never run it on the shared staging database for this check).
