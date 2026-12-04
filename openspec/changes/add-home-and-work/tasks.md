@@ -1,6 +1,6 @@
 ## 1. Before code
 
-- [ ] 1.1 Fred answered (a) to all eleven departures (P168, 2026-12-03) and the second review's Q1 to Q4 (P175, 2026-12-03: 1a, 2a, 3a, 4b); `design.md` "Answers" is the reference, and its words N1 to N13 and the six Points lines are approved as quoted. Check that the build of `match-review-mockup` is on `main` (pull request 94 merged only its proposal); practice reuses its line screen and its three practice lines, and it adds `v3/tokens.css`. If it is missing, stop and ask. Q5 of design "Review notes" (the mini ticket of a document with more than one barred family) must be answered and recorded under "Answers" before task 4.2.
+- [ ] 1.1 Fred answered (a) to all eleven departures (P168, 2026-12-03) and the second review's Q1 to Q4 (P175, 2026-12-03: 1a, 2a, 3a, 4b); `design.md` "Answers" is the reference, and its words N1 to N13 and the six Points lines are approved as quoted. Check that the build of `match-review-mockup` is on `main` (pull request 94 merged only its proposal); practice reuses its line screen and its three practice lines, and it adds `v3/tokens.css`. If it is missing, stop and ask. Q5 is answered (P183, P186, 2026-12-04) and recorded in design "Answers to the third review's question": the second-read mini ticket's words are built as quoted there once Fred approves them with this proposal.
 - [ ] 1.2 Copy the three approved mockups (`SA/13-design/round3-row23/home-fold-a.html`, `work.html`, `practice.html`) and their `shots/` into the build's scratch folder. They are the reference for every task below. Record each file's SHA-256 in the pull request.
 - [ ] 1.3 Port the drawings from the mockups' own markup and generator as inline SVG components in `src/home/art.tsx` (design D-1):
   - the six collection pictures (card, tile, ticket and opened-row placements);
@@ -78,7 +78,8 @@
   - the hint only with live reading or second-reading leases (including a person whose only job is a second read), and its singular;
   - without script: choosing Portuguese, then pressing Enter in the search box or changing the family keeps `lang=Portuguese` (one `lang` per submission), and clicking another chip sends that chip's language; `?open=<id>` opens a row that is not the first;
   - the paused desk notice;
-  - family chips and "open to any model" (departure 3), and the mini tickets' "needs a reader" and "needs a second reader, not <family>" with no year (departures 1 and 3);
+  - family chips and "open to any model" (departure 3), and the mini tickets' "needs a reader" with no year (departures 1 and 3);
+  - the second-read mini ticket (Q5, P183, P186), from a fixture copy of `src/benchmark/data.json`: one barred family, two barred families, three joined "A, B and C", `other` as "Other", one eligible family named alone, and the fallback with no model and no link; "See the benchmark" links `/benchmark`; an unranked row (fewer than three complete runs) is never recommended; Gemini counts as Google, not `other`;
   - no Discussion, Repository or Collection page link (departure 6);
   - Join to `/docs#start` and "How points work" to `/docs#points` (departure 11).
 - [ ] 2.10 Practice:
@@ -121,7 +122,7 @@
 ## 4. Pages
 
 - [ ] 4.1 `src/home/page.tsx`: Home, section by section as design D-4, with `public/assets/home/v1/home.css` and `shelf.js`.
-- [ ] 4.2 `src/home/work.tsx`: Work as design D-5, with `work.css` and `work.js`.
+- [ ] 4.2 `src/home/work.tsx`: Work as design D-5, with `work.css` and `work.js`. The second-read mini ticket's words follow design Q5 (P183, P186); `src/benchmark/page.tsx` exports `models`, `name` and `ranked` for them and renders nothing different.
 - [ ] 4.3 `src/home/practice.tsx`: practice as design D-6, with `practice.css` and `practice.js` (its size measured and recorded, design D-6).
 - [ ] 4.4 `public/assets/static-pages/v2/pages.js` (design D-11). Home's film is its own drawn markup with the `data-film` contract; `src/design/film.tsx` and `pages.css` are not changed.
 - [ ] 4.5 `src/index.tsx`: remove the placeholder route, and add one `// row 23` block for `/`, `/work` and `/practice`.

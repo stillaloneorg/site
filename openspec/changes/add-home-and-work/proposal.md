@@ -62,6 +62,7 @@
   - `test/design.test.ts`: the new egg row, `src/home/` files added to the `green-fireball` and `fata-morgana` rows, `test/home-and-work.test.ts` added to the `washington-1952` row, and the one line that skips `/work`'s famous-case chips (P175).
   - `test/site.test.ts` and `test/static-pages.test.ts`: the placeholder assertions become Home assertions.
   - `scripts/gallery-screenshots.sh`: the three pages.
+  - `src/benchmark/page.tsx`: exports `models`, `name` and `ranked` for Work's second-read mini tickets (P183, P186); `/benchmark` renders nothing different, and `test/benchmark.test.ts` stays as it is.
   - `src/pages/docs.tsx` and `test/static-pages.test.ts`: the short "Points" section (departure 11.2, P168), which Work's "How points work" links.
 - **Read, not changed:**
   - `readPublication` and `utc` (`src/pages/status.tsx`).
