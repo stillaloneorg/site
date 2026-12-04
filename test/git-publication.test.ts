@@ -526,6 +526,52 @@ describe("archive publication ticks", () => {
     expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note });
   });
 
+  it("a 409 on the merge also frees the tick's merge for the next row", async () => {
+    const [first, second] = await verifiedPublications("us-second");
+    archive.status("PUT", `pulls/${first.pr}/merge`, 409);
+    const before = archive.archiveCalls.length;
+    await expect(tick(503)).rejects.toThrow(`Archive GitHub HTTP 409 (document ${(await hash(first.document)).slice(0, 16)})`);
+    expect(archive.archiveCalls.slice(before).filter(r => r.method === "PUT").map(r => r.url.pathname))
+      .toEqual([first, second].map(row => `/repos/stillaloneorg/archive-staging/pulls/${row.pr}/merge`));
+    expect(archive.pulls.get(first.pr)!.merged).toBe(false); expect(archive.pulls.get(second.pr)!.merged).toBe(true);
+  });
+
+  it("never counts a run of another head or event, even when GitHub ignores the filters", async () => {
+    await sourceDocument(); await tick(); const original = (await row())!;
+    archive.ignoreRunFilter = true;
+    archive.verify(original.head, "success", "completed", "push"); archive.verify("f".repeat(40));
+    await tick(501);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "ok", note: null });
+    expect(archive.mergeBodies).toHaveLength(0); expect(archive.pulls.get(1)!.state).toBe("open");
+    archive.verify(original.head); archive.verify("f".repeat(40), "failure");
+    await tick(502); expect(archive.mergeBodies).toHaveLength(1); expect(archive.pulls.get(1)!.merged).toBe(true);
+  });
+
+  it("never merges on a cancelled, skipped, neutral or timed-out run", async () => {
+    await sourceDocument(); await tick(); const id = archive.verify((await row())!.head, "cancelled");
+    const note = `Verify archive failed (document ${(await hash(document)).slice(0, 16)})`;
+    for (const [n, conclusion] of ["cancelled", "skipped", "neutral", "timed_out", "action_required"].entries()) {
+      archive.rerun(id, conclusion);
+      await expect(tick(501 + n)).rejects.toThrow(note);
+    }
+    expect(archive.mergeBodies).toHaveLength(0); expect(archive.pulls.get(1)!.state).toBe("open");
+    expect((await row())!.state).toBe("open"); expect(await finished()).toHaveLength(0);
+  });
+
+  it("refuses a comparison with a wrong blob or a modified document file", async () => {
+    await sourceDocument(); await tick(); const original = (await row())!; archive.verify(original.head);
+    const complete = await comparisonFiles(original.head), target = root + "d001.md";
+    expect(complete.some(file => file.filename === target && file.status === "added")).toBe(true);
+    const note = `Archive head moved (document ${(await hash(document)).slice(0, 16)})`;
+    for (const [n, change] of [{ sha: "e".repeat(40) }, { status: "modified" }].entries()) {
+      archive.compareFiles.set(original.head, complete.map(file => file.filename === target ? { ...file, ...change } : file));
+      await expect(tick(501 + n)).rejects.toThrow(note);
+    }
+    expect(archive.mergeBodies).toHaveLength(0); expect(archive.pulls.get(1)!.state).toBe("open");
+    archive.compareFiles.delete(original.head); await tick(503);
+    expect(archive.mergeBodies).toHaveLength(1);
+  });
+
   it("The pause stops opening and merging but not confirming", async () => {
     const verified = await onlyEnglish(); await tick();
     const handMerged = await english("us-merged"); await tick(501);

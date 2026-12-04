@@ -6,7 +6,7 @@ type Commit = { sha: string; tree: { sha: string }; parents: { sha: string }[]; 
 type Pull = { number: number; state: "open" | "closed"; merged: boolean; merge_commit_sha: string | null;
   created_at: string; merged_at: string | null;
   head: { ref: string; sha: string; repo: { full_name: string } }; base: { ref: string; repo: { full_name: string } }; title: string; body: string };
-type WorkflowRun = { id: number; head_sha: string; event: "pull_request"; status: string; conclusion: string | null };
+type WorkflowRun = { id: number; head_sha: string; event: string; status: string; conclusion: string | null };
 
 async function objectId(kind: string, bytes: Uint8Array) {
   const header = encoder.encode(`${kind} ${bytes.length}\0`), data = new Uint8Array(header.length + bytes.length);
@@ -27,6 +27,7 @@ export class FakeArchive {
   closeMerged = false;
   closeMerged422 = false;
   ignoreHead = false;
+  ignoreRunFilter = false;
   truncateNextTree = false;
   private files = new Map<string, Files>();
   private overrides = new Map<string, { status: number; headers?: HeadersInit }>();
@@ -43,9 +44,9 @@ export class FakeArchive {
   get writes() { return this.archiveCalls.filter(r => r.method !== "GET"); }
   get archiveCalls() { return this.requests.filter(r => r.url.pathname.startsWith(this.prefix)); }
   close(pr: number) { this.pulls.get(pr)!.state = "closed"; }
-  verify(head: string, conclusion: string | null = "success", status = "completed") {
+  verify(head: string, conclusion: string | null = "success", status = "completed", event = "pull_request") {
     const id = this.runs.length + 1;
-    this.runs.push({ id, head_sha: head, event: "pull_request", status, conclusion });
+    this.runs.push({ id, head_sha: head, event, status, conclusion });
     return id;
   }
   rerun(id: number, conclusion: string | null, status = "completed") {
@@ -177,7 +178,7 @@ export class FakeArchive {
     if (method === "GET" && route === "actions/workflows/verify.yml/runs") {
       const head = url.searchParams.get("head_sha");
       if (!head || url.searchParams.get("event") !== "pull_request") throw new Error("Expected head and event filters");
-      const workflow_runs = this.runs.filter(run => run.head_sha === head).sort((a, b) => a.id - b.id);
+      const workflow_runs = this.runs.filter(run => this.ignoreRunFilter || run.head_sha === head && run.event === "pull_request").sort((a, b) => a.id - b.id);
       return Response.json({ total_count: workflow_runs.length, workflow_runs });
     }
     if (method === "GET" && route.startsWith("compare/main...")) {

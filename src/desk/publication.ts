@@ -402,9 +402,10 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
       const run = object(item);
       if (!Number.isSafeInteger(run.id) || typeof run.status !== "string"
         || (run.conclusion !== null && typeof run.conclusion !== "string")) throw replyError();
-      return { id: run.id as number, status: run.status, conclusion: run.conclusion };
+      return { id: run.id as number, status: run.status, conclusion: run.conclusion, mine: run.head_sha === head && run.event === "pull_request" };
     });
-    return runs.sort((a, b) => b.id - a.id)[0] ?? null;
+    // The query filters are GitHub's; a run of another head or event never counts even if they are ignored.
+    return runs.filter(run => run.mine).sort((a, b) => b.id - a.id)[0] ?? null;
   };
   const brings = async (head: string, files: StoredFiles) => {
     const value = object(await request("GET", "compare/main..." + encodeURIComponent(head)));
