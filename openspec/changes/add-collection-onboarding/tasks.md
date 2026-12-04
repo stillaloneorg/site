@@ -1,22 +1,23 @@
 ## 1. Before code
 
-- [ ] 1.1 Wait for Fred's answers to Open Questions 1 to 3 and his approval of the proposal. Build only the defaults (a) unless he chooses otherwise; record his answers in `design.md`.
+- [x] 1.1 Fred's answers (P201, 2026-12-04: 308.1a, 308.2a, 308.3) are recorded in `design.md` → Answers.
+- [ ] 1.1a Fred's approval of the proposal.
 - [ ] 1.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
 - [ ] 1.3 Read the landed state of rows 14, 16, 23 and 27 and of `match-review-mockup` at build time: the next free `agents.txt` version, any new key or predicate in `publishTotals`, and whether row 27's removal route exists (the runbook's Brazil step names it either way).
-- [ ] 1.4 On staging, merge one invented 1,500-page list to `index-staging` with today's code and record whether the mirror applies it, its D1 statements and rows. If it applies, drop D-3 and the 100-list cap (and tasks 3.1 and 5.4) and record it in `design.md`.
-- [ ] 1.5 Run the page rule and the render check on the PURSUE fact sheet's 13 sample files; record how many pass; if many fail, take PURSUE's route back to Fred before building.
+- [ ] 1.4 On staging, merge one invented 1,500-page list to `index-staging` with today's code and record whether the mirror applies it, its D1 statements and rows. If it applies, drop D-3 and the 100-list cap (and tasks 3.1 and 5.4; the cap becomes row 05's fewer than 200 everywhere) and record it in `design.md`.
+- [ ] 1.5 Run the page rule and the render check on the PURSUE fact sheet's 13 sample files [measured: PURSUE fact sheet]; record how many pass; if many fail, take PURSUE's route back to Fred before building.
 
 ## 2. Tests first: desk (`test/collection-onboarding.test.ts`, Workers pool, `test/desk-fixtures.ts`, `test/registry-github-fake.ts`)
 
-- [ ] 2.1 An approved collection with one uncut file: a project agent's unnamed ask gets the cutting job; its named ask for that collection gets it too; an ordinary agent's unnamed ask gets `no_work` and its named ask `project_paused`; a guessed lease id gets `not_your_lease`.
-- [ ] 2.2 The project agent keeps the lease across a minute sweep (not ended as `project_paused`), fetches each shown scan, sends the cut and receives receipts; a repeated send returns the same receipts; a repeated ask returns `lease_held`; an `unreadable` return works; the lease expires normally when not kept; removing the owner's project mark ends it at the next sweep; a lease whose project row is missing gets `project_paused`. No ledger row is written.
+- [ ] 2.1 An approved collection with one uncut file: a project agent's unnamed ask gets the cutting job; its named ask for that collection gets it too; an ordinary agent's unnamed ask gets `no_work` and its named ask `project_paused`; a guessed lease id gets `not_your_lease` on keep, send and scan, and the ordinary agent's owner cannot fetch the collection's scans from Review.
+- [ ] 2.2 The project agent keeps the lease across a minute sweep (not ended as `project_paused`), fetches each shown scan, sends the cut and receives receipts; a repeated send returns the same receipts; a repeated ask returns `lease_held`; an `unreadable` return works; the lease expires normally when not kept; removing the owner's project mark refuses keep, scan and a new cut at once and ends the lease at the next sweep, while a repeated identical send still returns its receipts; a lease whose project row is missing gets `project_paused`. No ledger row is written.
 - [ ] 2.3 On an approved collection no reading, second-reading, English or settling job is offered to anyone, and a project agent with no uncut file left gets `no_work`.
 - [ ] 2.4 A file whose pages are all held, and a file with no image and no link, are never offered for cutting (open or approved), and a direct take of one is refused; an older wholly held file does not hide a newer readable one; a taken file's offered map still lists its held pages as `none`.
 - [ ] 2.5 Pause with a pending recut: an open collection with a boundary-returned document is paused (no cut offered) and resumed; the recut is offered again and the file's pages are not offered for reading until it lands.
 - [ ] 2.6 Pause after all reading: resume succeeds, the desk offers no new job for it, and held pages stay held.
-- [ ] 2.7 Totals (`test/shared-totals.test.ts` or the new file): a draft and an approved collection add nothing to any total; opening adds their non-held pages to `pages_known`; pausing keeps them; a held page counts in none of these states; units with no `projects` row still count. `test/registry-pages.test.ts`'s held-page case moves its project to `open`.
+- [ ] 2.7 Totals (`test/shared-totals.test.ts` or the new file): a draft and an approved collection add nothing to any unit count (`first_event_at` and `project_readers_last_seen` are clock fields, not counts); opening adds their non-held pages to `pages_known`; pausing keeps them; a held page counts in none of these states; units with no `projects` row still count. `test/registry-pages.test.ts`'s held-page case moves its project to `open`.
 - [ ] 2.8 An unnamed project ask takes an uncut file of an open collection before an older file of an approved one; a project agent naming an approved collection after a lost race gets the cut or `no_work`, never `project_paused`.
-- [ ] 2.9 An approved collection with a live cutting lease is absent from Rankings, Analytics, Review, Translation flags and Roadmap and shows on the project owner's Dashboard only.
+- [ ] 2.9 An approved collection with a live cutting lease is absent from Rankings, Analytics, Review and Translation flags, leaves a Roadmap entry bound to it showing its planned stage unchanged, and shows on the project owner's Dashboard only.
 
 ## 3. Tests first: mirror (`test/registry-sync.test.ts`, `test/registry-pages.test.ts`)
 
@@ -28,7 +29,7 @@
 - [ ] 4.1 The dry run (single file and inventory) reads no credential, sends no request to the bucket or Cloudflare's API, leaves the checkout unchanged, removes its temporary folder, and prints the counts, bytes, requests, flagged pages and repeated fingerprints of D-4; with a shown row last in the batch, nothing is sent before every row passed.
 - [ ] 4.2 A wrong `--env`, an origin naming the other environment's repository, and a non-loopback endpoint override each stop before the credential is read.
 - [ ] 4.3 Production: a link-only inventory writes lists with no credential and no request to the bucket; `--apply` on a batch with a shown page stops with "No production scan token exists before the launch rehearsal." before any request, even when a production credential exists in `cred`.
-- [ ] 4.4 Inventory: more than 100 rows, an inventory inside the checkout, a bad header, a name publication refuses (`a..b`, leading `.`, over 100 bytes), a name equal to another list except for case, a symbolic-link source, an unsupported source type, a link-only row without `pages`, and an `http://` or credential-bearing holder address on a list with a `holder_link` page are each refused with the row named; a `holder_link` default with a shown exception reads its source; a held range on production `br-an` keeps `holder_link`; a held range on a shown file gives `scan: none`.
+- [ ] 4.4 Inventory: more than 100 rows (199 if task 1.4 drops D-3), an inventory inside the checkout, a bad header, a name publication refuses (`a..b`, leading `.`, over 100 bytes), a name equal to another list except for case, a symbolic-link source, an unsupported source type, a link-only row without `pages`, and an `http://` or credential-bearing holder address on a list with a `holder_link` page are each refused with the row named; a `holder_link` default with a shown exception reads its source; a held range on production `br-an` keeps `holder_link`; a held range on a shown file gives `scan: none`.
 - [ ] 4.4a The inventory is tab-separated; a tab inside a field, a missing column and an unknown header are refused; the dry run prints each link-only page count.
 - [ ] 4.5 A single JPEG and a single PNG load as one-page files stored byte for byte; an inventory row with a shown page and no `source` is refused; the single-file mode without `--source` still downloads `--url`.
 - [ ] 4.6 The PURSUE fixture (an invented image in `r03-X` and an invented PDF in `r04-X` with the same holder id) and the Denmark fixture (an invented part whose pages 1–10 repeat another part's 81–90 byte for byte) produce the expected lists and counts. Render check: a PDF with a box drawn over its image is flagged and refused at apply until held or checked; a PDF with an invisible OCR layer and the staging dossier's pages are not flagged.
@@ -62,3 +63,7 @@
 ## 8. Knowledge layer
 
 - [ ] 8.1 `docs/scans-and-sync-cost.md` (its D1 batch note, with task 1.4's result), `README.md` (the loader command, whose default becomes a dry run), `CLAUDE.md` ("Where things live": loader, runbook, opening check; "State": cutting before opening, totals), `AGENTS.md`, `docs/decisions.md` (D-1 to D-3 and Fred's answers).
+
+## 9. Launch dependency (not built here)
+
+- [ ] 9.1 Blue Book opens through its own change, `add-blue-book-images` (308.3): a sample measurement first (formats, sizes, reading quality, load time and cost), its measured costs to Fred before anything is built or paid. This change builds nothing for folders of page images or JPEG 2000.

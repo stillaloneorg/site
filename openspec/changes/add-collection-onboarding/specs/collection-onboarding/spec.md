@@ -67,7 +67,7 @@ With `--apply` the loader SHALL repeat every check, SHALL upload each missing sh
 - **THEN** every page already stored is skipped and the remaining lists are written
 
 ### Requirement: Loader inputs and targets
-The loader SHALL accept one file by flags or an inventory kept outside the index checkout (at most 100 files for a dry run or apply), SHALL accept PDFs and single JPEG or PNG files as sources, SHALL write link-only lists from a given page count without reading a source, SHALL give held pages `text: held` and, on a file whose default scan is `shown`, `scan: none`, SHALL require a credential-free `https://` holder address for any list with a `holder_link` page, SHALL refuse names publication refuses, names that collide by case and symbolic links, and SHALL check the environment's index repository and the endpoint overrides before reading any credential. In production it SHALL write link-only lists without a credential and SHALL refuse, before any request, a batch with a shown page.
+The loader SHALL accept one file by flags or an inventory kept outside the index checkout (at most 100 files for a dry run or apply when the one-statement write is built, else fewer than 200), SHALL accept PDFs and single JPEG or PNG files as sources, SHALL write link-only lists from a given page count without reading a source, SHALL give held pages `text: held` and, on a file whose default scan is `shown`, `scan: none`, SHALL require a credential-free `https://` holder address for any list with a `holder_link` page, SHALL refuse names publication refuses, names that collide by case and symbolic links, and SHALL check the environment's index repository and the endpoint overrides before reading any credential. In production it SHALL write link-only lists without a credential and SHALL refuse, before any request, a batch with a shown page.
 
 #### Scenario: A wrong target stops first
 - **WHEN** `--env production` is given with a checkout of `index-staging`
@@ -90,7 +90,7 @@ The loader SHALL accept one file by flags or an inventory kept outside the index
 - **THEN** the run stops with "No production scan token exists before the launch rehearsal." before any request
 
 ### Requirement: Status and opening check
-`npm run load-scans -- --ready` SHALL print the project's mirrored state, the cursor against the index's `main`, files whose blobs differ from the accepted ones and the batch's refusals, and SHALL write nothing. Its opening check SHALL pass only when the state is `approved`, the cursor equals the index's fetched `main`, the project file and every page list at that commit are the accepted blobs with no accepted path missing from Git, the given inventory and the accepted lists match in both directions, every file with a readable page is cut with no page left in its `d000` document, every shown page's object is stored with the list's fingerprint, every holder link and file name passes publication's rules, and the collection has a readable page. It SHALL print, without failing, files with no readable page and documents that hold both held and readable pages.
+`npm run load-scans -- --ready` SHALL print the project's mirrored state, the cursor against the index's `main`, files whose blobs differ from the accepted ones, the last state change and the batch's refusals, SHALL send bucket requests only for the opening check, and SHALL write nothing. Its opening check SHALL pass only when the state is `approved`, the cursor equals the index's fetched `main`, the project file and every page list at that commit are the accepted blobs with no accepted path missing from Git, the given inventory and the accepted lists match in both directions, every file with a readable page is cut with no page left in its `d000` document, every shown page's object is stored with the list's fingerprint, every holder link and file name passes publication's rules, and the collection has a readable page. It SHALL print, without failing, files with no readable page and documents that hold both held and readable pages.
 
 #### Scenario: An uncut file blocks opening
 - **WHEN** one file with readable pages has no current cut
@@ -117,8 +117,12 @@ The served agent instructions SHALL say that a project account's agent may recei
 - **AND** the `Version:` line equals the `version` of a desk reply
 
 ### Requirement: Opening runbook
-The repository SHALL hold a runbook that takes a collection from its rights record to open, paused and resumed, with one command and its expected result per step and the undo before each merge, that repeats the opening check immediately before Fred merges an opening, and that keeps Brazil closed until row 27's removal route, withdrawal and suppression, the production mail check and a holder address publication accepts are proven.
+The repository SHALL hold a runbook that takes a collection from its rights record to open, paused and resumed, with one command or one check and its expected result per step and the undo before each merge, that repeats the opening check immediately before Fred merges an opening, that keeps any collection whose holder fails the signed-out page test or serves only plain HTTP closed until its link passes, that stops for Fred any batch whose estimate would take the stored scans above the storage he approved, and that keeps Brazil closed until row 27's removal route, withdrawal and suppression, the production mail check and a holder address publication accepts are proven.
 
 #### Scenario: Brazil without the mail proof
 - **WHEN** Fred follows the runbook for `br-an` without dated evidence of the production deletion mail
 - **THEN** the runbook's opening step is not reached for Brazil
+
+#### Scenario: A holder link that fails
+- **WHEN** a collection's holder address fails the signed-out page test or serves only plain HTTP
+- **THEN** the runbook keeps that collection closed until a retest passes
