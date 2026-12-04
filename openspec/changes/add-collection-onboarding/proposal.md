@@ -14,38 +14,40 @@ Decision 204 and P66 ask for cutting before opening, D94 opens Blue Book whole, 
 - **Totals count open and paused collections only.** The minute totals leave out units of `draft` and `approved` projects. Paused collections keep their inventory and history in the totals. Held pages stay out, as today.
 - **The mirror writes a page list with one statement.** The registry sync inserts or updates all units of one page list in a single statement, so the size of a merge is bounded by its number of lists, not its number of pages.
 - **The loader grows to a collection tool** (`npm run load-scans --`, the staging invocation kept):
-  - a **dry run by default**: no credential, no request to the bucket or GitHub, nothing written; it prints the page lists it would write, the pages it would upload, bytes, requests and a cost estimate for Fred's approval;
+  - a **dry run by default**: no credential, nothing sent to the scan bucket or Cloudflare's API, nothing written in the index checkout; it prints the page lists it would write, the pages it would upload, the most bytes and requests, for Fred's approval;
+  - a **render check**: every page that would be shown is flagged when its PDF draws anything over the image (a redaction box, a stamp), and is not uploaded until Fred holds it or checks it by eye;
   - `--apply`: uploads missing shown pages with a conditional write, then writes the page lists into the index checkout, as today;
-  - `--inventory <csv>`: up to 200 files per run, each with its holder address, a local copy or none, a page count for link-only files, and page ranges to hold;
+  - `--inventory <csv>`: up to 100 files per run, each with its holder address, a local copy (required for shown pages), a page count for link-only files, and page ranges to hold or that Fred checked;
   - **link-only lists** (`holder_link` or `none`) written without downloading anything;
   - a single JPEG or PNG as a one-page file, beside PDFs;
-  - **production targets** (`stillaloneorg/index`, `stillalone-scans-production`), checked before any credential is read;
-  - `--ready`: the opening check, read from the index checkout and the environment's database.
+  - **production targets** (`stillaloneorg/index`) for link-only lists, checked before any credential is read; production scan uploads stay refused until Fred answers Question 1 and the rehearsal;
+  - `--ready`: a status after each merge, and the opening check, read from the index checkout, the environment's database and the bucket.
 - **A runbook**, `docs/collection-opening.md`: rights record, estimate, Fred's approval, apply, pull requests, cutting, the opening check, opening, pause, resume, the Brazil gate and undo, one command and its expected result per step.
 - **Agent instructions**: a project agent's ask may return a cutting job from a collection that is not open yet. `Version:` rises once.
 
-Not built: any opening of a real collection; a separate live preview; folders of page images and JPEG 2000 (Blue Book; Open Question 3); page-level holder addresses (Open Question 2, default (a)); a change to either validator; a new page, table, column, event kind, score or flag; the daily feeder.
+Not built: any opening of a real collection; production scan uploads; a separate live preview; folders of page images and JPEG 2000 (Blue Book; Open Question 3); page-level holder addresses (Open Question 2, default (a)); a change to either validator; a new page, table, column, event kind, score or flag; the daily feeder.
 
 ## Ease of use and efficiency (P123)
 
 - **Volunteers install, read and do nothing new.** Opening a collection shows up as more work in the queue they already use. Only Fred's project agents cut, and they need no new step: their ordinary ask returns the cut.
 - **Fred has one command per step**, each with its expected output and its undo before the merge (close the pull request or `git checkout` the index checkout; uploaded objects stay private). The dry run is the default, so a mistyped command costs nothing.
-- **Nothing is sent or paid before Fred sees the price.** The dry run reads only local files and prints the requests and bytes that `--apply` would cause. Apply skips every object already stored with the same fingerprint, so a retry repeats no upload.
-- **Efficiency.** No new table, binding or schedule. The mirror's one-statement write cuts the database calls of a 1,000-page list from about 1,000 to 1 [estimated: one statement per page today, `src/registry/sync.ts`]. The totals predicate adds one small subquery, run once a minute, to a query that already scans `units`.
+- **Nothing is sent or paid before Fred sees the price.** The dry run sends nothing to our bucket or Cloudflare (it fetches the free index and, without a local copy, the holder's file) and prints the most requests and bytes `--apply` could cause. Apply skips every object already stored with the same fingerprint, so a retry repeats no upload.
+- **Efficiency.** No new table, binding or schedule. The mirror's one-statement write cuts the statements a 1,000-page list adds to its commit's batch from about 1,000 to 1 [estimated: one statement per page today, `src/registry/sync.ts`]. The totals predicate adds one small subquery, run once a minute, to a query that already scans `units`.
 
 ## What Fred should know
 
 - **Three questions** in `design.md`: which cleared scans to store (1), what happens when a holder fails the signed-out page test (2), and how Blue Book's JPEG 2000 rolls are read (3). Each has a default (a); nothing beyond the defaults is built.
 - **Opening stays his merge.** The tool never pushes, opens a pull request or touches `main` of any repository. Every state change is a pull request he merges on `index` or `index-staging`.
 - **Brazil cannot open from this change alone.** It needs row 27's removal route, his production mail check (row 27, Question 3), and a holder address the publication job accepts: publication refuses a holder link that is not credential-free HTTPS [measured: `src/desk/publication.ts`], and the Arquivo Nacional address in the staging list is plain HTTP [measured: row 05 D-6 example]. The runbook checks the HTTPS form; if it fails, Brazil stays closed under Question 2's default.
-- **Production has no database yet** (its id is all zeros in `wrangler.jsonc`) and no scan credential. The production steps of the runbook wait for the launch rehearsal (row 34).
+- **Production has no database yet** (its id is all zeros in `wrangler.jsonc`) and no scan credential. The production steps of the runbook wait for the launch rehearsal (row 34); under Question 1 (a) the rehearsal also lifts the loader's production upload refusal in one small reviewed change.
+- **Denmark's ten repeated pages are read in both parts**, about 3% extra reading [estimated: 10 ÷ 339], because holding them would stop the documents around them from ever publishing.
 - **No migration**, so nothing to apply to staging or production.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `collection-onboarding`: cutting before opening, the totals' admission rule, the one-statement page-list write, the loader's dry run, apply, inventory, link-only lists, targets and opening check, and the runbook.
+- `collection-onboarding`: cutting before opening, the totals' admission rule, the one-statement page-list write, the loader's dry run, render check, apply, inventory, link-only lists, targets and opening check, and the runbook.
 
 ### Modified Capabilities
 
@@ -58,10 +60,10 @@ None in `openspec/specs/` (empty until earlier rows are archived). Rows 05 and 0
   - `src/desk/leases.ts`: one shared predicate for "this lease may work on this project" used by `currentJob`, `ask` (named project), `jobFailure` (so `keep`, `sendCut`, `send`), `scan` and `moonDust`. No exported signature changes.
   - `src/desk/totals.ts`: the admission predicate in `publishTotals`. Its callers (`src/index.tsx` row 03 block, tests) are unchanged.
   - `src/registry/sync.ts`: the page-list write in `applyCommit`. `syncRegistry`'s signature is unchanged.
-  - `scripts/load-scans.ts`, `scripts/load-scans-test.ts`; `package.json` only if a script line changes.
-  - `src/agents/agents.txt` (sections on asking and cutting, `Version:`), with the version pinned in `test/job-desk.test.ts`, `test/agent-instructions.test.ts` and the examples.
+  - `scripts/load-scans.ts`, `scripts/load-scans-test.ts` (Poppler's `pdftocairo` joins `pdfinfo` and `pdfimages`; no new package).
+  - `src/agents/agents.txt` (sections 7 and 11, `Version:`), with the version pinned in `test/job-desk.test.ts`, `test/agent-instructions.test.ts` and the examples.
 - **New files:** `docs/collection-opening.md` (runbook and measured costs), `test/collection-onboarding.test.ts`.
-- **Tests that change:** `test/registry-pages.test.ts` (draft projects no longer count; the held-page case moves to an open project), `test/document-cutting.test.ts` only where it asserts that `approved` is refused.
+- **Tests that change:** `test/registry-pages.test.ts` (draft projects no longer count; the held-page case moves to an open project), the loader tests where the dry-run default and the production rule change them, and the pinned instruction versions.
 - **Not touched:** migrations, `src/registry/validate.ts`, `stillaloneorg/index` `scripts/check.ts`, `src/desk/publication.ts`, `src/index.tsx`, every page and asset.
 - **Knowledge layer, in the implementation:** `README.md`, `CLAUDE.md`, `AGENTS.md` ("Where things live", "State"), `docs/decisions.md`.
 - **Depends on:** rows 05 and 08 (on `main`). Row 27 `add-removals-and-reports` (prompt only, no proposal yet) for the Brazil gate. Rows 16 and 23 and the Review page (`match-review-mockup`) own the public views that change state when a collection opens; this change builds none of them (`design.md` D-10).

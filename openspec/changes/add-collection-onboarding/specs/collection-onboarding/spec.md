@@ -22,11 +22,11 @@ The desk SHALL offer a cutting job on a collection in state `approved` only to a
 - **THEN** the file is never offered for cutting and a direct take of it is refused
 
 ### Requirement: Closed collections stay out of the totals
-The minute totals SHALL leave out every unit of a project in state `draft` or `approved`, SHALL count the non-held units of `open` and `paused` projects, and SHALL keep leaving out held units in every state.
+The unit counts of the minute totals (pages known, read once, read twice and the second-read waits) SHALL leave out every unit of a project in state `draft` or `approved`, SHALL count the non-held units of `open` and `paused` projects, and SHALL keep leaving out held units in every state. Counts of lines, English rounds, flags and finished documents need no filter, because those records exist only for collections that have opened.
 
 #### Scenario: Launch counters stay at zero
 - **WHEN** the only projects are `draft` or `approved` with page lists merged
-- **THEN** `pages_known` and every other unit count published by the minute job is zero
+- **THEN** `pages_known`, `pages_read_once`, `pages_read_twice` and every second-read wait published by the minute job is zero or empty
 
 #### Scenario: Opening and pausing
 - **WHEN** a collection with non-held pages moves to `open`
@@ -41,15 +41,22 @@ The registry sync SHALL write all units of one accepted page list with a single 
 - **THEN** the sync applies it in one run and 2,000 units exist with ids `<project>/<file>/p001` to `p2000`
 
 ### Requirement: Loader dry run
-`npm run load-scans` SHALL, unless `--apply` is given, read no credential, send no request to the scan bucket, Cloudflare's API or GitHub, and write no file, and SHALL print the page lists it would write, the pages by permission, the shown pages to check, the most bytes it could upload, the requests `--apply` would send, and pairs of pages with identical image fingerprints.
+`npm run load-scans` SHALL, unless `--apply` is given, read no credential, send no request to the scan bucket or Cloudflare's API, and write nothing in the index checkout, and SHALL print the page lists it would write, the pages by permission, the shown pages to upload, the most bytes and requests `--apply` could send, the pages its render check flags and pairs of pages with identical image fingerprints. Every run SHALL check its whole input and target before it sends anything.
 
 #### Scenario: A batch is priced before anything is sent
 - **WHEN** Fred runs the loader with an inventory and without `--apply`
-- **THEN** no credential is read, no request reaches the bucket or GitHub, the index checkout is unchanged
+- **THEN** no credential is read, no request reaches the bucket or Cloudflare's API, the index checkout is unchanged
 - **AND** the output gives the counts, bytes and requests for the batch
 
+### Requirement: Render check
+For each page that would be shown from a PDF, the loader SHALL flag the page when it draws anything besides its one image, and `--apply` SHALL NOT upload a flagged page unless the page is held or listed as checked in the inventory.
+
+#### Scenario: A box drawn over the image
+- **WHEN** a PDF page draws a filled box over its embedded image
+- **THEN** the dry run flags that page and `--apply` refuses to upload it until it is held or marked checked
+
 ### Requirement: Loader apply
-With `--apply` the loader SHALL repeat every dry-run check, SHALL upload each missing shown page with a conditional write after checking the stored object, SHALL never replace a stored object whose fingerprint differs, SHALL stop when a source differs from the list's recorded file fingerprint, and SHALL then write that file's page list, keeping the list's defaults, exceptions and comments. Repeating a stopped run with the same inputs SHALL upload no page twice.
+With `--apply` the loader SHALL repeat every check, SHALL upload each missing shown page with a conditional write after checking the stored object, SHALL never replace a stored object whose fingerprint differs, SHALL stop when a source differs from the list's recorded file fingerprint, and SHALL then write that file's page list, keeping the list's defaults, exceptions and comments. Repeating a stopped run with the same inputs SHALL upload no page twice.
 
 #### Scenario: A stored scan differs
 - **WHEN** the bucket already holds a page's object with another fingerprint
@@ -60,33 +67,57 @@ With `--apply` the loader SHALL repeat every dry-run check, SHALL upload each mi
 - **THEN** every page already stored is skipped and the remaining lists are written
 
 ### Requirement: Loader inputs and targets
-The loader SHALL accept one file by flags or an inventory of at most 200 files, SHALL accept PDFs and single JPEG or PNG files as sources, SHALL write link-only lists from a given page count without downloading anything, SHALL require a credential-free `https://` holder address for any list with a `holder_link` page, SHALL refuse unsafe names, names that collide by case and symbolic links, and SHALL check the environment's index repository and the endpoint overrides before reading any credential. In production it SHALL write link-only lists without a credential and SHALL stop before any request when a shown page needs the production scan credential and none exists.
+The loader SHALL accept one file by flags or an inventory of at most 100 files kept outside the index checkout, SHALL accept PDFs and single JPEG or PNG files as sources, SHALL write link-only lists from a given page count without reading a source, SHALL give held pages `text: held` and, on a file whose default scan is `shown`, `scan: none`, SHALL require a credential-free `https://` holder address for any list with a `holder_link` page, SHALL refuse names publication refuses, names that collide by case and symbolic links, and SHALL check the environment's index repository and the endpoint overrides before reading any credential. In production it SHALL write link-only lists without a credential and SHALL refuse, before any request, a batch with a shown page.
 
 #### Scenario: A wrong target stops first
 - **WHEN** `--env production` is given with a checkout of `index-staging`
 - **THEN** the run stops before any credential is read or request sent
 
 #### Scenario: A link-only list
-- **WHEN** an inventory row has a page count and the lists' scan is `holder_link`
-- **THEN** the list is written with that `page_count`, `file_sha256: null` and no page fingerprints, and nothing is downloaded
+- **WHEN** an inventory row has a page count and no page of the list is shown
+- **THEN** the list is written with that `page_count`, `file_sha256: null` and no page fingerprints, and no source is read
+
+#### Scenario: A held page in production Brazil
+- **WHEN** a production `br-an` row holds a page range
+- **THEN** those pages are `text: held` and keep `holder_link`, and the list passes the validator
 
 #### Scenario: A holder link publication would refuse
 - **WHEN** a list with a `holder_link` page has an `http://` holder address
 - **THEN** the loader refuses it and names the row
 
-### Requirement: Opening check
-`npm run load-scans -- --ready` SHALL pass only when the project's mirrored state is `approved`, the mirror's cursor equals the index's fetched `main`, every page list of the project at that commit is the accepted blob, every inventory row given has an accepted list, every file with a readable page is cut with no page left in its `d000` document, and the collection has a readable page. It SHALL print, without failing, files with no readable page and documents that hold both held and readable pages, and SHALL write nothing.
+#### Scenario: Production scans stay refused
+- **WHEN** `--apply` runs on a production batch with a shown page
+- **THEN** the run stops with "No production scan token exists before the launch rehearsal." before any request
+
+### Requirement: Status and opening check
+`npm run load-scans -- --ready` SHALL print the project's mirrored state, the cursor against the index's `main`, files whose blobs differ from the accepted ones and the batch's refusals, and SHALL write nothing. Its opening check SHALL pass only when the state is `approved`, the cursor equals the index's fetched `main`, the project file and every page list at that commit are the accepted blobs with no accepted path missing from Git, the given inventory and the accepted lists match in both directions, every file with a readable page is cut with no page left in its `d000` document, every shown page's object is stored with the list's fingerprint, every holder link and file name passes publication's rules, and the collection has a readable page. It SHALL print, without failing, files with no readable page and documents that hold both held and readable pages.
 
 #### Scenario: An uncut file blocks opening
 - **WHEN** one file with readable pages has no current cut
 - **THEN** the check fails and names that file
 
+#### Scenario: A missing roll blocks opening
+- **WHEN** the inventory has a row with no accepted list
+- **THEN** the check fails and names the row
+
+#### Scenario: A missing scan blocks opening
+- **WHEN** a shown page's object is absent from the bucket or has another fingerprint
+- **THEN** the check fails and names the page
+
 #### Scenario: A wholly held file does not block
 - **WHEN** every other file is cut and one file has only held pages
 - **THEN** the check passes and lists the held file
 
+### Requirement: Agent instructions for cutting before opening
+The served agent instructions SHALL say that a project account's agent may receive a cutting job from a collection that is not open yet, by asking with no project or by naming it, and SHALL carry a raised `Version:` matching the version in every desk reply.
+
+#### Scenario: The served file names the new rule
+- **WHEN** an agent fetches the instructions after this change
+- **THEN** the asking and cutting sections name collections being prepared for cutting
+- **AND** the `Version:` line equals the `version` of a desk reply
+
 ### Requirement: Opening runbook
-The repository SHALL hold a runbook that takes a collection from its rights record to open, paused and resumed, with one command and its expected result per step and the undo before each merge, and that keeps Brazil closed until row 27's removal route, the production mail check and a holder address publication accepts are proven.
+The repository SHALL hold a runbook that takes a collection from its rights record to open, paused and resumed, with one command and its expected result per step and the undo before each merge, that repeats the opening check immediately before Fred merges an opening, and that keeps Brazil closed until row 27's removal route, withdrawal and suppression, the production mail check and a holder address publication accepts are proven.
 
 #### Scenario: Brazil without the mail proof
 - **WHEN** Fred follows the runbook for `br-an` without dated evidence of the production deletion mail

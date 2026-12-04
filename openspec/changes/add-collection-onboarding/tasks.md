@@ -7,30 +7,29 @@
 ## 2. Tests first: desk (`test/collection-onboarding.test.ts`, Workers pool, `test/desk-fixtures.ts`, `test/registry-github-fake.ts`)
 
 - [ ] 2.1 An approved collection with one uncut file: a project agent's unnamed ask gets the cutting job; its named ask for that collection gets it too; an ordinary agent's unnamed ask gets `no_work` and its named ask `project_paused`; a guessed lease id gets `not_your_lease`.
-- [ ] 2.2 The project agent keeps the lease across a minute sweep (not ended as `project_paused`), fetches each shown scan, sends the cut and receives receipts; a repeated send returns the same receipts; the lease expires normally when not kept. No ledger row is written.
+- [ ] 2.2 The project agent keeps the lease across a minute sweep (not ended as `project_paused`), fetches each shown scan, sends the cut and receives receipts; a repeated send returns the same receipts; a repeated ask returns `lease_held`; an `unreadable` return works; the lease expires normally when not kept; removing the owner's project mark ends it at the next sweep; a lease whose project row is missing gets `project_paused`. No ledger row is written.
 - [ ] 2.3 On an approved collection no reading, second-reading, English or settling job is offered to anyone, and a project agent with no uncut file left gets `no_work`.
-- [ ] 2.4 A file whose pages are all held, and a file with no image and no link, are never offered for cutting (open or approved), and a direct take of one is refused.
+- [ ] 2.4 A file whose pages are all held, and a file with no image and no link, are never offered for cutting (open or approved), and a direct take of one is refused; an older wholly held file does not hide a newer readable one; a taken file's offered map still lists its held pages as `none`.
 - [ ] 2.5 Pause with a pending recut: an open collection with a boundary-returned document is paused (no cut offered) and resumed; the recut is offered again and the file's pages are not offered for reading until it lands.
 - [ ] 2.6 Pause after all reading: resume succeeds, the desk offers no new job for it, and held pages stay held.
-- [ ] 2.7 Totals: a draft and an approved collection add nothing to any total; opening adds their non-held pages to `pages_known`; pausing keeps them; a held page counts in none of these states. `test/registry-pages.test.ts`'s held-page case moves its project to `open`.
-- [ ] 2.8 Opening, pausing and resuming the only collection that needs English adds, keeps out and restores its language on `/review/flags`; Rankings adds the collection on opening and keeps it once on pause and resume.
+- [ ] 2.7 Totals (`test/shared-totals.test.ts` or the new file): a draft and an approved collection add nothing to any total; opening adds their non-held pages to `pages_known`; pausing keeps them; a held page counts in none of these states; units with no `projects` row still count. `test/registry-pages.test.ts`'s held-page case moves its project to `open`.
 
 ## 3. Tests first: mirror (`test/registry-sync.test.ts`, `test/registry-pages.test.ts`)
 
-- [ ] 3.1 A 2,000-page list syncs in one commit; ids, documents, permissions, `holder_url` and timestamps equal what the per-page write produced; a permission change on one page updates only that row's `changed_at`.
+- [ ] 3.1 A 2,000-page list and a 100-list commit sync in one run each; ids, documents, permissions, `holder_url` and timestamps equal what the per-page write produced; a permission change on one page updates only that row's `changed_at`.
 - [ ] 3.2 The existing sync tests pass unchanged (wrong merger, direct push, mixed refusal, `base_changed`, cursor retry).
 
 ## 4. Tests first: loader (`scripts/load-scans-test.ts`, `node --test`)
 
-- [ ] 4.1 The dry run (single file and inventory) reads no credential, sends no request to the bucket, Cloudflare's API or GitHub, writes nothing, and prints the counts, bytes, requests and repeated fingerprints of D-4.
+- [ ] 4.1 The dry run (single file and inventory) reads no credential, sends no request to the bucket or Cloudflare's API, leaves the checkout unchanged, removes its temporary folder, and prints the counts, bytes, requests, flagged pages and repeated fingerprints of D-4; with a shown row last in the batch, nothing is sent before every row passed.
 - [ ] 4.2 A wrong `--env`, an origin naming the other environment's repository, and a non-loopback endpoint override each stop before the credential is read.
-- [ ] 4.3 Production: a link-only inventory writes lists with no credential and no request; `--apply` on a shown page stops with "No production scan credential exists before the launch rehearsal." when `cred` has none, before any request.
-- [ ] 4.4 Inventory: more than 200 rows, a bad header, an unsafe name, a name equal to another list except for case, a symbolic-link source, an unsupported source type, a link-only row without `pages`, and an `http://` or credential-bearing holder address on a list with a `holder_link` page are each refused with the row named.
-- [ ] 4.5 A single JPEG and a single PNG load as one-page files stored byte for byte.
-- [ ] 4.6 The PURSUE fixture (an invented image in `r03-X` and an invented PDF in `r04-X` with the same holder id, and a source whose bytes differ from a bundle copy) and the Denmark fixture (an invented part whose pages 1–10 repeat another part's 81–90) produce the expected lists, holds, physical, held and readable counts, and the repeated-fingerprint pairs.
+- [ ] 4.3 Production: a link-only inventory writes lists with no credential and no request to the bucket; `--apply` on a batch with a shown page stops with "No production scan token exists before the launch rehearsal." before any request, even when a production credential exists in `cred`.
+- [ ] 4.4 Inventory: more than 100 rows, an inventory inside the checkout, a bad header, a name publication refuses (`a..b`, leading `.`, over 100 bytes), a name equal to another list except for case, a symbolic-link source, an unsupported source type, a link-only row without `pages`, and an `http://` or credential-bearing holder address on a list with a `holder_link` page are each refused with the row named; a `holder_link` default with a shown exception reads its source; a held range on production `br-an` keeps `holder_link`; a held range on a shown file gives `scan: none`.
+- [ ] 4.5 A single JPEG and a single PNG load as one-page files stored byte for byte; an inventory row with a shown page and no `source` is refused; the single-file mode without `--source` still downloads `--url`.
+- [ ] 4.6 The PURSUE fixture (an invented image in `r03-X` and an invented PDF in `r04-X` with the same holder id) and the Denmark fixture (an invented part whose pages 1–10 repeat another part's 81–90 byte for byte) produce the expected lists, counts and repeated-fingerprint pairs. Render check: a PDF with a box drawn over its image is flagged and refused at apply until held or checked; the staging dossier's pages are not flagged; record how `pdftocairo -svg` writes an invisible text layer and set the rule accordingly.
 - [ ] 4.7 Re-running on an existing list keeps its defaults, exceptions and comments; the `held` column adds holds on every run.
-- [ ] 4.8 `--apply`: a stored object with another fingerprint stops the run with "The saved scan differs. Nothing was replaced."; a changed holder file stops it with "The holder file changed. Check the new copy before loading it."; a `412` on PUT followed by a matching HEAD counts as stored; an interrupted batch repeated with the same inputs uploads nothing twice; uncommitted changes outside `projects/<project>/` stop the run.
-- [ ] 4.9 `--ready` against a fake `wrangler` (as `scripts/pool-test.ts` does): passes on a cut approved collection; fails, naming the cause, for a project not `approved`, a cursor behind `origin/main`, an unaccepted or refused list, an inventory row with no list, an uncut file with readable pages and a file with pages in `d000`; prints but does not fail on a wholly held file and a mixed document.
+- [ ] 4.8 `--apply`: a stored object with another fingerprint stops the run with "The saved scan differs. Nothing was replaced."; a changed holder file stops it with "The holder file changed. Check the new copy before loading it."; a `412` on PUT followed by a matching HEAD counts as stored; an interrupted batch repeated with the same inputs uploads nothing twice; uncommitted changes other than this inventory's own lists stop the run (a hand edit to another list of the project included); the fixture's push URL follows the origin check.
+- [ ] 4.9 `--ready` against a fake `wrangler` (as `scripts/pool-test.ts` does) and a loopback bucket: prints the status for draft, approved, open and paused; passes on a cut approved collection; fails, naming the cause, for a project not `approved`, a cursor behind `origin/main`, an unaccepted or refused list or project file, an accepted path missing from Git, a missing inventory, an inventory row with no list and a list with no row, an uncut file with readable pages, a file with pages in `d000`, a missing or mismatched scan object, an `http://` holder link on a sibling page, and a collection with no readable page; prints but does not fail on a wholly held file and a mixed document.
 - [ ] 4.10 The existing loader tests pass, updated only where the dry-run default and the production rule change them.
 
 ## 5. Build
@@ -40,20 +39,20 @@
 - [ ] 5.3 `src/desk/totals.ts`: D-2's predicate.
 - [ ] 5.4 `src/registry/sync.ts`: D-3's one-statement write.
 - [ ] 5.5 `scripts/load-scans.ts`: D-4 to D-6.
-- [ ] 5.6 `src/agents/agents.txt`: D-9 and the version, its pins and examples.
+- [ ] 5.6 `src/agents/agents.txt`: D-9 (sections 7 and 11) and the version, its pins and examples; a test that the served sections name the new rule.
 - [ ] 5.7 `docs/collection-opening.md`: D-8, with the prompt's per-collection evidence table and no private path.
 
 ## 6. Checks
 
 - [ ] 6.1 Through the lock wrapper: `npm run typecheck`, `npm test`, `node --test scripts/load-scans-test.ts`, both validators' existing tests (`test/registry-validate.test.ts` and `stillaloneorg/index` `npm test`, unchanged).
 - [ ] 6.2 `npx --yes --package=@fission-ai/openspec@1.3.1 -- openspec validate add-collection-onboarding --strict`.
-- [ ] 6.3 No page or asset changed (P21): the gallery and Lighthouse runs are not needed; say so in the pull request.
+- [ ] 6.3 No page or asset changed (P21): the gallery, Chrome, no-script and Lighthouse runs are not needed; say so in the pull request with the asset diff.
 
 ## 7. Staging run (owed after merge, on Access-protected staging)
 
 - [ ] 7.1 D-12's run with invented PURSUE-shaped and Denmark-shaped batches: dry run, apply, interrupt and repeat, pull request, merge, `--ready`, approve, cut by a project agent while an ordinary agent asks, open, pause with a pending recut and resume, pause after all reading and resume.
-- [ ] 7.2 A 2,000-page invented list through the mirror; record D1 statements and rows for the commit and whether D1 counted the batch's statements against the 1,000-query limit.
-- [ ] 7.3 Record requests by type, bytes, D1 statements and rows, GitHub calls, the mirror delay and operator and agent minutes in `docs/collection-opening.md`; bring any cost above the estimates to Fred.
+- [ ] 7.2 A 2,000-page invented list and a 100-list commit through the mirror; record D1 statements and rows for the commit and whether D1 counted the batch's statements against the 1,000-query limit.
+- [ ] 7.3 Record requests by type, bytes, D1 statements and rows, the cutting choice's query plan and rows read, GitHub calls, the mirror delay and operator and agent minutes in `docs/collection-opening.md`; stop and bring to Fred any count above what he approved.
 
 ## 8. Knowledge layer
 
