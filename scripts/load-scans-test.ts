@@ -34,6 +34,27 @@ test("Endpoint overrides outside loopback stop before checkout or credential acc
   }
 });
 
+test("A project id publication refuses is named as the project", t => {
+  const dir = mkdtempSync(join(root, ".load-scans-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, "access-ran");
+  for (const command of ["git", "cred"]) {
+    writeFileSync(join(dir, command), '#!/bin/sh\ntouch "$TMPDIR/access-ran"\nexit 1\n', { mode: 0o755 });
+  }
+  const guard = join(dir, "guard.mjs");
+  writeFileSync(guard, 'import { writeFileSync } from "node:fs"; globalThis.fetch = async () => { writeFileSync(process.env.TMPDIR + "/access-ran", "fetch"); throw new Error("Unexpected request"); };\n');
+  for (const flags of [[], ["--apply"]]) {
+    const result = spawnSync(process.execPath, ["--import", guard, "scripts/load-scans.ts", "--env", "staging",
+      "--project", "pursue", "--file", file, "--url", "https://holder.invalid/file", "--index", dir, ...flags],
+      { cwd: root, encoding: "utf8", env: { ...process.env, TMPDIR: dir, PATH: dir + ":" + process.env.PATH,
+        LOAD_SCANS_CLOUDFLARE_API: "http://localhost", LOAD_SCANS_R2_ENDPOINT: "http://127.0.0.1" } });
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, "--project must contain a hyphen after its first character; publication refuses a project id without one\n");
+    assert.equal(result.stdout, "");
+    assert.equal(existsSync(marker), false, "must stop before Git, credentials or requests");
+  }
+});
+
 test("A scan altered at the holder stops the run", async t => {
   const f = await fixture(t);
   const original = stringify({ file, holder_url: "https://holder.invalid/file", file_sha256: sha256(f.pdf), page_count: 2,
@@ -63,6 +84,19 @@ test("A holder-link page does not count as a skipped upload", async t => {
     "--source", f.source("mixed.pdf"), "--apply"]);
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /pages=2 .*uploaded=1 skipped=0/);
+});
+
+test("A held page shown by an exception is never uploaded", async t => {
+  const f = await fixture(t);
+  f.write(f.path(), stringify({ file, holder_url: "https://holder.invalid/file", file_sha256: sha256(f.pdf), page_count: 2,
+    scan: "holder_link", text: "publish", pages: [{ page: 1, scan: "shown", sha256: sha256(jpeg) }, { page: 2 }] }));
+  f.publishList();
+  const result = await f.batch([{ file, source: f.source("mixed.pdf"), pages: 2, held: "1" }], ["--apply"]);
+  assert.equal(result.code, 0, result.stderr);
+  assert.ok(!f.requests.includes("PUT " + f.key(file, 1)), "held page must not be uploaded");
+  const list = validList(f, file);
+  assert.deepEqual(list.pages[0], { page: 1, scan: "none", text: "held" });
+  assert.deepEqual(effectivePage(list, list.pages[1]), { scan: "holder_link", text: "publish" });
 });
 
 test("A reload uploads nothing", async t => {

@@ -46,6 +46,7 @@ function argumentsForRun() {
   const { env, project, index, inventory, file, url, source, ready, apply } = values;
   if (env !== "staging" && env !== "production") fail("--env must be staging or production");
   if (!project || !/^[a-z0-9-]+$/.test(project)) fail("--project must match [a-z0-9-]+");
+  if (!ready && project.indexOf("-") <= 0) fail("--project must contain a hyphen after its first character; publication refuses a project id without one");
   if (!index) fail("--index is required");
   if (ready && (apply || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined)) {
     fail("--ready accepts only --env, --project, --index and --inventory");
@@ -133,8 +134,8 @@ function inventoryRows(options: Options): Row[] {
   });
 }
 // Copied from bundle() in src/desk/publication.ts, without its Worker-only imports.
-function publicationName(project: string, name: string) {
-  return project.indexOf("-") > 0 && !!name && !name.startsWith(".") && !name.includes("..")
+function publicationName(name: string) {
+  return !!name && !name.startsWith(".") && !name.includes("..")
     && !/[\x00-\x1f\x7f\\]/.test(name) && Buffer.byteLength(name) <= 100;
 }
 function holderLink(address: string | null) {
@@ -171,7 +172,7 @@ function prepareLists(options: Options, rows: Row[]) {
   const existing = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith(".yaml")).map(name => name.slice(0, -5)) : [];
   const seen = new Set<string>();
   return rows.map(row => withRow(row, () => {
-    if (!publicationName(options.project, row.file) || row.file.includes("/")) fail("File name fails publication path rules (1 to 100 bytes, no leading dot, dot-dot, control or backslash)");
+    if (!publicationName(row.file) || row.file.includes("/")) fail("File name fails publication path rules (1 to 100 bytes, no leading dot, dot-dot, control or backslash)");
     const lower = row.file.toLowerCase();
     if (seen.has(lower) || existing.some(name => name !== row.file && name.toLowerCase() === lower)) fail("File names collide by case or duplicate name");
     seen.add(lower);
@@ -202,7 +203,7 @@ function prepareLists(options: Options, rows: Row[]) {
       for (const entry of list.pages) {
         if (contains(held, entry.page)) {
           entry.text = "held";
-          if (list.scan === "shown") entry.scan = "none";
+          if (effectivePage(list, entry).scan === "shown") entry.scan = "none";
         }
         if (effectivePage(list, entry).scan !== "shown") delete entry.sha256;
       }
@@ -497,7 +498,7 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
   const lists = new Map<string, PageList>();
   const names = [...new Set([...acceptedLists.map(path => path.slice(prefix.length, -5)), ...files.map(file => file.id.slice(options.project.length + 1)), ...rows.map(row => row.file)])];
   for (const name of names) {
-    if (!publicationName(options.project, name) || name.includes("/") || names.some(other => other !== name && other.toLowerCase() === name.toLowerCase())) failure("path", name);
+    if (options.project.indexOf("-") <= 0 || !publicationName(name) || name.includes("/") || names.some(other => other !== name && other.toLowerCase() === name.toLowerCase())) failure("path", name);
   }
   for (const path of acceptedLists) {
     // Read the accepted blob, rather than an unaccepted edit in the working tree.
