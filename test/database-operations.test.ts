@@ -2,11 +2,14 @@ import {
   applyD1Migrations, createExecutionContext, createScheduledController, waitOnExecutionContext, type D1Migration,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import worker from "../src/index";
-import { tables } from "../src/desk/export";
+import { exportDesk, tables } from "../src/desk/export";
+import { clearKept, placing, readBoards } from "../src/rankings/board";
+import { askToJoin, createTeam, currentTeam, declineAsk, expectOf, joinTeam, roster } from "../src/teams/membership";
 import { readTotals } from "../src/desk/totals";
-import { counts, db, decide, fileRow, first, firstReader, crashTestDummy, rows, second, secondReader } from "./desk-fixtures";
+import { decideLine } from "../src/desk/reading";
+import { counts, db, decide, fileRow, first, firstReader, crashTestDummy, fooFighter, page, rows, second, secondReader } from "./desk-fixtures";
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
 const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
@@ -48,7 +51,7 @@ it("The export can be read back into an empty database", async () => {
     VALUES ('portuguese-file/d001', 1, 'portuguese-file', 'stillaloneorg/archive-staging', 'failed', 'evidence', 40)`).run();
   await db.prepare("INSERT INTO stamp_files (night, path, sha256) VALUES (?, ?, ?)")
     .bind("2026-12-01", "br/br-test/INVENTED.0.0.2/d001.md", "a".repeat(64)).run();
-  const tables = ["stamp_files", "publications", "teams", "people", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  const tables = ["stamp_files", "publications", "teams", "team_requests", "people", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -83,6 +86,115 @@ it("The export can be read back into an empty database", async () => {
         .bind(...Object.values(row)).run();
     }
     expect(await rows(`SELECT * FROM ${table} ORDER BY 1`)).toEqual(original[table]);
+  }
+});
+
+it("Restoring the desk preserves teams, moves, requests and credit", async () => {
+  const at = Date.UTC(2026, 11, 20) / 1000;
+  const M = Date.UTC(2027, 0, 1) / 1000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(at * 1000));
+  clearKept();
+  try {
+    for (const id of ["founder-a", "founder-b", "reader-a", "reader-b", "asker"])
+      await crashTestDummy(id);
+    for (const [actor, name, open] of [["founder-a", "Alpha", true], ["founder-b", "Beta", false]] as const) {
+      expect(await createTeam(db, { actor, at: at - 100, intent: "create", name, description: `${name} description`, open }))
+        .toMatchObject({ ok: true, team: name.toLowerCase(), action: "team_created" });
+    }
+    const join = async (actor: string, team: string, time: number, intent: string) => {
+      const result = await joinTeam(db, { actor, team, at: time, intent, expect: await expectOf(db, actor, time) });
+      expect(result.ok).toBe(true);
+      return result;
+    };
+    await join("reader-a", "alpha", at - 90, "initial");
+    await fooFighter("agent-a", "reader-a");
+    await fooFighter("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
+    await page("restore-award");
+    const a = await first(at - 80, "restore-award", "restore-first");
+    await second(a.id, ["line"], at - 80, "restore-award", "restore-second");
+    await decideLine(db, { line: "restore-second:1", decision: "restore-decision", person: "founder-b", answer: "a", at: at - 80 });
+    expect(await rows("SELECT team FROM ledger WHERE person = 'reader-a'"))
+      .toEqual([{ team: "alpha" }]);
+    const token = await db.prepare("SELECT invite FROM teams WHERE id = 'beta'").first<string>("invite");
+    expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(await joinTeam(db, {
+      actor: "reader-a", team: "beta", at: at - 70, intent: "switch", invite: token!,
+      expect: await expectOf(db, "reader-a", at - 70),
+    })).toMatchObject({ ok: true, action: "team_booked", n: M });
+    expect(await askToJoin(db, { actor: "reader-b", team: "beta", at: at - 60, intent: "answered" }))
+      .toMatchObject({ ok: true, action: "team_asked" });
+    expect(await declineAsk(db, { actor: "founder-b", asker: "reader-b", at: at - 50, intent: "decline" }))
+      .toMatchObject({ ok: true, action: "team_ask_declined" });
+    expect(await askToJoin(db, { actor: "asker", team: "beta", at: at - 40, intent: "open" }))
+      .toMatchObject({ ok: true, action: "team_asked" });
+
+    // Read both request-time states and bypass the isolate cache on either side of the restore.
+    async function views() {
+      clearKept();
+      const kept = await readBoards(db, at);
+      expect(kept).not.toBeNull();
+      return {
+        teams: await rows("SELECT * FROM teams ORDER BY id"),
+        people: await rows("SELECT * FROM people ORDER BY id"),
+        credit: await rows("SELECT * FROM ledger ORDER BY id"),
+        rosters: await Promise.all(["alpha", "beta"].flatMap(id => [roster(db, id, at), roster(db, id, M + 10)])),
+        current: await Promise.all([currentTeam(db, "reader-a", at), currentTeam(db, "reader-a", M + 10)]),
+        placings: await Promise.all(["alpha", "beta"].flatMap(team => (["month", "all"] as const).map(period =>
+          placing(db, { team, period, collection: null, at, kept })))),
+        waiting: await rows(`SELECT person, team, asked_at FROM team_requests
+          WHERE team = ? AND answer IS NULL ORDER BY asked_at, person`, "beta"),
+        answered: await rows(`SELECT team, answer, answered_at FROM team_requests
+          WHERE person = ? AND answer IS NOT NULL ORDER BY answered_at DESC`, "reader-b"),
+      };
+    }
+    const before = await views();
+    expect(before.waiting).toEqual([{ person: "asker", team: "beta", asked_at: at - 40 }]);
+    expect(before.answered).toEqual([{ team: "beta", answer: "declined", answered_at: at - 50 }]);
+    expect(before.current).toEqual([
+      { status: "member", id: "alpha", name: "Alpha", url: "/team/alpha" },
+      { status: "member", id: "beta", name: "Beta", url: "/team/beta" },
+    ]);
+    expect(before.placings.slice(0, 2)).toEqual([
+      expect.objectContaining({ status: "placed", boards: expect.objectContaining({ reading: { place: 1, points: 10 } }) }),
+      expect.objectContaining({ status: "placed", boards: expect.objectContaining({ reading: { place: 1, points: 10 } }) }),
+    ]);
+    expect(before.placings.slice(2)).toEqual([
+      expect.objectContaining({ status: "placed", boards: expect.objectContaining({ settling: { place: 1, points: 10 } }) }),
+      expect.objectContaining({ status: "placed", boards: expect.objectContaining({ settling: { place: 1, points: 10 } }) }),
+    ]);
+    expect(tables).toContain("team_requests");
+    expect(tables.indexOf("team_requests")).toBeLessThan(tables.indexOf("people"));
+    await exportDesk(db, bindings.EXPORTS, at);
+    const prefix = "exports/2026-12-20/";
+    const manifest = await bindings.EXPORTS.get(prefix + "manifest.json");
+    const saved = await manifest!.json<{ tables: Record<string, number> }>();
+    expect(saved.tables.team_requests).toBe(2);
+
+    // Drop children first, then rerun the same migrations as the shared test setup.
+    for (const table of [...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours",
+      "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
+      await db.exec(`DROP TABLE ${table}`);
+    await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+    for (const table of [...tables].reverse()) {
+      expect(await rows(`SELECT * FROM ${table}`)).toEqual([]);
+      // Empty tables have no object. Populated tables in this fixture fit in one part.
+      if (!saved.tables[table]) continue;
+      const object = await bindings.EXPORTS.get(prefix + table + "-0001.ndjson.gz");
+      expect(object).toBeTruthy();
+      const ndjson = await new Response(object!.body.pipeThrough(new DecompressionStream("gzip"))).text();
+      for (const line of ndjson.trimEnd().split("\n")) {
+        const row = JSON.parse(line);
+        const columns = Object.keys(row);
+        await db.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?")})`)
+          .bind(...Object.values(row)).run();
+      }
+      expect(await rows(`SELECT * FROM ${table}`)).toHaveLength(saved.tables[table]);
+    }
+    expect(await views()).toEqual(before);
+  } finally {
+    clearKept();
+    vi.useRealTimers();
   }
 });
 
