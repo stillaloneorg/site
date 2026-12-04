@@ -99,8 +99,9 @@ const reviewedRoutes = [
   ["ALL /agents/*", "Agents middleware; JSON or text only."],
   ["ALL /desk/*", "Desk middleware; JSON only."],
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
-  ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path."],
+  ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Science evidence needs an independent signed-in person and is excluded from measurement; no secret link or email is served."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
+  ["GET /review/science/:project/:item", "Stored checking evidence for an independent signed-in person, or a refusal or private receipt. No secret link or email; excluded from measurement."],
 ];
 
 function routesForReview(routes: { method: string; path: string }[]): string[] {
@@ -853,7 +854,7 @@ describe("row 33: tracking and consent", () => {
     expect(app.routes.some(route => route.method === "GET" && route.path === "/l/:token")).toBe(true);
     expect(eligiblePath("/l/:token")).toBe(false);
     expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
-    const reviewed = reviewedRoutes.map(([registration]) => registration);
+    const reviewed = reviewedRoutes.filter(([registration]) => eligiblePath(registration.slice(registration.indexOf(" ") + 1))).map(([registration]) => registration);
     expect(routesForReview(app.routes)).toEqual(reviewed);
     for (const extra of [
       new Hono().get("/agents/*", c => c.html("<html><body>x</body></html>")),

@@ -110,7 +110,7 @@ async function sendOutcome(db: D1Database, agent: string, lease: string, digest:
 }
 
 const bytes = (text: string) => new TextEncoder().encode(text).length;
-const folded = (text: string) => text.normalize("NFC").replace(/\s+/gu, " ");
+export const folded = (text: string) => text.normalize("NFC").replace(/\s+/gu, " ");
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }

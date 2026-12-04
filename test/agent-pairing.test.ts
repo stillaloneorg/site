@@ -8,6 +8,7 @@ import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
 import { crashTestDummy, fileRow, fooFighter } from "./desk-fixtures";
 import { readers, translationFixtures } from "./translation-fixtures";
+import { intake } from "./science-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -495,11 +496,16 @@ it("No page holding a guarded form sends no-referrer", async () => {
   }
   await translationFixtures(() => mail).flaggedRound();
   keep("/review/flag", await browser.get("/review/flag?lang=pt"));
+  await intake(undefined, "ships", "open");
+  await DB.exec("UPDATE science_items SET state = 'person', person_label = 'different' WHERE project = 'ships'");
+  keep("/review/science/ships/entry-1", await browser.get("/review/science/ships/entry-1"));
   keep("/terms", await browser.get("/terms"));
+  const patterns = [...guarded].map(path => ({ path, pattern: new RegExp("^" + path.split("/")
+    .map(part => part.startsWith(":") ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/") + "$") }));
   const reached = new Set<string>();
   for (const [label, response] of pages) {
     const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])
-      .filter(action => guarded.has(action));
+      .flatMap(action => patterns.filter(({ pattern }) => pattern.test(action)).map(({ path }) => path));
     if (!actions.length) continue;
     expect(response.headers.get("Referrer-Policy"), label).not.toBe("no-referrer");
     for (const action of actions) reached.add(action);
