@@ -100,14 +100,16 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
     return doc;
   }
 
-  async function flaggedRound({ text = "Papel cobre", owners = [] as string[], collection = "flagged-slips" } = {}) {
+  async function flaggedRound({ text = "Papel cobre", owners = [] as string[], collection = "flagged-slips",
+    translations, question = "Which paper colour is written?",
+  }: { text?: string; owners?: string[]; collection?: string; translations?: [string, string, string]; question?: string } = {}) {
     const source = await project(collection, "pt"), doc = await settled(source, 1, text);
     let job: Job | undefined;
     for (const [n, family] of ["gpt", "claude", "gemini"].entries()) {
       const key = await translator("flag-agent-" + collection + n, family, owners[n] ?? collection + "-owner-" + n);
       job = await deskReply(key, "ask", { project: collection });
       await deskReply(key, "send", { lease: job.lease, passages: job.passages.map(({ id, text }) => ({
-        id, text: text + [" A", " B", " English"][n], ...(n === 2 ? { question: "Which paper colour is written?" } : {}),
+        id, text: translations?.[n] ?? text + [" A", " B", " English"][n], ...(n === 2 ? { question } : {}),
       })) }, 200, "received");
     }
     const flags = await rows("SELECT id FROM flags WHERE round = ? ORDER BY opened_at, id", job!.round);
