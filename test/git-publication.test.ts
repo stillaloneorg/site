@@ -459,6 +459,18 @@ describe("archive publication ticks", () => {
     expect(archive.pulls.get(1)!.state).toBe("open"); expect(await finished()).toHaveLength(0);
   });
 
+  it("waits for a verifier run that has not finished, then shows it missing after an hour", async () => {
+    await sourceDocument(); await tick(500); archive.verify((await row())!.head, null, "in_progress");
+    await tick(501);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "ok", note: null });
+    expect(archive.mergeBodies).toHaveLength(0); expect((await row())!.state).toBe("open");
+    const note = `Verify archive missing (document ${(await hash(document)).slice(0, 16)})`;
+    await expect(tick(4101)).rejects.toThrow(note);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note });
+    expect(archive.mergeBodies).toHaveLength(0); expect((await row())!.state).toBe("open");
+    expect(archive.pulls.get(1)!.state).toBe("open"); expect(await finished()).toHaveLength(0);
+  });
+
   it("A pushed, foreign or partial head is never merged", async () => {
     const publications = await verifiedPublications("us-foreign", "us-partial");
     const [pushed, foreign, partial] = publications;
@@ -481,6 +493,23 @@ describe("archive publication ticks", () => {
       expect((await row(publication.document))!.state).toBe("open");
       expect(archive.pulls.get(publication.pr)!.state).toBe("open");
     }
+  });
+
+  it("refuses a head that brings the job's files in more than one commit", async () => {
+    await sourceDocument(); await tick(500); const original = (await row())!;
+    await archive.push(1);
+    const head = archive.pulls.get(1)!.head.sha;
+    const files = JSON.parse(original.files) as Record<string, { blob: string }>;
+    expect((await comparisonFiles(head)).sort((a, b) => a.filename.localeCompare(b.filename))).toEqual(
+      Object.keys(files).sort((a, b) => a.localeCompare(b)).map(filename => ({ filename, status: "added", sha: files[filename].blob })));
+    // Adopt the pushed tip so the head checks pass and only the extra commit prevents merging.
+    await db.prepare("UPDATE publications SET head = ? WHERE document = ?").bind(head, document).run();
+    archive.verify(head);
+    const note = `Archive head moved (document ${(await hash(document)).slice(0, 16)})`;
+    await expect(tick(501)).rejects.toThrow(note);
+    expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'publication'").first()).toEqual({ outcome: "failed", note });
+    expect(archive.mergeBodies).toHaveLength(0); expect(archive.pulls.get(1)!.state).toBe("open");
+    expect((await row())!.state).toBe("open"); expect(await finished()).toHaveLength(0);
   });
 
   it("At most one merge a tick, and a refusal does not block the others", async () => {
