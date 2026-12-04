@@ -44,7 +44,11 @@ it("The export can be read back into an empty database", async () => {
     VALUES ('export-round', 'portuguese-file/d001', 'archive', 30, ?)`).bind(a.id).run();
   await db.prepare(`INSERT INTO flags (id, round, passage, collection, language, status, opened_at, decision)
     VALUES ('export-round:p1/l1', 'export-round', 'p1/l1', 'archive', 'pt', 'open', 40, NULL)`).run();
-  const tables = ["teams", "people", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  await db.prepare(`INSERT INTO publications (document, revision, file, repository, state, reason, opened_at)
+    VALUES ('portuguese-file/d001', 1, 'portuguese-file', 'stillaloneorg/archive-staging', 'failed', 'evidence', 40)`).run();
+  await db.prepare("INSERT INTO stamp_files (night, path, sha256) VALUES (?, ?, ?)")
+    .bind("2026-12-01", "br/br-test/INVENTED.0.0.2/d001.md", "a".repeat(64)).run();
+  const tables = ["stamp_files", "publications", "teams", "people", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -84,9 +88,12 @@ it("The export can be read back into an empty database", async () => {
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 3, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 4, totals: 1,
   });
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'publication'")).toEqual([{
+    outcome: "ok", items_changed: 0, note: null,
+  }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, lines_waiting: 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null,
