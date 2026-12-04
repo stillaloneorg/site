@@ -1246,6 +1246,8 @@ it("The frame, thumbnail and dialog share one URL at the estimated place", async
   }
   const html = await htmlAt(reviewer.browser, linePath);
   expect(html).toContain('id="scan" style="--f:0.173"');
+  expect(html).toMatch(/<button\b[^>]*class="thumb"[^>]*style="--f:0\.173"/);
+  expect(html).toContain('class="whole-image" style="--f:0.173"');
   expect(visible(html)).toContain("Scan · p007 · line 5");
   expect(visible(html)).toContain("Page 7 of 14");
   expect(html).not.toContain('class="line-marker"');
