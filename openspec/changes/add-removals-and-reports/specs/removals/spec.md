@@ -30,7 +30,7 @@ A granted removal SHALL be carried out by a later commit in the environment's ar
 - **THEN** its `file.yaml` lists p006 as `withdrawn` and keeps the `withdrawals` entry
 
 ### Requirement: Every controlled copy follows a withdrawal
-After a verified withdrawal, the site SHALL serve only the copy of the document's latest revision, SHALL delete the earlier revision's copy object, its search passages and its card excerpt, and SHALL delete the withdrawn pages' scan objects and any prepared download that lists the document. Until the latest revision's copy is ready, the Document page SHALL show "— Published text unavailable." and never the earlier text. The operator command SHALL print "Withdrawal verified" only when every controlled copy has been checked, and otherwise "Withdrawal incomplete. Material remains withheld." with the copies it could not check, keeping the hold.
+After a verified withdrawal, the site SHALL serve only the copy of the document's latest revision, SHALL delete the earlier revision's copy object and its search passages and replace its card excerpt (a whole withdrawal keeps only a text-free copy record), and SHALL delete the withdrawn pages' scan objects and any prepared download that lists the document. Until the latest revision's copy is ready, the Document page SHALL show "— Published text unavailable." and never the earlier text. The operator command SHALL print "Withdrawal verified" only when every controlled copy has been checked, and otherwise "Withdrawal incomplete. Material remains withheld." with the copies it could not check, keeping the hold.
 
 #### Scenario: A revision 1 copy finishing late
 - **GIVEN** a revision 1 copy job that started before a withdrawal of the document was recorded
