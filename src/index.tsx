@@ -157,9 +157,13 @@ app.route("/review", review);
 // row 16: archive and document pages
 import { archiveScan } from "./archive/scan";
 import { archiveBrowse } from "./archive/browse";
+import { archiveCollection, archiveFile, archiveLine } from "./archive/collection";
 
 app.get("/archive/_scan", archiveScan);
 app.get("/archive", archiveBrowse);
+app.get("/archive/:project", archiveCollection);
+app.get("/archive/:project/:file", archiveFile);
+app.get("/archive/:project/:file/:page/:line", archiveLine);
 // end row 16
 
 export { app };

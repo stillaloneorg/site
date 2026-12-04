@@ -38,6 +38,19 @@
       event.preventDefault(); inputs[next].checked = true; inputs[next].focus();
     });
   });
+  root.querySelectorAll('[data-file-sort]').forEach(button => {
+    button.addEventListener('click', () => {
+      const table = button.closest('table'), body = table.tBodies[0], column = Number(button.dataset.fileSort);
+      const direction = button.dataset.direction === 'asc' ? 'desc' : 'asc';
+      table.querySelectorAll('th').forEach(heading => heading.removeAttribute('aria-sort'));
+      table.querySelectorAll('[data-file-sort]').forEach(other => { delete other.dataset.direction; });
+      button.dataset.direction = direction;
+      button.closest('th').setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+      const rows = [...body.rows];
+      rows.sort((a, b) => (Number(a.cells[column].dataset.sort) - Number(b.cells[column].dataset.sort)) * (direction === 'asc' ? 1 : -1));
+      body.append(...rows);
+    });
+  });
   const chart = root.querySelector('[data-years]');
   if (chart) {
     const years = JSON.parse(chart.dataset.years), first = years[0].year, last = years.at(-1).year;
@@ -80,7 +93,8 @@
   }));
   document.addEventListener('keydown', event => {
     if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !event.target.closest('input,textarea,select,[contenteditable]')) {
-      event.preventDefault(); root.querySelector('#archive-query').focus();
+      const input = root.querySelector('#archive-query');
+      if (input) { event.preventDefault(); input.focus(); }
     }
   });
 })();

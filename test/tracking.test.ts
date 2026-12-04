@@ -100,6 +100,9 @@ const reviewedRoutes = [
   ["ALL /desk/*", "Desk middleware; JSON only."],
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
   ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path."],
+  ["GET /archive/:project", "Public archive collection page; no secret link or email."],
+  ["GET /archive/:project/:file", "Public archive file page; no secret link or email."],
+  ["GET /archive/:project/:file/:page/:line", "Public archive line address; no secret link or email."],
   ["GET /archive/_scan", "Page and small display copies of scans the registry lets the site show; signed-in only on staging, with no secret link or email."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
 ];

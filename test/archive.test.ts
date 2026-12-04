@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { documentState, fileDocuments } from "../src/archive/state";
+import { pointsPerUnit } from "../src/desk/accept";
+import * as awardRates from "../src/desk/accept";
 import { archiveProject } from "../src/archive/guard";
 import { copyDocuments } from "../src/archive/copies";
 import { parseEnglish, parseOriginal } from "../src/archive/text";
@@ -853,4 +856,321 @@ describe("Archive search read contract", () => {
       expect(prepare.mock.calls).toHaveLength(0);
     } finally { prepare.mockRestore(); }
   });
+});
+
+// Piece 7: the conductor runs these tests in the Workers pool.
+describe("Archive collection, file and document states", () => {
+  const at = 1_800_000_000, collection = "br-paper", file = collection + "/slips", document = file + "/d001";
+  let environment: ReturnType<typeof testEnv>;
+  const plain = (value: string) => value.replace(/<[^>]*>/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/\s+/g, " ");
+  const get = (suffix = "") => device(environment).get("/archive/" + collection + suffix);
+  async function unit(n = 1, doc = document, state = "not_started") {
+    await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'publish', 'shown', 1, 2)`)
+      .bind(file + "/p" + String(n).padStart(3, "0"), collection, file, doc, n, state).run();
+  }
+  async function publication(state: string) {
+    await db.prepare(`INSERT INTO publications (document, revision, file, repository, branch, files, state, opened_at)
+      VALUES (?, 1, ?, 'invented/archive', 'publish/invented', '{}', ?, 3)`)
+      .bind(document, file, state).run();
+  }
+  async function finished(doc = document, time = at) {
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?, '{"pr":1}')`)
+      .bind(time, `publication:${doc}:1`, collection, doc, "a".repeat(40)).run();
+  }
+  async function progress(data: object, time = at) {
+    await db.prepare("CREATE TABLE IF NOT EXISTS collection_totals (collection TEXT PRIMARY KEY, as_of INTEGER NOT NULL, data TEXT NOT NULL)").run();
+    await db.prepare("INSERT OR REPLACE INTO collection_totals VALUES (?, ?, ?)").bind(collection, time, JSON.stringify(data)).run();
+  }
+  const totals = { pages_known: 10, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0, pages_to_read: 10,
+    pages_translated: 0, lines_open: 0, documents_known: 2, documents_finished: 0 };
+  beforeEach(async () => {
+    environment = testEnv();
+    vi.spyOn(Date, "now").mockReturnValue(at * 1000);
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', 'open', ?, 'fixture', 0)`).bind(collection,
+      JSON.stringify({ title: "Invented slips", holder: "Invented office", language: "pt", holder_units: "10 pages" })).run();
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)").bind(file, collection).run();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("S01 D-5 state order agrees between one document and its file", async () => {
+    vi.spyOn(awardRates, "pointsPerUnit").mockReturnValue(37);
+    await unit();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document, ref, detail)
+      VALUES (1, 'work', 'reading', 'invented-order-reading', ?, ?, ?)` )
+      .bind(document, "c".repeat(40), JSON.stringify({ text: "Private order reading", handle: "order-reader" })).run();
+    const check = async (state: string, message: string) => {
+      const individual = await documentState(db, document);
+      const grouped = await fileDocuments(db, file);
+      expect(individual.state).toBe(state); expect(individual.message).toBe(message);
+      expect(grouped?.documents[0]).toEqual(individual);
+      const html = await (await get("/slips")).text();
+      expect(html).not.toContain("Private order reading"); expect(html).not.toContain("order-reader");
+      expect(html).not.toMatch(/[a-f0-9]{40}/);
+    };
+    await check("not_started", "No agent has read this yet");
+    const fresh = await documentState(db, document);
+    expect(fresh.agent).toContain(`${pointsPerUnit("reading")} points a page.`);
+    expect(fresh.agent).toContain("The scan is here; the text is not.");
+    await db.prepare("UPDATE units SET scan_use = 'none'").run();
+    expect((await documentState(db, document)).agent).not.toContain("The scan is here");
+    await db.prepare("UPDATE units SET state = 'read_once'").run();
+    await check("read_once", "Waiting for a second reading.");
+    expect((await documentState(db, document)).chip).toBe("Being read");
+    await unit(2); await check("reading", "Reading is in progress.");
+    await db.prepare("INSERT INTO lines (id, unit, status, opened_at) VALUES ('invented-line', ?, 'open', 4)").bind(file + "/p001").run();
+    await check("settling", "Being settled: 1 line waiting");
+    expect((await documentState(db, document)).review).toBe("/review/line?document=" + encodeURIComponent(document));
+    await db.prepare("UPDATE projects SET state = 'paused'").run();
+    await check("paused", "This collection is paused.");
+    const paused = await documentState(db, document);
+    expect(paused.chip).toBe("Being settled: 1 line waiting");
+    expect(paused.review).toBeNull(); expect(paused.agent).toBeNull();
+    await db.prepare("UPDATE lines SET status = 'decided'").run();
+    await db.prepare("UPDATE units SET settled_at = 5, state = 'read_twice'").run();
+    await check("settled_paused", "The original has been settled. This collection is paused.");
+    await db.prepare("UPDATE projects SET state = 'open'").run();
+    await db.prepare("UPDATE files SET cut_at = NULL").run();
+    await check("recut", "The original has been settled. Waiting for the file to be divided again.");
+    await db.prepare("UPDATE files SET cut_at = 2").run();
+    await check("english_pending", "The original has been settled. English is pending.");
+    expect((await documentState(db, document)).chip).toBe("English pending");
+    await db.prepare(`UPDATE projects SET data = json_set(data, '$.language', 'en')`).run();
+    await check("queued", "Waiting to be published.");
+    await publication("open");
+    await db.prepare("UPDATE projects SET state = 'paused'").run();
+    await db.prepare("UPDATE files SET cut_at = NULL").run();
+    await check("publishing", "Publication in progress.");
+    await db.prepare("UPDATE publications SET state = 'failed'").run();
+    await check("stopped", "Publication stopped. The operator will check it.");
+    await finished();
+    await check("published", "— Published text unavailable.");
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE holder_page = 2").run();
+    await check("held", "Held back: rights not cleared");
+    expect((await documentState(db, document)).found).toBe(false);
+    const html = await (await get("/slips")).text();
+    expect(html).toContain("Held back: rights not cleared");
+    expect(html).not.toContain('href="/archive/' + document + '"');
+  });
+
+  it("S02 unknown, d000, failed reads and unmatched states stay distinct", async () => {
+    expect((await documentState(db, document)).state).toBe("not_found");
+    await unit(1, file + "/d000");
+    expect((await documentState(db, file + "/d000")).found).toBe(false);
+    await db.prepare("UPDATE units SET document = ?, state = 'waiting'").bind(document).run();
+    expect((await documentState(db, document)).state).toBe("unavailable");
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql.includes("FROM events")) throw new Error("Invented database failure");
+      return prepare(sql);
+    });
+    expect((await documentState(db, document)).message).toBe("— Document status unavailable.");
+  });
+
+  it("S03 file pages keep unpublished text and identities out of raw HTML", async () => {
+    await unit();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document, ref, detail)
+      VALUES (1, 'work', 'reading', 'invented-private-reading', ?, ?, ?)`)
+      .bind(document, "b".repeat(40), JSON.stringify({ text: "Private invented reading", handle: "private-reader" })).run();
+    for (const state of ["not_started", "read_once", "read_twice", "waiting"]) {
+      await db.prepare("UPDATE units SET state = ?").bind(state).run();
+      for (const response of [await get(), await get("/slips")]) {
+        expect(response.status).toBe(200);
+        const html = await response.text();
+        expect(html).not.toContain("Private invented reading"); expect(html).not.toContain("private-reader");
+        expect(html).not.toMatch(/[a-f0-9]{40}/); expect(html).not.toContain("Co-authored-by");
+      }
+    }
+    expect((await get("/slips/d000")).status).toBe(404);
+    expect((await get("/slips/missing")).status).toBe(404);
+  });
+
+  it("S04 progress uses fresh fields, preserves zero and gaps missing document counts", async () => {
+    await progress(totals);
+    let words = plain(await (await get()).text());
+    expect(words).toContain("Open: 0% settled"); expect(words).toContain("Finished 0 of 2 documents");
+    expect(words).toContain("0 lines waiting · 10 pages to read"); expect(words).toContain("Join");
+    await progress({ ...totals, documents_known: undefined, documents_finished: undefined });
+    words = plain(await (await get()).text());
+    expect(words).not.toContain("Finished 0 of"); expect(words).toContain("— Collection progress unavailable.");
+    await progress({ ...totals, pages_settled: 3 });
+    await db.prepare("UPDATE projects SET state = 'paused'").run();
+    words = plain(await (await get()).text());
+    expect(words).toContain("This collection is paused."); expect(words).toContain("30%"); expect(words).not.toContain("Join");
+  });
+
+  it("S05 missing table, missing row, missing field and stale progress are gaps", async () => {
+    await db.prepare("DROP TABLE IF EXISTS collection_totals").run();
+    expect(plain(await (await get()).text())).toContain("— Collection progress unavailable.");
+    await progress(totals, at - 901);
+    const stale = plain(await (await get()).text());
+    expect(stale).toContain("— Collection progress unavailable."); expect(stale).not.toContain("Open: 0% settled");
+    await db.prepare("DELETE FROM collection_totals").run();
+    expect(plain(await (await get()).text())).toContain("— Collection progress unavailable.");
+    await progress({ ...totals, pages_settled: undefined });
+    expect(plain(await (await get()).text())).not.toContain("Open: 0% settled");
+    await progress(totals, at - 900);
+    expect(plain(await (await get()).text())).toContain("Open: 0% settled");
+  });
+
+  it("S06 files page eight references only, with paging and local sort controls", async () => {
+    await unit();
+    for (let n = 9; n >= 1; n--) await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)")
+      .bind(collection + "/paper-" + n, collection).run();
+    const html = await (await get("?sort=pages")).text();
+    const table = html.slice(html.indexOf('id="fileTable"'), html.indexOf("</table>"));
+    expect(table).not.toContain("paper-9"); expect(table).not.toContain("/slips");
+    expect(table.indexOf("paper-1")).toBeLessThan(table.indexOf("paper-2"));
+    expect(table.match(/<tr class="row"/g)).toHaveLength(8);
+    expect(html).toContain("?page=2&amp;dir=asc"); expect(html).toContain("Sorts this page.");
+    expect(html).toContain("?page=1&amp;dir=desc"); expect(table).not.toContain(">Title<");
+    const next = await (await get("?page=2")).text();
+    expect(next).toContain("Previous"); expect(next).toContain("paper-9"); expect(next).toContain("/slips");
+    const desc = await (await get("?dir=desc")).text();
+    expect(desc.indexOf('href="/archive/' + file + '"')).toBeLessThan(desc.indexOf('href="/archive/' + collection + '/paper-9"'));
+  });
+
+  it("S07 empty, uncut, recut and held files keep their own rows and last change", async () => {
+    expect(plain(await (await get()).text())).toContain("slips");
+    await unit(1, file + "/d000");
+    expect(plain(await (await get("/slips")).text())).toContain("Waiting for the file to be divided into documents.");
+    await db.prepare("UPDATE units SET document = ?").bind(document).run();
+    await db.prepare("UPDATE files SET cut_at = NULL").run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document) VALUES (?, 'work', 'cutting', 'cut:invented-lease', ?)`)
+      .bind(at - 86400, file).run();
+    expect(plain(await (await get("/slips")).text())).toContain("Waiting for the file to be divided again.");
+    expect(await (await get()).text()).toContain("2027-01-14");
+    await db.prepare("UPDATE units SET text_use = 'held', changed_at = ?").bind(at + 86400).run();
+    const html = await (await get()).text();
+    expect(plain(html)).toContain("Held back: rights not cleared");
+    expect(html).not.toContain("2027-01-16");
+    await db.prepare("DELETE FROM files").run();
+    expect(plain(await (await get()).text())).toContain("No files listed yet.");
+  });
+
+  it("S08 collection and file heads, newest five copies and null contributors", async () => {
+    for (let n = 1; n <= 7; n++) {
+      const doc = file + "/d" + String(n).padStart(3, "0");
+      await unit(n, doc); await finished(doc, at + n);
+      await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, finished_at, title, title_en, contributors)
+        VALUES (?, 1, ?, 'ready', 0, ?, ?, ?, 'Invented English title', ?)`)
+        .bind(doc, n, collection, at + n, "Invented title " + n, n === 6 ? null : 2).run();
+    }
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE holder_page = 7").run();
+    const html = await (await get("?page=1")).text();
+    expect(html).toContain("Invented title 6"); expect(html).not.toContain("Invented title 7"); expect(html).not.toContain("Invented title 1");
+    expect(html).toContain("Invented English title");
+    expect(plain(html)).toContain("Five documents, newest first.");
+    const recent = html.slice(html.indexOf('class="recent"'), html.indexOf("</ul>", html.indexOf('class="recent"')));
+    expect(recent.match(/contributors/g)).toHaveLength(4);
+    for (const [suffix, canonical] of [["?page=1", "/archive/" + collection], ["/slips?x=1", "/archive/" + file]]) {
+      const body = await (await get(suffix)).text();
+      expect(body).toContain('rel="canonical" href="https://site.test' + canonical + '"');
+      expect(body).toContain('name="description"'); expect(body.match(/application\/ld\+json/g)).toHaveLength(1);
+    }
+  });
+
+  it("S09 all public routes guard projects and set private headers without measurement", async () => {
+    await unit();
+    expect(environment.GA4_MEASUREMENT_ID).toBe(""); expect(environment.CLARITY_PROJECT_ID).toBe("");
+    const paths = ["", "/slips", "/slips/p001/l1"];
+    for (const suffix of paths) expect((await get(suffix)).headers.get("Cache-Control")).toBe("private, no-cache");
+    for (const state of ["draft", "approved"]) {
+      await db.prepare("UPDATE projects SET state = ?").bind(state).run();
+      for (const suffix of paths) expect((await get(suffix)).status).toBe(404);
+    }
+    await db.prepare("UPDATE projects SET state = 'open', kind = 'checking'").run();
+    for (const suffix of paths) expect((await get(suffix)).status).toBe(404);
+    await db.prepare("UPDATE projects SET kind = 'collection'").run();
+    for (const suffix of ["/unknown", "/slips/p999/l1"]) {
+      const response = await get(suffix);
+      expect(response.status).toBe(404);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(await response.text()).toContain("There is no page at this address.");
+    }
+  });
+
+  it("S10 line addresses follow recuts, reject malformed and held pages, and count published blank lines", async () => {
+    await unit(1, file + "/d000");
+    let response = await get("/slips/p001/l99");
+    expect(response.status).toBe(302); expect(response.headers.get("Location")).toBe("/archive/" + file);
+    await db.prepare("UPDATE units SET document = ?").bind(document).run();
+    response = await get("/slips/p001/l99");
+    expect(response.headers.get("Location")).toBe("/archive/" + document + "#p001-l99");
+    await db.prepare("UPDATE units SET document = file || '/d002'").run();
+    expect((await get("/slips/p001/l99")).headers.get("Location")).toContain("/d002#p001-l99");
+    await db.prepare("UPDATE units SET document = ?").bind(document).run();
+    for (const suffix of ["/slips/p999/l1", "/slips/p1/l1", "/slips/p001/l0", "/slips/p001/lx"]) expect((await get(suffix)).status).toBe(404);
+    await finished();
+    await db.prepare("INSERT INTO copies (document, revision, event, state, claimed_at) VALUES (?, 1, 1, 'ready', 0)").bind(document).run();
+    await environment.SCANS.put(`published/${document}/r1.json`, JSON.stringify({ document, revision: 1,
+      files: { "d001.md": "=== p001 ===\nInvented line  <!-- l1 -->\n\n" } }));
+    expect((await get("/slips/p001/l2")).status).toBe(302);
+    expect((await get("/slips/p001/l3")).status).toBe(404);
+    await db.prepare("UPDATE units SET text_use = 'held'").run();
+    expect((await get("/slips/p001/l1")).status).toBe(404);
+  });
+
+  it("S11 failed file reads show gaps instead of empty lists", async () => {
+    await unit();
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql.includes("WITH selected") || sql.includes("WITH documents")) throw new Error("Invented query failure");
+      return prepare(sql);
+    });
+    const collectionHtml = plain(await (await get()).text());
+    expect(collectionHtml).toContain("— Files unavailable."); expect(collectionHtml).not.toContain("No files listed yet.");
+    const fileHtml = plain(await (await get("/slips")).text());
+    expect(fileHtml).toContain("— Document list unavailable.");
+  });
+
+  it("S12 matched catalogue facts, English progress and escaped collection metadata", async () => {
+    await db.prepare("UPDATE projects SET id = 'br-an', data = ?").bind(JSON.stringify({
+      title: "Invented </script> collection", holder: "Invented office", language: "en", holder_units: "10 pages",
+    })).run();
+    await db.prepare("UPDATE files SET collection = 'br-an'").run();
+    await progress(totals);
+    await db.prepare("UPDATE collection_totals SET collection = 'br-an'").run();
+    const html = await (await device(environment).get("/archive/br-an?dir=desc")).text();
+    const primary = catalogue.collections.find(row => row.id === projects["br-an"])!;
+    expect(html).toContain(primary.original);
+    expect(plain(html)).toContain("Pages here are the holder's count for this fonds: 3,300 measured.");
+    expect(html).not.toContain("<dt>Rights</dt>");
+    expect(html).toContain('Translated</span><span class="v">—</span>');
+    const structured = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
+    expect(structured.length).toBeLessThan(1024); expect(structured).not.toContain("</script>");
+    expect(JSON.parse(structured)).toMatchObject({ "@type": "Collection", identifier: "br-an", numberOfPages: 3300 });
+  });
+
+  it("S13 grouped states use one query and retain English readiness and ready copy parity", async () => {
+    await unit();
+    await db.prepare("UPDATE units SET settled_at = 5, state = 'read_twice'").run();
+    await db.prepare("INSERT INTO english (id, document, collection, opened_at) VALUES ('invented-round', ?, ?, 5)").bind(document, collection).run();
+    for (const ready of [false, true]) {
+      if (ready) await db.prepare("UPDATE english SET ready_at = 6").run();
+      const individual = await documentState(db, document);
+      const prepare = vi.spyOn(db, "prepare");
+      expect((await fileDocuments(db, file))?.documents[0]).toEqual(individual);
+      expect(prepare).toHaveBeenCalledTimes(1); prepare.mockRestore();
+      expect(individual.state).toBe(ready ? "queued" : "english_pending");
+    }
+    await finished();
+    await db.prepare("INSERT INTO copies (document, revision, event, state, claimed_at) VALUES (?, 1, 1, 'ready', 0)").bind(document).run();
+    const ready = await documentState(db, document);
+    expect(ready.state).toBe("published"); expect(ready.chip).toBe("Finished"); expect(ready.message).toBe("");
+    expect((await fileDocuments(db, file))?.documents[0]).toEqual(ready);
+    await db.prepare("UPDATE copies SET state = 'failed'").run();
+    expect((await documentState(db, document)).message).toBe("— Published text unavailable.");
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql.startsWith("SELECT state FROM copies")) throw new Error("Invented copy failure");
+      return prepare(sql);
+    });
+    const failed = await documentState(db, document);
+    expect(failed.state).toBe("published"); expect(failed.message).toBe("— Published text unavailable.");
+  });
+
 });
