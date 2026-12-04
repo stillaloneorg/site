@@ -47,7 +47,7 @@ const s=$('#scan');if(s&&innerWidth<821)s.scrollLeft=(s.scrollWidth-s.clientWidt
 d.addEventListener('submit',e=>{
 const b=e.submitter,f=e.target,r=rv();
 if(f.go||b?.name!='answer')return;
-e.preventDefault();if(B)return;B=1;
+e.preventDefault();if(B)return;B=1;undo=0;
 const h={f,b,a:Date.now(),s:Math.round((Date.now()-S)/1000)},sk=$('#skip',r).href;
 r.dataset.pick=b.value;H.push(h);h.t=setTimeout(()=>E(h),W);
 const nx=page(url(sk));

@@ -559,6 +559,17 @@ test("Clicking Undo after Skip respects the five-second window", () => {
     T.ok('Expired click Undo keeps L2', q('#decide [name=line]').value === 'L2');`);
 });
 
+test("An answer right after Skip disarms the Skip's Undo", () => {
+  browserScenario("Answer after Skip", `T.next.push(P.skipnext, P.next3);
+    key('s'); await T.tick(1000);
+    T.ok('Skip shows the second line', q('#decide [name=line]').value === 'L2');
+    key('1'); await T.tick(80); key('u'); await T.tick(200);
+    T.ok('The previous Skip cannot restore the first line', q('#decide [name=line]').value === 'L2');
+    T.ok('The toast does not claim the answer was undone', txt('#toast') !== 'Undone. The line is back.');
+    await T.tick(5000);
+    T.ok('The second line answer posts exactly once', T.posts.length === 1 && T.posts[0].body.line === 'L2' && T.posts[0].body.answer === 'a' && T.submits.length === 0);`);
+});
+
 test("A sign-in response is retried once, then reported and figures re-read", () => {
   browserScenario("Sign-in instead of recording", `T.next.push(P.next, P.line); T.post.push('SIGNIN', 'SIGNIN');
     key('1'); await T.tick(6000);
