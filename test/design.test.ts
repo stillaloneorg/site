@@ -39,7 +39,7 @@ function namesInText(text: string) {
   return Object.keys(eggs).filter(name => squashed.includes(squash(name)));
 }
 
-const menu = ["Archive", "Work", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
+const menu = ["Archive", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
   .map(label => [label, `/${label.toLowerCase()}`]);
 const account = [
   ["Dashboard", "/dashboard"], ["Review", "/review"],
@@ -179,6 +179,12 @@ describe("shell render", () => {
       expect((await elements(html, "footer .small-print"))[0]?.text).toBe("Scans as released by their holders. Text and translations are open.");
       await checkResources(html);
 
+      const review = await Shell({ title: "Review", theme: "light", current: "Review", user }).toString();
+      for (const selector of [".nav a", ".menu-panel a"]) {
+        const links = await elements(review, selector);
+        expect(links.find(link => link.text === "Review")?.attrs).toMatchObject({ href: "/review", "aria-current": "page" });
+        expect(links.map(linkPair).slice(1, 4)).toEqual([["Work", "/work"], ["Review", "/review"], ["Rankings", "/rankings"]]);
+      }
       const links = await elements(html, "header a");
       const compact = links.find(link => link.panel && link.text.trim() === "Docs")?.panel;
       expect(compact).toBeTruthy();
@@ -215,7 +221,7 @@ describe("shell render", () => {
     }
 
     const html = await Shell({ title: "Agent setup", theme: "dark", current: "Agent setup", user: member }).toString();
-    const row = (await elements(html, "nav a")).filter(link => !link.panel && account.some(([, href]) => href === link.attrs.href));
+    const row = await elements(html, ".subnav a");
     expect(row.map(linkPair)).toEqual(account);
     expect(row.filter(link => link.attrs["aria-current"] === "page").map(linkPair)).toEqual([account[3]]);
     const avatarCurrent = await elements(html, 'details.me a[aria-current="page"]');

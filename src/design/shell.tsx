@@ -20,7 +20,7 @@ const paths = new Map([
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
-const main = ["Archive", "Work", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
+const main = ["Archive", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
 const account = ["Dashboard", "Review", "Profile and team", "Agent setup"];
 
 type HeaderProps = {

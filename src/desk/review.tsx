@@ -7,12 +7,24 @@ import { cookieTheme, Shell } from "../design/shell";
 import { placing } from "../rankings/board";
 import { pointsPerUnit } from "./accept";
 import { decideLine } from "./reading";
-import { finishedDocuments, nextLine, openProjects, ownLines, scanObject, sitting as readSitting, unreadPages,
+import { finishedDocuments, nextLine, openProjects, ownLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
   type OfferedLine, type Side } from "./settle";
 import { readTotals } from "./totals";
 
 export const review = new Hono<AccountEnv>();
-review.use("*", requirePerson);
+// The application's session middleware has loaded the optional person before Review.
+review.use("*", async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  if (c.req.method === "GET" && ["/review", "/review/line", "/review/scan"].includes(c.req.path)) {
+    await next();
+    if (!c.var.person && c.req.path !== "/review") {
+      c.header("X-Robots-Tag", "noindex, nofollow");
+      c.header("Cache-Control", "private, no-store");
+    }
+    return;
+  }
+  return requirePerson(c, next);
+});
 
 // Flags share the Review frame and figures, with immediate, script-free decisions.
 export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 422 = 200) {
@@ -34,13 +46,19 @@ function lineUrl(collection: string, sitting: number | string, skip: string[]) {
   return "/review/line?" + query;
 }
 
+function publicLineUrl(collection: string, skip: string[] = []) {
+  const query = new URLSearchParams(collection ? { collection } : {});
+  for (const id of skip.slice(-20)) query.append("skip", id);
+  return "/review/line" + (query.size ? "?" + query : "");
+}
+
 const format = (value: number | null) => value?.toLocaleString("en-US") ?? "–";
 const rate = pointsPerUnit("settling");
 type Timing = Awaited<ReturnType<typeof readSitting>>;
 type Frame = {
   collection: string; sitting: number; skip: string[]; state: "start" | "line" | "empty" | "end";
   projects: Awaited<ReturnType<typeof openProjects>>; totals: Awaited<ReturnType<typeof readTotals>>;
-  timing: Timing; rank: string; own: number; held: number;
+  timing: Timing; rank: string; own: number; held: number; signedOut: boolean;
 };
 
 function median(seconds: number[]) {
@@ -63,23 +81,24 @@ type Figures = Pick<Frame, "totals" | "rank">;
 async function figures(c: Context<AccountEnv>, at: number): Promise<Figures> {
   const [totals, rank] = await Promise.all([
     readTotals(c.env.DB),
-    placing(c.env.DB, { person: c.var.person!.id, period: "month", collection: null, at }).then(result =>
+    c.var.person ? placing(c.env.DB, { person: c.var.person.id, period: "month", collection: null, at }).then(result =>
       result.status === "no_place" || result.status === "placed" && !result.boards.settling ? "No place yet"
-        : result.status === "placed" ? ordinal(result.boards.settling!.place) : "–").catch(() => "–"),
+        : result.status === "placed" ? ordinal(result.boards.settling!.place) : "–").catch(() => "–") : Promise.resolve(""),
   ]);
   return { totals, rank };
 }
 
 async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number, own?: number): Promise<Frame> {
-  const collection = c.req.query("collection") ?? "", person = c.var.person!.id;
+  const collection = c.req.query("collection") ?? "", person = c.var.person?.id;
   const sitting = sittingTime(c.req.query("sitting"), at), skip = (c.req.queries("skip") ?? []).slice(-20);
   const [projects, { totals, rank }, timing, ownCount] = await Promise.all([
-    openProjects(c.env.DB), figures(c, at), readSitting(c.env.DB, person, sitting),
-    own === undefined ? ownLines(c.env.DB, person, collection || null) : Promise.resolve(own),
+    openProjects(c.env.DB), figures(c, at), person ? readSitting(c.env.DB, person, sitting)
+      : Promise.resolve<Timing>({ seconds: [], median: null, count: 0, points: 0 }),
+    !person ? Promise.resolve(0) : own === undefined ? ownLines(c.env.DB, person, collection || null) : Promise.resolve(own),
   ]);
-  const held = state === "line" ? heldSeconds(c.req.queries("held") ?? []) : [];
+  const held = person && state === "line" ? heldSeconds(c.req.queries("held") ?? []) : [];
   const seconds = [...timing.seconds, ...held];
-  return { state, collection, sitting, skip, projects, totals, rank, own: ownCount, held: held.length,
+  return { state, collection, sitting, skip, projects, totals, rank, signedOut: !person, own: ownCount, held: held.length,
     timing: { seconds, median: median(seconds), count: timing.count + held.length, points: timing.points + held.length * rate } };
 }
 
@@ -112,7 +131,7 @@ function Bars({ seconds, median }: Timing) {
 }
 
 function Rail({ f }: { f: Frame }) {
-  const scopeUrl = (id: string) => f.state === "line" ? lineUrl(id, f.sitting, []) + "&chosen=1"
+  const scopeUrl = (id: string) => f.signedOut ? publicLineUrl(id) : f.state === "line" ? lineUrl(id, f.sitting, []) + "&chosen=1"
     : f.state === "start" ? "/review?" + new URLSearchParams({ collection: id })
       : f.state === "end" ? "/review/done?" + new URLSearchParams({ collection: id, sitting: String(f.sitting) })
         : lineUrl(id, f.sitting, []);
@@ -125,13 +144,13 @@ function Rail({ f }: { f: Frame }) {
           style={"width:" + Math.min(100, (count(f, project.id) ?? 0) / (f.totals.values.lines_waiting || 1) * 100).toFixed(1) + "%"} /></span>}
       </a>)}</div>
     </div>
-    <div class="sbox"><h3>This session <span id="s-med" data-f="med">{f.timing.median !== null && `median ${f.timing.median} s a line`}</span></h3>
+    {!f.signedOut && <><div class="sbox"><h3>This session <span id="s-med" data-f="med">{f.timing.median !== null && `median ${f.timing.median} s a line`}</span></h3>
       <div class="sess-fig"><b id="s-n" data-f="n">{format(f.timing.count)}</b><span>lines settled · <span class="mono" id="s-p" data-f="p">{format(f.timing.points)}</span> pts</span></div>
       <Bars {...f.timing} />
       {f.own > 0 && <p class="own"><b>{format(f.own)}</b>{f.own === 1 ? " line from your agents' pages is not shown to you; it goes to someone else."
         : " lines from your agents' pages are not shown to you; they go to someone else."}</p>}
     </div>
-    <div class="sbox"><h3>Keys</h3><Keys /></div>
+    <div class="sbox"><h3>Keys</h3><Keys /></div></>}
   </aside>;
 }
 
@@ -170,30 +189,30 @@ function settlePage(c: Context<AccountEnv>, f: Frame, content: Child, right?: Ch
 
 function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?: Child,
   settle?: Frame, toast?: Child, status: 200 | 422 = 200) {
-  const person = c.var.person!, flags = !settle;
+  const person = c.var.person, flags = !settle;
   return c.html(html`<!DOCTYPE html>${
-    <Shell title="Review" current="Review" theme={cookieTheme(c)} user={{ handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
+    <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
       <link rel="stylesheet" href="/assets/review/v2/review.css" />
       {!flags && <script defer src="/assets/review/v2/review.js" />}
-      <div id="rv" class="review-frame" data-state={settle?.state ?? "flags"} data-held={settle?.held || undefined}
-        data-u={settle ? lineUrl(settle.collection, settle.sitting, settle.skip) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
+      <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? "flags"} data-held={settle?.held || undefined}
+        data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
           <p class="rv-sub">Where a person decides what two readings could not agree on. Lines from your own agents' pages are never offered to you.</p></div>
           <div class="rv-fig" aria-label="Waiting for people">
             <div><span>Lines waiting</span><b id="f-wait" data-f="w">{format(f.totals.values.lines_waiting)}</b></div>
             <div><span>Settled today, everyone</span><b data-f="today">{format(f.totals.values.lines_settled_today)}</b></div>
-            <div><span>Your rank in settling</span><b data-f="rank">{f.rank}</b></div>
+            {person && <div><span>Your rank in settling</span><b data-f="rank">{f.rank}</b></div>}
           </div></div>
           <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current={flags ? undefined : "page"}>Settle <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span></a>
-            <a class="tab" href="/review/flags" aria-current={flags ? "page" : undefined}>Translation flags <span class="n">{format(f.totals.values.flags_waiting)}</span></a>
+            <a class="tab" href="/review/flags" aria-current={flags ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
             <a class="tab" href="#disputes">Disputes</a></nav>
         </div>
         {flags ? <section class="wrap panel" id="flags">{content}</section>
           : <section class="wrap panel" id="settle"><div class="st"><Rail f={settle!} /><div class="st-main">{content}</div><aside class="st-right">{right}</aside></div></section>}
         <section class="wrap panel" id="disputes"><p>Not available yet.</p></section>
-        {!flags && <Shortcuts />}
+        {!flags && person && <Shortcuts />}
       </div>
-      <div id="toast">{flags ? toast : <Toast c={c} f={settle!} />}</div>
+      <div id="toast">{flags ? toast : person ? <Toast c={c} f={settle!} /> : undefined}</div>
     </Shell>
   }`, status);
 }
@@ -213,9 +232,31 @@ review.get("/", async c => {
     <div class="rule-cards">{["The page is the authority: copy what is there, mistakes included.",
       "Nothing from knowledge: if it is cut off, it stays cut off.", "Not sure? Skip. A wrong answer costs more than no answer."].map((rule, i) =>
       <div class="rule">{rulePictures[i]}<span class="n">{i + 1} of 3</span><p>{rule}</p></div>)}</div>
-    <div class="rules-go"><a class="btn btn-primary btn-lg" href={"/review/line?" + new URLSearchParams({ collection: f.collection })}>Start settling</a></div>
+    {f.signedOut && <Practice />}
+    <div class="rules-go">{f.signedOut ? <><a class="btn btn-primary btn-lg" href="/sign-in?next=/review">Sign in to settle lines</a>
+      <a class="btn btn-quiet" href="/review/line">Look at a waiting line</a></>
+      : <a class="btn btn-primary btn-lg" href={"/review/line?" + new URLSearchParams({ collection: f.collection })}>Start settling</a>}</div>
   </div>);
 });
+
+function Practice() {
+  const examples = [
+    { ref: "practice · p001 · l4", readings: [<>arrived at 21.40 hrs and remained until 22.<mark>1</mark>5</>,
+      <>arrived at 21.40 hrs and remained until 22.<mark>4</mark>5</>],
+      answer: "The page says 22.15. Reading A copied it; reading B did not." },
+    { ref: "practice · p001 · l9", readings: [<>the object was seen by the <mark>the </mark>pilot</>,
+      <>the object was seen by the <mark title="nothing here">‸</mark>pilot</>],
+      answer: "The page repeats “the”. Copy what is there, mistakes included: reading A." },
+    { ref: "practice · p001 · l14", readings: [<>reported to Wing Commander Hal<mark title="nothing here">‸</mark></>,
+      <>reported to Wing Commander Hal<mark>l</mark></>],
+      answer: "The page is cut off after “Hal”. Nothing from knowledge: reading A. If you could not tell, Skip would also have been right." },
+  ];
+  return <section class="prac" aria-labelledby="pracH"><h3 id="pracH">Three practice lines</h3><p>Made-up lines. Decide, then open the answer.</p>
+    {examples.map(example => <div class="prac-ex"><span class="ref">{example.ref}</span><div class="readings">
+      {example.readings.map((text, i) => <div class="reading"><span class="tg">{"AB"[i]}</span><span class="tx">{text}</span></div>)}
+    </div><details class="hint"><summary><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" /></svg>The answer</summary><p class="hv">{example.answer}</p></details></div>)}
+  </section>;
+}
 
 function Reading({ side, other, fragment = false, spanOnly = false }: { side: Side; other: Side; fragment?: boolean; spanOnly?: boolean }) {
   const span = spanOnly ? side.span.trim() : side.span;
@@ -239,14 +280,14 @@ function reference(line: OfferedLine) {
 function Topbar({ f, line }: { f: Frame; line?: OfferedLine }) {
   const emptyRef = `${f.collection || "All open collections"} · 0 lines waiting`;
   const ref = line ? reference(line) : { short: emptyRef, full: emptyRef };
-  return <div class="tbar"><a class="ib" href="/dashboard" aria-label="Back to the dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
+  return <div class="tbar"><a class="ib" href={f.signedOut ? "/review" : "/dashboard"} aria-label={f.signedOut ? "Back to Review" : "Back to the dashboard"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
     <div class="tb-ref"><span class="mono" title={ref.full}><span class="ref-wide">{ref.short}</span><span class="ref-small">{ref.short.length > 26 ? ref.short.slice(0, 7) + "…" + ref.short.slice(-17) : ref.short}</span></span>
       <span class="coll">{line?.title ?? f.projects.find(p => p.id === f.collection)?.title}</span></div>
-    <span class="counter" aria-live="polite"><b id="c-n" data-f="cn">{format(f.timing.count)}</b> settled · <b id="c-p" data-f="cp">{format(f.timing.points)}</b> pts
+    {!f.signedOut && <><span class="counter" aria-live="polite"><b id="c-n" data-f="cn">{format(f.timing.count)}</b> settled · <b id="c-p" data-f="cp">{format(f.timing.points)}</b> pts
       {f.held > 0 && <span class="plus" aria-hidden="true">+{rate}</span>}</span>
     <button class="ib" type="button" popovertarget="more" aria-label="More">⋯</button>
     <div class="dd" popover="auto" id="more"><a id="pause" href={"/review/done?" + new URLSearchParams({ collection: f.collection, sitting: String(f.sitting) })} autofocus aria-keyshortcuts="P">Pause <kbd>P</kbd></a>
-      <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button></div>
+      <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button></div></>}
   </div>;
 }
 
@@ -284,30 +325,42 @@ function PagePreview({ line, scan }: { line: OfferedLine; scan: string }) {
     </div></>;
 }
 
-function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Frame; served_at: number; scan: string }) {
-  const skipUrl = lineUrl(f.collection, f.sitting, [...f.skip, line.id]);
+function LineReadings({ line, signedOut = false }: { line: OfferedLine; signedOut?: boolean }) {
   const readable = line.a.span.trim() === "[illegible]" ? line.b : line.a;
   const unreadable = readable === line.a ? line.b : line.a;
+  return <>
+    {line.kind === "punct" && <div class="pline"><input class="sr-only" type="radio" name={signedOut ? undefined : "show"} id="show-a" checked /><input class="sr-only" type="radio" name={signedOut ? undefined : "show"} id="show-b" />
+      <span class="tx la"><Reading side={line.a} other={line.b} /></span><span class="tx lb"><Reading side={line.b} other={line.a} /></span>
+      <div class="seg" role="group" aria-label="Show reading"><label for="show-a">Show A</label><label for="show-b">Show B</label></div></div>}
+    <div class={line.kind === "punct" ? "readings two" : "readings"} role="group" aria-label="The two readings">
+      {(["a", "b"] as const).map((answer, i) => <button class={"reading" + (line.kind === "punct" ? " frag frag-" + answer : "")} type={signedOut ? "button" : "submit"} name={signedOut ? undefined : "answer"} value={signedOut ? undefined : answer}
+        popovertarget={signedOut ? "signin" : undefined}
+        aria-keyshortcuts={String(i + 1)} data-t={signedOut ? undefined : `Settled · <b>+${rate}</b>`} formnovalidate={!signedOut}>
+        <span class="tg">{answer.toUpperCase()}</span><span class="tx">{line.kind === "illegible" ? <><small>Reading {answer.toUpperCase()}</small>
+          {line[answer].span.trim() === "[illegible]" ? "It is not readable" : <>I can read it: <Reading side={line[answer]} other={line[answer === "a" ? "b" : "a"]} spanOnly /></>}</>
+          : <Reading side={line[answer]} other={line[answer === "a" ? "b" : "a"]} fragment={line.kind === "punct"} />}</span>
+        <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{!signedOut && <kbd>{i + 1}</kbd>}
+      </button>)}
+    </div>
+    {line.kind === "illegible" && <p class="readable-line"><Reading side={readable} other={unreadable} /></p>}
+  </>;
+}
+
+function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Frame; served_at: number; scan: string }) {
+  const skipUrl = f.signedOut ? publicLineUrl(f.collection, [...f.skip, line.id]) : lineUrl(f.collection, f.sitting, [...f.skip, line.id]);
+  const signin = "/sign-in?next=" + encodeURIComponent("/review/line?" + new URLSearchParams({ collection: line.collection }));
   return <><Topbar f={f} line={line} /><div class="stage" id="stage">
     <ScanFrame line={line} scan={scan} />
-    {line.scan_ok ? <form method="post" action="/review/line" id="decide">
+    {f.signedOut ? <>
+      <LineReadings line={line} signedOut />
+      <div popover="auto" id="signin" class="toast" role="status"><span>Sign in to settle this line.</span><a class="btn btn-sm" href={signin}>Sign in</a></div>
+      <div class="signbox qrow"><a class="btn btn-primary" href={signin}>Sign in to settle this line</a><a class="qb" href={skipUrl}>Next line</a></div>
+    </> : line.scan_ok ? <form method="post" action="/review/line" id="decide">
       <input type="hidden" name="line" value={line.id} /><input type="hidden" name="decision" value={randomId(16)} />
       <input type="hidden" name="scan" value={line.scan_sha256 ?? ""} /><input type="hidden" name="served_at" value={served_at} />
       <input type="hidden" name="sitting" value={f.sitting} /><input type="hidden" name="delay" value="0" />
       <input type="hidden" name="collection" value={f.collection} />{f.skip.map(id => <input type="hidden" name="skip" value={id} />)}
-      {line.kind === "punct" && <div class="pline"><input class="sr-only" type="radio" name="show" id="show-a" checked /><input class="sr-only" type="radio" name="show" id="show-b" />
-        <span class="tx la"><Reading side={line.a} other={line.b} /></span><span class="tx lb"><Reading side={line.b} other={line.a} /></span>
-        <div class="seg" role="group" aria-label="Show reading"><label for="show-a">Show A</label><label for="show-b">Show B</label></div></div>}
-      <div class={line.kind === "punct" ? "readings two" : "readings"} role="group" aria-label="The two readings">
-        {(["a", "b"] as const).map((answer, i) => <button class={"reading" + (line.kind === "punct" ? " frag frag-" + answer : "")} type="submit" name="answer" value={answer}
-          aria-keyshortcuts={String(i + 1)} data-t={`Settled · <b>+${rate}</b>`} formnovalidate>
-          <span class="tg">{answer.toUpperCase()}</span><span class="tx">{line.kind === "illegible" ? <><small>Reading {answer.toUpperCase()}</small>
-            {line[answer].span.trim() === "[illegible]" ? "It is not readable" : <>I can read it: <Reading side={line[answer]} other={line[answer === "a" ? "b" : "a"]} spanOnly /></>}</>
-            : <Reading side={line[answer]} other={line[answer === "a" ? "b" : "a"]} fragment={line.kind === "punct"} />}</span>
-          <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><kbd>{i + 1}</kbd>
-        </button>)}
-      </div>
-      {line.kind === "illegible" && <p class="readable-line"><Reading side={readable} other={unreadable} /></p>}
+      <LineReadings line={line} />
       <input type="checkbox" class="sr-only" id="neither" aria-keyshortcuts="N" />
       <div class="qrow"><label class="qb" for="neither">Neither <kbd>N</kbd></label>
         <button class="qb" type="submit" name="answer" value="illegible" aria-keyshortcuts="I" formnovalidate data-t={`Recorded as [illegible] · <b>+${rate}</b>`}>Can't read it <kbd>I</kbd></button>
@@ -332,7 +385,8 @@ function Shelf({ pages }: { pages: number }) {
 
 review.get("/line", async c => {
   const at = now(), collection = c.req.query("collection") ?? "", skip = (c.req.queries("skip") ?? []).slice(-20);
-  const offer = await nextLine(c.env.DB, c.env.SCANS, c.var.person!.id, { collection: collection || null, skip });
+  const offer = c.var.person ? await nextLine(c.env.DB, c.env.SCANS, c.var.person.id, { collection: collection || null, skip })
+    : { ...await publicLine(c.env.DB, c.env.SCANS, collection || null, skip), own: 0 };
   const f = await frame(c, offer.state === "line" ? "line" : "empty", at, offer.own);
   if (offer.state === "line") {
     const line = offer.line, scan = "/review/scan?page=" + encodeURIComponent(line.page) + "&v=" + encodeURIComponent(line.scan_sha256 ?? "");
@@ -353,8 +407,8 @@ review.get("/line", async c => {
       {other ? <>{f.projects.find(p => p.id === collection)?.title ?? "All open collections"} has no lines for a person yet: agents are still reading them. {format(count(f, other.id))} lines wait in {other.title}.</>
         : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
           : "No collection has lines for a person yet: agents are still reading them."}</p>}
-    <div class="btns">{repair ? <a class="btn btn-primary" href={lineUrl(collection, f.sitting, [...skip, ...offer.withheld])}>Try other lines</a>
-      : <>{empty && other && !own && <a class="btn btn-primary" href={lineUrl(other.id, f.sitting, [])}>Switch to {other.title}</a>}<a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a></>}</div>
+    <div class="btns">{repair ? <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(collection, [...skip, ...offer.withheld]) : lineUrl(collection, f.sitting, [...skip, ...offer.withheld])}>Try other lines</a>
+      : <>{empty && other && !own && <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(other.id) : lineUrl(other.id, f.sitting, [])}>Switch to {other.title}</a>}{!f.signedOut && <a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a>}</>}</div>
   </div></>);
 });
 
@@ -393,7 +447,8 @@ review.post("/line", ...postGuards, async c => {
 review.get("/scan", async c => {
   c.header("Cache-Control", "private, no-store");
   const page = c.req.query("page") ?? "", v = c.req.query("v") ?? "";
-  const key = await scanObject(c.env.DB, c.var.person!.id, page, v);
+  const key = c.var.person ? await scanObject(c.env.DB, c.var.person.id, page, v)
+    : await publicScanObject(c.env.DB, page, v);
   if (!key) return c.notFound();
   const object = await c.env.SCANS.get(key);
   if (!object || object.customMetadata?.sha256 !== v) {
