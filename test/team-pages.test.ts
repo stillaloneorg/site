@@ -407,6 +407,7 @@ it("Founder departure", async () => {
   const X = await team(); const a = await person("member_a"); const b = await person("member_b");
   await member(a, X.id); await member(b, X.id);
   const html = await get("/account/team", X.browser);
+  expect(html.slice(0, html.indexOf("<h3"))).toMatch(/<h2\b[^>]*>Southern Cross<\/h2>/);
   expect(text(html)).not.toContain("Switch team"); expect(text(html)).not.toContain("Leave team");
   expect(html).toMatch(/<button[^>]*disabled[^>]*>Close the team<\/button>/);
   expect(text(html)).toContain("Pass the founder role or remove the other members first.");

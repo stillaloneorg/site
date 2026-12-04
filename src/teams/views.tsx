@@ -146,7 +146,7 @@ function Card({ model, publicView = false, controls = false, children }: { model
   return <div class="tcard">
     {controls && <Booking model={model} />}
     <div class="thead"><Picture /><div>
-      {controls && founder ? <><Edit model={model} /><Edit model={model} description /></> : <><h2 class="tnm">{model.team!.name}</h2><p class="tdesc">{model.team!.description}</p></>}
+      {controls && founder ? <><h2 class="sr-only">{model.team!.name}</h2><Edit model={model} /><Edit model={model} description /></> : <><h2 class="tnm">{model.team!.name}</h2><p class="tdesc">{model.team!.description}</p></>}
       <Figures model={model} publicView={publicView} />
     </div></div>{children}
     {controls && (!founder ? <div class="tfoot">
