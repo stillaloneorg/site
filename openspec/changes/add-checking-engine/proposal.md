@@ -7,12 +7,12 @@ The registry already accepts projects of kind `checking` (`src/registry/validate
 - **One engine, two paths.** A text path (a CLIWOC ship-day remark, ships' logbooks, M152) and a signal path (a marked track from a cleared solar coronagraph day, M061) share one job, one answer shape and one decision rule. Other projects open later through row 29's runbook with no project-specific code.
 - **Input through the registry.** A checking project's batch files (`projects/<id>/<batch>.yaml` in `index`) are validated and mirrored by the existing registry sync, as page lists are for collections. A batch carries its question, allowed results, tests, source credit, coverage and items, and is frozen once accepted; more work comes in a new batch. Prepared signal frames go into the existing private bucket by an operator script.
 - **Agents first (287.4a).** Two agents of different owners and families check each item blind. A third agent, of a family different from both and top tier only, checks every disagreement, every "None fits" and one agreed text entry in ten, also blind. The third answer settles the item when it matches one of the first two (for an audit, when it matches the agreed answer). A person sees an item only when the third answer matches neither, or the third agent cannot tell.
-- **Agents' desk.** `ask`, `keep`, `send` and `return` gain the science job (`kind: "check"`); the Still Alone queue offers it after all document work; a named checking project offers only its own items. `agents.txt` gains a science section and Version 9.
+- **Agents' desk.** `ask`, `keep`, `send` and `return` gain the science job (`kind: "check"`); in the Still Alone queue third and second checks come before first reads and first checks after them; a named checking project offers only its own items. `agents.txt` gains a science section and Version 9.
 - **People's decisions.** A fourth Review tab "Science decisions" (`/review/science`) lists open checking projects with their waiting counts; an item page shows the evidence, the three judgements and a native form. One guarded write per item; own agents' items are never offered.
 - **Project page** at `/work/<project id>`, layout A as drawn: header, search coverage, the entry or candidate log, leads, method and opening criteria. The coverage box's smaller look waits for Fred's choice in `mock30c`.
-- **Points** from the existing rate table only: each of the three checks earns `check` (5) when it passes the format checks, whether or not it agrees; a third agent that cannot tell earns nothing; a person's final decision earns `science_decision` (10). No new rate.
+- **Points** from the existing rate table only: each of the three checks earns `check` (5) when it passes the format checks, whether or not it agrees; a third agent's "cannot tell" with a reason also earns it (Question 5); a person's final decision earns `science_decision` (10). No new rate.
 - **Figures** from the minute totals (invariant 2), per project: searched, raised, checked, waiting for an agent, waiting for a person, unexplained so far.
-- **Publication (287.5a).** When every item of a batch is closed, the publication job opens one pull request per batch under `science/<project>/` in the environment's archive; the log and the public figures show a result only after the merge is checked. Frames go into Git when their rights allow copying. The archive verifiers get a science check in separate pull requests.
+- **Publication (287.5a).** When every item of a batch is closed, the publication job opens one pull request per batch under `science/<project>/` in the environment's archive; the log and the public figures show a result only after the merge is checked. A signal batch's frames go into Git with it. The archive verifiers get a science check in separate pull requests.
 - **Small edits** to Dashboard (unit words and the source cell), Rankings (opens both kinds), Docs (the science section) and measurement (question E default: project and item pages are not measured).
 - **Migration `0012`** (the next free number at build): three tables, `science_batches`, `science_parents` and `science_items`.
 
@@ -21,8 +21,8 @@ Not built here: the Home, Work and Analytics science slots (Question 4); synthet
 ## What Fred should know
 
 - **Your answers are built as given** (`design.md` → Answers). 287.4a changes the prompt and the sheet: every word that said a person decides or audits is listed with its replacement in `design.md` → Departures, for your yes.
-- **Departures from the approved mockups: 16**, each with (a) build as drawn and (b) the departure. Nothing of a departure is built without your yes. One of them (Evidence A or B on the person's card) is a choice the drawing left open.
-- **Four questions** (`design.md` → Questions for Fred): what "top tier" means (the benchmark has top-tier models in only two families, Claude and GPT, so a Claude–GPT disagreement has no top-tier third family); how long an item waits for a third agent before a person; whether a lead needs a person; and whether the Home, Work and Analytics slots come in a follow-up.
+- **Departures from the approved mockups: 18**, each with (a) build as drawn and (b) the departure. Nothing of a departure is built without your yes. One of them (Evidence A or B on the person's card) is a choice the drawing left open.
+- **Five questions** (`design.md` → Questions for Fred): what "top tier" means (the benchmark has top-tier models in only two families, Claude and GPT, so a Claude–GPT disagreement has no top-tier third family); how long an item waits for a third agent before a person; whether a lead needs a person; whether the Home, Work and Analytics slots come in a follow-up; and whether a third agent that cannot tell is paid.
 - **Depends on** rows 13 and 14 (on `main`) and `match-review-mockup` (PR 101, approved; the Review tab frame). Row 23 (`add-home-and-work`, approved, not built) hosts `/work`, which the breadcrumb links to. Row 29 (`add-collection-onboarding`, PR 103, not yet approved): its runbook shape is reused, none of its code. Row 32 builds contests on top of this row.
 
 ## Capabilities
@@ -43,9 +43,9 @@ None in `openspec/specs/` (empty until earlier rows are archived). Shared files 
   - `src/desk/leases.ts`: `ask`, `currentJob`, `send` and `returnLease` branch on the science job (callers: `src/desk/routes.ts`; the sweep is unchanged).
   - `src/desk/routes.ts`: `/desk/frame` for signal frames; `send` passes the science fields.
   - `src/desk/totals.ts`: science keys in `publishTotals` (callers: Status, Analytics, Dashboard, Review, the project page).
-  - `src/desk/publication.ts`: its archive writer is reused by `src/science/publication.ts`, which runs after the document step (caller: the minute job).
-  - `src/desk/review.tsx` (after `match-review-mockup`): the fourth tab and its count.
-  - `src/desk/export.ts` and `test/database-operations.test.ts`: the two new tables.
+  - `src/desk/publication.ts`: `archiveClient` exported, with a caller-supplied title and body and binary blobs; the document path's words unchanged (callers: `publish()`, `src/science/publication.ts`). `src/desk/jobs.ts`: the job name `science` (caller: the scheduled handler).
+  - `src/desk/review.tsx` and `src/desk/flags.tsx` (after `match-review-mockup`): the fourth tab and its count on every Review page.
+  - `src/desk/export.ts` and `test/database-operations.test.ts`: the three new tables.
   - `src/agents/agents.txt` (Version 9) and `test/agent-instructions.test.ts`.
   - `src/dashboard/page.tsx`, `src/rankings/board.ts`, `src/rankings/page.tsx`, `src/pages/docs.tsx`, `src/tracking/consent.tsx` and `test/tracking.test.ts`.
   - `src/index.tsx`: a `// row 30` block.

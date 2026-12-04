@@ -3,6 +3,7 @@
 - [ ] 1.1 Fred's answers to Questions 1 to 4 and his yes or no on each departure are recorded in `design.md` → Answers.
 - [ ] 1.2 `match-review-mockup` is on `main` before task 5.2.
 - [ ] 1.3 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
+- [ ] 1.4 Each easter-egg name used gets its row in `test/design.test.ts` (invariant 11).
 
 ## 2. Input (tests first)
 
@@ -37,8 +38,8 @@
 
 ## 7. Publication and the rest (tests first)
 
-- [ ] 7.1 Tests: a closed batch opens one pull request after the document step; one creation a tick; a science-only tick; frames copied only when the rights allow; a merge with matching blob ids publishes; a closed or changed pull request does not; a restart with an open pull request resumes; an empty batch publishes.
-- [ ] 7.2 `src/science/publication.ts`, reusing the archive writer of `src/desk/publication.ts` and the `publications` row, and none of its unit-based steps.
+- [ ] 7.1 Tests: a closed batch opens one pull request after the document job; at most one science creation a tick; a science-only tick; frames uploaded at most 20 a tick; a signal batch without `source.copy: true` refused; a merge with matching blob ids publishes; a closed or changed pull request does not; a restart with an open pull request resumes; an empty batch publishes.
+- [ ] 7.2 `src/science/publication.ts` with its state on `science_batches`; `archiveClient` exported with caller-supplied words and binary blobs, the document path's words unchanged (`test/git-publication.test.ts` still passes); the job name `science` in `src/desk/jobs.ts`.
 - [ ] 7.3 Verifier pull requests in `stillaloneorg/archive-staging` and `stillaloneorg/archive` (`scripts/verify-science.ts` and its fixtures).
 - [ ] 7.4 Dashboard words and source cell (`src/dashboard/page.tsx`, `test/dashboard.test.ts`); Rankings `openedKinds` and the unit word (`src/rankings/board.ts`, `src/rankings/page.tsx`, `test/rankings.test.ts`); Docs section (`src/pages/docs.tsx`, `test/static-pages.test.ts`); `eligiblePath` and `test/tracking.test.ts`.
 - [ ] 7.5 README, `CLAUDE.md`, `AGENTS.md` and `docs/decisions.md`; `docs/checking-engine-cost.md`.

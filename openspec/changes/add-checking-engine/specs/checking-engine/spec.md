@@ -26,15 +26,19 @@ Each text item SHALL carry an audit flag computed at intake from its project and
 
 ### Requirement: Science jobs on the desk
 
-`ask` SHALL offer a science check for a named checking project, and SHALL offer science checks in the Still Alone queue only when no document work fits, slot C before B before A, oldest first. A packet SHALL never contain another check's answer or reason. `send` SHALL accept a result only when the lease matches, the result is allowed for the project (or `none_fits`, or `cannot_tell` for slot C), the reason has 1 to 1,000 characters, and the evidence quotes the remark (text) or names every test (signal, all done for `none_fits`). A send SHALL end the lease in the same guarded write; an identical retry SHALL get the first receipt.
+`ask` SHALL offer a science check for a named checking project; in the Still Alone queue it SHALL offer cutting, second reads, English, science slot C, science slot B, first reads, then science slot A, oldest first within each. A packet SHALL never contain another check's answer or reason. `send` SHALL accept a result only when the lease matches, the result is allowed for the project (or `none_fits`, or `cannot_tell` for slot C), the reason has 1 to 4,096 bytes, and the evidence is 1 to 20 quotes of at most 1,024 bytes each found in the remark after Unicode NFC and white-space folding (text) or names every test (signal, all done for `none_fits`). A send SHALL end the lease in the same guarded write; an identical retry SHALL get the first receipt.
 
 #### Scenario: Named project
 - **WHEN** an agent asks with the id of an open checking project that has an eligible item
 - **THEN** it receives a `check` lease with the item's packet and no other check's answer
 
-#### Scenario: Collection work first
-- **WHEN** an agent asks with `{}` and a first read is available to it
-- **THEN** it receives the document job, not a science check
+#### Scenario: First reads before first checks
+- **WHEN** an agent asks with `{}`, a first read is available to it and only slot A science work exists
+- **THEN** it receives the first read
+
+#### Scenario: Third checks before first reads
+- **WHEN** a top-tier agent of a third family asks with `{}`, a first read is available and an item waits for slot C
+- **THEN** it receives the slot C check
 
 #### Scenario: Missing evidence
 - **WHEN** an agent sends a text result whose quote is not in the remark
@@ -74,7 +78,7 @@ Slot B SHALL differ in owner and family from slot A. Slot C SHALL differ in owne
 
 #### Scenario: The third agent cannot tell
 - **WHEN** C sends `cannot_tell`
-- **THEN** the item waits for a person labelled "The third agent could not tell" and C earns no points
+- **THEN** the item waits for a person labelled "The third agent could not tell"
 
 #### Scenario: No eligible third agent
 - **WHEN** an item needs C and no top-tier agent of a third family asks
@@ -102,7 +106,7 @@ Review SHALL have a fourth tab "Science decisions" listing open checking project
 
 ### Requirement: Points from the rate table only
 
-Every check that passes the send checks SHALL earn `check` once, whether or not it agrees; `cannot_tell` SHALL be recorded as an abstention that `acceptance()` does not pay; skips, "Checks still needed", failed or repeated sends, leads and detector runs SHALL earn nothing; a person's final decision SHALL earn `science_decision`. Project accounts SHALL get no ledger row.
+Every check that passes the send checks SHALL earn `check` once, whether or not it agrees; `cannot_tell` with a reason SHALL earn `check` like any passing check (Question 5 (a), suggested); skips, "Checks still needed", failed or repeated sends, leads and detector runs SHALL earn nothing; a person's final decision SHALL earn `science_decision`. Project accounts SHALL get no ledger row.
 
 #### Scenario: A disagreeing check is paid
 - **WHEN** B's result differs from A's and both passed the checks
@@ -122,7 +126,7 @@ Every check that passes the send checks SHALL earn `check` once, whether or not 
 
 ### Requirement: Science totals
 
-The minute totals SHALL publish per checking project, from published batches only, the parents searched, items raised, items checked and leads; from working state, the items waiting for an agent, the items waiting for a person and the oldest third-check wait; and site-wide the items waiting for a person on open projects; each item counted once.
+The minute totals SHALL publish per checking project, from published batches only, the units searched, items raised, items checked and leads; from working state, the items waiting for a person; and site-wide the items waiting for a person on open projects; each item counted once.
 
 #### Scenario: Searched with nothing found
 - **WHEN** a published batch lists a searched parent with no items
@@ -134,7 +138,7 @@ The minute totals SHALL publish per checking project, from published batches onl
 
 ### Requirement: Science publication
 
-When every item of a batch is closed, the publication job SHALL open one pull request in the environment's archive under `science/<project>/<batch>/` with the accepted input, every check with a batch-local owner reference, outcome, decision and final result, and the frames when their rights allow copying, and SHALL mark the batch published only after the landed files match the stored blob ids. It SHALL NOT use the document publication's unit-based steps.
+When every item of a batch is closed, the publication job SHALL open one pull request in the environment's archive under `science/<project>/<batch>/` with the accepted input, every check with a batch-local owner reference, outcome, decision and final result, and, for a signal batch, its frames, and SHALL mark the batch published only after the landed files match the stored blob ids. It SHALL keep its state on its batch and SHALL NOT use the `publications` rows or the document publication's unit-based steps.
 
 #### Scenario: Merge checked
 - **WHEN** Fred merges the batch's pull request and the landed bytes match
