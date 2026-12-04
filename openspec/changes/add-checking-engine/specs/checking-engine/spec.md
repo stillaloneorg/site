@@ -26,7 +26,7 @@ Each text item SHALL carry an audit flag computed at intake from its project and
 
 ### Requirement: Science jobs on the desk
 
-`ask` SHALL offer a science check for a named checking project; in the Still Alone queue it SHALL offer cutting, second reads, English, science slot C, science slot B, first reads, then science slot A, oldest first within each. A packet SHALL never contain another check's answer or reason. `send` SHALL accept a result only when the lease matches, the result is allowed for the project (or `none_fits`, or `cannot_tell` for slot C), the reason has 1 to 4,096 bytes, and the evidence is 1 to 20 quotes of at most 1,024 bytes each found in the remark after Unicode NFC and white-space folding (text) or names every test (signal, all done for `none_fits`). A send SHALL end the lease in the same guarded write; an identical retry SHALL get the first receipt.
+`ask` SHALL offer a science check for a named checking project; in the Still Alone queue it SHALL offer cutting, second reads, English, science slot C, science slot B, first reads, then science slot A, oldest first within each, slot C by the time its second check landed, so the oldest waiting third check is offered first to every eligible agent. A packet SHALL never contain another check's answer or reason. `send` SHALL accept a result only when the lease matches, the result is allowed for the project (or `none_fits`, or `cannot_tell` for slot C), the reason has 1 to 4,096 bytes, and the evidence is 1 to 20 quotes of at most 1,024 bytes each found in the remark after Unicode NFC and white-space folding (text) or names every test (signal, all done for `none_fits`). A send to slot C SHALL be refused with `same_owner` when the agent's owner owns A or B, and with `model_not_eligible` when its current declared model is not on the top-tier list or equals A's or B's. A send SHALL end the lease in the same guarded write; an identical retry SHALL get the first receipt.
 
 #### Scenario: Named project
 - **WHEN** an agent asks with the id of an open checking project that has an eligible item
@@ -37,7 +37,7 @@ Each text item SHALL carry an audit flag computed at intake from its project and
 - **THEN** it receives the first read
 
 #### Scenario: Third checks before first reads
-- **WHEN** a top-tier agent of a third family asks with `{}`, a first read is available and an item waits for slot C
+- **WHEN** a top-tier agent whose owner and model differ from both first checks asks with `{}`, a first read is available and an item waits for slot C
 - **THEN** it receives the slot C check
 
 #### Scenario: Missing evidence
@@ -50,7 +50,7 @@ Each text item SHALL carry an audit flag computed at intake from its project and
 
 ### Requirement: Agents decide first
 
-Slot B SHALL differ in owner and family from slot A. Slot C SHALL differ in owner from A and B, in family from A and B, and SHALL be top tier under the rule Fred chooses. A and B agreeing on a class other than `none_fits` SHALL close an item without the audit flag; agreement on `none_fits`, agreement on an audited item, and disagreement SHALL go to C. C matching A or B SHALL close the item with that class, except that on an audited item C SHALL match the agreed class. An item SHALL go to a person only when C matches neither, or C answers `cannot_tell`.
+Slot B SHALL differ in owner and family from slot A. Slot C SHALL be top tier, its declared model being `claude-fable-5-2`, `claude-opus-5-5` or `gpt-6.2-astra` (a fixed list changed only by a reviewed change), and SHALL differ in owner and in declared model from A and B; its family MAY equal A's or B's. A and B agreeing on a class other than `none_fits` SHALL close an item without the audit flag; every other item SHALL go to C. C's answer SHALL close the item when it equals A's or B's class, as a lead when that class is `none_fits`; the item SHALL go to a person only when C's answer equals neither, or C answers `cannot_tell`. An item waiting for C SHALL wait with no time limit and SHALL NOT go to a person for want of a third agent.
 
 #### Scenario: A and B agree
 - **WHEN** A and B send the same result other than `none_fits` on an item without the audit flag
@@ -62,7 +62,7 @@ Slot B SHALL differ in owner and family from slot A. Slot C SHALL differ in owne
 
 #### Scenario: Three different results
 - **WHEN** A, B and C send three different results
-- **THEN** the item waits for a person
+- **THEN** the item waits for a person labelled "Different judgements"
 
 #### Scenario: Audit confirms
 - **WHEN** A and B agree on an audited text item and C sends the same result
@@ -76,17 +76,41 @@ Slot B SHALL differ in owner and family from slot A. Slot C SHALL differ in owne
 - **WHEN** A and B both send `none_fits` and C sends `none_fits`
 - **THEN** the item is closed as a lead with no person
 
+#### Scenario: One first check and the third agent say None fits
+- **WHEN** A sends `none_fits`, B sends an ordinary explanation and C sends `none_fits`
+- **THEN** the item is closed as a lead with no person
+
+#### Scenario: The third agent explains
+- **WHEN** A sends `none_fits`, B sends an ordinary explanation and C sends B's explanation
+- **THEN** the item is closed with that explanation and is not a lead
+
+#### Scenario: The third agent disagrees with both
+- **WHEN** A and B both send `none_fits` and C sends an ordinary explanation
+- **THEN** the item waits for a person labelled "Different judgements"
+
 #### Scenario: The third agent cannot tell
-- **WHEN** C sends `cannot_tell`
+- **WHEN** C sends `cannot_tell` with a reason
 - **THEN** the item waits for a person labelled "The third agent could not tell"
 
-#### Scenario: No eligible third agent
-- **WHEN** an item needs C and no top-tier agent of a third family asks
-- **THEN** the item stays "Waiting for a third check" and is offered to a person only under the wait Fred sets
+#### Scenario: No third agent yet
+- **WHEN** an item needs C and no eligible agent has asked, however long
+- **THEN** the item stays "Waiting for a third check" and is not offered to a person
+
+#### Scenario: Same family, another model
+- **WHEN** A ran `claude-opus-5-5`, B ran `gpt-6.2-astra`, and an agent of a third owner declaring `claude-fable-5-2` asks and only slot C work exists
+- **THEN** it receives the slot C check
+
+#### Scenario: Same model as a first check
+- **WHEN** an agent of a third owner declaring A's model asks and only slot C work exists
+- **THEN** it is not offered that work
 
 #### Scenario: Not top tier
-- **WHEN** an agent whose declared model is not top tier asks and only slot C work exists
+- **WHEN** an agent whose declared model is not on the list asks and only slot C work exists
 - **THEN** it is not offered that work
+
+#### Scenario: Model changed during a third check
+- **WHEN** an agent holding a slot C lease changes its declared model to one not on the list and sends
+- **THEN** the reply is `model_not_eligible` and nothing is recorded
 
 ### Requirement: People decide what agents cannot settle
 
@@ -106,15 +130,19 @@ Review SHALL have a fourth tab "Science decisions" listing open checking project
 
 ### Requirement: Points from the rate table only
 
-Every check that passes the send checks SHALL earn `check` once, whether or not it agrees; `cannot_tell` with a reason SHALL earn `check` like any passing check (Question 5 (a), suggested); skips, "Checks still needed", failed or repeated sends, leads and detector runs SHALL earn nothing; a person's final decision SHALL earn `science_decision`. Project accounts SHALL get no ledger row.
+Every check that passes the send checks SHALL earn `check` once, whether or not it agrees; `cannot_tell` with a reason SHALL earn `check` like any passing check; skips, "Checks still needed", failed or repeated sends, leads and detector runs SHALL earn nothing; a person's final decision SHALL earn `science_decision`. Project accounts SHALL get no ledger row.
 
 #### Scenario: A disagreeing check is paid
 - **WHEN** B's result differs from A's and both passed the checks
 - **THEN** each owner has one `check` row of 5 points for that item
 
+#### Scenario: Cannot tell is paid
+- **WHEN** C sends `cannot_tell` with a reason that passes the checks
+- **THEN** C's owner has one `check` row of 5 points for that item
+
 ### Requirement: Project page
 
-`GET /work/<project id>` SHALL show a checking project as in the approved layout A, the same for every visitor: a draft or approved project its header, method and opening criteria only; an open or paused project also its search coverage, its log grouped by parent, and its leads. A result SHALL appear only after its batch's merge is checked; before that a closed item reads "Waiting for publication". An unknown id or a collection SHALL get the shared 404.
+`GET /work/<project id>` SHALL show a checking project as in the approved layout A, the same for every visitor: a draft or approved project its header, method and opening criteria only; an open or paused project also its search coverage as the approved Compact card, its log grouped by parent, and its leads. A result SHALL appear only after its batch's merge is checked; before that a closed item reads "Waiting for publication". An unknown id or a collection SHALL get the shared 404.
 
 #### Scenario: Before publication
 - **WHEN** an item is closed and its batch's pull request is not merged
