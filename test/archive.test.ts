@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { archiveProject } from "../src/archive/guard";
 import { copyDocuments } from "../src/archive/copies";
 import { parseEnglish, parseOriginal } from "../src/archive/text";
 import { publish } from "../src/desk/publication";
@@ -12,6 +13,128 @@ import { crashTestDummy, db, fooFighter, page, rows } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
 import { translationFixtures } from "./translation-fixtures";
+import { device, signedInPerson, testEnv } from "./helpers/sign-in";
+
+describe("Archive display scans", () => {
+  const collection = "br-paper", file = collection + "/slips", document = file + "/d001", page = file + "/p001";
+  let environment: ReturnType<typeof testEnv>;
+  const fingerprints = { page: "a".repeat(64), small: "b".repeat(64), original: "c".repeat(64) };
+  const address = (size = "page", v = fingerprints.page, unit = page) =>
+    "/archive/_scan?" + new URLSearchParams({ page: unit, size, v });
+  const production = () => device(Object.assign({}, environment, { ENVIRONMENT: "production" }));
+  async function refused(response: Response) {
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
+  }
+  beforeEach(async () => {
+    environment = testEnv();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', 'open', '{}', 'sample', 0)`).bind(collection).run();
+    await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at,
+      text_use, scan_use, scan_sha256, scan_page_sha256, scan_small_sha256)
+      VALUES (?, ?, ?, ?, 1, 'not_started', 0, 0, 'publish', 'shown', ?, ?, ?)`)
+      .bind(page, collection, document, file, fingerprints.original, fingerprints.page, fingerprints.small).run();
+    // Only display copies exist: reading the original cannot accidentally pass.
+    for (const size of ["page", "small"] as const) await environment.SCANS.put("scans/" + page + "." + size, size, {
+      httpMetadata: { contentType: "image/webp" }, customMetadata: { sha256: fingerprints[size] },
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("Archive serves both display sizes with their own digest and private headers", async () => {
+    const get = vi.spyOn(environment.SCANS, "get");
+    expect(environment.GA4_MEASUREMENT_ID).toBe("");
+    expect(environment.CLARITY_PROJECT_ID).toBe("");
+    for (const size of ["page", "small"] as const) {
+      const response = await production().get(address(size, fingerprints[size]));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toBe("image/webp");
+      expect(response.headers.get("ETag")).toBe('"' + fingerprints[size] + '"');
+      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(await response.text()).toBe(size);
+    }
+    expect(get.mock.calls.map(([key]) => key)).toEqual(["scans/" + page + ".page", "scans/" + page + ".small"]);
+  });
+
+  it("Archive staging scans require sign-in and signed-in copies cannot be stored", async () => {
+    await refused(await device(environment).get(address()));
+    const person = await signedInPerson(environment);
+    const response = await device(environment, person.cookie).get(address());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await response.text()).toBe("page");
+  });
+
+  it("Archive refuses original digests, missing copies and mismatched stored metadata", async () => {
+    await refused(await production().get(address("page", fingerprints.original)));
+    await refused(await production().get(address("small", fingerprints.original)));
+    await refused(await production().get(address("original", fingerprints.original)));
+    await refused(await production().get(address("page", fingerprints.page, "missing")));
+    await environment.SCANS.put("scans/" + page + ".page", "replaced", { customMetadata: { sha256: fingerprints.small } });
+    await refused(await production().get(address()));
+    await db.prepare("UPDATE units SET scan_small_sha256 = NULL WHERE id = ?").bind(page).run();
+    await refused(await production().get(address("small", fingerprints.small)));
+    await environment.SCANS.delete("scans/" + page + ".small");
+    await db.prepare("UPDATE units SET scan_small_sha256 = ? WHERE id = ?").bind(fingerprints.small, page).run();
+    await refused(await production().get(address("small", fingerprints.small)));
+  });
+
+  it("Archive hides an entire held document and the uncut document", async () => {
+    await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at, text_use)
+      VALUES (?, ?, ?, ?, 2, 'not_started', 0, 0, 'held')`).bind(file + "/p002", collection, document, file).run();
+    await refused(await production().get(address()));
+    await db.prepare("UPDATE units SET document = file || '/d000' WHERE id = ?").bind(page).run();
+    await refused(await production().get(address()));
+  });
+
+  it.each(["holder_link", "none"])("Archive refuses %s scan permission even with stored copies", async scanUse => {
+    await db.prepare("UPDATE units SET scan_use = ? WHERE id = ?").bind(scanUse, page).run();
+    await refused(await production().get(address()));
+  });
+
+  it("Archive project guard admits only open and paused collections", async () => {
+    for (const state of ["open", "paused", "draft", "approved"]) {
+      await db.prepare("UPDATE projects SET state = ? WHERE id = ?").bind(state, collection).run();
+      const allowed = state === "open" || state === "paused";
+      expect(Boolean(await archiveProject(db, collection))).toBe(allowed);
+      const response = await production().get(address());
+      if (allowed) { expect(response.status).toBe(200); await response.text(); }
+      else await refused(response);
+    }
+    for (const kind of ["checking", "contest"]) {
+      await db.prepare("UPDATE projects SET state = 'open', kind = ? WHERE id = ?").bind(kind, collection).run();
+      expect(await archiveProject(db, collection)).toBeNull();
+      await refused(await production().get(address()));
+    }
+    expect(await archiveProject(db, "missing")).toBeNull();
+  });
+
+  it("Archive revalidates rights and object metadata before a conditional response", async () => {
+    const headers = { "If-None-Match": '"' + fingerprints.page + '"' };
+    const cached = await production().get(address(), headers);
+    expect(cached.status).toBe(304);
+    expect(await cached.text()).toBe("");
+    expect(cached.headers.get("ETag")).toBe(headers["If-None-Match"]);
+    expect(cached.headers.get("Cache-Control")).toBe("private, no-cache");
+    await refused(await device(environment).get(address(), headers));
+    await refused(await production().get(address("page", fingerprints.original), headers));
+    await db.prepare("UPDATE projects SET state = 'draft' WHERE id = ?").bind(collection).run();
+    await refused(await production().get(address(), headers));
+    await db.prepare("UPDATE projects SET state = 'open' WHERE id = ?").bind(collection).run();
+    await db.prepare("UPDATE units SET scan_use = 'none' WHERE id = ?").bind(page).run();
+    await refused(await production().get(address(), headers));
+    await db.prepare("UPDATE units SET scan_use = 'shown', document = file || '/d000' WHERE id = ?").bind(page).run();
+    await refused(await production().get(address(), headers));
+    await db.prepare("UPDATE units SET document = ? WHERE id = ?").bind(document, page).run();
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(page).run();
+    await refused(await production().get(address(), headers));
+    await db.prepare("UPDATE units SET text_use = 'publish' WHERE id = ?").bind(page).run();
+    await environment.SCANS.put("scans/" + page + ".page", "replaced", { customMetadata: { sha256: fingerprints.small } });
+    await refused(await production().get(address(), headers));
+  });
+});
 
 describe("migration 0014", () => {
   it("Stores a copy and finds an accented passage without accents", async () => {

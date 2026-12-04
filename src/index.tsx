@@ -154,5 +154,11 @@ flagRoutes(review);
 app.route("/review", review);
 // end row 11
 
+// row 16: archive and document pages
+import { archiveScan } from "./archive/scan";
+
+app.get("/archive/_scan", archiveScan);
+// end row 16
+
 export { app };
 export default { fetch: app.fetch, scheduled };

@@ -100,12 +100,13 @@ const reviewedRoutes = [
   ["ALL /desk/*", "Desk middleware; JSON only."],
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
   ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path."],
+  ["GET /archive/_scan", "Page and small display copies of scans the registry lets the site show; signed-in only on staging, with no secret link or email."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
 ];
 
 function routesForReview(routes: { method: string; path: string }[]): string[] {
   return routes.filter(route =>
-    (route.method === "GET" || route.method === "ALL") && /[:*]/.test(route.path)
+    (route.method === "GET" || route.method === "ALL") && (/[:*]/.test(route.path) || route.path === "/archive/_scan")
     && eligiblePath(route.path),
   ).map(route => route.method + " " + route.path).sort();
 }
