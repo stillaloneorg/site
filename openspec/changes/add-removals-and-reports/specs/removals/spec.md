@@ -9,7 +9,7 @@
 - **THEN** the three rule lines, "Write a removal request" linking `mailto:firstcontact@stillalone.org?subject=Removal%20request`, and the selectable address and subject are shown, and no copy button is shown
 
 ### Requirement: A hold hides material before any decision
-Receipt of a removal request SHALL change nothing on the site. A protective hold SHALL be the index page-list permission `text: held` merged by the owner and applied by the sync; while it stands, every page of the affected document SHALL answer the shared missing page, and the document SHALL be absent from search, shelves, excerpts, the citation example and every count. The operator command SHALL read the applied permissions back before reporting the material as withheld.
+Receipt of a removal request SHALL change nothing on the site. A protective hold SHALL be the index page-list permission `text: held` merged by the owner and applied by the sync; while it stands, every page of the affected document SHALL answer the shared missing page, and the document SHALL be absent from search, shelves, excerpts, the citation example and every count. The operator command SHALL read the applied permissions back, and request the affected Document, line and scan addresses, before reporting the material as withheld.
 
 #### Scenario: A hold is applied
 - **GIVEN** a published document and a merged page-list change holding one of its pages
@@ -32,13 +32,18 @@ A granted removal SHALL be carried out by a later commit in the environment's ar
 ### Requirement: Every controlled copy follows a withdrawal
 After a verified withdrawal, the site SHALL serve only the copy of the document's latest revision, SHALL delete the earlier revision's copy object, its search passages and its card excerpt, and SHALL delete the withdrawn pages' scan objects and any prepared download that lists the document. Until the latest revision's copy is ready, the Document page SHALL show "— Published text unavailable." and never the earlier text. The operator command SHALL print "Withdrawal verified" only when every controlled copy has been checked, and otherwise "Withdrawal incomplete. Material remains withheld." with the copies it could not check, keeping the hold.
 
+#### Scenario: A revision 1 copy finishing late
+- **GIVEN** a revision 1 copy job that started before a withdrawal of the document was recorded
+- **WHEN** it finishes after the withdrawal row exists
+- **THEN** it writes nothing, and the Document page never shows revision 1's text
+
 #### Scenario: Interior page withdrawn
 - **GIVEN** a verified withdrawal of p006 of a published seven-page document
 - **WHEN** the copy job has run and a visitor searches for a word that appeared only on p006
 - **THEN** no passage is returned, the Document page reads from the revision 2 copy, and the revision 1 object no longer exists
 
 ### Requirement: A withdrawn address shows the mark
-A document withdrawn whole SHALL show "Removed on request" with "This document was withdrawn on {date} UTC. Earlier downloads and clones may persist.", "Revision r{N}" and "View change history", hide its scan, tags, text tools and discussion, and keep a closed record holding the change history, the proof of the withdrawal and the contacts. A document with withdrawn pages SHALL show its remaining text with, in place of each withdrawn page, "Removed on request", "This page was withdrawn on {date} UTC." and "View change history", and "A page was withdrawn on {date} UTC." in its status line. No withdrawn wording, image or difference SHALL appear. A document with a held page not covered by a verified withdrawal SHALL keep answering the shared missing page. Counts SHALL include a document whose only held pages are withdrawn pages once and SHALL exclude a document withdrawn whole. Awards SHALL NOT change.
+A document withdrawn whole SHALL show "Removed on request" with "This document was withdrawn on {date} UTC. Earlier downloads and clones may persist.", "Revision r{N}" and "View change history", hide its scan, tags, text tools and discussion, and keep a closed record holding the change history, the proof of the withdrawal and the contacts. A document with withdrawn pages SHALL show its remaining text with, in place of each withdrawn page, "Removed on request", "This page was withdrawn on {date} UTC." and "View change history", and "A page was withdrawn on {date} UTC." in its status line. No withdrawn wording, image or difference SHALL appear. A document with a held page not covered by a verified withdrawal, or with no page left, SHALL keep answering the shared missing page, and every reader and the totals SHALL use that same rule; a failed read of it SHALL hide the document. Counts SHALL include a document whose only held pages are withdrawn pages once and SHALL exclude a document withdrawn whole. Awards SHALL NOT change.
 
 #### Scenario: Whole document withdrawn
 - **GIVEN** a verified whole-document withdrawal dated 2026-11-28 at revision 2
@@ -51,7 +56,7 @@ A document withdrawn whole SHALL show "Removed on request" with "This document w
 - **THEN** the Bitcoin row says "Waiting for the nightly stamp since {time} UTC." and never shows the earlier revision's stamp
 
 ### Requirement: Reports go by email and are checked by agents first
-"Report a scan problem" on the Document record and line tools (scan shown), on the Archive band and as "Report a problem with this scan" in Review's menu (scan shown) SHALL open a dialog with a mail link to firstcontact@stillalone.org with the subject "Scan problem" and only the safe reference in the body, the address and subject as selectable text, and a pointer to Removal requests; opening it SHALL record nothing. Profile and Team pages SHALL link "Report this profile" and "Report this team name" by mail with the subjects "Profile report" and "Team name report". A scan report SHALL be checked by comparing digests, and a profile or team-name report by top-tier agents of two families with a third on a split, before any person; reports SHALL earn no points.
+"Report a scan problem" on the Document record and line tools (scan shown), on the Archive band and as "Report a problem with this scan" in Review's menu (scan shown) SHALL open a dialog with a mail link to firstcontact@stillalone.org with the subject "Scan problem" and only the safe reference, built from validated public ids and never from the request URL or field text, in the body, the address and subject as selectable text, and a pointer to Removal requests; opening it SHALL record nothing. Profile and Team pages SHALL link "Report this profile" and "Report this team name" by mail with the subjects "Profile report" and "Team name report". A scan report SHALL be checked by comparing digests, and a wrong-page, profile or team-name report by top-tier agents of two families with a third top-tier agent when they do not give the same answer, before any person; "cannot tell" SHALL never settle a report; reports SHALL earn no points.
 
 #### Scenario: A holder-link page in Review
 - **GIVEN** a Review line on a page whose scan is only at the holder
