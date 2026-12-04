@@ -23,10 +23,10 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 
 - [x] 2.1 Fred answers Questions 1 to 5 (P170, P172, P191). Record the answers under "Answers" in `design.md` and fit the text to them in one commit
 - [ ] 2.2 Fred approves the proposal and its cost in writing (P155):
-  - 0.003 ALGO a stamp [estimated until task 5.2];
-  - 1.095 ALGO a year at one a night;
-  - at most 0.021 ALGO a night;
-  - 0.1 ALGO minimum balance;
+  - 0.003 ALGO a stamp [estimated: R2, until task 5.2];
+  - 1.095 ALGO a year at one a night [computed];
+  - at most 0.021 ALGO a night [computed: 7 × 0.003];
+  - 0.1 ALGO minimum balance [verified: R2 2.8];
   - the 10 ALGO he funds the MainNet account with (P170).
 - [x] 2.3 Row 14 (`add-nightly-stamp`) site half merged on `main` (`a5e41b3`). This proposal is checked against row 14 as merged, and each correction is listed in `design.md` → Row 14 as merged and in the pull request.
 - [ ] 2.4 The signing-library question goes to the engineer in Fred's reply (drafted for him to send: `ai/claude/20261204-algorand-stamp-reply.md`, P191). Record any answer in `design.md`. Until then it is an assumption that task 5.5 proves; it does not block the build. Engineer question E1 was dropped (P171)
@@ -53,7 +53,9 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
   - dates oldest first;
   - the note's exact bytes;
   - the lease;
-  - a lost submit reply that later confirms.
+  - a lost submit reply that later confirms;
+  - words that do not parse, printed only as `algorand: wrong key`;
+  - a write stopped before its rename, which leaves no `algorand.json`.
 
   The "sent" fixtures are signed locally with the public test key, and the fake node returns them. Record the red run
 
@@ -75,13 +77,13 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 
   End with a green run
 - [ ] 4.3 `stamp.yml` (design D-5 and What this changes in row 14):
-  - row 14's step "Upgrade and submit nightly proofs" split in two after the Bitcoin stamp, with `OPEN`, `LEASE` and `STAMP_FAILED` passed through `$GITHUB_ENV`;
-  - setup into `.algorand` from the `main` checkout, after row 14's `.ots` install;
+  - row 14's step "Upgrade and submit nightly proofs" split in two after the Bitcoin stamp and its removal of a failed date's files, with `OPEN`, `LEASE` and `STAMP_FAILED` passed through `$GITHUB_ENV`. Both halves keep `shell: bash`, `set -euo pipefail`, `GH_TOKEN` and `REPOSITORY`; the second defines `auth_git` again. A handled Bitcoin failure lets the first half end well, and row 14's `exit 1` stays the second half's last line;
+  - setup into `$RUNNER_TEMP/algorand` from the `main` checkout, after row 14's `.ots` install;
   - tests with no secret, after row 14's `node --test`;
-  - the stamp step between the halves, running `$RUNNER_TEMP/scripts/algorand-stamp.py`, with `ALGORAND_STAMP_MNEMONIC` in its `env` alone and `vars.ALGORAND_STAMP_ADDRESS`;
-  - each Algorand step continues on error;
+  - the stamp step between the halves, only when the tests step's outcome is `success`, running `$RUNNER_TEMP/algorand/bin/python` and `$RUNNER_TEMP/scripts/algorand-stamp.py`, with `ALGORAND_STAMP_MNEMONIC` in its `env` alone and `vars.ALGORAND_STAMP_ADDRESS`;
+  - each Algorand step continues on error, with `timeout-minutes` of 3, 2 and 5;
   - `algorand.json` in row 14's `find` of named files;
-  - a last step that fails the run when any Algorand step failed.
+  - a last step that fails the run when any Algorand step's `outcome` is `failure`.
 - [ ] 4.4 `scripts/algorand-check.py` (design D-7), standard library only. Test it on macOS's and Linux's Python 3, including a build without SHA512-256
 - [ ] 4.5 Documentation:
   - `README.md`: the one-command check, which address is the project's for each network and from which round (filled after task 5.3 and at launch), and the key-rotation note. It says that the signature on the chain is post-quantum and that the key's custody is only as strong as GitHub's ("you are PQ as long as the full GitHub infra is PQ", P191), and claims no more;
@@ -104,9 +106,9 @@ Writer: the executor the integrator names at build time. Under P118 this is Sol 
 ## 6. Launch (owed, on Fred's word, with row 14 task 7.4, after task 5.5)
 
 - [ ] 6.1 **Fred:** the four MainNet steps of design → Owner's steps, including the paper check, funding the account with 10 ALGO (P170)
-- [ ] 6.2 The first MainNet night. Record its transaction id, round and fee, and whether the balance is above 0.103 ALGO; do not record the balance itself. Fill in the README's MainNet address
+- [ ] 6.2 The first MainNet night. Record its transaction id, round and fee, and whether the balance is above 0.103 ALGO [computed: minimum balance plus one fee]; do not record the balance itself. Fill in the README's MainNet address
 
 ## 7. Knowledge layer (site)
 
 - [ ] 7.1 `docs/decisions.md` in the site: the decision row for this change
-- [ ] 7.2 Report to the integrator that the fact line of `strengthen-algorand-roadmap` ("about a thousand stamps per ALGO") is out of date. At 0.003 ALGO a stamp it is 333 per ALGO; the Roadmap's own words stand
+- [ ] 7.2 Report to the integrator that the fact line of `strengthen-algorand-roadmap` ("about a thousand stamps per ALGO") is out of date. At 0.003 ALGO a stamp [estimated, task 5.2] it is 333 per ALGO [computed]; the Roadmap's own words stand

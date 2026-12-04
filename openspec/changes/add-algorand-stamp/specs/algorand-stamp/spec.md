@@ -93,7 +93,7 @@ No output of the script SHALL contain:
 - a traceback;
 - the account's balance.
 
-The key SHALL be given only to the step that stamps. That step SHALL run the script from the default branch, never from the proof branch, and SHALL write the key to no file.
+The key SHALL be given only to the step that stamps, and that step SHALL run only after the Algorand tests passed in the same run. It SHALL run the script, its interpreter and its packages from outside the working tree, the script copied from the default branch, never from the proof branch, and SHALL write the key to no file.
 
 #### Scenario: A refused send fails the run after the commit and says nothing secret
 - **GIVEN** two dates without `algorand.json`, and a fake node that confirms the first send and answers the second with 400 and a body

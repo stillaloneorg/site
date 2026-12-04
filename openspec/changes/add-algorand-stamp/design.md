@@ -48,7 +48,7 @@ Non-goals:
 
 The SHA-256 of each `proofs/<date>/manifest.txt`, which is the digest row 14's Bitcoin proof commits to and its `status.json` records as `manifest_sha256`. There is no new digest. Each manifest gets one Algorand stamp. A date without a manifest gets none, and a manifest more than 7 days old when first seen gets none (D-5 step 4).
 
-The manifest lists every changed archive file with the SHA-256 of its bytes (row 14 D-3), so each document is provable on its own from the first night: its files' hashes are lines of a manifest whose digest is on the chain. The engineer suggested the Git commit hash alone (P191); it is not what is stamped, because Git's commit hash is SHA-1 (row 14 D-3: the archive uses SHA-1 object ids). The manifest names the commit it covers on its `head` line, so that hash is inside what is stamped.
+The manifest lists every changed archive file with the SHA-256 of its bytes (row 14 D-3), so each document is provable on its own from the first night: its files' hashes are lines of a manifest whose digest is on the chain. The engineer suggested the Git commit hash alone (P191); it is not what is stamped, because Git's commit hash is SHA-1 (row 14 D-3: the archive uses SHA-1 object ids [estimated: GitHub's default object format; row 14's build did not record it]). Were it SHA-256, the manifest would still be stamped, since it carries each file's own hash. The manifest names the commit it covers on its `head` line, so that hash is inside what is stamped.
 
 ### D-2. The transaction
 
@@ -75,7 +75,7 @@ sha256 <64 lowercase hex>
 
 The fee is never taken from the node's suggestion: suggested params report a minimum of 1,000, which would underpay a Falcon transaction [verified by the Grok review]. A congested network that asks for more refuses the transaction, and a later run tries again (Risks).
 
-The lease makes the network refuse a second transaction with the same sender and lease until the window ends [verified: R3, transactions reference "Lease"]. The short window makes "not confirmed" final within a minute.
+The lease makes the network refuse a second transaction with the same sender and lease until the window ends [verified: R3, transactions reference "Lease"]. The short window makes "not confirmed" final within about a minute [computed: 20 rounds × about 2.9 s a round, the figure Question 2 uses; measured at task 5.2].
 
 ### D-3. The account and the key
 
@@ -85,7 +85,7 @@ The lease makes the network refuse a second transaction with the same sender and
 - **What is post-quantum, and what is not.** The signature on the chain is post-quantum (Falcon-1024). The key's custody is only as strong as GitHub's: in the engineer's words, "you are PQ as long as the full GitHub infra is PQ" (P191). No text of this change, in the archive or anywhere else, claims more than that.
 - **The signing library is an assumption.** That `py-algorand-sdk` 2.12.x with `algorand-falcon` 0.1.0 is the right way to sign from a native Falcon account in an unattended job was asked of the engineer and not answered (P171, P191). The TestNet run proves it before any MainNet step (task 5.5).
 - **Why the words, not a key file.** algokey's key-file format is not documented (R1) [not found].
-- **Packages.** `py-algorand-sdk` 2.12.x and `algorand-falcon` 0.1.0 go in their own file, `scripts/algorand-requirements.txt`, with every dependency's hash. They are installed in their own virtual environment, `.algorand`, so neither the OpenTimestamps client's packages nor a failed install touch the other (D-5).
+- **Packages.** `py-algorand-sdk` 2.12.x and `algorand-falcon` 0.1.0 go in their own file, `scripts/algorand-requirements.txt`, with every dependency's hash. They are installed in their own virtual environment, `$RUNNER_TEMP/algorand`, outside the working tree, so neither the OpenTimestamps client's packages nor a failed install touch the other (D-5).
 
 ### D-4. Networks: TestNet for staging, MainNet for production only
 
@@ -104,13 +104,19 @@ The script chooses the network from `GITHUB_REPOSITORY` alone. It reads `GET /v2
 
 ### D-5. The steps in row 14's run
 
-Row 14's merged workflow does its D-4 steps 1 to 6 in one shell step, "Upgrade and submit nightly proofs" (Row 14 as merged). The build splits that step in two: the first half ends after the Bitcoin stamp (D-4 steps 1 to 4), and the second half (steps 5 and 6: staging the named files, the commit, the push, the pull request and row 14's own failure) begins with the values the first half sets (`OPEN`, `LEASE`, `STAMP_FAILED`), passed through `$GITHUB_ENV`. Three steps are added, each marked to continue on error:
+Row 14's merged workflow does its D-4 steps 1 to 6 in one shell step, "Upgrade and submit nightly proofs" (Row 14 as merged). The build splits that step in two:
 
-1. **Setup**, with no secret, after row 14's `.ots` install and while the working tree is still the `main` checkout. It creates `.algorand` from `scripts/algorand-requirements.txt` with `--require-hashes`.
-2. **Tests**, with no secret, right after row 14's tests: `.algorand/bin/python -m unittest discover -s scripts -p 'test_algorand_*.py'`.
-3. **Stamp**, between the two halves, the only step given `ALGORAND_STAMP_MNEMONIC`: `.algorand/bin/python "$RUNNER_TEMP/scripts/algorand-stamp.py" stamp proofs`, run in the proof branch's working tree. `$RUNNER_TEMP/scripts` is the copy of `main`'s scripts that row 14's first half makes before it checks out `stamp/nightly`, so the script never comes from the proof branch, which is only data here. Row 14's checkout keeps no token (`persist-credentials: false`), and this step is given none.
+- **The first half** ends after the Bitcoin stamp and its removal of a failed date's files (D-4 steps 1 to 4; lines 35 to 58 of `stamp.yml` as patch `0004` leaves it). A handled Bitcoin failure only sets `STAMP_FAILED`, so the first half still ends well. Any other error fails it, and every later step is skipped, as row 14's one step stops today; the run is then red already.
+- **The second half** does steps 5 and 6: staging the named files, the commit, the push, the pull request and row 14's own failure, whose `exit 1` stays its last line. It begins with the values the first half sets, passed through `$GITHUB_ENV`: `OPEN`, `LEASE` (even when empty) and `STAMP_FAILED`. `DATE` is there already.
+- **Both halves** keep row 14's `shell: bash`, `set -euo pipefail` and, in their own `env`, `GH_TOKEN` and `REPOSITORY`. The second half defines `auth_git` again.
 
-After row 14's push and pull request, a last step fails the run when any of the three failed, and GitHub sends Fred its failed-run notice. Row 14's staging of named files includes `algorand.json` too, so a night whose only change is a new `algorand.json` is still committed.
+Three steps are added. Each is marked to continue on error and has a time limit, 3, 2 and 5 minutes [chosen: together half of row 14's 20-minute job; measured at the staging run, task 5.2], so a stalled install or node cannot use up the time the Bitcoin push needs:
+
+1. **Setup**, with no secret, after row 14's `.ots` install and while the working tree is still the `main` checkout. It creates the virtual environment `$RUNNER_TEMP/algorand`, outside the working tree, from `scripts/algorand-requirements.txt` with `--require-hashes`.
+2. **Tests**, with no secret, right after row 14's tests: `"$RUNNER_TEMP/algorand/bin/python" -m unittest discover -s scripts -p 'test_algorand_*.py'`. A failed setup fails this step too.
+3. **Stamp**, between the two halves, the only step given `ALGORAND_STAMP_MNEMONIC`, and run only when the tests step's outcome is `success`, so a failed setup or test never reaches the key: `"$RUNNER_TEMP/algorand/bin/python" "$RUNNER_TEMP/scripts/algorand-stamp.py" stamp proofs`, run in the proof branch's working tree. `$RUNNER_TEMP/scripts` is the copy of `main`'s scripts that row 14's first half makes before it checks out `stamp/nightly`. The interpreter, its packages and the script all live outside the working tree, so nothing from the proof branch, which is only data here, runs with the key. Row 14's checkout keeps no token (`persist-credentials: false`), and this step is given none. A step stopped at its limit after sending is found by the next run's search (step 5.2).
+
+After row 14's push and pull request, a last step fails the run when any of the three has the outcome `failure`, and GitHub sends Fred its failed-run notice. It reads each step's `outcome`, because a step that continues on error keeps the `conclusion` `success`. Row 14's staging of named files includes `algorand.json` too, so a night whose only change is a new `algorand.json` is still committed.
 
 `stamp` does this:
 
@@ -119,7 +125,7 @@ After row 14's push and pull request, a last step fails the run when any of the 
    - The address is set and the key is not: `algorand: key missing`. Deleting the secret by mistake cannot leave a set-up repository silently unstamped.
    - The key is set and the address is not: `algorand: address missing`.
 2. **Network and key**, as D-4. It prints `algorand: address <address>`, which is public.
-3. **Catch-all.** Every error from here on is caught at the top and printed as one of the fixed messages below. The script never prints a traceback.
+3. **Catch-all.** Every error of `stamp`, from its first line (steps 1 and 2 included), is caught at the top and printed as one of the fixed messages below. The script never prints a traceback. Words that do not parse end as `algorand: wrong key`, since the parser's own error can quote a word.
 4. **Dates.** It takes each `proofs/<date>/manifest.txt` on the branch with no `algorand.json` beside it, oldest first, keeping only dates within the last 7 UTC days and at most 7 of them. It prints the count of older dates left with their Bitcoin proof only. This caps a night's spending at 0.021 ALGO [computed: 7 × 0.003] and keeps the first run from stamping the archive's history.
 5. **For each date:**
    1. **Digest.** The SHA-256 of the manifest's bytes must equal `status.json`'s `manifest_sha256`; otherwise the step stops with `algorand: manifest digest`.
@@ -127,12 +133,14 @@ After row 14's push and pull request, a last step fails the run when any of the 
       - A match must have exactly the note's bytes, the project's address as sender and receiver, amount 0, no close-to, no rekey and a `pqsig` signature.
       - A found match goes to step 5.5 without sending.
       - Any reply other than 200 stops the step with `algorand: indexer unavailable`. It never sends blind.
-   3. **Balance.** `GET /v2/accounts/<address>`: below 103,000 µAlgo (the minimum balance plus one fee), it stops with `algorand: low balance`, and the balance is not printed.
+   3. **Balance.** `GET /v2/accounts/<address>`: below 103,000 µAlgo (the minimum balance plus one fee [computed: 100,000 + 3,000]), it stops with `algorand: low balance`, and the balance is not printed.
    4. **Send and wait.** It builds and signs the transaction of D-2 and computes its id locally, then submits it. It waits with `GET /v2/status/wait-for-block-after/<round>` and `GET /v2/transactions/pending/<txid>` until the transaction is confirmed or the node's round passes its last valid round. A lost submit reply is handled the same way, because the id is known. If the window ends unconfirmed, the transaction can never be confirmed, and the step stops with `algorand: not confirmed`. A later run may send again safely.
-   5. **Record.** It reads the block header (`GET /v2/blocks/<round>?header-only=true`) and the proof (`GET /v2/blocks/<round>/transactions/<txid>/proof`). It checks the proof against the header (D-7, step 3), then writes `algorand.json` (D-6) and never overwrites one. The found and the sent paths write the same record.
+   5. **Record.** It reads the block header (`GET /v2/blocks/<round>?header-only=true`) and the proof (`GET /v2/blocks/<round>/transactions/<txid>/proof`). It checks the proof against the header (D-7, step 3), then writes `algorand.json` (D-6) to a temporary file beside it and renames it into place, so a stopped step never leaves half a record, and never overwrites one. The found and the sent paths write the same record.
 6. **Fixed messages.** `algorand: wrong network`, `algorand: wrong key`, `algorand: unknown repository`, `algorand: manifest digest`, `algorand: indexer unavailable`, `algorand: node unavailable`, `algorand: low balance`, `algorand: send refused`, `algorand: not confirmed`, `algorand: proof`, `algorand: failed`. No message holds a reply body, a note, a balance or any word of the key.
 
-**What a lost commit costs.** When a run sends and then loses its push, row 14 restarts `stamp/nightly` from `main` and its next manifest covers both nights. The orphaned stamp is on the chain, cost 0.003 ALGO, and no file names it. This is accepted: it is rare and cheap, and Bitcoin is unaffected.
+**What a lost commit costs.** When a run sends and then loses its push, the next run starts from `stamp/nightly` as last pushed, or from `main` when no pull request is open. Neither holds that date's manifest, so row 14's next manifest covers both nights (row 14 D-2). The orphaned stamp is on the chain, cost 0.003 ALGO [estimated, task 5.2], and no file names it. This is accepted: it is rare and cheap, and Bitcoin is unaffected.
+
+**A stale search.** When a transaction confirms and the step stops before writing `algorand.json`, only the next run's search prevents a second payment. An indexer that lags behind that round would let it pay again: two valid stamps of the same manifest, one recorded, 0.003 ALGO more [estimated, task 5.2]. This is accepted for the same reasons.
 
 **Ordinary retries.** An empty account fails the run every night until it is topped up, while Bitcoin goes on. A congested night is retried the next night, within the 7-day window.
 
@@ -223,7 +231,7 @@ This proposal was written before row 14 landed. It was checked against `main` at
 2. **"Built and merged".** Row 14's site half is merged. Its archive half is four patches that go into the recreated `archive-staging` (row 14 task 7.1, after row 13's staging run and decision 184's recreation). This change's archive pull request waits for that merge, not for `main` (proposal → Depends on; tasks 2.3, 2.5).
 3. **Separate steps.** The text placed three workflow steps "after row 14's stamp (its D-4 step 3) and before its commit (step 5)". As merged, steps 1 to 6 are one shell step, so it is split in two, with the values the second half needs passed through `$GITHUB_ENV` (D-5).
 4. **Scripts from `main`.** The text checked out `main` a second time into `.main/` and ran `.main/scripts/algorand-stamp.py`. Row 14 already runs from a `main` checkout and copies `main`'s `scripts/` to `$RUNNER_TEMP/scripts` before it switches to `stamp/nightly`. The second checkout is dropped. Setup reads `scripts/algorand-requirements.txt` from the `main` checkout, and the stamp runs `$RUNNER_TEMP/scripts/algorand-stamp.py` (D-5).
-5. **Tests.** The text had `python -m unittest` in `.main/scripts/`. It is now `.algorand/bin/python -m unittest discover -s scripts -p 'test_algorand_*.py'`, run in the `main` checkout after row 14's `node --test` of its three named test files (D-5).
+5. **Tests.** The text had `python -m unittest` in `.main/scripts/`. It is now `"$RUNNER_TEMP/algorand/bin/python" -m unittest discover -s scripts -p 'test_algorand_*.py'`, run in the `main` checkout after row 14's `node --test` of its three named test files (D-5).
 6. **Named files.** Row 14 stages the named files with one `find` for `manifest.txt`, `manifest.txt.ots` and `status.json`; `algorand.json` joins that list (What this changes in row 14).
 7. **A failed Bitcoin stamp.** Row 14 as merged deletes that date's `manifest.txt` and `.ots` before committing. Such a night has no manifest, so it gets no Algorand stamp either, and the next date's manifest covers it (Context table).
 8. **The `nightly-stamp` delta.** The text said row 14's spec "is not on `main` yet" and that the delta would be written "at rebase". It is on `main` as the unarchived change `add-nightly-stamp`. A MODIFIED delta needs it archived into `openspec/specs/`, so the delta waits for that (proposal → Modified Capabilities; task 2.6).
@@ -305,13 +313,13 @@ One stamp a night at launch (P191, "296"). The end goal is one record per docume
 
 ## Risks
 
-- **Congestion.** At a flat 3,000 µAlgo the transaction is refused when the fee per byte times its ~3.2 KB exceeds 3,000 [verified: R2 2.7], and a later run tries again within the 7-day window.
+- **Congestion.** At a flat 3,000 µAlgo the transaction is refused when the fee per byte times its ~3.2 KB [estimated: R2 2.7] exceeds 3,000 [verified: R2 2.7], and a later run tries again within the 7-day window.
 - **The free endpoint.** Nodely's free tier has no SLA and tightens its limits on 2027-01-01; a failed night is retried. Its backup hostnames exist [verified: R4] and are not used, to keep one path.
 - **Two new packages in the step that holds the key.** They are pinned with hashes, in their own environment, and run from the copy of `main`'s scripts. `algorand-falcon` has had one release, 0.1.0 [verified: PyPI]. A hostile package could take the float and sign notes from the address (Owner's steps, "If a key leaks").
-- **Who can read the secret.** Anyone who can merge a workflow change to the archive's default branch can read it; today that is Fred.
+- **Who can read the secret.** Anyone with write access to the archive can read it: GitHub gives a repository's secrets to a workflow run from any of its branches, including this workflow started by hand on another branch; a fork's pull request gets none. Today that is Fred.
 - **The key's custody is GitHub's.** The signature on the chain is post-quantum; the key is only as safe as GitHub's secrets and runners ("you are PQ as long as the full GitHub infra is PQ", P191). A thief of the key can take at most the 10 ALGO and sign notes that are not in the archive's Git (Owner's steps, "If a key leaks").
 - **The signing library is unproven.** If `algorand-falcon` 0.1.0 with the Python SDK fails on TestNet, MainNet waits and the question goes back to Fred (task 5.5).
-- **The orphaned stamp of a lost commit.** It costs 0.003 ALGO (D-5) and is accepted.
+- **The orphaned stamp of a lost commit, and a second stamp after a stale search.** Each costs 0.003 ALGO [estimated, task 5.2] (D-5) and is accepted.
 - **GitHub drops or delays a scheduled run.** The next run covers it, as for row 14. In a public repository with no activity for 60 days the schedule is disabled [verified: R5]. With no merges there are no new manifests to stamp, but row 14's upgrades also stop; that is row 14's to handle at launch.
 - **`hashlib` without SHA512-256.** Some Python builds lack SHA512-256. The check then says so and exits 1 [estimated: depends on the OpenSSL Python is built with; tested on macOS and Linux, task 4.4].
 - **Checking decades from now** needs a trusted source of block headers. The question (E1) was dropped by Fred (P171); today any archival node, the stranger's own included, serves the header.
@@ -330,11 +338,11 @@ Keep every `algorand.json`. There is nothing to roll back in the site.
 | Topic | Sources | Ends as |
 | --- | --- | --- |
 | Native Falcon accounts exist or not | `platform-facts.md` section 9: the May 2026 post against the technology page | Both right at their dates; native since v42, 2026-08-22 [measured] (research section 0) |
-| Stamps per ALGO | `strengthen-algorand-roadmap`'s fact line: "the minimum fee of 0.001 ALGO gives about a thousand stamps per ALGO" | A Falcon-signed transaction costs 0.003, so 333 per ALGO. The Roadmap's own words ("hundreds") still hold; the fact line is out of date and is reported to the integrator (task 7.2), not changed here |
+| Stamps per ALGO | `strengthen-algorand-roadmap`'s fact line: "the minimum fee of 0.001 ALGO gives about a thousand stamps per ALGO" | A Falcon-signed transaction costs 0.003 [estimated, task 5.2], so 333 per ALGO [computed]. The Roadmap's own words ("hundreds") still hold; the fact line is out of date and is reported to the integrator (task 7.2), not changed here |
 | The workflow holds no secret | row 14 D-1 | One secret, read by one step that runs code from `main` (What this changes in row 14) |
 | A private repository to cooperate in | the engineer's advice (P161) | Not built: his reply (P191) puts the job and the key in the archive repository itself |
 | A small server per event | the engineer's advice (P161) | Not built: one stamp a night at launch; per document and result is the end goal (The end goal) |
-| Stamp the Git commit hash that lands on `main`, on each merge | the engineer's reply (P191) | The manifest's SHA-256, once a night: Git's commit hash is SHA-1, and the manifest names every file's own hash and the `head` commit (D-1) |
+| Stamp the Git commit hash that lands on `main`, on each merge | the engineer's reply (P191) | The manifest's SHA-256, once a night: Git's commit hash is SHA-1 [estimated: row 14 D-3], and the manifest names every file's own hash and the `head` commit (D-1) |
 | Make the key with algokey (the documented tool) | the research's first reading of R1 | The same Python code that signs makes the key: no node software on Fred's Mac, and no doubt about two tools agreeing (Neon review) |
 
 ## Questions put to Fred
@@ -457,16 +465,16 @@ Fred answered Questions 2 to 5 on 2026-12-03 at about 22:20 in the chat of S-041
 
 **Frequency at launch ("296", P191, 2026-12-04).** Fred's words: "ok so lets start with nightly at launch, prepare the answer to the engineering saying that this our objective to move to a per-document/result record, but that number depends on traction and donations, thats why we decided to start with nightly and increase the frequency with the end-goal". One stamp a night at launch. The end goal is one record per document and per science result, reached through hourly stamps as traction and donations allow (The end goal). Only the nightly stamp is built.
 
-**What is stamped (P191, integrator's synthesis).** The SHA-256 digest of row 14's nightly manifest, which lists every changed archive file with its hash, so each document is provable on its own from the first night. Git's commit hash alone, the engineer's suggestion, is not stamped, because it is SHA-1 (D-1).
+**What is stamped (P191, integrator's synthesis).** The SHA-256 digest of row 14's nightly manifest, which lists every changed archive file with its hash, so each document is provable on its own from the first night. Git's commit hash alone, the engineer's suggestion, is not stamped, because it is SHA-1 [estimated: row 14 D-3] (D-1).
 
 **Still an assumption (P191).** The signing-library question (is `algorand-falcon` 0.1.0 with the Python SDK the right way to sign from a native Falcon account in an unattended job; P171) was asked and not answered. It is proven by the TestNet run before MainNet (task 5.5). The fee of 0.003 ALGO a stamp is [estimated] until that run measures it (task 5.2). Engineer question E1, which source of block headers lasts for decades, was dropped (P171).
 
 ## Ease of use first, efficiency second (P123)
 
 - **Volunteers** install, run and read nothing. Agents' instructions and every page are unchanged.
-- **Fred** does a once-only setup on his Mac (a clone and a virtual environment) and a few short steps per network, then funds the MainNet account once with 10 ALGO, about nine years of stamps.
+- **Fred** does a once-only setup on his Mac (a clone and a virtual environment) and a few short steps per network, then funds the MainNet account once with 10 ALGO (P170), about nine years of stamps [computed: Expected cost].
 - **A stranger** checks a stamp with one command and nothing to install.
-- **Efficiency.** One transaction a night of about 3.2 KB, one more minute of a run that already exists, no new server, table, cron or page byte, and no code in the site.
+- **Efficiency.** One transaction a night of about 3.2 KB [estimated: R2 2.7], one more minute [estimated: Expected cost] of a run that already exists, no new server, table, cron or page byte, and no code in the site.
 
 ## Review notes
 
@@ -499,3 +507,23 @@ Draft `bf5b4d8` was reviewed by Astra (Codex `gpt-6.2-astra`, high, read-only), 
 | Closing returns 0.1 ALGO less the closing fee | Grok Other | Accepted (Expected cost) |
 | Record the signed attempt durably before broadcast | Astra 2.1 | Refused: a mid-run commit and push for a 0.003 ALGO, rare case (stated in D-5) |
 | A check script that recomputes the Falcon signature offline | Astra 4.2 | Refused: the scheme is checked on the chain (D-7 step 5); a stamp proves time, not authorship |
+
+### Re-read of `aa2958c` and `948f7fe` (rev98, 2026-12-04)
+
+Astra (Codex `gpt-6.2-astra`, high, read-only) and Grok (high, read-only) re-read both layers against row 14 as merged (`main` `a5e41b3`, the four archive patches and `stamp.yml` as patch `0004` leaves it). Both said "not ready"; both found the eight corrections right. Each finding was checked against the staged sources before it was accepted.
+
+| Finding | Source | Decision |
+| --- | --- | --- |
+| The second half loses `auth_git`, `GH_TOKEN`, `REPOSITORY` and `set -euo pipefail`; the first half must end well after a handled Bitcoin failure, with `LEASE` passed even when empty | Astra Q2, Grok Q2 | Accepted (D-5, task 4.3) |
+| With continue-on-error, a failed setup or test still lets the stamp step run with the key | Astra Q2 | Accepted: the stamp step runs only when the tests step's outcome is `success` (D-5, task 4.3, spec) |
+| The last step must read `outcome`, not `conclusion` | Astra Q2, Grok Q2 | Accepted (D-5, task 4.3) |
+| A stalled install or node can use up the 20-minute job before the Bitcoin push | Astra Q2 | Accepted: step limits of 3, 2 and 5 minutes (D-5, task 4.3) |
+| `.algorand` sits in the working tree that switches to the proof branch, so files from that branch could run with the key | Astra Q4 | Accepted: the environment is `$RUNNER_TEMP/algorand` (D-3, D-5, task 4.3, spec) |
+| The catch-all starts after the key is parsed; a parser error can quote a word | Astra Q4 | Accepted: it wraps all of `stamp`; words that do not parse end as `algorand: wrong key` (D-5 step 3, task 3.2) |
+| An interrupted write can leave half an `algorand.json`, then committed and skipped for good | Astra Q3 | Accepted: written to a temporary file and renamed (D-5 step 5.5, task 3.2) |
+| A lost commit does not always restart from `main` | Astra Q3 | Accepted (D-5) |
+| "Anyone who can merge to the default branch" understates who can read the secret | Astra Q4 | Accepted: anyone with write access (Risks) |
+| Unmarked figures; SHA-1 stated as fact while row 14 has it as an estimate | Astra Q6, Grok Q6 | Accepted in D-1, D-2, D-5, Risks, Contradictions, Ease of use, the proposal's cost and tasks 2.2, 6.2, 7.2. The "Questions put to Fred" section is kept as asked and not re-marked |
+| After the lease ends, a stale indexer search can pay a second time for a confirmed but unrecorded stamp; require proof that the search covers that round | Astra Q3 | Refused as a guard: rare, 0.003 ALGO, and both stamps are valid; stated as accepted (D-5 "A stale search", Risks) |
+| Exercise the split with an Algorand failure on staging | Astra Q2 | Refused: it would add a staging night and an owner step for two lines of workflow that the review read; the first real Algorand failure on staging shows it |
+| Name who may start the workflow by hand on another branch | Astra Q4 | Covered by the corrected Risks line; no environment or rule is added |

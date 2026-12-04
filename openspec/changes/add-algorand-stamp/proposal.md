@@ -14,10 +14,10 @@ What the research settled [verified: research R1, R2]:
 
 ## What Changes
 
-- **Three steps in row 14's nightly archive workflow** (`stamp.yml`), after the Bitcoin stamp:
+- **Three steps in row 14's nightly archive workflow** (`stamp.yml`): setup and tests before row 14's stamping, and the stamp after the Bitcoin stamp:
   - Row 14's one stamping step is split in two, after the Bitcoin stamp and before its commit, so that only the Algorand step between the two halves reads the key.
   - Each of row 14's manifests from the last 7 days with no Algorand stamp yet gets one, at most 7 a run.
-  - The stamp is a zero-ALGO payment from the project's post-quantum account to itself. Its note names the archive repository, the manifest's path and the manifest's SHA-256, the same digest the Bitcoin proof commits to. The manifest lists every changed archive file with its own hash, so each document is provable on its own from the first night. Git's commit hash alone is not stamped, because it is SHA-1.
+  - The stamp is a zero-ALGO payment from the project's post-quantum account to itself. Its note names the archive repository, the manifest's path and the manifest's SHA-256, the same digest the Bitcoin proof commits to. The manifest lists every changed archive file with its own hash, so each document is provable on its own from the first night. Git's commit hash alone is not stamped, because it is SHA-1 [estimated: GitHub's default, row 14 D-3].
   - The steps record in `proofs/<date>/algorand.json` the transaction, its Merkle proof and the block header, and that file goes into the same nightly pull request Fred merges.
   - There is no new digest, no new table and no change to the desk.
 - **Staging stamps on TestNet only, production on MainNet only.** The script pins each network's genesis hash and checks the node against it before signing. It also checks the key's address against the repository's.
@@ -45,10 +45,10 @@ Not built here:
 ## What Fred should know
 
 - **The cost, for your approval before the build (P155):**
-  - 0.003 ALGO a stamp [estimated until the TestNet run]; 1.095 ALGO a year at one a night [computed]. At most 0.021 ALGO in one night, after a backlog.
-  - 0.1 ALGO is held as the account's minimum balance. It comes back, less a 0.003 ALGO closing fee, if the account is closed.
+  - 0.003 ALGO a stamp [estimated until the TestNet run]; 1.095 ALGO a year at one a night [computed]. At most 0.021 ALGO in one night, after a backlog [computed: 7 × 0.003].
+  - 0.1 ALGO is held as the account's minimum balance. It comes back, less a 0.003 ALGO closing fee, if the account is closed [verified: R2 2.8, 2.1].
   - The 10 ALGO you fund the MainNet account with at the start (P170 "275.3"): about nine years of nightly stamps [computed: (10 − 0.1) / 0.003 = 3,300 stamps]. It is also the most a leaked key can take.
-  - Staging uses free TestNet ALGO.
+  - Staging uses free TestNet ALGO [verified: R5].
   - GitHub minutes: about one more minute a night in private `archive-staging`, about 30 a month. That is $0 within the free plan's included compute, or $0.18 a month if billed [estimated: research R5]. Nothing once the archive is public.
   - The Roadmap's "1 ALGO pays for hundreds of stamps" holds: 333 [computed].
 - **Your steps are in `design.md` → Owner's steps.**
