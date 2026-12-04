@@ -20,37 +20,39 @@ Writer: the executor the integrator names at build time. The Claude session revi
 
 - **Files:** `src/desk/reading.ts`, `src/desk/compare.ts`, `test/settle-queue.test.ts`.
 
-- [ ] 3.1 Tests first: "Two eligible people post for the same line…", "A POST after the pair or rights change writes nothing", "A corrected text reaches the original and a bare Neither keeps its replacement open", "A repeated decision returns its receipt and a different answer cannot reuse it", "Concurrent final lines settle the page and pay each eligible reading once"; unit tests of the `{span, text}` splice (separators kept at both edges, a span of separators only, a page edge); record the red run
-- [ ] 3.2 `decideLine`'s optional `text` and `review`, the named refusals (Review only; existing callers still throw), the receipt check on both receipt paths, the answer allow-list; `Choice` `{span, text}` in `agreedText`; existing callers (`test/desk-fixtures.ts`, `scripts/staging-run.ts`) unchanged and green; record the green run
-- [ ] 3.3 Row 10's `pool.ts`: the seed builds each page's text with `settledText` on the texts and decisions it read and records `text` and `control` per line; a test compares a seeded page with a typed answer to an expected invented record before `verify`
+- [x] 3.1 Tests first: "Two eligible people post for the same line…", "A POST after the pair or rights change writes nothing", "A corrected text reaches the original and a bare Neither keeps its replacement open", "A repeated decision returns its receipt and a different answer cannot reuse it", "Concurrent final lines settle the page and pay each eligible reading once"; unit tests of the `{span, text}` splice (separators kept at both edges, a span of separators only, a page edge); record the red run [measured: `e06bbc2`; red 2026-12-03, all 20 new tests failing on missing behaviour, 404s and the old splice]
+- [x] 3.2 `decideLine`'s optional `text` and `review`, the named refusals (Review only; existing callers still throw), the receipt check on both receipt paths, the answer allow-list; `Choice` `{span, text}` in `agreedText`; existing callers (`test/desk-fixtures.ts`, `scripts/staging-run.ts`) unchanged and green; record the green run [measured: `9dd951c`; green with the section 4 build, `npm test` 336 Workers tests and 4 Node tests]
+- [x] 3.3 Row 10's `pool.ts`: the seed builds each page's text with `settledText` on the texts and decisions it read and records `text` and `control` per line; a test compares a seeded page with a typed answer to an expected invented record before `verify` [measured: test `04825a0`, build `2add7da`; `test/hidden-tests.test.ts` green, `node --test scripts/pool-test.ts` 3/3]
 
 ## 4. Choice, eligibility, scan and the page
 
 - **Files:** `migrations/0008_settle_queue.sql`, `src/desk/settle.ts`, `src/desk/review.tsx`, `src/index.tsx` (row 11 block), `src/accounts/session.ts`, `public/assets/review/v1/review.css`, `public/assets/review/v1/review.js`, `test/settle-queue.test.ts`, `test/review-script.node-test.ts`, `package.json` (the `npm test` line), `test/sign-in.test.ts`.
 
-- [ ] 4.1 Tests first: the sign-in, nearest-first, tie and recut, own-work, scan, anonymous pair, second-person, Skip and Undo, no-script, and both timing scenarios; record the red run
-- [ ] 4.2 `0008`; the choice query, the eligibility guard shared by offer, scan and POST; the routes and states of D-2; the scan route; `safeNext` gains `/review`; record the green run
-- [ ] 4.3 Stylesheet and script under the new versioned path; colours only through tokens; the design test still green (invariants 10 and 11)
+- [x] 4.1 Tests first: the sign-in, nearest-first, tie and recut, own-work, scan, anonymous pair, second-person, Skip and Undo, no-script, and both timing scenarios; record the red run [measured: `e06bbc2`; red 2026-12-03, Workers tests failing on 404 and `safeNext`, `node --test test/review-script.node-test.ts` 4/4 failing on the missing script]
+- [x] 4.2 `0008`; the choice query, the eligibility guard shared by offer, scan and POST; the routes and states of D-2; the scan route; `safeNext` gains `/review`; record the green run [measured: `9dd951c`, `5e4c157`; `npm test` 334 + 4 green at `5e4c157` (336 from `2add7da`); one mutation per guard (offer owner, scan owner, scan, open, receipt, order, timing filter, readable) turned the suite red]
+- [x] 4.3 Stylesheet and script under the new versioned path; colours only through tokens; the design test still green (invariants 10 and 11) [measured: `5e4c157`, `public/assets/review/v1/`; `test/design.test.ts` green]
+  Cut, then built: the two insert buttons did not fit the 2,048 B script budget (the required script measured 2,041 B). On the owner's word (P149, 243a) the budget rose to 2,400 B and the buttons were built [measured: `review.js` 2,356 B, gzip -9 925 B, Brotli 770 B after the last fix round (2,397 B when built); Node tests for insert at the cursor, wrap, no selection and a held answer, one mutation each red]; without the script the hint reads "Gap marks: `[illegible]` `[?word?]`".
 
 ## 5. Settled original
 
 - **Files:** `src/desk/settle.ts`, `test/settle-queue.test.ts`.
 
-- [ ] 5.1 Test first: "An open line blocks English and a settled page yields ordered source passage ids"; record the red run
-- [ ] 5.2 `settledText`, `settledPage` and `settledDocument` (D-10); record the green run
+- [x] 5.1 Test first: "An open line blocks English and a settled page yields ordered source passage ids"; record the red run [measured: `04825a0`; red 2026-12-03, 3 of 30 tests in the two files failing on the missing functions and typed answers]
+- [x] 5.2 `settledText`, `settledPage` and `settledDocument` (D-10); record the green run [measured: `2add7da`; `npm test` 336 + 4 green; `settledText` lives in `compare.ts` so the Node seed can import it]
 
 ## 6. Measurements (`docs/settle-queue-cost.md`)
 
-- [ ] 6.1 Query plans and D1 rows read and written for `GET /review/line`, `POST /review/line` and the scan route on the test database
-- [ ] 6.2 The choice query at 1,000 and 10,000 open lines over several collections (D-3), with its D1 time
-- [ ] 6.3 Bytes of `review.js` and `review.css`, uncompressed and compressed
+- [x] 6.1 Query plans and D1 rows read and written for `GET /review/line`, `POST /review/line` and the scan route on the test database [measured: `docs/settle-queue-cost.md`, Requests; only the ranking query was planned, the other statements' indexes are read from the code]
+- [x] 6.2 The choice query at 1,000 and 10,000 open lines over several collections (D-3), with its D1 time [measured: `docs/settle-queue-cost.md`, local pool, 34 ms median at 10,000; staging time owed]
+- [x] 6.3 Bytes of `review.js` and `review.css`, uncompressed and compressed [measured: `docs/settle-queue-cost.md`, 1,660 B and 3,718 B uncompressed]
 - [ ] 6.4 Authenticated mobile Lighthouse on staging (performance, LCP, CLS) on the largest staging page image; the scan's bytes and transfer time recorded separately, cold and for a second line of the same page; the D-6 fallback applied, zoom and the readings checked with scripts off, and both runs recorded if LCP misses 2.5 s
 
 ## 7. Checks and knowledge layer
 
-- [ ] 7.1 `npm run typecheck`, `npm test`, `openspec validate add-settle-queue --strict`
-- [ ] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": Review routes, `settle.ts`, `0008`, review assets; "State"), `docs/decisions.md`
+- [x] 7.1 `npm run typecheck`, `npm test`, `openspec validate add-settle-queue --strict` [measured: 2026-12-03, typecheck clean; 21 files, 336 Workers tests in 11.8 s and 4 Node tests; the change is valid]
+- [x] 7.2 `README.md`, `CLAUDE.md` and `AGENTS.md` ("Where things live": Review routes, `settle.ts`, `0008`, review assets; "State"), `docs/decisions.md` [rows 149 to 156; 101 to 148 are reserved for rows 24, 22, 19, 33, `widen-easter-eggs`, `strengthen-algorand-roadmap`, `add-archive-mark-rules`, `widen-measured-pages` and `fix-nested-marks`]
 - [ ] 7.3 Pull request into `feat/add-settle-queue` with the results; the callers of `decideLine` and `agreedText` listed
+- [x] 7.4 MODIFIED deltas `specs/dashboard/spec.md` and `specs/agent-keys/spec.md`: row 22's unarchived scenarios and requirement sentences that required "Settling is not open yet." now require the cards' links to `/review`, as the code and `test/dashboard.test.ts` already do; row 22's own files are left as approved (OpenSpec amends through deltas) [measured: `openspec validate --all --strict`]
 
 ## 8. Staging run (owed, on Fred's word)
 
