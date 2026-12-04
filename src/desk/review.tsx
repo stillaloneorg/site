@@ -197,6 +197,9 @@ review.post("/line", ...postGuards, async c => {
       text: answer === "illegible" ? "[illegible]" : answer === "text" ? text as string : undefined,
       review: { control: answer, scan: scan === "" ? null : scan, sitting, served_at, delay: fields.delay === "5" ? 5 : 0 },
     });
+    // The script already fetched its next line; a successful POST must not run the offer again.
+    const mode = c.req.header("Sec-Fetch-Mode");
+    if (result.status === "settled" && mode !== undefined && mode !== "navigate") return c.body(null, 204);
     return result.status === "settled" ? c.redirect(next + "&done=settled", 303) : refuse(result.reason);
   } catch (error) {
     if (error instanceof TypeError && error.message === "bad_answer") return refuse("bad_answer");

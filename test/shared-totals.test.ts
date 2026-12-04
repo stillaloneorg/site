@@ -14,7 +14,7 @@ it("Two readers at the same moment get the same values and as_of", async () => {
   await publishTotals(db, at);
   const reads = await Promise.all([readTotals(db), readTotals(db)]);
   expect(reads[0]).toEqual({ as_of: at, values: {
-    pages_known: 2, pages_read_once: 1, pages_read_twice: 1, lines_waiting: 1,
+    pages_known: 2, pages_read_once: 1, pages_read_twice: 1, lines_waiting: 1, lines_settled_today: 0, "lines_waiting:archive": 1,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null,
     documents_finished: 1, volunteers: 0, project_readers_last_seen: 11, first_event_at: firstEvent,
     second_waiting_claude: 0, second_oldest_wait_claude: null, second_mean_wait_claude: null,
@@ -37,7 +37,7 @@ it("A total whose read failed comes back as a gap", async () => {
 
 it("A failed read of the totals row gives gaps for every total", async () => {
   const gaps = { as_of: null, values: {
-    pages_known: null, pages_read_once: null, pages_read_twice: null, lines_waiting: null,
+    pages_known: null, pages_read_once: null, pages_read_twice: null, lines_waiting: null, lines_settled_today: null,
     english_waiting: null, english_oldest_wait: null, flags_waiting: null, flags_oldest_wait: null,
     documents_finished: null, volunteers: null, project_readers_last_seen: null, first_event_at: null,
     second_waiting_claude: null, second_oldest_wait_claude: null, second_mean_wait_claude: null,
@@ -75,4 +75,41 @@ it("A failed job leaves its last success unchanged", async () => {
     job: "totals", last_attempt: 160, last_success: 100, outcome: "failed", items_changed: null,
     note: "fixture failure",
   }]);
+});
+
+it("Settled today starts at the job's UTC midnight", async () => {
+  await page();
+  const at = 2 * 86400 + 123, midnight = 2 * 86400;
+  await db.batch([
+    db.prepare("INSERT INTO lines (id, unit, status, opened_at, closed_at) VALUES ('today', 'p1', 'decided', 0, ?)").bind(midnight),
+    db.prepare("INSERT INTO lines (id, unit, status, opened_at, closed_at) VALUES ('yesterday', 'p1', 'decided', 0, ?)").bind(midnight - 1),
+    db.prepare("INSERT INTO lines (id, unit, status, opened_at, closed_at) VALUES ('returned', 'p1', 'returned', 0, ?)").bind(at),
+  ]);
+  await publishTotals(db, at);
+  expect((await readTotals(db, ["lines_settled_today"])).values).toEqual({ lines_settled_today: 1 });
+});
+
+it("Collection waiting totals share the global rule and omit empty collections", async () => {
+  for (const id of ["three", "one", "empty", "held"]) await page(id);
+  await db.exec("UPDATE units SET collection = CASE id WHEN 'held' THEN 'three' ELSE id END");
+  await db.exec("UPDATE units SET text_use = 'held' WHERE id = 'held'");
+  await db.prepare(`INSERT INTO lines (id, unit, collection, status, opened_at) VALUES
+    ('a1', 'three', 'three', 'open', 0), ('a2', 'three', 'three', 'open', 0),
+    ('a3', 'three', 'three', 'open', 0), ('b1', 'one', 'one', 'open', 0),
+    ('hidden', 'held', 'three', 'open', 0), ('closed', 'empty', 'empty', 'decided', 0)`).run();
+  await publishTotals(db, 100);
+  const { values } = await readTotals(db);
+  expect(values.lines_waiting).toBe(4);
+  expect(Object.fromEntries(Object.entries(values).filter(([key]) => key.startsWith("lines_waiting:"))))
+    .toEqual({ "lines_waiting:three": 3, "lines_waiting:one": 1 });
+});
+
+it("Adding or removing only a collection key counts as a totals change", async () => {
+  await waiting(["l1"]);
+  await publishTotals(db, 100);
+  await db.exec(`UPDATE totals SET data = json_remove(data, '$."lines_waiting:archive"')`);
+  expect(await publishTotals(db, 100)).toBe(1);
+  await db.exec(`UPDATE totals SET data = json_set(data, '$."lines_waiting:gone"', 1)`);
+  expect(await publishTotals(db, 100)).toBe(1);
+  expect(await publishTotals(db, 100)).toBe(0);
 });
