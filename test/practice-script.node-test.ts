@@ -468,6 +468,8 @@ for (const source of ["Whole page button", "thumbnail"] as const) {
     page.click(opener);
     const overlay = assertOverlay(page, "Whole page");
     assert.ok(page.get(".ovl-b svg", overlay));
+    assert.equal(page.get(".ovl-b", overlay).innerHTML, page.get(".page-art", page.line(2)).innerHTML);
+    assert.notEqual(page.get(".ovl-b", overlay).innerHTML, page.get(".page-art", page.line(0)).innerHTML);
     assert.match(normalizedText(overlay), /Example page · line 14/);
     page.click(page.get(".ovl-x", overlay));
     assert.equal(page.document.querySelector("#ovl"), null);
