@@ -11,8 +11,8 @@ Row 13 publishes each finished document to the archive repository and counts it 
 - **Word search** (283.2a): the same job indexes each copied document's lines and English blocks in a small full-text table in the existing database; rights are applied at query time, so a hold hides a document at once.
 - **Scans** are served same-origin, only for pages the registry lets us show, never into a shared cache; on staging only to signed-in people (the Brazilian slice, `00-brief.md` "Rights"); holder-link pages link to the holder.
 - **Proof and verification** (283.4a): the E6 commit and pull request, the scan fingerprints, row 14's stamp state, and the archive's own recipe with the real values filled in. About's `#citing` and `#verify` sections are brought to the same citation form and recipe.
-- **"Open this document in Review"** replaces the drawn inline settling: Review accepts `?document=<id>`, and sign-in keeps that one parameter.
-- **Collection progress** reuses row 23's `collection_totals`, extended to paused collections and to each collection's documents found and finished, so every count has one source (invariant 2).
+- **"Open this document in Review"** replaces the drawn inline settling: it opens `/review/line?document=<id>`, Review carries that document as it carries a collection, and sign-in keeps that one parameter.
+- **Collection progress** reuses row 23's `collection_totals`, extended to paused collections and to each collection's documents found and finished, so every count has one source (invariant 2). `documents_finished` stops counting a document held after publication.
 - **Named cases** (283.3a): a short committed list of checked searches; the door shows only those.
 - **Migration** (the next free number after rows 14 and 23): the copy table and the search index.
 
@@ -21,7 +21,7 @@ Not built here: the Algorand reader and icon until `add-algorand-stamp` (pull re
 ## What Fred should know
 
 - **Your five answers are built as given** (`design.md` → Answers). The Algorand icon is designed but not built until you approve pull request 98.
-- **Departures from the approved mockups: 19**, each listed in `design.md` → "Departures from the approved mockups" with what is drawn, what would be built, why, and (a) build as drawn or (b) the departure. Nothing of a departure is built without your yes. Most come from data the site does not have (document titles and dates, line positions on scans, file titles) or from rules you already set (no text before publication, CC BY 4.0, disputes in row 18, the stamp at 02:30 UTC).
+- **Departures from the approved mockups: 23**, each listed in `design.md` → "Departures from the approved mockups" with what is drawn, what would be built, why, and (a) build as drawn or (b) the departure. Nothing of a departure is built without your yes. Most come from data the site does not have (document titles and dates, line positions on scans, file titles) or from rules you already set (no text before publication, CC BY 4.0, disputes in row 18, the stamp at 02:30 UTC).
 - **States the mockups do not draw** (launch day, waits, failed reads, the scan sign-in on staging, the Algorand icon) are being drawn in `13-design/round4-row16/`; each is listed with its words, and its build waits for your approval of round 4.
 - **Two new questions** (`design.md` → Questions for Fred): how scans reach the page at the size shown (P21), and whether the Home and Work slots row 23 left for this row are filled here or in a small follow-up.
 - **Depends on** row 13 (on `main`), row 14 (`add-nightly-stamp`, approved, building) for `stampState`, and row 23 (`add-home-and-work`, approved, building) for `collection_totals`. This row's build starts after rows 14 and 23 are on `main`.
@@ -40,11 +40,12 @@ None in `openspec/specs/` (empty until earlier rows are archived, P61). Shared f
 
 - **New files:** `src/archive/` (pages, catalogue reader, copy job, search, states), `src/archive/catalogue.json`, `src/archive/cases.json`, `scripts/import-catalogue.ts`, `public/assets/archive/v1/` (`archive.css`, `archive.js`, `document.js`), `migrations/00NN_archive_pages.sql`, `test/archive.test.ts`, `docs/archive-pages-cost.md`.
 - **Shared edits, with callers:**
-  - `src/index.tsx`: a `// row 16` route block; the copy job registered in the minute case of the `// row 03` block, after the publication job.
+  - `src/index.tsx`: a `// row 16` route block; the copy job chained after the publication job in the minute case of the `// row 03` block.
   - `src/desk/jobs.ts`: the job name `copies` (caller: the scheduled handler).
+  - `src/desk/totals.ts`: `documents_finished` leaves out documents with a held page (callers: Status, Analytics, Dashboard, Home).
   - Row 23's producer of `collection_totals`: paused collections and two document counts added (callers: Home and Work, which ignore unknown fields).
   - `src/desk/review.tsx` and `src/desk/settle.ts`: an optional document filter on the next line (callers: Review's routes only).
-  - `src/accounts/session.ts` `safeNext`: keeps `/review?document=<valid id>` (callers: sign-in routes and `requirePerson`).
+  - `src/accounts/session.ts` `safeNext`: keeps `/review/line?document=<valid id>` (callers: sign-in routes and `requirePerson`).
   - `src/pages/about.tsx`: `#citing` and `#verify` texts.
   - `test/tracking.test.ts`: the new routes in the route audit.
 - **Pages:** two new pages and two new scripts; every page stays within the budget (`design.md` → Performance).

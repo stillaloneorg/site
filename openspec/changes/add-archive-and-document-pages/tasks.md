@@ -15,15 +15,17 @@
 - [ ] 3.1 Catalogue import: primaries only, tiers never added, children counted in their parent, routes and unresolved overlaps add zero, `INT` kept apart, release date; the three tier totals equal the source release's totals.
 - [ ] 3.2 Browse: launch (empty registry, zero totals), one open and one paused collection, a `draft` project shown as catalogue, one country with none open, stale and failed totals, failed registry read; no-script doors and filters.
 - [ ] 3.3 Collection and file: zero, one and many files; paging and sort links; uncut file, recut file, held page; progress from `collection_totals` with a paused collection, a stale row and a missing row; "Finished {F} of {D}".
-- [ ] 3.4 Document states: each row of D-5 in order, including held after E6 (404, off the shelf, out of search), paused and recut winning over English pending, an open line, read once only, mixed, not started with the rate from `pointsPerUnit("reading")`; no text, reading, credit or proof in any state before publication; `d000` and unknown ids 404.
-- [ ] 3.5 Copy job: digest match writes one object and one batch; a wrong digest or missing path writes a failed row and no object; overlap of two runs leaves one row; no GitHub call when idle; recovery after deleting a row; `file.yaml` checked.
+- [ ] 3.4 Document states: each row of D-5 in order, including held after E6 (404, off the file page, shelf, citation example and search, and not counted in `documents_finished` after the next totals run), publishing and stopped before pause and recut, paused and recut before English pending, an open line, read once only, mixed, not started with the rate from `pointsPerUnit("reading")`; no text, reader, credit or proof in any state before publication; `d000` and unknown ids 404.
+- [ ] 3.5 Copy job: base64 decoded and hashed against the E6; a wrong digest, a missing or extra path writes `failed` and no object; two overlapping runs claim different documents and never double the index; a stale claim is retaken; an interrupted run (object written, batch not) is invisible and retried; a batch failing three times gives `copy write`; batches stay under 100 parameters; a sibling's later `file.yaml` does not fail an older document; no GitHub call when idle; recovery after resetting a row.
 - [ ] 3.6 Reader: blank lines kept with their numbers, every mark kind and nested marks, marker-like text inside a line, English blocks beside their first line, a flagged block, non-ASCII text escaped.
-- [ ] 3.7 Search: accents and case, quoted words only (FTS syntax in the query is inert), at most 8 words, grouping and paging, facets equal to hits under the same filters, held and unpublished documents excluded from hits and facets, coverage line states, no match with and without named cases.
-- [ ] 3.8 Scans: shown, holder link, none; wrong `v`; held document; staging signed out and signed in; production public; headers `private, no-cache`, ETag, nosniff; no body on refusal.
-- [ ] 3.9 Line address: current document, after a recut, uncut page to the file page, unknown page or line 404.
-- [ ] 3.10 Proof: E6 commit and pull request linked in the environment's archive; stamp null, pending nightly, pending bitcoin, stamped, failed read; recipe values filled in with the archive folder path.
-- [ ] 3.11 Review scope: signed out → sign in → `/review/line?document=<id>` kept by `safeNext`; extra parameters, a malformed id, `d000` or an external target fall back to `/review`; the last line settled meanwhile gives "No lines are waiting in this document."; own-agent lines never offered.
-- [ ] 3.12 The route audit in `test/tracking.test.ts` lists the new routes; keyboard use and both themes on both pages.
+- [ ] 3.7 Search: accents and case; `"`, `OR`, `NEAR`, `*` and one-character words inert; at most 8 words; the 2,000 cap and its notice; stable order on equal finish times; grouping and paging; facets from the same capped set; held, unready and unpublished documents excluded from hits and facets; snippets escaped with the highlight kept; counterpart text; coverage line states including a failed copy; no match with and without named cases.
+- [ ] 3.8 Scans: shown, holder link, none; wrong `v`; object metadata differing from the unit; held document; staging signed out and signed in; production public; headers after middleware (`private, no-cache` signed out, `private, no-store` signed in), ETag and `304` only after the checks, nosniff; no body on refusal; Proof's fingerprints only for the document's own pages.
+- [ ] 3.9 Routes: `_scan` before projects; draft, approved and non-collection projects 404; line address to its current document after a recut of unsettled pages, an uncut page to the file page, an unknown page 404, a line beyond a published page 404; file table columns and last change with `cut_at` NULL.
+- [ ] 3.10 Proof: E6 commit and pull request linked in the environment's archive; stamp null, pending nightly, pending bitcoin, stamped, failed read; the text check at the E6 commit and the stamp check at the confirmed E9's `ref`; the archive folder path; About's `#citing` and `#verify`.
+- [ ] 3.11 Review scope: signed out → sign in → `/review/line?document=<id>` kept by `safeNext` and re-encoded; duplicate or extra parameters, encoded delimiters, a malformed id or `d000` fall back to `/review`, an external target still to `/`; the document carried through skip, submit and resume; the last line settled meanwhile gives "No lines are waiting in this document."; own-agent lines never offered.
+- [ ] 3.12 Reader and record: the audit's per-page byte lengths split the raw files (CRLF, multibyte, marker-like lines); typed, multi-line and flagged choices; a document with no English block; contributor count left out with a `former volunteer`; the citation's copied form.
+- [ ] 3.13 Collection totals: paused rows; `documents_known` and `documents_finished` per collection unaffected by the number of open lines or events; Home and Work output unchanged.
+- [ ] 3.14 The route audit in `test/tracking.test.ts` lists the new routes; keyboard use and both themes on both pages.
 
 ## 4. Catalogue
 
@@ -47,14 +49,14 @@
 
 ## 7. Shared edits
 
-- [ ] 7.1 Row 23's `collection_totals` producer: paused collections, `documents_known`, `documents_finished` per collection (D-4).
+- [ ] 7.1 `documents_finished` in `src/desk/totals.ts` leaves out held documents; row 23's `collection_totals` producer gains paused rows and the two per-collection counts as separate subqueries (D-4).
 - [ ] 7.2 `nextLine` document filter, Review passing `document`, `safeNext`'s one exception (D-12).
 - [ ] 7.3 About `#citing` and `#verify` (D-11, D-14).
 
 ## 8. Checks and documents
 
 - [ ] 8.1 `npm run typecheck`, `npm test`, `openspec validate add-archive-and-document-pages --strict`.
-- [ ] 8.2 Staging (Access): zero, one and many with invented data; Browse → collection → file → Document → citation and search → line, without scripts; phone and desktop in Chrome beside the mockups; one failed source; one text check and one stamp check by the recipe; Lighthouse mobile and bytes (Performance); query plans and rows read of the search and Document reads; R2 operations; record in `docs/archive-pages-cost.md`.
+- [ ] 8.2 Staging (Access; needs the Publisher App's access to `archive-staging`, A-3): zero, one and many with invented data; Browse → collection → file → Document → citation and search → line, without scripts; phone and desktop in Chrome beside the mockups, both themes; one failed source; one text check and one stamp check by the recipe; Lighthouse mobile, INP and bytes on every page (Performance); query plans and rows read of search (a common word too) and the Document reads; index size; R2 operations; record in `docs/archive-pages-cost.md`.
 - [ ] 8.3 README, both instruction files ("Where things live", "State") and `docs/decisions.md` for the changed behaviour.
 
 ## 9. Algorand icon (only after pull request 98 is approved, 283.5a)
