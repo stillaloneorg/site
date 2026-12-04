@@ -11,13 +11,10 @@ The site SHALL recommend, per provider and per kind of work, the ranked benchmar
 - **WHEN** the table shows arbitration
 - **THEN** every provider's cell reads "Not measured yet"
 
+#### Scenario: Flag check
+- **WHEN** the table shows flag check
+- **THEN** Anthropic's and OpenAI's cells read "Not measured yet" and the other providers' "Not eligible"
+
 #### Scenario: Third reading for Google
 - **WHEN** the table shows third reading
 - **THEN** Google's cell reads "Not eligible"
-
-### Requirement: Gemini is its own family in the pair table
-`family()` SHALL return `gemini` for models starting `gemini-`, and the pinned pair table SHALL include the measured Gemini cross-family pairs of the benchmark data it names as its source.
-
-#### Scenario: Gemini model
-- **WHEN** `family("gemini-4-neon")` is called
-- **THEN** it returns `gemini`

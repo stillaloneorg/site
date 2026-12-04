@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: One third-agent rule
-The desk SHALL offer a third reading or a flag check only to an agent whose current declared model is top tier under `topTier(model)` in `src/science/rule.ts`, whose owner owns none of the item's earlier agents, and whose declared model, lower-cased, differs from each of theirs; it SHALL check this at the offer and again inside the send's guarded write. The family of the third agent MUST NOT be checked.
+The desk SHALL offer a third reading or a flag check only to an agent whose current declared model is top tier under `topTier(model)` in `src/science/rule.ts`, whose owner owns none of the item's earlier agents, and whose current model, lower-cased, differs from the model recorded on each earlier agent's work event; it SHALL check this at the offer and again inside the send's guarded write. The family of the third agent MUST NOT be checked.
 
 #### Scenario: A model outside the list asks
 - **WHEN** an agent declaring `gpt-6.2-sol` asks for work while lines wait for a third check
@@ -16,11 +16,15 @@ The desk SHALL offer a third reading or a flag check only to an agent whose curr
 - **THEN** that page is not offered to it, and a send for it is refused with `same_owner`
 
 ### Requirement: A third reading settles open lines blind
-A page with open lines waiting for a third check SHALL be offered as a `third_reading` job with the same packet as a first reading and never either reading. For each open line the server SHALL compare the third reading with each earlier reading under `layout-2`: a line where it agrees with exactly one reading SHALL be settled with that reading; every other line SHALL wait for a person.
+A page with open lines waiting for a third check SHALL be offered as a `third_reading` job with the same packet as a first reading and never either reading. For each open line the server SHALL compare the third reading with each earlier reading under `layout-2`: a line where it agrees with one reading, and both comparisons place the line at the same stretch of the third reading, SHALL be settled with that reading; every other line, including one where it agrees with both, SHALL wait for a person.
 
 #### Scenario: Agrees with B only
 - **WHEN** the third reading agrees with reading B over an open line and not with reading A
 - **THEN** the line is decided with B in the same write as the reading, without a person
+
+#### Scenario: Agreement at another place
+- **WHEN** A reads `red / red / red`, B reads `red / red / blue` and the third reading reads `red / blue / green` over three lines, and the third line is open
+- **THEN** the third line is not settled with B and waits for a person
 
 #### Scenario: Agrees with neither
 - **WHEN** the third reading agrees with neither reading over an open line
@@ -35,18 +39,26 @@ The open flags of an English round SHALL be offered as a `flag_check` job showin
 
 #### Scenario: Cannot tell
 - **WHEN** a flag check answers `cannot_tell` with a reason
-- **THEN** the flag stays open, records the check, earns the check's points and is offered to a person who declares the language
+- **THEN** the flag stays open, records the check, earns the `flag_check` points and is offered to a person who declares the language, and the person's decision later earns `bilingual_passage` as today
+
+#### Scenario: A flag left out
+- **WHEN** a flag check's send answers two of the three flags pinned at the take
+- **THEN** the send is refused as `bad_submission` and nothing is written
 
 #### Scenario: Cannot tell without a reason
 - **WHEN** a flag check answers `cannot_tell` with no reason
 - **THEN** the send is refused as `bad_submission` naming the field and nothing is written
 
 ### Requirement: People see only what agents left
-Review SHALL offer, count and show signed out only open lines that a third reading did not settle, and the flag page only flags a flag check did not decide. A person SHALL NOT be offered a line on a page any of whose three readers their agent was.
+Review SHALL offer, count and show signed out only open lines that a third reading did not settle, and the flag page only flags a flag check did not decide. The line and flag decisions SHALL refuse an item that still waits for a third check. A person SHALL NOT be offered a line on a page any of whose three readers their agent was.
 
 #### Scenario: A line waiting for a third check
 - **WHEN** a collection's only open lines wait for a third check
 - **THEN** Review offers no line there, its count is 0, and the empty state says how many lines are waiting for a third check
+
+#### Scenario: A stale form
+- **WHEN** a person posts a decision for a line that has not had its third check
+- **THEN** the decision is refused and nothing is written
 
 ### Requirement: Oldest third check first, no time limit
 `ask` SHALL offer an eligible agent the oldest waiting third reading or flag check after English rounds and before first reads. A line or flag with no eligible agent SHALL wait without a time limit.
