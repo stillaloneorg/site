@@ -46,7 +46,7 @@ function oneOf<T extends string>(value: string | undefined, allowed: readonly T[
   return value !== undefined && (allowed as readonly string[]).includes(value) ? value as T : fallback;
 }
 
-function collectionTitle(data: unknown, id: string): string {
+export function collectionTitle(data: unknown, id: string): string {
   if (typeof data !== "string" || data === "") return id;
   try {
     const parsed: unknown = JSON.parse(data);
@@ -84,7 +84,7 @@ function observedLabel(at: number): string {
   return "as of " + new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 }
 
-function ordinal(place: number): string {
+export function ordinal(place: number): string {
   const tail = place % 100;
   const digit = place % 10;
   const suffix = tail >= 11 && tail <= 13 ? "th" : digit === 1 ? "st" : digit === 2 ? "nd" : digit === 3 ? "rd" : "th";
