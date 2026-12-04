@@ -24,7 +24,7 @@ const eggs: Record<string, RegExp[]> = {
   "green-fireball": [css, design, status, analytics, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/],
-  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests],
+  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/],
   "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/],
   "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
