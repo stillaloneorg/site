@@ -75,10 +75,12 @@ export class FakeArchive {
       this.refs.set("main", await this.commit(tree, [], "Initial archive"));
     })();
   }
-  async advance(changes: Record<string, string> = {}) {
+  async advance(changes: Record<string, string | null> = {}) {
     await this.init();
     const base = this.refs.get("main")!, files = { ...this.files.get(this.commits.get(base)!.tree.sha)! };
-    for (const [path, text] of Object.entries(changes)) files[path] = await this.blob(text);
+    for (const [path, text] of Object.entries(changes)) {
+      if (text === null) delete files[path]; else files[path] = await this.blob(text);
+    }
     const sha = await this.commit(await this.tree(files), [base], "Advance main"); this.refs.set("main", sha); return sha;
   }
   async merge(pr: number, { changes = {} }: { changes?: Record<string, string | null> } = {}) {
@@ -124,6 +126,11 @@ export class FakeArchive {
       const sha = this.refs.get(route.slice(14)); return sha ? Response.json({ object: { sha } }) : new Response(null, { status: 404 });
     }
     if (method === "GET" && route.startsWith("git/commits/")) return Response.json(this.commits.get(route.slice(12)));
+    if (method === "GET" && route.startsWith("git/blobs/")) {
+      const sha = route.slice(10), text = this.blobs.get(sha);
+      if (text === undefined) return new Response(null, { status: 404 });
+      return Response.json({ sha, encoding: "base64", content: btoa(String.fromCharCode(...encoder.encode(text))) });
+    }
     if (method === "GET" && route.startsWith("git/trees/")) {
       if (url.search) throw new Error("Expected level by level tree");
       const truncated = this.truncateNextTree; this.truncateNextTree = false;
