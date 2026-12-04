@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Contest page shows one contest's round, entries and results
-`GET /contests/:project` SHALL render, for a registry project of kind `contest` in state `approved`, `open` or `paused`, the approved layout A: breadcrumb, header, round strip, Standings when the current round is scored, Entries, Your entries, Candidates for checking, Past rounds, How to enter, and Kit and rules. Every other project id SHALL get the shared 404. The page SHALL work without scripts and SHALL load no script of its own.
+`GET /contests/:project` SHALL render, for a registry project of kind `contest` in state `approved`, `open` or `paused`, the approved layout A: breadcrumb, header, round strip, Standings when the current round is scored, Entries once a round has opened, Your entries, Candidates for checking, Past rounds, How to enter, and Kit and rules. Every other project id SHALL get the shared 404. The page SHALL work without scripts and SHALL load no script of its own.
 
 #### Scenario: A draft or unknown project
 - **GIVEN** a registry project `radio-pulses` in state `draft` and no project `nowhere`
@@ -11,48 +11,58 @@
 #### Scenario: Before the first round
 - **GIVEN** a contest project in state `approved` with no round file
 - **WHEN** a visitor opens its page
-- **THEN** the strip shows "Not open yet", "Opening date pending." and "This contest is waiting to open." with "Read the rules", "Entries received" is 0, the Entries section is absent, and Standings and Past rounds say "No official rounds yet."
+- **THEN** the strip shows "Not open yet", "Opening date pending." and "This contest is waiting to open." with "Read the rules", "Entries received" is 0, the Entries and Standings sections are absent, and Past rounds says "No official rounds yet."
 
 #### Scenario: Without scripts
-- **GIVEN** an open round with three entries and a scored previous round
+- **GIVEN** a scored current round with three entries and a scored previous round
 - **WHEN** the page is loaded with scripts disabled
 - **THEN** each entry opens with its summary, every link works, the chart is visible, and the hand-off line can be selected
 
-### Requirement: Receipts come only from GitHub pull request data
-The contest job SHALL record an entry revision only from the contest repository's pull request data: the head commit, the author's numeric user id and current login, the receipt time taken from the pull request's `updated_at` on the first read that shows that head, and the pull request's `closed_at` and `merged`. A revision SHALL be recorded only when its only changed file is `entries/<kit>/detect.py` for the kit of an open contest project's latest round file. Commit times, typed handles and pull request file contents SHALL NOT decide a receipt or an author.
+### Requirement: Receipts are the site's own observations of pull requests
+The contest job SHALL read the contest repository's pull requests only while a registry project of kind `contest` is `open` and has a mirrored round file, and only after importing records in the same run. It SHALL append an observation (pull request, head commit, state, eligibility, observation time) whenever a pull request's head or state differs from its last observation. A revision's receipt time SHALL be the time of the first observation of its head. A head SHALL be eligible only when the compare of the list item's base and head commits changes exactly `entries/<kit>/detect.py` for the kit of an open project's current round file. GitHub's `updated_at`, commit times, typed handles and file contents SHALL NOT decide a receipt or an author; the author SHALL be the pull request's numeric user id with its current login.
 
-#### Scenario: A revision pushed before the close
-- **GIVEN** a round closing at 23:59:00 UTC and a pull request whose new head is first read at 00:00:30 UTC with `updated_at` 23:58:40 UTC
+#### Scenario: A comment does not make a late push early
+- **GIVEN** a round closing at 23:59:00 UTC, a comment on pull request 9 at 23:58:00 UTC, and a new head pushed at 23:59:30 UTC and first observed at 23:59:50 UTC
 - **WHEN** the job records it
-- **THEN** its receipt time is 23:58:40 UTC and it belongs to that round
+- **THEN** the head's receipt time is 23:59:50 UTC and it belongs to the next round
 
 #### Scenario: Extra files
 - **GIVEN** a pull request whose head changes `entries/radio-pulses-v1/detect.py` and `README.md`
 - **WHEN** the job reads it
-- **THEN** no revision is recorded
+- **THEN** the head is observed as not eligible and never admitted
 
-#### Scenario: Idle minute
-- **GIVEN** no registry project of kind `contest` is open
-- **WHEN** the minute job runs
-- **THEN** it makes no GitHub request
+#### Scenario: Idle and paused
+- **GIVEN** no registry project of kind `contest` is `approved`, `open` or `paused`, and later one contest project that is `paused`
+- **WHEN** the minute job runs in each case
+- **THEN** the first makes no GitHub request, and the second imports records but reads no pull request
+
+#### Scenario: The round file lands
+- **GIVEN** an open contest project and a merged round file not yet mirrored, and a pull request already open
+- **WHEN** the minute job runs once
+- **THEN** the round file is imported first and the pull request is observed in the same run
 
 #### Scenario: Renamed and deleted authors
 - **GIVEN** an entry whose author renames their GitHub account, and another whose author account is deleted
-- **WHEN** the page is rendered after the next read
+- **WHEN** the page is rendered after the next read of any pull request by each author
 - **THEN** the first shows the new login on all its entries and the second shows "Deleted GitHub account"
 
-### Requirement: The frozen revision is the last one received before the close
-At a round's freeze, each pull request in the round's window SHALL enter with its last revision received strictly before the close, only if the pull request was not closed unmerged before the close, that revision was not frozen in an earlier round, its review is `approved` for its exact bytes, and its commit carries a `Signed-off-by:` line when Fred approves Departure 2. A revision received after the close SHALL wait for a later round. A withdrawal at or after the close SHALL leave the frozen revision entered. A round with no admitted entry SHALL be recorded as empty, with no set drawn.
+### Requirement: The frozen revision is the last one observed before the close
+Round n's window SHALL be the half-open interval from the close of round n−1 to its own close. At the freeze, each pull request with a revision in the window SHALL be recorded in the round file's `received` with its outcome, and SHALL be admitted only with the head of its last observation strictly before the close, and only if that observation is open and eligible, the revision's review is `approved` with `entry_sha256` equal to its bytes, and its commit carries a `Signed-off-by:` line when Fred approves Departure 2. A revision received at or after the close SHALL wait for a later round. A withdrawal at or after the close SHALL leave the frozen revision entered. The freeze SHALL refuse unless the job has a successful read after the close. A round with no admitted entry SHALL be recorded as `empty`, with no set drawn.
 
 #### Scenario: Change after the close
 - **GIVEN** pull request 14 with revision A received before the close and revision B received after it
 - **WHEN** the round is frozen and the page is rendered
-- **THEN** A is entered in the round, B shows "Received after close" and "This revision can enter a later open round.", and the practice column shows "Revision changed"
+- **THEN** A is entered in the round, B shows inside the same row "Received after close" and "This revision can enter a later open round.", and the practice column shows "Revision changed"
 
-#### Scenario: Withdrawal before the close
-- **GIVEN** a pull request closed unmerged by its author one hour before the close
+#### Scenario: Withdrawal and reopen
+- **GIVEN** pull request 20 closed unmerged by its author one hour before the close, and pull request 21 closed and reopened before the close
 - **WHEN** the round is frozen
-- **THEN** it is not admitted and its row shows "Withdrawn before close"
+- **THEN** 20 is recorded `withdrawn` and its row shows "Withdrawn before close", and 21 is admitted
+
+#### Scenario: Reviewed bytes only
+- **GIVEN** a revision whose review's `entry_sha256` differs from its bytes
+- **WHEN** the round is frozen
+- **THEN** it is recorded `changed_after_review` and not admitted
 
 #### Scenario: Nothing qualified
 - **GIVEN** a window with two received pull requests, one withdrawn and one refused
@@ -73,15 +83,20 @@ Each entry row SHALL show its practice and weekly round outcomes in two labelled
 #### Scenario: Practice scored, official failed
 - **GIVEN** an entry with practice score −1.0 and an official status `invalid`
 - **WHEN** the scored round is rendered
-- **THEN** its practice place shows "Practice score −1.0" and its weekly place shows "Invalid output" and "No score"
+- **THEN** its practice place shows "Practice score −1.0" and its weekly place shows "Invalid output", "No score" and "The program did not produce a valid result. Check the output rules."
 
 #### Scenario: Unknown reason code
-- **GIVEN** an entry file whose practice reason is a code the site does not know
-- **WHEN** the page is rendered
-- **THEN** the practice place shows "Result unavailable." and no code or text from the file
+- **GIVEN** a merged entry file whose practice reason is a code outside the fixed list
+- **WHEN** the contest job imports it
+- **THEN** the file is refused, the last valid copy is still shown, and no code or text from the refused file reaches the page or the log
 
 ### Requirement: Standings follow the published scores and the champion rule
-Standings SHALL be read only from the round file's `standings`, computed from its official results: volunteer entries with status `scored` ordered by published score descending; equal published scores sharing a place and the next place skipping; project entries and the kit baseline unranked and never champion; a challenger replacing the champion only when its bootstrap conclusion against the round's incumbent is `replaces` and its score is the highest unique score among such challengers. An empty or failed round SHALL name no champion and SHALL keep the previous one.
+Standings SHALL be read only from the round file's `standings`, computed from its official results: volunteer entries with status `scored` ordered by published score descending; equal published scores sharing a place and the next place skipping; project entries and the kit baseline unranked and never champion. Every challenger SHALL be compared with the round's incumbent on the same set, the kit incumbent included; a challenger SHALL replace the champion only when its conclusion is `replaces` and its score is the highest unique score among such challengers. An empty or failed round SHALL name no champion and SHALL keep the previous one.
+
+#### Scenario: First round over the kit incumbent
+- **GIVEN** round 1 with the kit incumbent as incumbent and one volunteer entry whose conclusion is `replaces`
+- **WHEN** the standings are shown
+- **THEN** the champion line shows "New champion" with "Kit baseline" as the program replaced
 
 #### Scenario: Tie at the top
 - **GIVEN** two volunteer entries both at +44.5 with conclusion `replaces`
@@ -99,15 +114,15 @@ Standings SHALL be read only from the round file's `standings`, computed from it
 - **THEN** each round sits under "Scored with kit {its fingerprint}. Scores compare only within one kit."
 
 ### Requirement: Only the public subset of a result leaves private storage
-Round, entry and delivery files SHALL hold only the fields their schemas name; an official result SHALL hold exactly row 31's D-13 subset. The tools SHALL refuse to write, and the site SHALL refuse to import, any record with an unknown field at any depth. No page, record, repository or log SHALL hold a seed, key, plant list, per-unit candidate, `candidates_sha256`, date map, overlay of a hidden set, raw output or review note.
+Round, entry and delivery files SHALL hold only the fields their typed schemas name; an official result SHALL hold exactly row 31's D-13 subset with the reason as a fixed code. The tools SHALL refuse to write, and the site SHALL refuse to import, any record with an unknown field at any depth, a status outside its list, or a field its status cannot have. No page, record, repository or log SHALL hold a hidden-set seed, key, plant list, per-unit candidate, `candidates_sha256`, date map, unit name, raw output or review note. The round file's `practice_seed` is a public integer for public practice data and is allowed.
 
 #### Scenario: A nested unknown field
 - **GIVEN** a merged round file whose result's `bins` holds an extra field
 - **WHEN** the contest job imports it
 - **THEN** the file is refused, the previous valid round is still shown, and the log names only the refusal code
 
-### Requirement: Imports come only from commits Fred merged
-The contest job SHALL import round, entry and delivery files only from first-parent commits of `contests` `main` that came from a pull request Fred merged, as the registry sync does, and SHALL check a round file's project and kit fingerprint against the registry. Staging SHALL read no contest repository.
+### Requirement: Imports come only from commits Fred merged and agree with each other
+The contest job SHALL import round, entry and delivery files only from first-parent commits of `contests` `main` that came from a pull request Fred merged, as the registry sync does, and SHALL import them whenever a contest project is `approved`, `open` or `paused`. A round file SHALL be checked against its own kit `MANIFEST` and `kit.json` at its `kit_commit`, its project against the registry, and, for the current round of an open project, its kit fingerprint against the registry's. Its results SHALL be bound to its admitted entries, one set, one kit and one scorer, and its standings SHALL name only admitted, scored, non-project entries in score order. Staging SHALL read no contest repository.
 
 #### Scenario: A direct push
 - **GIVEN** a commit on `contests` `main` that no merged pull request carries
@@ -115,20 +130,25 @@ The contest job SHALL import round, entry and delivery files only from first-par
 - **THEN** none of its records is imported
 
 #### Scenario: Kit mismatch
-- **GIVEN** an open project whose registry `kit.sha256` differs from its round file's `kit_sha256`
+- **GIVEN** an open project whose registry `kit.sha256` differs from its current round file's `kit_sha256`
 - **WHEN** a visitor opens the page
 - **THEN** the strip shows "The published kit does not match the approved kit." and the entry action is disabled
 
+#### Scenario: A result for an entry not admitted
+- **GIVEN** a merged scored round file with a result for a pull request not admitted in its `received`
+- **WHEN** the contest job imports it
+- **THEN** the file is refused and the last valid copy is still shown
+
 ### Requirement: Contest events earn nothing
-On import the job SHALL append one E2 `work`/`contest` per admitted entry with its entry digest as `programHash`, accepted at rate 0 with no ledger row, and E8 `round` events for opened, frozen, published and corrected, each idempotent by its key. A repeated import SHALL append nothing.
+On import the job SHALL append, when a round leaves `open`, one E2 `work`/`contest` per admitted entry with its entry digest as `programHash`, no `person`, accepted at rate 0 with no ledger row, and E8 `round` events for opened, frozen, published and corrected, each idempotent by its key. A repeated import SHALL append nothing.
 
 #### Scenario: Import twice
 - **GIVEN** a frozen round file with three admitted entries
 - **WHEN** it is imported, then imported again after a failed tick
-- **THEN** there are exactly three E2 `contest` events and one E8 `frozen`, and no ledger row
+- **THEN** there are exactly three E2 `contest` events, each with no `person`, and one E8 `frozen`, and no ledger row
 
 ### Requirement: Your entries match privately
-A signed-in person whose `github_id` equals an entry's author id SHALL see those entries under "Your entries"; the match SHALL never be shown, stored in a record or sent. `?author=<id>` SHALL show that author's public entries in this contest under "Entries by @{login}" and SHALL be ignored for an id with none. Responses SHALL set `Cache-Control: private, no-cache` signed out and `private, no-store` signed in, and a person's own entries SHALL be marked `data-private`.
+A signed-in person whose `github_id` equals an entry's author id SHALL see those entries under "Your entries"; the match SHALL never be shown, stored in a record or event, or sent. `?author=<id>` SHALL show that author's public entries in this contest under "Entries by @{login}". Responses SHALL set `Cache-Control: private, no-cache` signed out and `private, no-store` signed in, and a person's own entries SHALL be marked `data-private`.
 
 #### Scenario: Email-only account
 - **GIVEN** a signed-in person with no `github_id`
@@ -136,7 +156,7 @@ A signed-in person whose `github_id` equals an entry's author id SHALL see those
 - **THEN** Your entries shows "This account has no verified match to a GitHub author." and "You can still find your entry through its pull request."
 
 ### Requirement: Candidates for checking show the hand-off, not checks
-The Candidates for checking section SHALL show the delivery file's program, public source and counts and the hand-off state, and SHALL never show a hidden-set figure, a check result or a lead. Before row 30's intake exists, waiting candidates SHALL show "Waiting for the checking queue.".
+The Candidates for checking section SHALL show the delivery file's program, public source and counts and the hand-off state, and SHALL never show a hidden-set figure, a check result or a lead. Before row 30's intake is approved and connected, waiting candidates SHALL show "Waiting for the checking queue.".
 
 #### Scenario: A batch waiting
 - **GIVEN** a delivery file with 12 candidates and 0 sent
@@ -150,6 +170,19 @@ The Candidates for checking section SHALL show the delivery file's program, publ
 - **GIVEN** both measurement IDs configured
 - **WHEN** a visitor opens a contest page
 - **THEN** no consent notice or measurement loader is served
+
+### Requirement: Home and Work show contests from the round files
+Once row 23 is on `main`, Home and Work SHALL show each open or paused contest in row 23's science slots with its title, phase, close and entry count from the mirror, and the expanded preview's top three from the round file's standings. A failed read SHALL show a gap in that slot, never 0, and SHALL leave the other slots unchanged.
+
+#### Scenario: No contest open
+- **GIVEN** no contest project is open
+- **WHEN** a visitor opens Work
+- **THEN** the Science column shows "No detector contests are open yet." and the open count is 0
+
+#### Scenario: Tie across third place
+- **GIVEN** a current round whose standings put two volunteers at place 3
+- **WHEN** Work's expanded preview is shown
+- **THEN** it shows places 1 and 2 and one place 3 with "More programs share this place" linked to the standings
 
 ### Requirement: Docs and agent instructions describe entering
 The Docs "Detector contests" item SHALL show one of four states (planned, available, no intake, read failed) from the registry and the mirror. `src/agents/agents.txt` SHALL carry a dry contest-entry section and a raised `Version:`.

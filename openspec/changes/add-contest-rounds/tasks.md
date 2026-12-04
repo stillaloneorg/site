@@ -1,8 +1,8 @@
 ## 1. Before the build
 
-- [ ] 1.1 On a test pull request to a repository the operator can write, check that GitHub moves the pull request's `updated_at` on every push to its head, including from a fork, and that `GET /pulls/{n}/files` lists the head's changed files. If `updated_at` does not move, the receipt is the read's own time (D-3) and the design's Risks say so.
-- [ ] 1.2 Confirm row 31's build is merged in `contests` and read its `run.py`, `review.json`, `result.v1` and reason codes; follow the code where it differs from its design (A-1). Confirm whether row 23 is on `main` (A-2) and read row 30's approved intake if any (A-3). Take the next free migration number.
-- [ ] 1.3 Record Fred's answers to Questions 1 and 2 and to each departure in `design.md` → Answers; build a departure only as answered, an unanswered one not at all.
+- [ ] 1.1 On a test pull request from a fork to a repository the operator can write, check that `GET /repos/{repo}/compare/{base.sha}...{head.sha}` on the base repository lists the head's changed files, and that the pulls list returns a new head within one read (A-7).
+- [ ] 1.2 Confirm row 31's build is merged in `contests` and read its `run.py`, `review.json`, `result.v1`, `score.py`'s champion input and reason codes; follow the code where it differs from its design (A-1). Confirm whether row 23 is on `main` (A-2) and read row 30's approved intake if any (A-3). Take the next free migration number.
+- [ ] 1.3 Record Fred's answers to Questions 1 to 3 and to each departure in `design.md` → Answers; build a departure only as answered, an unanswered one not at all.
 - [ ] 1.4 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
 
 ## 2. Gates on the look
@@ -12,28 +12,28 @@
 
 ## 3. Tests first (`test/contests.test.ts`, Workers pool, invented fixtures, a fake GitHub as `test/archive-github-fake.ts` does)
 
-- [ ] 3.1 Receipts: one entry file only; extra files; a paused project; receipt from `updated_at`; a head seen twice keeps its first receipt; a force-push back to an older head; withdrawal before and after the close; reopen; rename; deleted author; idle minute makes no request; one page of pull requests read until `updated_at` stops being newer.
-- [ ] 3.2 Import: only approver-merged first-parent commits; changed paths only; each schema with an unknown field at the top and nested; a round whose project or kit differs from the registry; the last valid copy kept after a refusal; staging idle.
-- [ ] 3.3 Events: E8 opened, frozen, published, corrected; one E2 per admitted entry with `programHash`; no ledger row; a repeated or interrupted import writes nothing twice; a deleted person's account leaves `person` null.
-- [ ] 3.4 Page states A to J of the contest strip, including the close passed with phase `open`, "Preparing the round", "Scoring in progress", "Intake paused", "Scoring paused", "Closed with no entries", "No entries qualified for this round.", the three unavailable lines, the kit mismatch, and the shared 404 for `draft`, other kinds and unknown ids.
-- [ ] 3.5 Entry rows: every state of the pages file's Entry table, including "Revision changed" with the earlier result kept, "Received after close", "Waiting for the operator", a zero and a negative practice score, "No score" on failures, each reason phrase, an unknown code, project entries, "Deleted GitHub account".
-- [ ] 3.6 Standings: one, many, a negative score, a tie at the top and in the middle, four-decimal display when one decimal collides, project entries only, no eligible score, new champion over the kit baseline and over a volunteer, retained for each reason, no comparison, past rounds under two kits, a corrected round with its earlier commit.
-- [ ] 3.7 Your entries: signed out, signed in without `github_id`, matched with none, one and many, `?author=` known and unknown, paging, `data-private`, `Cache-Control` on every response signed out and signed in.
-- [ ] 3.8 Candidates for checking: no file, zero found, waiting, partly sent, all sent, failed read.
-- [ ] 3.9 Privacy: a fixture result carrying `candidates_sha256`, a seed, a plant list or per-unit candidates is refused by import and never reaches the page or the log.
-- [ ] 3.10 `test/tracking.test.ts` leaves `/contests` out; `test/agent-instructions.test.ts` checks the raised version and the paste line; keyboard use, both themes and no third-party request on the page.
+- [ ] 3.1 Receipts: one entry file only; extra files; a paused project reads no pull request; receipt is the first observation of a head; a comment before the close does not move a later head's receipt; a head seen twice keeps its first observation; withdrawal before and at the close; reopen before the close; paging overlap and dedupe; rename on the next read of any of the author's pull requests; deleted author; idle minute makes no request; records imported before pull requests in the same run.
+- [ ] 3.2 Import: only approver-merged first-parent commits; changed paths only; each schema with an unknown field at the top and nested, a status outside its list and a field its status cannot have; a round whose project, `MANIFEST` or `kit.json` differs; a result for an entry not admitted, two set fingerprints, an incumbent result with the wrong digest, standings out of order; a refused phase transition; the last valid copy kept after a refusal; staging idle; a failure logged by fixed code only.
+- [ ] 3.3 Events: E8 opened, frozen, published, corrected (keyed by commit); one E2 per admitted entry with `programHash`, the revision in the key and no `person`; no ledger row; a repeated or interrupted import writes nothing twice.
+- [ ] 3.4 Page states A to J of the contest strip, including announced with a null close, the close passed with phase `open`, "Preparing the round", "Scoring in progress", "Intake paused", "Scoring paused", "Closed with no entries", "No entries qualified for this round.", the three unavailable lines, the kit mismatch, the compact champion line, and the shared 404 for `draft`, other kinds and unknown ids; "Entries received" from observations before the freeze and from `received` after.
+- [ ] 3.5 Entry rows: every state of the pages file's Entry table, including "Revision changed" with the earlier result kept, "Received after close" inside its row, "Entered in round", the open row's close, "Waiting for the operator", "Limit reached", a zero and a negative practice score, "No score" with its sentence on failures, each reason phrase, project entries, "Deleted GitHub account", and the sign-off and duplicate outcomes only if approved.
+- [ ] 3.6 Standings: one, many, a negative score, a tie at the top and in the middle, more decimals only if Departure 3 is approved, project entries only, no eligible score, new champion over the kit baseline and over a volunteer, retained for each reason, no comparison, past rounds under two kits, a corrected round with its earlier commit.
+- [ ] 3.7 Your entries: signed out, signed in without `github_id`, matched with none, one and many, `?author=` known and unknown, paging, `data-private`, `Cache-Control` on every response signed out and signed in; the cache key moves with a new observation.
+- [ ] 3.8 Candidates for checking: no file, zero found, waiting, partly sent, all sent, a destination link, failed read.
+- [ ] 3.9 Privacy: a fixture result carrying `candidates_sha256`, a seed, a plant list, a unit name or per-unit candidates is refused by import and never reaches the page or the log.
+- [ ] 3.10 Home and Work: zero contests, one open, a partial read failure, a tie across third place (once row 23 is on `main`). `test/tracking.test.ts` leaves `/contests` out; `test/agent-instructions.test.ts` checks the raised version and the paste line; `test/database-operations.test.ts` checks the export lists the new tables; keyboard use, both themes and no third-party request on the page.
 
 ## 4. Site mirror and job
 
-- [ ] 4.1 Migration: the six tables and three indexes of D-7; add them to `src/desk/export.ts` `tables` in reference order.
-- [ ] 4.2 `registryClient` takes the repository (caller `syncRegistry` passes `repositoryFor`); export `firstParents`; add `contests` to `runJob`'s job names.
-- [ ] 4.3 `src/contests/validate.ts` (closed schemas of D-2) and `src/contests/sync.ts` (receipts, import, events); the job in the minute case after the registry sync, its failure logged by code and never failing the tick.
-- [ ] 4.4 `scripts/contest-receipts.ts <environment> <project> <round>` printing the round's receipts as JSON from the remote database.
+- [ ] 4.1 Migration: the eight tables and two indexes of D-7; add them to `src/desk/export.ts` `tables` in reference order.
+- [ ] 4.2 `registryClient` takes `{repository, folder}` (caller `syncRegistry` passes `repositoryFor(environment)` and `projects`); export `firstParents`; add `contests` to `runJob`'s job names.
+- [ ] 4.3 `src/contests/validate.ts` (typed schemas, transitions and relations of D-2 and D-7), `src/contests/github.ts` (pulls list and compare) and `src/contests/sync.ts` (import, then receipts, then events); the job in the minute case after the registry sync, throwing fixed codes only and never failing the tick.
+- [ ] 4.4 `scripts/contest-receipts.ts <environment> <project> <round>` printing the round's observations and authors as JSON from the remote database, refusing without a successful read after the close.
 
 ## 5. Contest page
 
-- [ ] 5.1 `src/contests/read.ts`: one read per section, kept 60 seconds per Worker by mirror commit; each failed read a gap in its own section only.
-- [ ] 5.2 `src/contests/page.tsx` and `public/assets/contests/v1/contests.css`: layout A, the server chart in two sizes, `<details>` rows, the copy button wired to row 23's `pages.js` v2, the chart download route; the `// row 32` block in `src/index.tsx`.
+- [ ] 5.1 `src/contests/read.ts`: one read per section, kept 60 seconds per Worker keyed by the `contests` commit, the registry commit and the newest observation; each failed read a gap in its own section only.
+- [ ] 5.2 `src/contests/page.tsx` and `public/assets/contests/v1/contests.css`: layout A, the server chart in two sizes, `<details>` rows styled as drawn, the copy button wired to row 23's `pages.js` v2, the chart download route; the `// row 32` block in `src/index.tsx`.
 - [ ] 5.3 A gallery section with every state, the staging fixtures in `test/fixtures/contests/`.
 
 ## 6. Home, Work and Docs
@@ -45,9 +45,9 @@
 
 ## 7. `contests` tools (after row 31's build is merged; a pull request in `contests`)
 
-- [ ] 7.1 `tools/public.py`: the closed schemas, the D-13 allowlist and the standings and champion rules of D-6, with `tests/test_rounds.py` (ties, display decimals, project entries, each champion outcome, nested unknown fields refused).
-- [ ] 7.2 `tools/rounds.py` `open`, `review`, `practice`, `freeze`, `publish`, `correct`, `batch` (D-4, D-5, D-10), each writing only through `tools/public.py`; tests for the freeze rule (deadline, withdrawal, change after review, already frozen, sign-off if approved, empty round).
-- [ ] 7.3 `docs/round-runbook.md`: Fred's steps per entry and per week with a pass condition each, the pause and resume, the correction, the batch; `CONTRIBUTING.md` and `.github/pull_request_template.md` for entry pull requests (one file at `entries/<kit>/detect.py`, sign-off, never merged, what happens next); `rounds/project-accounts.json`.
+- [ ] 7.1 `tools/public.py`: the typed schemas, the D-13 projection, the phase transitions and the standings and champion rules of D-6, with `tests/test_rounds.py` (ties, display decimals if approved, project entries, each champion outcome, the kit incumbent as champion input, nested unknown fields and bad statuses refused).
+- [ ] 7.2 `tools/rounds.py` `open`, `review`, `freeze`, `phase`, `publish`, `correct`, `batch` (Mac) and `practice`, `project`, `realrun` (scoring machine) (D-1, D-4, D-5, D-10), each writing only through `tools/public.py`; tests for the open checks (registry state, `MANIFEST` digest, recorded replay), the freeze rule (half-open window, last observation, withdrawal, reopen, review digest, sign-off and duplicate if approved, empty round, no read after the close) and the correction limits.
+- [ ] 7.3 `docs/round-runbook.md`: Fred's steps per entry and per week with a pass condition each, the transfer by USB, the pause and resume, the correction, the batch, the gap recovery; `CONTRIBUTING.md` and `.github/pull_request_template.md` for entry pull requests (one file at `entries/<kit>/detect.py`, sign-off, never merged or closed by Fred, results on the contest page, submit well before the close); `rounds/project-accounts.json`.
 
 ## 8. Knowledge layer
 
