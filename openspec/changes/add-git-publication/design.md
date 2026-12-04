@@ -128,7 +128,7 @@ Written as JSON, which is valid YAML, so the verifier parses it with no library 
 
 `archiveFor(environment)` in `publication.ts`: `staging` → `stillaloneorg/archive-staging`, `production` → `stillaloneorg/archive`, anything else throws. The token is minted for that one repository with `contents: write, pull_requests: write`; no caller passes a repository (invariant 9). The `User-Agent` is `stillalone-publisher`.
 
-REST calls, each through `checked`. Writes go one at a time at least 1 s apart (the delay is a parameter, 0 in tests); a `403` or `429` with a rate-limit header stops the tick [estimated: platform facts 7c]; any other `4xx` on calls 2 to 5, beyond the `422`s handled below, stops the row as `failed` with reason `github`, so a document GitHub always refuses does not hold the tick's one creation:
+REST calls, each through `checked`. Writes go one at a time at least 1 s apart (the delay is a parameter, 0 in tests); a `403` or `429` with a rate-limit header stops the tick [estimated: platform facts 7c]; on calls 2 to 5 only a `413` or a `422` stops the row as `failed` with reason `github` (on calls 4 and 5, a `422` only when the read below finds no branch or no pull request), so a document GitHub always refuses does not hold the tick's one creation; any other status fails the run as `Archive GitHub HTTP <status>`, leaves the row `opening` for the next minute and shows in R8:
 
 1. `GET git/ref/heads/main` → base commit; `GET git/commits/<base>` → base tree.
 2. `POST git/trees` with `base_tree` and the candidate's files as inline `content` entries (mode `100644`, type `blob`).
@@ -394,3 +394,5 @@ Draft `bf5f8d2` was reviewed by Astra (Codex, high, read-only) and Gemini Neon (
 | Byte length, id prefixes and sorting, repository prefix, leading `-`, verifier claim, injectable delay | Neon 20 | Accepted (D-2, D-3, D-5, Question 4) |
 
 The final text (`f1c0e7b`) was reviewed by Fable: approve-with-fixes. Applied in one commit: `branch` and `files` nullable for a row failed before rendering (B1); tests moved to the phase that builds the tick (S1); recovery uses an existing branch, so a moved base cannot stop it (S2; reason `branch` removed); any other GitHub `4xx` on a write stops the row as `failed`/`github` (S3); a `null` from rows 11 or 12 fails the run with `not ready` (S4); the failed run for `landed` cut, since `runJob` clears it the next minute (S5, a new argument against the Astra 1 fix); the E6 index cut in favour of the key lookup (S6); the E6 batch guarded (S7); `file.yaml`'s sharing stated for row 14 (S8); `archiveFor("test")` tested directly (S9); a task for Fred to turn on automatic deletion of merged branches (S10); nits N1 to N9, N7 limited to edits that keep behaviour.
+
+D-5, the sentence on refusals: amended in the build's fix round on the review's finding 2 (decision 182).

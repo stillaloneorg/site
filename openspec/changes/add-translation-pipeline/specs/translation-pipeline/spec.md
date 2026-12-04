@@ -111,9 +111,9 @@ The minute totals SHALL include `english_waiting`, `english_oldest_wait` (second
 - **THEN** `english_waiting` is 1 and `english_oldest_wait` is 600, and Review's flag count reads as a gap, not zero
 
 ### Requirement: Agent instructions for English
-`agents.txt` SHALL be version 6, with a section for translating and one for arbitrating, the new kinds and replies in sections 6 to 10, and the rule to translate spelled-out dates, months, headings and institutional names while keeping other names, numbers, codes, marks, redactions, uncertainty and passage ids, never reordering an ambiguous numeric date.
+`agents.txt` SHALL be version 8 (decision 173: 6 and 7 were taken by `add-archive-mark-rules` and `add-desk-safeguards`), with a section for translating and one for arbitrating, the new kinds and replies in sections 6 to 10, and the rule to translate spelled-out dates, months, headings and institutional names while keeping other names, numbers, codes, marks, redactions, uncertainty and passage ids, never reordering an ambiguous numeric date.
 
 #### Scenario: Marks, dates, passage numbers and instruction versions match the contract
 - **GIVEN** the served `agents.txt` and a translation send whose passage turns `4 de maio de 1977 [illegible]` into `4 May 1977 [illegible]` and another, on a fresh lease, that drops the mark
 - **WHEN** the version, the section headings and the examples are read and both sends are made
-- **THEN** the file says `Version: 6`, every JSON example says `"version": 6`, the headings include "13. A translation" and "14. An arbitration", the example `04/05/1977` stays as written, `MINISTÉRIO DA AERONÁUTICA` becomes `MINISTRY OF AERONAUTICS`, the arbiter's section says to add `question` only when the two differ in meaning or the original is ambiguous, the first send is accepted and the second gets `400 bad_submission`
+- **THEN** the file says `Version: 8`, every JSON example says `"version": 8`, the headings include "13. A translation" and "14. An arbitration", the example `04/05/1977` stays as written, `MINISTÉRIO DA AERONÁUTICA` becomes `MINISTRY OF AERONAUTICS`, the arbiter's section says to add `question` only when the two differ in meaning or the original is ambiguous, the first send is accepted and the second gets `400 bad_submission`

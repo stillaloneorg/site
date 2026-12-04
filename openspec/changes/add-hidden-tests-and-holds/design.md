@@ -17,7 +17,7 @@ It extends rows 03, 06 and 09 and rebuilds none of them. Facts were read on `mai
 
 | Fact on `main` | Where | Consequence here |
 | --- | --- | --- |
-| `agents.held` (0/1), separate from `agents.state`; pairing sets it when any agent of the same owner and family is held, removed agents included; `agentByKey` reports `removed` before `held`; the desk middleware refuses every call of a held agent with 403 `held`; `sweepLeases` ends its live leases with E1 `returned` reason `held` (a lease already past its expiry ends `expired`); pause and resume are refused while held; Agent setup shows "Held". Nothing in the code sets it today. | `migrations/0004_agent_pairing.sql`, `src/agents/keys.ts:12-13`, `src/agents/routes.tsx:178-180`, `src/desk/routes.ts:34`, `src/desk/leases.ts:186-190` | Fred's hold sets this flag (D-7); every desk effect already exists and is tested |
+| `agents.held` (0/1), separate from `agents.state`; pairing sets it when any agent of the same owner and family is held, removed agents included; `agentByKey` reports `removed` before `held`; the desk middleware refuses every call of a held agent with 403 `held`; `moonDust` ends its live leases with E1 `returned` reason `held` (a lease already past its expiry ends `expired`); pause and resume are refused while held; Agent setup shows "Held". Nothing in the code sets it today. | `migrations/0004_agent_pairing.sql`, `src/agents/keys.ts:12-13`, `src/agents/routes.tsx:178-180`, `src/desk/routes.ts:34`, `src/desk/leases.ts:186-190` | Fred's hold sets this flag (D-7); every desk effect already exists and is tested |
 | `setHold` writes E3 and flips `ledger.status` by source; its only caller is a test. | `src/desk/holds.ts` | Not used: Fred's hold changes no ledger row (D-7) |
 | E5 `decision` / `line_settled`: `person` is the decider, `item` the line, `detail {"answer","replacement_line"}`. | `src/desk/reading.ts` (`decideLine`) | The seed reads each line's choice and decider from E5 (D-2) |
 | `exportDesk` copies D1 tables to `exports/<date>/` in `EXPORTS`; the lifecycle rule covers `exports/` only [measured: P33]. | `src/desk/export.ts`, `wrangler.jsonc` | The seed lives under `pool/` in `EXPORTS` (164.1a) |
@@ -126,7 +126,7 @@ Recorded so they are not asked again; nothing is built for them here.
 | Call | D1 | R2 | D1 rows written |
 | --- | --- | --- | --- |
 | any Worker request or job | unchanged | unchanged | unchanged |
-| `seed` (operator) | a few queries per file | 1 `SCANS` get per distinct `attempts/` object; 1 put per page record and 1 per revision | 0 |
+| `seed` (operator) | 1 per run, 1 per file and 4 per settled page, each one `wrangler` process | 1 `SCANS` get per distinct `attempts/` object; 1 put per page record and 1 per revision | 0 |
 | `verify` (operator) | 0 | 1 get per object | 0 |
 | `hold`, `release` (operator) | one file of two statements | 0 | 1 E3 + the owner's agents of that family |
 
