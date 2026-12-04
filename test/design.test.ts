@@ -29,6 +29,7 @@ const eggs: Record<string, RegExp[]> = {
   "mj12": [hiddenTests],
   "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
+  "sky-lantern": [/^\.\.\/public\/assets\/review\/v2\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
 };
 const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
@@ -105,7 +106,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v2/tokens.css", "/assets/v3/site.css",
+    "/assets/v3/tokens.css", "/assets/v3/site.css",
   ]));
   expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
@@ -362,11 +363,11 @@ it("Eggs live only in the files the table lists", async () => {
 const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
-const tokensPath = "../public/assets/v2/tokens.css";
+const tokensPath = "../public/assets/v3/tokens.css";
 const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css", "../public/assets/review/v2/review.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -537,7 +538,7 @@ describe("raw colour", () => {
     }
     checkFiles();
     for (const [file, css] of Object.entries(cssFiles)) {
-      if (file !== "../public/assets/v1/tokens.css" && file !== tokensPath) expect(rawColours(file, css), file).toEqual([]);
+      if (!/\/v[123]\/tokens\.css$/.test(file)) expect(rawColours(file, css), file).toEqual([]);
     }
   });
 });

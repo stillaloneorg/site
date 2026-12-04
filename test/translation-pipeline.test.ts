@@ -92,8 +92,7 @@ it("The document wait starts before the first ask and failed totals show a gap",
   const response = await reviewer.browser.get("/review");
   expect(response.status).toBe(200);
   const html = await response.text();
-  expect(html).toContain('Translation flags waiting: – <a href="/review/flags">Decide translation flags</a>');
-  expect(html).not.toContain("Translation flags waiting: 0");
+  expect(html).toContain('<a class="tab" href="/review/flags">Translation flags <span class="n">–</span></a>');
 });
 
 it("opens one round per settled document when the migration's backfill runs again", async () => {
@@ -996,20 +995,19 @@ it("shows the shared flag total and a gap on Review when the snapshot is missing
   const read = vi.spyOn(totals, "readTotals");
   try {
     let html = await (await reviewer.browser.get("/review")).text();
-    expect(html).toMatch(/Lines waiting<\/div>\s*<div class="ro-v">3<\/div>/);
-    expect(html).toContain('<p>Translation flags waiting: 27 <a href="/review/flags">Decide translation flags</a></p>');
-    expect(html.match(/Across all collections\./g)).toHaveLength(1);
+    expect(html).toContain('<span>Lines waiting</span><b id="f-wait" data-f="w">3</b>');
+    expect(html).toContain('<a class="tab" href="/review/flags">Translation flags <span class="n">27</span></a>');
+    expect(html.match(/<b>All open collections<\/b>/g)).toHaveLength(1);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledWith(testBindings.DB, ["lines_waiting", "flags_waiting"]);
+    expect(read).toHaveBeenCalledWith(testBindings.DB);
     await db.prepare("DELETE FROM totals WHERE id = 1").run();
     read.mockClear();
     html = await (await reviewer.browser.get("/review")).text();
-    expect(html).toMatch(/Lines waiting<\/div>\s*<div class="ro-v">–<\/div>/);
-    expect(html).toContain('<p>Translation flags waiting: – <a href="/review/flags">Decide translation flags</a></p>');
-    expect(html).not.toContain("Translation flags waiting: 0");
-    expect(html.match(/Across all collections\./g)).toHaveLength(1);
+    expect(html).toContain('<span>Lines waiting</span><b id="f-wait" data-f="w">–</b>');
+    expect(html).toContain('<a class="tab" href="/review/flags">Translation flags <span class="n">–</span></a>');
+    expect(html.match(/<b>All open collections<\/b>/g)).toHaveLength(1);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledWith(testBindings.DB, ["lines_waiting", "flags_waiting"]);
+    expect(read).toHaveBeenCalledWith(testBindings.DB);
   } finally { read.mockRestore(); }
 });
 
