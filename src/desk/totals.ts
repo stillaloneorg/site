@@ -1,5 +1,9 @@
 // The page counts share one scan of units filtered by text permission. Each scalar subquery runs once.
 const counts = {
+  agents_24h: "(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)",
+  documents_known: "(SELECT count(DISTINCT document) FROM units WHERE document NOT LIKE '%/d000')",
+  collections_open: "(SELECT count(*) FROM projects WHERE kind = 'collection' AND state = 'open')",
+  science_open: "(SELECT count(*) FROM projects WHERE kind <> 'collection' AND state = 'open')",
   pages_known: "count(*)",
   pages_read_once: "count(*) FILTER (WHERE state <> 'not_started')",
   pages_read_twice: "count(*) FILTER (WHERE state IN ('read_twice', 'waiting', 'finished'))",
