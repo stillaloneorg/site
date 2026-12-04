@@ -225,7 +225,7 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
         for (const slot of slots) {
           ids.push(await reader({ ...slot, effort: null }));
           if (!translations.has(slot.event)) {
-            const value = await readTranslation(db, env.SCANS, slot.event);
+            const value = await readTranslation(db, env.SCANS, slot.event, round.id, slot === arbiter ? "arbitration" : "translation");
             if (value === null) evidence();
             translations.set(slot.event, value);
           }
