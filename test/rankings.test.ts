@@ -729,7 +729,8 @@ it("Teams with no team awards and tied leaders", async () => {
   for (const id of openBoards) {
     const block = section(teamsHtml, id);
     expect(block).toContain('data-state="teams-empty"');
-    expect(block).toContain("No team has accepted work yet. Teams open with the team pages.");
+    expect(block).toContain("No team has accepted work yet.");
+    expect(block).toContain('<a href="/account/team">Create or join a team</a>');
   }
   const peopleHtml = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
   expect(peopleHtml).toContain("First in Settling · @" + [...handles].sort()[0] + " and 1 more tied");
