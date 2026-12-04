@@ -214,7 +214,7 @@ The 19 visible differences found in row 12's review (`RF/rev-add-translation-pip
 | 7 | No "Show the passages before and after" switch; no "The original is settled; only the English is in question." | Switch **stays out** (row 12 Contradictions); the sentence is **built** (drawn, static) |
 | 8 | No scan strip | **Stays** (row 12 Contradictions: the flag page has no scan) |
 | 9 | Original card without language name or highlight | **Built**: "Settled original · <Language>" in the drawn `.orig` card; the word highlight **stays out** (row 12 Contradictions) |
-| 10 | One column instead of two | **Built**: two columns (original 5/12, translations 7/12) above 1100 px, one below, as drawn |
+| 10 | One column instead of two | **Built**: two columns (original 5/12, translations 7/12) above 1240 px, one at 1240 px and below, as drawn (the drawing's `@media (max-width:1240px)`) |
 | 11 | Each card is a submit button | **Built**: three read-only cards and a row of outline buttons "Translation A", "Translation B", "The arbiter's English" (row 12's labels), "Write it" (quiet) and Skip (quiet) |
 | 12 | No reader sublabels; "The merged one" renamed | **Stays** (row 12 D-7 Labels) |
 | 13 | No underlined differing words in A, B and the arbiter's English | **Built**: the words of each card absent from both other cards are underlined (one word comparison on the server: the longest common subsequence of words, per pair of cards), no data added |

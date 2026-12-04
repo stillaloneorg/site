@@ -17,6 +17,7 @@
   --provider-anthropic:#C8552B; --provider-openai:#1F6F6B; --provider-google:#3B6FD4; --provider-xai:#6B5BD6; --provider-meta:#B8860B;
   --provider-anthropic-text:#A9441F; --provider-openai-text:#1F6F6B; --provider-google-text:#2F5DBB; --provider-xai-text:#5E4EC8; --provider-meta-text:#8A6408;
   --red-mark:#C62828; --heat-lo:#FFFFFF; --heat-hi:#14171C; --heat-ink:#14171C; --heat-ink-2:#FFFFFF; --chart-rule:#DEDAD0;
+  --care-bg:#FBF3D6; --care-line:#E9CF7A;
   --hl-line:#C99A10; --pic-bg:#F2EFE8; --paper:#EDE4CF; --ink:#2F2B24; --scrim:#0E1116; --scrim-shadow:rgba(0,0,0,.45);
 }
 
@@ -29,6 +30,7 @@
   --provider-anthropic:#E27A52; --provider-openai:#3FB5AE; --provider-google:#6C97EE; --provider-xai:#9A8DF0; --provider-meta:#D9A93A;
   --provider-anthropic-text:#E8845C; --provider-openai-text:#4CC0B8; --provider-google-text:#7FA6F2; --provider-xai-text:#A99CFF; --provider-meta-text:#D9A93A;
   --red-mark:#FF6B63; --heat-lo:#E4E8ED; --heat-hi:#0B0E12; --heat-ink:#14171C; --heat-ink-2:#F2F4F6; --chart-rule:#27303B;
+  --care-bg:#2A2617; --care-line:#5C4F22;
   --hl-line:#F2C230; --pic-bg:#1A1F27; --paper:#D6CCB3; --ink:#2A261F; --scrim:#0E1116; --scrim-shadow:rgba(0,0,0,.45);
 }
 

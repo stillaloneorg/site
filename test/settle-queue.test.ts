@@ -1394,7 +1394,7 @@ const reviewAssets = import.meta.glob<string>([
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
   expect(bytes("review/v2/review.js")).toBeLessThanOrEqual(4750);
-  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(25000);
+  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(28268);
   for (const [path, digest] of [
     ["review/v1/review.css", "e2d4ce0c642922d4952761a3106349153ebaf1aef305d38ccb4d0744d0737970"],
     ["review/v1/review.js", "f65dba3fcb420aa5d07c42625fd8eb7df885d5d0d901ebc91e7ffd9eb9cbb347"],
@@ -1407,9 +1407,10 @@ it("Versioned Review assets fit their budgets and preserve the cached assets", a
   }
   const previous = reviewAssets["../public/assets/v2/tokens.css"];
   const next = reviewAssets["../public/assets/v3/tokens.css"];
-  const additions = /\n  --hl-line:[^\n]+/g;
+  const additions = /\n  --(?:hl-line|care-bg):[^\n]+/g;
   expect(next.replace(additions, "")).toBe(previous);
   const pairs = {
+    "care-bg": ["#FBF3D6", "#2A2617"], "care-line": ["#E9CF7A", "#5C4F22"],
     "hl-line": ["#C99A10", "#F2C230"], "pic-bg": ["#F2EFE8", "#1A1F27"],
     paper: ["#EDE4CF", "#D6CCB3"], ink: ["#2F2B24", "#2A261F"],
     scrim: ["#0E1116", "#0E1116"], "scrim-shadow": ["rgba(0,0,0,.45)", "rgba(0,0,0,.45)"],

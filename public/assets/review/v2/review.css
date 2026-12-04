@@ -290,3 +290,47 @@ body:has(#rv[data-held]) #hp,body:has(#rv[data-held]) #mp{animation:header-flash
 @supports (top:anchor(bottom)){
 .dd[popover]{position-anchor:--review-menu;inset:auto;top:calc(anchor(bottom) + 4px);right:anchor(right)}
 }
+
+/* Translation flags: the drawing's cards, without its side list or scan. */
+.flagq{display:flex;align-items:center;gap:16px;padding:16px 20px;border-radius:12px;background:var(--care-bg);border:1px solid var(--care-line)}
+.flagq .ico{width:36px;height:36px;border-radius:50%;background:var(--venus);display:grid;place-items:center;flex:none;color:var(--heat-ink)}
+.flagq .ico svg{width:18px;height:18px}
+.flagq .qt{flex:1;min-width:0}
+.flagq .qt span{display:block;font:400 12px var(--mono);color:var(--text-2);margin-bottom:2px;overflow-wrap:anywhere}
+.flagq h3{font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.02em}
+.ptsb{font:600 13px/1 var(--mono);padding:8px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--care-line);white-space:nowrap}
+.tf-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px;flex-wrap:wrap}
+.tf-cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;margin-top:16px;align-items:start}
+.orig{border:1px solid var(--angel-hair);border-radius:12px;overflow:hidden;background:var(--surface)}
+.orig-b{padding:16px 20px 20px}
+.lbl{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13px;font-weight:600;margin-bottom:8px}
+.lbl span{font:400 12px var(--mono);color:var(--text-2)}
+.otext{font:400 18px/1.6 var(--type-font)}
+.tcards{display:grid;gap:12px}
+.tcard{position:relative;padding:16px 20px;border:1px solid var(--angel-hair);border-radius:12px;background:var(--surface);transition:border-color .15s,box-shadow .15s}
+.tcard.merged{background:var(--tint-2);border-color:color-mix(in srgb,var(--action) 35%,var(--angel-hair))}
+.tcard p.t{font-size:17px;line-height:1.55}
+.tcard u{text-decoration:none;box-shadow:inset 0 -2px 0 var(--hl-line);background:color-mix(in srgb,var(--venus) 18%,transparent);border-radius:2px;padding:0 1px}
+.flag-form:has([value="a"]:is(:hover,:focus-visible)) [data-c="a"],
+.flag-form:has([value="b"]:is(:hover,:focus-visible)) [data-c="b"],
+.flag-form:has([value="arbiter"]:is(:hover,:focus-visible)) [data-c="arbiter"]{border-color:var(--action);box-shadow:0 0 0 3px var(--tint)}
+.tf-ans{display:grid;grid-template-columns:repeat(3,1fr) auto auto;gap:8px;margin-top:16px;align-items:center}
+.tf-ans .btn{width:100%}
+.tf-ans .qb{justify-content:center}
+.write{margin-top:12px}
+#rv:has(#disputes:target) #flags{display:none}
+.tf-bar>span{font-size:13px;color:var(--text-2)}
+.otext,.tcard p.t{white-space:pre-wrap;overflow-wrap:anywhere}
+#write-english:checked~.edit{display:block}
+#write-english:checked~.tf-ans [for="write-english"]{color:var(--action);background:var(--tint)}
+#write-english:focus-visible~.tf-ans [for="write-english"]{outline:2px solid var(--action);outline-offset:3px}
+.write textarea{font:400 17px/1.55 var(--font)}
+.review-start{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px}
+@media(max-width:1240px){.tf-ans{grid-template-columns:repeat(3,1fr)}.tf-cols{grid-template-columns:1fr}}
+@media(max-width:820px){
+.flagq{flex-wrap:wrap;padding:14px 16px;margin-top:16px}
+.flagq .ico{display:none}
+.flagq h3{font-size:19px}
+.tf-ans{grid-template-columns:1fr 1fr}
+.tf-ans .btn-primary:first-child{grid-column:auto}
+}

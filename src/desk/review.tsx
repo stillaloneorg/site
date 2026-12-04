@@ -14,16 +14,9 @@ import { readTotals } from "./totals";
 export const review = new Hono<AccountEnv>();
 review.use("*", requirePerson);
 
-// Row 12 still uses its existing page until its frame is moved in the next piece.
-export function reviewPage(c: Context<AccountEnv>, content: Child, script = false) {
-  const person = c.var.person!;
-  return c.html(html`<!DOCTYPE html>${
-    <Shell title="Review" current="Review" theme={cookieTheme(c)} user={{ handle: "@" + person.handle, points: person.points }}>
-      <link rel="stylesheet" href="/assets/review/v1/review.css" />
-      {script && <script defer src="/assets/review/v1/review.js" />}
-      <div class="wrap review-page"><h1>Review</h1>{content}</div>
-    </Shell>
-  }`);
+// Flags share the Review frame and figures, with immediate, script-free decisions.
+export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 422 = 200) {
+  return renderReview(c, await figures(c, now()), content, undefined, undefined, toast, status);
 }
 
 function integer(value: unknown): number | null {
@@ -65,14 +58,23 @@ function ordinal(place: number) {
   return place + (last >= 11 && last <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place % 10] ?? "th");
 }
 
+type Figures = Pick<Frame, "totals" | "rank">;
+
+async function figures(c: Context<AccountEnv>, at: number): Promise<Figures> {
+  const [totals, rank] = await Promise.all([
+    readTotals(c.env.DB),
+    placing(c.env.DB, { person: c.var.person!.id, period: "month", collection: null, at }).then(result =>
+      result.status === "no_place" || result.status === "placed" && !result.boards.settling ? "No place yet"
+        : result.status === "placed" ? ordinal(result.boards.settling!.place) : "–").catch(() => "–"),
+  ]);
+  return { totals, rank };
+}
+
 async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number, own?: number): Promise<Frame> {
   const collection = c.req.query("collection") ?? "", person = c.var.person!.id;
   const sitting = sittingTime(c.req.query("sitting"), at), skip = (c.req.queries("skip") ?? []).slice(-20);
-  const [projects, totals, timing, rank, ownCount] = await Promise.all([
-    openProjects(c.env.DB), readTotals(c.env.DB), readSitting(c.env.DB, person, sitting),
-    placing(c.env.DB, { person, period: "month", collection: null, at }).then(result =>
-      result.status === "no_place" || result.status === "placed" && !result.boards.settling ? "No place yet"
-        : result.status === "placed" ? ordinal(result.boards.settling!.place) : "–").catch(() => "–"),
+  const [projects, { totals, rank }, timing, ownCount] = await Promise.all([
+    openProjects(c.env.DB), figures(c, at), readSitting(c.env.DB, person, sitting),
     own === undefined ? ownLines(c.env.DB, person, collection || null) : Promise.resolve(own),
   ]);
   const held = state === "line" ? heldSeconds(c.req.queries("held") ?? []) : [];
@@ -163,13 +165,18 @@ function Toast({ c, f }: { c: Context<AccountEnv>; f: Frame }) {
 }
 
 function settlePage(c: Context<AccountEnv>, f: Frame, content: Child, right?: Child) {
-  const person = c.var.person!;
+  return renderReview(c, f, content, right, f);
+}
+
+function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?: Child,
+  settle?: Frame, toast?: Child, status: 200 | 422 = 200) {
+  const person = c.var.person!, flags = !settle;
   return c.html(html`<!DOCTYPE html>${
-    <Shell title="Review" current="Review" theme={cookieTheme(c)} user={{ handle: "@" + person.handle, points: person.points + f.held * rate }}>
+    <Shell title="Review" current="Review" theme={cookieTheme(c)} user={{ handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
       <link rel="stylesheet" href="/assets/review/v2/review.css" />
-      <script defer src="/assets/review/v2/review.js" />
-      <div id="rv" class="review-frame" data-state={f.state} data-held={f.held || undefined}
-        data-u={lineUrl(f.collection, f.sitting, f.skip)} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
+      {!flags && <script defer src="/assets/review/v2/review.js" />}
+      <div id="rv" class="review-frame" data-state={settle?.state ?? "flags"} data-held={settle?.held || undefined}
+        data-u={settle ? lineUrl(settle.collection, settle.sitting, settle.skip) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
           <p class="rv-sub">Where a person decides what two readings could not agree on. Lines from your own agents' pages are never offered to you.</p></div>
           <div class="rv-fig" aria-label="Waiting for people">
@@ -177,17 +184,18 @@ function settlePage(c: Context<AccountEnv>, f: Frame, content: Child, right?: Ch
             <div><span>Settled today, everyone</span><b data-f="today">{format(f.totals.values.lines_settled_today)}</b></div>
             <div><span>Your rank in settling</span><b data-f="rank">{f.rank}</b></div>
           </div></div>
-          <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current="page">Settle <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span></a>
-            <a class="tab" href="/review/flags">Translation flags <span class="n">{format(f.totals.values.flags_waiting)}</span></a>
+          <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current={flags ? undefined : "page"}>Settle <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span></a>
+            <a class="tab" href="/review/flags" aria-current={flags ? "page" : undefined}>Translation flags <span class="n">{format(f.totals.values.flags_waiting)}</span></a>
             <a class="tab" href="#disputes">Disputes</a></nav>
         </div>
-        <section class="wrap panel" id="settle"><div class="st"><Rail f={f} /><div class="st-main">{content}</div><aside class="st-right">{right}</aside></div></section>
+        {flags ? <section class="wrap panel" id="flags">{content}</section>
+          : <section class="wrap panel" id="settle"><div class="st"><Rail f={settle!} /><div class="st-main">{content}</div><aside class="st-right">{right}</aside></div></section>}
         <section class="wrap panel" id="disputes"><p>Not available yet.</p></section>
-        <Shortcuts />
+        {!flags && <Shortcuts />}
       </div>
-      <div id="toast"><Toast c={c} f={f} /></div>
+      <div id="toast">{flags ? toast : <Toast c={c} f={settle!} />}</div>
     </Shell>
-  }`);
+  }`, status);
 }
 
 const rulePictures = [html`<svg viewBox="0 0 300 140" aria-hidden="true"><rect x="28" y="38" width="118" height="64" rx="3" class="pp"/><rect x="28" y="38" width="118" height="64" rx="3" filter="url(#grain)" opacity=".5"/><text x="40" y="63" class="pk" font-size="13" style="white-space:pre">was recieved</text><text x="40" y="86" class="pk" font-size="13" opacity=".8">at 2140 hrs</text><line class="ul" x1="71.2" x2="133.6" y1="67.5" y2="67.5"/><path d="M156 70h23M174 65l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="190" y="56" width="82" height="28" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/><text x="231" y="74" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text)" font-size="12">recieved</text></svg>`,

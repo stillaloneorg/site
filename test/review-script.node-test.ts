@@ -542,6 +542,6 @@ test("A refused held post shows its refusal and corrects the counts", () => {
 
 test("A lost post is sent once more, then reported", () => browserScenario("Lost post", scenarios.lost));
 
-test(() => {
+test("The v2 script stays within 4,750 bytes", () => {
   assert.ok(readFileSync(v2Script).byteLength <= 4750, "The shipped v2 script exceeds 4,750 bytes");
 });
