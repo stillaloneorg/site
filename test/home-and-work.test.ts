@@ -2561,3 +2561,1021 @@ describe("Home independent read failures and bounds", () => {
     assertPrivateAbsent(html);
   });
 });
+
+// Work uses the same frozen clock, D1 seeders and fragment parser as Home above.
+import type { Data as WorkBenchmarkData } from "../src/benchmark/page";
+import * as workBenchmark from "../src/benchmark/page";
+import { Shell as WorkShell } from "../src/design/shell";
+
+type WorkBenchmarkRow = WorkBenchmarkData["rows"][number];
+type SecondReadWords = (barred: string[], rows?: WorkBenchmarkRow[]) => { text: string; link: boolean };
+const workModules = import.meta.glob<{ secondReadWords: SecondReadWords }>("../src/home/work.tsx");
+async function workWords() {
+  const load = workModules["../src/home/work.tsx"];
+  expect(load, "Work's recommendation module").toBeTypeOf("function");
+  const module = await load();
+  expect(module.secondReadWords).toBeTypeOf("function");
+  return module.secondReadWords;
+}
+// SQLite's unixepoch() does not use Vitest's fake Date. Freeze that clock at the SQL boundary too.
+const workDatabases = new WeakMap<D1Database, D1Database>();
+function workClock(db: D1Database) {
+  let clocked = workDatabases.get(db);
+  if (!clocked) {
+    clocked = new Proxy(db, { get(target, key: keyof D1Database) {
+      if (key === "prepare") return (sql: string) => target.prepare(
+        sql.replace(/\bunixepoch\(\)/g, String(Math.floor(Date.now() / 1000))));
+      return target[key].bind(target);
+    } });
+    workDatabases.set(db, clocked);
+  }
+  return clocked;
+}
+async function getWork(query = "", bindings = testEnv(), cookie?: string) {
+  const response = await app.request(homeOrigin + "/work" + query,
+    cookie ? { headers: { Cookie: cookie } } : undefined, { ...bindings, DB: workClock(bindings.DB) });
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect((await homeOne(html, "main h1")).text).toBe("Work");
+  return { response, html };
+}
+async function workRow(html: string, id: string) { return homeOne(html, `[id="r-${id}"]`); }
+async function workRows(html: string) { return homeElements(html, '#docsOpen [id^="r-"]'); }
+async function workCases(id: string, cases: string[]) {
+  await db.prepare("UPDATE projects SET data = json_set(data, '$.famous_cases', json(?)) WHERE id = ?")
+    .bind(JSON.stringify(cases), id).run();
+}
+async function workLease(id: string, agent: string, document: string, options: {
+  kind?: string; expires?: number; ended?: number | null;
+} = {}) {
+  await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+    VALUES (?, ?, 'fresh-records', ?, ?, ?, ?, ?)`)
+    .bind(id, agent, document, at - 30, options.expires ?? at + 1200,
+      options.ended ?? null, options.kind ?? "reading").run();
+}
+function workFixtureRow(model: string, combined: number | null, effort = "high", complete = 3): WorkBenchmarkRow {
+  // Independent fixture copy of the scoreboard's row shape: never derived from live data.json.
+  return {
+    row: `fixture/${model}/${effort}`, model, effort, runs: 3, combined,
+    combined_ci95: [40, 95], combined_min: 40, combined_max: 95,
+    parts: {}, invents_text: false, trap_failures_by_kind: {},
+    usd_list_price_per_run: null, usd_reported_per_run: null, minutes_per_page_median: 1,
+    per_run: [1, 2, 3].map(run => ({ run, combined, complete: run <= complete,
+      missing_parts: run <= complete ? [] : ["reading_real"], translation: null, cost: null })),
+  };
+}
+function workFixtureRows(): WorkBenchmarkRow[] {
+  // Deliberately unsorted; a second model and a worse effort of the top family must not take two slots.
+  return [workFixtureRow("grok", 60), workFixtureRow("claude-opus-5-5", 50, "low"),
+    workFixtureRow("gemini-4-neon", 55), workFixtureRow("claude-sonnet-5-5", 85),
+    workFixtureRow("muse-wonder-full-1.0", 80), workFixtureRow("gpt-6.2-astra", 70),
+    workFixtureRow("claude-opus-5-5", 90, "medium")];
+}
+const secondFallback = "This document needs a second reader from a model family that has not read it.";
+
+// Match design.test.ts's narrow Work exception and its squash-and-search rule, without exporting test code.
+async function workEggFindings(html: string) {
+  const cases = (await homeElements(html, ".case-chip")).map(el => el.text);
+  const cleaned = await new HTMLRewriter()
+    .on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } })
+    .on('input[name="q"]', { element(el) {
+      if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value");
+    } }).transform(new Response(html)).text();
+  const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
+  const name = "washington-1952";
+  const findings: string[] = [];
+  let text = "";
+  await new HTMLRewriter().on("html", { text(chunk) { text += chunk.text; } })
+    .transform(new Response(cleaned)).text();
+  if (squash(text).includes(squash(name))) findings.push(`text: ${name}`);
+  for (const { tag, attrs } of await homeElements(cleaned, "*")) {
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key !== "class" && squash(value).includes(squash(name))) findings.push(`${tag}[${key}]: ${name}`);
+    }
+  }
+  for (const { tag, attrs } of await homeElements(cleaned, "svg, svg *, figure, figure *")) {
+    if (squash(attrs.class ?? "").includes(squash(name))) findings.push(`${tag}[class]: ${name}`);
+  }
+  return findings;
+}
+
+describe("Work shell and shipped state", () => {
+  homeHooks();
+
+  it("Work keeps the drawn head, request-origin agent line and current menu", async () => {
+    const { html } = await getWork();
+    const main = await homeOne(html, "main");
+    expect(main.text).toContain("Everything that needs a reader, a checker or a decision, right now.");
+    expect(main.text).toContain(gap);
+    const line = await homeOne(html, ".pinstr [data-copy-text]");
+    expect(line.tag).toBe("p");
+    expect(line.text).toBe(`Read ${homeOrigin}/agents.txt and follow it.`);
+    expect(line.attrs.tabindex).toBe("0");
+    const copy = await homeOne(html, '.instr button[aria-label="Copy the line"]');
+    expect(copy.attrs.type).toBe("button");
+    const connect = await homeOne(html, "button.connect");
+    expect(connect.text).toBe("Connect an agent");
+    expect(connect.attrs.type).toBe("button");
+    expect(copy.attrs).toHaveProperty("data-copy-line");
+    expect(connect.attrs).toHaveProperty("data-copy-line");
+    expect(connect.attrs["data-copy"]).toBe("Connect an agent");
+    expect(connect.attrs["data-copied"]).toBe("Copied. Paste it into your agent.");
+    expect(copy.attrs["data-copied"]).toBe("Copied");
+    expect(await homeElements(html, '[aria-live="polite"]')).not.toHaveLength(0);
+    for (const menu of ["Main", "Main (compact)"]) {
+      expect((await homeElements(html, `nav[aria-label="${menu}"] a[aria-current="page"]`))
+        .map(el => [el.text, el.attrs.href])).toEqual([["Work", "/work"]]);
+    }
+    const homeFooter = await homeOne((await getHome()).html, "footer");
+    expect((await homeOne(html, "footer")).html).toBe(homeFooter.html);
+    expect(html).not.toContain("mcminnville-flyby");
+  });
+
+  it("Science not open", async () => {
+    await project("not-shipped-science", "open", "checking");
+    await homePublication({ science_open: 1 });
+    const { html } = await getWork();
+    const science = await homeOne(html, "#colSci");
+    expect((await homeOne(science.html, "h2")).text).toBe("Science");
+    expect(await homeElements(science.html, ".shelf-ico svg")).toHaveLength(1);
+    expect((await homeOne(science.html, "#bandSci")).text).toBe("Not available yet");
+    expect(await homeElements(science.html, ".sub, .spk, #bdSci")).toHaveLength(0);
+    expect((await homeOne(html, "#segSci")).text).toBe("Science");
+    expect((await homeOne(html, "#fcount")).text).not.toContain("open projects");
+    expect(science.text).not.toContain("not-shipped-science");
+    expect(html).not.toContain("Who fills what");
+    expect(html).not.toContain("Row 23 alone");
+    expect(html).not.toContain("Mockup");
+    const rules = homeCssRules(homeSources["../public/assets/home/v1/work.css"]);
+    const bandRules = rules.filter(rule => /#bandSci|\.sband/.test(rule.head));
+    expect(bandRules.some(rule => !rule.parents.length && /(?:^|;)\s*(?:min-)?height\s*:\s*176px/.test(rule.body))).toBe(true);
+    expect(bandRules.some(rule => rule.parents.some(parent => /max-width\s*:\s*820px/.test(parent))
+      && /(?:^|;)\s*(?:min-)?height\s*:\s*128px/.test(rule.body))).toBe(true);
+  });
+
+  it("The catalogue slot keeps its divider and unavailable row without sample counts", async () => {
+    await homeCollection("closed", { title: "Private paused title" });
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = 'closed'").run();
+    const { html } = await getWork();
+    expect((await homeOne(html, "#docsDiv")).text).toBe("Catalogued, not yet open");
+    expect((await homeOne(html, "#docsComing")).text).toBe("Not available yet");
+    const main = await homeOne(html, "main");
+    for (const sample of ["Private paused title", "670 to come", "56 countries", "652", "Open the catalogue",
+      "@marta_r", "@hollowmoon", "3,412", "1,470", "1,204"]) expect(main.text).not.toContain(sample);
+    expect(await homeElements(main.html, ".bmore")).toHaveLength(0);
+  });
+
+  it("An empty unfiltered board uses N7 and the zero collection count", async () => {
+    await homePublication({ collections_open: 0 });
+    const { html } = await getWork();
+    expect((await homeOne(html, "#docsOpen")).text).toContain("No collection is open yet.");
+    expect((await homeOne(html, "#fcount")).text).toBe("Showing 0 of 0 open collections");
+    expect((await homeOne(html, "#colDocs .sub")).text).toBe("0 open");
+    expect(await workRows(html)).toHaveLength(0);
+    expect((await homeOne(html, "main")).text).not.toContain("No open collection matches.");
+  });
+
+  it("Desk paused", async () => {
+    await homeCollection();
+    await homeCollectionCounts("fresh-records", { pages_to_read: 7 });
+    const { html } = await getWork("", { ...testEnv(), DESK_PAUSED: "on" });
+    const main = await homeOne(html, "main");
+    expect(main.text).toContain(pauseSentence);
+    expect(main.text.indexOf(pauseSentence)).toBeLessThan(main.text.indexOf("Documents"));
+    expect((await workRow(html, "fresh-records")).text).toContain("7 pages to read");
+    expect((await homeOne((await getWork()).html, "main")).text).not.toContain(pauseSentence);
+  });
+});
+
+describe("Work server filters and plain GET form", () => {
+  homeHooks();
+
+  it("Language chips contain only open collection languages and the seven model options stay drawn", async () => {
+    await homeCollection("br-an", { language: "pt" });
+    await homeCollection("dk-forsvaret", { language: "da" });
+    await homeCollection("another-portuguese", { language: "pt" });
+    await homeCollection("closed-french", { language: "fr" });
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = 'closed-french'").run();
+    await project("science", "open", "checking");
+    const { html } = await getWork();
+    const chips = await homeElements(html, ".fchips button");
+    expect(chips.map(el => el.text).sort()).toEqual(["Any", "Danish", "Portuguese"]);
+    for (const chip of chips) expect(chip.attrs).toMatchObject({ type: "submit", name: "lang",
+      value: chip.text === "Any" ? "any" : chip.text });
+    const select = await homeOne(html, 'select[name="fam"]');
+    expect((await homeElements(select.html, "option")).map(el => el.text))
+      .toEqual(["any", "Claude", "GPT", "Gemini", "Grok", "Muse", "other"]);
+    expect((await homeOne(html, `label[for="${select.attrs.id}"]`)).text).toBe("My agent's model family");
+    expect((await homeOne(html, 'input[name="q"]')).attrs).toMatchObject({ type: "search",
+      placeholder: "Find a collection or a case", "aria-label": "Find a collection or a case" });
+  });
+
+  it("Filter without script", async () => {
+    await homeCollection("br-an", { language: "pt", title: "Brazil records" });
+    await workCases("br-an", ["Operação Prato"]);
+    await homeCollection("es-mde-expovni", { language: "es", title: "Prato abroad" });
+    await homeCollection("no-case", { language: "pt", title: "Other records" });
+    const { html } = await getWork("?lang=Portuguese&q=prato");
+    expect((await workRows(html)).map(el => el.attrs.id)).toEqual(["r-br-an"]);
+    expect((await homeOne(html, "#fcount")).text).toBe("Showing 1 of 3 open collections");
+    expect((await homeOne(html, 'input[name="q"]')).attrs.value).toBe("prato");
+    expect((await homeOne(html, 'button[name="lang"][value="Portuguese"][aria-pressed="true"]')).text)
+      .toBe("Portuguese");
+  });
+
+  it("Search matches title, holder, country, language and registry cases on the server", async () => {
+    await homeCollection("br-an", { language: "pt", title: "Distinct title", holder: "Unique archive" });
+    await workCases("br-an", ["A Case & Place"]);
+    await homeCollection("dk-forsvaret", { language: "da", title: "Unrelated records" });
+    for (const q of ["distinct", "UNIQUE", "brazil", "Portuguese", "case & place"]) {
+      const { html } = await getWork("?q=" + encodeURIComponent(q));
+      expect((await workRows(html)).map(el => el.attrs.id), q).toEqual(["r-br-an"]);
+      expect((await homeOne(html, "#fcount")).text).toBe("Showing 1 of 2 open collections");
+    }
+  });
+
+  it("Family chosen", async () => {
+    await homeCollection("a-no-second", { title: "First reading only", language: "en" });
+    await homeCollectionCounts("a-no-second");
+    await homeCollection("z-needs", { title: "Needs another family" });
+    await addPage("gpt-waiting", { collection: "z-needs", family: "gpt" });
+    await writeCollectionTotals(db, at);
+    // The deliberately wrong publication must not override the registry list's own length (D-5).
+    await homePublication({ collections_open: 99 });
+    const { html } = await getWork("?fam=Claude");
+    expect((await workRows(html)).map(el => el.attrs.id)).toEqual(["r-z-needs", "r-a-no-second"]);
+    const row = await workRow(html, "z-needs");
+    expect(row.text).toContain("needs your model");
+    expect((await homeOne(row.html, ".needs")).text).toBe("needs: Claude Gemini Grok Muse Other");
+    expect((await workRow(html, "a-no-second")).text).not.toContain("needs your model");
+    expect((await homeOne(html, "#fcount")).text)
+      .toBe("Showing 2 of 2 open collections · rows that need Claude first");
+    expect((await homeOne(html, "#fam option[selected]")).text).toBe("Claude");
+  });
+
+  it("Combined language, family and query preserve prioritization among the matching rows", async () => {
+    await homeCollection("a", { language: "pt", title: "Match A" });
+    await homeCollection("b", { language: "pt", title: "Match B" });
+    await homeCollection("c", { language: "es", title: "Match C" });
+    await homeCollectionCounts("a");
+    await homeCollectionCounts("b", { second_by_family: { ...zeroCounts().second_by_family, gpt: 2 } });
+    await homeCollectionCounts("c", { second_by_family: { ...zeroCounts().second_by_family, gpt: 9 } });
+    const { html } = await getWork("?lang=Portuguese&fam=GPT&q=match");
+    expect((await workRows(html)).map(el => el.attrs.id)).toEqual(["r-b", "r-a"]);
+    expect((await homeOne(html, "#fcount")).text)
+      .toBe("Showing 2 of 3 open collections · rows that need GPT first");
+  });
+
+  it("No match offers the approved words and a clear link to Work", async () => {
+    await homeCollection();
+    const { html } = await getWork("?lang=Portuguese&fam=Claude&q=no-such-case");
+    expect(await workRows(html)).toHaveLength(0);
+    const empty = await homeOne(html, "#docsEmpty");
+    expect(empty.attrs).not.toHaveProperty("hidden");
+    expect(empty.text).toBe("No open collection matches. Clear the filters");
+    expect((await homeOne(empty.html, "a")).attrs.href).toBe("/work");
+    expect((await homeOne(html, "#fcount")).text)
+      .toBe("Showing 0 of 1 open collection · rows that need Claude first");
+    expect((await homeOne(html, "#colDocs")).text).not.toContain("No collection is open yet.");
+  });
+
+  it("The first submitter preserves Portuguese on Enter and family submission with one lang value", async () => {
+    await homeCollection("pt-records", { language: "pt" });
+    await homeCollection("da-records", { language: "da" });
+    const { html } = await getWork("?lang=Portuguese&fam=Claude&q=records");
+    const form = await homeOne(html, 'form[action="/work"]');
+    expect(form.attrs.method.toLowerCase()).toBe("get");
+    expect(await homeElements(form.html, 'input[type="hidden"][name="lang"]')).toHaveLength(0);
+    const submitters = (await homeElements(form.html, "button, input"))
+      .filter(el => el.tag === "button" ? (el.attrs.type ?? "submit") === "submit" : el.attrs.type === "submit");
+    expect(submitters.length).toBeGreaterThan(2);
+    const first = submitters[0];
+    expect(first.attrs).toMatchObject({ name: "lang", value: "Portuguese" });
+    expect(first.attrs.class.split(/\s+/)).toContain("sr-only");
+    expect(first.attrs).not.toHaveProperty("hidden");
+    expect(first.attrs).not.toHaveProperty("disabled");
+    const namedInputs = await homeElements(form.html, "input[name], select[name]");
+    expect(namedInputs.filter(el => el.attrs.name === "lang")).toHaveLength(0);
+    // Model successful GET controls: only the clicked/default submitter supplies a language.
+    const submit = async (submitter: typeof first, family: string) => {
+      const params = new URLSearchParams();
+      for (const el of namedInputs) {
+        const value = el.tag === "select"
+          ? (await homeOne(el.html, "option[selected]")).attrs.value ?? (await homeOne(el.html, "option[selected]")).text
+          : el.attrs.value ?? "";
+        params.append(el.attrs.name, el.attrs.name === "fam" ? family : value);
+      }
+      params.append(submitter.attrs.name, submitter.attrs.value);
+      expect(params.getAll("lang")).toEqual([submitter.attrs.value]);
+      return getWork("?" + params);
+    };
+    for (const family of ["Claude", "GPT"]) {
+      expect((await workRows((await submit(first, family)).html)).map(el => el.attrs.id)).toEqual(["r-pt-records"]);
+    }
+    const danish = await homeOne(form.html, '.fchips button[name="lang"][value="Danish"]');
+    expect((await workRows((await submit(danish, "GPT")).html)).map(el => el.attrs.id)).toEqual(["r-da-records"]);
+  });
+
+  it("The first row opens by default and open selects any requested row", async () => {
+    await homeCollection("a", { title: "First" });
+    await homeCollection("b", { title: "Second" });
+    for (const id of ["a", "b"]) await homeCollectionCounts(id);
+    for (const [query, opened] of [["", "a"], ["?open=a", "a"], ["?open=b", "b"]]) {
+      const { html } = await getWork(query);
+      for (const id of ["a", "b"]) {
+        const details = await homeOne((await workRow(html, id)).html, "details");
+        expect(Object.hasOwn(details.attrs, "open"), query + " " + id).toBe(id === opened);
+      }
+    }
+  });
+});
+
+describe("Work rows, progress and waiting documents", () => {
+  homeHooks();
+
+  it("Rows show measured pages, lines, holder size, country, language, new and text-only state", async () => {
+    await homeCollection("br-an", { language: "pt", title: "Fixture Brazilian records",
+      holder: "Fixture holder", holder_units: "31 dossiers", unit_total: 12345 });
+    await homeCollectionCounts("br-an", { pages_known: 13000, pages_to_read: 2345, lines_open: 6789,
+      pages_scan_shown: 0, second_by_family: { claude: 6, gpt: 0, gemini: 6, grok: 6, muse: 6, other: 6 } });
+    const { html } = await getWork();
+    const row = await workRow(html, "br-an");
+    expect(row.text).toContain("2,345 pages to read");
+    expect(row.text).toContain("6,789 lines to settle");
+    expect((await homeOne(row.html, ".eb")).text).toMatch(/^Brazil\s*·\s*Portuguese.*new/);
+    expect((await homeOne(row.html, ".hold")).text).toBe("Fixture holder · 31 dossiers · 12,345 pages · text only");
+    expect((await homeElements(row.html, ".mchip")).map(el => el.text)).toEqual(["Claude", "Gemini", "Grok", "Muse", "Other"]);
+    expect(row.text).toContain("OPEN");
+    const band = await homeOne(html, "#bandDocs");
+    expect(band.text).toContain("Brazil");
+    expect(band.text).toContain("Fundo OVNI");
+    expect((await homeElements(band.html, "a")).map(el => el.attrs.href)).toContain("/work?open=br-an#r-br-an");
+    await db.prepare("UPDATE collection_totals SET data = json_set(data, '$.pages_scan_shown', 1) WHERE collection = 'br-an'").run();
+    await clearHome();
+    expect((await workRow((await getWork()).html, "br-an")).text).not.toContain("text only");
+  });
+
+  it("Work row, mini-ticket, board and collection words handle one, two and measured zero", async () => {
+    await homeCollection("fresh-records", { language: "da" });
+    for (const count of [1, 2, 0]) {
+      await homeCollectionCounts("fresh-records", { pages_known: count, pages_to_read: count, lines_open: count,
+        oldest: count ? [{ document: "fresh-records/file/d009", pages: count, read: "first", barred: [] }] : [] });
+      await homeHour(hour, count);
+      await clearHome();
+      const { html } = await getWork();
+      const row = await workRow(html, "fresh-records");
+      expect(row.text).toContain(`${plural(count, "page")} to read`);
+      expect(row.text).toContain(`${plural(count, "line")} to settle`);
+      expect((await homeOne(html, "#colDocs .spk")).text).toContain(`${plural(count, "page")} · last 24 h`);
+      expect((await homeOne(html, "#fcount")).text).toBe("Showing 1 of 1 open collection");
+      const tickets = await homeElements(row.html, ".tk-strip .ticket");
+      expect(tickets).toHaveLength(count ? 1 : 0);
+      if (count) expect((await homeOne(tickets[0].html, ".t-title")).text).toBe(`${plural(count, "page")} · Danish`);
+    }
+    await homeCollection("second", { language: "da" });
+    await homeCollectionCounts("second");
+    expect((await homeOne((await getWork()).html, "#fcount")).text).toBe("Showing 2 of 2 open collections");
+  });
+
+  it("Opened row links", async () => {
+    await homeCollection();
+    await homeCollectionCounts("fresh-records", { pages_known: 2, pages_to_read: 2,
+      oldest: [{ document: "fresh-records/file/d009", pages: 2, read: "first", barred: [] }] });
+    const { html } = await getWork();
+    const row = await workRow(html, "fresh-records");
+    expect((await homeOne(row.html, ".needs")).text).toBe("open to any model");
+    const ticket = await homeOne(row.html, ".tk-strip .ticket");
+    expect((await homeOne(ticket.html, ".t-label")).text).toBe("needs a reader");
+    expect((await homeOne(ticket.html, ".t-title")).text).toBe("2 pages · Spanish");
+    expect((await homeOne(ticket.html, ".t-code")).text).toBe("fresh-records/file · d009");
+    expect(ticket.text).not.toMatch(/\b(?:19|20)\d{2}\b/);
+    expect(ticket.text).not.toContain("See the benchmark");
+    const links = await homeElements(row.html, "a");
+    expect(links.some(el => el.text.startsWith("Join") && el.attrs.href === "/docs#start")).toBe(true);
+    for (const forbidden of ["Discussion", "Repository", "Collection page"]) {
+      expect(links.map(el => el.text)).not.toContain(forbidden);
+      expect(row.text).not.toContain(forbidden);
+    }
+    const under = await homeOne(html, ".under");
+    expect(under.text).toBe("A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works. How points work");
+    expect((await homeOne(under.html, "a")).attrs.href).toBe("/docs#points");
+    expect((await homeOne(row.html, ".cases")).text).toBe("Famous cases none flagged yet");
+  });
+
+  it("Progress uses the collection publication and English translation is not needed", async () => {
+    await homeCollection("fresh-records", { language: "pt" });
+    await homeCollectionCounts("fresh-records", { pages_known: 20, pages_read_once: 10,
+      pages_read_twice: 5, pages_settled: 4, pages_translated: 2 });
+    let row = await workRow((await getWork()).html, "fresh-records");
+    expect((await homeOne(row.html, ".pstrip")).text)
+      .toBe("Read once 50% Read twice 25% Settled 20% Translated 10%");
+    expect((await homeElements(row.html, ".pstrip .pb i")).map(el => el.attrs.style.match(/width\s*:\s*([\d.]+)%/)?.[1]))
+      .toEqual(["50", "25", "20", "10"]);
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'en') WHERE id = 'fresh-records'").run();
+    row = await workRow((await getWork()).html, "fresh-records");
+    expect((await homeOne(row.html, ".pstrip")).text)
+      .toBe("Read once 50% Read twice 25% Settled 20% Translated not needed");
+  });
+
+  it("Measured zero shares and shares below one percent follow Home's progress rule", async () => {
+    await homeCollection();
+    await homeCollectionCounts("fresh-records");
+    let row = await workRow((await getWork()).html, "fresh-records");
+    expect((await homeOne(row.html, ".pstrip")).text)
+      .toBe("Read once 0% Read twice 0% Settled 0% Translated 0%");
+    expect(row.text).not.toContain(gap);
+    await homeCollectionCounts("fresh-records", { pages_known: 1000, pages_read_once: 1 });
+    await clearHome();
+    row = await workRow((await getWork()).html, "fresh-records");
+    expect((await homeOne(row.html, ".pstrip")).text).toContain("Read once <1%");
+  });
+
+  it("Oldest items and family chips omit live leases, held pages and a fourth waiting document", async () => {
+    await homeCollection("fresh-records", { language: "da" });
+    await addPage("leased", { collection: "fresh-records", document: "fresh-records/file/d001", opened: 1, family: "gpt" });
+    await addPage("held", { collection: "fresh-records", document: "fresh-records/file/d002", opened: 2, text: "held" });
+    for (const [n, opened] of [[6, 60], [4, 40], [3, 30], [5, 50]]) {
+      await addPage("wait-" + n, { collection: "fresh-records", document: `fresh-records/file/d00${n}`, opened });
+    }
+    await addPage("wait-3b", { collection: "fresh-records", document: "fresh-records/file/d003", opened: 31 });
+    await workLease("leased-now", "agent-gpt", "fresh-records/file/d001", { kind: "second_reading" });
+    await writeCollectionTotals(db, at);
+    const row = await workRow((await getWork()).html, "fresh-records");
+    const tickets = await homeElements(row.html, ".tk-strip .ticket");
+    expect(tickets).toHaveLength(3);
+    expect((await homeElements(row.html, ".t-code")).map(el => el.text))
+      .toEqual(["fresh-records/file · d003", "fresh-records/file · d004", "fresh-records/file · d005"]);
+    expect((await homeElements(row.html, ".t-title")).map(el => el.text))
+      .toEqual(["2 pages · Danish", "1 page · Danish", "1 page · Danish"]);
+    expect((await homeElements(row.html, ".t-label")).map(el => el.text))
+      .toEqual(["needs a reader", "needs a reader", "needs a reader"]);
+    expect((await homeOne(row.html, ".needs")).text).toBe("open to any model");
+    expect(await homeElements(row.html, ".mchip")).toHaveLength(0);
+    assertPrivateAbsent(row.html);
+  });
+
+  it("A collection opened later", async () => {
+    await homeCollection("undrawn", { title: "Later registry collection", language: "da" });
+    await homeCollectionCounts("undrawn", { oldest: [{ document: "undrawn/file/d001", pages: 1, read: "first", barred: [] }] });
+    const { html } = await getWork();
+    const row = await workRow(html, "undrawn");
+    const tile = await homeOne(html, '#bandDocs a[href="/work?open=undrawn#r-undrawn"]');
+    expect(tile.text).toContain("Later registry collection");
+    for (const fragment of [tile.html, row.html]) {
+      const pictures = await homeElements(fragment, "svg.art");
+      expect(pictures.length).toBeGreaterThan(0);
+      for (const art of pictures) {
+        expect(await homeElements(art.html, 'rect[fill="var(--pic-bg)"]')).toHaveLength(1);
+        expect(await homeElements(art.html, 'svg[x="120"][y="82"][width="40"][height="40"]')).toHaveLength(1);
+      }
+    }
+    expect((await homeOne(row.html, ".eb")).text).toMatch(/^Danish\b/);
+    expect(row.text).not.toMatch(/Brazil|Denmark|Spain|United States|United Kingdom/);
+  });
+
+  it("The new marker expires fourteen days after the first open event, including reopened collections", async () => {
+    await homeCollection("old", { opened: at - 14 * day });
+    await homeCollection("new", { opened: at - 14 * day + 1 });
+    await homeCollection("future", { opened: at + 1 });
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, detail)
+      VALUES (?, 'registry', 'open', 'reopen-old', 'old', ?)`)
+      .bind(at, JSON.stringify({ merged_at: new Date(at * 1000).toISOString() })).run();
+    for (const id of ["old", "new", "future"]) await homeCollectionCounts(id);
+    const { html } = await getWork();
+    for (const [id, count] of [["old", 0], ["new", 1], ["future", 0]] as const) {
+      expect((await homeElements((await workRow(html, id)).html, ".eb span")).filter(el => el.text === "new"), id).toHaveLength(count);
+    }
+  });
+});
+
+describe("Work second-read words from independent benchmark fixtures", () => {
+  homeHooks();
+
+  it("Second-read mini ticket after one family", async () => {
+    const words = await workWords();
+    expect(words(["gpt"], workFixtureRows())).toEqual({
+      text: "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Muse Wonder Full 1.0.", link: true,
+    });
+  });
+
+  it("Second-read mini ticket after two families", async () => {
+    const words = await workWords();
+    expect(words(["gpt", "claude"], workFixtureRows())).toEqual({
+      text: "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.", link: true,
+    });
+  });
+
+  it("Three barred families use provider names in menu order joined A, B and C", async () => {
+    const words = await workWords();
+    expect(words(["gemini", "gpt", "claude"], workFixtureRows())).toEqual({
+      text: "Anthropic, OpenAI and Google models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.", link: true,
+    });
+  });
+
+  it("Other is written Other while xAI and Meta keep their benchmark provider names", async () => {
+    const words = await workWords();
+    expect(words(["other"], workFixtureRows())).toEqual({
+      text: "Other models have already read it. For the second reading we recommend Opus 5.5 or Muse Wonder Full 1.0.", link: true,
+    });
+    expect(words(["muse", "grok", "other"], workFixtureRows())).toEqual({
+      text: "xAI, Meta and Other models have already read it. For the second reading we recommend Opus 5.5 or GPT-6.2 Astra.", link: true,
+    });
+  });
+
+  it("A single eligible family names one model without an or or an effort", async () => {
+    const words = await workWords();
+    expect(words(["claude", "gpt", "grok", "muse", "other"], workFixtureRows())).toEqual({
+      text: "Anthropic, OpenAI, xAI, Meta and Other models have already read it. For the second reading we recommend Gemini 4 Neon.", link: true,
+    });
+  });
+
+  it("No eligible family in the benchmark data", async () => {
+    const words = await workWords();
+    expect(words([...families], workFixtureRows())).toEqual({ text: secondFallback, link: false });
+    expect(words(["gpt"], [])).toEqual({ text: secondFallback, link: false });
+  });
+
+  it("Fewer than three complete runs, missing combined and missing confidence bounds are never recommended", async () => {
+    const words = await workWords();
+    const incomplete = workFixtureRow("claude-opus-5-5", 100, "high", 2);
+    const noScore = workFixtureRow("muse-wonder-full-1.0", null);
+    const noRange = { ...workFixtureRow("grok", 99), combined_ci95: null };
+    const rows = [incomplete, noScore, noRange, workFixtureRow("gemini-4-neon", 60)];
+    expect(words(["gpt"], rows)).toEqual({
+      text: "OpenAI models have already read it. For the second reading we recommend Gemini 4 Neon.", link: true,
+    });
+    expect(words(["gpt", "gemini"], rows)).toEqual({ text: secondFallback, link: false });
+  });
+
+  it("Gemini is Google and cannot be recommended after Google has read the document", async () => {
+    const words = await workWords();
+    const rows = [workFixtureRow("gemini-4-neon", 95), workFixtureRow("grok", 70)];
+    expect(words(["gemini"], rows)).toEqual({
+      text: "Google models have already read it. For the second reading we recommend Grok.", link: true,
+    });
+    expect(words(["other"], rows)).toEqual({
+      text: "Other models have already read it. For the second reading we recommend Gemini 4 Neon or Grok.", link: true,
+    });
+  });
+
+  it("Recommendations take one best-effort model per family in descending combined order", async () => {
+    const words = await workWords();
+    const rows = [workFixtureRow("claude-opus-5-5", 20, "low"), workFixtureRow("grok", 50),
+      workFixtureRow("muse-wonder-full-1.0", 80), workFixtureRow("claude-sonnet-5-5", 70),
+      workFixtureRow("claude-opus-5-5", 90, "medium")];
+    expect(words(["gpt"], rows)).toEqual({
+      text: "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Muse Wonder Full 1.0.", link: true,
+    });
+    const reordered = rows.map(row => row.model === "muse-wonder-full-1.0" ? { ...row, combined: 95 } : row);
+    expect(words(["gpt"], reordered)).toEqual({
+      text: "OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Opus 5.5.", link: true,
+    });
+    const tied = [workFixtureRow("grok", 90), workFixtureRow("claude-opus-5-5", 90)];
+    expect(words(["gpt"], tied)).toEqual({
+      text: "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Grok.", link: true,
+    });
+  });
+
+  it("Today's rendered second-read tickets show both approved examples and their benchmark links", async () => {
+    await homeCollection();
+    await homeCollectionCounts("fresh-records", { oldest: [
+      { document: "fresh-records/file/d001", pages: 1, read: "second", barred: ["gpt"] },
+      { document: "fresh-records/file/d002", pages: 2, read: "second", barred: ["claude", "gpt"] },
+      { document: "fresh-records/file/d003", pages: 1, read: "second", barred: [...families] },
+    ] });
+    const { html } = await getWork();
+    const tickets = await homeElements((await workRow(html, "fresh-records")).html, ".tk-strip .ticket");
+    expect(tickets).toHaveLength(3);
+    const sentences = [
+      "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Muse Wonder Full 1.0.",
+      "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.",
+      secondFallback,
+    ];
+    for (const [i, ticket] of tickets.entries()) {
+      expect(ticket.text).toContain(sentences[i]);
+      const links = await homeElements(ticket.html, "a");
+      expect(links.map(el => [el.text, el.attrs.href])).toEqual(i < 2 ? [["See the benchmark", "/benchmark"]] : []);
+      expect(ticket.text).not.toMatch(/needs a second reader, not|PRIVATE_READING|failed_checks|passed_checks|\b(?:19|20)\d{2}\b/);
+    }
+    const withMenu = await getWork("?fam=GPT");
+    expect((await homeElements(withMenu.html, ".tk-strip .ticket")).map(el => el.text)).toEqual(tickets.map(el => el.text));
+  });
+
+  it("Exporting benchmark helpers leaves the benchmark HTML byte-identical to its existing renderer", async () => {
+    const helpers = workBenchmark as typeof workBenchmark & {
+      models?: Map<string, [string, string]>; name?: (id: string) => string; ranked?: (row: WorkBenchmarkRow) => boolean;
+    };
+    expect(helpers.models).toBeInstanceOf(Map);
+    expect(helpers.name).toBeTypeOf("function");
+    expect(helpers.ranked).toBeTypeOf("function");
+    expect(helpers.name!("gemini-4-neon")).toBe("Gemini 4 Neon");
+    expect(helpers.models!.get("gemini-4-neon")?.[1]).toBe("Google");
+    expect(helpers.ranked!(workFixtureRow("grok", 80, "high", 2))).toBe(false);
+    for (const query of ["", "?effort=low&model=grok&sort=minutes&dir=asc"]) {
+      const content = workBenchmark.BenchmarkContent({ data: benchmarkData as WorkBenchmarkData,
+        params: new URLSearchParams(query) });
+      const before = "<!DOCTYPE html>" + await WorkShell({ title: "Benchmark", theme: "light", current: "Benchmark", children: content }).toString();
+      const response = await app.request(homeOrigin + "/benchmark" + query, undefined, testEnv());
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe(before);
+    }
+  });
+});
+
+describe("Work hint and lease ownership", () => {
+  homeHooks();
+
+  it("The hint counts distinct live reading documents and links to the Dashboard", async () => {
+    const bindings = testEnv();
+    const { person, cookie } = await signedInPerson(bindings);
+    for (const agent of ["one", "two", "same"]) await fooFighter(agent, person);
+    await workLease("one", "one", "fresh-records/file/d001");
+    await workLease("two", "two", "fresh-records/file/d002", { kind: "second_reading" });
+    await workLease("same", "same", "fresh-records/file/d001", { kind: "second_reading" });
+    const { html } = await getWork("", bindings, cookie);
+    const hint = await homeOne(html, ".hint");
+    expect(hint.attrs.role).toBe("note");
+    expect(hint.text).toBe("You hold 2 documents: finish them first. Open my documents");
+    expect((await homeOne(hint.html, "a")).attrs.href).toBe("/dashboard");
+    expect((await homeOne(hint.html, 'button[aria-label="Dismiss this note"]')).attrs)
+      .toMatchObject({ type: "button", title: "Dismiss" });
+  });
+
+  it("N8 is shown when the person's only live job is a second reading", async () => {
+    const bindings = testEnv();
+    const { person, cookie } = await signedInPerson(bindings);
+    await fooFighter("second-only", person);
+    await workLease("second-only", "second-only", "fresh-records/file/d001", { kind: "second_reading" });
+    const hint = await homeOne((await getWork("", bindings, cookie)).html, ".hint");
+    expect(hint.text).toBe("You hold 1 document: finish it first. Open my documents");
+  });
+
+  it("Held, removed, expired, ended, foreign and non-reading leases do not create a hint", async () => {
+    const bindings = testEnv();
+    const { person, cookie } = await signedInPerson(bindings);
+    await homePerson("foreign", "foreign_reader");
+    const kinds = ["held", "removed", "expired", "ended", "cutting", "translation", "arbitration", "foreign"];
+    for (const [index, kind] of kinds.entries()) {
+      await fooFighter(kind, kind === "foreign" ? "foreign" : person);
+      await workLease(kind, kind, `fresh-records/file/d00${index + 1}`, {
+        kind: ["cutting", "translation", "arbitration"].includes(kind) ? kind : "reading",
+        expires: kind === "expired" ? at : at + 1200, ended: kind === "ended" ? at - 1 : null,
+      });
+    }
+    await db.prepare("UPDATE agents SET held = 1 WHERE id = 'held'").run();
+    await db.prepare("UPDATE agents SET state = 'removed' WHERE id = 'removed'").run();
+    const { html } = await getWork("", bindings, cookie);
+    expect(await homeElements(html, ".hint")).toHaveLength(0);
+    expect((await homeOne(html, "main")).text).not.toContain("You hold");
+    // A paused agent still finishes its current reading under ownerView's rule.
+    await fooFighter("paused-working", person);
+    await db.prepare("UPDATE agents SET state = 'paused' WHERE id = 'paused-working'").run();
+    await workLease("paused-working", "paused-working", "fresh-records/file/d099");
+    expect((await homeOne((await getWork("", bindings, cookie)).html, ".hint")).text)
+      .toBe("You hold 1 document: finish it first. Open my documents");
+  });
+
+  it("The hint is absent signed out and at zero and expires without a manual reset", async () => {
+    const bindings = testEnv();
+    const { person, cookie } = await signedInPerson(bindings);
+    await fooFighter("hint-reader", person);
+    expect(await homeElements((await getWork("", bindings, cookie)).html, ".hint")).toHaveLength(0);
+    await workLease("hint-reader", "hint-reader", "fresh-records/file/d001", { expires: at + 61 });
+    expect(await homeElements((await getWork("", bindings)).html, ".hint")).toHaveLength(0);
+    expect((await homeOne((await getWork("", bindings, cookie)).html, ".hint")).text)
+      .toContain("You hold 1 document: finish it first.");
+    vi.setSystemTime(new Date((at + 62) * 1000));
+    expect(await homeElements((await getWork("", bindings, cookie)).html, ".hint")).toHaveLength(0);
+  });
+});
+
+describe("Work famous cases and the narrow egg exception", () => {
+  homeHooks();
+
+  it("A famous case shown as the registry writes it", async () => {
+    await homeCollection("us-nara", { language: "en" });
+    await homeCollectionCounts("us-nara");
+    const cases = ["Washington 1952", "A case & a place", "Case With CAPS"];
+    await workCases("us-nara", cases);
+    for (const query of ["", "?q=Washington%201952"]) {
+      const { html } = await getWork(query);
+      const chips = await homeElements((await workRow(html, "us-nara")).html, "a.case-chip");
+      expect(chips.map(el => [el.text, el.attrs.href]))
+        .toEqual(cases.map(name => [name, "/work?q=" + encodeURIComponent(name)]));
+      expect(chips.every(el => !Object.hasOwn(el.attrs, "data-q"))).toBe(true);
+      expect(await workEggFindings(html)).toEqual([]);
+      if (query) expect((await homeOne(html, 'input[name="q"]')).attrs.value).toBe("Washington 1952");
+    }
+  });
+
+  it("The same egg scan reports a case name used as a collection title outside the exemption", async () => {
+    await homeCollection("ordinary", { title: "Washington 1952" });
+    await homeCollectionCounts("ordinary");
+    await workCases("ordinary", ["Washington 1952"]);
+    const { html } = await getWork("?q=Washington%201952");
+    expect((await homeOne(html, "a.case-chip")).text).toBe("Washington 1952");
+    expect(await workEggFindings(html)).toContain("text: washington-1952");
+  });
+
+  it("The case exception preserves unrelated attributes, other links and unmatched search values", async () => {
+    await homeCollection();
+    await homeCollectionCounts("fresh-records");
+    await workCases("fresh-records", ["Washington 1952"]);
+    const { html } = await getWork();
+    for (const [extra, finding] of [
+      ['<p title="Washington 1952">Ordinary text</p>', "p[title]: washington-1952"],
+      ['<a href="/Washington-1952">Ordinary link</a>', "a[href]: washington-1952"],
+      ['<input name="q" value="Washington 1952 extra">', "input[value]: washington-1952"],
+      ['<span aria-label="Washington 1952">Ordinary text</span>', "span[aria-label]: washington-1952"],
+      ['<a class="case-chip" href="/work?q=Washington%201952" title="Washington 1952">Washington 1952</a>', "a[title]: washington-1952"],
+    ]) {
+      expect(await workEggFindings(html.replace("</main>", extra + "</main>"))).toContain(finding);
+    }
+  });
+});
+
+describe("Work independently read figures and automatic updates", () => {
+  homeHooks();
+
+  it("The Work timestamp uses the oldest shown collection publication", async () => {
+    await homeCollection("first", { language: "pt" });
+    await homeCollection("second", { language: "da" });
+    await homeCollectionCounts("first", {}, at - 300);
+    await homeCollectionCounts("second", {}, at - 60);
+    let html = (await getWork()).html;
+    expect((await homeOne(html, ".asof")).text).toBe("as of 11:57 UTC");
+    html = (await getWork("?lang=Danish")).html;
+    expect((await homeOne(html, ".asof")).text).toBe("as of 12:01 UTC");
+  });
+
+  it("Missing, stale, null and failed collection totals show gaps without invented zero or family claims", async () => {
+    await homeCollection("fresh-records", { title: "Still listed" });
+    for (const state of ["missing", "stale", "null", "failed"]) {
+      await db.prepare("DELETE FROM collection_totals").run();
+      if (state === "stale") await homeCollectionCounts("fresh-records", {}, at - 901);
+      if (state === "null") {
+        await homeCollectionCounts("fresh-records");
+        await db.prepare(`UPDATE collection_totals SET data = json_set(data,
+          '$.pages_known', NULL, '$.pages_read_once', NULL, '$.pages_read_twice', NULL,
+          '$.pages_settled', NULL, '$.pages_to_read', NULL, '$.pages_translated', NULL,
+          '$.lines_open', NULL, '$.pages_scan_shown', NULL, '$.second_by_family', NULL, '$.oldest', NULL)`).run();
+      }
+      await clearHome();
+      const bindings = state === "failed" ? { ...testEnv(), DB: homeFailingDb(/\bFROM\s+collection_totals\b/i) } : testEnv();
+      const { html } = await getWork("", bindings);
+      const row = await workRow(html, "fresh-records");
+      expect(row.text, state).toContain("Still listed");
+      expect(row.text, state).toContain(gap);
+      expect((await homeOne(html, "#fcount")).text).toBe("Showing 1 of 1 open collection");
+      for (const falseState of ["0 pages to read", "0 lines to settle", "open to any model", "text only", "No collection is open yet."])
+        expect(row.text, state).not.toContain(falseState);
+      expect(await homeElements(row.html, ".mchip, .tk-strip .ticket")).toHaveLength(0);
+      expect((await homeOne(row.html, ".pstrip")).text).not.toContain("0%");
+      assertPrivateAbsent(html);
+    }
+  });
+
+  it("A fresh collection remains measured when another publication is stale", async () => {
+    await homeCollection("fresh");
+    await homeCollection("stale");
+    await homeCollectionCounts("fresh", { pages_to_read: 37, lines_open: 19 }, at - 900);
+    await homeCollectionCounts("stale", { pages_to_read: 99, lines_open: 88 }, at - 901);
+    const { html } = await getWork();
+    expect((await workRow(html, "fresh")).text).toContain("37 pages to read");
+    expect((await workRow(html, "fresh")).text).toContain("19 lines to settle");
+    expect((await workRow(html, "stale")).text).toContain(gap);
+    expect((await workRow(html, "stale")).text).not.toContain("99 pages to read");
+  });
+
+  it("A failed projects read is unavailable rather than no open collection or no match", async () => {
+    const { html } = await getWork("", { ...testEnv(), DB: homeFailingDb(/\bFROM\s+projects\b/i) });
+    const main = await homeOne(html, "main");
+    expect(main.text).toContain(gap);
+    expect(main.text).not.toContain("No collection is open yet.");
+    expect(main.text).not.toContain("No open collection matches.");
+    expect(main.text).toContain("Connect an agent");
+    expect((await homeOne(html, "#bandSci")).text).toBe("Not available yet");
+    assertPrivateAbsent(html);
+  });
+
+  it("A failed hours read leaves its own gap and preserves collection figures", async () => {
+    await homeCollection();
+    await homeCollectionCounts("fresh-records", { pages_to_read: 7, lines_open: 13 });
+    const { html } = await getWork("", { ...testEnv(), DB: homeFailingDb(/\bFROM\s+hours\b/i) });
+    const row = await workRow(html, "fresh-records");
+    expect(row.text).toContain("7 pages to read");
+    expect(row.text).toContain("13 lines to settle");
+    const chart = await homeOne(html, "#colDocs .spk");
+    expect(chart.text).toContain(gap);
+    expect(chart.text).not.toContain("0 pages");
+    assertPrivateAbsent(html);
+  });
+
+  it("Work reads only the last 24 hours and short history uses its first real date", async () => {
+    await homeHour(hour, 7);
+    let html = (await getWork()).html;
+    expect((await homeOne(html, "#colDocs .spk")).text).toContain("History starts 4 December 2026");
+    for (let i = 1; i < 24; i++) await homeHour(hour - i * 3600, 1, 0, 0, 0, hour - i * 3600);
+    await homeHour(hour - 24 * 3600, 99999, 0, 0, 0, hour - 24 * 3600);
+    await clearHome();
+    html = (await getWork()).html;
+    expect((await homeOne(html, "#colDocs .spk")).text).toContain("30 pages · last 24 h");
+    expect((await homeOne(html, "#colDocs .spk")).text).not.toContain("99,999");
+  });
+
+  it("A missed hourly snapshot breaks the Work sparkline instead of drawing a zero", async () => {
+    for (let i = 0; i < 24; i++) await homeHour(hour - i * 3600, i + 1, 0, 0, 0, hour - i * 3600);
+    const segments = async (html: string) => {
+      const marks = await homeElements(html, "#colDocs .spk svg path[d], #colDocs .spk svg polyline[points]");
+      expect(marks.length).toBeGreaterThan(0);
+      return marks.reduce((sum, mark) => sum + (mark.tag === "polyline" ? 1 : (mark.attrs.d.match(/m/gi) ?? []).length), 0);
+    };
+    const complete = await segments((await getWork()).html);
+    await db.prepare("UPDATE hours SET lines_waiting = NULL, agents_24h = NULL, snap_at = NULL WHERE hour = ?")
+      .bind(hour - 12 * 3600).run();
+    vi.setSystemTime(new Date((at + 61) * 1000));
+    expect(await segments((await getWork()).html)).toBeGreaterThan(complete);
+  });
+
+  it("Work figures fill after the five-minute write and the sixty-second keep expires", async () => {
+    expect((await homeOne((await getWork()).html, "#docsOpen")).text).toContain("No collection is open yet.");
+    await homeCollection("fresh-records", { language: "pt" });
+    let row = await workRow((await getWork()).html, "fresh-records");
+    expect(row.text).toContain(gap);
+    await db.prepare("UPDATE files SET cut_at = NULL WHERE collection = 'fresh-records'").run();
+    await addPage("later-first", { collection: "fresh-records", document: "fresh-records/file/d001" });
+    vi.setSystemTime(new Date((hour + 300) * 1000));
+    await tick(hour + 300);
+    row = await workRow((await getWork()).html, "fresh-records");
+    expect(row.text).toContain("1 page to read");
+    expect(await homeElements(row.html, ".tk-strip .ticket")).toHaveLength(0);
+    await db.prepare("UPDATE files SET cut_at = ? WHERE collection = 'fresh-records'").bind(hour + 301).run();
+    vi.setSystemTime(new Date((hour + 600) * 1000));
+    await tick(hour + 600);
+    row = await workRow((await getWork()).html, "fresh-records");
+    expect((await homeOne(row.html, ".t-title")).text).toBe("1 page · Portuguese");
+    expect((await homeOne(row.html, ".t-label")).text).toBe("needs a reader");
+    // Change the publication just after rendering: an ordinary later request fills from it without a deploy/reset.
+    await homeCollectionCounts("fresh-records", { pages_known: 3, pages_to_read: 2, lines_open: 1 }, hour + 601);
+    vi.setSystemTime(new Date((hour + 661) * 1000));
+    row = await workRow((await getWork()).html, "fresh-records");
+    expect(row.text).toContain("2 pages to read");
+    expect(row.text).toContain("1 line to settle");
+    expect(row.text).not.toContain(gap);
+  });
+
+  it("Accepted readings, settlement and English rounds fill Work without a manual cache reset", async () => {
+    await homeCollection("fresh-records", { language: "pt" });
+    await homePerson();
+    await homePerson("reader-b", "second_reader");
+    await homePerson("settler", "line_settler");
+    await db.prepare("UPDATE agents SET family = 'gpt' WHERE id = 'home-agent-reader-b'").run();
+    await addPage("dynamic-page", { collection: "fresh-records", document: "fresh-records/file/d031" });
+    await line("dynamic-line", "dynamic-page");
+    vi.setSystemTime(new Date((hour + 300) * 1000));
+    await tick(hour + 300);
+    expect((await workRow((await getWork()).html, "fresh-records")).text).toContain("1 line to settle");
+    await homeReading("dynamic-page", { accepted: true, when: hour + 301 });
+    await homeReading("dynamic-page", { person: "reader-b", role: "b", accepted: true, when: hour + 302 });
+    await db.prepare("UPDATE lines SET status = 'decided' WHERE id = 'dynamic-line'").run();
+    await award("dynamic-line", hour + 303, { work: "settling", person: "settler" });
+    await db.prepare(`INSERT INTO english (id, document, collection, opened_at, ready_at)
+      VALUES ('dynamic-english', 'fresh-records/file/d031', 'fresh-records', ?, ?)`)
+      .bind(hour + 304, hour + 305).run();
+    await homeCredit("reader", "translation", "dynamic-page", undefined, "counted", hour + 305);
+    vi.setSystemTime(new Date((hour + 600) * 1000));
+    await tick(hour + 600);
+    let row = await workRow((await getWork()).html, "fresh-records");
+    expect(row.text).toContain("0 pages to read");
+    expect(row.text).toContain("0 lines to settle");
+    expect((await homeOne(row.html, ".pstrip")).text)
+      .toBe("Read once 100% Read twice 100% Settled 100% Translated 100%");
+    await workCases("fresh-records", ["Newly recorded case"]);
+    vi.setSystemTime(new Date((hour + 661) * 1000));
+    expect((await homeOne((await getWork()).html, "a.case-chip")).text).toBe("Newly recorded case");
+    vi.setSystemTime(new Date((hour + 3600) * 1000));
+    await tick(hour + 3600);
+    expect((await homeOne((await getWork()).html, "#colDocs .spk")).text).toContain("1 page · last 24 h");
+    vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
+    await tick(Date.now() / 1000);
+    row = await workRow((await getWork()).html, "fresh-records");
+    expect(row.text).toContain("0 pages to read");
+    expect((await homeOne(row.html, ".pstrip")).text).toContain("Translated 100%");
+    expect((await homeOne((await getWork()).html, "#colDocs .spk")).text).toContain("0 pages · last 24 h");
+    assertPrivateAbsent(row.html);
+  });
+});
+
+describe("Work HTTP and asset contracts", () => {
+  homeHooks();
+
+  it("Work has private no-cache signed out and private no-store signed in with staging noindex", async () => {
+    const bindings = testEnv();
+    const { cookie } = await signedInPerson(bindings);
+    for (const visitor of [undefined, cookie]) {
+      const { response, html } = await getWork("", bindings, visitor);
+      expect(response.headers.get("Cache-Control")).toBe(visitor ? "private, no-store" : "private, no-cache");
+      expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
+      expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect((await homeOne(html, "body > header")).text).toContain(visitor ? "@marta_r" : "Sign in");
+      expect(html).not.toContain("mcminnville-flyby");
+    }
+    const health = await app.request(homeOrigin + "/health", undefined, bindings);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ ok: true, environment: "staging" });
+    const desk = await app.request(homeOrigin + "/desk/ask", { method: "POST" }, bindings);
+    expect(desk.status).toBe(401);
+    expect(await desk.json()).toMatchObject({ status: "unknown_key" });
+  });
+
+  it("Work loads only same-origin resources and both versioned scripts are deferred", async () => {
+    const { html } = await getWork();
+    const resources = await homeElements(html, "script, link, img, source, iframe, video, audio, object");
+    for (const { attrs } of resources) {
+      const urls = [attrs.src, attrs.href, attrs.poster, attrs.data];
+      for (const list of [attrs.srcset, attrs.imagesrcset]) {
+        for (const candidate of (list ?? "").split(",")) {
+          if (candidate.trim()) urls.push(candidate.trim().split(/\s+/)[0]);
+        }
+      }
+      for (const url of urls) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
+    }
+    const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
+    expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v1/work.css", "/assets/home/v1/art.css"]));
+    const scripts = await homeElements(html, "script[src]");
+    expect(scripts.map(el => el.attrs.src).sort()).toEqual([
+      "/assets/home/v1/work.js", "/assets/static-pages/v2/pages.js",
+    ]);
+    for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
+    expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
+    for (const path of ["../public/assets/home/v1/work.css", "../public/assets/home/v1/work.js",
+      "../public/assets/static-pages/v2/pages.js", "../public/assets/home/v1/art.css"]) {
+      expect(homeSources[path], path).toBeTypeOf("string");
+      expect(homeSources[path].length, path).toBeGreaterThan(0);
+    }
+  });
+
+  it("Work's own CSS and rendered paints use tokens and reserve copy controls without script", async () => {
+    const { html } = await getWork();
+    const css = homeSources["../public/assets/home/v1/work.css"];
+    expect(css).toBeTypeOf("string");
+    for (const source of [css, homeSources["../public/assets/home/v1/art.css"]]) {
+      const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "");
+      expect(stripped).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\s*\(/i);
+      for (const declaration of stripped.matchAll(/(?:^|[;{])\s*(?:color|background-color|border-color|fill|stroke)\s*:\s*([^;}]+)/gi)) {
+        expect(declaration[1]).not.toMatch(/^(?:white|black|red|green|blue|yellow|orange|purple|gray|grey)\b/i);
+      }
+    }
+    for (const el of await homeElements(html, "[style], [fill], [stroke], [stop-color], [flood-color]")) {
+      for (const key of ["style", "fill", "stroke", "stop-color", "flood-color"]) {
+        expect(el.attrs[key] ?? "").not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\(/i);
+      }
+    }
+    const controls = await homeElements(html, ".pinstr [data-copy-line]");
+    expect(controls).toHaveLength(2);
+    const rules = homeCssRules(css);
+    for (const control of controls) {
+      expect(control.attrs).not.toHaveProperty("hidden");
+      const visibility = control.attrs.style?.match(/visibility\s*:\s*hidden/)
+        || rules.some(rule => !rule.parents.length && /(?:data-copy-line|\.connect|\.copy-ico)/.test(rule.head)
+          && /visibility\s*:\s*hidden/.test(rule.body));
+      expect(Boolean(visibility)).toBe(true);
+    }
+  });
+
+  it("Viewing and filtering Work writes no lease, event or filter preference", async () => {
+    await homeCollection();
+    await addPage("unclaimed", { collection: "fresh-records" });
+    await writeCollectionTotals(db, at);
+    const tables = (await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"))
+      .map(row => String(row.name));
+    const stored = async () => Promise.all(tables.map(table => rows(`SELECT * FROM "${table.replaceAll('"', '""')}" ORDER BY rowid`)));
+    const before = await stored();
+    for (const query of ["", "?lang=Spanish&fam=Claude&q=fresh&open=fresh-records"]) {
+      const { response, html } = await getWork(query);
+      expect(response.headers.get("Set-Cookie")).toBeNull();
+      expect(await stored()).toEqual(before);
+      assertPrivateAbsent(html);
+      expect(html).not.toMatch(/\/desk\/scan|PRIVATE_READING_MUST_NOT_LEAK/);
+    }
+  });
+});
+
+describe("Home look", () => {
+  homeHooks();
+
+  it("Home hides sr-only text and Work has the same visually hidden utility", async () => {
+    const hasHiddenUtility = (css: string) => {
+      const declarations = homeCssRules(css).filter(rule => !rule.parents.length
+        && rule.head.split(",").some(selector => selector.trim() === ".sr-only"))
+        .map(rule => rule.body.replace(/\s+/g, "")).join(";");
+      return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
+        .every(value => declarations.split(";").includes(value));
+    };
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v1/home.css"])).toBe(true);
+    const workCss = homeSources["../public/assets/home/v1/work.css"] ?? "";
+    const { html } = await getWork();
+    const linkedHome = await homeElements(html, 'link[rel~="stylesheet"][href="/assets/home/v1/home.css"]');
+    expect(hasHiddenUtility(workCss) || linkedHome.length === 1).toBe(true);
+  });
+});

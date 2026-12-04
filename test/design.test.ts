@@ -23,7 +23,7 @@ const eggs: Record<string, RegExp[]> = {
   "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],
   "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
-  "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/],
+  "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
   "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests],
   "fata-morgana": [status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/],
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
@@ -34,6 +34,8 @@ const eggs: Record<string, RegExp[]> = {
   "sky-lantern": [/^\.\.\/public\/assets\/review\/v2\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
 };
+// Registry data, written by whoever maintains the registry, shown as written on /work (P175).
+const workRegistryData = async (html: string) => { const cases = (await elements(html, ".case-chip")).map(el => el.text.trim()); return new HTMLRewriter().on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } }).on('input[name="q"]', { element(el) { if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value"); } }).transform(new Response(html)).text(); };
 const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
 
 function namesInText(text: string) {
@@ -79,7 +81,8 @@ async function elements(html: string, selector: string) {
 
 type Match = Awaited<ReturnType<typeof elements>>[number];
 
-async function eggsInPage(html: string, svg = false) {
+async function eggsInPage(html: string, svg = false, work = false) {
+  if (work) html = await workRegistryData(html);
   const findings: string[] = [];
   const text = (await elements(svg ? `<html>${html}</html>` : html, "html")).map(el => el.text).join("");
   findings.push(...namesInText(text).map(name => `text: ${name}`));
@@ -277,15 +280,23 @@ it("Rendered pages and their headers carry no egg", async () => {
   const env = testEnv();
   const browser = device(env);
   await signedInPerson(env, {}, browser);
+  await env.DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES (?, ?, ?, ?, 'fixture', 0)`)
+    .bind("public-records", "collection", "open", JSON.stringify({
+      id: "public-records", kind: "collection", state: "open", title: "Public records",
+      holder: "Public Archive", language: "en", translation: false, unit: "pages",
+      famous_cases: ["Washington 1952"], gate: { criteria: [], thresholds: {} },
+      test_set: { sha256: null, size: 0 },
+    })).run();
   const findings: string[] = [];
   for (const path of [
-    "/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
+    "/", "/work", "/work?q=Washington%201952", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
     "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);
     if (path !== "/health") {
-      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg")))
+      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg"), new URL(path, origin).pathname === "/work"))
         .map(finding => `${path}: ${finding}`));
     }
     for (const [header, value] of response.headers) {

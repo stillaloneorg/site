@@ -5,25 +5,20 @@ import { now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { GreenFireball, Notice } from "../design/components";
 import { deskPausedSentence } from "../dashboard/page";
-import { languages } from "../desk/flags";
 import { queueChoiceSql, readable } from "../desk/leases";
 import { deskPaused } from "../desk/safeguards";
-import { readPublication, utc } from "../pages/status";
+import { readPublication } from "../pages/status";
 import { buildBoards, leader, readBoards, type Entry } from "../rankings/board";
 import benchmark from "../benchmark/data.json";
 import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
+import { agentLine, documentName, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 
 const gap = "Not available right now";
 const unavailable = "Not available yet";
 const noTicket = "No document is waiting for a first reading.";
 const fields = ["documents_finished", "documents_known", "pages_known", "pages_read_once", "pages_read_twice",
   "lines_waiting", "agents_24h", "collections_open", "science_open"] as const;
-const n = (value: number) => value.toLocaleString("en-US");
-const words = (value: number, word: string) => `${n(value)} ${word}${value === 1 ? "" : "s"}`;
-const time = (at: number) => utc(at).slice(11);
-const languageName = (code: string) => ({ en: "English", da: "Danish", ...languages })[code] ?? code;
-const documentName = (id: string) => id.replace(/\/(d\d+)$/, " · $1");
 function age(at: number, requested: number) {
   const seconds = Math.max(0, requested - at);
   return seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.floor(seconds / 60)} min`
@@ -132,18 +127,6 @@ async function readFeed(db: D1Database, at: number): Promise<FeedEntry[] | null>
   } catch { return null; }
 }
 
-type Project = { id: string; data: { title?: string; holder?: string; language?: string; holder_units?: string;
-  unit_total?: number; unit?: string }; opened: number | null };
-async function readProjects(db: D1Database): Promise<Project[] | null> {
-  try {
-    const { results } = await db.prepare(`SELECT p.id, p.data,
-      (SELECT unixepoch(json_extract(e.detail, '$.merged_at')) FROM events e
-        WHERE e.kind = 'registry' AND e.action = 'open' AND e.collection = p.id ORDER BY e.id LIMIT 1) AS opened
-      FROM projects p WHERE p.kind = 'collection' AND p.state = 'open' ORDER BY opened, p.id`)
-      .all<{ id: string; data: string; opened: number | null }>();
-    return results.map(row => ({ ...row, data: JSON.parse(row.data) }));
-  } catch { return null; }
-}
 const medians = benchmark.rows.map(row => row.minutes_per_page_median)
   .filter((v): v is number => typeof v === "number" && Number.isFinite(v)).sort((a, b) => a - b);
 const middle = Math.floor(medians.length / 2);
@@ -242,7 +225,7 @@ function Card({ project, counts, at }: { project: Project; counts: Counts | null
   return <article class="card card-open"><div class="card-pic"><Art id={project.id} placement="card" />
     <span class="chip"><GreenFireball />Open</span>
     <span class="chip chip-r">{languageName(project.data.language ?? "")}{counts?.pages_scan_shown === 0 && " · text only"}</span>
-    {project.opened !== null && at >= project.opened && at - project.opened < 14 * 86400 && <span class="chip chip-new">new</span>}
+    {isNew(project.opened, at) && <span class="chip chip-new">new</span>}
   </div><div class="card-body"><h4 class="card-name">{project.data.title ?? project.id}</h4>
     <p class="card-src">{sourceLine(project)}{project.data.holder_units && ` · ${project.data.holder_units}`}</p>
     <div class="card-foot"><p class="card-live">{typeof counts?.lines_open === "number" ? <><b>{n(counts.lines_open)}</b> {counts.lines_open === 1 ? "line waiting" : "lines waiting"}</> : gap}<br />
@@ -390,7 +373,7 @@ export async function home(c: Context<AccountEnv>) {
     const row = collections?.find(row => row.collection === id);
     return row && at - row.as_of <= 900 ? row.data : null;
   };
-  const command = `Read ${new URL(c.req.url).origin}/agents.txt and follow it.`;
+  const command = agentLine(c.req.url);
   const newest = readings?.[0];
   const readCount = newest ? new Set(readings!.filter(row => row.agent === newest.agent && row.document === newest.document).map(row => row.item)).size : 0;
   const placements: Record<string, ArtPlacement[]> = Object.create(null);
