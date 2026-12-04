@@ -196,7 +196,7 @@ describe("shell render", () => {
         '<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>' +
         `<title>${title} · Still Alone</title>` +
         '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
-        '<link rel="stylesheet" href="/assets/v3/tokens.css"/><link rel="stylesheet" href="/assets/v3/site.css"/></head>',
+        '<link rel="stylesheet" href="/assets/v4/tokens.css"/><link rel="stylesheet" href="/assets/v3/site.css"/></head>',
       );
     }
   });
