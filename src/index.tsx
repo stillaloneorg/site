@@ -61,6 +61,7 @@ import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
 import { mirrorStamps } from "./desk/stamps";
+import { copyDocuments } from "./archive/copies";
 
 function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv | Cloudflare.ProductionEnv, ctx: ExecutionContext) {
   const at = Math.floor(controller.scheduledTime / 1000);
@@ -73,7 +74,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
         console.error(error instanceof Error ? error.message : "Registry sync failed");
       }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
         console.error("Publication job failed");
-      })));
+      }).finally(() => runJob(env.DB, "copies", at, () => copyDocuments(env, at)).catch(() => {
+        console.error("Copy job failed");
+      }))));
       // end row 05
       // row 07: lease sweep
       ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));

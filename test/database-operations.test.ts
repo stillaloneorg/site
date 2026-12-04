@@ -52,10 +52,11 @@ it("The export can be read back into an empty database", async () => {
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
-  original.job_runs.unshift({
+  original.job_runs.push({
     job: "export", last_attempt: scheduledTime / 1000, last_success: null,
     outcome: null, items_changed: null, note: null,
   });
+  original.job_runs.sort((a, b) => String(a.job).localeCompare(String(b.job)));
   await tick("0 2 * * *");
   const prefix = "exports/2026-12-01/";
   const manifest = await bindings.EXPORTS.get(prefix + "manifest.json");
@@ -89,10 +90,13 @@ it("The export can be read back into an empty database", async () => {
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 4, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 5, totals: 1,
   });
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'publication'")).toEqual([{
+    outcome: "ok", items_changed: 0, note: null,
+  }]);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'copies'")).toEqual([{
     outcome: "ok", items_changed: 0, note: null,
   }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {

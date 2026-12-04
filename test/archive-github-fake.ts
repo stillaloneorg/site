@@ -129,7 +129,12 @@ export class FakeArchive {
     if (method === "GET" && route.startsWith("git/blobs/")) {
       const sha = route.slice(10), text = this.blobs.get(sha);
       if (text === undefined) return new Response(null, { status: 404 });
-      return Response.json({ sha, encoding: "base64", content: btoa(String.fromCharCode(...encoder.encode(text))) });
+      const bytes = encoder.encode(text);
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 8192) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+      }
+      return Response.json({ sha, encoding: "base64", content: btoa(binary) });
     }
     if (method === "GET" && route.startsWith("git/trees/")) {
       if (url.search) throw new Error("Expected level by level tree");
