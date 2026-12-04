@@ -154,6 +154,7 @@ async function run() {
       scan: previous?.scan ?? "shown", text: previous?.text ?? "publish", pages: [] };
     const entries = new Map(previous?.pages.map(entry => [entry.page, entry]));
     const uploads = [];
+    let originals = 0;
     for (const [i, name] of names.entries()) {
       const page = i + 1;
       const entry = { ...entries.get(page), page };
@@ -162,8 +163,33 @@ async function run() {
       if (effectivePage(list, entry).scan === "shown") {
         entry.sha256 = fingerprint;
         const key = `scans/${project}/${encodeURIComponent(file)}/p${String(page).padStart(3, "0")}`;
-        uploads.push({ page, url: `${endpoint}/${bucket}/${key}`, body, fingerprint,
+        const objectUrl = `${endpoint}/${bucket}/${key}`;
+        originals++;
+        uploads.push({ page, url: objectUrl, body, fingerprint, copy: false,
           contentType: name.endsWith(".jpg") ? "image/jpeg" : "image/png" });
+        for (const [size, width, field] of [["page", 1000, "page_sha256"], ["small", 240, "small_sha256"]] as const) {
+          const copyUrl = objectUrl + "." + size;
+          const head = await client.fetch(copyUrl, { method: "HEAD", redirect: "error" });
+          if (head.status === 200) {
+            const stored = head.headers.get("x-amz-meta-sha256");
+            if (!stored) throw new Error(`page ${page}: stored ${size} copy has no sha256 metadata`);
+            if (entry[field] !== undefined && stored !== entry[field]) {
+              throw new Error(`page ${page}: stored ${size} copy ${stored}, list ${entry[field]}`);
+            }
+            entry[field] = stored;
+            continue;
+          }
+          if (head.status !== 404) throw new Error(`page ${page}: HEAD returned HTTP ${head.status}`);
+          const prefix = join(dir, `p${page}.${size}`);
+          execFileSync("pdftoppm", ["-f", String(page), "-l", String(page), "-jpeg", "-jpegopt", "quality=80,optimize=y",
+            "-scale-to-x", String(width), "-scale-to-y", "-1", "-singlefile", source, prefix]);
+          const copyBody = readFileSync(prefix + ".jpg");
+          entry[field] = sha256(copyBody);
+          uploads.push({ page, url: copyUrl, body: copyBody, fingerprint: entry[field], copy: true, contentType: "image/jpeg" });
+        }
+      } else {
+        delete entry.page_sha256;
+        delete entry.small_sha256;
       }
       list.pages.push(entry);
     }
@@ -171,22 +197,29 @@ async function run() {
     const checked = validatePageList(path, yaml, previous, true, context);
     if (!checked.ok) throw new Error(checked.error);
 
-    let uploaded = 0, bytes = 0;
+    let uploaded = 0, bytes = 0, copies = 0, copyBytes = 0;
     for (const image of uploads) {
-      const head = await client.fetch(image.url, { method: "HEAD", redirect: "error" });
-      if (head.status === 200) {
-        const stored = head.headers.get("x-amz-meta-sha256");
-        if (stored !== image.fingerprint) {
-          throw new Error(`page ${image.page}: stored ${stored ?? "(missing sha256)"}, extracted ${image.fingerprint}`);
+      if (!image.copy) {
+        const head = await client.fetch(image.url, { method: "HEAD", redirect: "error" });
+        if (head.status === 200) {
+          const stored = head.headers.get("x-amz-meta-sha256");
+          if (stored !== image.fingerprint) {
+            throw new Error(`page ${image.page}: stored ${stored ?? "(missing sha256)"}, extracted ${image.fingerprint}`);
+          }
+          continue;
         }
-        continue;
+        if (head.status !== 404) throw new Error(`page ${image.page}: HEAD returned HTTP ${head.status}`);
       }
-      if (head.status !== 404) throw new Error(`page ${image.page}: HEAD returned HTTP ${head.status}`);
       const put = await client.fetch(image.url, { method: "PUT", redirect: "error", body: image.body,
         headers: { "If-None-Match": "*", "Content-Type": image.contentType, "x-amz-meta-sha256": image.fingerprint } });
       if (!put.ok) throw new Error(`page ${image.page}: PUT returned HTTP ${put.status}`);
-      uploaded++;
-      bytes += image.body.length;
+      if (image.copy) {
+        copies++;
+        copyBytes += image.body.length;
+      } else {
+        uploaded++;
+        bytes += image.body.length;
+      }
     }
 
     mkdirSync(dirname(destination), { recursive: true });
@@ -197,7 +230,7 @@ async function run() {
     } finally {
       rmSync(pending, { force: true });
     }
-    console.log(`pages=${names.length} bytes=${bytes} uploaded=${uploaded} skipped=${uploads.length - uploaded} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
+    console.log(`pages=${names.length} bytes=${bytes} uploaded=${uploaded} skipped=${originals - uploaded} copies=${copies} copy_bytes=${copyBytes} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

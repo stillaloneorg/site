@@ -10,7 +10,7 @@ import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
 import { validatePageList } from "../src/registry/validate.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -81,8 +81,9 @@ async function fixture(t: TestContext) {
       res.writeHead(403).end();
     } else if (req.method === "HEAD") {
       const stored = objects.get(path);
-      res.writeHead(stored ? 200 : 404, stored ? { "x-amz-meta-sha256": stored.hash } : {}).end();
+      res.writeHead(stored ? 200 : 404, stored?.hash ? { "x-amz-meta-sha256": stored.hash } : {}).end();
     } else if (req.method === "PUT") {
+      assert.equal(req.headers["if-none-match"], "*");
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       objects.set(path, { body: Buffer.concat(chunks), hash: String(req.headers["x-amz-meta-sha256"]),
@@ -127,7 +128,7 @@ async function fixture(t: TestContext) {
       });
     });
   }
-  return { run, objects, requests, pdf, url, holder, marker, list: join(checkout, listPath), publishList };
+  return { run, objects, requests, pdf, url, holder, marker, dir, list: join(checkout, listPath), publishList };
 }
 
 test("The production bucket stays empty during the slice", async t => {
@@ -180,13 +181,18 @@ test("A holder-link page does not count as a skipped upload", async t => {
   const result = await f.run();
   assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /pages=2 .*uploaded=1 skipped=0/);
+  assert.equal(f.objects.size, 3);
+  assert.equal(f.requests.some(r => r.includes(objectPrefix + "002")), false);
+  const list = parse(readFileSync(f.list, "utf8"));
+  assert.deepEqual(list.pages[1], { page: 2 });
+  assert.match(result.stdout, /copies=2 copy_bytes=\d+/);
 });
 
 test("A reload uploads nothing", async t => {
   const f = await fixture(t);
   const first = await f.run();
   assert.equal(first.code, 0, first.stderr);
-  assert.equal(f.requests.filter(r => r.startsWith("PUT ")).length, 2);
+  assert.equal(f.requests.filter(r => r.startsWith("PUT ")).length, 6);
   const yaml = readFileSync(f.list, "utf8");
   const list = validatePageList(listPath, yaml, null, true, { repository: "stillaloneorg/index-staging" });
   assert.ok(list.ok, JSON.stringify(list));
@@ -198,7 +204,9 @@ test("A reload uploads nothing", async t => {
     const stored = f.objects.get(objectPrefix + "00" + (index + 1))!;
     assert.equal(stored.contentType, type);
     assert.equal(stored.hash, sha256(stored.body));
-    assert.deepEqual(list.value.pages[index], { page: index + 1, sha256: stored.hash });
+    assert.deepEqual(list.value.pages[index], { page: index + 1, sha256: stored.hash,
+      page_sha256: f.objects.get(objectPrefix + "00" + (index + 1) + ".page")!.hash,
+      small_sha256: f.objects.get(objectPrefix + "00" + (index + 1) + ".small")!.hash });
   }
   f.publishList();
   f.requests.length = 0;
@@ -206,7 +214,8 @@ test("A reload uploads nothing", async t => {
   assert.equal(second.code, 0, second.stderr);
   assert.match(second.stdout, /uploaded=0 skipped=2/);
   assert.equal(f.requests.filter(r => r.startsWith("PUT ")).length, 0);
-  assert.equal(f.requests.filter(r => r.startsWith("HEAD ")).length, 2);
+  assert.equal(f.requests.filter(r => r.startsWith("HEAD ")).length, 6);
+  assert.match(second.stdout, /copies=0 copy_bytes=0/);
   assert.equal(f.requests.filter(r => r === "GET /holder.pdf").length, 1);
   assert.equal(readFileSync(f.list, "utf8"), yaml);
 });
@@ -231,4 +240,104 @@ test("The stored JPEG is byte-identical to the embedded stream", async t => {
   const result = await f.run();
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(f.objects.get(objectPrefix + "001")?.body, jpeg);
+});
+
+function jpegWidth(body: Buffer) {
+  assert.equal(body.readUInt16BE(0), 0xffd8);
+  for (let offset = 2; offset < body.length;) {
+    assert.equal(body[offset], 0xff);
+    const marker = body[offset + 1];
+    if (marker === 0xc0) return body.readUInt16BE(offset + 7);
+    if (marker === 0xda || marker === 0xd9) break;
+    offset += 2 + body.readUInt16BE(offset + 2);
+  }
+  assert.fail("JPEG has no SOF0 header");
+}
+
+test("A first load writes JPEG display copies and their own fingerprints", async t => {
+  const f = await fixture(t);
+  const result = await f.run();
+  assert.equal(result.code, 0, result.stderr);
+  const list = validatePageList(listPath, readFileSync(f.list, "utf8"), null, true,
+    { repository: "stillaloneorg/index-staging" });
+  assert.ok(list.ok, JSON.stringify(list));
+  assert.equal(f.objects.size, 6);
+  let bytes = 0;
+  for (const entry of list.value.pages) {
+    const key = objectPrefix + String(entry.page).padStart(3, "0");
+    const original = f.objects.get(key)!;
+    assert.equal(entry.sha256, sha256(original.body));
+    for (const [size, width, field] of [["page", 1000, "page_sha256"], ["small", 240, "small_sha256"]] as const) {
+      const copy = f.objects.get(key + "." + size)!;
+      assert.equal(copy.contentType, "image/jpeg");
+      assert.equal(jpegWidth(copy.body), width);
+      assert.equal(copy.hash, sha256(copy.body));
+      assert.equal(entry[field], copy.hash);
+      assert.notEqual(copy.hash, original.hash);
+      bytes += copy.body.length;
+    }
+  }
+  assert.match(result.stdout, new RegExp(`copies=4 copy_bytes=${bytes}\\b`));
+});
+
+test("Existing display copies supply their stored digests without rendering", async t => {
+  const f = await fixture(t);
+  for (const page of [1, 2]) {
+    for (const size of ["page", "small"]) {
+      const body = Buffer.concat([jpeg, Buffer.from(`stored ${page} ${size}`)]);
+      f.objects.set(objectPrefix + String(page).padStart(3, "0") + "." + size,
+        { body, hash: sha256(body), contentType: "image/jpeg" });
+    }
+  }
+  // Any attempt to render a stored copy fails, including on the first list creation.
+  writeFileSync(join(f.dir, "pdftoppm"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const first = await f.run();
+  assert.equal(first.code, 0, first.stderr);
+  const yaml = readFileSync(f.list, "utf8");
+  const list = parse(yaml);
+  for (const entry of list.pages) {
+    const key = objectPrefix + String(entry.page).padStart(3, "0");
+    assert.equal(entry.page_sha256, f.objects.get(key + ".page")!.hash);
+    assert.equal(entry.small_sha256, f.objects.get(key + ".small")!.hash);
+  }
+  assert.equal(f.requests.filter(r => r.startsWith("PUT ") && /\.(page|small)$/.test(r)).length, 0);
+  f.publishList();
+  f.requests.length = 0;
+  const reload = await f.run();
+  assert.equal(reload.code, 0, reload.stderr);
+  assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
+  assert.equal(readFileSync(f.list, "utf8"), yaml);
+});
+
+test("A stored display copy differing from the list stops before uploads or a list write", async t => {
+  for (const size of ["page", "small"]) {
+    const f = await fixture(t);
+    const first = await f.run();
+    assert.equal(first.code, 0, first.stderr);
+    const yaml = readFileSync(f.list, "utf8");
+    const expected = parse(yaml).pages[0][size + "_sha256"];
+    f.publishList();
+    const key = objectPrefix + "001." + size;
+    const changed = { body: jpeg, hash: sha256(jpeg), contentType: "image/jpeg" };
+    f.objects.set(key, changed);
+    f.requests.length = 0;
+    const result = await f.run();
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr.trim(), `page 1: stored ${size} copy ${changed.hash}, list ${expected}`);
+    assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
+    assert.deepEqual(f.objects.get(key), changed);
+    assert.equal(readFileSync(f.list, "utf8"), yaml);
+  }
+});
+
+test("A stored display copy without sha256 metadata stops without writing a list", async t => {
+  for (const size of ["page", "small"]) {
+    const f = await fixture(t);
+    f.objects.set(objectPrefix + "001." + size, { body: jpeg, hash: "", contentType: "image/jpeg" });
+    const result = await f.run();
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr.trim(), `page 1: stored ${size} copy has no sha256 metadata`);
+    assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
+    assert.equal(existsSync(f.list), false);
+  }
 });
