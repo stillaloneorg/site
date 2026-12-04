@@ -16,7 +16,7 @@ The copies run SHALL take Blue Book's pages from series 597821, 595175 and 23857
 - **THEN** the page stops naming the copy and the check, and none of its copies is uploaded
 
 ### Requirement: The copies run is safe to stop and keeps its cost ceiling
-The copies run SHALL list at its end every page it refused, by name and reason; SHALL write a page's line in its copies record only after all four copies are stored and confirmed, from one writer; SHALL make a page without a record line again in full and write its four objects again; SHALL never touch a page that has a record line; SHALL ignore an unreadable last line and refuse a record with two lines for one page; SHALL send no DELETE; and SHALL stop after the pages in hand when its projected total for the collection passes the given ceiling.
+The copies run SHALL list at its end every page it refused, by name and reason; SHALL write a page's line in its copies record only after all four copies are stored and confirmed, from one writer; SHALL make a page without a record line again in full and write its four objects again; SHALL never touch a page that has a record line; SHALL ignore an unreadable last line and refuse a record with two lines for one page; SHALL send no DELETE; and SHALL, before a page's uploads, add that page's encoded bytes to its projected total for the collection and, when that would pass 306 GB (Fred's $4.60 a month, P254, a constant in the script, not a flag), upload nothing of that page and stop, uploading the other page in hand only if its own check admitted it. On staging it SHALL be refused without `--only`, so the whole collection is copied only to production.
 
 #### Scenario: An interrupted page is made again
 - **WHEN** a run stopped after two of a page's copies were stored and the same command runs again
@@ -26,9 +26,9 @@ The copies run SHALL list at its end every page it refused, by name and reason; 
 - **WHEN** the run starts and a page already has a record line
 - **THEN** no request is sent for that page
 
-#### Scenario: The projection passes the ceiling
-- **WHEN** the projected total passes `--max-gb`
-- **THEN** the run stops after the pages in hand and prints the projected size and monthly cost
+#### Scenario: The projection would pass the ceiling
+- **WHEN** a page's encoded bytes would take the projected total past 306 GB
+- **THEN** none of that page's copies is uploaded, the run stops and prints the projected size and monthly cost
 
 ### Requirement: A page list records each page's holder file
 The registry validators SHALL accept on any page a `holder_url` that is a credential-free `https://` address, a `holder_sha256` of 64 lowercase hexadecimal characters only together with `holder_url`, and on a shown page a `read_sha256` of 64 lowercase hexadecimal characters, and SHALL keep refusing every other unknown field. A Blue Book list SHALL be one catalogue record, with the record's catalogue address as its `holder_url`, its pages in the catalogue's order, each page's own catalogue address, each fetched page's holder SHA-256, and as `file_sha256` the SHA-256 of one line per page in page order holding its `holder_sha256` or `-`, each followed by a newline. The mirror SHALL write `read_sha256` to `units.scan_read_sha256` and SHALL not store the holder fields.
@@ -72,11 +72,19 @@ On a page with a reading copy, Review's line page SHALL keep the page copy in it
 - **THEN** no request for the original slot is made
 
 ### Requirement: Page-list pull requests merge only under guards
-`merge-lists` SHALL merge an index pull request only when the signed-in GitHub user is the mirror's approver; its base is the environment's index `main`; its complete list of changed paths has 1 to 199 entries, each an added regular page list under `projects/<id>/` with `<id>` equal to the project it was given; `projects/<id>.yaml` on `main` has `kind: collection` and state `draft` or `approved` when read immediately before the merge; and the latest completed run of the index's `check.yml` workflow for the `pull_request` event on the pull request's head concluded `success`. It SHALL merge with a merge commit pinned to that head, and otherwise SHALL merge nothing and name the first failed guard.
+`merge-lists` SHALL be run by Fred himself under his own GitHub sign-in, never by another person or an agent (an operating rule: an agent on his Mac shares his sign-in, and the code stops only a run without a terminal). It SHALL refuse to run without a terminal, SHALL refuse any signed-in GitHub account other than the mirror's approver before any request about a pull request and use that one checked token for every later call, SHALL name the environment's index repository in every call, and SHALL merge an index pull request of the project `us-bluebook`, fixed in the script, only when its base repository is the environment's index repository fixed in the script and its base branch is `main`; its head repository is that same repository; its complete list of changed paths has 1 to 199 entries, each an added regular page list under `projects/<id>/` with `<id>` `us-bluebook`; `projects/<id>.yaml` on `main` has `kind: collection` and state `draft` or `approved` when read immediately before the merge; and the latest completed run of the index's `check.yml` workflow for the `pull_request` event on the pull request's head concluded `success`. It SHALL show Fred each pull request's number, head and count of added lists, SHALL merge nothing unless he types `merge`, SHALL merge with a merge commit pinned to the head it showed, and otherwise SHALL merge nothing more and name the first failed guard.
 
 #### Scenario: Run under another GitHub sign-in
 - **WHEN** the signed-in GitHub user's id is not the mirror's approver id
 - **THEN** nothing is merged and the sign-in guard is named, before any other request about the pull request
+
+#### Scenario: Run without a terminal
+- **WHEN** `merge-lists` is started with standard input that is not a terminal
+- **THEN** nothing is merged and no request is sent
+
+#### Scenario: A pull request from another repository
+- **WHEN** a pull request's base repository is not the environment's index repository, or its head comes from a fork
+- **THEN** nothing is merged and the repository guard is named
 
 #### Scenario: A pull request that changes an existing list
 - **WHEN** a pull request modifies one page list and adds others
@@ -86,9 +94,9 @@ On a page with a reading copy, Review's line page SHALL keep the page copy in it
 - **WHEN** the project file on `main` is `open`, or its kind is `checking`
 - **THEN** nothing is merged and the project guard is named
 
-#### Scenario: A head that moved after the check
-- **WHEN** the check passed on an earlier head than the pull request's current one
-- **THEN** nothing is merged
+#### Scenario: A head that moved after the check or after it was shown
+- **WHEN** the check passed on an earlier head than the pull request's current one, or the head moved after the script showed it to Fred
+- **THEN** that pull request is not merged
 
 ### Requirement: The originals check passes before any deletion
 `--originals-check` SHALL read only Git and the buckets, SHALL write and delete nothing, and SHALL pass only when the catalogue's pages are exactly the fetched pages plus the confirmed 404s with no overlap or duplicate, the originals bucket's keys apart from the fetch tool's `_manifest/` backup are exactly the fetched keys, every fetched page is a shown page in a page list on the index's `main` at its position with its catalogue address, the fetch record's SHA-256 and four digests, and its four copies answer with the list's digests and that SHA-256; it SHALL print the index commit it checked and list the confirmed 404s apart.

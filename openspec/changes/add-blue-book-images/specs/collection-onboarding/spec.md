@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Loader inputs and targets
-The loader SHALL accept one file by flags, an inventory kept outside the index checkout (at most 100 files for a dry run or apply when the one-statement write is built, else fewer than 200), or a Blue Book batch of at most 199 catalogue records taken from the fetch record and the copies record, SHALL accept PDFs and single JPEG or PNG files as sources, SHALL write link-only lists from a given page count without reading a source, SHALL give held pages `text: held` and, on a file whose default scan is `shown`, `scan: none`, SHALL require a credential-free `https://` holder address for any list with a `holder_link` page, SHALL refuse names publication refuses, names that collide by case and symbolic links, and SHALL check the environment's index repository and the endpoint overrides before reading any credential. In production it SHALL write link-only lists without a credential and SHALL refuse, before any request, any other batch with a shown page, except Blue Book's copies run, list batches and originals check, which SHALL read the production token in process only after the target checks and SHALL stop unless the staging bucket refuses it.
+The loader SHALL accept one file by flags, an inventory kept outside the index checkout (at most 100 files for a dry run or apply when the one-statement write is built, else fewer than 200), or a Blue Book batch of at most 199 catalogue records taken from the fetch record and the copies record, SHALL accept PDFs and single JPEG or PNG files as sources, SHALL write link-only lists from a given page count without reading a source, SHALL give held pages `text: held` and, on a file whose default scan is `shown`, `scan: none`, SHALL require a credential-free `https://` holder address for any list with a `holder_link` page, SHALL refuse names publication refuses, names that collide by case and symbolic links, and SHALL check the environment's index repository and the endpoint overrides before reading any credential. In production it SHALL write link-only lists without a credential and SHALL refuse, before any request, any other batch with a shown page, except Blue Book's copies run, list batches and originals check, which SHALL read the production token in process only after the target checks and SHALL stop unless the staging bucket refuses it. The refusal SHALL say "Production scan uploads outside Blue Book wait for the launch rehearsal." The copies run SHALL be refused without `--apply`, writes no page list and takes no index checkout; its target checks are the endpoint overrides and the bucket probes.
 
 #### Scenario: A wrong target stops first
 - **WHEN** `--env production` is given with a checkout of `index-staging`
@@ -21,7 +21,7 @@ The loader SHALL accept one file by flags, an inventory kept outside the index c
 
 #### Scenario: Production scans stay refused outside Blue Book
 - **WHEN** `--apply` runs on a production inventory batch with a shown page
-- **THEN** the run stops with "No production scan token exists before the launch rehearsal." before any request
+- **THEN** the run stops with "Production scan uploads outside Blue Book wait for the launch rehearsal." before any request
 
 #### Scenario: A production token that reaches staging
 - **WHEN** Blue Book's copies run starts in production and the staging bucket accepts the production token
