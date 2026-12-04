@@ -10,19 +10,21 @@ JOIN files c ON c.id = (
     AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
                     WHERE r.document = x.id AND r.agent = ?3 AND e.action = 'returned'
                       AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time'))
+    AND EXISTS (SELECT 1 FROM units u WHERE u.file = x.id AND ${readable})
   ORDER BY x.opened_at, x.id LIMIT 1)
-WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2)
+WHERE p.kind = 'collection' AND p.state IN ('open', 'approved') AND (?2 IS NULL OR p.id = ?2)
   AND EXISTS (SELECT 1 FROM agents a JOIN people o ON o.id = a.owner WHERE a.id = ?3 AND o.project = 1)
-ORDER BY c.opened_at, c.id LIMIT 1`;
+ORDER BY p.state <> 'open', c.opened_at, c.id LIMIT 1`;
 
 export function cuttingTaken(db: D1Database, agent: string, collection: string, file: string, id: string) {
   return [
     db.prepare(`WITH pages AS (
-      SELECT count(*) AS n, json_group_object(u.id, CASE WHEN ${readable} THEN u.scan_use ELSE 'none' END) AS offered
+      SELECT count(*) AS n, count(*) FILTER (WHERE ${readable}) AS readable_n,
+        json_group_object(u.id, CASE WHEN ${readable} THEN u.scan_use ELSE 'none' END) AS offered
       FROM files c JOIN units u ON u.file = c.id WHERE c.id = ?3 AND c.collection = ?2 AND c.cut_at IS NULL)
       INSERT INTO events ${eventColumns}
-      SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND p.project = 1 AND pages.n > 0
-        AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND kind = 'collection' AND state = 'open')
+      SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND p.project = 1 AND pages.n > 0 AND pages.readable_n > 0
+        AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND kind = 'collection' AND state IN ('open', 'approved'))
         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = ?1 AND ${live})
         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = ?3 AND ${live})
         AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
