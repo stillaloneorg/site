@@ -11,7 +11,7 @@ The workflow SHALL run one at a time per repository, only in `archive-staging` u
 ## ADDED Requirements
 
 ### Requirement: The stamp workflow merges only its own proofs pull request, unless paused
-At the end of a run whose earlier steps that do not continue on error all succeeded, and only while the repository variable `STAMP_MERGE_PAUSED` is empty or unset, the workflow SHALL merge the one open pull request from this repository's `stamp/nightly` into `main` with a merge commit, the operator's `Signed-off-by:` line in its body and its head pinned, only when that pull request was opened by GitHub Actions, its head is the commit the run pushed or read, and the changes it brings against `main` are not empty and are only additions or changes of regular files named `manifest.txt`, `manifest.txt.ots`, `status.json` or `algorand.json` directly under `proofs/<YYYY-MM-DD>/`. It SHALL check those changes with `main`'s copy of `scripts/stamp-status.ts`. It SHALL make at most one merge call a run. While paused, or when no such pull request is open, it SHALL merge nothing and SHALL NOT fail the run. When any other condition fails, or GitHub refuses the merge, it SHALL leave the pull request open, merge nothing and fail the run with a fixed line that names no file or value. It SHALL NOT wait for or approve "Verify archive" on that pull request.
+At the end of a run whose earlier steps that do not continue on error all succeeded, and only while the repository variable `STAMP_MERGE_PAUSED` is empty or unset, the workflow SHALL merge the one open pull request from this repository's `stamp/nightly` into `main` with a merge commit, the operator's `Signed-off-by:` line in its body and its head pinned, only when that pull request targets `main`, its head is the commit the run pushed or read, and the changes it brings against `main` are not empty and are only additions or changes of regular files named `manifest.txt`, `manifest.txt.ots`, `status.json` or `algorand.json` directly under `proofs/<YYYY-MM-DD>/`. It SHALL check those changes with `main`'s copy of `scripts/stamp-status.ts`. It SHALL make at most one merge call a run. While paused, or when no such pull request is listed, it SHALL merge nothing and SHALL NOT fail the run. When any other condition fails, the changes cannot be read, or GitHub refuses the merge, it SHALL leave the pull request open, merge nothing and fail the run with a fixed line that names no file or value. It SHALL NOT wait for or approve "Verify archive" on that pull request.
 
 #### Scenario: A green night merges its own pull request
 - **GIVEN** a night that writes a manifest, its proof and `status.json`, with no open pull request, and a document merged to `main` by the site during the run
@@ -23,10 +23,10 @@ At the end of a run whose earlier steps that do not continue on error all succee
 - **WHEN** a green run reaches the merge step
 - **THEN** `proofs-only` refuses, the run fails with `stamp merge: not proofs only`, and the pull request stays open
 
-#### Scenario: A moved head or a pull request opened by a person is never merged
-- **GIVEN** a stamp pull request whose head is not the commit the run pushed or read, one whose head moves after that check, or one opened by a person from `stamp/nightly`
+#### Scenario: A moved head is never merged
+- **GIVEN** a stamp pull request whose head is not the commit the run pushed or read, or one whose head moves after that check
 - **WHEN** the run reaches the merge step
-- **THEN** nothing is merged, the run fails with `stamp merge: head moved`, `stamp merge: refused` or `stamp merge: pull request`, and the pull request stays open
+- **THEN** nothing is merged, the run fails with `stamp merge: head moved` or `stamp merge: refused`, and the pull request stays open
 
 #### Scenario: A paused night opens but does not merge, and the first unpaused run merges
 - **GIVEN** `STAMP_MERGE_PAUSED` set to `on` on a night with a new manifest
