@@ -96,10 +96,7 @@ async function load(c: Ctx, target?: Team | null): Promise<TeamModel> {
   if (person?.left_team && person.left_at != null && person.left_at >= monthStart(at) && !person.effective) {
     departure = await optional(async () => {
       const name = await db.prepare("SELECT name FROM teams WHERE id = ?").bind(person.left_team).first<string>("name");
-      const action = await db.prepare(`SELECT action FROM events WHERE kind = 'account'
-        AND ((person = ?1 AND action IN ('team_left', 'team_closed')) OR (ref = ?1 AND action = 'team_removed'))
-        ORDER BY at DESC, id DESC LIMIT 1`).bind(person.id).first<string>("action");
-      return { name: name ?? gap, removed: action === "team_removed" };
+      return { name: name ?? gap };
     });
   }
   const expectation = sessionPerson ? await optional(() => expectOf(db, sessionPerson.id, at)) : "[null,null,null]";

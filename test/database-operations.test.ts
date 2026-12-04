@@ -33,6 +33,7 @@ it("The export can be read back into an empty database", async () => {
   await db.exec("INSERT INTO teams (id, name) VALUES ('old', 'Old')");
   await db.exec("INSERT INTO handles (handle) VALUES ('retired_handle')");
   await firstReader("old");
+  await db.exec("INSERT INTO team_requests (person, team, asked_at) VALUES ('reader-a', 'old', 1)");
   await secondReader();
   const a = await first();
   await second(a.id, ["l1"]);

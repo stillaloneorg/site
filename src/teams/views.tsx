@@ -39,7 +39,7 @@ export type TeamModel = {
   members: Awaited<ReturnType<typeof roster>> | null;
   requests: RequestRow[] | null; waiting: Waiting[] | null; suggestions: Team[] | null;
   total: number | null; counts: Map<string, number> | null; q: string; searching: boolean;
-  bookingName: string | null; departure: { name: string; removed: boolean } | null;
+  bookingName: string | null; departure: { name: string } | null;
   notice?: { role: "alert" | "status"; text: string }; input?: { name: string; description: string; open: boolean };
 };
 export function Form({ model, action, fields = {}, children, class: className }: {
@@ -321,8 +321,7 @@ export function TeamTab({ model }: { model: TeamModel }) {
             {founder && !model.team.open && <WaitingList model={model} />}
             <Members model={model} />
           </> : <>
-            {model.departure && <p class="teamnote">{model.departure.removed ? `You are no longer in ${model.departure.name} (since ${dateWords(model.person!.left_at!, false)}).`
-              : `You left ${model.departure.name}. Your past points stay with the team for the months you were in it.`}</p>}
+            {model.departure && <p class="teamnote">{`You are no longer in ${model.departure.name} (since ${dateWords(model.person!.left_at!, false)}).`}</p>}
             {!model.departure && model.person?.left_team && departed(model) && <p class="teamnote">{gap}</p>}
             {isBooked(model) ? <Booking model={model} /> : <><h2>You have no team.</h2><div class="pair"><Create model={model} /><section class="pcardx"><h2>Join a team</h2><TeamList model={model} /><Rules /></section></div></>}
           </>}

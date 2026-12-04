@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { app } from "../src/index";
 import { safeNext } from "../src/accounts/session";
 import { buildBoards, clearKept, placing, readBoards } from "../src/rankings/board";
-import { createTeam, expectOf, joinTeam, type Done } from "../src/teams/membership";
+import { createTeam, expectOf, joinTeam, leaveTeam, removeMember, type Done } from "../src/teams/membership";
 import {
   ageLinks, confirmEmail, device, fakeGitHub, githubCallbackUrl, hidden, origin, redirect,
   signedInPerson, testEnv, type Device,
@@ -123,6 +123,34 @@ it("Empty launch, zero awards, no place and failed reads render distinctly", asy
   const literal = await get("/account/team?q=%25", newcomer.browser);
   expect((literal.match(/class="team-row"/g) ?? []).length).toBe(1);
   expect(text(await get("/account/team?q=missing", newcomer.browser))).toContain("No team by that name. You can create one.");
+});
+
+it("Departures this month use the same no-team note without reading events", async () => {
+  const X = await team();
+  const left = await person("left_reader");
+  const removed = await person("removed_reader");
+  await member(left, X.id);
+  await member(removed, X.id);
+  expect((await leaveTeam(env.DB, { actor: left.person, at, intent: "leave" })).ok).toBe(true);
+  expect((await removeMember(env.DB, { actor: X.person, member: removed.person, at, intent: "remove" })).ok).toBe(true);
+  const eventRead = vi.fn();
+  const DB = new Proxy(env.DB, { get(db, key: keyof D1Database) {
+    if (key === "prepare") return (sql: string) => {
+      if (/\bFROM events\b/i.test(sql)) {
+        eventRead();
+        throw new Error("Event read unavailable");
+      }
+      return db.prepare(sql);
+    };
+    return typeof db[key] === "function" ? db[key].bind(db) : db[key];
+  } });
+  for (const account of [left, removed]) {
+    const client = device({ ...env, DB }, account.browser.cookie("__Host-sa_session"));
+    const html = await get("/account/team", client);
+    expect(text(html)).toContain("You are no longer in Southern Cross (since 12 December).");
+    expect(text(html)).not.toContain("You left Southern Cross.");
+  }
+  expect(eventRead).not.toHaveBeenCalled();
 });
 
 it("Both periods match row 19 after a move, deletion, late settlement or project award", async () => {
