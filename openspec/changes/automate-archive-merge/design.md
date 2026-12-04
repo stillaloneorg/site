@@ -30,25 +30,30 @@ Non-goals (each a possible later change, nothing built): landing documents in ba
 In `inspect`, after `GET pulls/<n>` and the existing "open and still publishable" test, the branch that today returns does this instead, in order, stopping at the first that fails:
 
 1. **Not paused** (D-3) and **no merge yet this tick** (a tick-wide `mergeUsed`, like `creationUsed`). Else return, as today.
-2. **Head and base unchanged:** `pull.head.sha === row.head`, `pull.base.repo.full_name` is this archive and `pull.base.ref` is `main`. Else the note `Archive head moved` (D-4); never merged.
-3. **The verifier passed on this head:** `GET actions/runs?head_sha=<row.head>&event=pull_request&per_page=20`; keep the runs whose `path` is `.github/workflows/verify.yml`; take the one with the highest `id`. None, or not `completed` → if the row's `opened_at` is more than 3,600 seconds old, the note `Verify archive missing`, else return quietly. `completed` with any `conclusion` other than `success` → the note `Verify archive failed`. A re-run on GitHub keeps the run's `id` and reports its latest attempt, so a successful re-run is taken on a later tick [estimated: GitHub's workflow-runs reference; checked on staging, task 3.3].
-4. **The head brings only the job's files:** `GET compare/main...<row.head>`. It must report `ahead_by` 1 with that one commit's `sha` equal to `row.head`, and every listed file must be a path of the row's `files` with status `added` or `modified` and `sha` equal to that path's stored blob id (a byte-identical `file.yaml` is not listed; nothing else may be). Else `Archive head moved`. This is the check that a person's eye did before: a `publish/` branch the job adopted on recovery, or a commit that also touches `.github/` or `scripts/` (for which the verifier's green "proves nothing about documents", archive README), is never merged.
-5. **Merge:** set `mergeUsed`, then `PUT pulls/<n>/merge` with `merge_method: "merge"`, `sha: row.head` (GitHub refuses with `409` if the head is no longer that commit, and with `405` if the pull request cannot be merged [measured: GitHub REST reference, "Merge a pull request", read 2026-12-04]), `commit_title: "Publish <document id> (revision 1) (#<n>)"` and `commit_message` = the operator's `Signed-off-by:` line (`signOff`, the archive's rule that every commit carries one). A `200` reply ends the row's work for this tick; no D1 write. Any other status throws `Archive GitHub HTTP <status>` through the existing path: the row stays `open` and is tried again when its turn comes (rows rotate by `checked_at`).
+2. **The pull request is the job's, unchanged:** `pull.head.sha === row.head`; `pull.head.ref` is the row's `branch` in this archive (`pull.head.repo.full_name`); `pull.base.repo.full_name` is this archive and `pull.base.ref` is `main`; `pull.user.login` is the App's bot account `still-alone-publisher[bot]` [estimated: GitHub names an App's bot account `<slug>[bot]`; read from a real pull request on staging, task 3.3]. Else the note `Archive head moved` (D-4); never merged. All from the reply already read.
+3. **The verifier passed on this head, for this pull request:** `GET actions/workflows/verify.yml/runs?head_sha=<row.head>&event=pull_request`. The workflow's own endpoint lists only "Verify archive" runs, so no path or name is matched by hand. Take the run with the highest `id` whose `pull_requests` lists this pull request's number; runs of any other pull request are ignored. None, or not `completed` → if the row's `opened_at` is more than 3,600 seconds old, the note `Verify archive missing`, else return quietly. `completed` with any `conclusion` other than `success` → the note `Verify archive failed`. A re-run keeps the run's `id` and reports its latest attempt, so a successful re-run is taken on a later tick [estimated: GitHub's workflow-runs reference, read 2026-12-04; observed on staging, task 3.3].
+4. **The head brings exactly the job's files:** `GET compare/main...<row.head>`. It must report `ahead_by` 1, that one commit's `sha` equal to `row.head`, and a file list that holds every path of the row's `files` except `file.yaml` with status `added` and `sha` equal to its stored blob id, `file.yaml` either absent (byte-identical to `main`) or `added`/`modified` with its stored blob id, and nothing else. Else `Archive head moved`. A revision-1 document's `dNNN.*` files are new by construction (row 13 D-1), so an empty or partial diff is refused. This is the check a person's eye did before: a `publish/` branch the job adopted on recovery (row 13 D-5 call 4), or a commit that also touches `.github/` or `scripts/` (for which a green check "proves nothing about documents", archive README), is never merged. It pins the bytes, not the commit's message or author: a commit with the job's exact bytes made by someone else could be merged [accepted: only archive collaborators can push a branch, and they can merge anyway].
+5. **Merge:** set `mergeUsed`, then `PUT pulls/<n>/merge` with `merge_method: "merge"`, `sha: row.head` (GitHub refuses with `409` if the head is no longer that commit, and with `405` if the pull request cannot be merged [measured: GitHub REST reference, "Merge a pull request", read 2026-12-04]), `commit_title: "Publish <document id> (revision 1) (#<n>)"` and `commit_message` = the operator's `Signed-off-by:` line (`signOff`, the archive's rule that every commit carries one). A `200` reply ends the row's work for this tick; no D1 write. The call passes `[405, 409]` as `request`'s allowed statuses, so those two come back as numbers: GitHub merged nothing, `mergeUsed` is cleared, so the next verified row may still be merged this tick, and the row then throws `Archive GitHub HTTP <status>` through the existing per-row path. Any other status or a lost reply keeps `mergeUsed` (the merge may have happened) and also fails through the existing path; the row stays `open` and the next tick reads what GitHub did. So a row GitHub keeps refusing never blocks the others, and each row gets at most one merge call a tick.
 
 The next tick finds the pull request merged and runs today's confirmation unchanged: base, head, landed blobs, still publishable, then the one guarded E6 batch. The merge is therefore never counted on the tick that made it, and the E6 is never written without GitHub reporting the merge.
 
-Order of calls is cheapest first: steps 1 and 2 use the reply already read; step 3 is one read per waiting row per tick; step 4 and the merge happen once per document.
+Order of calls is cheapest first: steps 1 and 2 use the reply already read; step 3 is one read per waiting row per tick; step 4 and the merge are made once a document is verified, again only while GitHub refuses.
+
+`PublisherEnvironment` in `publication.ts` gains `PUBLICATION_PAUSED?: string`, as `src/desk/env.d.ts` does for both environments.
 
 ### D-2. What can and cannot be merged
 
-- **Only rows of `publications` in `open`**, so only pull requests the job opened (their number and head come from GitHub's reply to the job's own creation or from recovery by the job's branch name). A pull request opened by anyone else has no row and is never read.
+- **Only rows of `publications` in `open`**, so only pull requests the job opened or found by its own branch name, and of those only one opened by the App's bot account (step 2): a pull request a person opened from a `publish/` branch is never merged by the job, even if recovery adopted it.
 - **Only `row.head`**: GitHub's `sha` parameter makes the merge fail unless the head is that commit, so a push between step 2 and step 5 cannot be merged.
-- **Only the job's files**: step 4.
-- **Only after "Verify archive" succeeded on that commit**: step 3. The run's `head_sha` is the job's commit; `event` is `pull_request`, the workflow's only trigger, and its `path` is the base's workflow file. A run created by another workflow, or by a push, does not count.
+- **Only the job's bytes**: step 4.
+- **Only after "Verify archive" succeeded on that commit for that pull request**: step 3, through the workflow's own runs endpoint, filtered by head, by event and by the run's pull request.
+- **Remaining races, in milliseconds between the reads and the merge** [accepted: each needs a person with write access to the archive, who can merge anything anyway]: the base retargeted, or a re-run started after the success was read. GitHub's merge endpoint pins only the head; pinning the base would need branch protection, which the Free plan does not enforce on private repositories (decision 221).
 - **Not while paused**: D-3.
 - **Not when the document stopped being publishable**: the existing D1 check runs first on the same tick. A hold that lands between that check and the merge (milliseconds, plus the registry's own minute) lands the text and the next tick records `withdrawn` with `landed`, as today when Fred's merge won that race; the window was up to a minute before.
 
-What the verifier saw: the `pull_request` run checks the pull request's head merged with `main` at the time of the run. If other documents land on `main` before this merge, they touch other folders (one open pull request per holder file, D-6 of row 13), so the document's files are unchanged; a person's hand merge to the same folder in between is the remaining case, and the next tick's landed-blob check then records `changed` with no E6 [accepted: hand pull requests to document folders are row 18's; while private only Fred can push].
+What the verifier saw: the run checks out the pull request's head commit (`verify.yml`, `ref: …head.sha`) and runs the base commit's `scripts/verify.ts` on every document the pull request touches. The merge commit adds this head's files to a `main` that may have moved; other documents touch other folders (one open pull request per holder file, row 13 D-6), so the document's files land as verified. A person's hand merge to the same folder in between is the remaining case: GitHub then refuses the merge (`405`, a conflict) or the next tick's landed-blob check records `changed` with no E6 [accepted: hand pull requests to document folders are row 18's].
+
+The workflow passes without verifying anything when the base has no `scripts/verify.ts` (its first pull request). The archive patch (D-8) makes that branch fail when the pull request touches any `dNNN.*` or `file.yaml`, so a document pull request can never be green unverified.
 
 ### D-3. The pause
 
@@ -56,27 +61,33 @@ One new Worker secret, `PUBLICATION_PAUSED`: any non-empty value pauses, as `DES
 
 Not `DESK_PAUSED`: that switch stops volunteers' new jobs, and an archive problem must not idle every volunteer, nor a desk pause hold documents that are finished and checked.
 
-While paused, the job:
+`publish` reads the secret once, at the start of the tick. While paused, the job:
 
-- opens no pull request: no claim, no creation, and no recovery of an `opening` row (on a public archive an open pull request already publishes the text, so the pause must stop text leaving the site);
+- opens no pull request: no claim, no creation, and no recovery of an `opening` row (`recover` is not called, so neither `find` nor `create` runs; only `open` rows go to `inspect`) (on a public archive an open pull request already publishes the text, so the pause must stop text leaving the site);
 - merges nothing (D-1 step 1);
 - still reads `open` rows: confirms a merge a person made by hand (today's rule), closes the pull request of a document that stopped being publishable, records `closed`. These only bring D1 in line with GitHub.
 
-An `opening` row left over a pause longer than an hour stops as `failed`/`github` on the first tick after the pause if its pull request is not found, as any opening row older than an hour does [accepted: only a row claimed in the minute before the pause with a lost reply; the cost note's `DELETE` re-queues it]. A tick already running on the old Worker version when the secret changes can still make its one merge [estimated: a secret change creates a new Worker version, as `add-desk-safeguards` D-4 notes].
+While paused the tick does not read the candidate, and with no `open` row it returns before the registry check and makes no GitHub call, as an idle tick does.
 
-No page shows the pause: the operator sets it and `npx wrangler secret list --env <env>` shows it. A paused tick with no `open` row reads D1 only, as an idle tick does.
+**When it takes effect.** A secret change creates a new Worker version [estimated: Wrangler documentation, as `add-desk-safeguards` D-4]; ticks that started before it run to their end. Each such tick can still make its one creation and one merge, and two may overlap (row 13 D-6, "Overlap"). The pause holds from the first tick that starts on the new version; the operator waits two minutes after `secret put` and then reads the `publication` row of `job_runs` (`last_attempt` newer than the `put`) before treating the archive as still. This is the bound the switch gives [accepted: at most two documents land after the command].
+
+An `opening` row left over a pause longer than an hour stops as `failed`/`github` on the first tick after the pause if its pull request is not found, as any opening row older than an hour does [accepted: only a row claimed in the minute before the pause with a lost reply; the cost note's `DELETE` re-queues it].
+
+No page shows the pause: the operator sets it and `npx wrangler secret list --env <env>` shows it.
 
 ### D-4. Waiting, failure and visibility
 
-No new state, column, migration or page. A pull request that waits stays `open` and is read each tick, as today. Three fixed notes are added to the job's list (`fixedPublicationError`), each ending ` (document <k>)` as row 13's notes do (decision 183):
+No new state, column, migration or page. A pull request that waits stays `open` and is read each tick, as today. Three fixed sentences are added to the alternation in `fixedPublicationError`; `inspect` throws the bare sentence and the existing per-row catch in `publish` appends ` (document <k>)`, as row 13's notes do (decision 183), so the outer sanitising pass keeps them:
 
 | Note | When | The pull request |
 | --- | --- | --- |
 | `Verify archive failed` | the latest verifier run on the job's head finished other than `success` | stays open; merged by the job only if a later run on the same head succeeds (a person re-runs it) |
-| `Verify archive missing` | no finished verifier run on the job's head 3,600 s after the claim (the workflow missing on `main`, Actions disabled, a queue outage) | stays open; merged once a run succeeds |
-| `Archive head moved` | the head or base differs from the row, or the head brings any file the job did not write | stays open and is never merged by the job; a person closes it, or merges it, and today's rule then records `changed` |
+| `Verify archive missing` | no finished verifier run for this pull request on the job's head 3,600 s after the claim (the workflow missing on `main`, Actions disabled, a run queued for an hour) | stays open; merged once a run succeeds |
+| `Archive head moved` | step 2 or step 4 of D-1 fails: the head, branch, base or opener differs, or the head does not bring exactly the job's files | stays open and is never merged by the job; a person closes it, or merges it, and today's rule then decides (`changed`, or an E6 if the landed bytes are the candidate's) |
 
-Each note fails the tick's run as row 13's per-row errors do: `firstError` keeps the first, the other rows and the tick's creation go on. `job_runs` and the cost note's status query are where publication state already shows; Status shows neither today and does not start to. No retry storm: the job never re-runs a workflow, a waiting row costs one extra read a tick, and the merge call is made at most once a tick.
+Each note fails the tick's run as row 13's per-row errors do: `firstError` keeps the first, so R8 shows one note a tick; the other rows and the tick's creation go on. A red verifier keeps the run failed for as long as its pull request waits, on purpose: the owner asked that a failed check be shown, and R8 is where publication problems show. `job_runs` and the cost note's status query are where publication state already shows; Status shows neither today and does not start to. No retry storm: the job never re-runs a workflow, a waiting row costs one extra read a tick, and the merge call is made at most once a tick.
+
+A failed verifier on a pull request the job opened means the site and the archive's verifier disagree about a document (a bug on one side), so it needs a developer, not a click. Once fixed, re-running the workflow lets the job merge; or close the pull request and clear the row with the cost note's `DELETE`.
 
 ### D-5. The App permission and the token
 
@@ -99,8 +110,8 @@ The candidate, the bundle, creation (one a tick), recovery, one open pull reques
 This change adds no money cost.
 
 - **GitHub Actions:** each document pull request already runs "Verify archive" once; this change runs none. While an archive is private a run is about $0.006 billed [estimated: one 20-second run on `archive-staging` on 2026-12-03, billed as one minute; GitHub lists Linux 2-core at $0.006 a minute (billing page, read 2026-12-04), whole-minute rounding not found in the docs]; GitHub Free for organisations includes $12 a month [measured: same page], about 2,000 such runs [estimated: arithmetic]. A public archive's runs are free. The job opens at most one document a minute either way.
-- **GitHub API:** today a waiting pull request costs 2 calls a tick (token, pull request read) and confirmation 7 [measured: `docs/git-publication-cost.md`]. Added: 1 read per waiting row per tick (workflow runs), and 2 calls once per document (compare, merge). A document now waits about 1 to 3 ticks for its run instead of hours for Fred, so total calls per document fall [estimated: a verifier run of about 20 s, queue time not measured]. Worst case per tick: 10 waiting rows + 2 = 12 more calls, against 5,000 an hour for the installation [estimated: `docs/git-publication-cost.md`].
-- **Subrequests:** at most 12 more per tick [estimated: count of D-1's calls], against row 13's measured 23 for an opening tick and the plan's limit of at least 100 the cost note measures against.
+- **GitHub API:** today a waiting pull request costs 2 calls a tick (token, pull request read) and confirmation 7 [measured: `docs/git-publication-cost.md`]. Normal path, added per document: 1 read per waiting tick (workflow runs) and, once verified, 2 calls (compare, merge). A document now waits about 1 to 3 ticks for its run instead of hours for Fred, so total calls per document fall [estimated: a verifier run of about 20 s, queue time not measured]. Worst case, every one of the 10 live rows verified and refused each tick (`Archive head moved` after the compare, or `405`/`409` from the merge): 3 more calls per row, 30 a tick, 1,800 an hour beside today's waiting reads, against 5,000 an hour for the installation and GitHub's 80 content writes a minute (at most 10 merge calls a tick) [estimated: count of D-1's calls; `docs/git-publication-cost.md`]. Each such row also fails the run, so it is seen.
+- **Subrequests:** at most 30 more per tick in that worst case, 11 on the normal path [estimated: count of D-1's calls], against row 13's measured 23 for an opening tick and the limit of 100 the cost note measures against; a tick with ten confirming rows and an opening stays as row 13 measured it, since a row is either confirmed or merged in one tick, not both.
 - **D1:** none added. The pause is an environment read; the merge writes nothing; the existing `stillPublishable` read is reused.
 - **Pages:** 0 bytes on any page, script or style.
 
@@ -121,7 +132,8 @@ No visible string on any page, email, Status, the Dashboard or `agents.txt` name
 | Archive `CLAUDE.md` and `AGENTS.md`, golden rule | "@fredestante approves every proposal and personally merges changes to `main`." | "@fredestante approves every proposal and personally merges changes to `main`, except the site's document pull requests, which the site's publication job merges after this repository's check passes on its own commit." |
 | Archive `CLAUDE.md` and `AGENTS.md`, State | "The site opens one pull request per finished document, and @fredestante merges it after the check passes." | "The site opens one pull request per finished document and merges it after the check passes on the site's own commit." |
 | Archive `README.md` | "The site opens one pull request per finished document; @fredestante merges each one after the verifier passes." | "The site opens one pull request per finished document and merges each one after the verifier passes on its own commit." |
-| Archive `docs/decisions.md` | row 1 "… merged by @fredestante while private." (stays as written) | a new row 3: the site's publication job merges its own document pull request after the check passes (site decision row, P198) |
+| Archive `docs/decisions.md` | row 1 "… merged by @fredestante while private." (stays as written) | a new row: the site's publication job merges its own document pull request after the check passes (site decision row, P198), and a document pull request fails when the base has no verifier |
+| Archive `.github/workflows/verify.yml` (not visible text) | the step exits `0` when the base has no `scripts/verify.ts` | it exits `0` only when no changed path is a `dNNN.*` file or a `file.yaml`; otherwise it fails with "No verifier on the base" |
 
 The archive patch is built against `archive-staging` `main` 5a4640f and `archive` `main` d0c07e2, as row 13 and row 14 shipped theirs (`git am --keep-cr`); the integrator opens one pull request in each archive and Fred merges them (they are not document pull requests).
 
@@ -152,7 +164,7 @@ No page, script, style or request path changes; the job runs off the request pat
 
 ## Rollback
 
-Set `PUBLICATION_PAUSED`, then revert the change and deploy: the job opens pull requests again for a person to merge, as row 13 built it. Merged documents stay merged and counted. Remove the App's Actions permission only after the revert is deployed.
+Revert the change and deploy: the job opens pull requests again for a person to merge, as row 13 built it, and `PUBLICATION_PAUSED` no longer means anything (delete it). To stop publishing altogether, use row 13's rollback (remove the job's line from the minute case and deploy). Merged documents stay merged and counted. Remove the App's Actions permission only after the revert is deployed.
 
 ## Questions for Fred
 
@@ -160,4 +172,26 @@ Set `PUBLICATION_PAUSED`, then revert the change and deploy: the job opens pull 
 
 ## Reviews
 
-Written by Claude Opus 5.5 (orchestrator `orch-prop-automerge`). Reviews and their outcomes are recorded in the pull request and the integrator's report.
+Written by Claude Opus 5.5 (orchestrator `orch-prop-automerge`). The draft (`2756616`) was reviewed by Astra (Codex `gpt-6.2-astra`, high, read-only, sources staged): not ready, 14 findings; and by Grok (high, read-only): ready after fixes, 7 findings. One fix round:
+
+| Finding | Outcome |
+| --- | --- |
+| A1, G1: `row.head` may be an adopted tip; a partial compare passes | Accepted: the compare must list exactly the row's files (D-1 step 4); commit metadata is not pinned, stated as accepted. Refused: a new D1 write pinning the created commit, since the exact bytes are what lands and counts |
+| A2: recovery may adopt a person's pull request | Accepted: the opener must be the App's bot account (D-1 step 2) |
+| A3: an empty or partial diff | Accepted (D-1 step 4) |
+| A4: a run of another pull request; path matching; first page | Accepted: the workflow's own runs endpoint, filtered by the run's pull request (D-1 step 3) |
+| A5: no base pin at merge time; a re-run after the read | Accepted as a stated millisecond race needing write access (D-2); refused an enforcement at merge time, which needs branch protection the Free plan does not enforce on private repositories |
+| A6, G2: in-flight ticks and overlaps after the pause; pause placement | Accepted: read once in `publish`, `recover` skipped, the two-minute bound stated (D-3); rollback corrected |
+| A7: the workflow passes with no base verifier; D-2 claimed a merged-tree check | Accepted: D-2 corrected; the archive patch fails a document pull request with no base verifier (D-8) |
+| A8: a merge commit beside the document commit | Refused: P198 keeps one commit per document, and the merge commit is how GitHub records the merge; a squash would replace the verified commit |
+| A9: `changed` drops the landed SHA; extra paths in a hand merge | Refused: row 13's confirmation, unchanged by this change |
+| A10: a persistent `405` starves the others | Accepted: a `405` or `409` frees the tick's merge (D-1 step 5) |
+| A11: the fake must enforce the `sha` | Accepted (task 2.1); refused holding the staging merge for a re-run observation beyond task 3.3's checks |
+| A12: `PublisherEnvironment` lacks the secret | Accepted (D-1, task 3.2) |
+| A13: call bounds | Accepted: recomputed with the refusal case (D-7) |
+| A14: drop the nightly stamp question | Refused: it is the one other merge Fred still makes every night, which P197 asks about; it stays out of this change's scope and is asked |
+| G3: the scenario expected two notes from one `firstError` | Accepted: split scenarios |
+| G4: notes and the sanitiser | Accepted (D-4) |
+| G5: a run still queued after an hour fails as missing | Kept: an hour's queue is shown on purpose; the note's text says "no finished run" |
+| G6: `request`'s allowed statuses | Accepted (D-1 step 5) |
+| G7: a red verifier fails every tick | Refused: the owner asked that a failed check be shown, and R8 is where it shows |

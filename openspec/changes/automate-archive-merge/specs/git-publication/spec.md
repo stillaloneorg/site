@@ -39,34 +39,39 @@ The job SHALL open the pull request and SHALL write nothing to the event log whe
 ## ADDED Requirements
 
 ### Requirement: The job merges only its own verified pull request, unless paused
-On a tick that reads an `open` publication whose pull request is open and whose document is still publishable, the job SHALL merge that pull request through GitHub's merge endpoint with a merge commit and the row's `head` as the required head SHA, and only when all of these hold: `PUBLICATION_PAUSED` is empty or absent; no other merge was attempted on this tick; the pull request's head is the row's `head` and its base is `main` of the environment's archive; the comparison of `main` with that head lists that one commit and only paths of the row's `files`, each with its stored blob id; and the latest run of `.github/workflows/verify.yml` for event `pull_request` on that head is `completed` with conclusion `success`. It SHALL never merge any other pull request. While `PUBLICATION_PAUSED` is set, the job SHALL neither claim, create nor recover a pull request and SHALL merge none, and SHALL still confirm, close and record `open` rows as without the pause. A failed verifier run, a verifier run missing 3,600 seconds after the claim, and a moved head or foreign file SHALL leave the pull request open and fail the run with the fixed note `Verify archive failed`, `Verify archive missing` or `Archive head moved`, followed by ` (document <k>)`.
+On a tick that reads an `open` publication whose pull request is open and whose document is still publishable, the job SHALL merge that pull request through GitHub's merge endpoint with a merge commit and the row's `head` as the required head SHA, and only when all of these hold: `PUBLICATION_PAUSED` is empty or absent; no merge call made earlier in the tick is unanswered or answered other than `405` or `409`; the pull request's head is the row's `head` on the row's branch in the environment's archive, its base is that archive's `main`, and it was opened by the Publisher App's bot account; the comparison of `main` with that head lists that one commit and exactly the row's files with their stored blob ids (`file.yaml` may be absent when unchanged); and the latest run of the archive's `verify.yml` workflow for event `pull_request` on that head that lists this pull request is `completed` with conclusion `success`. It SHALL never merge any other pull request. While `PUBLICATION_PAUSED` is set, a tick SHALL neither claim, create nor recover a pull request and SHALL merge none, and SHALL still confirm, close and record `open` rows as without the pause. A failed verifier run, no finished verifier run 3,600 seconds after the claim, and any failure of the head, branch, base, opener or file checks SHALL leave the pull request open and fail the run with the fixed note `Verify archive failed`, `Verify archive missing` or `Archive head moved`, followed by ` (document <k>)`.
 
 #### Scenario: A verified pull request is merged once and counted on the next tick
-- **GIVEN** an open publication whose verifier run on the job's head succeeded and whose comparison lists only the job's files
+- **GIVEN** an open publication whose verifier run for its pull request on the job's head succeeded and whose comparison lists exactly the job's files
 - **WHEN** the job runs, then runs again
 - **THEN** the first tick sends one merge with `merge_method` `merge` and `sha` equal to the row's `head` and writes no E6, and the second tick writes the one E6 and marks the row `merged`
 
-#### Scenario: Nothing is merged without a successful run on the job's own head
-- **GIVEN** three open publications: one whose latest verifier run failed, one whose only successful run is on another commit, and one with no run, claimed more than an hour ago
+#### Scenario: A failed verifier run is never merged and is shown
+- **GIVEN** an open publication whose latest verifier run on the job's head failed
+- **WHEN** the job runs
+- **THEN** no merge is sent, the row stays `open`, and the run records `Verify archive failed` with the document's key
+
+#### Scenario: A missing verifier run is shown after an hour
+- **GIVEN** an open publication claimed more than an hour ago with no finished verifier run for its pull request, its only successful run being on another commit or for another pull request
+- **WHEN** the job runs
+- **THEN** no merge is sent, the row stays `open`, and the run records `Verify archive missing` with the document's key
+
+#### Scenario: A pushed, foreign or partial head is never merged
+- **GIVEN** three verified open publications: one whose pull request head differs from the row's `head`, one whose comparison also lists `.github/workflows/verify.yml`, and one whose comparison lacks `d001.raw-2.md`
 - **WHEN** the job runs three times
-- **THEN** no merge is sent, all three rows stay `open`, and the run notes include `Verify archive failed` and `Verify archive missing`, each ending with its document's key
+- **THEN** no merge is sent, all three rows stay `open`, and each run records `Archive head moved`
 
-#### Scenario: A pushed or foreign head is never merged
-- **GIVEN** an open publication whose pull request head differs from the row's `head`, and another whose comparison also lists `.github/workflows/verify.yml`
-- **WHEN** the job runs while both have successful verifier runs
-- **THEN** no merge is sent, both rows stay `open`, and the run records `Archive head moved`
+#### Scenario: A pull request a person opened from the job's branch is not merged
+- **GIVEN** an `opening` publication whose lost creation reply is recovered by branch name, and the pull request found was opened by a person's account with the job's head and files
+- **WHEN** the job runs twice with a successful verifier run
+- **THEN** the row is `open` and no merge is sent
 
-#### Scenario: At most one merge a tick
-- **GIVEN** two open publications of different holder files, both verified
+#### Scenario: At most one merge a tick, and a refusal does not block the others
+- **GIVEN** three verified open publications of different holder files, the first of which GitHub refuses with `405` at merge time
 - **WHEN** the job runs once
-- **THEN** exactly one merge is sent, and the other is merged on the next tick
+- **THEN** the merge of the first is refused, exactly one other is merged, the third is not called, the refused row stays `open` with no E6, and the run records `Archive GitHub HTTP 405` with the first document's key
 
 #### Scenario: The pause stops opening and merging but not confirming
-- **GIVEN** `PUBLICATION_PAUSED` set to `on`, a ready candidate, a verified open publication and an open publication the fake GitHub reports merged by a person with matching files
+- **GIVEN** `PUBLICATION_PAUSED` set to `on`, a ready candidate, an `opening` publication with no pull request, a verified open publication and an open publication the fake GitHub reports merged by a person with matching files
 - **WHEN** the job runs
-- **THEN** no publication row is inserted and no tree, commit, ref, pull request or merge is sent, the verified pull request stays open, and the merged one gets its E6 and is `merged`
-
-#### Scenario: A merge refused by GitHub leaves the row open
-- **GIVEN** a verified open publication and a fake GitHub that answers `405` to the merge
-- **WHEN** the job runs
-- **THEN** the row stays `open`, no E6 exists, and the run records `Archive GitHub HTTP 405` with the document key
+- **THEN** no publication row is inserted, no pull request is searched for or created, no tree, commit, ref or merge is sent, the verified pull request stays open, and the merged one gets its E6 and is `merged`
