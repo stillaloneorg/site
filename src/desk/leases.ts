@@ -226,14 +226,14 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     }
     let science: ScienceChoice | null = null;
     if (!cut && !second && !english) {
-      science = await db.prepare(scienceChoiceSql("d")).bind(...args).first<ScienceChoice>()
-        ?? await db.prepare(scienceChoiceSql("c")).bind(...args).first<ScienceChoice>()
-        ?? await db.prepare(scienceChoiceSql("b")).bind(...args).first<ScienceChoice>();
+      science = await db.prepare(scienceChoiceSql("d", project != null)).bind(...args).first<ScienceChoice>()
+        ?? await db.prepare(scienceChoiceSql("c", project != null)).bind(...args).first<ScienceChoice>()
+        ?? await db.prepare(scienceChoiceSql("b", project != null)).bind(...args).first<ScienceChoice>();
     }
     const reading = cut || second || english || science ? null
       : await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
     if (!cut && !second && !english && !science && !reading) {
-      science = await db.prepare(scienceChoiceSql("a")).bind(...args).first<ScienceChoice>();
+      science = await db.prepare(scienceChoiceSql("a", project != null)).bind(...args).first<ScienceChoice>();
     }
     const choice = cut ?? second ?? english ?? science ?? reading;
     if (!choice) break;

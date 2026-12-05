@@ -11,7 +11,8 @@ import { clearKept, readBoards } from "../src/rankings/board";
 import { now } from "../src/accounts/session";
 import { ask, moonDust, send } from "../src/desk/leases";
 import { publishTotals, readTotals } from "../src/desk/totals";
-import { scienceTaken } from "../src/science/desk";
+import { scienceChoiceSql, scienceTaken } from "../src/science/desk";
+import { scienceNextSql } from "../src/science/publication";
 import { write } from "../src/desk/write";
 import { origin, testEnv } from "./helpers/sign-in";
 import { translationFixtures } from "./translation-fixtures";
@@ -205,7 +206,10 @@ it("Science tables preserve working and publication fields and enforce their inv
   }
   await expect(db.prepare("UPDATE science_parents SET usable = total + 1 WHERE total IS NOT NULL").run()).rejects.toThrow();
   const indexes = await rows("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND name LIKE 'science_items_%' ORDER BY name");
-  expect(indexes).toHaveLength(6);
+  // Six for the desk and queue, four project-first for a named ask (F1), one for publication (F3).
+  expect(indexes).toHaveLength(11);
+  expect(indexes.find(row => row.name === "science_items_batch")?.sql).toContain("(project, batch, state, final)");
+  expect(indexes.find(row => row.name === "science_items_c_project")?.sql).toContain("(project, b_event, id) WHERE state = 'c'");
   expect(indexes.find(row => row.name === "science_items_d")?.sql).toContain("(c_event, id) WHERE state = 'd'");
   expect(indexes.find(row => row.name === "science_items_c")?.sql).toContain("(b_event, id) WHERE state = 'c'");
   for (const state of ["a", "b", "person"]) {
@@ -1069,4 +1073,59 @@ it("Science totals each item reaching a person then closed counts once", async (
   const values = await scienceTotals();
   expectScience(values, "ships", [1, 1, 1, 0, 0]);
   expect(values.science_people_waiting).toBe(0);
+});
+
+// Rows read at the review's size: many items waiting, one agent asking (F1) and one publication tick (F3).
+async function copies(count: number, state: string, project = "ships", from = "entry-1", prefix = state) {
+  await db.prepare(`WITH RECURSIVE n(k) AS (SELECT 1 UNION ALL SELECT k + 1 FROM n WHERE k < ?1)
+    INSERT INTO science_items (project, id, batch, parent, path, packet, audit, opened_at,
+      a_owner, a_family, a_model, a_class, b_owner, b_family, b_model, b_class, c_owner, c_family, c_model, c_class,
+      state, person_label, final, closed_at)
+    SELECT i.project, ?4 || '-' || k, i.batch, i.parent, i.path, i.packet, 0, i.opened_at,
+      'check-a', 'claude', 'claude-opus-5-5', 'none_fits', 'check-b', 'gpt', 'gpt-6.2-astra', 'none_fits',
+      CASE WHEN ?2 IN ('d', 'closed') THEN 'check-c' END, CASE WHEN ?2 IN ('d', 'closed') THEN 'claude' END,
+      CASE WHEN ?2 IN ('d', 'closed') THEN 'claude-fable-5-2' END, CASE WHEN ?2 IN ('d', 'closed') THEN 'none_fits' END,
+      ?2, CASE WHEN ?2 = 'person' THEN 'different' END, CASE WHEN ?2 = 'closed' THEN 'weather' END, CASE WHEN ?2 = 'closed' THEN 1 END
+    FROM science_items i, n WHERE i.project = ?3 AND i.id = ?5`).bind(count, state, project, prefix, from).run();
+}
+async function rowsRead(sql: string, ...args: unknown[]) {
+  const { results, meta } = await db.prepare(sql).bind(...args).all<{ item: string }>();
+  return { item: results[0]?.item ?? null, rows: meta.rows_read };
+}
+it("F1 a C or D ask by an agent that is not top tier reads no waiting item", async () => {
+  await scienceDesk(); await copies(300, "c"); await copies(300, "d");
+  await db.exec("UPDATE agents SET model = 'ordinary-model' WHERE id = 'check-d'");
+  for (const slot of ["c", "d"] as const) for (const project of [null, "ships"]) {
+    const read = await rowsRead(scienceChoiceSql(slot, project !== null), now(), project, "check-d");
+    expect(read.item).toBeNull(); expect(read.rows).toBeLessThan(10);
+  }
+  // A top-tier agent is offered the oldest eligible item after a few rows.
+  await db.exec("UPDATE agents SET model = 'gpt-6.2-astra' WHERE id = 'check-d'");
+  const read = await rowsRead(scienceChoiceSql("d", false), now(), null, "check-d");
+  expect(read.item).toBe("d-1"); expect(read.rows).toBeLessThan(20);
+});
+it("F1 a named-project ask seeks its own project's waiting items", async () => {
+  const { gh, bindings } = await intake(batch(), "ships", "open"); await checkAgents();
+  await copies(300, "c"); await copies(300, "d"); await copies(300, "a"); await copies(300, "b");
+  const solar = batch("text"); solar.items[0].id = "solar-1";
+  for (const state of ["draft", "approved", "open"]) gh.commit({ "solar.yaml": checking(state, "solar"), "solar/first.yaml": JSON.stringify(solar) });
+  await syncRegistry(bindings, 200, gh.fetch);
+  for (const state of ["a", "b", "c", "d"]) await copies(1, state, "solar", "solar-1", "z" + state);
+  await db.exec("DELETE FROM science_items WHERE id = 'solar-1'");
+  await db.exec("UPDATE science_items SET a_owner = 'someone-else', a_family = 'none' WHERE project = 'solar' AND state = 'b'");
+  for (const [slot, agent] of [["a", "check-a"], ["b", "check-d"], ["c", "check-c"], ["d", "check-d"]] as const) {
+    const read = await rowsRead(scienceChoiceSql(slot, true), now(), "solar", agent);
+    expect(read.item).toBe("z" + slot + "-1"); expect(read.rows).toBeLessThan(20);
+  }
+});
+it("F3 the publication job's next batch reads a few rows however many items the project holds", async () => {
+  await scienceDesk(); await copies(300, "closed");
+  // entry-1 is still open and sorts after the 300 closed items in the primary key.
+  expect((await rowsRead(scienceNextSql)).item).toBeNull();
+  const open = await db.prepare(scienceNextSql).run(); expect(open.meta.rows_read).toBeLessThan(20);
+  await db.exec("UPDATE science_items SET state = 'closed', final = 'weather' WHERE id = 'entry-1'");
+  const ready = await db.prepare(scienceNextSql).all<{ batch: string }>();
+  expect(ready.results.map(row => row.batch)).toEqual(["first"]); expect(ready.meta.rows_read).toBeLessThan(20);
+  await db.exec("UPDATE science_items SET final = NULL WHERE id = 'closed-7'");
+  expect((await db.prepare(scienceNextSql).all()).results).toEqual([]);
 });

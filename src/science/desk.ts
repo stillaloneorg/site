@@ -12,29 +12,39 @@ type Packet = Pick<ScienceBatch, "question" | "results" | "tests" | "source"> & 
   frames?: ScienceFrame[]; known_objects?: string[]; image?: ScienceImage;
 };
 
-// The same predicate guards the offer and the taken event. C deliberately has no family test.
-function slotAllowed(slot: string) {
-  return `CASE ${slot}
-    WHEN 'a' THEN p.project = 0
-    WHEN 'b' THEN a.owner <> i.a_owner AND a.family <> i.a_family
-    WHEN 'c' THEN a.owner <> i.a_owner AND a.owner <> i.b_owner
+// The same predicates guard the offer and the taken event. C deliberately has no family test.
+const slotTerms = {
+  a: "p.project = 0",
+  b: "a.owner <> i.a_owner AND a.family <> i.a_family",
+  c: `a.owner <> i.a_owner AND a.owner <> i.b_owner
       AND ${topTierSql("a.model")}
-      AND lower(a.model) IS NOT lower(i.a_model) AND lower(a.model) IS NOT lower(i.b_model)
-    WHEN 'd' THEN a.owner <> i.a_owner AND a.owner <> i.b_owner AND a.owner <> i.c_owner
-      AND a.family IS NOT i.c_family AND ${topTierSql("a.model")}
-    ELSE 0 END`;
+      AND lower(a.model) IS NOT lower(i.a_model) AND lower(a.model) IS NOT lower(i.b_model)`,
+  d: `a.owner <> i.a_owner AND a.owner <> i.b_owner AND a.owner <> i.c_owner
+      AND a.family IS NOT i.c_family AND ${topTierSql("a.model")}`,
+} as const;
+function slotAllowed(slot: string) {
+  return `CASE ${slot} ${(["a", "b", "c", "d"] as const).map(key => `WHEN '${key}' THEN ${slotTerms[key]}`).join("\n    ")} ELSE 0 END`;
 }
+// What depends on the asking agent alone, as an uncorrelated subquery, is a constant term:
+// SQLite tests it once before reading any item, so an agent that cannot take the slot reads none (F1).
+const agentOnly = {
+  a: "(SELECT p.project = 0 FROM agents a JOIN people p ON p.id = a.owner WHERE a.id = ?3)",
+  b: "1",
+  c: `(SELECT ${topTierSql("model")} FROM agents WHERE id = ?3)`,
+  d: `(SELECT ${topTierSql("model")} FROM agents WHERE id = ?3)`,
+} as const;
 function notReturned(document: string, agent: string) {
   return `NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
     WHERE r.document = ${document} AND r.agent = ${agent} AND e.action = 'returned')`;
 }
 
-export function scienceChoiceSql(slot: ScienceChoice["slot"]) {
+// A named project seeks its own partial index (project first); {} walks the site-wide one.
+export function scienceChoiceSql(slot: ScienceChoice["slot"], named: boolean) {
   return `SELECT i.project AS collection, i.id AS item, '${slot}' AS slot
-    FROM science_items i JOIN projects j ON j.id = i.project
+    FROM science_items i INDEXED BY science_items_${slot}${named ? "_project" : ""} JOIN projects j ON j.id = i.project
     JOIN agents a ON a.id = ?3 JOIN people p ON p.id = a.owner
-    WHERE j.kind = 'checking' AND j.state = 'open' AND (?2 IS NULL OR i.project = ?2)
-      AND i.state = '${slot}' AND (${slotAllowed("i.state")})
+    WHERE ${agentOnly[slot]} AND j.kind = 'checking' AND j.state = 'open' AND ${named ? "i.project = ?2" : "?2 IS NULL"}
+      AND i.state = '${slot}' AND (${slotTerms[slot]})
       AND ${askFailure} IS NULL
       AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = 'science/' || i.project || '/' || i.id
         AND l.ended_at IS NULL AND l.expires_at > ?1)

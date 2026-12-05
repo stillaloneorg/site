@@ -112,16 +112,21 @@ async function matches(github: Awaited<ReturnType<typeof archiveClient>>, commit
 // ref is checked with the same 5/11 landed-file reads before opening its PR.
 // Each waiting batch adds one workflow-runs read per tick; once verified, compare
 // and merge add two calls. The pause and the one-merge budget skip those reads.
+// A batch is ready when none of its items is open or closed without a final. Both tests are
+// seeks of science_items_batch, so a tick reads a few rows a batch, never the project's items (F3).
+export const scienceNextSql = `SELECT b.* FROM science_batches b
+  WHERE (b.pub_state IS NULL OR b.pub_state = 'uploading')
+    AND NOT EXISTS (SELECT 1 FROM science_items i WHERE i.project = b.project AND i.batch = b.batch
+      AND i.state IN ('a', 'b', 'c', 'd', 'person'))
+    AND NOT EXISTS (SELECT 1 FROM science_items i WHERE i.project = b.project AND i.batch = b.batch
+      AND i.state = 'closed' AND i.final IS NULL)
+  ORDER BY CASE WHEN b.pub_state = 'uploading' THEN 0 ELSE 1 END, b.accepted_at, b.project, b.batch LIMIT 1`;
 export async function publishScience(env: Environment, at: number, fetchFn = fetch): Promise<number> {
   try {
     const db = env.DB, repository = archiveFor(env.ENVIRONMENT), paused = !!env.PUBLICATION_PAUSED;
     const { results: live } = await db.prepare(`SELECT * FROM science_batches
       WHERE pub_state = 'open' ORDER BY accepted_at, project, batch LIMIT 10`).all<Batch>();
-    const next = paused ? null : await db.prepare(`SELECT b.* FROM science_batches b
-      WHERE (b.pub_state IS NULL OR b.pub_state = 'uploading')
-        AND NOT EXISTS (SELECT 1 FROM science_items i WHERE i.project = b.project AND i.batch = b.batch
-          AND (i.state <> 'closed' OR i.final IS NULL))
-      ORDER BY CASE WHEN b.pub_state = 'uploading' THEN 0 ELSE 1 END, b.accepted_at, b.project, b.batch LIMIT 1`).first<Batch>();
+    const next = paused ? null : await db.prepare(scienceNextSql).first<Batch>();
     if (!live.length && !next) return 0;
     let client: ReturnType<typeof archiveClient> | undefined;
     const github = () => client ??= archiveClient(env, fetchFn);

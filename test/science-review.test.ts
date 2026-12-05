@@ -388,3 +388,23 @@ it("D waits for independent checks without a person form", async () => {
   const p = await person(); expect(await text(p.browser.get("/review/science"))).toContain("Waiting for independent checks");
   expect(await text(p.browser.get(path))).not.toContain('class="sci-form"'); await noWrites();
 });
+
+it("F10 the item page's receipt points read the ledger by its source index, not the whole ledger", async () => {
+  await seed(); const p = await person();
+  // Unrelated site work: the receipt sum must not read it.
+  await db.prepare(`WITH RECURSIVE n(k) AS (SELECT 1 UNION ALL SELECT k + 1 FROM n WHERE k < 2000)
+    INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
+    SELECT e.id, e.id, ?1, NULL, 'reading', 'archive', 'unit-' || k, 10, '2026-12', 100, 'counted'
+    FROM events e, n WHERE e.idem_key = 'check-a'`).bind(p.person).run();
+  const queries: string[] = [], real = p.bindings.DB;
+  p.bindings.DB = new Proxy(real, { get(target, key: keyof D1Database) {
+    if (key === "prepare") return (sql: string) => { queries.push(sql); return target.prepare(sql); };
+    return target[key].bind(target);
+  } });
+  expect((await p.browser.get(path)).status).toBe(200);
+  const sql = queries.find(query => query.includes("FROM ledger l"))!;
+  const { meta } = await real.prepare(sql).bind(p.person, "ships", "entry-1").run();
+  expect(meta.rows_read).toBeLessThan(50);
+  const plan = await real.prepare("EXPLAIN QUERY PLAN " + sql).bind(p.person, "ships", "entry-1").all<{ detail: string }>();
+  expect(plan.results.map(row => row.detail).join("\n")).not.toMatch(/SCAN l\b/);
+});

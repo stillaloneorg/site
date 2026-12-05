@@ -76,4 +76,11 @@ CREATE INDEX science_items_b ON science_items(opened_at, id) WHERE state = 'b';
 CREATE INDEX science_items_c ON science_items(b_event, id) WHERE state = 'c';
 CREATE INDEX science_items_d ON science_items(c_event, id) WHERE state = 'd';
 CREATE INDEX science_items_person ON science_items(opened_at, id) WHERE state = 'person';
+-- A named-project ask seeks its own project's waiting items (review F1).
+CREATE INDEX science_items_a_project ON science_items(project, opened_at, id) WHERE state = 'a';
+CREATE INDEX science_items_b_project ON science_items(project, opened_at, id) WHERE state = 'b';
+CREATE INDEX science_items_c_project ON science_items(project, b_event, id) WHERE state = 'c';
+CREATE INDEX science_items_d_project ON science_items(project, c_event, id) WHERE state = 'd';
 CREATE INDEX science_items_parent ON science_items(project, parent, batch);
+-- The publication job finds a batch's open or unfinished items by seeks (review F3).
+CREATE INDEX science_items_batch ON science_items(project, batch, state, final);

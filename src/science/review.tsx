@@ -49,7 +49,7 @@ function frameUrl(item: Item, n: number) {
 }
 async function readItem(db: D1Database, person: string | null, project: string, id: string) {
   return db.prepare(`SELECT i.*, j.data ->> '$.title' AS title, j.data ->> '$.language' AS language, j.state AS project_state, coalesce(${owned}, 0) AS owned,
-      e.person AS decider, coalesce((SELECT sum(l.points) FROM ledger l WHERE l.event = e.id AND l.work = 'science_decision'), 0) AS points,
+      e.person AS decider, coalesce((SELECT sum(l.points) FROM ledger l WHERE l.source = e.id AND l.work = 'science_decision'), 0) AS points,
       b.published_at
     FROM science_items i JOIN projects j ON j.id = i.project AND j.kind = 'checking'
     JOIN science_batches b ON b.project = i.project AND b.batch = i.batch

@@ -6,12 +6,24 @@ Counts for row 30 (`add-checking-engine`), taken from the code of the build bran
 
 | Request | D1 statements [counted from code] | Index use |
 | --- | --- | --- |
-| `ask` with `{}` or a project | the existing queue choice, plus up to two science choices: C and B before the collection queue, A after it; each is one `SELECT … LIMIT 1` on a partial index (`science_items_c` ordered by `b_event`, `science_items_b`/`_a` ordered by `opened_at`) | partial indexes on `state`, asserted by `test/checking-engine.test.ts` |
+| `ask` with `{}` or a project | the existing queue choice, plus up to four science choices: D, C and B before the collection queue, A after it; each is one `SELECT … LIMIT 1` on a partial index (`science_items_d` ordered by `c_event`, `science_items_c` by `b_event`, `science_items_b`/`_a` by `opened_at`; with a named project the `…_project` copy that starts with `project`) | partial indexes on `state`, forced with `INDEXED BY`; rows read asserted by `test/checking-engine.test.ts` |
 | Taking a check | one guarded `write`: the lease event and the lease row (2 statements in one batch), then one read of the packet | primary key |
 | `send` of a check | one read of the slot, then one guarded `write` of 4 to 6 statements in one batch: the submitted event, the item update, the comparison event when the item's outcome changes, the `check` ledger row (5 points, people accounts only), the ended event and the lease end | primary key |
 | `frame` | one read of the frame's object key under the lease guard, one R2 `get` | primary key |
 
-A third check never scans: the C choice reads `science_items_c` in `b_event` order and stops at the first item whose owners and models differ from the asking agent's, through `topTierSql` from `src/science/rule.ts`.
+What depends on the asking agent alone (top tier for C and D, a person's account for A) is an uncorrelated subquery, so SQLite tests it once before reading any item: an agent that cannot take the slot reads no waiting item. An agent that can walks the slot's index in order and stops at the first item it may take (another owner, family or model, through `topTierSql` from `src/science/rule.ts`); a top-tier agent that is barred from every waiting item still walks them all, bounded by the items waiting in that slot.
+
+Rows read [measured in the Workers test pool, `meta.rows_read`, 2026-12-05, 10,000 items with 300 waiting at C and 300 at D, review F1, F3, F10]:
+
+| Statement | Before the fix round | After |
+| --- | ---: | ---: |
+| C or D choice, an agent that is not top tier, `{}` or a named project | 602 | 3 |
+| C choice, an eligible top-tier agent | 5 | 6 |
+| A choice | 4 | 6 |
+| Publication job's next batch (one unpublished batch of 1,000 items, 10,000 in the project), each minute | 9,403 | 5 |
+| Review item's receipt points, with 200,000 ledger rows of other work, each item page, frame and decision | 200,004 | 4 |
+
+At the review's size (about 1,000 agents asking once a minute, 43.2 million asks a month), each of the C and D choices falls from about 26 billion rows a month to about 0.13 billion while 300 items wait in its slot, the publication job's from about 0.41 billion to about 0.2 million, and the Review item no longer reads the site ledger.
 
 ## Registry sync (minute job)
 
