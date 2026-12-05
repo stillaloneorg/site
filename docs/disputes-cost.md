@@ -63,4 +63,4 @@ The decided page loses accessibility points on the drawn accepted chip's contras
 ## Owed
 
 - Staging: the same requests on remote D1, and Lighthouse mobile on `/review/disputes/D-…` behind sign-in with a real scan on its page copy, at the base → main merge (three runs, median; LCP at most 2.5 s and score at least 95 with the scan at High).
-- Corrections, the Document form and marks, verifiers and `reread`: these come with row 16 (decision 262).
+- Corrections, the Document form and marks, verifiers and `reread`: these come with row 16 (decision 287).
