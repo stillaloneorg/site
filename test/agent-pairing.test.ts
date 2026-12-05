@@ -8,6 +8,7 @@ import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
 import { crashTestDummy, fileRow, fooFighter, thirdChecked } from "./desk-fixtures";
 import { readers, translationFixtures } from "./translation-fixtures";
+import { intake } from "./science-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -438,7 +439,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
   for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/analytics", "/rankings",
-    "/sign-in", "/dashboard", "/agent-setup"]) {
+    "/sign-in", "/dashboard", "/agent-setup", "/account"]) {
     const response = await app.request(origin + path, undefined, mail);
     expect(response.status, path).toBe(200);
     expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
@@ -461,6 +462,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
   keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
   keep("/agent-setup", await browser.get("/agent-setup"));
+  keep("/account", await browser.get("/account"));
   // Row 20: visit each state so the scan reaches every guarded team action.
   keep("team: no team", await browser.get("/account/team"));
   const owner = await DB.prepare("SELECT id FROM people WHERE handle = 'walker'").first<string>("id");
@@ -524,11 +526,16 @@ it("No page holding a guarded form sends no-referrer", async () => {
   }
   await translationFixtures(() => mail).flaggedRound();
   keep("/review/flag", await browser.get("/review/flag?lang=pt"));
+  await intake(undefined, "ships", "open");
+  await DB.exec("UPDATE science_items SET state = 'person', person_label = 'different' WHERE project = 'ships'");
+  keep("/review/science/ships/entry-1", await browser.get("/review/science/ships/entry-1"));
   keep("/terms", await browser.get("/terms"));
+  const patterns = [...guarded].map(path => ({ path, pattern: new RegExp("^" + path.split("/")
+    .map(part => part.startsWith(":") ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/") + "$") }));
   const reached = new Set<string>();
   for (const [label, response] of pages) {
     const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])
-      .filter(action => guarded.has(action));
+      .flatMap(action => patterns.filter(({ pattern }) => pattern.test(action)).map(({ path }) => path));
     if (!actions.length) continue;
     expect(response.headers.get("Referrer-Policy"), label).not.toBe("no-referrer");
     for (const action of actions) reached.add(action);

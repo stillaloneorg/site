@@ -24,6 +24,7 @@ import benchmark from "../src/benchmark/data.json";
 import { type Row } from "../src/benchmark/page";
 import { recommend, type Provider, type Kind } from "../src/benchmark/recommend";
 import { secondReadWords } from "../src/home/work";
+import { batch, intake } from "./science-fixtures";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -255,6 +256,37 @@ async function changeModel(key: string, model: string) {
 }
 
 describe("third reading", () => {
+  it("A science C check older than a waiting third reading is offered first, and a younger one after it", async () => {
+    const s = await setup(), doc = await readPage(s);
+    await db.prepare("UPDATE lines SET opened_at = 200 WHERE unit = ?").bind(doc.page.page).run();
+    const value = batch();
+    value.items = ["older", "younger"].map(id => ({ ...value.items[0], id }));
+    await intake(value, "ships", "open");
+    for (const item of ["older", "younger"]) {
+      for (const [key, result] of [[s.a, "weather"], [s.b, "instrument"]]) {
+        const job = await fixtures.deskReply(key, "ask", { project: "ships" });
+        expect(job.kind).toBe("check");
+        await fixtures.deskReply(key, "send", { lease: job.lease, result,
+          reason: "Observed in the supplied packet", evidence: { quotes: ["Light"] } }, 200, "received");
+      }
+      // Keep events append-only. A recorded B check, rather than item creation, starts C's wait.
+      const recorded = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, ref, detail)
+        SELECT ?, kind, action, ?, person, agent, family, model, ref, detail FROM events
+        WHERE id = (SELECT b_event FROM science_items WHERE project = 'ships' AND id = ?) RETURNING id`)
+        .bind(item === "older" ? 100 : 300, "science-order:" + item, item).first<number>("id");
+      await db.prepare("UPDATE science_items SET b_event = ?, opened_at = 50 WHERE project = 'ships' AND id = ?")
+        .bind(recorded, item).run();
+    }
+    const older = await fixtures.deskReply(s.c);
+    expect(older).toMatchObject({ kind: "check", item: "older" });
+    await fixtures.deskReply(s.c, "send", { lease: older.lease, result: "weather",
+      reason: "Observed in the supplied packet", evidence: { quotes: ["Light"] } }, 200, "received");
+    const third = await fixtures.deskReply(s.c);
+    expect(third).toMatchObject({ kind: "third_reading", document: doc.document });
+    await fixtures.deskReply(s.c, "send", { lease: third.lease, pages: submission(third) }, 200, "received");
+    expect(await fixtures.deskReply(s.c)).toMatchObject({ kind: "check", item: "younger" });
+  });
+
   it("A model outside the list asks", async () => {
     const s = await setup(); await readPage(s);
     await changeModel(s.c, "gpt-6.2-sol");

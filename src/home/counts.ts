@@ -10,6 +10,7 @@ type Waiting = { document: string; pages: number; read: "first" | "second"; barr
 type CollectionCounts = {
   pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number;
   pages_to_read: number; pages_translated: number; lines_open: number; lines_waiting?: number; pages_scan_shown: number;
+  documents_known: number; documents_finished: number;
   second_by_family: Record<Family, number>; oldest: Waiting[];
 };
 type CollectionRow = { collection: string; as_of: number; data: CollectionCounts };
@@ -21,8 +22,12 @@ type HourRow = {
 const noLiveLease = `NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = u.document
   AND ${live.replaceAll("unixepoch()", "?1")})`;
 const openCollection = "p.kind = 'collection' AND p.state = 'open'";
+// Row 16 D-4: paused collections keep a row for the Archive; Home and Work read only open projects' rows.
+const shownCollection = "p.kind = 'collection' AND p.state IN ('open', 'paused')";
 
-// Page and line aggregates stay separate. Waiting reads visit only the two reading states.
+// Page and line aggregates stay separate; so do row 16's document counts (D-4): current documents
+// with no held page, and those of them finished. The publication job writes the finished event and marks the
+// document's pages finished in one batch, so the pages say it without scanning events. Waiting reads visit only the two reading states.
 const collectionSql = `WITH page_counts AS MATERIALIZED (
   SELECT collection, count(*) AS pages_known,
     count(*) FILTER (WHERE state <> 'not_started') AS pages_read_once,
@@ -37,6 +42,11 @@ const collectionSql = `WITH page_counts AS MATERIALIZED (
   SELECT ln.collection, count(*) AS lines_open,
     count(*) FILTER (WHERE ln.third IS NOT NULL) AS lines_waiting FROM lines ln JOIN units w ON w.id = ln.unit
   WHERE ln.status = 'open' AND w.text_use <> 'held' GROUP BY ln.collection
+), document_counts AS MATERIALIZED (
+  SELECT collection, count(*) AS documents_known, count(*) FILTER (WHERE finished) AS documents_finished
+  FROM (SELECT collection, document, min(state = 'finished') AS finished FROM units WHERE document NOT LIKE '%/d000'
+    GROUP BY collection, document HAVING count(*) FILTER (WHERE text_use = 'held') = 0)
+  GROUP BY collection
 ), second_documents AS MATERIALIZED (
   SELECT u.collection, u.document, count(*) AS pages, min(u.a_at) AS oldest_at, min(u.id) AS first_id,
     (SELECT json_group_array(DISTINCT g.a_family) FROM units g
@@ -66,6 +76,7 @@ SELECT p.id, ?1, json_object(
   'pages_read_twice', coalesce(pc.pages_read_twice, 0), 'pages_settled', coalesce(pc.pages_settled, 0),
   'pages_to_read', coalesce(pc.pages_to_read, 0), 'pages_translated', coalesce(pc.pages_translated, 0),
   'lines_open', coalesce(ln.lines_open, 0), 'lines_waiting', coalesce(ln.lines_waiting, 0), 'pages_scan_shown', coalesce(pc.pages_scan_shown, 0),
+  'documents_known', coalesce(dc.documents_known, 0), 'documents_finished', coalesce(dc.documents_finished, 0),
   'second_by_family', json_object(${families.map(family => `'${family}',
     (SELECT coalesce(sum(s.pages), 0) FROM second_documents s WHERE s.collection = p.id
       AND NOT EXISTS (SELECT 1 FROM json_each(s.barred) WHERE value = '${family}'))`).join(", ")}),
@@ -75,7 +86,8 @@ SELECT p.id, ?1, json_object(
         ${families.map((family, i) => `WHEN '${family}' THEN ${i}`).join(" ")} END)))))
     FROM (SELECT * FROM waiting WHERE collection = p.id ORDER BY oldest_at, first_id LIMIT 3)))
 FROM projects p LEFT JOIN page_counts pc ON pc.collection = p.id
-LEFT JOIN line_counts ln ON ln.collection = p.id WHERE ${openCollection}
+LEFT JOIN line_counts ln ON ln.collection = p.id LEFT JOIN document_counts dc ON dc.collection = p.id
+WHERE ${shownCollection}
 ON CONFLICT(collection) DO UPDATE SET as_of = excluded.as_of, data = excluded.data`;
 
 export function isCollectionMinute(at: number) {

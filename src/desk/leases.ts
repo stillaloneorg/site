@@ -1,3 +1,4 @@
+import { scienceChoiceSql, sciencePacket, scienceTaken, sendScience, type ScienceChoice } from "../science/desk";
 import { hash, now, randomId } from "../accounts/session";
 import { topTier } from "../science/rule";
 import { compare } from "./compare";
@@ -111,14 +112,14 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
     a.owner, a.family, a.model, a.effort, p.project AS project_account,
     l.collection AS project, j.state, json_extract(j.data, '$.language') AS language,
     j.kind AS project_kind, j.data ->> '$.translation' AS translation,
-    t.detail ->> '$.round' AS round, t.detail ->> '$.slot' AS slot, t.detail ->> '$.source' AS source,
+    t.detail ->> '$.item' AS item, t.detail ->> '$.round' AS round, t.detail ->> '$.slot' AS slot, t.detail ->> '$.source' AS source,
     e.translation_a, e.translation_b, (e.id IS NOT NULL AND e.ready_at IS NULL AND ${englishSourceUnchanged}
       AND (l.kind <> 'flag_check' OR (e.collection IS l.collection AND e.pages IS NOT NULL AND e.source IS (t.detail ->> '$.source')
         AND e.arbitration IS (t.detail ->> '$.arbitration')))) AS source_unchanged,
     (?2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM projects WHERE id = ?2
       AND (state = 'open' OR (state = 'approved' AND kind = 'collection' AND p.project IS 1)))) AS choice_closed,
     u.id AS page, u.holder_page, u.document AS page_document,
-    CASE WHEN ${readable} THEN u.scan_use END AS scan_use, u.scan_sha256, u.holder_url
+    CASE WHEN ${readable} THEN u.scan_use END AS scan_use, coalesce(u.scan_read_sha256, u.scan_sha256) AS scan_sha256, u.holder_url
     FROM (SELECT 1) LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner
     LEFT JOIN leases l ON l.agent = a.id AND ${live} LEFT JOIN projects j ON j.id = l.collection
     LEFT JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
@@ -129,7 +130,7 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
       refusal: "removed" | "paused" | "held" | null; lease: string | null; document: string; project: string;
       owner: string; family: string; model: string; effort: string | null; project_account: number;
       language: string; state: string; expires_at: number; choice_closed: number; page: string | null;
-      kind: "reading" | "second_reading" | "third_reading" | "cutting" | "translation" | "arbitration" | "flag_check";
+      kind: "reading" | "second_reading" | "third_reading" | "cutting" | "translation" | "arbitration" | "flag_check" | "check"; item: string;
       project_kind: string; translation: number; round: string; slot: string; source: string;
       translation_a: number | null; translation_b: number | null; source_unchanged: number;
       page_document: string; holder_page: number; scan_use: string | null; scan_sha256: string; holder_url: string;
@@ -153,6 +154,12 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
       return { reply: { status: row.lease === taken ? "leased" : "lease_held", lease: row.lease, expires_at: row.expires_at,
         kind: row.kind, document: row.document, project: row.project, language: row.language, round: row.round, passages } } as const;
     }
+    if (row.kind === "check") {
+      if (row.project_kind !== "checking") return { reply: { status: "project_paused" } } as const;
+      return { reply: { ...await sciencePacket(db, row.project, row.item, row.slot, origin),
+        status: row.lease === taken ? "leased" : "lease_held", lease: row.lease, expires_at: row.expires_at,
+        kind: "check", project: row.project, language: row.language, item: row.item } } as const;
+    }
     const pages = results.flatMap(u => u.page && (row.kind === "cutting" || u.scan_use) ? [{
       page: u.page, holder_page: u.holder_page,
       ...(u.scan_use === "shown" ? { scan: origin + "/desk/scan?page=" + encodeURIComponent(u.page), scan_sha256: u.scan_sha256 }
@@ -174,9 +181,9 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
   let job = await currentJob(db, scans, agent, origin);
   if (job.reply) return job.reply;
   if (project !== undefined) {
-    const state = typeof project === "string" && await db.prepare("SELECT state FROM projects WHERE id = ? AND kind = 'collection'").bind(project).first("state");
+    const state = typeof project === "string" && await db.prepare("SELECT state, kind FROM projects WHERE id = ? AND kind IN ('collection','checking')").bind(project).first<{ state: string; kind: string }>();
     if (!state) return { status: "bad_submission", field: "project" } as const;
-    if (!(state === "open" || (state === "approved" && job.caller.project_account === 1))) return { status: "project_paused" } as const;
+    if (!(state.state === "open" || (state.state === "approved" && state.kind === "collection" && job.caller.project_account === 1))) return { status: "project_paused" } as const;
   }
   const { cuttingChoiceSql, cuttingTaken } = await import("./cutting");
   const { thirdChoiceSql, thirdTaken } = await import("./third");
@@ -228,18 +235,37 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
         }
       }
     }
-    const third = !cut && !second && !english && topTier(job.caller!.model)
+    let science: ScienceChoice | null = null;
+    if (!cut && !second && !english) {
+      science = await db.prepare(scienceChoiceSql("d", project != null)).bind(...args).first<ScienceChoice>();
+    }
+    const third = !cut && !second && !english && !science && topTier(job.caller!.model)
       ? await db.prepare(thirdChoiceSql).bind(...args).first<{ collection: string; document: string; opened_at: number }>() : null;
-    const flag = !cut && !second && !english && topTier(job.caller!.model)
+    const flag = !cut && !second && !english && !science && topTier(job.caller!.model)
       ? await db.prepare(flagCheckChoiceSql).bind(...args).first<import("./flag-check").FlagCheckChoice>() : null;
+    const scienceC = !cut && !second && !english && !science
+      ? await db.prepare(scienceChoiceSql("c", project != null)).bind(...args).first<ScienceChoice>() : null;
+    // D-4 / D-11: oldest wait wins; equal ages keep third reading, flag check, then science C.
     const flagFirst = flag !== null && (third === null || flag.opened_at < third.opened_at);
-    const choice = cut ?? second ?? english ?? (flagFirst ? flag : third) ?? await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
+    const thirdCheck = flagFirst ? flag : third;
+    if (scienceC && (thirdCheck === null || scienceC.opened_at! < thirdCheck.opened_at)) science = scienceC;
+    const agentCheck = science ? null : thirdCheck;
+    if (!cut && !second && !english && !science && !agentCheck) {
+      science = await db.prepare(scienceChoiceSql("b", project != null)).bind(...args).first<ScienceChoice>();
+    }
+    const reading = cut || second || english || science || agentCheck ? null
+      : await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
+    if (!cut && !second && !english && !science && !agentCheck && !reading) {
+      science = await db.prepare(scienceChoiceSql("a", project != null)).bind(...args).first<ScienceChoice>();
+    }
+    const choice = cut ?? second ?? english ?? science ?? agentCheck ?? reading;
     if (!choice) break;
     const id = randomId(16);
     try {
       await write(db, "lease", id + ":taken", "file" in choice ? cuttingTaken(db, agent, choice.collection, choice.file, id)
         : second ? secondTaken(db, agent, second.collection, second.document, id, now(), winningKeys)
         : english ? englishTaken(db, agent, english, id, pin!)
+        : science ? scienceTaken(db, agent, science, id)
         : flagFirst ? flagCheckTaken(db, agent, flag!, id)
         : third ? thirdTaken(db, agent, third.collection, third.document, id) : [
         db.prepare(`WITH pages AS (SELECT json_group_object(u.id, u.scan_use) AS offered, count(*) AS n
@@ -257,7 +283,7 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
             THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
             json_object('expires_at', unixepoch() + 1200, 'pages', json(pages.offered))
           FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
-          .bind(agent, choice.collection, choice.document, id),
+          .bind(agent, choice.collection, reading!.document, id),
         db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at)
           SELECT ref, agent, collection, document, at, at + 1200 FROM events WHERE kind = 'lease' AND idem_key = ?`).bind(id + ":taken"),
       ]);
@@ -300,7 +326,7 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
   if (reason === "boundary") {
     const kind = await db.prepare("SELECT kind FROM leases WHERE id = ? AND agent = ?").bind(lease, agent).first("kind");
     if (!kind) return { status: "not_your_lease" } as const;
-    if (kind === "cutting" || kind === "translation" || kind === "arbitration" || kind === "third_reading" || kind === "flag_check") return { status: "bad_submission", field: "reason" } as const;
+    if (kind === "cutting" || kind === "translation" || kind === "arbitration" || kind === "third_reading" || kind === "flag_check" || kind === "check") return { status: "bad_submission", field: "reason" } as const;
   } else if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
     return { status: "bad_submission", field: "reason" } as const;
   }
@@ -332,7 +358,9 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
 }
 
 export async function scan(db: D1Database, agent: string, page: string) {
-  return db.prepare(`SELECT 'scans/' || u.file || '/p' || printf('%03d', u.holder_page) AS object, u.scan_sha256
+  return db.prepare(`SELECT 'scans/' || u.file || '/p' || printf('%03d', u.holder_page)
+      || CASE WHEN u.scan_read_sha256 IS NOT NULL THEN '.read' ELSE '' END AS object,
+    coalesce(u.scan_read_sha256, u.scan_sha256) AS scan_sha256
     FROM units u JOIN leases l ON l.agent = ?1 AND ${live}
     JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
     JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner JOIN projects j ON j.id = l.collection
@@ -365,7 +393,7 @@ const missingLink = "(u.scan_use = 'holder_link' AND u.holder_url IS NULL)";
 const changedUse = `SELECT m.key FROM json_each(?) m LEFT JOIN units u ON u.id = m.key
   WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT m.value OR ${missingLink} LIMIT 1`;
 export const scanChanged = `u.text_use IS NOT 'publish' OR u.scan_use IS NOT (input.value ->> '$.scan_use')
-  OR ${missingLink} OR (u.scan_use = 'shown' AND u.scan_sha256 IS NOT (input.value ->> '$.scan_sha256'))`;
+  OR ${missingLink} OR (u.scan_use = 'shown' AND coalesce(u.scan_read_sha256, u.scan_sha256) IS NOT (input.value ->> '$.scan_sha256'))`;
 const changedPage = `SELECT input.value ->> '$.page' FROM json_each(?3) input
   LEFT JOIN units u ON u.id = input.value ->> '$.page' WHERE ${scanChanged} LIMIT 1`;
 
@@ -452,7 +480,8 @@ async function sendOutcome(db: D1Database, lease: string, agent: string, kind: s
   return null;
 }
 
-export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown, flags?: unknown) {
+export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown,
+  flags?: unknown, result?: unknown, reason?: unknown, evidence?: unknown) {
   const row = await db.prepare(`SELECT l.kind, l.document, json_extract(t.detail, '$.pages') AS offered,
     l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
     FROM leases l JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
@@ -463,6 +492,7 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   const submitted = row.action === "submitted";
   if (!submitted && (row.ending !== null || row.expired)) return { status: "lease_expired" } as const;
 
+  if (row.kind === "check") return sendScience(db, agent, lease, result, reason, evidence, submitted);
   if (row.kind === "cutting") {
     const { sendCut } = await import("./cutting");
     return sendCut(db, agent, lease, row.document, row.offered, documents, submitted);

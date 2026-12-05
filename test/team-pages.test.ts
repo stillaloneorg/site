@@ -559,6 +559,22 @@ it("The Team tab follows the drawing: own-row count only, no note on the founder
   expect(lonely).not.toContain("<aside");
 });
 
+it("Roster handles link to profiles and the Profile, Team and Account tabs link both pages (rows 20 and 21)", async () => {
+  const X = await team("Southern Cross");
+  const reader = await person("linked_reader"); await member(reader, X.id);
+  await env.DB.prepare("UPDATE people SET project = 1 WHERE id = ?").bind(X.person).run();
+  const roster = await get(`/team/${X.id}`);
+  expect(roster).toContain('<a href="/@linked_reader">@linked_reader</a>');
+  // A project account has no public profile (it answers 404), so its handle stays text.
+  expect(roster).toContain("@founder");
+  expect(roster).not.toContain('href="/@founder"');
+  const tab = await get("/account/team", reader.browser);
+  expect(tab).toContain('<a class="tab" href="/account">Profile</a>');
+  expect(tab).toContain('<a class="tab" href="/account#account">Account</a>');
+  expect(await get("/account", reader.browser)).toContain('<a href="/account/team">Team</a>');
+  expect(await get("/@linked_reader")).toContain(`<a class="pc-team-name" href="/team/${X.id}">Southern Cross</a>`);
+});
+
 it("The Team stylesheet stays within its byte budget", () => {
   expect(new TextEncoder().encode(teamsCss).length).toBeLessThanOrEqual(6400);
 });

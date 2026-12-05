@@ -52,7 +52,7 @@ export async function deleteAccount(db: D1Database, { person, at = Math.floor(Da
       db.prepare("DELETE FROM sign_in_links WHERE email = (SELECT email FROM people WHERE id = ?)").bind(person),
       db.prepare("DELETE FROM pending_sign_ups WHERE person = ?1 OR email = (SELECT email FROM people WHERE id = ?1)").bind(person),
       db.prepare("DELETE FROM sessions WHERE person = ?").bind(person),
-      db.prepare(`UPDATE people SET handle = NULL, email = NULL, github_id = NULL, display_name = NULL, deleted_at = ?
+      db.prepare(`UPDATE people SET handle = NULL, email = NULL, github_id = NULL, display_name = NULL, line = NULL, links = NULL, deleted_at = ?
         WHERE id = ?`).bind(at, person),
     ]);
   } catch (error) {

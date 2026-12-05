@@ -251,7 +251,9 @@ it("Nothing of the seed is in D1 or the nightly export", async () => {
   await addPage(f1, 1, text);
   async function snapshot() {
     const tables = await query.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'
-      AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' ORDER BY name`);
+      AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'
+      AND NOT EXISTS (SELECT 1 FROM sqlite_master v WHERE v.type = 'table'
+        AND v.sql LIKE 'CREATE VIRTUAL TABLE%' AND sqlite_master.name GLOB v.name || '_*') ORDER BY name`);
     return Promise.all(tables.map(async ({ name }) => ({ name, rows: await query.all(`SELECT * FROM "${name}"`) })));
   }
   const before = await snapshot();

@@ -9,7 +9,7 @@ export type Period = "month" | "all";
 export type Scope = { view: View; period: Period; collection: string | null };
 
 // The one place rows 12, 18 and 30 open their boards.
-export const openedKinds: readonly Kind[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check"];
+export const openedKinds: readonly Kind[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check", "check", "science_decision"];
 export const boards: readonly { id: BoardId; title: string; kinds: readonly Kind[]; places: number }[] = [
   { id: "overall", title: "Overall", places: 20, kinds: [
     "reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check",
