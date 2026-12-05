@@ -81,7 +81,8 @@ export async function writeCsvs(db: D1Database, bucket: R2Bucket, S: number, env
   notes: string[], sizes: { putSize?: number; partSize?: number } = {}) {
   const keys = new Set<string>();
   let written = 0;
-  for (const collection of await publicCollections(db, S)) {
+  const collections = await publicCollections(db, S);
+  for (const collection of collections) {
     const key = `site/data/${collection.id}.csv`;
     try {
       // The CSV carries its collection's coverage, which the Collection page reads with its one head lookup.
@@ -94,5 +95,15 @@ export async function writeCsvs(db: D1Database, bucket: R2Bucket, S: number, env
       catch { notes.push(`csv ${collection.id} lookup failed`); }
     }
   }
+  // A collection with no public document left loses its CSV the same night.
+  try {
+    const kept = new Set(collections.map(collection => `site/data/${collection.id}.csv`));
+    let cursor: string | undefined;
+    do {
+      const listed = await bucket.list({ prefix: "site/data/", cursor });
+      for (const object of listed.objects) if (!kept.has(object.key)) await bucket.delete(object.key);
+      cursor = listed.truncated ? listed.cursor : undefined;
+    } while (cursor);
+  } catch { notes.push("csv cleanup failed"); }
   return { keys, written };
 }

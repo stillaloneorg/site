@@ -1335,6 +1335,19 @@ describe("Nightly public exports", () => {
     expect((await bucket().list({ prefix: "site/" })).objects).toHaveLength(5);
   });
 
+  // Mutation: writeCsvs leaves the CSV of a collection whose last public document is held, or deletes another collection's.
+  it("A collection whose last public document is held loses its CSV on the next run", async () => {
+    const held = await copy(1);
+    await collection("br-records"); await copy(2, { collection: "br-records" });
+    await run();
+    expect((await get("/data/us-records.csv")).status).toBe(200);
+    await db.prepare("UPDATE units SET text_use = ? WHERE document = ?").bind("held", held).run();
+    await run(bucket(), {}, true, S + 10);
+    expect((await get("/data/us-records.csv")).status).toBe(404);
+    expect(await bucket().head("site/data/us-records.csv")).toBeNull();
+    expect((await get("/data/br-records.csv")).status).toBe(200);
+  });
+
   // Mutation: csvRows selects old revisions, exposes excerpt, drops a listed column, or reconstructs the archive path.
   it("CSV has the exact header and one ordered row per current public copy", async () => {
     await copy(2); await copy(1); await copy(1, { revision: 2, title: "Revised report" });
