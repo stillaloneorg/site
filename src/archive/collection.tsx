@@ -10,7 +10,6 @@ import { documentState, documentWords, fileDocuments } from "./state";
 import { parseOriginal } from "./text";
 import { Band, languageName } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
-import { currentPublicCopy } from "../discovery/fields";
 import { exportIsFresh } from "../discovery/serve";
 
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
@@ -167,15 +166,9 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
     try {
       const object = await c.env.EXPORTS.head(`site/data/${project.id}.csv`);
       csv = !!object && exportIsFresh(object);
-    } catch { /* An unavailable export has no download link. */ }
-    try {
-      const years = await c.env.DB.prepare(`SELECT min(substr(c.date, 1, 4)) AS first, max(substr(c.date, 1, 4)) AS last
-        FROM copies c WHERE ${currentPublicCopy} AND c.collection = ?
-        AND (c.date GLOB '[0-9][0-9][0-9][0-9]' OR c.date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'
-          OR c.date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
-        GROUP BY c.collection`).bind(now(), project.id).first<{ first: string; last: string }>();
-      if (years) coverage = years.first === years.last ? years.first : years.first + "/" + years.last;
-    } catch { /* A failed date read leaves coverage out. */ }
+      // The nightly job stores the collection's coverage on its CSV.
+      if (csv) coverage = object!.customMetadata?.coverage;
+    } catch { /* An unavailable export has no download link and no coverage. */ }
   }
   const shownDocuments = documents?.documents.filter(row => row.found) ?? [];
   const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: data.title,

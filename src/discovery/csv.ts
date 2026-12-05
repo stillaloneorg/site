@@ -5,11 +5,14 @@ import { siteOrigin } from "./site";
 export const csvPutSize = 5 * 1024 * 1024;
 export const csvPartSize = 10 * 1024 * 1024;
 export const csvHeader = "id,title_en,summary,doc_type,doc_date,sightings,event_date,place,region,country,conclusion,named_case,page_url,git_path\r\n";
-export type PublicCollection = { id: string; title: string; holder: string; documents: number };
+export type PublicCollection = { id: string; title: string; holder: string; documents: number; first: string | null; last: string | null };
 
+// first and last are the years of the documents' own dates, the Collection page's coverage.
 export async function publicCollections(db: D1Database, S: number): Promise<PublicCollection[]> {
+  const year = `CASE WHEN c.date GLOB '[0-9][0-9][0-9][0-9]' OR c.date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'
+    OR c.date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' THEN substr(c.date, 1, 4) END`;
   return (await db.prepare(`SELECT p.id, p.data ->> '$.title' AS title, p.data ->> '$.holder' AS holder,
-    count(*) AS documents FROM projects p JOIN copies c ON c.collection = p.id
+    count(*) AS documents, min(${year}) AS first, max(${year}) AS last FROM projects p JOIN copies c ON c.collection = p.id
     WHERE ${currentPublicCopy} GROUP BY p.id ORDER BY p.id`).bind(S).all<PublicCollection>()).results;
 }
 
@@ -21,7 +24,7 @@ function field(value: string | number | null): string {
 // R2 needs a known length for PUT. Keep one fixed buffer; switch to multipart
 // once the single-PUT threshold is crossed, without collecting the whole CSV.
 export async function writeCsv(bucket: R2Bucket, key: string, rows: AsyncIterable<string>,
-  putSize = csvPutSize, partSize = csvPartSize): Promise<void> {
+  putSize = csvPutSize, partSize = csvPartSize, customMetadata: Record<string, string> = {}): Promise<void> {
   if (!Number.isInteger(putSize) || !Number.isInteger(partSize) || putSize < 1 || partSize < putSize) throw new Error("invalid CSV sizes");
   const buffer = new Uint8Array(partSize), encoder = new TextEncoder();
   let used = 0, upload: R2MultipartUpload | undefined;
@@ -33,7 +36,7 @@ export async function writeCsv(bucket: R2Bucket, key: string, rows: AsyncIterabl
         const length = Math.min(buffer.length - used, bytes.length - offset);
         buffer.set(bytes.subarray(offset, offset + length), used);
         used += length; offset += length;
-        if (used >= putSize && !upload) upload = await bucket.createMultipartUpload(key);
+        if (used >= putSize && !upload) upload = await bucket.createMultipartUpload(key, { customMetadata });
         if (used === partSize) {
           parts.push(await upload!.uploadPart(parts.length + 1, buffer));
           used = 0;
@@ -43,7 +46,7 @@ export async function writeCsv(bucket: R2Bucket, key: string, rows: AsyncIterabl
     if (upload) {
       if (used) parts.push(await upload.uploadPart(parts.length + 1, buffer.subarray(0, used)));
       await upload.complete(parts);
-    } else await bucket.put(key, buffer.subarray(0, used));
+    } else await bucket.put(key, buffer.subarray(0, used), { customMetadata });
   } catch (error) {
     if (upload) await upload.abort().catch(() => {});
     throw error;
@@ -81,7 +84,9 @@ export async function writeCsvs(db: D1Database, bucket: R2Bucket, S: number, env
   for (const collection of await publicCollections(db, S)) {
     const key = `site/data/${collection.id}.csv`;
     try {
-      await writeCsv(bucket, key, csvRows(db, S, collection.id, environment), sizes.putSize, sizes.partSize);
+      // The CSV carries its collection's coverage, which the Collection page reads with its one head lookup.
+      const coverage: Record<string, string> = collection.first === null ? {} : { coverage: collection.first === collection.last ? collection.first : collection.first + "/" + collection.last };
+      await writeCsv(bucket, key, csvRows(db, S, collection.id, environment), sizes.putSize, sizes.partSize, coverage);
       written++; keys.add(key);
     } catch {
       notes.push(`csv ${collection.id} failed`);

@@ -11,4 +11,14 @@ CREATE TABLE browse_pages (
   snapshot INTEGER NOT NULL
 );
 
+-- Each browse list, filtered or not, in pages of at most 50 document ids, written by the nightly job for its snapshot.
+CREATE TABLE browse_lists (
+  path TEXT NOT NULL,
+  filter TEXT NOT NULL,
+  page INTEGER NOT NULL,
+  snapshot INTEGER NOT NULL,
+  documents TEXT NOT NULL,
+  PRIMARY KEY (path, filter, page, snapshot)
+) WITHOUT ROWID;
+
 -- No copies indexes here: description columns belong to the sibling; task 5.3 adds indexes from measured plans.

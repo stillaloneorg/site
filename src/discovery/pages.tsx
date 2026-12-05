@@ -127,13 +127,17 @@ export async function browsePage(c: Context<AccountEnv>) {
   };
   const canonical = url.origin + path + (!filter && page > 1 ? "?page=" + page : "");
   if (!row.indexable && c.env.ENVIRONMENT === "production") c.header("X-Robots-Tag", "noindex");
+  // The nightly job stored this page's ids in order; the live read drops any that stopped being public since.
+  const listed = await c.env.DB.prepare("SELECT documents FROM browse_lists WHERE path = ? AND filter = ? AND page = ? AND snapshot = ?")
+    .bind(path, filter ? filter.join("=") : "", page, row.snapshot).first<{ documents: string }>();
+  const ids: string[] = listed ? JSON.parse(listed.documents) : [], order = new Map(ids.map((id, i) => [id, i]));
   const [condition, value] = membership(row), narrowed = filter && filterCondition(...filter);
-  const cards = (await c.env.DB.prepare(`SELECT c.document, c.collection, c.language,
+  const cards = !ids.length ? [] : (await c.env.DB.prepare(`SELECT c.document, c.collection, c.language,
     ${descriptionColumns.map(column => "c." + column).join(", ")},
     (SELECT count(*) FROM units WHERE document = c.document) AS pages FROM copies c
-    WHERE ${currentPublicCopy} AND ${condition} ${narrowed ? "AND " + narrowed[0] : ""}
-    ORDER BY (event_date IS NULL OR event_date = ''), event_date, document LIMIT ? OFFSET ?`)
-    .bind(row.snapshot, value, ...(narrowed ? [narrowed[1]] : []), 50, offset).all<Card>()).results;
+    WHERE c.document IN (SELECT value FROM json_each(?)) AND ${currentPublicCopy} AND ${condition} ${narrowed ? "AND " + narrowed[0] : ""}`)
+    .bind(JSON.stringify(ids), row.snapshot, value, ...(narrowed ? [narrowed[1]] : [])).all<Card>()).results
+    .sort((a, b) => order.get(a.document)! - order.get(b.document)!);
   const titles = new Map<string, string>();
   if (cards.length) {
     const projects = await c.env.DB.prepare("SELECT id, data FROM projects WHERE id IN (SELECT value FROM json_each(?))")

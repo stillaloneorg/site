@@ -28,7 +28,7 @@
 
 - [ ] 5.1 Deploy to staging; trigger the `discovery` job once; check R8 and the R2 keys.
 - [ ] 5.2 Check `robots.txt`, `llms.txt`, a browse page, a CSV and the headers on staging (staging serves no sitemap; the snapshot test covers it).
-- [ ] 5.3 Measure the run on staging (rows read and written, query count and duration, R2 operations, CPU ms, wall time, peak memory) and the deepest browse page's query plan and `rows_read`; keep only the indexes the plans use; scale to 200,000 documents in `docs/discoverability-cost.md`; if any figure leaves the allowance, bring the dollars a month to Fred before launch (P155).
+- [ ] 5.3 Measure the run on staging (rows read and written, query count and duration, R2 operations, CPU ms, wall time, peak memory) and the deepest browse page's query plan and `rows_read`; keep only the indexes the plans use; scale to 200,000 documents in `docs/discoverability-cost.md`; if any figure leaves the allowance, bring the dollars a month to Fred before launch (P155). The browse step's ordered keyset read is the nightly's largest (decision 338): add the sibling-column index in the cards' order and measure it here.
 
 ## 6. At launch (production)
 

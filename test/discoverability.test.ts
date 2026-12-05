@@ -512,12 +512,12 @@ describe("Nightly browse summaries", () => {
     expect(await rows("SELECT * FROM browse_pages")).toEqual([]);
   });
 
-  // Mutation: rebuildBrowsePages stops at 5000, uses OFFSET, or selects transcription/free-text columns instead of the seven inputs.
+  // Mutation: rebuildBrowsePages stops at 5000, uses OFFSET, continues from the id alone, or selects transcription/free-text columns instead of the seven inputs.
   it("Keyset reads continue after five thousand documents and select only summary inputs", async () => {
     const inputs: { document: string; event_date: null; region: null; sighting_country: null;
-      conclusion: null; named_case: string | null; sightings: string }[] = Array.from({ length: 5000 }, (_, n) => ({
+      conclusion: null; named_case: string | null; sightings: string; undated: number; dated: string }[] = Array.from({ length: 5000 }, (_, n) => ({
         document: "document-" + String(n).padStart(5, "0"), event_date: null, region: null,
-        sighting_country: null, conclusion: null, named_case: null, sightings: "none",
+        sighting_country: null, conclusion: null, named_case: null, sightings: "none", undated: 1, dated: "",
       }));
     const tail = { ...inputs[0], document: "document-05000", named_case: "Last case (1957)" };
     const reads: { sql: string; bound: unknown[] }[] = [];
@@ -533,15 +533,47 @@ describe("Nightly browse summaries", () => {
       return typeof value === "function" ? value.bind(target) : value;
     } });
     expect(await rebuildBrowsePages(paged, S)).toBe(2);
-    expect(reads.map(read => read.bound)).toEqual([[S, "", 5000], [S, "document-04999", 5000]]);
+    expect(reads.map(read => read.bound)).toEqual([[S, 0, "", "", 5000], [S, 1, "", "document-04999", 5000]]);
     for (const { sql } of reads) {
       expect(sql).not.toMatch(/\bOFFSET\b/i);
       expect(sql.split("FROM copies c")[0].replace(/\s+/g, " ").trim()).toBe(
-        "SELECT c.document, c.event_date, c.region, c.sighting_country, c.conclusion, c.named_case, c.sightings");
-      expect(sql).toContain("ORDER BY c.document LIMIT ?");
+        "SELECT c.document, c.event_date, c.region, c.sighting_country, c.conclusion, c.named_case, c.sightings, "
+        + "coalesce(c.event_date, '') = '' AS undated, coalesce(c.event_date, '') AS dated");
+      expect(sql).toContain("ORDER BY undated, dated, c.document LIMIT ?");
     }
     expect(await browse("/cases/last-case-1957")).toMatchObject({ documents: 1, indexable: 1 });
     expect((await browse("/sightings")).documents).toBe(1);
+  });
+
+  // Mutation: rebuildBrowsePages writes lists in id order or one statement per list, skips a filtered list, files a stateless US document under its state filter, or keeps an older night's lists.
+  it("Lists keep the cards' order fifty ids to a row with each filter and replace the previous night's", async () => {
+    const id = (n: number) => "d" + String(n).padStart(2, "0");
+    await copy(id(0), { event_date: "" });
+    // Dates fall as ids rise, so the cards' order is the reverse of the id order.
+    for (let n = 1; n <= 51; n++) await copy(id(n), { event_date: "1952-" + (100 - n), region: n === 1 ? null : "US-NM" });
+    const spy = vi.spyOn(db, "prepare");
+    try {
+      await rebuildBrowsePages(db, S);
+      // All 25 list rows go in one bulk statement.
+      expect(spy.mock.calls.filter(([sql]) => sql.includes("INSERT OR REPLACE INTO browse_lists"))).toHaveLength(1);
+    } finally { spy.mockRestore(); }
+    const lists = (path: string, filter = "") => rows("SELECT page, snapshot, documents FROM browse_lists WHERE path = ? AND filter = ? ORDER BY page", path, filter);
+    const dated = Array.from({ length: 51 }, (_, n) => id(51 - n));
+    expect(await lists("/sightings/place/us")).toEqual([
+      { page: 1, snapshot: S, documents: JSON.stringify(dated.slice(0, 50)) },
+      { page: 2, snapshot: S, documents: JSON.stringify([id(1), id(0)]) },
+    ]);
+    expect(await lists("/sightings/place/us", "conclusion=unidentified")).toEqual(await lists("/sightings/place/us"));
+    expect(await lists("/sightings/year/1952", "place=us")).toEqual([{ page: 1, snapshot: S, documents: JSON.stringify([id(1)]) }]);
+    expect((await browse("/sightings/year/1952")).header.facets.place).toEqual({ "us-nm": 50, us: 1 });
+    expect(await lists("/sightings/year/1952", "place=us-nm")).toEqual([{ page: 1, snapshot: S, documents: JSON.stringify(dated.slice(0, 50)) }]);
+    expect(await lists("/sightings/decade/1950s", "conclusion=unidentified")).toEqual([
+      { page: 1, snapshot: S, documents: JSON.stringify(dated.slice(0, 50)) },
+      { page: 2, snapshot: S, documents: JSON.stringify([id(1)]) },
+    ]);
+    expect(await rows("SELECT * FROM browse_lists WHERE path = ?", "/sightings")).toEqual([]);
+    await rebuildBrowsePages(db, S + 10);
+    expect(await rows("SELECT DISTINCT snapshot FROM browse_lists")).toEqual([{ snapshot: S + 10 }]);
   });
 
   // Mutation: scheduled omits the discovery case, shares it with the minute cron, or wrangler drops an existing cron.
@@ -592,6 +624,11 @@ describe("Sightings pages and their incoming links", () => {
       .bind(file + "/p" + String(n).padStart(3, "0"), collection, file, document, n, "not_started", "publish", "none", 0, 0).run();
     return document;
   }
+  // Stores a browse list as the nightly job would, fifty ids to a row.
+  async function listed(path: string, ids: string[], filter = "") {
+    for (let i = 0; i < ids.length; i += 50) await db.prepare("INSERT INTO browse_lists (path, filter, page, snapshot, documents) VALUES (?, ?, ?, ?, ?)")
+      .bind(path, filter, i / 50 + 1, S, JSON.stringify(ids.slice(i, i + 50))).run();
+  }
   const get = (path: string, production = true) => app.request(origin + path, undefined,
     { ...testEnv(), ENVIRONMENT: production ? "production" as const : "staging" as const });
   const body = async (path: string) => { const response = await get(path); expect(response.status, path).toBe(200); return response.text(); };
@@ -614,10 +651,12 @@ describe("Sightings pages and their incoming links", () => {
     expect(await links(await body("/sightings"), ".sg-chips a")).toEqual([countryPath]);
   });
 
-  // Mutation: browsePage keeps page=1 in canonical, drops page=2, changes LIMIT/OFFSET, or reverses the date/id ordering.
+  // Mutation: browsePage keeps page=1 in canonical, drops page=2, or reads another page's stored list.
   it("Fifty one documents have fifty cards then one with clean and self canonical addresses and the drawn pager", async () => {
     await page(countryPath, { documents: 51 });
-    for (let n = 51; n >= 1; n--) await copy(n, { event_date: n === 51 ? null : "1952" });
+    const ids: string[] = [];
+    for (let n = 51; n >= 1; n--) ids.unshift(await copy(n, { event_date: n === 51 ? null : "1952" }));
+    await listed(countryPath, ids);
     const first = await body(countryPath + "?page=1"), second = await body(countryPath + "?page=2");
     expect((await elements(first, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + countryPath);
     expect((await elements(second, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + countryPath + "?page=2");
@@ -678,7 +717,9 @@ describe("Sightings pages and their incoming links", () => {
   // Mutation: browsePage uses the row count for filtered paging, canonicalizes to the filter, or removes nofollow from rail links.
   it("One filter narrows cards and paging while the canonical stays on unfiltered page one", async () => {
     await page(countryPath, { documents: 100, facets: { decade: { "1950s": 51, "1960s": 49 }, conclusion: { unidentified: 51 } } });
-    for (let n = 1; n <= 52; n++) await copy(n, { event_date: n === 52 ? "1964" : "1952" });
+    const ids: string[] = [];
+    for (let n = 1; n <= 52; n++) ids.push(await copy(n, { event_date: n === 52 ? "1964" : "1952" }));
+    await listed(countryPath, ids.slice(0, 51), "decade=1950s");
     const html = await body(countryPath + "?decade=1950s&page=2");
     expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + countryPath);
     expect(await links(html, ".rs-card h3 a")).toEqual(["/archive/" + file + "/d051"]);
@@ -697,7 +738,9 @@ describe("Sightings pages and their incoming links", () => {
     await page("/sightings/year/1952", { kind: "year", value: "1952", documents: 3, facets: { conclusion: { aircraft: 1 }, place: { br: 1, "us-nm": 1 } } });
     const br = await copy(1, { sighting_country: "BR", region: null, conclusion: "aircraft" });
     const nm = await copy(2);
-    await copy(3, { region: "US-TX" });
+    const tx = await copy(3, { region: "US-TX" });
+    // Each stored list holds all three, so only the live filter narrows them.
+    for (const filter of ["place=br", "place=us-nm", "conclusion=aircraft"]) await listed("/sightings/year/1952", [br, nm, tx], filter);
     for (const [query, document, label] of [["place=br", br, "Brazil"], ["place=us-nm", nm, "New Mexico"], ["conclusion=aircraft", br, "Explained as aircraft"]]) {
       const html = await body("/sightings/year/1952?" + query);
       expect(await links(html, ".rs-card h3 a")).toEqual(["/archive/" + document]);
@@ -725,10 +768,10 @@ describe("Sightings pages and their incoming links", () => {
   it("Live cards drop held withdrawn superseded and newer documents while the nightly count stays", async () => {
     await page(countryPath, { documents: 4 });
     const held = await copy(1), withdrawn = await copy(2);
-    await copy(3);
+    const superseded = await copy(3);
     await copy(3, { revision: 2, sighting_country: "BR" });
     const kept = await copy(4);
-    await copy(5, { finished_at: S + 1 });
+    await listed(countryPath, [held, withdrawn, superseded, kept, await copy(5, { finished_at: S + 1 })]);
     await db.prepare("UPDATE units SET text_use = ? WHERE document = ?").bind("held", held).run();
     await db.prepare("UPDATE copies SET state = ? WHERE document = ?").bind("failed", withdrawn).run();
     const html = await body(countryPath);
@@ -742,9 +785,10 @@ describe("Sightings pages and their incoming links", () => {
       ["/sightings/year/1952", { kind: "year", value: "1952" }], ["/sightings/decade/1950s", { kind: "decade", value: "1950s" }],
       ["/sightings/conclusion/unidentified", { kind: "conclusion", value: "unidentified" }], ["/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" }]];
     const one = await copy(1), several = await copy(2, { sightings: "several" });
-    await copy(3, { sightings: "none", conclusion: "open", named_case: null });
+    const none = await copy(3, { sightings: "none", conclusion: "open", named_case: null });
     for (const [path, options] of paths) {
       await page(path, options);
+      await listed(path, [one, several, none]);
       expect(await links(await body(path), ".rs-card h3 a")).toEqual((options.kind === "case" || options.kind === "conclusion" ? [one, several] : [one]).map(id => "/archive/" + id));
     }
   });
@@ -789,6 +833,7 @@ describe("Sightings pages and their incoming links", () => {
   it("Cards use the shown summary and facts and structured data describes exactly the rendered list", async () => {
     await page(statePath, { kind: "state", value: "nm" });
     const document = await copy(1, { summary_reported_at: S, language: "pt" });
+    await listed(statePath, [document]);
     const html = await body(statePath), json = structured(html);
     expect((await elements(html, ".sg-sum"))[0].text).toBe("A checked facts sentence.");
     expect((await elements(html, ".rs-facts"))[0].text).toBe("1952-07-01 · Records office · Portuguese · " + document);
@@ -891,18 +936,22 @@ describe("Sightings pages and their incoming links", () => {
     expect((await elements(html, "span.tg")).map(el => el.text)).toEqual(["dateLabel date", "placeLabel place", "caseLabel case"]);
   });
 
-  // Mutation: browsePage reads cards or collection titles per document instead of in one bounded query each.
-  it("A browse view reads one summary row and one bounded card query with one registry title query", async () => {
-    await page(countryPath, { documents: 2 });
-    await copy(1); await copy(2);
+  // Mutation: browsePage orders cards itself, reads documents outside the stored list, or reads cards or collection titles per document.
+  it("A browse view reads one summary row and one stored list then only its documents in the stored order", async () => {
+    await page(countryPath, { documents: 3 });
+    const [first, second] = [await copy(1), await copy(2)];
+    await copy(3);
+    await listed(countryPath, [second, first]);
     const statements: string[] = [], prepare = db.prepare.bind(db);
     const spy = vi.spyOn(db, "prepare").mockImplementation(sql => { statements.push(sql); return prepare(sql); });
     try {
-      await body(countryPath);
+      expect(await links(await body(countryPath), ".rs-card h3 a")).toEqual([second, first].map(id => "/archive/" + id));
       expect(statements.filter(sql => sql.includes("FROM browse_pages"))).toHaveLength(1);
+      expect(statements.filter(sql => sql.includes("FROM browse_lists"))).toHaveLength(1);
       const cards = statements.filter(sql => sql.includes("FROM copies c"));
       expect(cards).toHaveLength(1);
-      expect(cards[0]).toContain("LIMIT ? OFFSET ?");
+      expect(cards[0]).toContain("c.document IN (SELECT value FROM json_each(?))");
+      expect(cards[0]).not.toMatch(/\b(ORDER BY|LIMIT|OFFSET)\b/);
       expect(cards[0]).toContain("(SELECT count(*) FROM units WHERE document = c.document) AS pages");
       expect(statements.filter(sql => sql.startsWith("SELECT id, data FROM projects"))).toHaveLength(1);
     } finally { spy.mockRestore(); }
@@ -1014,23 +1063,27 @@ describe("Archive page structured data", () => {
     }
   });
 
-  // Mutation: collectionPage uses all revisions, held or failed copies, future publications, or sighting dates in its year range.
-  it("Collection coverage uses one grouped query over current public document dates", async () => {
+  // Mutation: publicCollections uses all revisions, held or failed copies, future publications, or sighting dates in its year range, or collectionPage reads copies for it.
+  it("Collection coverage is the nightly year range of current public document dates stored on the CSV", async () => {
     await progress(2);
     await copy(1, { date: "1800" }); await copy(1, { revision: 2, date: "1955-01" });
     await copy(2, { date: "1977-10-12" }); await copy(3, { date: "1900", held: true });
     await copy(4, { date: "2010", state: "failed" }); await copy(5, { date: "2099", finished_at: seconds() + 86400 });
     await copy(6, { date: "not a date" });
     await collection("br-other", "pt"); await copy(7, { collection: "br-other", date: "1700" });
+    const nightly = () => writeCsvs(db, testEnv().EXPORTS, seconds(), "production", []);
+    await nightly();
     const spy = vi.spyOn(db, "prepare");
     try {
       expect(structured(await body("/archive/" + project)).mainEntity.temporalCoverage).toBe("1955/1977");
-      const grouped = spy.mock.calls.map(([sql]) => sql).filter(sql => sql.includes("min(substr(c.date"));
-      expect(grouped).toHaveLength(1); expect(grouped[0]).toContain("GROUP BY c.collection");
+      expect(spy.mock.calls.map(([sql]) => sql).filter(sql => sql.includes("c.date"))).toEqual([]);
     } finally { spy.mockRestore(); }
     await db.prepare("UPDATE copies SET date = ? WHERE collection = ?").bind("1952", project).run();
+    expect(structured(await body("/archive/" + project)).mainEntity.temporalCoverage).toBe("1955/1977");
+    await nightly();
     expect(structured(await body("/archive/" + project)).mainEntity.temporalCoverage).toBe("1952");
     await db.prepare("UPDATE copies SET date = ? WHERE collection = ?").bind(null, project).run();
+    await nightly();
     expect(structured(await body("/archive/" + project)).mainEntity).not.toHaveProperty("temporalCoverage");
   });
 

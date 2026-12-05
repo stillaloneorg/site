@@ -1,7 +1,8 @@
 import { currentPublicCopy, type DescriptionRow } from "./fields";
 import { caseSlug, conclusionPath, countryName, usStates } from "./places";
 
-type Copy = Pick<DescriptionRow, "event_date" | "region" | "sighting_country" | "conclusion" | "named_case" | "sightings"> & { document: string };
+type Copy = Pick<DescriptionRow, "event_date" | "region" | "sighting_country" | "conclusion" | "named_case" | "sightings">
+  & { document: string; undated: number; dated: string };
 type Kind = "hub" | "country" | "state" | "year" | "decade" | "conclusion" | "case";
 type Counts = Map<string, number>;
 type Page = {
@@ -32,16 +33,14 @@ function places(item: Page): string[] {
   return largest(item.countries, 3).map(([name]) => name);
 }
 
+type Field = "decade" | "conclusion" | "place";
+// The rail's filters on each kind of page, in the rail's order.
+const filterFields: Record<Kind, Field[]> = { hub: [], case: [], country: ["decade", "conclusion"], state: ["decade", "conclusion"],
+  year: ["conclusion", "place"], decade: ["conclusion", "place"], conclusion: ["decade", "place"] };
+
 function facets(item: Page) {
-  const decade = Object.fromEntries(largest(item.decades, 12));
-  const conclusion = Object.fromEntries(largest(item.conclusions, 12));
-  const place = Object.fromEntries(largest(item.places, 12));
-  switch (item.kind) {
-    case "country": case "state": return { decade, conclusion };
-    case "year": case "decade": return { conclusion, place };
-    case "conclusion": return { decade, place };
-    default: return {};
-  }
+  const counts = { decade: item.decades, conclusion: item.conclusions, place: item.places };
+  return Object.fromEntries(filterFields[item.kind].map(field => [field, Object.fromEntries(largest(counts[field], 12))]));
 }
 
 export async function rebuildBrowsePages(db: D1Database, S: number): Promise<number> {
@@ -51,13 +50,35 @@ export async function rebuildBrowsePages(db: D1Database, S: number): Promise<num
   const pages = new Map<string, Page>();
   const hub = page("/sightings", "hub", "");
   const encoder = new TextEncoder();
-  let after = "", undetermined = 0;
+  let after: [number, string, string] = [0, "", ""], undetermined = 0;
+  // Copies arrive in the cards' order, so each list fills in order and is written 50 ids at a time,
+  // in bulk statements of about 1 MB to stay far below the per-invocation query limit.
+  const lists = new Map<string, { path: string; filter: string; page: number; documents: string[] }>();
+  let pending: [string, string, number, string][] = [], size = 0;
+  function write(entry: { path: string; filter: string; page: number; documents: string[] }) {
+    const documents = JSON.stringify(entry.documents);
+    pending.push([entry.path, entry.filter, entry.page, documents]);
+    size += entry.path.length + entry.filter.length + documents.length + 20;
+  }
+  async function flush(all: boolean) {
+    if (!pending.length || (!all && size < 1_000_000)) return;
+    await db.prepare(`INSERT OR REPLACE INTO browse_lists (path, filter, page, snapshot, documents)
+      SELECT value ->> 0, value ->> 1, value ->> 2, ?, value ->> 3 FROM json_each(?)`).bind(S, JSON.stringify(pending)).run();
+    pending = []; size = 0;
+  }
+  function list(path: string, filter: string, document: string) {
+    let entry = lists.get(path + "?" + filter);
+    if (!entry) { entry = { path, filter, page: 1, documents: [] }; lists.set(path + "?" + filter, entry); }
+    entry.documents.push(document);
+    if (entry.documents.length === 50) { write(entry); entry.page++; entry.documents = []; }
+  }
 
   for (;;) {
     const { results } = await db.prepare(`SELECT c.document, c.event_date, c.region, c.sighting_country,
-      c.conclusion, c.named_case, c.sightings FROM copies c
-      WHERE ${currentPublicCopy} AND c.document > ? ORDER BY c.document LIMIT ?`)
-      .bind(S, after, 5000).all<Copy>();
+      c.conclusion, c.named_case, c.sightings, coalesce(c.event_date, '') = '' AS undated, coalesce(c.event_date, '') AS dated
+      FROM copies c WHERE ${currentPublicCopy} AND (coalesce(c.event_date, '') = '', coalesce(c.event_date, ''), c.document) > (?, ?, ?)
+      ORDER BY undated, dated, c.document LIMIT ?`)
+      .bind(S, ...after, 5000).all<Copy>();
     for (const copy of results) {
       const yearText = copy.event_date?.match(/^\d{4}/)?.[0] ?? null;
       const year = yearText === null ? null : Number(yearText);
@@ -90,7 +111,14 @@ export async function rebuildBrowsePages(db: D1Database, S: number): Promise<num
       if (conclusion) include("/sightings/conclusion/" + conclusion, "conclusion", copy.conclusion!);
       if (copy.named_case) include("/cases/" + caseSlug(copy.named_case), "case", copy.named_case);
       if (!members.length) continue;
+      const keys = { decade: copy.sightings === "one" ? decade : null, conclusion: conclusion ? copy.conclusion : null,
+        place: state ? "us-" + state : country };
+      for (const item of members) {
+        list(item.path, "", copy.document);
+        for (const field of filterFields[item.kind]) if (keys[field]) list(item.path, field + "=" + keys[field], copy.document);
+      }
       members.push(hub);
+      await flush(false);
 
       await Promise.all(members.map(async item => {
         item.documents++;
@@ -101,19 +129,22 @@ export async function rebuildBrowsePages(db: D1Database, S: number): Promise<num
         if (copy.conclusion === "unidentified") item.unidentified++;
         increment(item.countries, name);
         increment(item.states, state ? usStates[state] : null);
-        increment(item.decades, copy.sightings === "one" ? decade : null);
-        increment(item.conclusions, conclusion ? copy.conclusion : null);
-        increment(item.places, state ? "us-" + state : country);
+        increment(item.decades, keys.decade);
+        increment(item.conclusions, keys.conclusion);
+        increment(item.places, keys.place);
         const hash = await crypto.subtle.digest("SHA-256", encoder.encode(item.members + "\n" + copy.document));
         item.members = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
       }));
     }
     if (results.length < 5000) break;
-    after = results[results.length - 1].document;
+    const last = results[results.length - 1];
+    after = [last.undated, last.dated, last.document];
   }
+  for (const entry of lists.values()) if (entry.documents.length) write(entry);
+  await flush(true);
 
   if (pages.size) pages.set(hub.path, hub);
-  const statements = [db.prepare("DELETE FROM browse_pages")];
+  const statements = [db.prepare("DELETE FROM browse_pages"), db.prepare("DELETE FROM browse_lists WHERE snapshot <> ?").bind(S)];
   for (const item of pages.values()) {
     const parent = item.parent ? pages.get(item.parent) : null;
     const indexable = item.kind === "hub" || item.kind === "case"
