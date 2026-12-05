@@ -16,7 +16,7 @@ const kindMeta: Record<Kind, { name: string; unit: string; one: string; many: st
   reading: { name: "Reading", unit: "page", one: "credited reading", many: "credited readings", board: "Reading" },
   settling: { name: "Settling", unit: "line", one: "line", many: "lines", board: "Settling" },
   translation: { name: "Translation", unit: "page", one: "translation", many: "translations", board: "Translating" },
-  arbitration: { name: "Arbitration", unit: "decision", one: "arbitration", many: "arbitrations", board: "Translating" },
+  arbitration: { name: "Arbitration", unit: "page", one: "arbitration", many: "arbitrations", board: "Translating" },
   bilingual_passage: { name: "Bilingual passage", unit: "passage", one: "bilingual passage", many: "bilingual passages", board: "Translating" },
   check: { name: "Check", unit: "candidate", one: "check", many: "checks", board: "Side track" },
   science_decision: { name: "Science decision", unit: "decision", one: "science decision", many: "science decisions", board: "Side track" },
@@ -36,7 +36,7 @@ const stateText = {
   "not-open": "Not open yet",
   empty: "Nothing accepted here yet for this choice.",
   failed: "Not available right now",
-  "teams-empty": "No team has accepted work yet. Teams open with the team pages.",
+  "teams-empty": "No team has accepted work yet.",
 } as const;
 
 type BoardState = keyof typeof stateText | "listed";
@@ -175,7 +175,7 @@ function BoardTable({ board, scope, collectionName }: { board: Board; scope: Sco
     </tr></thead>
     <tbody>{board.entries.map(entry => <tr>
       <td>{entry.place}</td>
-      <td>{entry.name}</td>
+      <td>{scope.view === "teams" ? <a href={`/team/${entry.id}`}>{entry.name}</a> : entry.name}</td>
       <td>{entry.points}</td>
       <td>{extraCell(board.id, entry)}</td>
     </tr>)}</tbody>
@@ -188,7 +188,7 @@ function BoardBlock({ def, built, teamsEmpty, scope, collectionName }: {
   const state = boardState(built, teamsEmpty);
   const body = state === "listed" && built
     ? <BoardTable board={built} scope={scope} collectionName={collectionName} />
-    : state !== "listed" ? <p class="rk-state">{stateText[state]}</p> : null;
+    : state !== "listed" ? <p class="rk-state">{stateText[state]}{state === "teams-empty" && <> <a href="/account/team">Create or join a team</a></>}</p> : null;
   const more = state === "listed" && built && built.moreTied > 0
     ? <p class="rk-more">and {built.moreTied} more tied{scope.view === "teams" ? "" : " · use Find a volunteer"}</p>
     : null;

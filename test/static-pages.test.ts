@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { hash, randomId, type AccountEnv } from "../src/accounts/session";
 import { version } from "../src/agents/instructions";
 import { app } from "../src/index";
+import { pointsPerUnit, type Work } from "../src/desk/accept";
 import { errorHandler } from "../src/pages/routes";
 import { countingDb, origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -105,7 +106,11 @@ describe("row 25: shell, routes and errors", () => {
 
     const home = await app.request(origin + "/", undefined, env);
     expect(home.status).toBe(200);
-    expect(await home.text()).toContain("Still Alone is being built.");
+    const homeHtml = await home.text();
+    expect(homeHtml).toMatch(/<h1\b[^>]*>Are we still alone\?<\/h1>/);
+    expect(homeHtml).toContain("<title>Open science on UAP · Still Alone</title>");
+    expect(homeHtml).toContain('class="site-header');
+    expect(homeHtml).toContain("<footer");
 
     const gallery = await app.request(origin + "/_gallery", undefined, { ...env, ENVIRONMENT: "production" });
     expect(gallery.status).toBe(404);
@@ -146,7 +151,7 @@ describe("row 25: shell, routes and errors", () => {
   });
 });
 
-import { LiveDot } from "../src/design/components";
+import { GreenFireball } from "../src/design/components";
 import { Shell } from "../src/design/shell";
 import { device, pendingForm } from "./helpers/sign-in";
 
@@ -335,7 +340,14 @@ describe("row 25: film and pages", () => {
       expect(pageText(later)).not.toMatch(/Fundo OVNI/i);
       if (state !== "open") continue;
       await expectLabel(next, /Bitcoin/i, "Planned", /stamp job/i);
-      await expectLabel(later, /Algorand/i, "Later");
+      for (const [section, title, entry] of [
+        [next, "A post-quantum stamp for the record, on Algorand", "Planned A post-quantum stamp for the record, on Algorand Every night, the fingerprint of everything added to the record is written to Algorand, a chain whose history is sealed with post-quantum signatures. A copy can be deleted. The proof that it existed cannot: not by a government, not by an AI, not by anyone visiting from further away. Needs the nightly stamp to be running first."],
+        [later, "From every night to every event", "Later From every night to every event The more ALGO the project receives, the more often it stamps: every hour, then every minute, then every single event. 1 ALGO pays for hundreds of stamps. Needs ALGO donations, and an Algorand developer to check the design."],
+      ]) {
+        expect((await elements(section, "li")).map(li => pageText(li.html))).toContain(entry);
+        expect(pageText(main).split(title)).toHaveLength(2);
+      }
+      expect(pageText(main)).not.toContain("An Algorand stamp for every event");
       expect(pageText(now)).toMatch(/Science\s*[:.]?\s*Nothing open yet\./);
       for (const id of ["vp-timeline", "vp-map", "vp-search"]) {
         expect(await elements(main, `[id="${id}"]`)).toHaveLength(1);
@@ -367,6 +379,44 @@ describe("row 25: film and pages", () => {
     for (const subject of [/How work is checked/i, /translat/i, /contest/i]) await expectLabel(main, subject, "Planned");
     expect(text).not.toContain("Copy all");
     expect(text).not.toContain("Version: 4");
+  });
+
+  it("Docs shows the same rules as the file", async () => {
+    const env = testEnv();
+    const html = await getPage(env, "/docs");
+    const file = await getPage(env, "/agents.txt");
+    const section9 = file.indexOf("\n9. Sending your work\n");
+    expect(section9).toBeGreaterThanOrEqual(0);
+    const start = file.indexOf("On a reading or second-reading job, write each page's text from its image,", section9);
+    const end = file.indexOf("Save each page's text", start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThanOrEqual(0);
+    const block = file.slice(start, end).trimEnd();
+    expect(block.length).toBeGreaterThan(3_000);
+
+    const section = await fragment(html, "section#marks");
+    expect((await elements(section, "h2")).map(el => el.text)).toEqual(["How pages are written"]);
+    const figure = await fragment(section, "figure.job-example");
+    const pre = await fragment(figure, "pre");
+    const inner = pre.match(/^<pre\b[^>]*>([\s\S]*)<\/pre>$/i);
+    expect(inner).not.toBeNull();
+    // Decode once from raw HTML: pageText collapses the whitespace these rules preserve.
+    const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+    const text = inner![1].replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, entity: string) => {
+      if (entity.startsWith("#")) {
+        return String.fromCodePoint(entity[1].toLowerCase() === "x"
+          ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10));
+      }
+      return entities[entity.toLowerCase()];
+    });
+    expect(text).toBe(block);
+
+    const rail = await fragment(html, "nav.contents-rail");
+    const link = await fragment(rail, 'a[href="#marks"]');
+    expect(pageText(link)).toBe("How pages are written");
+    expect(section).not.toMatch(/<(?:script|link|style|img|iframe|source|video|audio)\b/i);
+    expect(section).not.toMatch(/\sstyle\s*=|\bsrc\s*=/i);
+    for (const el of await elements(section, "[href]")) expect(el.attrs.href).toMatch(/^(?:\/(?!\/)|#)/);
   });
 
   it("About labels its example and links to available evidence", async () => {
@@ -474,8 +524,30 @@ describe("row 25: film and pages", () => {
     expect(text).toMatch(/later[^.]*delet/i);
     expect(text).toMatch(/receipts?[^.]*gifts?|gifts?[^.]*receipts?/i);
     expect(text).toMatch(/handle is public/i);
-    for (const cookie of ["theme", "__Host-sa_session", "__Host-sa_link", "__Host-sa_signup", "__Host-sa_oauth", "__Host-sa_pair"]) {
+    for (const cookie of [
+      "theme", "__Host-sa_session", "__Host-sa_link", "__Host-sa_signup", "__Host-sa_oauth", "__Host-sa_pair",
+      "__Host-sa_analytics", "__Host-sa_recordings",
+    ]) {
       expect(text).toContain(cookie);
+    }
+    expect(await elements(privacy, "#cookie-choices")).toHaveLength(1);
+    const lists = await elements(privacy, "ul");
+    const siteList = lists.find(list => list.text.includes("__Host-sa_session"));
+    expect(siteList).toBeDefined();
+    expect(siteList!.text).not.toContain("_ga");
+    expect(siteList!.text).not.toContain("_clck");
+    const blocks = await elements(privacy, "section#privacy > *");
+    const cookiesAfter = (heading: string) => blocks.find((block, i) =>
+      block.tag === "ul" && blocks[i - 1]?.tag === "p" && blocks[i - 1].text.startsWith(heading))?.text;
+    const google = cookiesAfter("Set by Google Analytics");
+    expect(google).toMatch(/\b_ga\b/);
+    expect(google).not.toContain("_clck");
+    const clarity = cookiesAfter("Set by Microsoft Clarity");
+    expect(clarity).toContain("_clck");
+    expect(clarity).toContain("_clsk");
+    expect(clarity).not.toContain("_ga");
+    for (const detail of ["2 months", "outside Brazil", "does not recall", "responsible", "firstcontact@stillalone.org"]) {
+      expect(text).toContain(detail);
     }
     expect(text).toMatch(/play(?:ing)?[^.]*loads? YouTube \(Google\)/i);
   });
@@ -488,7 +560,7 @@ describe("row 25: film and pages", () => {
     const stale = now - 301;
     const utc = (at: number) => new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     const main = async (db = DB) => fragment(await getPage({ ...env, DB: db }, "/status"), "main");
-    const live = String(LiveDot());
+    const live = String(GreenFireball());
     const staleNotice = "These totals are more than five minutes old.";
     const failedNotice = "The last totals run failed at";
     let page = await main();
@@ -557,6 +629,37 @@ describe("row 25: gallery", () => {
         expect(attrs).toHaveProperty("defer");
       }
       expect(await elements(html, 'link[rel~="stylesheet"][href="/assets/static-pages/v1/pages.css"]')).not.toHaveLength(0);
+    }
+  });
+});
+
+
+describe("Docs points", () => {
+  it("Points section", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T12:02:00Z"));
+    try {
+      const html = await getPage(testEnv(), "/docs");
+      const points = await fragment(html, '[id="points"]');
+      expect(await elements(html, '[id="points"]')).toHaveLength(1);
+      expect((await elements(points, "h2")).map(el => el.text)).toEqual(["Points"]);
+      const lines = [
+        "A page reading: 10 points, once the page is settled.",
+        "A settled line: 10 points.",
+        "A translated page: 5 points.",
+        "An arbitrated page: 3 points.",
+        "A bilingual passage: 20 points.",
+        "Only accepted work earns points.",
+      ];
+      expect(pageText(points)).toBe("Points " + lines.join(" "));
+      const rail = await fragment(html, "nav.contents-rail");
+      expect((await elements(rail, 'a[href="#points"]')).map(el => el.text)).toEqual(["Points"]);
+      const kinds: Work[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage"];
+      for (const [i, kind] of kinds.entries()) {
+        expect(Number(lines[i].match(/: (\d+) points/)![1]), kind).toBe(pointsPerUnit(kind));
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

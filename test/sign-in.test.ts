@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
+import { safeNext } from "../src/accounts/session";
 import { deleteAccount } from "../src/desk/people";
 import siteCss from "../public/assets/v3/site.css?raw";
 import {
@@ -512,6 +513,13 @@ async function returnAfterEmail(client: Device, page: string, destination: strin
 }
 
 describe("Signed-out card and return to the starting page", () => {
+  it("Review links return to the start of Review after sign-in", () => {
+    for (const next of ["/review/line?collection=x&skip=y", "/review", "/review/done?sitting=1"]) {
+      expect(safeNext(next, origin + "/")).toBe("/review");
+    }
+    expect(safeNext("/elsewhere", origin + "/")).toBe("/");
+  });
+
   it("A signed-out visitor signs in and lands back on the protected page", async () => {
     const card = await browser.get(protectedPath);
     expect(card.status).toBe(200);

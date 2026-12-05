@@ -1,8 +1,10 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
-import type { AccountEnv } from "../accounts/session";
+import { now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
+import { deskPaused } from "../desk/safeguards";
+import { dateWords } from "../teams/views";
 
 const gap = "Not available right now";
 const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document
@@ -11,6 +13,27 @@ WHERE g.person = ?1 AND g.status IN ('counted', 'released')
 ORDER BY g.at DESC, g.id DESC LIMIT 6`;
 
 type Accepted = { at: number; work: string; unit: string; points: number; document: string };
+
+const teamRequestsSql = `SELECT r.team, t.name, r.answer, r.answered_at, p.team_next, p.team_next_from
+FROM team_requests r JOIN teams t ON t.id = r.team JOIN people p ON p.id = r.person
+WHERE r.person = ?1 AND r.answer IS NOT NULL AND r.answered_at >= ?2
+ORDER BY r.answered_at DESC LIMIT 3`;
+type TeamAnswer = {
+  team: string; name: string; answer: "accepted" | "declined" | "closed" | "opened";
+  answered_at: number; team_next: string | null; team_next_from: number | null;
+};
+
+function teamNotice(row: TeamAnswer, at: number) {
+  if (row.answer === "accepted") return `${row.name} accepted your request.`
+    + (row.team_next === row.team && row.team_next_from !== null && row.team_next_from > at
+      ? ` You join it on ${dateWords(row.team_next_from)} (00:00 UTC).` : "");
+  const endings = {
+    declined: " declined your request.",
+    closed: " closed, so your request ended.",
+    opened: " is now open to everyone. Join it from its page.",
+  };
+  return row.name + endings[row.answer];
+}
 
 function leaseEnds(seconds: number) {
   return "lease ends " + new Date(seconds * 1000).toISOString().slice(11, 16) + " UTC";
@@ -32,8 +55,8 @@ function WhereIsEverybody({ origin }: { origin: string }) {
         <h3 id="connect-h"><a href="/agent-setup#steps">Connect an agent</a></h3>
       </section>
       <section class="fig" aria-labelledby="settle-h">
-        <h3 id="settle-h">Settle a line</h3>
-        <p>Settling is not open yet.</p>
+        <h3 id="settle-h"><a href="/review">Settle a line</a></h3>
+        <p>You read a scan, two readings, and decide.</p>
       </section>
     </div>
   </>;
@@ -61,15 +84,19 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
     <tbody>{rows.map(row => <tr class="krow">
       <td data-label="Time">{utc(row.at)}</td>
       <td data-label="Document">{row.document}</td>
-      <td data-label="Unit">{row.work === "reading" ? "page" : "line"} {row.unit}</td>
+      <td data-label="Unit">{["reading", "translation", "arbitration"].includes(row.work) ? "page"
+        : row.work === "bilingual_passage" ? "passage" : "line"} {row.unit}</td>
       <td data-label="Work">{row.work}</td>
       <td data-label="Points">{row.points}</td>
     </tr>)}</tbody>
   </table></div>;
 }
 
+export const deskPausedSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
+
 export async function dashboard(c: Context<AccountEnv>) {
   const person = c.var.person!;
+  const at = now();
   const origin = new URL(c.req.url).origin;
   let listed: OwnedAgent[] | null = null;
   let counts = { owned: 0, working: 0, paused: 0, held: 0 };
@@ -87,6 +114,13 @@ export async function dashboard(c: Context<AccountEnv>) {
   } catch {
     console.error("Dashboard read failed");
   }
+  let teamAnswers: TeamAnswer[] | null = null;
+  try {
+    teamAnswers = (await c.env.DB.prepare(teamRequestsSql).bind(person.id, at - 30 * 86400).all<TeamAnswer>()).results;
+  } catch {
+    console.error("Dashboard team request read failed");
+  }
+  const paused = deskPaused(c.env);
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
@@ -119,8 +153,10 @@ export async function dashboard(c: Context<AccountEnv>) {
             </section>
             <section aria-labelledby="notices-h">
               <h2 id="notices-h">Notices</h2>
-              {/* D-7: later rows add one read each. Up to three entries, newest first; page-written text, never an event's detail as HTML; an entry without a working destination is not shown. */}
-              <p>No notices yet</p>
+              {paused && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
+              {teamAnswers === null ? <p>{gap}</p> : teamAnswers.length > 0 ? <ul>{teamAnswers.map(row => <li>
+                <time datetime={new Date(row.answered_at * 1000).toISOString()}>{dateWords(row.answered_at)}</time> · <a href={`/team/${row.team}`}>{teamNotice(row, at)}</a>
+              </li>)}</ul> : !paused && <p>No notices yet</p>}
             </section>
           </div>
         </div>
