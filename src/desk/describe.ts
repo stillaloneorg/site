@@ -107,14 +107,16 @@ export function textCheck(summary: string, texts: string[]): boolean {
     let at = source.indexOf(value);
     while (at !== -1) {
       const before = source.slice(0, at), after = source.slice(at + value.length);
-      if (number ? !/\d$/.test(before) && !/^\d/.test(after)
-        : !/[\p{L}\p{N}'’-]$/u.test(before) && !/^[\p{L}\p{N}'’-]/u.test(after)) return true;
+      // A "." or "," next to a digit is part of the number; a quote or hyphen joins only letters or digits.
+      if (number ? !/\d[.,]?$/.test(before) && !/^[.,]?\d/.test(after)
+        : !/[\p{L}\p{N}]['’-]?$/u.test(before) && !/^['’-]?[\p{L}\p{N}]/u.test(after)) return true;
       at = source.indexOf(value, at + 1);
     }
     return false;
   });
   const numbers = summary.match(/\d(?:[\d.,\/½]*\d)?½?/g) ?? [];
-  const words = (summary.match(/[\p{L}\p{N}'’-]+/gu) ?? []).filter(word => /^\p{Lu}/u.test(word));
+  const words = (summary.match(/[\p{L}\p{N}'’-]+/gu) ?? []).map(word => word.replace(/^['’-]+|['’-]+$/gu, ""))
+    .filter(word => /^\p{Lu}/u.test(word));
   return numbers.every(token => found(token, true)) && words.every(token => found(token, false));
 }
 

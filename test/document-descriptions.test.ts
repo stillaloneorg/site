@@ -328,6 +328,11 @@ describe("document descriptions: pure rules", () => {
     expect(textCheck("3", ["13 30"])).toBe(false);
     expect(textCheck("12.5", ["112.5 12.50"])).toBe(false);
     expect(textCheck("Force", ["Air FORCE"])).toBe(true);
+    expect(textCheck("The light was 'Vega'.", ["the light"])).toBe(false);
+    expect(textCheck("The light was 'Vega'.", ["the light was 'vega'"])).toBe(true);
+    expect(textCheck("5", ["12.5 1,5"])).toBe(false);
+    expect(textCheck("12", ["12.5"])).toBe(false);
+    expect(textCheck("In 1952.", ["in 1952."])).toBe(true);
   });
 
   it("a private name present only in the original reaches no generated description header", () => {
