@@ -870,10 +870,22 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
       url,
     ).toBe(true);
   }
-  expect(html).toContain('href="/assets/rankings/v1/rankings.css"');
+  expect(html).toContain('href="/assets/rankings/v2/rankings.css"');
 
   const found = await body(await app.request("https://site.test/rankings?find=%3Cb%3Ex", undefined, env));
   expect(found).not.toContain("<b>x");
+});
+
+// Mutation: drop `min-width:0` from `.rk-collection`, and a long collection title widens the page at 390 px.
+it("The collection form may shrink below its longest option", () => {
+  const sheets = import.meta.glob<string>("../public/assets/rankings/v2/rankings.css", {
+    query: "?raw", import: "default", eager: true,
+  });
+  const css = sheets["../public/assets/rankings/v2/rankings.css"];
+  expect(css).toBeTruthy();
+  const rule = Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    .find(([, head]) => head.split(",").map(item => item.trim()).includes(".rk-collection"));
+  expect(rule?.[2]).toMatch(/(?:^|;)min-width:0(?:;|$)/);
 });
 
 it("Team names and collection titles are escaped", async () => {
