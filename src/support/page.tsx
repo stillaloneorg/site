@@ -20,6 +20,7 @@ export async function support(c: Context<AccountEnv>) {
   return staticPage(c, { title: "Support", current: "Support", script: true }, <>
     <link rel="stylesheet" href="/assets/support/v1/support.css" />
     <div class="support-page">
+      {giftReturned(gift) && <div class="wrap sb-ret"><ReturnNotice /></div>}
       <section class="sb-hero wrap" aria-labelledby="heroH">
         <div class="sb-hero-grid">
           <div class="sb-hero-l">
@@ -157,7 +158,6 @@ export async function support(c: Context<AccountEnv>) {
           <p class="zero-line"><b>0</b> aliens confirmed. We publish that too.</p></div></div>
       </section>
       <section class="sb-sec wrap" id="give" aria-labelledby="giveH">
-        {giftReturned(gift) && <ReturnNotice />}
         <div class="give">
           <div>
             <p class="eyebrow">Give money</p>

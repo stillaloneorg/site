@@ -596,17 +596,19 @@ describe("row 28: Support page", () => {
         const response = await app.request(origin + "/support?gift=thanks", visit === 2 ? { headers: { "Cache-Control": "no-cache" } } : undefined, { ...env, DB: db });
         expect(response.status).toBe(200);
         const html = await response.text();
-        const give = sectionOf(html, "give");
-        const notices = await elements(give, ".tnote");
+        const main = mainOf(html);
+        const notices = await elements(main, ".tnote");
         expect(notices).toHaveLength(1);
         expect(compact(notices[0].text)).toBe(returnWords);
-        expect(give.indexOf('class="tnote')).toBeLessThan(give.indexOf('class="give"'));
+        // Stripe lands the donor at the top: the notice comes before the hero, so before Give money too.
+        expect(main.indexOf('class="tnote')).toBeGreaterThan(-1);
+        expect(main.indexOf('class="tnote')).toBeLessThan(main.indexOf('class="sb-hero'));
         expect(count()).toBe(1);
         expect(await counts()).toEqual(before);
       }
       for (const path of ["/support?gift=paid", "/support"]) {
         const { html } = await supportPage(env, path);
-        expect(await elements(sectionOf(html, "give"), ".tnote")).toHaveLength(0);
+        expect(await elements(mainOf(html), ".tnote")).toHaveLength(0);
         expect(await text(mainOf(html))).not.toContain(returnWords);
       }
       expect(await counts()).toEqual(before);
