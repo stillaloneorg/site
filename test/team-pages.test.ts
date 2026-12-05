@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import teamsCss from "../public/assets/teams/v1/teams.css?raw";
 import { app } from "../src/index";
 import { safeNext } from "../src/accounts/session";
 import { buildBoards, clearKept, placing, readBoards } from "../src/rankings/board";
@@ -527,4 +528,37 @@ it("A name or line saved from an older page keeps who can join as it is now", as
   expect(await env.DB.prepare("SELECT name, open FROM teams WHERE id = ?").bind(X.id).first())
     .toEqual({ name: "Southern Cross Two", open: 0 });
   expect(await env.DB.prepare("SELECT answer FROM team_requests WHERE person = ?").bind(asker.person).first<string | null>("answer")).toBeNull();
+});
+
+it("The Team tab follows the drawing: own-row count only, no note on the founder view, no ranking beside the no-team cards", async () => {
+  const X = await team("Southern Cross"); const Y = await team("Night Shift", true, "night_founder");
+  const reader = await person("drawn_reader"); await member(reader, X.id);
+  const newcomer = await person("drawn_newcomer");
+  for (const [n, id, who] of [[9001, X.id, reader.person], [9002, Y.id, Y.person]] as const) {
+    await env.DB.prepare("INSERT INTO events (id, at, kind, action, idem_key, person) VALUES (?, ?, 'work', 'seed', ?, ?)").bind(n, at, "seed-" + id, who).run();
+    await env.DB.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
+      VALUES (?, ?, ?, ?, 'reading', 'archive', ?, 100, '2026-12', ?, 'counted')`).bind(n, n, who, id, "u-" + id, at).run();
+  }
+  const sql: string[] = [];
+  const recording = new Proxy(env.DB, { get(db, key: keyof D1Database) {
+    if (key === "prepare") return (query: string) => { sql.push(query); return db.prepare(query); };
+    return typeof db[key] === "function" ? db[key].bind(db) : db[key];
+  } });
+  clearKept();
+  const founderPage = await (await app.request(origin + "/account/team", { headers: { Cookie: X.cookie } }, { ...env, DB: recording })).text();
+  // The roster gives the member count; no count of people is read for a team of at most 200.
+  expect(sql.filter(query => /count\(\*\)[\s\S]*FROM people/i.test(query))).toEqual([]);
+  const board = text(founderPage.slice(founderPage.indexOf("Team ranking"), founderPage.indexOf("Close the team")));
+  expect(board).toContain("Southern Cross 2 members · you");
+  expect(board.match(/members?\b/g)).toHaveLength(1);
+  expect(text(founderPage)).not.toContain("Team pages list current members' handles.");
+  expect(text(await get("/account/team", reader.browser))).toContain("Team pages list current members' handles.");
+  const lonely = await get("/account/team", newcomer.browser);
+  expect(text(lonely)).toContain("Join a team");
+  expect(lonely).not.toContain("Team ranking");
+  expect(lonely).not.toContain("<aside");
+});
+
+it("The Team stylesheet stays within its byte budget", () => {
+  expect(new TextEncoder().encode(teamsCss).length).toBeLessThanOrEqual(6400);
 });

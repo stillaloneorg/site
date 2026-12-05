@@ -62,7 +62,7 @@ async function load(c: Ctx, target?: Team | null): Promise<TeamModel> {
   const validSearch = qRaw === undefined || ([...qRaw].length <= 100 && !/[\p{Cc}\p{Cf}]/u.test(qRaw));
   const q = qRaw !== undefined && validSearch
     ? qRaw.normalize("NFKC").toLowerCase().replace(/\s+/gu, " ").trim() : "";
-  let suggestions: Team[] | null = [], total: number | null = null, counts: Map<string, number> | null = null;
+  let suggestions: Team[] | null = [], total: number | null = null;
   if (c.req.path.startsWith("/account/team")) {
     total = await optional(() => db.prepare("SELECT count(*) AS n FROM teams WHERE closed_at IS NULL").first<number>("n"));
     if (qRaw !== undefined) {
@@ -80,16 +80,12 @@ async function load(c: Ctx, target?: Team | null): Promise<TeamModel> {
         ...newest.filter(row => !candidates.some(item => item.id === row.id)),
       ].slice(0, 5) : null;
     }
-    const countIds = [...new Set([...(month?.slice(0, 5).map(row => row.id) ?? []), ...(team ? [team.id] : [])])];
-    counts = await optional(async () => {
-      const rows = (await db.prepare(`SELECT t.id AS team, (SELECT count(*) FROM people p
-        WHERE p.deleted_at IS NULL AND ((p.team = t.id AND (p.team_next_from IS NULL OR p.team_next_from > ?1))
-          OR (p.team_next = t.id AND p.team_next_from <= ?1))) AS n
-        FROM teams t WHERE t.id IN (SELECT value FROM json_each(?2))`)
-        .bind(at, JSON.stringify(countIds)).all<{ team: string; n: number }>()).results;
-      return new Map(rows.map(row => [row.team, row.n]));
-    });
   }
+  // The roster already holds up to 201 members; only a larger team needs its own count.
+  const memberCount = !members ? null : members.length <= 200 ? members.length : !c.req.path.startsWith("/account/team") ? null
+    : await optional(() => db.prepare(`SELECT count(*) AS n FROM people p WHERE p.deleted_at IS NULL
+      AND ((p.team = ?2 AND (p.team_next_from IS NULL OR p.team_next_from > ?1)) OR (p.team_next = ?2 AND p.team_next_from <= ?1))`)
+      .bind(at, team!.id).first<number>("n"));
   const bookingName = person?.team_next_from != null && person.team_next_from > at && person.team_next
     ? (await optional(() => db.prepare("SELECT name FROM teams WHERE id = ?").bind(person.team_next).first<string>("name"))) : null;
   let departure: TeamModel["departure"] = null;
@@ -104,7 +100,7 @@ async function load(c: Ctx, target?: Team | null): Promise<TeamModel> {
     at, origin: new URL(c.req.url).origin, back: backTo(c.req.path), person,
     stateFailed: !!sessionPerson && (!person || ownTeam.status === "unavailable" || (ownTeam.status === "member" && !own) || expectation === null),
     expect: expectation ?? "", own, founderWithMembers, team, kept, month, all, places, members,
-    requests, waiting, suggestions, total, counts, q, searching: qRaw !== undefined, bookingName, departure,
+    requests, waiting, suggestions, total, memberCount, q, searching: qRaw !== undefined, bookingName, departure,
   };
   model.notice = await notice(c, model);
   return model;

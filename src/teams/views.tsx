@@ -38,7 +38,7 @@ export type TeamModel = {
   kept: Kept | null; month: Entry[] | null; all: Entry[] | null; places: { month: Placing; all: Placing } | null;
   members: Awaited<ReturnType<typeof roster>> | null;
   requests: RequestRow[] | null; waiting: Waiting[] | null; suggestions: Team[] | null;
-  total: number | null; counts: Map<string, number> | null; q: string; searching: boolean;
+  total: number | null; memberCount: number | null; q: string; searching: boolean;
   bookingName: string | null; departure: { name: string } | null;
   notice?: { role: "alert" | "status"; text: string }; input?: { name: string; description: string; open: boolean };
 };
@@ -73,7 +73,13 @@ function Picture() {
   </svg>;
 }
 function Pen({ label }: { label: string }) {
-  return <svg viewBox="0 0 24 24" width="18" height="18" role="img" aria-label={label} fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19zM14.5 6.5l3 3" /></svg>;
+  return <svg class="pen" viewBox="0 0 24 24" width="14" height="14" role="img" aria-label={label} fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 3 3L8 19zM14.5 6.5l3 3" /></svg>;
+}
+function Magnifier() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></svg>;
+}
+function Lock() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
 }
 function NoticeLine({ model }: { model: TeamModel }) {
   return model.notice && <p role={model.notice.role} class="teamnote">{model.notice.text}</p>;
@@ -124,8 +130,8 @@ function Figures({ model, publicView }: { model: TeamModel; publicView: boolean 
       <div><b>{number(model.places!.month.boards.overall?.points ?? 0)}</b><span>points this month</span></div>
     </>}
     {publicView ? team.created_at != null && <p>Founded {dateWords(team.created_at)}</p>
-      : <div>{model.counts?.has(team.id) ? <b>{model.counts.get(team.id)}</b> : <b>{gap}</b>}
-        <span>{model.counts?.get(team.id) === 1 ? "member" : "members"}{team.created_at != null ? " · since " + isoDate(team.created_at) : ""}</span></div>}
+      : <div><b>{model.memberCount ?? gap}</b>
+        <span>{model.memberCount === 1 ? "member" : "members"}{team.created_at != null ? " · since " + isoDate(team.created_at) : ""}</span></div>}
   </div>;
 }
 function Confirmation({ model, action, label, children, fields, keep = "Keep", small = true }: {
@@ -199,7 +205,7 @@ function TeamList({ model, switching = false }: { model: TeamModel; switching?: 
   return <>
     {!switching && !model.q && model.total !== null && model.total > 0 && <p class="sub">The five largest this month. Search finds all {model.total}.</p>}
     {model.total === null && <p>{gap}</p>}
-    <form method="get" action="/account/team" class="search"><label class="sr-only" for="team-search">Search teams</label>
+    <form method="get" action="/account/team" class="search"><label class="sr-only" for="team-search">Search teams</label><Magnifier />
       <input class="fi" type="search" id="team-search" name="q" value={model.q} maxlength={100}
         placeholder={model.total ? `Search ${model.total} teams` : "Search teams"} />
     </form>
@@ -246,7 +252,7 @@ function Members({ model, publicView = false }: { model: TeamModel; publicView?:
   const total = model.members?.filter(row => !row.project).reduce((sum, row) => sum + (memberPoints(model, row.id) ?? 0), 0);
   return <section class="members"><div class="blk-h"><h3>Members</h3><p>Points this month</p></div>
     {model.members === null ? <p>{gap}</p> : !model.members.length ? <p>No current members</p> : <>
-      <div class="work"><div class="mh"><span>Member</span><span>Role</span><span>This month</span>{!publicView && <span>Joined</span>}{founder && <span />}</div>
+      <div class="work"><div class="mh"><span>Member</span><span>Role</span><span>This month</span>{!publicView && <span class="jh">Joined</span>}{founder && <span />}</div>
         {model.members.slice(0, 200).map(row => {
           const points = memberPoints(model, row.id);
           return <div class="mr"><span class="who"><span class="av" aria-hidden="true">{initials(row.handle)}</span>{row.handle && "@" + row.handle}
@@ -274,7 +280,7 @@ function Ranking({ model }: { model: TeamModel }) {
     {!ranking ? <p>{gap}</p> : !ranking.length ? <p>No team has accepted work this month yet.</p> : <>
       <div class="board">{ranking.slice(0, 5).map(row => <div class={row.id === model.person?.effective ? "brow me" : "brow"}>
         <Emblem /><div class="bn"><a href={`/team/${row.id}`}>{row.place} · {row.name}</a>
-          <span>{model.counts ? `${model.counts.get(row.id) ?? 0} ${model.counts.get(row.id) === 1 ? "member" : "members"}` : gap}{row.id === model.person?.effective ? " · you" : ""}</span></div>
+          {row.id === model.person?.effective && <span>{model.memberCount === null ? gap : `${model.memberCount} ${model.memberCount === 1 ? "member" : "members"}`} · you</span>}</div>
         <span class="bv">{number(row.points)}</span><div class="bt" aria-hidden="true"><i style={`width:${row.points / top * 100}%`} /></div>
       </div>)}</div>
       {ranking.length > 5 && <><div class="board-more" aria-hidden="true">{ranking.slice(5, 25).map(row => <i style={`height:${row.points / top * 100}%`} />)}</div><p class="board-note">and {ranking.length - 5} more teams</p></>}
@@ -314,8 +320,8 @@ export function TeamTab({ model }: { model: TeamModel }) {
       <NoticeLine model={model} />
       {model.stateFailed ? <p>{gap}</p> : <>
         <YourRequests model={model} />
-        <p class="hint membership-note">{membershipNotice}</p>
-        <div class="team-grid"><div class="tmain">
+        {!founder && <p class="hint membership-note">{membershipNotice}</p>}
+        <div class={model.team ? "team-grid" : "team-grid solo"}><div class="tmain">
           {model.team ? <>
             <Card model={model} controls />
             {founder && !model.team.open && <WaitingList model={model} />}
@@ -325,12 +331,12 @@ export function TeamTab({ model }: { model: TeamModel }) {
             {!model.departure && model.person?.left_team && departed(model) && <p class="teamnote">{gap}</p>}
             {isBooked(model) ? <Booking model={model} /> : <><h2>You have no team.</h2><div class="pair"><Create model={model} /><section class="pcardx"><h2>Join a team</h2><TeamList model={model} /><Rules /></section></div></>}
           </>}
-        </div><aside>
+        </div>{model.team && <aside>
           {founder && <FounderTools model={model} />}<Ranking model={model} />
           {founder && <section class="rsec close"><h3>Close the team</h3>{model.founderWithMembers === false ? <Close model={model} /> : <>
-            <button class="btn btn-quiet btn-sm" disabled>Close the team</button><p class="why">{model.founderWithMembers === null ? gap : "Pass the founder role or remove the other members first."}</p>
+            <button class="btn btn-quiet btn-sm" disabled>Close the team</button><p class="why">{model.founderWithMembers === null ? gap : <><Lock /><span>Pass the founder role or remove the other members first.</span></>}</p>
           </>}</section>}
-        </aside></div>
+        </aside>}</div>
       </>}
     </section>
   </div>;
