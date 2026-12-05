@@ -222,7 +222,7 @@ function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?
           <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current={flags ? undefined : "page"}>Settle {(person || !disputes) && <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span>}</a>
             <a class="tab" href="/review/flags" aria-current={flags && !disputes && !science ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
             <a class="tab" href="/review/disputes" aria-current={disputes ? "page" : undefined}>Disputes {person && <span class="n">{format(f.totals.values.disputes_waiting)}</span>}</a>
-            <a class="tab" href="/review/science" aria-current={science ? "page" : undefined}>Science decisions <span class="n">{f.totals.values.science_people_waiting?.toLocaleString("en-US") ?? "—"}</span></a></nav>
+            <a class="tab" href="/review/science" aria-current={science ? "page" : undefined}>Science decisions {(person || !disputes) && <span class="n">{f.totals.values.science_people_waiting?.toLocaleString("en-US") ?? "—"}</span>}</a></nav>
           <script>{html`if(matchMedia("(max-width:820px)").matches)document.querySelector('.tabs [aria-current="page"]')?.scrollIntoView({block:"nearest",inline:"nearest"});`}</script>
         </div>
         {flags ? <section class="wrap panel" id={disputes ? "dispute-review" : "flags"}>{science ? <div class="st">{science.rail}<div class="st-main">{content}</div><aside class="st-right">{science.right}</aside></div> : content}</section>
