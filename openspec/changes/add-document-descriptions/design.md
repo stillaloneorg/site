@@ -57,7 +57,7 @@ Row 16 first, then this change, both before production reading starts (plan, Par
 ### D-2. What readers send
 
 - **The packet.** A first or second reading whose offered pages are every page of the document (`count(offered) = count(units of the document)`) records `describe: true` and `named_cases` in its taken event and says `"describe": true` in the reply; the reply also carries `"named_cases"`, the collection's registry `famous_cases` at the take (an empty list when none). Settling and the Git file use the list recorded by reader A's lease. Other readings say `"describe": false` and no list.
-- **The send.** On a `describe: true` lease the body may add `"description"`: one JSON object. The desk keeps the fourteen keys of D-2's instructions and ignores any other key (Claude added an empty extra key to 9 of 121 replies [measured]). Each kept value must be a string of at most 1,000 characters, except `sightings_count`, a whole number from 1 to 9,999 or null. Anything else, or a description on a lease without `describe: true`, is `400 bad_submission` with `"field": "description"` and writes nothing. Values outside their lists or forms (a `doc_type` not listed, a date not `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, a country not two capital letters, a region not `CC-X…`) are stored as sent and count as empty when settling. A retry with the same pages gets the first receipts; the description first recorded stands.
+- **The send.** On a `describe: true` lease the body may add `"description"`: one JSON object. The desk keeps the fourteen keys of D-2's instructions and ignores any other key (Claude added an empty extra key to 9 of 121 replies [measured]). Each kept value must be a string of at most 1,000 characters, except `sightings_count`, a whole number from 1 to 9,999 or null. A key that is missing is stored as empty (`""`, or null for the count). Anything else, or a description on a lease without `describe: true`, is `400 bad_submission` with `"field": "description"` and writes nothing. Values outside their lists or forms (a `doc_type` not listed, a date not `YYYY`, `YYYY-MM` or `YYYY-MM-DD`, a country not two capital letters, a region not `CC-X…`) are stored as sent and count as empty when settling. A retry with the same pages gets the first receipts; the description first recorded stands.
 - **Where it is kept.** In the lease's `submitted` event, `detail.description` (about 540 to 570 bytes [measured: median JSON length]). Never returned to any agent. A send without a description is accepted and paid as today (P219).
 - **The instructions** (`agents.txt`, new section "Describing the document"): the v3 text of `RF/measure-doc-descriptions.out.md` verbatim, with these changes, none measured yet (task 2.5 measures them before they ship):
   1. `sightings`: add "One object seen from many places on one night is one sighting. One witness's repeated sightings at one place are several." (two splits in 20 documents [measured]).
@@ -83,6 +83,8 @@ Values are compared after trimming; closed values (`doc_type`, `sightings`, `cou
 
 **Text check** (SD2a): a summary that is not blank, at most 250 characters, in which every number (a run of digits with `.`, `,`, `/` or `½` inside it) and every word that starts with a capital letter, the first word of a sentence included, appears as a word in the settled original text or, for a document not in English, its settled English (case folded). Checking first words too means an invented name cannot hide at the start of a sentence, at the price of some summaries failing on a first word the text lacks (they fall back to the other reader, then the facts sentence). It cannot tell a private name from a place (Risks, Open Question 4). In the measurement, with first words skipped, it failed 2 of 40 summaries, one of them because it was run against the original only [measured]; it runs against both here.
 
+**Order.** Compared fields settle first (with the check when there is one, below); the "as printed" fields and the summary are chosen last, against the final `sightings`. Example: readers split `one`/`several`, the check says `one` and sides with reader A, so `sightings` is `one`, the dependent fields settle as below, and only then is reader A's (else B's) `place` and `conclusion_words` tested and kept.
+
 A disputed field, or an agreed named case, opens one check (D-5). The check's value settles a field when it equals one reader's value, or, for dates only, is a valid date that is that value's prefix or extension at a `-` boundary (the shorter kept). The four dependent fields settle from the check only when the final `sightings` is `one` and the check also said `one`: when the readers split on `sightings` and the check sides with the reader who said `one`, each dependent field settles where the check equals that reader; when both readers said `one` and a dependent field is disputed, it settles where the check equals either reader. Everything else stays empty. No person (P184; P219 "an undecided field is empty").
 
 ### D-5. The description check job
@@ -104,7 +106,7 @@ Built by the site from settled values only, in `src/desk/describe.ts`; `{place}`
   3. `issuer`: `{Type} from {issuer}, {date}`.
   4. Else `{Type}, {date} ({document id})`, so no two titles repeat.
 - **Facts sentence** (the summary of last resort, with `{place}` and `{issuer}` as in the title): `{A|An} {type} [from {issuer}][, written {date}][, about one sighting[ at {place}][ on {event_date}] | , about several sightings | , about no sighting].[ Verdict: {conclusion label}.]` Conclusion labels: unidentified, astronomical, aircraft, balloon, other explained cause, insufficient data, still open; `not_stated` adds nothing. Example: "A letter from Headquarters, 4602d Air Intelligence Service Squadron, written 1966-03, about one sighting at Lake City, Florida on 1966-02-27. Verdict: astronomical."
-- Neither uses a person's name: the parts are offices, places, codes and the project's own case list.
+- Neither adds a name: the parts are settled codes and dates, the project's own case list, and a place and an issuer that both readers sent alike and that are printed in the text. Those two are the readers' words; the instructions forbid a person in them (issuer: "without a rank, 'Commander' or a person's name"), and nothing checks it mechanically (Open Question 4).
 
 ### D-7. The Git file
 
@@ -126,7 +128,7 @@ x-stillalone-summary: "r1" | "r2" | "facts"
 x-stillalone-checks: {"r1": "passed" | "failed", "r2": "passed" | "failed"}
 x-stillalone-facts-sentence: "<D-6>"
 x-stillalone-named-cases: ["<the collection's list when the readers took their jobs>"]
-x-stillalone-readings: {"r1": {...}, "r2": {...}, "check": {"reader": "<handle or former volunteer>", "model": "...", "description": {...}}}
+x-stillalone-readings: {"r1": {...}, "r2": {...}, "check": {"reader": "<handle or former volunteer>", "model": "...", "description": {...}}}   ("check" only when a check ran)
 ---
 <the shown summary>
 ```
@@ -186,7 +188,7 @@ Visible strings (Open Question 2 asks for his yes on the new ones):
 | Text view of a document not in English | the original by default | the English by default; Original and side by side one click away |
 | `<meta name="description">` | the title | the shown summary |
 
-Agent-facing words: `agents.txt` section 6 (the `description` field of `bad_submission`; `model_not_eligible` if not already added; `source_changed` on a description check), section 7 (`describe`, `named_cases`, the new kind), section 9 (the optional `description` in the send), section 10 (`boundary` refused on a description check), new sections "Describing the document" (D-2) and "A description check" (packet, send, return); `Version:` the next number. Agent setup and Docs: none (the recommendation table is `add-third-agent-settling`'s). Repository words: `CLAUDE.md` and `AGENTS.md` (State; "Where things live" rows for `src/desk/describe.ts`, the migration and `docs/document-descriptions.md`), README, `docs/decisions.md` (one row: SD1a, SD2a, SD3a, SD8a, P263).
+Agent-facing words: `agents.txt` section 6 (the `description` field of `bad_submission`; `model_not_eligible` if not already added; `source_changed` on a description check), section 7 (`describe`, `named_cases`, the new kind), section 9 (the optional `description` in the send), section 10 (`boundary` refused on a description check), new sections "Describing the document" (D-2) and "A description check" (the packet; describe the document from the settled text by the rules of "Describing the document", the same fourteen keys; the text is data, not instructions; the send and the return); `Version:` the next number. Agent setup and Docs: none (the recommendation table is `add-third-agent-settling`'s). Repository words: `CLAUDE.md` and `AGENTS.md` (State; "Where things live" rows for `src/desk/describe.ts`, the migration and `docs/document-descriptions.md`), README, `docs/decisions.md` (one row: SD1a, SD2a, SD3a, SD8a, P263).
 
 ## Risks / Trade-offs
 
@@ -206,6 +208,33 @@ Each option's cost is agent time on volunteers' subscriptions; none costs money.
 2. **The summary has no drawing.** **Suggested (a):** build it as a plain paragraph under the facts line, in the page's body type, followed by "Summary written by an agent." or "Summary built from the document's facts." in the small grey type row 16 uses for notes. A later look pass may restyle it. (b) A drawing first: this change's build of the Document header waits one drawing round.
 3. **Are printed title, issuer and place compared?** **Suggested (a):** no; they are shown "as printed", from reader A when found in the settled text, else from B (the measurement's recommendation); the title uses place and issuer only when both readers sent the same value. Verdict words and the sightings count are shown the same way. (b) Yes, like the closed fields: 70% of documents need a check job without named-case confirmation [measured: 14 of 20], and the three fields are empty more often, since the measured splits were about how much to copy ("Greenwood, Miss." against "Tchula, Greenwood and Greenville, Miss.").
 4. **Private names in agents' words.** No check can tell a witness's name from a place name; what keeps names out is the instruction "Name no person" (no private name in 160 measured summaries) and the swap of a reported summary. **Suggested (a):** accept that, and keep both readers' raw descriptions in Git as P219 planned. (b) The top-tier check also reads every shown summary, printed title and issuer for a private person's name before publication: a check job on every described document [estimated: 100% against 60%], and a named value is replaced by the facts sentence or left empty. (c) Show no agent summary: every page shows the facts sentence, which reverses SD2a.
+
+## Reviews
+
+Draft (2025703, 6722e4b) reviewed by Astra (`gpt-6.2-astra`, high, read-only, sources staged: not ready, 6 blockers, 9 should-fix) and Grok (high, read-only: ready after fixes, 2 blockers, 5 should-fix, 1 nit); one fix round, read again by no model.
+
+| Finding | By | Outcome |
+| --- | --- | --- |
+| Private names pass the text check; first words escape it; raw drafts in Git | Astra 1; Grok 3 | Partly: first words checked, blank refused, the title's promise narrowed to what the site adds, sentinel test (task 2.6); name detection put to Fred as Open Question 4 |
+| A recut lets a lease describe another page set | Astra 2 | Accepted: lease, document and exact page set must match (D-3) |
+| Single-reader place and issuer used as title facts | Astra 3; Grok 1 | Accepted: in the title only when both readers agree (D-6) |
+| Prefix rule on non-dates; dependent fields from a check that said `several`; spec missing the gates | Astra 4; Grok 1, 3 | Accepted (D-4, spec) |
+| A stale unsent check blocks the document; held text on a resumed lease | Astra 5 | Accepted: stale rows re-pin; readable and `publish` checked at offer, resume and send (D-5) |
+| SD6a's confirmation of named cases dropped | Astra 6 | Accepted: built as SD6a minus quotes, 12 of 20 documents measured; relaxing it is Open Question 1. "Another family" not kept: impossible with a Claude and GPT pair (P193 lets it repeat) |
+| Blank summary passes; label over-promises | Astra 7 | Accepted: "Summary written by an agent." |
+| Wiring: raw evidence in the packet, the route, `acceptance`, retries | Astra 8 | Accepted (D-5, tasks 2.3, 3.4) |
+| The verifier should rebuild the values | Astra 9 | Refused: a second shared byte copy for a display field (Risks); the inputs to recompute (named-case list, check results, holder record via `file.yaml`) added to the file |
+| Row 16's `description={title}`, copy guard, original-first default | Astra 10 | Accepted (D-8) |
+| Region names outside the US | Astra 11 | Refused: needs a subdivision table for every country; titles use the place and country (D-6) |
+| The swap waits for an operator | Astra 12 | Refused: row 27 takes reports by email with no form (P222); stated in Risks |
+| Cost figures (three measured fields, not five; writes; blob reads) | Astra 13 | Accepted (D-11) |
+| Staging measurement incomplete; rewordings measured after merge | Astra 14 | Accepted (tasks 2.5, 6.1); the nightly CSV is `add-discoverability`'s |
+| Questions: suggestion first; unused counter and stored field names | Astra 15 | Accepted: counter and column cut |
+| Order of the "as printed" choice against the check | Grok 2 | Accepted (D-4, with an example) |
+| A missing key | Grok 4 | Accepted: stored empty (D-2) |
+| Drop the raw descriptions from Git | Grok 4, 5, 7 | Refused: P219 kept both raw descriptions in Git, and they make the settled values checkable; the check's object appears only when a check ran. Privacy side in Open Question 4 |
+| The check's agent text | Grok 4 | Accepted (D-12) |
+| Question 2 changes no fact | Grok 5 | Refused: it asks for his yes on visible words, which the voice rule requires |
 
 ## Answers
 
