@@ -6,6 +6,7 @@ import { now, randomId, requirePerson, type AccountEnv } from "../accounts/sessi
 import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { placing } from "../rankings/board";
+import { ReportDialog } from "../removals/report";
 import { pointsPerUnit } from "./accept";
 import { decideLine } from "./reading";
 import { finishedDocuments, nextLine, openProjects, ownLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
@@ -287,18 +288,29 @@ function reference(line: OfferedLine) {
   return { short: `${line.file} · ${page} · ${number}`, full: `${line.file} · ${line.document.split("/").at(-1)} · ${page} · ${number}` };
 }
 
+function scanReference(line: OfferedLine) {
+  const file = line.file.startsWith(line.collection + "/") ? line.file : line.collection + "/" + line.file;
+  return `${file} · ${line.document.split("/").at(-1)} · p${String(line.holder_page).padStart(3, "0")}`;
+}
+
 function Topbar({ f, line }: { f: Frame; line?: OfferedLine }) {
   const emptyRef = `${f.collection || "All open collections"} · 0 lines waiting`;
   const ref = line ? reference(line) : { short: emptyRef, full: emptyRef };
-  return <div class="tbar"><a class="ib" href={f.signedOut ? "/review" : "/dashboard"} aria-label={f.signedOut ? "Back to Review" : "Back to the dashboard"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
+  const report = !f.signedOut && line?.scan_ok && line.scan_use === "shown";
+  return <><div class="tbar"><a class="ib" href={f.signedOut ? "/review" : "/dashboard"} aria-label={f.signedOut ? "Back to Review" : "Back to the dashboard"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
     <div class="tb-ref"><span class="mono" title={ref.full}><span class="ref-wide">{ref.short}</span><span class="ref-small">{ref.short.length > 26 ? ref.short.slice(0, 7) + "…" + ref.short.slice(-17) : ref.short}</span></span>
       <span class="coll">{line?.title ?? f.projects.find(p => p.id === f.collection)?.title}</span></div>
     {!f.signedOut && <><span class="counter" aria-live="polite"><b id="c-n" data-f="cn">{format(f.timing.count)}</b> settled · <b id="c-p" data-f="cp">{format(f.timing.points)}</b> pts
       {f.held > 0 && <span class="plus" aria-hidden="true">+{rate}</span>}</span>
     <button class="ib" type="button" popovertarget="more" aria-label="More">⋯</button>
     <div class="dd" popover="auto" id="more"><a id="pause" href={"/review/done?" + new URLSearchParams({ collection: f.collection, sitting: String(f.sitting) })} autofocus aria-keyshortcuts="P">Pause <kbd>P</kbd></a>
-      <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button></div></>}
-  </div>;
+      <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button>
+      {report && <button type="button" popovertarget="scan-report">Report a problem with this scan</button>}</div></>}
+  </div>
+    {report && <><link rel="stylesheet" href="/assets/removals/v1/removals.css" />
+      <script defer src="/assets/removals/v1/report.js" />
+      <ReportDialog id="scan-report" reference={scanReference(line)} /></>}
+  </>;
 }
 
 function ZoomIcon() {
