@@ -99,8 +99,13 @@ const reviewedRoutes = [
   ["ALL /agents/*", "Agents middleware; JSON or text only."],
   ["ALL /desk/*", "Desk middleware; JSON only."],
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
-  ["ALL /review/*", "Review sign-in middleware; the Review pages have fixed paths and GA4 gets only the path."],
+  ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path."],
+  ["GET /:handle{@[A-Za-z0-9_]+}", "Public profile; no secret link or email."],
+  ["GET /:handle{@[A-Za-z0-9_]+}/card-square.svg", "Public profile card download; no secret link or email."],
+  ["GET /:handle{@[A-Za-z0-9_]+}/card-wide.svg", "Public profile card download; no secret link or email."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
+  ["GET /join/:token", "Only sets the invite cookie and redirects to /join; it renders no page, so no measurement loader runs on it."],
+  ["GET /team/:id", "Public team page: team name, description, member handles and published points; no secret link, key or email."],
 ];
 
 function routesForReview(routes: { method: string; path: string }[]): string[] {
@@ -817,6 +822,23 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
+  it("The signed-in header's points and account menu are masked from recordings", async () => {
+    const env = trackingEnv();
+    const { cookie } = await signedInPerson(env, { handle: "masked_one" });
+    for (const path of ["/roadmap", "/rankings", "/dashboard"]) {
+      const html = await (await app.request(origin + path, { headers: { Cookie: cookie + "; " + grantedBoth } }, env)).text();
+      const marked: string[] = [];
+      await new HTMLRewriter().on("header .pts, header details.me, header .me-line", { element(el) {
+        marked.push(el.tagName + ":" + el.hasAttribute("data-private"));
+      } }).transform(new Response(html)).text();
+      expect(marked, path).toEqual(["span:true", "details:true", "div:true"]);
+      const header = (html.match(/<header[\s\S]*?<\/header>/) ?? [""])[0];
+      const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
+        .transform(new Response(header)).text();
+      expect(masked, path).not.toMatch(/masked_one| pts</);
+    }
+  });
+
   it("Signed-out /agent-setup with test IDs is private and keeps no-store", async () => {
     const response = await get("/agent-setup");
     expect(response.status).toBe(200);
@@ -840,7 +862,7 @@ describe("row 33: tracking and consent", () => {
     for (const cookie of [undefined, grantedBoth]) {
       for (const path of ["/", "/roadmap", "/benchmark", "/sign-in", "/no-such-page"]) {
         const response = await get(path, cookie, { ga4: "", clarity: "" });
-        if (path === "/") expect(response.headers.get("Cache-Control")).toBeNull();
+        if (path === "/") expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
         const body = await response.text();
         expect(body, path).not.toContain('class="consent"');
         expect(await consentNotices(body), path).toHaveLength(0);
