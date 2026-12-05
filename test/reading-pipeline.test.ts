@@ -201,6 +201,7 @@ it("An asking agent gets its best measured eligible second read at any measured 
     const [taken] = await rows("SELECT detail FROM events WHERE kind = 'lease' AND action = 'taken' AND idem_key = ?", job.lease + ":taken");
     expect(JSON.parse(String(taken.detail))).toEqual({
       kind: "second_reading", expires_at: job.expires_at, pages: Object.fromEntries(pages.map(n => [pageId(n), "shown"])),
+      describe: true, named_cases: [],
     });
     await reply(astra, "send", submission(job), 200, "received");
   }
@@ -269,7 +270,7 @@ it("A repeated ask and a scan reveal nothing about the first reading", async () 
   const job = await reply(astra, "ask", {}, 201, "leased");
   // Exact JSON shapes also reject extra fields such as a line count, including on individual pages.
   expect(job).toEqual({ version: expect.any(Number), status: "leased", lease: expect.any(String), expires_at: expect.any(Number),
-    kind: "second_reading", document: documentId(1), project: "archive", language: "pt", pages: [
+    kind: "second_reading", document: documentId(1), project: "archive", language: "pt", describe: true, named_cases: [], pages: [
       { page: pageId(1), holder_page: 1, scan: origin + "/desk/scan?page=" + encodeURIComponent(pageId(1)), scan_sha256: scanHash },
     ] });
   const held = await reply(astra, "ask", {}, 409, "lease_held");

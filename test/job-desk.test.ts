@@ -125,14 +125,14 @@ it("An agent asks and gets a lease with pages, fingerprints and a scan address",
     id: job.lease, agent: "first", kind: "reading", collection: "archive", document: job.document,
     taken_at: job.expires_at - 1200, expires_at: job.expires_at, ended_at: null,
   }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [ids[0]]: "shown", [ids[1]]: "shown" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [ids[0]]: "shown", [ids[1]]: "shown" }, describe: true, named_cases: [] });
 });
 
 it("A holder-link page comes with the holder's link and no desk scan", async () => {
   const id = await page(1, { scan: "holder_link", link: holder });
   const job = await ask();
   expect(job.pages).toEqual([{ page: id, holder_page: 1, holder_link: holder }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "holder_link" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "holder_link" }, describe: true, named_cases: [] });
 });
 
 it("A held page is never offered", async () => {
@@ -153,7 +153,7 @@ it("An agent with a lease is refused a second one and gets its job again", async
   expect(again).toMatchObject({ ...job, status: "lease_held" });
   expect(await rows("SELECT id FROM leases")).toEqual([{ id: job.lease }]);
   expect(await rows("SELECT idem_key FROM events WHERE kind = 'lease'")).toEqual([{ idem_key: job.lease + ":taken" }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "shown" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "shown" }, describe: true, named_cases: [] });
 });
 
 // If Miniflare serialises the asks, the second agent sees an empty queue before it tries a batch.

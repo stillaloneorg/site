@@ -1,5 +1,6 @@
 import { hash, now, randomId } from "../accounts/session";
 import { compare } from "./compare";
+import { validDescription } from "./describe";
 import { key, partners, projectWinners } from "./pairs";
 import { effectiveTeam } from "./people";
 import { readingStatements } from "./reading";
@@ -91,7 +92,11 @@ export function secondTaken(db: D1Database, agent: string, collection: string, d
           WHERE r.document = ?3 AND r.agent = ?1 AND e.action = 'returned'
             AND json_extract(e.detail, '$.reason') IN ('unreadable','out_of_time','other','boundary'))
         THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
-        json_object('kind', 'second_reading', 'expires_at', unixepoch() + 1200, 'pages', json(pages.offered))
+        json_patch(json_object('kind', 'second_reading', 'expires_at', unixepoch() + 1200, 'pages', json(pages.offered)),
+          CASE WHEN pages.n = (SELECT count(*) FROM units WHERE document = ?3)
+            THEN json_object('describe', json('true'), 'named_cases', json(coalesce((SELECT
+              CASE WHEN json_type(data, '$.famous_cases') = 'array' THEN data ->> '$.famous_cases' END
+              FROM projects WHERE id = ?2), '[]'))) ELSE '{}' END)
       FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
       .bind(agent, collection, document, id, at - 86400, JSON.stringify(keys)),
     db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
@@ -111,6 +116,7 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
     l.collection AS project, j.state, json_extract(j.data, '$.language') AS language,
     j.kind AS project_kind, j.data ->> '$.translation' AS translation,
     t.detail ->> '$.round' AS round, t.detail ->> '$.slot' AS slot, t.detail ->> '$.source' AS source,
+    t.detail ->> '$.describe' AS describe, t.detail -> '$.named_cases' AS named_cases,
     e.translation_a, e.translation_b, (e.id IS NOT NULL AND e.ready_at IS NULL AND ${englishSourceUnchanged}) AS source_unchanged,
     (?2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM projects WHERE id = ?2
       AND (state = 'open' OR (state = 'approved' AND kind = 'collection' AND p.project IS 1)))) AS choice_closed,
@@ -128,6 +134,7 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
       language: string; state: string; expires_at: number; choice_closed: number; page: string | null;
       kind: "reading" | "second_reading" | "cutting" | "translation" | "arbitration";
       project_kind: string; translation: number; round: string; slot: string; source: string;
+      describe: number | null; named_cases: string;
       translation_a: number | null; translation_b: number | null; source_unchanged: number;
       page_document: string; holder_page: number; scan_use: string | null; scan_sha256: string; holder_url: string;
     }>();
@@ -150,7 +157,9 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
         : u.scan_use === "holder_link" ? { holder_link: u.holder_url } : {}),
     }] : []);
     const { flagged } = await import("./cutting");
-    const target = row.kind !== "cutting" ? { document: row.document } : {
+    const target = row.kind !== "cutting" ? { document: row.document,
+      ...(row.describe === 1 ? { describe: true, named_cases: JSON.parse(row.named_cases) } : { describe: false }),
+    } : {
       file: row.document,
       ...(results.some(u => u.page_document !== row.document + "/d000") ? { flagged: await flagged(db, row.document) } : {}),
     };
@@ -237,7 +246,11 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
               WHERE r.document = ?3 AND r.agent = ?1 AND e.action = 'returned'
                 AND json_extract(e.detail, '$.reason') IN ('unreadable','out_of_time','other','boundary'))
             THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
-            json_object('expires_at', unixepoch() + 1200, 'pages', json(pages.offered))
+            json_patch(json_object('expires_at', unixepoch() + 1200, 'pages', json(pages.offered)),
+              CASE WHEN pages.n = (SELECT count(*) FROM units WHERE document = ?3)
+                THEN json_object('describe', json('true'), 'named_cases', json(coalesce((SELECT
+                  CASE WHEN json_type(data, '$.famous_cases') = 'array' THEN data ->> '$.famous_cases' END
+                  FROM projects WHERE id = ?2), '[]'))) ELSE '{}' END)
           FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
           .bind(agent, choice.collection, choice.document, id),
         db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at)
@@ -429,13 +442,15 @@ async function sendOutcome(db: D1Database, lease: string, agent: string, kind: s
   return null;
 }
 
-export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown) {
+export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown,
+  description?: unknown) {
   const row = await db.prepare(`SELECT l.kind, l.document, json_extract(t.detail, '$.pages') AS offered,
+    t.detail ->> '$.describe' AS describe,
     l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
     FROM leases l JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
     LEFT JOIN events e ON e.kind = 'lease' AND e.idem_key = l.id || ':ended'
     WHERE l.id = ? AND l.agent = ?`).bind(lease, agent)
-    .first<{ kind: string; document: string; offered: string; expired: number; ending: number | null; action: string | null }>();
+    .first<{ kind: string; document: string; offered: string; describe: number | null; expired: number; ending: number | null; action: string | null }>();
   if (!row) return { status: "not_your_lease" } as const;
   const submitted = row.action === "submitted";
   if (!submitted && (row.ending !== null || row.expired)) return { status: "lease_expired" } as const;
@@ -447,6 +462,8 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   if (row.kind === "translation" || row.kind === "arbitration") return sendEnglish(db, bucket, agent, lease, passages, submitted);
   const offered: Record<string, string> = JSON.parse(row.offered);
   const invalid = (field: string) => ({ status: "bad_submission", field: submitted ? "text" : field } as const);
+  const validated = description === undefined ? undefined : validDescription(description);
+  if (description !== undefined && (row.describe !== 1 || !validated)) return invalid("description");
   if (!Array.isArray(pages)) return invalid("pages");
   if (pages.length !== Object.keys(offered).length) {
     if (!submitted) {
@@ -495,7 +512,9 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     db.prepare(`INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'submitted', CASE WHEN ${jobFailure} IS NULL AND NOT EXISTS (${changedPage})
         THEN ?1 || ':ended' END, p.id, ${actor}, l.collection, l.document, l.id, ?4
-      ${leaseFrom} RETURNING id, at`).bind(lease, agent, checked, JSON.stringify({ texts: object, pages: Object.fromEntries(hashes) })),
+      ${leaseFrom} RETURNING id, at`).bind(lease, agent, checked, JSON.stringify({ texts: object, pages: Object.fromEntries(hashes),
+        ...(validated && { description: validated }),
+      })),
     db.prepare(endLease).bind(lease),
     ...readings,
   ];

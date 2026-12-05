@@ -7,10 +7,12 @@ import {
 import { topTier, topTierModels } from "../src/science/rule";
 import { copyDocuments } from "../src/archive/copies";
 import { readDescription } from "../src/archive/descriptions";
-import { db } from "./desk-fixtures";
+import { hash, randomId } from "../src/accounts/session";
+import { app } from "../src/index";
+import { crashTestDummy, db, fileRow, fooFighter, rows, secondReader } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
-import { device } from "./helpers/sign-in";
+import { device, origin, testEnv } from "./helpers/sign-in";
 
 const document = "invented/notes/d001";
 const namedCases = ["Socorro (1964)", "Socorro (1964) bis", "Invented Lake (1960)"];
@@ -391,6 +393,220 @@ describe("document descriptions: pure rules", () => {
   });
 });
 
+
+describe("document descriptions: readers", () => {
+  const file = "archive/description-notes", document = file + "/d001";
+  const pageIds = [1, 2, 3].map(n => file + "/p00" + n);
+  const cases = ["Socorro (1964)"];
+  type Reply = {
+    status: string; lease: string; kind: string; describe: boolean; named_cases?: string[];
+    pages: { page: string; scan_sha256: string }[];
+    receipts: { page: string; receipt: number }[]; field?: string;
+  };
+  let firstKey: string, secondKey: string;
+
+  async function bearerFor(agent: string) {
+    const key = "sa_" + randomId(32);
+    await db.prepare("UPDATE agents SET key_hash = ? WHERE id = ?").bind(await hash(key), agent).run();
+    return key;
+  }
+
+  async function reply(key: string, path: string, body: object, http: number, status: string) {
+    const response = await app.request(origin + "/desk/" + path, {
+      method: "POST", headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }, testEnv());
+    expect(response.status).toBe(http);
+    const result = await response.json<Reply>();
+    expect(result.status).toBe(status);
+    return result;
+  }
+
+  function submission(job: Reply) {
+    return { lease: job.lease, pages: job.pages.map(({ page, scan_sha256 }) => ({
+      page, scan_sha256, text: "Invented sheet " + page,
+    })) };
+  }
+
+  async function detail(lease: string, action: "taken" | "submitted") {
+    const value = await db.prepare("SELECT detail FROM events WHERE kind = 'lease' AND ref = ? AND action = ?")
+      .bind(lease, action).first<string>("detail");
+    expect(value).not.toBeNull();
+    return JSON.parse(value!);
+  }
+
+  async function noWrites(job: Reply, value: unknown) {
+    const events = await rows("SELECT * FROM events ORDER BY id");
+    const units = await rows("SELECT * FROM units ORDER BY id");
+    const objects = (await testEnv().SCANS.list({ prefix: "attempts/" })).objects;
+    const result = await reply(firstKey, "send", { ...submission(job), description: value }, 400, "bad_submission");
+    expect(result.field).toBe("description");
+    expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
+    expect(await rows("SELECT * FROM units ORDER BY id")).toEqual(units);
+    expect(await rows("SELECT * FROM ledger")).toEqual([]);
+    expect((await testEnv().SCANS.list({ prefix: "attempts/" })).objects).toEqual(objects);
+    expect(await rows("SELECT ended_at, expires_at > unixepoch() AS live FROM leases WHERE id = ?", job.lease))
+      .toEqual([{ ended_at: null, live: 1 }]);
+    expect(await rows("SELECT id FROM events WHERE kind = 'lease' AND action = 'submitted' AND ref = ?", job.lease)).toEqual([]);
+    expect(await rows("SELECT id FROM events WHERE kind = 'work'")).toEqual([]);
+  }
+
+  beforeEach(async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES ('archive', 'collection', 'open', ?, 'invented', 0)`)
+      .bind(JSON.stringify({ language: "en", famous_cases: cases })).run();
+    await fileRow(file, "archive", { cut: 0 });
+    for (const [i, page] of pageIds.entries()) {
+      await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state,
+        text_use, scan_use, scan_sha256, opened_at, changed_at)
+        VALUES (?, 'archive', ?, ?, ?, 'not_started', 'publish', 'shown', ?, 0, 0)`)
+        .bind(page, document, file, i + 1, String(i + 1).padStart(64, "0")).run();
+    }
+    await crashTestDummy("reader-a");
+    await fooFighter("agent-a", "reader-a");
+    await secondReader();
+    firstKey = await bearerFor("agent-a"); secondKey = await bearerFor("agent-b");
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("A whole-document first read carries the flag and the list", async () => {
+    const job = await reply(firstKey, "ask", {}, 201, "leased");
+    expect(job).toMatchObject({ kind: "reading", document, describe: true, named_cases: cases });
+    expect(job.pages.map(p => p.page)).toEqual(pageIds);
+    expect(await detail(job.lease, "taken")).toMatchObject({ describe: true, named_cases: cases });
+    await db.prepare("UPDATE projects SET data = ? WHERE id = 'archive'")
+      .bind(JSON.stringify({ language: "en", famous_cases: ["Invented replacement"] })).run();
+    const resumed = await reply(firstKey, "ask", {}, 409, "lease_held");
+    expect(resumed).toMatchObject({ describe: true, named_cases: cases });
+  });
+
+  it("A whole-document second read carries the flag and the list", async () => {
+    const first = await reply(firstKey, "ask", {}, 201, "leased");
+    await reply(firstKey, "send", submission(first), 200, "received");
+    const job = await reply(secondKey, "ask", {}, 201, "leased");
+    expect(job).toMatchObject({ kind: "second_reading", document, describe: true, named_cases: cases });
+    expect(job.pages.map(p => p.page)).toEqual(pageIds);
+    expect(await detail(job.lease, "taken")).toMatchObject({ describe: true, named_cases: cases });
+    await db.prepare("UPDATE projects SET data = '{\"language\":\"en\"}' WHERE id = 'archive'").run();
+    expect(await reply(secondKey, "ask", {}, 409, "lease_held"))
+      .toMatchObject({ describe: true, named_cases: cases });
+  });
+
+  it.each([undefined, null, "not an array", { name: "Invented case" }])(
+    "A missing or non-array famous_cases (%j) becomes an empty list for both readers", async famous_cases => {
+      await db.prepare("UPDATE projects SET data = ? WHERE id = 'archive'")
+        .bind(JSON.stringify({ language: "en", famous_cases })).run();
+      const first = await reply(firstKey, "ask", {}, 201, "leased");
+      expect(first).toMatchObject({ describe: true, named_cases: [] });
+      expect(await detail(first.lease, "taken")).toMatchObject({ describe: true, named_cases: [] });
+      await reply(firstKey, "send", submission(first), 200, "received");
+      const second = await reply(secondKey, "ask", {}, 201, "leased");
+      expect(second).toMatchObject({ describe: true, named_cases: [] });
+      expect(await detail(second.lease, "taken")).toMatchObject({ describe: true, named_cases: [] });
+    });
+
+  it("A partial first and second read say false and omit the list", async () => {
+    await db.prepare("UPDATE units SET scan_use = 'none' WHERE id = ?").bind(pageIds[2]).run();
+    const first = await reply(firstKey, "ask", {}, 201, "leased");
+    await reply(firstKey, "send", submission(first), 200, "received");
+    const second = await reply(secondKey, "ask", {}, 201, "leased");
+    for (const job of [first, second]) {
+      expect(job.pages.map(p => p.page)).toEqual(pageIds.slice(0, 2));
+      expect(job.describe).toBe(false); expect(job).not.toHaveProperty("named_cases");
+      const taken = await detail(job.lease, "taken");
+      expect(taken).not.toHaveProperty("describe"); expect(taken).not.toHaveProperty("named_cases");
+    }
+  });
+
+  it("A description with an extra key is kept without it", async () => {
+    const job = await reply(firstKey, "ask", {}, 201, "leased");
+    const value = description({ printed_title: "Invented sheet title", doc_type: "report", summary: "Invented sheet summary." });
+    const received = await reply(firstKey, "send", { ...submission(job), description: { ...value, _note: "" } }, 200, "received");
+    expect(received.receipts).toHaveLength(3); expect(received).not.toHaveProperty("description");
+    const stored = await detail(job.lease, "submitted");
+    expect(stored.description).toEqual(value); expect(Object.keys(stored.description)).toEqual(keys);
+    expect(stored.texts).toMatch(/^attempts\//); expect(Object.keys(stored.pages).sort()).toEqual(pageIds);
+    expect(JSON.stringify(received)).not.toContain(value.printed_title);
+    const object = await testEnv().SCANS.get(stored.texts);
+    expect(JSON.stringify(await object!.json())).not.toContain(value.printed_title);
+    expect(await rows("SELECT * FROM ledger")).toEqual([]);
+  });
+
+  it("A malformed description writes nothing", async () => {
+    const job = await reply(firstKey, "ask", {}, 201, "leased");
+    await noWrites(job, { doc_type: 3 });
+  });
+
+  it("A description on a partial-document lease writes nothing", async () => {
+    await db.prepare("UPDATE units SET scan_use = 'none' WHERE id = ?").bind(pageIds[2]).run();
+    const job = await reply(firstKey, "ask", {}, 201, "leased");
+    expect(job.describe).toBe(false);
+    await noWrites(job, description({ doc_type: "report" }));
+  });
+
+  it("A reading without a description is accepted", async () => {
+    const first = await reply(firstKey, "ask", {}, 201, "leased");
+    await reply(firstKey, "send", submission(first), 200, "received");
+    expect(await rows("SELECT * FROM ledger")).toEqual([]);
+    const second = await reply(secondKey, "ask", {}, 201, "leased");
+    expect(second.describe).toBe(true);
+    const sent = await reply(secondKey, "send", submission(second), 200, "received");
+    expect(sent.receipts).toHaveLength(3);
+    expect(await detail(second.lease, "submitted")).not.toHaveProperty("description");
+    expect(await rows("SELECT state, settled_at IS NOT NULL AS settled FROM units ORDER BY id"))
+      .toEqual(pageIds.map(() => ({ state: "read_twice", settled: 1 })));
+    expect(await rows("SELECT action, n FROM events WHERE kind = 'items' ORDER BY id"))
+      .toEqual(pageIds.map(() => ({ action: "compared", n: 0 })));
+    expect(await rows("SELECT person, work, points, status FROM ledger ORDER BY person, unit"))
+      .toEqual(["reader-a", "reader-b"].flatMap(person => pageIds.map(() => ({
+        person, work: "reading", points: pointsPerUnit("reading"), status: "counted",
+      }))));
+  });
+
+  it("The second reader never sees the first description", async () => {
+    const first = await reply(firstKey, "ask", {}, 201, "leased");
+    const value = Object.fromEntries(keys.map(key => [key, key === "sightings_count" ? 9876 : "Invented private description " + key]));
+    await reply(firstKey, "send", { ...submission(first), description: value }, 200, "received");
+    const second = await reply(secondKey, "ask", {}, 201, "leased");
+    const resumed = await reply(secondKey, "ask", {}, 409, "lease_held");
+    const kept = await reply(secondKey, "keep", { lease: second.lease }, 200, "kept");
+    const sent = await reply(secondKey, "send", submission(second), 200, "received");
+    for (const packet of [second, resumed, kept, sent]) {
+      expect(packet).not.toHaveProperty("description");
+      for (const field of Object.values(value)) if (typeof field === "string") expect(JSON.stringify(packet)).not.toContain(field);
+      expect(JSON.stringify(packet)).not.toMatch(/[:\[,]\s*9876\s*[,}\]]/);
+    }
+    expect(await detail(first.lease, "submitted")).toHaveProperty("description", value);
+  });
+
+  it("A retry returns the first receipts and keeps the first description", async () => {
+    const job = await reply(firstKey, "ask", {}, 201, "leased");
+    const body = submission(job), value = description({ doc_type: "report", summary: "Invented initial summary." });
+    const first = await reply(firstKey, "send", { ...body, description: value }, 200, "received");
+    const events = await rows("SELECT * FROM events ORDER BY id");
+    const objects = (await testEnv().SCANS.list({ prefix: "attempts/" })).objects;
+    for (const extra of [{ description: description({ doc_type: "letter" }) }, {}]) {
+      expect(await reply(firstKey, "send", { ...body, ...extra }, 200, "received")).toEqual(first);
+    }
+    // Like invalid pages on a submitted lease, invalid descriptions report field text.
+    expect((await reply(firstKey, "send", { ...body, pages: null }, 400, "bad_submission")).field).toBe("text");
+    expect((await reply(firstKey, "send", { ...body, description: { doc_type: 3 } }, 400, "bad_submission")).field).toBe("text");
+    expect((await detail(job.lease, "submitted")).description).toEqual(value);
+    expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
+    expect((await testEnv().SCANS.list({ prefix: "attempts/" })).objects).toEqual(objects);
+  });
+
+  it("A retry cannot add a description to a submitted reading", async () => {
+    const job = await reply(firstKey, "ask", {}, 201, "leased");
+    const body = submission(job);
+    const first = await reply(firstKey, "send", body, 200, "received");
+    const events = await rows("SELECT * FROM events ORDER BY id");
+    expect(await reply(firstKey, "send", { ...body, description: description({ doc_type: "report" }) }, 200, "received")).toEqual(first);
+    expect(await detail(job.lease, "submitted")).not.toHaveProperty("description");
+    expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
+  });
+});
 
 describe("document descriptions: pages", () => {
   const collection = "br-paper", file = collection + "/slips", document = file + "/d001";
