@@ -43,6 +43,7 @@ function argumentsForRun(argv: string[]) {
 }
 
 export async function mergeLists(argv: string[], env: NodeJS.ProcessEnv, out: (line: string) => void): Promise<number> {
+  if (process.env.NODE_DEBUG) { console.error("Unset NODE_DEBUG: it would print the GitHub token"); return 1; }
   let options;
   try { options = argumentsForRun(argv); }
   catch (error) {

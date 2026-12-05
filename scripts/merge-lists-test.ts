@@ -79,7 +79,7 @@ function fixture(t: TestContext, environment = "staging") {
     }
     return { code: result.status, stdout: result.stdout, stderr: result.stderr, calls, merged: saved.merges ?? [] };
   }
-  return { state, repo, commands: commands(repo), invoke,
+  return { state, repo, env, commands: commands(repo), invoke,
     run: (prs = ["11"]) => invoke(["--env", environment, ...prs.flatMap(number => ["--pr", number])]) };
 }
 type Fixture = ReturnType<typeof fixture>;
@@ -281,6 +281,19 @@ test("Invalid environments, missing or nonnumeric PRs and unknown flags make no 
     const f = fixture(t), result = f.invoke(args);
     assert.equal(result.code, 1);
     assert.notEqual(result.stderr, "");
+    assert.equal(result.stdout, "");
+    assert.deepEqual(result.merged, []);
+    recorded(result, []);
+  }
+});
+
+test("NODE_DEBUG refuses the run before the token is read", t => {
+  for (const value of ["child_process", "*"]) {
+    const f = fixture(t);
+    f.env.NODE_DEBUG = value;
+    const result = f.run();
+    assert.equal(result.code, 1);
+    assert.ok(result.stderr.endsWith("Unset NODE_DEBUG: it would print the GitHub token\n"), result.stderr);
     assert.equal(result.stdout, "");
     assert.deepEqual(result.merged, []);
     recorded(result, []);
