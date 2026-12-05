@@ -18,10 +18,10 @@ export type AddressEntry = {
 
 export const coins = [
   { id: "btc", name: "Bitcoin", ticker: "BTC", network: "the Bitcoin network" },
-  { id: "eth", name: "Ethereum", ticker: "ETH", network: "Ethereum mainnet, not a layer-2 network", also: ["USDC", "USDT"], on: "Ethereum" },
-  { id: "sol", name: "Solana", ticker: "SOL", network: "the Solana network", also: ["USDC", "USDT"], on: "Solana" },
-  { id: "algo", name: "Algorand", ticker: "ALGO", network: "the Algorand network", also: ["USDC"], on: "Algorand" },
-  { id: "sui", name: "Sui", ticker: "SUI", network: "the Sui network", also: ["USDC"], on: "Sui" },
+  { id: "eth", name: "Ethereum", ticker: "ETH", network: "Ethereum mainnet, not a layer-2 network", also: ["USDC", "USDT"] },
+  { id: "sol", name: "Solana", ticker: "SOL", network: "the Solana network", also: ["USDC", "USDT"] },
+  { id: "algo", name: "Algorand", ticker: "ALGO", network: "the Algorand network", also: ["USDC"] },
+  { id: "sui", name: "Sui", ticker: "SUI", network: "the Sui network", also: ["USDC"] },
   { id: "ada", name: "Cardano", ticker: "ADA", network: "the Cardano network" },
   { id: "night", name: "Midnight", ticker: "NIGHT", network: "the Cardano network" },
   { id: "xmr", name: "Monero", ticker: "XMR", network: "the Monero network" },

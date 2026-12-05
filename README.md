@@ -243,6 +243,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Supporters list (a reviewed file in Git; Fred adds a row by pull request) | `src/support/supporters.ts` |
 | Support page stylesheet | `public/assets/support/v1/support.css` |
 | Stablecoin marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v1/stablecoins.svg` |
+| Algorand and Midnight marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v2/networks.svg` |
 | Support tests | `test/support.test.ts` |
 | Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |

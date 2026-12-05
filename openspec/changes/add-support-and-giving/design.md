@@ -75,21 +75,21 @@ What Stripe does on Back, on cancel and on failure is not assumed: the page says
 
 ### D-6. Crypto rows and QR codes
 
-Each address entry holds one coin on one network, both fixed in `rails.ts`, and one rule serves them all: a ready row shows the coin's name and ticker, the address in monospace, selectable (not marked `data-private`: it is public), and the line "Send only <coins> on <network>.", where <coins> is the row's coin followed by the stablecoins it also accepts ("ETH, USDC or USDT") and <network> is the network's words from the same file. A row that accepts stablecoins adds, in the same note style, "Also accepts <stablecoins> on <network name>." with a small single-colour mark for each stablecoin (`public/assets/support/marks/v1/stablecoins.svg`, drawn in `currentColor`, labelled "USDC" or "USDT"). The nine entries, in page order (answers 2 and 7, P260, P261, P280):
+Each address entry holds one coin on one network, both fixed in `rails.ts`, and one rule serves them all: a ready row shows the coin's name and ticker, the address in monospace, selectable (not marked `data-private`: it is public), and the line "Send only <coins> on <network>.", where <coins> is the row's coin followed by the stablecoins it also accepts ("ETH, USDC or USDT") and <network> is the network's words from the same file. A row that accepts stablecoins adds, in the same note style, "Also accepts <stablecoins>." with a small single-colour mark for each stablecoin (`public/assets/support/marks/v1/stablecoins.svg`, drawn in `currentColor`, labelled "USDC" or "USDT"; P284 dropped the "on <network name>" ending). The ALGO and NIGHT rows take their network marks from `public/assets/support/marks/v2/networks.svg`, in the same `currentColor` line style and size as the other glyphs and labelled "Algorand" and "Midnight": Algorand's stylised "A" with its diagonal stroke, and Midnight's ring with three squares from the top to the centre (P284; our own line drawings after each project's public emblem, like the other marks). The nine entries, in page order (answers 2 and 7, P260, P261, P280, P284):
 
 | Coin | Network | Network's words | Also accepts |
 | --- | --- | --- | --- |
 | BTC | Bitcoin | the Bitcoin network | |
-| ETH | Ethereum | Ethereum mainnet, not a layer-2 network | USDC and USDT on Ethereum |
-| SOL | Solana | the Solana network | USDC and USDT on Solana |
-| ALGO | Algorand | the Algorand network | USDC on Algorand |
-| SUI | Sui | the Sui network | USDC on Sui |
+| ETH | Ethereum | Ethereum mainnet, not a layer-2 network | USDC and USDT |
+| SOL | Solana | the Solana network | USDC and USDT |
+| ALGO | Algorand | the Algorand network | USDC |
+| SUI | Sui | the Sui network | USDC |
 | ADA | Cardano | the Cardano network | |
 | NIGHT (shown as "Midnight", P280) | Cardano (NIGHT is issued as a Cardano native token [not checked here; Fred checks it with the address]) | the Cardano network | |
 | XMR | Monero | the Monero network | |
 | ZEC | Zcash, shielded address only | the Zcash network | |
 
-So ETH's lines read "Send only ETH, USDC or USDT on Ethereum mainnet, not a layer-2 network." and "Also accepts USDC and USDT on Ethereum.", ALGO's "Send only ALGO or USDC on the Algorand network." and "Also accepts USDC on Algorand.", and BTC's "Send only BTC on the Bitcoin network." A stablecoin goes to its network's native address, so it has no row or entry of its own (P280; until then four USDC-only rows, P261). USDT is listed on Ethereum and Solana only: Tether no longer issues on Algorand and has no native token on Sui. ADA and NIGHT share Cardano and may hold the same address. An Algorand address must opt in to the USDC asset before it can receive it, so the ALGO entry carries `optedInToUsdc: true`, which Fred sets only after that opt-in, and without it the ALGO row stays hidden, since its card says it accepts USDC (D-3). ZEC: answer 7 and D-3's check.
+So ETH's lines read "Send only ETH, USDC or USDT on Ethereum mainnet, not a layer-2 network." and "Also accepts USDC and USDT.", ALGO's "Send only ALGO or USDC on the Algorand network." and "Also accepts USDC.", and BTC's "Send only BTC on the Bitcoin network." A stablecoin goes to its network's native address, so it has no row or entry of its own (P280; until then four USDC-only rows, P261). USDT is listed on Ethereum and Solana only: Tether no longer issues on Algorand and has no native token on Sui. ADA and NIGHT share Cardano and may hold the same address. An Algorand address must opt in to the USDC asset before it can receive it, so the ALGO entry carries `optedInToUsdc: true`, which Fred sets only after that opt-in, and without it the ALGO row stays hidden, since its card says it accepts USDC (D-3). ZEC: answer 7 and D-3's check.
 
 A `<details>` "Or send crypto" is shown only when at least one row is ready, with the ready rows in the order above. Above the rows: "Crypto gifts are one-off and cannot be refunded. On most of these networks anyone can see every gift; Monero hides amounts."
 

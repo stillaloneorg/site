@@ -115,6 +115,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Supporters list (a reviewed file in Git; Fred adds a row by pull request) | `src/support/supporters.ts` |
 | Support page stylesheet | `public/assets/support/v1/support.css` |
 | Stablecoin marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v1/stablecoins.svg` |
+| Algorand and Midnight marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v2/networks.svg` |
 | Support tests | `test/support.test.ts` |
 | Home page (`/`), its reads and the 60-second keeps | `src/home/page.tsx`, the `// row 23: home and work` block of `src/index.tsx` |
 | Work page (`/work`) and the second-read words (`secondReadWords`) | `src/home/work.tsx` |

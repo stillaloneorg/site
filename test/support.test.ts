@@ -309,9 +309,9 @@ describe("row 28: money surface", () => {
     expect(await elements(html, "li.coin")).toHaveLength(2);
     expect((await elements(html, ".coin-net")).map(el => el.text)).toEqual([
       "Send only ETH, USDC or USDT on Ethereum mainnet, not a layer-2 network.",
-      "Also accepts USDC and USDT on Ethereum.",
+      "Also accepts USDC and USDT.",
       "Send only ALGO or USDC on the Algorand network.",
-      "Also accepts USDC on Algorand.",
+      "Also accepts USDC.",
     ]);
     const marks = await elements(html, "svg.coin-mk");
     expect(marks.map(el => [el.attrs.role, el.attrs["aria-label"]])).toEqual([["img", "USDC"], ["img", "USDT"], ["img", "USDC"]]);
@@ -337,10 +337,10 @@ describe("row 28: money surface", () => {
     // An independent list catches changes to the source order and network words too.
     const expected = [
       ["Send only BTC on the Bitcoin network."],
-      ["Send only ETH, USDC or USDT on Ethereum mainnet, not a layer-2 network.", "Also accepts USDC and USDT on Ethereum."],
-      ["Send only SOL, USDC or USDT on the Solana network.", "Also accepts USDC and USDT on Solana."],
-      ["Send only ALGO or USDC on the Algorand network.", "Also accepts USDC on Algorand."],
-      ["Send only SUI or USDC on the Sui network.", "Also accepts USDC on Sui."],
+      ["Send only ETH, USDC or USDT on Ethereum mainnet, not a layer-2 network.", "Also accepts USDC and USDT."],
+      ["Send only SOL, USDC or USDT on the Solana network.", "Also accepts USDC and USDT."],
+      ["Send only ALGO or USDC on the Algorand network.", "Also accepts USDC."],
+      ["Send only SUI or USDC on the Sui network.", "Also accepts USDC."],
       ["Send only ADA on the Cardano network."],
       ["Send only NIGHT on the Cardano network."],
       ["Send only XMR on the Monero network."],
@@ -361,6 +361,12 @@ describe("row 28: money surface", () => {
     ]);
     const glyphs = await elements(full, "svg.coin-g");
     expect(glyphs).toHaveLength(9);
+    // Algorand and Midnight are named marks from the sprite; the other glyphs are decoration.
+    expect(glyphs.map(el => el.attrs["aria-label"] ?? null)).toEqual([null, null, null, "Algorand", null, null, "Midnight", null, null]);
+    expect(glyphs.filter(el => el.attrs.role === "img")).toHaveLength(2);
+    expect((await elements(full, "svg.coin-g use")).map(el => el.attrs.href)).toEqual([
+      "/assets/support/marks/v2/networks.svg#algo", "/assets/support/marks/v2/networks.svg#night",
+    ]);
     for (const el of await elements(full, ".coin-g, .coin-g *")) {
       for (const attr of ["fill", "stroke", "style"]) expect(el.attrs).not.toHaveProperty(attr);
     }
@@ -370,6 +376,13 @@ describe("row 28: money surface", () => {
     const marks = Object.values(import.meta.glob<string>("../public/assets/support/marks/v1/stablecoins.svg", { query: "?raw", import: "default", eager: true }))[0];
     expect(marks).toContain('<symbol id="usdc"');
     expect(marks).toContain('<symbol id="usdt"');
+    expect(marks).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|hsla?\(|fill="(?!none|currentColor)|stroke="(?!currentColor)/i);
+  });
+
+  it("The Algorand and Midnight marks are one colour", () => {
+    const marks = Object.values(import.meta.glob<string>("../public/assets/support/marks/v2/networks.svg", { query: "?raw", import: "default", eager: true }))[0];
+    expect(marks).toContain('<symbol id="algo"');
+    expect(marks).toContain('<symbol id="night"');
     expect(marks).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|hsla?\(|fill="(?!none|currentColor)|stroke="(?!currentColor)/i);
   });
 
