@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { hash, randomId } from "../src/accounts/session";
+import { agentByKey } from "../src/agents/keys";
 import { compare } from "../src/desk/compare";
+import { deleteAccount } from "../src/desk/people";
+import { inline, seedSet, type Query, type Store } from "../src/desk/pool";
+import { publish } from "../src/desk/publication";
 import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
 import { ReportDialog } from "../src/removals/report";
 import { eligiblePath } from "../src/tracking/consent";
-import { db, fileRow, fooFighter } from "./desk-fixtures";
+import { db, fileRow, fooFighter, rows as deskRows } from "./desk-fixtures";
+import { FakeArchive } from "./archive-github-fake";
+import { registryEnv } from "./registry-github-fake";
+import { translationFixtures } from "./translation-fixtures";
 import { origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const reference = "br-an/ARX.0.0.184 · d003 · p007";
@@ -220,5 +227,268 @@ describe("row 27: removal rule and scan reports", () => {
     expect(routes.map(route => route.method)).toEqual(["GET"]);
     expect(routes.every(route => !/[:*]/.test(route.path))).toBe(true);
     // tracking.test.ts audits only registrations containing : or *; no list entry is needed.
+  });
+});
+
+describe("row 27: deletion inventory and retained withdrawal marks (part 1)", () => {
+  async function deletionInventory() {
+    const env = testEnv();
+    const { person } = await signedInPerson(env, { handle: "paper_owner", email: "paper-owner@example.org" });
+    const { person: other } = await signedInPerson(env, { handle: "reed_owner", email: "reed-owner@example.org" });
+    const keys = ["sa_" + randomId(32), "sa_" + randomId(32), "sa_" + randomId(32)];
+    for (const [n, id] of ["paper-agent-a", "paper-agent-b", "reed-agent"].entries()) {
+      await fooFighter(id, n === 2 ? other : person, n === 1 ? "gpt" : "claude", "invented-reader");
+      await db.prepare("UPDATE agents SET name = ?, key_hash = ? WHERE id = ?")
+        .bind("Invented reader " + n, await hash(keys[n]), id).run();
+    }
+    for (const [status, agent, owner] of [
+      ["waiting", "unclaimed-paper-agent", person],
+      ["approved", "paper-agent-a", null],
+      ["denied", "paper-agent-b", null],
+      ["delivered", "paper-agent-a", null],
+      ["waiting", "reed-agent", other],
+    ]) {
+      await db.prepare(`INSERT INTO pairings (link_hash, claim_hash, agent, name, family, model, effort,
+        tool, status, person, created_at, polled_at) VALUES (?, ?, ?, 'Invented reader', 'claude',
+        'invented-reader', 'default', 'local', ?, ?, 10, 10)`)
+        .bind(await hash("link:" + status + agent), await hash("claim:" + status + agent), agent, status, owner).run();
+    }
+    for (const [token, owner, email, used] of [
+      ["unused", person, "paper-owner@example.org", null],
+      ["used", person, "paper-owner@example.org", 20],
+      ["other", other, "reed-owner@example.org", null],
+    ] as const) {
+      await db.prepare(`INSERT INTO deletion_links (token_hash, person, email, created_at, used_at)
+        VALUES (?, ?, ?, 10, ?)`).bind(await hash(token), owner, email, used).run();
+    }
+    for (const owner of [person, other]) {
+      await db.prepare(`INSERT INTO account_exports (person, state, requested_at, ready_at, object)
+        VALUES (?, 'ready', 10, 20, ?)`).bind(owner, "exports/accounts/invented-" + owner + ".zip").run();
+    }
+    // Accepted readings give both the deleted and unrelated person nonempty ledger history.
+    await db.prepare(`INSERT INTO units (id, collection, document, state, opened_at, changed_at)
+      VALUES ('inventory-page', 'paper-test', 'paper-test/slips/d001', 'not_started', 0, 0)`).run();
+    const first = await recordReading(db, { page: "inventory-page", agent: "paper-agent-a",
+      attempt: "inventory-a", result: "passed_checks", at: 30 });
+    await db.prepare("UPDATE agents SET family = 'gpt' WHERE id = 'reed-agent'").run();
+    await recordReading(db, { page: "inventory-page", agent: "reed-agent", attempt: "inventory-b",
+      result: "passed_checks", comparison: { reading: first.id, items: [] }, at: 31 });
+    return { person, other, keys };
+  }
+
+  async function unrelated(person: string) {
+    return {
+      people: await deskRows("SELECT * FROM people WHERE id = ?", person),
+      agents: await deskRows("SELECT * FROM agents WHERE owner = ?", person),
+      pairings: await deskRows("SELECT * FROM pairings WHERE person = ?", person),
+      links: await deskRows("SELECT * FROM deletion_links WHERE person = ?", person),
+      exports: await deskRows("SELECT * FROM account_exports WHERE person = ?", person),
+      sessions: await deskRows("SELECT * FROM sessions WHERE person = ? ORDER BY id_hash", person),
+    };
+  }
+
+  // mutation: drop OR agent IN (SELECT id FROM agents WHERE owner = ?1) from the pairings delete.
+  it("T11: deletes the part 1 inventory and preserves keys, awards and unrelated rows", async () => {
+    const { person, other, keys } = await deletionInventory();
+    const before = await unrelated(other), ledger = await deskRows("SELECT * FROM ledger ORDER BY id");
+    expect(ledger).toHaveLength(2);
+    const events = await deskRows("SELECT * FROM events ORDER BY id");
+    await deleteAccount(db, { person, at: 100 });
+    expect(await deskRows("SELECT id, name, state, key_hash FROM agents WHERE owner = ? ORDER BY id", person)).toEqual([
+      { id: "paper-agent-a", name: null, state: "removed", key_hash: await hash(keys[0]) },
+      { id: "paper-agent-b", name: null, state: "removed", key_hash: await hash(keys[1]) },
+    ]);
+    expect(await deskRows("SELECT * FROM pairings WHERE person = ?1 OR agent IN (SELECT id FROM agents WHERE owner = ?1)", person))
+      .toEqual([]);
+    expect(await deskRows("SELECT token_hash, email, used_at FROM deletion_links WHERE person = ?", person))
+      .toEqual([{ token_hash: await hash("used"), email: null, used_at: 20 }]);
+    expect(await deskRows("SELECT state, object FROM account_exports WHERE person = ?", person))
+      .toEqual([{ state: "expired", object: "exports/accounts/invented-" + person + ".zip" }]);
+    const after = await deskRows("SELECT * FROM events ORDER BY id");
+    expect(after.slice(0, events.length)).toEqual(events);
+    expect(after.slice(events.length)).toEqual([expect.objectContaining({ kind: "account", action: "deleted", person })]);
+    expect(await deskRows("SELECT * FROM ledger ORDER BY id")).toEqual(ledger);
+    expect(await unrelated(other)).toEqual(before);
+    expect(await deskRows("SELECT * FROM pairings")).toEqual(before.pairings);
+  });
+
+  // mutation: also set key_hash = NULL in the agents update in deleteAccount.
+  it("T12: a used key answers removed after its owner is deleted", async () => {
+    const { person, keys } = await deletionInventory();
+    expect((await agentByKey(db, keys[0], 90)).status).toBe("active");
+    await deleteAccount(db, { person, at: 100 });
+    expect(await agentByKey(db, keys[0], 101)).toEqual({ status: "removed" });
+  });
+
+  // mutation: replace the export UPDATE with an INSERT of the existing person's ready row.
+  it("T13: deleting twice returns the same receipt and leaves the inventory unchanged", async () => {
+    const { person } = await deletionInventory();
+    const receipt = await deleteAccount(db, { person, at: 100 });
+    const inventory = await unrelated(person), events = await deskRows("SELECT * FROM events ORDER BY id");
+    expect(await deleteAccount(db, { person, at: 200 })).toEqual(receipt);
+    expect(await unrelated(person)).toEqual(inventory);
+    expect(await deskRows("SELECT * FROM events ORDER BY id")).toEqual(events);
+    expect(await deskRows("SELECT id FROM events WHERE kind = 'account' AND action = 'deleted' AND person = ?", person)).toHaveLength(1);
+  });
+
+  const collection = "br-test", file = collection + "/INVENTED.0.0.1";
+  const prior = file + "/d001", sibling = file + "/d002", yamlPath = "br/" + file + "/file.yaml";
+  const expectedYaml = import.meta.glob<string>("./fixtures/archive/**/file.yaml", {
+    query: "?raw", import: "default", eager: true,
+  })["./fixtures/archive/br/br-test/INVENTED.0.0.1/file.yaml"];
+
+  async function publicationFixture() {
+    const env = await registryEnv(), archive = new FakeArchive();
+    const fixture = translationFixtures(() => env);
+    await fixture.project(collection, "en");
+    await fileRow(file, collection, { cut: 10 });
+    for (const [n, id] of ["reader-a", "reader-b"].entries()) {
+      const { person } = await signedInPerson(testEnv(), { handle: "slip_reader_" + n, email: `slip${n}@example.org` });
+      await fooFighter(id, person, n ? "gpt" : "claude", "invented-reader");
+    }
+    await db.prepare(`INSERT INTO registry_files (path, blob, "commit") VALUES (?, ?, ?)`)
+      .bind("projects/" + file + ".yaml", "b".repeat(40), "c".repeat(40)).run();
+    async function addPage(n: number, document: string) {
+      const page = file + "/p00" + n;
+      await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at,
+        scan_use, scan_sha256, holder_url, text_use) VALUES (?, ?, ?, ?, ?, 'not_started', 0, 0, ?, ?, ?, 'publish')`)
+        .bind(page, collection, document, file, n, n === 1 ? "shown" : n === 2 ? "holder_link" : "none",
+          n === 1 ? "1".repeat(64) : null, n === 2 ? "https://example.org/invented.pdf" : null).run();
+      await fixture.addPage({ page, document, collection, file, sha: n === 1 ? "1".repeat(64) : "" },
+        ["Invented paper slip", "Invented paper slip"], 0, 100 + n);
+    }
+    async function cut(id: string, documents: Record<string, [number, number]>) {
+      await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+        VALUES (?, 'reader-a', ?, ?, 1, 1201, 10, 'cutting')`).bind(id, collection, file).run();
+      await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, item, detail)
+        VALUES (10, 'work', 'cutting', ?, ?, ?, ?)`)
+        .bind("cut:" + id, collection, file, JSON.stringify({ documents, retired: [] })).run();
+    }
+    async function tick(at: number, DB = db) {
+      await db.prepare(`INSERT INTO job_runs (job, last_attempt, last_success, outcome) VALUES ('registry', ?, ?, 'ok')
+        ON CONFLICT(job) DO UPDATE SET last_attempt = excluded.last_attempt, last_success = excluded.last_success`)
+        .bind(at, at).run();
+      return publish({ ...env, DB }, at, archive.fetch, 0);
+    }
+    await addPage(1, prior);
+    await addPage(2, prior);
+    await cut("prior-cut", { [prior]: [1, 2] });
+    await tick(500);
+    const originalYaml = archive.contents(1)[yamlPath];
+    archive.verify(archive.pulls.get(1)!.head.sha);
+    await tick(501);
+    await tick(502);
+    expect(await deskRows("SELECT state FROM units WHERE document = ?", prior))
+      .toEqual([{ state: "finished" }, { state: "finished" }]);
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(prior).run();
+    await addPage(3, sibling);
+    await cut("sibling-cut", { [prior]: [1, 2], [sibling]: [3, 3] });
+    return { archive, tick, originalYaml };
+  }
+
+  async function withdrawal(scope: "document" | "pages", pages: string[]) {
+    await db.prepare(`INSERT INTO withdrawals (document, revision, scope, pages, at, "commit", pr, files, file_yaml_sha256)
+      VALUES (?, 2, ?, ?, ?, ?, 7, '{}', ?)`)
+      .bind(prior, scope, JSON.stringify(pages), Date.UTC(2026, 10, 25, 23, 30) / 1000,
+        "d".repeat(40), "e".repeat(64)).run();
+  }
+
+  // mutation: write page.text_use unconditionally instead of checking withdrawn page ids.
+  it("T14: sibling publication keeps a page withdrawal and an unrelated held page", async () => {
+    const { archive, tick } = await publicationFixture();
+    await withdrawal("pages", [file + "/p001"]);
+    await tick(503);
+    const yaml = JSON.parse(archive.contents(2)[yamlPath]);
+    expect(yaml.pages.map((page: { text: string }) => page.text)).toEqual(["withdrawn", "held", "publish"]);
+    expect(yaml.withdrawals).toEqual([{ document: "d001", pages: ["p001"], date: "2026-11-25", revision: 2 }]);
+    expect(Object.keys(yaml).slice(-2)).toEqual(["retired", "withdrawals"]);
+  });
+
+  // mutation: always add withdrawals: [] to fileYaml.
+  it("T15: without withdrawals file.yaml keeps the existing bytes and omits the key", async () => {
+    const { archive, tick, originalYaml } = await publicationFixture();
+    expect(originalYaml).toBe(expectedYaml);
+    await tick(503);
+    const bytes = archive.contents(2)[yamlPath], expected = JSON.parse(expectedYaml);
+    for (const page of expected.pages) page.text = "held";
+    expected.pages.push({ page: "p003", position: 3, scan: "none", address: null, sha256: null, text: "publish" });
+    expected.cut.push({ document: "d002", first: 3, last: 3 });
+    expect(bytes).toBe(JSON.stringify(expected, null, 1) + "\n");
+    expect(JSON.parse(bytes)).not.toHaveProperty("withdrawals");
+  });
+
+  // mutation: only mark a withdrawn page when the row's scope is pages.
+  it("T16: a whole-document withdrawal marks every listed page in a sibling publication", async () => {
+    const { archive, tick } = await publicationFixture();
+    await withdrawal("document", [file + "/p001", file + "/p002"]);
+    await tick(503);
+    const yaml = JSON.parse(archive.contents(2)[yamlPath]);
+    expect(yaml.pages.map((page: { text: string }) => page.text)).toEqual(["withdrawn", "withdrawn", "publish"]);
+    expect(yaml.withdrawals).toEqual([{ document: "d001", pages: ["p001", "p002"], date: "2026-11-25", revision: 2 }]);
+  });
+
+  // mutation: catch a failed withdrawals read and continue with an empty list.
+  it("T17: a failed withdrawals read stops publication for evidence without pushing file.yaml", async () => {
+    const { archive, tick } = await publicationFixture();
+    await withdrawal("pages", [file + "/p001"]);
+    const writes = archive.writes.length;
+    let failedReads = 0;
+    const DB = new Proxy(db, { get(target, property) {
+      if (property === "prepare") return (sql: string) => {
+        if (/FROM withdrawals\b/.test(sql)) { failedReads++; throw new Error("Invented evidence read failure"); }
+        return target.prepare(sql);
+      };
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    await tick(503, DB);
+    expect(failedReads).toBe(1);
+    expect(await deskRows("SELECT state, reason FROM publications WHERE document = ?", sibling))
+      .toEqual([{ state: "failed", reason: "evidence" }]);
+    expect(archive.writes).toHaveLength(writes);
+    expect(archive.pulls.size).toBe(1);
+  });
+
+  // mutation: remove unit.text_use !== 'publish' from seedSet's skip condition.
+  it("T18: the seed skips and counts a settled held page while keeping a publish page", async () => {
+    const env = testEnv(), fixture = translationFixtures(() => env);
+    const source = await fixture.project("paper-test", "en");
+    for (const [n, id] of ["reader-a", "reader-b"].entries()) {
+      const { person } = await signedInPerson(env, { handle: "seed_reader_" + n, email: `seed${n}@example.org` });
+      await fooFighter(id, person, n ? "gpt" : "claude", "invented-reader");
+    }
+    const doc = await fixture.document(source, 1, 2);
+    for (const page of doc.pages) await fixture.addPage(page, ["Invented settled slip", "Invented settled slip"]);
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(doc.pages[0].page).run();
+    const query: Query = { all: async (sql, ...args) => (await db.prepare(inline(sql, args)).all()).results as never };
+    function store(bucket: R2Bucket): Store {
+      return { get: async key => (await bucket.get(key))?.text() ?? null,
+        head: async key => (await bucket.head(key)) !== null,
+        put: async (key, body) => { await bucket.put(key, body); } };
+    }
+    const result = await seedSet(query, store(env.SCANS), store(env.EXPORTS), source.collection, [source.file]);
+    expect(result).toMatchObject({ pages: 1, skipped: 1 });
+    const manifest = (await env.EXPORTS.get(`pool/${source.collection}/sets/${result.digest}.json`))!;
+    const set = await manifest.json<{ pages: { page: string; record: string }[] }>();
+    expect(set.pages).toEqual([{ page: doc.pages[1].page, record: expect.any(String) }]);
+    const objects = (await env.EXPORTS.list({ prefix: `pool/${source.collection}/pages/` })).objects;
+    expect(objects).toHaveLength(1);
+    expect(await (await env.EXPORTS.get(objects[0].key))!.json()).toMatchObject({ page: doc.pages[1].page });
+  });
+
+  // mutation: drop CHECK (revision >= 2) from the withdrawals table.
+  it("T19: the migration creates the tables and index and refuses invalid withdrawal revisions and scopes", async () => {
+    expect(await deskRows(`SELECT name FROM sqlite_master WHERE name IN
+      ('withdrawals', 'deletion_links', 'account_exports', 'events_person') ORDER BY name`)).toEqual([
+      { name: "account_exports" }, { name: "deletion_links" }, { name: "events_person" }, { name: "withdrawals" },
+    ]);
+    const insert = (revision: number, scope: string) => db.prepare(`INSERT INTO withdrawals
+      (document, revision, scope, pages, at, "commit", pr, files, file_yaml_sha256)
+      VALUES ('paper-test/slips/d001', ?, ?, '[]', 10, 'invented-commit', 1, '{}', 'invented-digest')`)
+      .bind(revision, scope).run();
+    await expect(insert(1, "pages")).rejects.toThrow(/CHECK constraint failed/);
+    await expect(insert(2, "line")).rejects.toThrow(/CHECK constraint failed/);
+    await insert(2, "pages");
+    await insert(3, "document");
   });
 });
