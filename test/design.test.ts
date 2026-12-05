@@ -41,6 +41,8 @@ const eggs: Record<string, RegExp[]> = {
   "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
 // Registry data, written by whoever maintains the registry, shown as written on /work (P175).
+// P317 widens it to document descriptions (named_cases, dNNN.description.md, Archive titles, chips and JSON-LD);
+// no page in this sweep renders a described document, so only /work needs the rewriter.
 const workRegistryData = async (html: string) => { const cases = (await elements(html, ".case-chip")).map(el => el.text.trim()); return new HTMLRewriter().on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } }).on('input[name="q"]', { element(el) { if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value"); } }).transform(new Response(html)).text(); };
 const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
 
