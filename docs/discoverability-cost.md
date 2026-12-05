@@ -35,7 +35,7 @@ Risks, one line each:
 
 | Item | Result |
 | --- | --- |
-| `public/assets/sightings/v1/sightings.css` | 1,790 bytes raw [measured] |
+| `public/assets/sightings/v2/sightings.css` | 1908 bytes raw [measured]: v1 plus the full-width header line and the chosen filter's filled box |
 | `public/assets/archive/v2/archive.css` | v1 plus two rules (`.cp-data`, `.cp-csv`) [measured: the diff is those two lines] |
 | JSON-LD, full browse page (50 cards, `/sightings/place/us/nm`) | 6,084 bytes raw, 869 gzip [measured locally] |
 | JSON-LD, hub (`/sightings`, 23 categories) | 4,880 bytes raw, 812 gzip [measured locally] |

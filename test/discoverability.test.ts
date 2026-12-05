@@ -16,6 +16,8 @@ import type { DescriptionRow } from "../src/discovery/fields";
 import { runJob } from "../src/desk/jobs";
 import { db, rows } from "./desk-fixtures";
 import wranglerSource from "../wrangler.jsonc?raw";
+import sightingsV1 from "../public/assets/sightings/v1/sightings.css?raw";
+import sightingsV2 from "../public/assets/sightings/v2/sightings.css?raw";
 import { origin, testEnv } from "./helpers/sign-in";
 
 function decodeHtml(value: string): string {
@@ -715,6 +717,15 @@ describe("Sightings pages and their incoming links", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
   });
 
+  // Mutation: the v2 stylesheet drops v1's rules, the full-width header line or the chosen filter's filled box.
+  it("The v2 stylesheet keeps v1 and adds the full-width header line and the chosen filter's box", () => {
+    expect(sightingsV2.startsWith(sightingsV1)).toBe(true);
+    expect(sightingsV2.slice(sightingsV1.length).trim().split("\n")).toEqual([
+      ".archive-page .pg .sg-head{max-width:none}",
+      ".rk[aria-current] .bx{background:var(--action);border-color:var(--action)}",
+    ]);
+  });
+
   // Mutation: the rail renders facets in their stored count order.
   it("The rail lists decades chronologically and conclusions in the hub's fixed order", async () => {
     await page(statePath, { kind: "state", value: "nm", documents: 28, first: 1947, last: 1964, unidentified: 2, facets: {
@@ -743,6 +754,7 @@ describe("Sightings pages and their incoming links", () => {
     expect(rail).toHaveLength(3);
     expect(rail.every(el => el.attrs.rel === "nofollow")).toBe(true);
     expect(rail.find(el => el.attrs["aria-current"] === "true")?.attrs.href).toBe(countryPath);
+    expect(await links(html, 'link[rel="stylesheet"]')).toContain("/assets/sightings/v2/sightings.css");
     expect(await links(html, 'a[rel="prev"]')).toEqual([countryPath + "?decade=1950s"]);
     expect((await get(countryPath + "?decade=1950s&page=3")).status).toBe(404);
   });

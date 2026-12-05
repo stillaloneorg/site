@@ -131,7 +131,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Browse summary schema and tests | `migrations/0019_discoverability.sql`, `test/discoverability.test.ts` |
 | Temporary description columns in test databases | `test/helpers/description-columns.ts`, `test/apply-migrations.ts` |
 | Sightings hub, browse and case pages | `src/discovery/pages.tsx`, the `// add-discoverability` block of `src/index.tsx` |
-| Sightings stylesheet | `public/assets/sightings/v1/sightings.css` |
+| Sightings stylesheet | `public/assets/sightings/v2/sightings.css` (`v1` stays for cached pages) |
 | Approved Sightings drawing | `docs/mockups/sightings.html` |
 | Discoverability reads, writes and cost | `docs/discoverability-cost.md` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
