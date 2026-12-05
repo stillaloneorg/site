@@ -158,10 +158,16 @@ npx wrangler d1 time-travel restore stillalone-production --env production --boo
 
 with B1's value in place of `B1_VALUE`. Expected: every line of the expectations file. Undo: the restore prints the previous bookmark; restoring to it undoes the restore. Any other result is a defect fixed before the switch.
 
-**C8. Load test** (agent prices and loads, Fred approves the load, one night; D-5).
+**C8. Load test** (agent prices and writes the files; Fred approves and runs the load, one night; D-5; task 5.7).
 
-1. Agent: read the month's D1 rows written so far (account-wide, Cloudflare dashboard → D1 → Metrics, or the GraphQL Analytics API with a read-only token). With the generator's manifest (`node synthetic-data.ts --out load --count-only`, run in the records folder; it estimates about 34.9 million at launch size), check `month so far + estimated rows written < 50,000,000` and that no other load ran this month. Otherwise stop and give Fred the number (about $1.00 per million above).
-2. Agent: `node synthetic-data.ts --out load`, then each file in manifest order: `npx wrangler d1 execute stillalone-production --env production --remote --file load/0001.sql` (and so on). A failed part stops the load; C9 removes everything.
+1. Agent: read the month's D1 rows written so far (account-wide, Cloudflare dashboard → D1 → Metrics, or the GraphQL Analytics API with a read-only token). In the records folder, `node synthetic-data.ts --out count --count-only` (any new empty folder under the records folder: `--out` refuses a folder that holds files) prints the estimate: 34,868,034 rows written at launch size, a ceiling that charges every index for every row; about 27 million are expected once partial indexes whose predicate is false are left out. Check `month so far + 34,868,034 < 50,000,000` and that no other load ran this month. Otherwise stop and give Fred the number (about $1.00 per million above). Then `node synthetic-data.ts --out load-c8` in the records folder writes `load-c8/0000-setup.sql`, `0001.sql` and onward, and `load-c8/manifest.json` (6,426,009 rows in `totalsByTable`).
+2. Fred: approve the load by name with the month-so-far figure, then run it from the site checkout of the rules above (the SQL files are read by absolute path; the shell's file order is the manifest's):
+
+```sh
+for f in "/Users/dmc88/Library/Mobile Documents/com~apple~CloudDocs/stillalone/14-panel/launch-rehearsal/load-c8/"*.sql; do echo "$f"; npx wrangler d1 execute stillalone-production --env production --remote --yes --file "$f" || break; done
+```
+
+Expected: each file ends with Wrangler's success summary; the loop stops at the first failure (a failed part is never retried: C9 removes everything). Undo: C9 (restore to B0 and delete the new bucket keys).
 3. Measure, into `docs/launch-rehearsal.md`: the 02:00 export (duration, queries of the 1,000 allowed, rows read and written, from its `job_runs` row and the D1 metrics) and the page-size decision; the minute totals' duration and rows read; the Rankings read at two ledger sizes against Answer 3 (1 second); desk and page timings and D1 errors at 10 requests a second for 5 minutes through a pinned load tool with the service token, with agents working.
 Expected: within the budget of `site-shell` and the allowances. A breach stops the run and goes to Fred.
 
