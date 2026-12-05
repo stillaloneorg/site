@@ -951,6 +951,15 @@ describe("document descriptions: check job", () => {
     expect(accepted).toContain('<td data-label="Unit">document ' + document + "</td>");
     expect(accepted).not.toContain("line " + document);
   });
+  it("The Dashboard shows a live check's document without the internal target", async () => {
+    await source(); await f().deskReply(checker);
+    const token = randomId(32), at = Math.floor(Date.now() / 1000);
+    await db.prepare(`INSERT INTO sessions (id_hash, person, device, created_at, last_seen)
+      VALUES (?, 'check-owner', 'Invented browser', ?, ?)`).bind(await hash(token), at, at).run();
+    const html = await (await device(environment, "__Host-sa_session=" + token).get("/dashboard")).text();
+    expect(html).toContain("description_check · " + collection + " · Document " + document + " · ");
+    expect(html).not.toContain("description/" + document);
+  });
   it("ask orders second reads, English, checks and first reads", async () => {
     const { project } = await source();
     const second = await f().document(project, 2, 1);
