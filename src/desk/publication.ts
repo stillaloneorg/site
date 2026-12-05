@@ -820,6 +820,10 @@ export async function publicationState(db: D1Database, document: string): Promis
     WHERE u.document = ? GROUP BY u.document`).bind(document, document, document)
     .first<{ settled: number; since: number; opened: number | null; language: string | null }>();
   if (!times) return null;
+  // readySql skips a document with an unsent check; the page still says it waits to be published.
+  if (await db.prepare("SELECT 1 FROM description_checks WHERE document = ? AND ready_at IS NULL").bind(document).first()) {
+    return { state: "queued", since: times.since };
+  }
   if (await ready(db, document)) return { state: "queued", since: times.since };
   if (needsEnglish(times.language) && await stillPublishable(db, document)
     && !await db.prepare("SELECT 1 FROM english WHERE document = ? AND ready_at IS NOT NULL LIMIT 1").bind(document).first()) {

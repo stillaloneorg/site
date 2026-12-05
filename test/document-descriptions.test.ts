@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bundle, candidate, describedReadingSql, publish, ready, type Bundle } from "../src/desk/publication";
+import { bundle, candidate, describedReadingSql, publicationState, publish, ready, type Bundle } from "../src/desk/publication";
 import { translationFixtures } from "./translation-fixtures";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import {
@@ -871,6 +871,10 @@ describe("document descriptions: check job", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  it("a document waiting for its check is shown as waiting to be published", async () => {
+    await source();
+    expect(await publicationState(db, document)).toMatchObject({ state: "queued" });
+  });
   it("Ineligible agents are not offered the check", async () => {
     await source();
     for (const [i, owner, model] of [
