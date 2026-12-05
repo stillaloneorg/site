@@ -1,0 +1,78 @@
+import { path } from "../archive/collection";
+import { currentPublicCopy } from "./fields";
+import { siteOrigin } from "./site";
+
+export const sitemapShardSize = 50_000;
+export type Address = { address: string; lastmod: string };
+const declaration = '<?xml version="1.0" encoding="UTF-8"?>';
+const namespace = ' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
+export const xml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+export const day = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
+export const urlEntry = (row: Address) => `<url><loc>${xml(row.address)}</loc>${row.lastmod ? `<lastmod>${row.lastmod}</lastmod>` : ""}</url>`;
+export const urlset = (rows: Address[]) => declaration + "<urlset" + namespace + ">" + rows.map(urlEntry).join("") + "</urlset>";
+
+export async function pageAddresses(db: D1Database, S: number, environment: string): Promise<Address[]> {
+  const origin = siteOrigin(environment);
+  const pages = new Map<string, string>(["/", "/archive", "/work", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms"].map(p => [p, ""]));
+  const collections = await db.prepare("SELECT id FROM projects WHERE kind = 'collection' AND state IN ('open', 'paused') ORDER BY id").all<{ id: string }>();
+  for (const row of collections.results) pages.set(path(row.id), "");
+  const files = await db.prepare(`SELECT f.id FROM files f WHERE EXISTS (SELECT 1 FROM copies c
+    WHERE ${currentPublicCopy} AND c.document >= f.id || '/' AND c.document < f.id || '0') ORDER BY f.id`)
+    .bind(S).all<{ id: string }>();
+  for (const row of files.results) pages.set(path(row.id), "");
+  const browse = await db.prepare("SELECT path, lastmod FROM browse_pages WHERE indexable = ? OR path = ? ORDER BY path")
+    .bind(1, "/sightings").all<{ path: string; lastmod: number }>();
+  for (const row of browse.results) pages.set(row.path, day(row.lastmod));
+  return [...pages].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([p, lastmod]) => ({ address: origin + p, lastmod }));
+}
+
+export async function* documentAddresses(db: D1Database, S: number, environment: string): AsyncGenerator<Address> {
+  let after = "";
+  for (;;) {
+    const { results } = await db.prepare(`SELECT c.document, c.finished_at FROM copies c
+      WHERE ${currentPublicCopy} AND c.document > ? ORDER BY c.document LIMIT ?`)
+      .bind(S, after, 5000).all<{ document: string; finished_at: number }>();
+    for (const row of results) yield { address: siteOrigin(environment) + path(row.document), lastmod: day(row.finished_at) };
+    if (results.length < 5000) break;
+    after = results[results.length - 1].document;
+  }
+}
+
+export async function writeSitemap(db: D1Database, bucket: R2Bucket, S: number, environment: string,
+  notes: string[], shardSize = sitemapShardSize) {
+  if (environment !== "production") return { written: 0, indexWritten: false };
+  if (!Number.isInteger(shardSize) || shardSize < 1 || shardSize > sitemapShardSize) throw new Error("invalid sitemap shard size");
+  const keys: string[] = [];
+  let written = 0, count = 0;
+  async function shard(key: string, rows: Address[]) {
+    try { await bucket.put(key, urlset(rows)); written++; keys.push(key); }
+    catch {
+      notes.push(`${key.slice(5)} failed`);
+      try { if (await bucket.head(key)) keys.push(key); }
+      catch { notes.push(`${key.slice(5)} lookup failed`); }
+    }
+  }
+  await shard("site/sitemap-pages.xml", await pageAddresses(db, S, environment));
+  let rows: Address[] = [];
+  for await (const row of documentAddresses(db, S, environment)) {
+    rows.push(row);
+    if (rows.length === shardSize) { await shard(`site/sitemap-documents-${++count}.xml`, rows); rows = []; }
+  }
+  if (rows.length) await shard(`site/sitemap-documents-${++count}.xml`, rows);
+  await bucket.put("site/sitemap.xml", declaration + "<sitemapindex" + namespace + ">"
+    + keys.map(key => `<sitemap><loc>${xml(siteOrigin(environment) + "/" + key.slice(5))}</loc></sitemap>`).join("") + "</sitemapindex>");
+  written++;
+  try {
+    let cursor: string | undefined;
+    do {
+      const listed = await bucket.list({ prefix: "site/sitemap-documents-", cursor });
+      for (const object of listed.objects) {
+        const number = object.key.match(/^site\/sitemap-documents-([1-9][0-9]*)\.xml$/)?.[1];
+        if (number && Number(number) > count) await bucket.delete(object.key);
+      }
+      cursor = listed.truncated ? listed.cursor : undefined;
+    } while (cursor);
+  } catch { notes.push("sitemap cleanup failed"); }
+  return { written, indexWritten: true };
+}

@@ -143,6 +143,7 @@ app.get("/analytics", analytics);
 
 // add-discoverability
 import { robots } from "./discovery/robots";
+import { sitemap, llms, collectionCsv, indexNowKey } from "./discovery/serve";
 import { browsePage, sightingsHub } from "./discovery/pages";
 import { scoreboardCsv } from "./benchmark/page";
 
@@ -154,6 +155,11 @@ app.get("/sightings/decade/:decade", browsePage);
 app.get("/sightings/conclusion/:conclusion", browsePage);
 app.get("/cases/:slug", browsePage);
 app.get("/robots.txt", robots);
+app.get("/sitemap.xml", sitemap);
+app.get("/:name{sitemap-(?:pages|documents-[1-9][0-9]*)\\.xml}", sitemap);
+app.get("/llms.txt", llms);
+app.get("/data/:file{[a-z0-9-]+\\.csv}", collectionCsv);
+app.get("/:key{[0-9a-f]{32}\\.txt}", indexNowKey);
 app.get("/logo.svg", async (c) => {
   const response = await c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url)));
   return new Response(response.body, {

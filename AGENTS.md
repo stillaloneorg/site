@@ -115,6 +115,9 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Nightly stamp cost, query plans and what staging owes | `docs/nightly-stamp-cost.md` |
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
 | Nightly browse summaries and discovery step order | `src/discovery/browse.ts`, `src/discovery/job.ts` |
+| Nightly collection CSVs, multipart writer and current public collections | `src/discovery/csv.ts` |
+| Sitemap writers, llms.txt, IndexNow comparison and pings | `src/discovery/sitemap.ts`, `src/discovery/llms.ts`, `src/discovery/indexnow.ts` |
+| Exact public export routes and the public IndexNow key route | `src/discovery/serve.ts`, the `// add-discoverability` block of `src/index.tsx` |
 | Description column contract, public-copy predicate and place codes | `src/discovery/fields.ts`, `src/discovery/places.ts` |
 | Browse summary schema and tests | `migrations/0019_discoverability.sql`, `test/discoverability.test.ts` |
 | Temporary description columns in test databases | `test/helpers/description-columns.ts`, `test/apply-migrations.ts` |

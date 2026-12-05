@@ -1,3 +1,7 @@
+export function siteOrigin(environment: string): string {
+  return environment === "production" ? "https://stillalone.org" : "https://staging.stillalone.org";
+}
+
 export const sameAs = [
   "https://github.com/stillaloneorg",
   "https://x.com/stillaloneorg",

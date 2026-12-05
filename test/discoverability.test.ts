@@ -269,7 +269,7 @@ describe("Nightly browse summaries", () => {
     expect(row, path).not.toBeNull();
     return { ...row!, header: JSON.parse(row!.header) as Header };
   }
-  const run = (at = S, database = db) => runJob(database, "discovery", at, () => runDiscovery({ DB: database }, at));
+  const run = (at = S, database = db) => runJob(database, "discovery", at, () => runDiscovery({ ...testEnv(), DB: database }, at));
   beforeEach(async () => {
     await collection("first-collection");
     await collection("second-collection");
@@ -281,7 +281,7 @@ describe("Nightly browse summaries", () => {
     await run();
     expect(await rows("SELECT * FROM browse_pages")).toEqual([]);
     expect(await rows("SELECT * FROM job_runs WHERE job = ?", "discovery")).toEqual([{
-      job: "discovery", last_attempt: S, last_success: S, outcome: "ok", items_changed: 0, note: null,
+      job: "discovery", last_attempt: S, last_success: S, outcome: "ok", items_changed: 1, note: null,
     }]);
   });
 
@@ -461,7 +461,7 @@ describe("Nightly browse summaries", () => {
     expect(countryName("ZZ")).toBeNull();
   });
 
-  // Mutation: rebuildBrowsePages deletes outside its swap batch or runDiscovery swallows the failed step.
+  // Mutation: rebuildBrowsePages deletes outside its swap batch or runDiscovery drops the failed step's cause.
   it("A failed swap preserves yesterday's rows and records the failed browse step", async () => {
     await copy("a");
     await run();
@@ -551,7 +551,7 @@ describe("Nightly browse summaries", () => {
     const count = await db.prepare("SELECT count(*) AS n FROM browse_pages").first<number>("n");
     expect(count).toBe(6);
     expect(await rows("SELECT job, outcome, last_success, items_changed FROM job_runs"))
-      .toEqual([{ job: "discovery", outcome: "ok", last_success: S, items_changed: count }]);
+      .toEqual([{ job: "discovery", outcome: "ok", last_success: S, items_changed: count! + 2 }]);
     const crons = JSON.parse(wranglerSource.match(/"crons":\s*(\[[^\]]*\])/)![1]);
     expect(crons).toEqual(["* * * * *", "0 2 * * *", "30 2 * * *"]);
   });
@@ -893,4 +893,509 @@ describe("Sightings pages and their incoming links", () => {
     } finally { spy.mockRestore(); }
   });
 
+});
+
+// Nightly public objects use only EXPORTS/site; every IndexNow request below is injected.
+import { csvHeader, csvPartSize, csvPutSize, writeCsv, writeCsvs } from "../src/discovery/csv";
+import { indexNowBatchSize, indexNowDifference, postIndexNow } from "../src/discovery/indexnow";
+import { writeLlms } from "../src/discovery/llms";
+import { sitemapShardSize, writeSitemap, urlset } from "../src/discovery/sitemap";
+import { siteOrigin } from "../src/discovery/site";
+
+describe("Nightly public exports", () => {
+  const S = 1_800_000_000, project = "us-records", file = project + "/reports";
+  const publicOrigin = "https://stillalone.org", publicKey = "0123456789abcdef0123456789abcdef";
+  const document = (n: number) => file + "/d" + String(n).padStart(3, "0");
+  const address = (n: number) => publicOrigin + "/archive/" + document(n);
+  const bucket = () => testEnv().EXPORTS;
+  const fakeFetch = () => vi.fn(async (_input: string, _init: RequestInit) => new Response(null, { status: 200 }));
+  function proxyBucket(overrides: Record<string, unknown>, base = bucket()): R2Bucket {
+    return new Proxy(base, { get(target, key) {
+      if (typeof key === "string" && key in overrides) return overrides[key];
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+  }
+  function environment(production = true, exports = bucket(), database = db) {
+    return { ...testEnv(), DB: database, EXPORTS: exports,
+      ENVIRONMENT: production ? "production" : "staging", INDEXNOW_KEY: publicKey };
+  }
+  async function collection(id = project, state = "open") {
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(id, "collection", state === "closed" ? "draft" : state, JSON.stringify({ title: id === project ? "Public records" : id,
+        holder: "Public office", language: "en" }), "fixture", 0).run();
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, ?, ?)")
+      .bind(id + "/reports", id, 0, 1).run();
+  }
+  async function copy(n: number, options: Partial<DescriptionRow> & {
+    collection?: string; revision?: number; finished_at?: number; state?: string;
+  } = {}) {
+    const row = { collection: project, revision: 1, finished_at: S, state: "ready", title: "Report " + n,
+      summary: "Checked summary.", facts_sentence: "Checked facts.", summary_reported_at: null,
+      doc_type: "report", date: "1952-07-01", sightings: "one", event_date: "1952-07-01",
+      place: "Socorro", region: "US-NM", sighting_country: "US", conclusion: "unidentified", named_case: null, ...options };
+    const id = row.collection + "/reports/d" + String(n).padStart(3, "0");
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, finished_at,
+      "commit", title, summary, facts_sentence, summary_reported_at, doc_type, date, sightings, event_date,
+      place, region, sighting_country, conclusion, named_case, excerpt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, row.revision, n, row.state, S, row.collection, row.finished_at, "commit-" + n,
+        row.title, row.summary, row.facts_sentence, row.summary_reported_at, row.doc_type, row.date,
+        row.sightings, row.event_date, row.place, row.region, row.sighting_country, row.conclusion, row.named_case, "PRIVATE TRANSCRIPTION SENTINEL").run();
+    if (row.revision === 1) {
+      await db.prepare(`INSERT INTO units (id, collection, file, document, state, text_use, opened_at, changed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id + "/page", row.collection, row.collection + "/reports", id, "finished", "publish", S, S).run();
+    }
+    const original = "us/" + row.collection + "/reports/" + id.split("/").at(-1) + ".md";
+    await db.prepare(`INSERT INTO publications (document, revision, file, repository, branch, files, state, opened_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, row.revision, row.collection + "/reports", "stillaloneorg/archive", "publish/fixture-" + n,
+        JSON.stringify({ [original]: { blob: "blob", sha256: "digest" } }), "merged", S).run();
+    await testEnv().SCANS.put(`published/${id}/r${row.revision}.json`, JSON.stringify({ text: "PRIVATE TRANSCRIPTION SENTINEL" }));
+    return id;
+  }
+  async function text(key: string) {
+    const object = await bucket().get("site/" + key);
+    expect(object, key).not.toBeNull();
+    return object!.text();
+  }
+  const run = (exports = bucket(), options = {}, production = true, at = S) =>
+    runDiscovery(environment(production, exports), at, { fetch: fakeFetch(), ...options });
+  const get = (path: string, production = true, exports = bucket()) =>
+    app.request(origin + path, undefined, environment(production, exports));
+  beforeEach(async () => { await collection(); });
+
+  // Mutation: runDiscovery counts only browse rows or counts IndexNow requests as written objects.
+  it("A successful job returns the browse row count plus every written public object", async () => {
+    await copy(1);
+    const changed = await run();
+    const count = await db.prepare("SELECT count(*) AS n FROM browse_pages").first<number>("n");
+    expect(changed).toBe(count! + 5); // CSV, pages, documents, index and llms.txt
+    expect((await bucket().list({ prefix: "site/" })).objects).toHaveLength(5);
+  });
+
+  // Mutation: csvRows selects old revisions, exposes excerpt, drops a listed column, or reconstructs the archive path.
+  it("CSV has the exact header and one ordered row per current public copy", async () => {
+    await copy(2); await copy(1); await copy(1, { revision: 2, title: "Revised report" });
+    await db.prepare("UPDATE publications SET files = ? WHERE document = ? AND revision = ?")
+      .bind(JSON.stringify({ "us/us-records/recorded-folder/d001.md": { blob: "blob", sha256: "digest" } }), document(1), 2).run();
+    await run();
+    expect(await text("data/us-records.csv")).toBe(csvHeader
+      + `${document(1)},Revised report,Checked summary.,report,1952-07-01,one,1952-07-01,Socorro,US-NM,US,unidentified,,${address(1)},us/us-records/recorded-folder/d001.md\r\n`
+      + `${document(2)},Report 2,Checked summary.,report,1952-07-01,one,1952-07-01,Socorro,US-NM,US,unidentified,,${address(2)},us/us-records/reports/d002.md\r\n`);
+  });
+
+  // Mutation: CSV field quoting omits commas, doubled quotes, line breaks, or the reported-summary switch.
+  it("CSV quotes commas quotes and line breaks and substitutes reported summaries", async () => {
+    await copy(1, { summary: 'A light, called "bright".\nSecond line.' });
+    await copy(2, { summary: "Reported summary must disappear", summary_reported_at: S });
+    await copy(3, { summary: "Line one\r\nline two" });
+    await run();
+    const csv = await text("data/us-records.csv");
+    expect(csv).toContain(',"A light, called ""bright"".\nSecond line.",report,');
+    expect(csv).toContain(`${document(2)},Report 2,Checked facts.,`);
+    // A line break alone also forces quoting (RFC 4180).
+    expect(csv).toContain(',"Line one\r\nline two",report,');
+    expect(csv).not.toContain("Reported summary must disappear");
+    expect(csv.charCodeAt(0)).not.toBe(0xfeff);
+    expect(csv.endsWith("\r\n")).toBe(true);
+  });
+
+  // Mutation: an export omits currentPublicCopy, reads SCANS, or includes copies.excerpt.
+  it("Held closed future and failed copies and transcription sentinels stay out of every public object and ping", async () => {
+    await copy(1); await run();
+    await copy(2);
+    const held = await copy(3);
+    await db.prepare("UPDATE units SET text_use = ? WHERE document = ?").bind("held", held).run();
+    await collection("closed-records", "closed"); await copy(4, { collection: "closed-records" });
+    await copy(5, { finished_at: S + 1 }); await copy(6, { state: "failed" });
+    await collection("paused-records", "paused"); await copy(7, { collection: "paused-records" });
+    const send = fakeFetch();
+    await run(bucket(), { fetch: send });
+    const objects = await bucket().list({ prefix: "site/" });
+    const output = (await Promise.all(objects.objects.map(async object => (await bucket().get(object.key))!.text()))).join("\n")
+      + JSON.stringify(send.mock.calls);
+    expect(output).not.toContain("PRIVATE TRANSCRIPTION SENTINEL");
+    for (const id of [document(3), "closed-records/reports/d004", document(5), document(6)]) expect(output).not.toContain(id);
+    expect(await bucket().head("site/data/closed-records.csv")).toBeNull();
+    expect(await text("data/paused-records.csv")).toContain("paused-records/reports/d007");
+    expect(output).toContain("Socorro"); // place is deliberately a listed checked field.
+  });
+
+  // Mutation: csvRows stops at the first 5000 rows or replaces keyset pagination with OFFSET.
+  it("CSV reads five thousand rows per keyset page and continues at the last id", async () => {
+    const reads: { sql: string; bound: unknown[] }[] = [];
+    const base = { title: "Report", summary: null, summary_reported_at: null, facts_sentence: null,
+      doc_type: null, date: null, sightings: null, event_date: null, place: null, region: null,
+      sighting_country: null, conclusion: null, named_case: null, files: null };
+    const first = Array.from({ length: 5000 }, (_, n) => ({ ...base, document: "doc-" + String(n).padStart(5, "0") }));
+    const database = new Proxy(db, { get(target, key) {
+      if (key === "prepare") return (sql: string) => {
+        if (sql.includes("count(*) AS documents")) return { bind: () => ({ all: async () => ({ results: [{ id: project }] }) }) };
+        if (sql.includes("AS files")) return { bind: (...bound: unknown[]) => {
+          reads.push({ sql, bound });
+          return { all: async () => ({ results: reads.length === 1 ? first : [{ ...base, document: "doc-05000" }] }) };
+        } };
+        return target.prepare(sql);
+      };
+      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    await writeCsvs(database, bucket(), S, "staging", []);
+    expect(reads.map(row => row.bound)).toEqual([[S, project, "", 5000], [S, project, "doc-04999", 5000]]);
+    expect(reads.every(row => !/\bOFFSET\b|c\.excerpt|c\.\*/i.test(row.sql))).toBe(true);
+    expect((await text("data/us-records.csv")).split("\r\n")).toHaveLength(5003);
+  });
+
+  // Mutation: writeCsv accumulates the whole file, emits unequal non-final parts, or never completes multipart.
+  it("CSV multipart uses fixed five MiB nonfinal parts and preserves UTF eight bytes", async () => {
+    // Five MiB is R2's documented non-final minimum; only the PUT threshold is tiny.
+    const size = 5 * 1024 * 1024, lengths: number[] = [];
+    const real = bucket();
+    const wrapped = proxyBucket({ createMultipartUpload: async (key: string) => {
+      const upload = await real.createMultipartUpload(key);
+      return new Proxy(upload, { get(target, key) {
+        if (key === "uploadPart") return (number: number, bytes: Uint8Array) => {
+          lengths.push(bytes.byteLength); return target.uploadPart(number, bytes);
+        };
+        const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+      } });
+    } });
+    async function* body() { for (let n = 0; n < 10240; n++) yield "é" + "x".repeat(1022); yield "tail\r\n"; }
+    await writeCsv(wrapped, "site/data/multipart.csv", body(), 16, size);
+    expect(lengths).toEqual([size, size, 6]);
+    const object = (await real.get("site/data/multipart.csv"))!;
+    expect(object.size).toBe(2 * size + 6);
+    expect((await object.text()).endsWith("tail\r\n")).toBe(true);
+    expect(csvPutSize).toBe(size); expect(csvPartSize).toBe(2 * size);
+  });
+
+  // Mutation: writeCsv leaves an unfinished upload on failure or overwrites an object before complete.
+  it("A failed multipart upload aborts and preserves the previous object", async () => {
+    await bucket().put("site/data/failed.csv", "previous");
+    const abort = vi.fn(async () => {});
+    const wrapped = proxyBucket({ createMultipartUpload: async () => ({ uploadPart: async () => { throw new Error("part failed"); }, abort }) });
+    async function* body() { yield "01234567890123456789"; }
+    await expect(writeCsv(wrapped, "site/data/failed.csv", body(), 4, 8)).rejects.toThrow("part failed");
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(await text("data/failed.csv")).toBe("previous");
+  });
+
+  // Mutation: a failed CSV stops other collections, deletes the old object, or advertises a missing CSV in llms.txt.
+  it("CSV failures keep previous objects name the collection in job runs and link only existing downloads", async () => {
+    await copy(1); await collection("missing-records"); await copy(2, { collection: "missing-records" });
+    await collection("other-records"); await copy(3, { collection: "other-records" });
+    await bucket().put("site/data/us-records.csv", "previous");
+    const real = bucket();
+    const wrapped = proxyBucket({ put: async (key: string, value: string) => {
+      if (key === "site/data/us-records.csv" || key === "site/data/missing-records.csv") throw new Error("put failed");
+      return real.put(key, value);
+    } });
+    await expect(runJob(db, "discovery", S, () => run(wrapped))).rejects.toThrow("csv missing-records failed");
+    expect((await rows("SELECT note FROM job_runs WHERE job = ?", "discovery"))[0].note).toContain("csv us-records failed");
+    expect(await text("data/us-records.csv")).toBe("previous");
+    const llms = await text("llms.txt");
+    expect(llms).toContain("/data/us-records.csv"); expect(llms).toContain("/data/other-records.csv");
+    expect(llms).not.toContain("/data/missing-records.csv");
+    expect(await bucket().head("site/data/other-records.csv")).not.toBeNull();
+  });
+
+  // Mutation: writeLlms links a CSV fallback whose public route already refuses it as stale.
+  it("Llms text omits a stale CSV fallback while retaining the published collection", async () => {
+    await copy(1); await bucket().put("site/data/us-records.csv", "previous");
+    const real = bucket();
+    const wrapped = proxyBucket({
+      put: async (key: string, value: string) => {
+        if (key === "site/data/us-records.csv") throw new Error("write failed");
+        return real.put(key, value);
+      },
+      head: async (key: string) => {
+        const object = await real.head(key);
+        return object && { ...object, uploaded: new Date(Date.now() - 49 * 3600 * 1000) };
+      },
+    });
+    await expect(run(wrapped)).rejects.toThrow("csv us-records failed");
+    expect(await text("llms.txt")).toContain("1 published document");
+    expect(await text("llms.txt")).not.toContain("/data/us-records.csv");
+  });
+
+  // Mutation: writeSitemap includes noindex browse rows, reorders documents, writes the index first, or keeps excess shards.
+  it("Production sitemap splits documents by id writes the index last and removes excess shards", async () => {
+    for (const n of [3, 1, 2]) await copy(n);
+    await rebuildBrowsePages(db, S);
+    await bucket().put("site/sitemap-documents-8.xml", "stale");
+    const writes: string[] = [], real = bucket();
+    const wrapped = proxyBucket({ put: async (key: string, value: string) => { writes.push(key); return real.put(key, value); } });
+    await writeSitemap(db, wrapped, S, "production", [], 2);
+    expect(writes).toEqual(["site/sitemap-pages.xml", "site/sitemap-documents-1.xml", "site/sitemap-documents-2.xml", "site/sitemap.xml"]);
+    expect(await text("sitemap-documents-1.xml")).toBe(urlset([
+      { address: address(1), lastmod: "2027-01-15" }, { address: address(2), lastmod: "2027-01-15" },
+    ]));
+    expect(await text("sitemap-documents-2.xml")).toContain(address(3));
+    const pages = await text("sitemap-pages.xml");
+    expect(pages).toContain(publicOrigin + "/archive/us-records/reports");
+    expect(pages).toContain(publicOrigin + "/archive/us-records");
+    expect(pages).toContain(publicOrigin + "/sightings");
+    expect(pages).not.toContain("/sightings/year/1952"); // same membership as its decade
+    for (const p of ["/", "/archive", "/work", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms"])
+      expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc></url>`);
+    expect(await bucket().head("site/sitemap-documents-8.xml")).toBeNull();
+    expect(await text("sitemap.xml")).not.toContain("documents-8.xml");
+    expect(sitemapShardSize).toBe(50_000);
+  });
+
+  // Mutation: a shard failure lists a missing shard, omits an existing fallback, or aborts the index write.
+  it("The sitemap index lists successful shards and existing fallbacks only", async () => {
+    for (const n of [1, 2, 3]) await copy(n);
+    await bucket().put("site/sitemap-documents-1.xml", "previous");
+    const real = bucket(), notes: string[] = [];
+    const wrapped = proxyBucket({ put: async (key: string, value: string) => {
+      if (/documents-[12]\.xml$/.test(key)) throw new Error("write failed");
+      return real.put(key, value);
+    } });
+    const result = await writeSitemap(db, wrapped, S, "production", notes, 1);
+    expect(result.indexWritten).toBe(true);
+    expect(notes).toHaveLength(2);
+    const index = await text("sitemap.xml");
+    expect(index).toContain("documents-1.xml"); expect(index).toContain("documents-3.xml");
+    expect(index).not.toContain("documents-2.xml");
+    expect(await text("sitemap-documents-1.xml")).toBe("previous");
+  });
+
+  // Mutation: urlset interpolates addresses without XML escaping.
+  it("Sitemap addresses escape every XML delimiter", () => {
+    expect(urlset([{ address: 'https://stillalone.org/a?b=<c>&d="e\'', lastmod: "" }]))
+      .toContain('<loc>https://stillalone.org/a?b=&lt;c&gt;&amp;d=&quot;e&apos;</loc>');
+  });
+
+  // Mutation: the staging job writes sitemap objects, pings IndexNow, or uses a production origin in its other exports.
+  it("Staging writes its own CSV and llms addresses but never writes serves or pings a sitemap", async () => {
+    await copy(1); const send = fakeFetch();
+    await run(bucket(), { fetch: send }, false);
+    expect((await bucket().list({ prefix: "site/sitemap" })).objects).toEqual([]);
+    expect((await get("/sitemap.xml", false)).status).toBe(404);
+    expect((await get("/sitemap-documents-1.xml", false)).status).toBe(404);
+    expect(send).not.toHaveBeenCalled();
+    expect(await text("data/us-records.csv")).toContain("https://staging.stillalone.org/archive/");
+    expect(await text("llms.txt")).toContain("https://staging.stillalone.org/");
+    expect(siteOrigin("unknown")).toBe("https://staging.stillalone.org");
+  });
+
+  // Mutation: writeLlms changes approved copy, links missing collections, includes work routes, or picks an older citation.
+  it("Llms text matches the approved snapshot with existing collection browse data and citation links", async () => {
+    await copy(1); await copy(2, { finished_at: S - 86400 }); await collection("empty-records");
+    await run();
+    expect(await text("llms.txt")).toBe(`# Still Alone
+
+> Open science on UAP: volunteers' agents read public government files on UFO sightings, and people settle where independent readings disagree.
+
+Two readers. Each reads the page alone and types what is there. People settle. Where the readers differ, a person decides the line. Stamped nightly.
+
+Each page was read by two independent agents of different owners; people settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.
+
+## Start here
+
+- [Home](https://stillalone.org/)
+- [About](https://stillalone.org/about)
+- [Docs](https://stillalone.org/docs)
+- [How to verify a document](https://stillalone.org/about#verify)
+
+## Collections
+
+- [Public records](https://stillalone.org/archive/us-records): Public office, 2 published documents
+
+## Browse
+
+- [UFO sighting records by place, year and conclusion](https://stillalone.org/sightings)
+
+## Data
+
+- [Public records (CSV)](https://stillalone.org/data/us-records.csv)
+- [Git archive](https://github.com/stillaloneorg/archive)
+- [Licence: CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+## How to cite
+
+Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/archive/us-records/reports/d001, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+`);
+    expect(await text("llms.txt")).not.toMatch(/\/(review|desk|dashboard|agents|work)(?:[\s/)]|$)/);
+    await db.prepare("UPDATE copies SET state = ?").bind("failed").run();
+    await rebuildBrowsePages(db, S);
+    await writeLlms(db, bucket(), S, "production", new Set());
+    expect(await text("llms.txt")).not.toMatch(/## (Collections|Browse|How to cite)/);
+    expect(await text("llms.txt")).not.toContain("empty-records");
+    await db.prepare("UPDATE copies SET state = ? WHERE document = ?").bind("ready", document(1)).run();
+    await writeLlms(db, bucket(), S, "production", new Set());
+    expect(await text("llms.txt")).toContain("1 published document\n");
+  });
+
+  // Mutation: the first-night IndexNow guard posts the full sitemap without a previous index.
+  it("IndexNow posts nothing on the first night", async () => {
+    await copy(1); const send = fakeFetch(); await run(bucket(), { fetch: send });
+    expect(send).not.toHaveBeenCalled();
+    expect(await bucket().head("site/sitemap.xml")).not.toBeNull();
+  });
+
+  // Mutation: the diff compares shards separately, ignores lastmod, or reads yesterday after overwriting it.
+  it("IndexNow posts exactly added changed and removed addresses across moved shard boundaries", async () => {
+    for (const n of [2, 3, 4]) await copy(n, { finished_at: S - 86400 });
+    await run(bucket(), { shardSize: 2 });
+    await copy(1, { finished_at: S });
+    await copy(2, { revision: 2, finished_at: S });
+    await db.prepare("UPDATE copies SET state = ? WHERE document = ?").bind("failed", document(4)).run();
+    // Keep browse lastmod out of this focused comparison; membership is tested by the job elsewhere.
+    const before = await indexNowDifference(db, bucket(), S, "production");
+    expect(before!.sort()).toEqual([address(1), address(2), address(4)].sort());
+    const send = fakeFetch();
+    await run(bucket(), { fetch: send, shardSize: 1 }, true, S + 86400);
+    const bodies = send.mock.calls.map(([, init]) => JSON.parse(init.body as string) as { urlList: string[] });
+    const urls = bodies.flatMap(body => body.urlList);
+    expect(urls.sort()).toEqual([address(1), address(2), address(4),
+      publicOrigin + "/sightings", publicOrigin + "/sightings/place/us",
+      publicOrigin + "/sightings/decade/1950s", publicOrigin + "/sightings/conclusion/unidentified"].sort());
+    expect(urls.length).toBe(new Set(urls).size);
+    const next = fakeFetch(); await run(bucket(), { fetch: next, shardSize: 2 }, true, S + 2 * 86400);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  // Mutation: postIndexNow truncates at one batch, exceeds 10000, retries, or leaks a thrown error into the note.
+  it("IndexNow sends all twenty five thousand addresses in three batches with no retry after failures", async () => {
+    const urls = Array.from({ length: 25_000 }, (_, n) => `${publicOrigin}/archive/record-${n}`);
+    const send = vi.fn(async (_input: string, _init: RequestInit) => {
+      if (send.mock.calls.length === 2) return new Response(null, { status: 422 });
+      if (send.mock.calls.length === 3) throw new Error("private fetch diagnostics");
+      return new Response(null, { status: 200 });
+    });
+    const notes: string[] = [];
+    await postIndexNow(urls, "production", publicKey, notes, send);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(indexNowBatchSize).toBe(10_000);
+    const requests = send.mock.calls.map(([input, init]) => {
+      expect(input).toBe("https://api.indexnow.org/indexnow");
+      expect(init.headers).toEqual({ "Content-Type": "application/json; charset=utf-8" });
+      expect(init.method).toBe("POST");
+      const body = JSON.parse(init.body as string);
+      expect(body).toMatchObject({ host: "stillalone.org", key: publicKey, keyLocation: `${publicOrigin}/${publicKey}.txt` });
+      return body.urlList as string[];
+    });
+    expect(requests.map(batch => batch.length)).toEqual([10_000, 10_000, 5000]);
+    expect(requests.flat()).toEqual(urls);
+    expect(notes).toEqual(["indexnow batch 2 of 3 failed: 422", "indexnow batch 3 of 3 failed: fetch"]);
+  });
+
+  // Mutation: a failed ping is swallowed by runDiscovery or retained for a later retry.
+  it("A failed IndexNow batch is recorded in job runs and the next night uses the new sitemap baseline", async () => {
+    await copy(1); await run(); await copy(2);
+    const send = vi.fn(async (_input: string, _init: RequestInit) => new Response(null, { status: 422 }));
+    await expect(runJob(db, "discovery", S, () => run(bucket(), { fetch: send }))).rejects.toThrow("indexnow batch 1 of 1 failed: 422");
+    expect((await rows("SELECT note FROM job_runs WHERE job = ?", "discovery"))[0].note).toBe("indexnow batch 1 of 1 failed: 422");
+    const next = fakeFetch(); await run(bucket(), { fetch: next });
+    expect(next).not.toHaveBeenCalled(); expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  // Mutation: IndexNow sends for staging or for a malformed public key.
+  it("IndexNow ignores staging and invalid keys", async () => {
+    const send = fakeFetch();
+    for (const key of ["", "x".repeat(32), publicKey.toUpperCase(), publicKey + "0"])
+      await postIndexNow([address(1)], "production", key, [], send);
+    await postIndexNow([address(1)], "staging", publicKey, [], send);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  // Mutation: serve uses the wrong R2 key or MIME type, omits freshness/cache checks, or measurement rewrites non-HTML bodies.
+  it("Public object routes serve exact fresh keys with their content types and no measurement loader", async () => {
+    const pairs = [["sitemap.xml", "application/xml"], ["sitemap-pages.xml", "application/xml"],
+      ["sitemap-documents-12.xml", "application/xml"], ["llms.txt", "text/plain"], ["data/us-records.csv", "text/csv"]];
+    for (const [key, type] of pairs) {
+      await bucket().put("site/" + key, "body for " + key);
+      const measuredEnv = Object.assign(environment(), { GA4_MEASUREMENT_ID: "G-TEST123", CLARITY_PROJECT_ID: "clarity-test" });
+      const response = await app.request(origin + "/" + key,
+        { headers: { Cookie: "__Host-sa_analytics=granted; __Host-sa_recordings=granted" } }, measuredEnv);
+      expect(response.status, key).toBe(200);
+      expect(response.headers.get("Content-Type")).toBe(type + "; charset=utf-8");
+      expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600");
+      expect(await response.text()).toBe("body for " + key);
+      if (type !== "application/xml") {
+        const staging = await get("/" + key, false);
+        expect(staging.status).toBe(200);
+        expect(await staging.text()).toBe("body for " + key);
+        expect(staging.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      }
+      const real = bucket();
+      const old = proxyBucket({ get: async (name: string) => {
+        const object = await real.get(name);
+        return object && { ...object, body: object.body, uploaded: new Date(Date.now() - 48 * 3600 * 1000 - 1000) };
+      } });
+      const stale = await get("/" + key, true, old);
+      expect(stale.status, key).toBe(404); expect(await stale.text()).toContain("Page not found");
+      await bucket().delete("site/" + key);
+      expect((await get("/" + key)).status, key).toBe(404);
+    }
+  });
+
+  // Mutation: collectionCsv allows unknown or closed ids, traversal, or an arbitrary EXPORTS key.
+  it("CSV and sitemap route validation never sends traversal or private object names to R2", async () => {
+    await collection("closed-records", "closed");
+    const read = vi.fn(async (_key: string) => null), wrapped = proxyBucket({ get: read });
+    for (const path of ["/data/x.csv", "/data/closed-records.csv", "/data/../pool/private.csv", "/data/%2e%2e.csv",
+      "/data/us-records%2fprivate.csv", "/data/pool/private.csv", "/pool/private.csv", "/exports/private.csv",
+      "/sitemap-documents-0.xml", "/sitemap-documents-01.xml", "/sitemap-private.xml"]) {
+      expect((await get(path, true, wrapped)).status, path).toBe(404);
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  // Mutation: indexNowKey serves a different key, serves staging, or omits its plain text/cache contract.
+  it("The public key route answers only the configured production key", async () => {
+    const response = await get("/" + publicKey + ".txt");
+    expect(response.status).toBe(200); expect(await response.text()).toBe(publicKey);
+    expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600");
+    expect((await get("/" + publicKey + ".txt", false)).status).toBe(404);
+    expect((await get("/" + "f".repeat(32) + ".txt")).status).toBe(404);
+  });
+
+  // Mutation: runDiscovery drops the browse failure's cause, executes dependent steps or skips independent CSVs.
+  it("A failed browse swap still writes CSVs but preserves sitemap and llms and never pings", async () => {
+    await copy(1); await run();
+    const real = bucket(), beforeIndex = await text("sitemap.xml"), beforeLlms = await text("llms.txt");
+    const writes: string[] = [], reads: string[] = [];
+    const wrapped = proxyBucket({
+      put: async (key: string, value: string) => { writes.push(key); return real.put(key, value); },
+      get: async (key: string) => { reads.push(key); return real.get(key); },
+    });
+    const database = new Proxy(db, { get(target, key) {
+      if (key === "batch") return async () => { throw new Error("swap failed"); };
+      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const send = fakeFetch();
+    await expect(runDiscovery(environment(true, wrapped, database), S, { fetch: send })).rejects.toThrow("browse_pages: swap failed");
+    expect(writes).toEqual(["site/data/us-records.csv"]);
+    expect(reads).toEqual([]); expect(send).not.toHaveBeenCalled();
+    expect(await text("sitemap.xml")).toBe(beforeIndex); expect(await text("llms.txt")).toBe(beforeLlms);
+  });
+
+  // Mutation: runDiscovery pings before llms, overwrites shards before the diff, or pings without a written index.
+  it("The job reads its old baseline first writes CSV shards index and llms in order and pings last", async () => {
+    await copy(1); await run(); await copy(2);
+    const events: string[] = [], real = bucket();
+    const wrapped = proxyBucket({
+      get: async (key: string) => { events.push("read " + key); return real.get(key); },
+      put: async (key: string, value: string) => { events.push("write " + key); return real.put(key, value); },
+    });
+    const send = vi.fn(async (_input: string, _init: RequestInit) => { events.push("ping"); return new Response(null, { status: 200 }); });
+    await run(wrapped, { fetch: send });
+    const firstWrite = events.findIndex(event => event.startsWith("write "));
+    expect(events.slice(0, firstWrite)).toEqual(["read site/sitemap.xml", "read site/sitemap-pages.xml", "read site/sitemap-documents-1.xml"]);
+    expect(events.slice(firstWrite)).toEqual(["write site/data/us-records.csv", "write site/sitemap-pages.xml",
+      "write site/sitemap-documents-1.xml", "write site/sitemap.xml", "write site/llms.txt", "ping"]);
+    await copy(3);
+    const failed = proxyBucket({ put: async (key: string, value: string) => {
+      if (key === "site/sitemap.xml") throw new Error("index failed");
+      return real.put(key, value);
+    } });
+    const skipped = fakeFetch();
+    await expect(run(failed, { fetch: skipped })).rejects.toThrow("sitemap failed");
+    expect(skipped).not.toHaveBeenCalled();
+  });
 });
