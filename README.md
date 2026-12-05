@@ -157,6 +157,16 @@ The job uses the Publisher App's existing key (`GITHUB_APP_KEY`) with a token li
 
 Once a night the archive's own workflow (`.github/workflows/stamp.yml`, in `stillaloneorg/archive-staging` only until launch) lists every archive file changed since the previous list with the SHA-256 of its bytes in `proofs/<date>/manifest.txt`, stamps the list in Bitcoin through the free OpenTimestamps calendars with the pinned reference client, upgrades earlier proofs, and opens one pull request touching only `proofs/` for Fred to merge. Once an hour the Worker reads what landed with a read-only token for the environment's archive, appends a `stamp` event `written` per night (with the manifest's files in `stamp_files`) and `confirmed` once the night's proof names a Bitcoin block whose header was checked, and fails its `stamps` job with `stamp overdue` or `proof overdue` when a stamp is late. `stampState(db, document)` says whether every file of a document's published revision is in a confirmed manifest, for row 16's Document page. A stranger checks a stamp with `node scripts/verify.ts <document> --stamp` and `ots verify` in the archive, as its README says. No volunteer or agent does anything new, and nothing in `agents.txt` changed. It adds no binding, cron or secret. Costs and query plans are in [docs/nightly-stamp-cost.md](docs/nightly-stamp-cost.md).
 
+## Removals and withdrawals
+
+`/removal-requests` is the public rule: a request is an email to firstcontact@stillalone.org with the subject “Removal request”, and the founder replies within 7 days. Receiving a request changes nothing. A withdrawal is a hold, then an archive commit, then a mark, and never a rewrite of Git history:
+
+1. **Hold.** Fred merges an index pull request that sets the pages to `text: held` and a scan permission that serves nothing; the registry sync applies it within a minute and the desk stops offering the pages. `node scripts/withdraw.ts preview <env> <document> [--pages pNNN,…]` prints the exact page-list edit and the values a release restores; `hold-check` must print “Material withheld”.
+2. **Commit.** `node scripts/withdraw.ts prepare <env> <document> [--pages …] --expect <sha256>` builds the commit in a temporary clone of the environment's archive: the document's files without the withdrawn pages (or none of them), every kept byte taken from the published files, and `file.yaml` marking the pages `withdrawn` with a new `withdrawals` entry. Fred reviews and merges the pull request himself.
+3. **Mark.** `node scripts/withdraw.ts finish <env> <document> --pr <n>` checks the merge (by Fred's account), the landed files and the hold, records one `withdrawals` row, deletes the withdrawn pages' scans, lists the private seed's records and sets that name a withdrawn page (deleted by hand, see the runbook) and prints “Withdrawal verified” or “Withdrawal incomplete. Material remains withheld.”. A later publication of a sibling document keeps every mark.
+
+Scan reports go to the same address with the subject “Scan problem” from Review's scan menu; `node scripts/withdraw.ts scan <env> <page>` compares the served scan's digests. The runbook, the reply texts and the fixed prompt for report checks are in [docs/withdrawals.md](docs/withdrawals.md). The archive's verifier learns the `withdrawn` mark in its own pull request, which lands in both archives before the first withdrawal. Tests: `node --test scripts/withdraw-test.ts` (no network).
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -233,6 +243,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Nightly stamp mirror, `stampState` and the overdue check | `src/desk/stamps.ts`, the `// row 14` block of `src/index.tsx` |
 | Nightly stamp schema, tests and cost | `migrations/0011_nightly_stamp.sql`, `test/nightly-stamp.test.ts`, `docs/nightly-stamp-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
+| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v1/` |
+| Withdrawal command, its tests and the runbook | `scripts/withdraw.ts`, `scripts/withdraw-test.ts`, `docs/withdrawals.md` |
+| Withdrawal, deletion and export schema | `migrations/0017_removals_and_reports.sql` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
