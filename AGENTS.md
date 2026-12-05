@@ -121,7 +121,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Accepted decisions | `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
-| Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
+| Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |
 | Static page tests | `test/static-pages.test.ts` |
 | Home page (`/`), its reads and the 60-second keeps | `src/home/page.tsx`, the `// row 23: home and work` block of `src/index.tsx` |
 | Work page (`/work`) and the second-read words (`secondReadWords`) | `src/home/work.tsx` |
