@@ -257,6 +257,17 @@ describe("row 25: film and pages", () => {
     expect(() => String(Film({ ...planFilm, id: "bad id" }))).toThrow();
   });
 
+  it("The Roadmap film sits under the title, before the paragraph and the tools", async () => {
+    const html = await getPage(testEnv(), "/roadmap");
+    // P276: one source order for every width; phones no longer move the film after the tool panels.
+    expect((await elements(html, ".plan-layout > *")).map(el => el.attrs.class)).toEqual(["plan-intro", "future-tools"]);
+    const intro = await elements(await fragment(html, ".plan-intro"), ".plan-intro > *");
+    expect(intro.map(el => [el.tag, el.attrs.class])).toEqual([
+      ["p", "plan-kicker"], ["h1", undefined], ["figure", "film"], ["p", undefined], ["p", "plan-support"],
+    ]);
+    expect(intro[3].text).toMatch(/^We are gathering the world’s scattered UAP records/);
+  });
+
   it("Each page renders readable HTML with the correct account and menu state", async () => {
     const env = testEnv();
     const { person, cookie } = await signedInPerson(env);
@@ -301,7 +312,7 @@ describe("row 25: film and pages", () => {
           expect(links.map(link => [link.text, link.attrs.href])).toEqual(current ? [[current, path]] : []);
         }
         expect((await elements(html, "main > *"))[0]).toMatchObject({
-          tag: "link", attrs: { rel: "stylesheet", href: "/assets/static-pages/v1/pages.css" },
+          tag: "link", attrs: { rel: "stylesheet", href: "/assets/static-pages/v2/pages.css" },
         });
         const resources = await localResources(html, req.url);
         const scripts = resources.filter(el => el.tag === "script");
@@ -664,7 +675,7 @@ describe("row 25: gallery", () => {
         expect(new URL(attrs.src, origin).origin).toBe(origin);
         expect(attrs).toHaveProperty("defer");
       }
-      expect(await elements(html, 'link[rel~="stylesheet"][href="/assets/static-pages/v1/pages.css"]')).not.toHaveLength(0);
+      expect(await elements(html, 'link[rel~="stylesheet"][href="/assets/static-pages/v2/pages.css"]')).not.toHaveLength(0);
     }
   });
 });

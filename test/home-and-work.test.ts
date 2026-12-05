@@ -2315,7 +2315,7 @@ describe("Home Copy, film and resource contracts", () => {
       expect((await homeElements(html, "script[src]")).map(el => el.attrs.src)).toEqual([
         "/assets/static-pages/v2/pages.js", "/assets/home/v1/shelf.js",
       ]);
-      expect(html).not.toContain("/assets/static-pages/v1/pages.css");
+      expect(html).not.toMatch(/\/assets\/static-pages\/v[0-9]+\/pages\.css/);
       const inline = await homeElements(html, "script:not([src])");
       expect(inline).toHaveLength(1);
       const source = inline[0].html.replace(/^<script\b[^>]*>|<\/script>$/g, "");

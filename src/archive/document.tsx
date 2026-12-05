@@ -11,7 +11,7 @@ import { documentState, documentWords, type DocumentState } from "./state";
 import { readDescription, type DescriptionRow } from "./descriptions";
 import { parseEnglish, parseOriginal, type OriginalPage, type EnglishPage } from "./text";
 import { readAudit, readingComparisons, RecordDetails, kept, handle, type Audit, type Comparison } from "./record";
-import { PrivacyNotice } from "./browse";
+import { languageName, PrivacyNotice } from "./browse";
 import { catalogue } from "./catalogue";
 import mappings from "./projects.json";
 import { copyIcon } from "./art";
@@ -303,7 +303,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
       <a href={path(project.id)}>{metadata.title}</a><span aria-hidden="true">›</span><a href={path(file)}>{last(file)}</a><span aria-hidden="true">›</span><span aria-current="page">{number}</span></nav>
       <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={description.title ? "en" : language}>{title}</h1>{description.printed_title && <p class="h1-en">Original title: <span lang={language}>{description.printed_title}</span></p>}
         <div class="facts"><span class="mono">{[description.date, description.issuer, metadata.holder, `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`,
-          new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language, state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
+          languageName(language), state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
           {state.chip && <span class={"st " + chipClass(state, published)}>{chipClass(state, published) !== "st-fin" && <i aria-hidden="true" />}{state.chip}</span>}
           {state.review && <a class="st-link link-arrow" href={state.review}>{documentWords.review}</a>}</div>
         {description.summary && <><p class="document-summary">{description.summary}</p><p class="addr-note">{description.summaryLine}</p></>}

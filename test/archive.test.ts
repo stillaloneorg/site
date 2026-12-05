@@ -101,6 +101,12 @@ describe("Document page", () => {
     const html = await response.text();
     expect(html).not.toContain("slips/p001"); expect(html).not.toContain("application/ld+json\">{");
   });
+  it("D30 A registry language Intl rejects shows as written instead of failing the page", async () => {
+    await publish();
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'pt_BR') WHERE id = ?").bind(collection).run();
+    const response = await get();
+    expect(response.status).toBe(200); expect(words(await response.text())).toContain("pt_BR");
+  });
   it("D03 Paused wins over English pending and hides Review and the agent box", async () => {
     await db.prepare("UPDATE units SET settled_at = 3, state = 'read_twice' WHERE document = ?").bind(document).run();
     await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
@@ -777,6 +783,22 @@ describe("checked publication copies", () => {
     expect(await copy()).toMatchObject({ state: "ready", copied_at: 1201 });
   });
 
+  it("A tick that re-claims a slow recovery keeps its passages", async () => {
+    await source(); await publishDocument(); await tick();
+    await db.prepare("UPDATE copies SET state = 'copying', claimed_at = 0 WHERE document = ?").bind(document).run();
+    const batch = db.batch.bind(db);
+    let raced = false;
+    vi.spyOn(db, "batch").mockImplementation(async statements => {
+      // The recovery's batch is about to commit; a later tick re-claims the row, deletes and re-adds the passages first.
+      if (!raced) { raced = true; expect(await copyDocuments(environment, 1801, archive.fetch)).toBe(1); }
+      return batch(statements);
+    });
+    await tick(1200);
+    expect(raced).toBe(true);
+    expect(await indexed()).toHaveLength(4);
+    expect(await copy()).toMatchObject({ state: "ready", copied_at: 1801 });
+  });
+
   it("Indexes English blocks and omits an anonymous contributor count", async () => {
     const fixture = translationFixtures(() => environment);
     const round = await fixture.flaggedRound({ collection, text: "Papel cobre\nCor prata" });
@@ -963,6 +985,20 @@ describe("Archive Browse and results", () => {
     const words = text(await request());
     expect(words).toContain("— Finished documents unavailable."); expect(words).toContain("— Citation unavailable.");
   });
+  it("B21 a failed registry read leaves a gap, never a zero, in the By collection headings", async () => {
+    await db.prepare("DROP TABLE projects").run();
+    const words = text(await request("/archive?by=collection"));
+    expect(words).toContain("Open now · — ");
+    expect(words).not.toContain("Open now · 0"); expect(words).not.toContain("Catalogued, not open");
+    expect(words).toContain(`Catalogued · the largest, of ${catalogue.meta.primaries}`);
+  });
+  it("B22 a registry language Intl rejects shows as written on Browse and the collection page", async () => {
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'pt_BR') WHERE id = 'br-an'").run();
+    expect(text(await request())).toContain("pt_BR");
+    expect(text(await request("/archive?by=collection"))).toContain("pt_BR");
+    const response = await device(environment).get("/archive/br-an");
+    expect(response.status).toBe(200); expect(text(await response.text())).toMatch(/ · pt_BR Finished /);
+  });
   it("B06 collection totals enforce the 900 second boundary per field", async () => {
     await progress({ pages_known: 10, pages_settled: 5, documents_known: 4, documents_finished: 2 }, at - 900);
     expect(text(await request())).toContain("Open: 50% settled"); expect(text(await request())).toContain("2 of 4 finished");
@@ -1088,6 +1124,16 @@ describe("Archive Browse and results", () => {
       INSERT INTO passages (text, document, line, lang) SELECT 'operacao newer', 'br-an/paper/d002', 'p002-l1', 'original' FROM n`).run();
     expect((await searchArchive(db, url)).documents).toEqual([]);
     expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao"))).hits).toHaveLength(2000);
+  });
+  it("S15 a full search window says older passages are left out instead of saying nothing is finished", async () => {
+    await copy(); await copy(2, { country: "es", language: "es" });
+    expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao&country=br"))).full).toBe(false);
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+      INSERT INTO passages (text, document, line, lang) SELECT 'operacao newer', 'br-an/paper/d002', 'p002-l1', 'original' FROM n`).run();
+    const words = text(await request("/archive?q=operacao&country=br"));
+    expect(words).toContain("No match for ‘operacao’ in the newest 20,000 matching passages.");
+    expect(words).toContain("Only the newest 20,000 matching passages are searched; older ones are left out.");
+    expect(words).not.toContain("Nothing in the finished text yet.");
   });
   it("S07 coverage stops before a pending E6 and accepts a failed copy", async () => {
     expect(text(await request("/archive?q=missing"))).toContain("Waiting for the first search update.");

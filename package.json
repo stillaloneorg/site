@@ -9,6 +9,7 @@
     "deploy:staging": "wrangler deploy --env staging",
     "staging-run": "node scripts/staging-run.ts",
     "load-scans": "node scripts/load-scans.ts",
+    "merge-lists": "node scripts/merge-lists.ts",
     "cf-typegen": "wrangler types"
   },
   "dependencies": {

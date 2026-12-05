@@ -41,6 +41,16 @@ it("Review document returns reject ambiguous parameters and invalid document ids
   expect(safeNext("https://other.example/review/line?document=" + doc, origin)).toBe("/");
 });
 
+it("Sign-in returns keep the review document, team, join and account paths together", () => {
+  const line = "/review/line?document=br-an%2FARX.0.0.197%2Fd001";
+  for (const path of [line, "/team/southern-cross", "/join", "/account/team", "/account"]) {
+    expect(safeNext(path, origin + "/sign-in")).toBe(path);
+  }
+  for (const path of ["//other.example/team/a", "/team/a/b", "/join/x", "/account?x=1"]) {
+    expect(safeNext(path, origin + "/sign-in")).toBe("/");
+  }
+});
+
 it("Email sign-in keeps a document through signup and a later sign-in", async () => {
   const destination = "/review/line?document=br-an%2FARX.0.0.197%2Fd001";
   for (const newAccount of [true, false]) {

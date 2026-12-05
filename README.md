@@ -99,7 +99,7 @@ npm run load-scans -- --env staging --project <id> --inventory <file.tsv> --inde
 npm run load-scans -- --ready --env staging --project <id> --index <checkout> --inventory <file.tsv>
 ```
 
-The loader refuses a wrong environment or origin before any credential, a checkout whose HEAD differs from the fetched `origin/main` or with changes other than its own lists, a holder file whose fingerprint has changed, a stored scan with a different fingerprint, a page the render check flags unless it is held or checked, and, before the launch rehearsal, any production scan upload; production link-only lists need no credential. The operator opens a pull request with the page lists. Fred merges it. The steps from rights record to opening are in `docs/collection-opening.md`.
+The loader refuses a wrong environment or origin before any credential, a checkout whose HEAD differs from the fetched `origin/main` or with changes other than its own lists, a holder file whose fingerprint has changed, a stored scan with a different fingerprint, a page the render check flags unless it is held or checked, and, before the launch rehearsal, any production scan upload; production link-only lists need no credential. The operator opens a pull request with the page lists. Fred merges it. Blue Book's list pull requests (adding new `us-bluebook` lists only) are merged instead with `node scripts/merge-lists.ts --env <staging|production> --pr <n> [--pr <n>…]`, run by an agent on Fred's Mac under his own GitHub sign-in; it refuses any other account and merges only after its guards pass (`openspec/changes/add-blue-book-images/design.md`, D-6). The steps from rights record to opening are in `docs/collection-opening.md`.
 
 ## Private seed and holds
 
@@ -191,22 +191,8 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Benchmark tests | `test/benchmark.test.ts` |
 | Rankings page | `src/rankings/page.tsx`, the `// row 19` block of `src/index.tsx` |
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
-| Rankings page stylesheet | `public/assets/rankings/v1/rankings.css` |
+| Rankings page stylesheet | `public/assets/rankings/v2/rankings.css` (`v1` stays for cached pages) |
 | Rankings tests | `test/rankings.test.ts` |
-| Team tab, public team page, invite landing and their routes | `src/teams/routes.tsx`, `src/teams/views.tsx`, the `// row 20` block of `src/index.tsx` |
-| Team writes, requests to join and the timing rule (`effective`, `immediate`) | `src/teams/membership.ts` |
-| Account deletion with teams (`foundedTeamWithMembers`) | `src/desk/people.ts` |
-| Teams schema | `migrations/0015_teams.sql` |
-| Teams stylesheet | `public/assets/teams/v1/teams.css` |
-| Teams tests | `test/teams.test.ts`, `test/team-pages.test.ts` |
-| Public profile (`/@handle`) and its card downloads | `src/profiles/routes.tsx`, `page.tsx`, `card.tsx`, `images.tsx` (native SVG), the `// row 21` block of `src/index.tsx` |
-| Profile editor (`/account`) and its two POSTs | `src/profiles/editor.tsx` |
-| Badges (catalogue, rules, `launchDate`) | `src/profiles/badges.ts` |
-| Profile reads (person, team, agents, weeks, documents, placings) | `src/profiles/reads.ts` |
-| Badge stamps and their motifs | `src/design/stamps.tsx` |
-| Profile page and editor stylesheet; download stylesheet | `public/assets/profiles/v1/profiles.css`; `public/assets/profiles/v1/card.css` |
-| Profiles schema | `migrations/0016_profiles.sql` |
-| Profiles tests | `test/profiles.test.ts` |
 | Archive routes (Browse and search, collection, file, Document, line address, scans) | the `// row 16` block of `src/index.tsx` |
 | Archive Browse and results | `src/archive/browse.tsx`, the word search in `src/archive/search.ts`, drawings in `src/archive/art.ts` |
 | Collection page, file page and line address | `src/archive/collection.tsx` |
@@ -221,11 +207,25 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Archive tests | `test/archive.test.ts`, `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
 | Document descriptions: validation, settling, the text check, the title, the facts sentence and `dNNN.description.md` | `src/desk/describe.ts` |
 | Description check job and the top-tier list | `src/desk/description-check.ts`, `src/science/rule.ts` |
-| Document descriptions schema | `migrations/0020_document_descriptions.sql` |
+| Document descriptions schema | `migrations/0021_document_descriptions.sql` |
 | Document descriptions tests | `test/document-descriptions.test.ts` |
 | Document descriptions cost, measurement and the summary swap command | `docs/document-descriptions.md` |
 | Approved Archive and Document drawings | `docs/mockups/archive-round4.html`, `docs/mockups/document-round4.html` |
 | Archive sizes, reads and cost | `docs/archive-pages-cost.md` |
+| Team tab, public team page, invite landing and their routes | `src/teams/routes.tsx`, `src/teams/views.tsx`, the `// row 20` block of `src/index.tsx` |
+| Team writes, requests to join and the timing rule (`effective`, `immediate`) | `src/teams/membership.ts` |
+| Account deletion with teams (`foundedTeamWithMembers`) | `src/desk/people.ts` |
+| Teams schema | `migrations/0015_teams.sql` |
+| Teams stylesheet | `public/assets/teams/v1/teams.css` |
+| Teams tests | `test/teams.test.ts`, `test/team-pages.test.ts` |
+| Public profile (`/@handle`) and its card downloads | `src/profiles/routes.tsx`, `page.tsx`, `card.tsx`, `images.tsx` (native SVG), the `// row 21` block of `src/index.tsx` |
+| Profile editor (`/account`) and its two POSTs | `src/profiles/editor.tsx` |
+| Badges (catalogue, rules, `launchDate`) | `src/profiles/badges.ts` |
+| Profile reads (person, team, agents, weeks, documents, placings) | `src/profiles/reads.ts` |
+| Badge stamps and their motifs | `src/design/stamps.tsx` |
+| Profile page and editor stylesheet; download stylesheet | `public/assets/profiles/v1/profiles.css`; `public/assets/profiles/v1/card.css` |
+| Profiles schema | `migrations/0016_profiles.sql` |
+| Profiles tests | `test/profiles.test.ts` |
 | Accounts and sign-in | `src/accounts/` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |
 | Dashboard page and its notices slot | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |
@@ -278,7 +278,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
-| Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
+| Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |
 | Static page tests | `test/static-pages.test.ts` |
 | Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
@@ -293,3 +293,4 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Agreement report (`agreement()`) and its period rules (`period()`) | `src/desk/agreement.ts` |
 | Desk safeguards and agreement report tests | `test/desk-safeguards.test.ts` |
 | Desk safeguards cost | `docs/desk-safeguards-cost.md` |
+

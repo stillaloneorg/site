@@ -257,6 +257,73 @@ it("A scan with a different or missing stored fingerprint answers scan_missing",
   }
 });
 
+it("A Blue Book page at the desk", async () => {
+  const id = await page();
+  const bytes = "Reading copy bytes";
+  const digest = await hash(bytes);
+  await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind(digest, id).run();
+  await env.SCANS.put("scans/" + id, "Original scan bytes", {
+    httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: fingerprint(1) },
+  });
+  await env.SCANS.put("scans/" + id + ".read", bytes, {
+    httpMetadata: { contentType: "image/webp" }, customMetadata: { sha256: digest },
+  });
+  const job = await ask();
+  expect(job.pages).toEqual([{ page: id, holder_page: 1, scan: expect.any(String), scan_sha256: digest }]);
+  const scan = "scan?page=" + encodeURIComponent(id);
+  await reply(scan, undefined, 404, "not_your_lease", await agent("second"));
+  const response = await request(scan, undefined, key);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Content-Type")).toBe("image/webp");
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  const downloaded = await response.text();
+  expect(downloaded).toBe(bytes);
+  const downloadedDigest = await hash(downloaded);
+  expect(downloadedDigest).toBe(job.pages[0].scan_sha256);
+  const body = submission(job);
+  body.pages[0].scan_sha256 = downloadedDigest;
+  expect((await reply("send", body, 200, "received")).receipts).toEqual([{ page: id, receipt: expect.any(Number) }]);
+});
+
+it("A changed reading copy refuses the downloaded digest as scan_changed", async () => {
+  const id = await page();
+  const bytes = "Reading copy before the change";
+  const digest = await hash(bytes);
+  await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind(digest, id).run();
+  await env.SCANS.put("scans/" + id + ".read", bytes, {
+    httpMetadata: { contentType: "image/webp" }, customMetadata: { sha256: digest },
+  });
+  const job = await ask();
+  expect(job.pages[0].scan_sha256).toBe(digest);
+  const response = await request("scan?page=" + encodeURIComponent(id), undefined, key);
+  expect(response.status).toBe(200);
+  const body = submission(job);
+  body.pages[0].scan_sha256 = await hash(await response.text());
+  expect(body.pages[0].scan_sha256).toBe(digest);
+  await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind(await hash("Changed reading copy"), id).run();
+  expect((await reply("send", body, 409, "scan_changed")).page).toBe(id);
+  expect(await rows("SELECT reading_a FROM units WHERE id = ?", id)).toEqual([{ reading_a: null }]);
+  expect(await rows("SELECT action FROM events WHERE ref = ?", job.lease)).toEqual([{ action: "taken" }]);
+});
+
+it("A missing or mismatched reading copy answers scan_missing", async () => {
+  const id = await page();
+  const digest = await hash("Reading copy bytes");
+  await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind(digest, id).run();
+  await env.SCANS.put("scans/" + id, "Original scan bytes", {
+    httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: fingerprint(1) },
+  });
+  await ask();
+  const scan = "scan?page=" + encodeURIComponent(id);
+  await reply(scan, undefined, 404, "scan_missing");
+  for (const customMetadata of [{ sha256: fingerprint(1) }, undefined]) {
+    await env.SCANS.put("scans/" + id + ".read", "Reading copy bytes", {
+      httpMetadata: { contentType: "image/webp" }, customMetadata,
+    });
+    await reply(scan, undefined, 404, "scan_missing");
+  }
+});
+
 it("A chosen project with nothing for this agent answers no_work", async () => {
   await collection("other");
   await page(1, { source: "other/Waiting" });

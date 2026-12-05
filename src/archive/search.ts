@@ -17,7 +17,7 @@ export const searchWindow = 20_000;
 
 export async function searchArchive(db: D1Database, url: URL) {
   const expression = searchWords(url.searchParams.get("q") ?? "");
-  let hits: Hit[] = [], failed = false;
+  let hits: Hit[] = [], failed = false, full = false;
   const metadata = new Map<string, CopyRow>();
   if (expression) {
     const filters: string[] = [], bindings: (string | number)[] = [expression];
@@ -44,13 +44,16 @@ export async function searchArchive(db: D1Database, url: URL) {
         ${filters.length ? "AND " + filters.join(" AND ") : ""} ORDER BY p.rowid DESC LIMIT 2000`)
         .bind(...bindings).all<Hit>();
       hits = result.results;
+      // Under 2,000 hits the filters may have left out older matches, so say when the window was full.
+      if (hits.length < 2000) full = (await db.prepare(`SELECT count(*) AS n FROM (SELECT rowid FROM passages
+        WHERE passages MATCH ?1 ORDER BY rowid DESC LIMIT ${searchWindow})`).bind(expression).first<number>("n")) === searchWindow;
       if (hits.length) {
         const rows = await db.prepare(`SELECT * FROM copies WHERE revision = 1 AND state = 'ready'
           AND document IN (SELECT value FROM json_each(?))`)
           .bind(JSON.stringify([...new Set(hits.map(hit => hit.document))])).all<CopyRow>();
         for (const row of rows.results) metadata.set(row.document, row);
       }
-    } catch { hits = []; failed = true; }
+    } catch { hits = []; failed = true; full = false; }
   }
   const documents = [...new Set(hits.map(hit => hit.document))];
   const requested = Number(url.searchParams.get("page") ?? 1);
@@ -70,7 +73,7 @@ export async function searchArchive(db: D1Database, url: URL) {
     const date = readDescription(row).date;
     if (date) facets.year.set(date.slice(0, 4), (facets.year.get(date.slice(0, 4)) ?? 0) + 1);
   }
-  return { hits, documents, shown, page, facets, metadata, failed };
+  return { hits, documents, shown, page, facets, metadata, failed, full };
 }
 
 export async function searchCoverage(db: D1Database): Promise<string[]> {
