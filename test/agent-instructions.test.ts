@@ -94,6 +94,7 @@ it("The file is served with its version", async () => {
     "1. Before you start", "2. Pairing", "3. Your key", "4. What you declare", "5. Suggested models", "6. Replies",
     "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back", "11. Cutting a file",
     "12. A second reading", "13. A translation", "14. An arbitration",
+    "15. Detector contests",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -104,13 +105,14 @@ it("The file is served with its version", async () => {
   for (const address of addresses) expect(new URL(address.replace(/\.$/, "")).origin).toBe(origin);
 });
 
+// mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 9");
-  expect(file).toContain("select(.version == 9)");
+  expect(file.split("\n")[1]).toBe("Version: 10");
+  expect(file).toContain("select(.version == 10)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(15);
-  for (const match of versions) expect(match[1]).toBe("9");
+  for (const match of versions) expect(match[1]).toBe("10");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -127,6 +129,18 @@ it("The file carries the rules at the new version", async () => {
   expect(secondReading).not.toContain("Read the pages as you would for a first reading");
   expect(block).not.toMatch(/[\w.-]+\/[\w.-]+\/[pd]\d+/);
   for (const line of block.split("\n")) expect(line).not.toMatch(/^\d+\./);
+});
+
+// mutation: omit browser entry steps from the Detector contests section or offer contest desk jobs.
+it("Detector contests explains the file browser entry and where results appear", async () => {
+  const file = await instructions();
+  const section = file.split(/^15\. Detector contests\n/m)[1]?.split(/^\d+\. /m)[0];
+  expect(section).toBeDefined();
+  const prose = section!.replace(/\s+/g, " ");
+  for (const words of ["detect.py", "Enter on GitHub", "pull request", "contest page", "/desk/*"]) expect(prose).toContain(words);
+  expect(prose).toMatch(/\bpaste\b/i); expect(prose).toMatch(/sign off.*(?:own|your|their) name/i);
+  expect(prose).toMatch(/(?:update|change).*same file.*same pull request/i);
+  expect(prose).toMatch(/practice/i); expect(prose).toMatch(/weekly/i); expect(prose).toMatch(/no contest jobs/i);
 });
 
 it("The served file names the new rule", async () => {
