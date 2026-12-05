@@ -43,7 +43,7 @@ function Progress({ project, totals, language }: { project: Project; totals: Tot
     : totals.pages_known === 0 ? 0 : Math.round(100 * totals[field]! / totals.pages_known);
   const settled = share("pages_settled");
   return <aside class="cp-prog" aria-labelledby="pgrH">
-    <h2 id="pgrH">{project.state === "paused" ? documentWords.paused : settled === null ? gap : `Open: ${settled}% settled`}</h2>
+    <h2 id="pgrH">{project.state === "paused" ? documentWords.paused : settled === null ? gap : <><i class="dot" aria-hidden="true" />{`Open: ${settled}% settled`}</>}</h2>
     {[["Read once", "pages_read_once"], ["Read twice", "pages_read_twice"], ["Settled", "pages_settled"], ["Translated", "pages_translated"]].map(([label, field]) => {
       const value = share(field), english = field === "pages_translated" && /^en(?:-|$)/i.test(language);
       return <div class="mt"><span class="l">{label}</span><span class="v">{english ? "—" : value === null ? gap : `${value}%`}</span>
@@ -96,12 +96,12 @@ function Files({ project, result, page, dir }: {
       </tr></thead><tbody>{result.rows.map(row => {
         const held = row.held > 0 && row.readable === 0;
         const share = row.pages ? Math.round(100 * row.settled / row.pages) : 0;
-        return <tr class="row"><td><a class="ref mono" href={path(row.id)}>{row.id}</a></td>
-          <td data-sort={held ? -1 : row.documents}>{held ? "—" : number(row.documents)}</td>
-          <td data-sort={held ? -1 : row.pages}>{held ? "—" : number(row.pages)}</td>
-          <td data-sort={held ? -1 : share}><span class={"state-b " + (held || !row.started ? "none" : share === 100 ? "fin" : "prog")}>
+        return <tr class="row"><td class="cn" data-label="File"><a class="ref mono" href={path(row.id)}>{row.id}</a></td>
+          <td data-label="Documents" data-sort={held ? -1 : row.documents}>{held ? "—" : number(row.documents)}</td>
+          <td data-label="Pages" data-sort={held ? -1 : row.pages}>{held ? "—" : number(row.pages)}</td>
+          <td data-label="State" data-sort={held ? -1 : share}><span class={"state-b " + (held || !row.started ? "none" : share === 100 ? "fin" : "prog")}>
             {held ? documentWords.held : !row.started ? documentWords.notStarted : share === 100 ? documentWords.published : `In progress · ${share}%`}</span></td>
-          <td data-sort={row.changed}><span class="m">{new Date(row.changed * 1000).toISOString().slice(0, 10)}</span></td></tr>;
+          <td data-label="Last change" data-sort={row.changed}><span class="m">{new Date(row.changed * 1000).toISOString().slice(0, 10)}</span></td></tr>;
       })}</tbody></table></div>
       <nav class="file-paging">{page > 1 && <a href={address(page - 1)}>Previous</a>}{page * 8 < result.total && <a href={address(page + 1)}>Next</a>}</nav>
     </>}
@@ -114,9 +114,9 @@ function Documents({ result, file, project }: { result: Awaited<ReturnType<typeo
       {!result ? <tr><td colspan={3}>— Document list unavailable.</td></tr> : result.uncut ?
         <tr><td colspan={3}>Waiting for the file to be divided into documents.</td></tr> : <>
           {result.cutAt === null && <tr><td colspan={3}>Waiting for the file to be divided again.</td></tr>}
-          {result.documents.map(row => !row.found ? <tr class="row"><td colspan={3}>{documentWords.held}</td></tr> : <tr class="row"><td>
+          {result.documents.map(row => !row.found ? <tr class="row"><td colspan={3}>{documentWords.held}</td></tr> : <tr class="row"><td data-label="Document">
             <a href={path(row.document)}>{row.document.split("/").at(-1)}</a></td>
-            <td>{number(row.pages)}</td><td>
+            <td data-label="Pages">{number(row.pages)}</td><td data-label="State">
               {row.chip && <span class="state-b">{row.chip}</span>}{row.message && row.message !== row.chip && <span class="sub">{row.message}</span>}
             </td></tr>)}
         </>}

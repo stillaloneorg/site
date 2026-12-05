@@ -100,20 +100,22 @@
   $("zOut").addEventListener("click", function () { zoom = Math.max(.5, zoom - .25); transform(); });
   $("rot").addEventListener("click", function () { rotation = (rotation + 90) % 360; transform(); });
   function closeSheet() {
+    if (!scan.classList.contains("sheet-open")) return;
     scan.classList.remove("sheet-open"); scan.removeAttribute("role"); scan.removeAttribute("aria-modal");
     scan.removeAttribute("aria-labelledby"); $("scanBackdrop").hidden = true;
     document.body.style.overflow = "";
     if (returnFocus) returnFocus.focus();
+    returnFocus = undefined;
   }
   function openSheet() {
-    if (!phone.matches) { scan.scrollIntoView({ block: "nearest" }); return; }
+    if (!phone.matches || scan.classList.contains("holder-only")) { scan.scrollIntoView({ block: "nearest" }); return; }
     returnFocus = document.activeElement;
     scan.classList.add("sheet-open"); scan.setAttribute("role", "dialog"); scan.setAttribute("aria-modal", "true");
     scan.setAttribute("aria-labelledby", "sheetTitle"); $("scanBackdrop").hidden = false;
     document.body.style.overflow = "hidden"; $("scanClose").focus();
     transform();
   }
-  $("openScan").hidden = false; $("openScan").addEventListener("click", openSheet);
+  $("openScan").hidden = scan.classList.contains("holder-only"); $("openScan").addEventListener("click", openSheet);
   $("scanClose").addEventListener("click", closeSheet); $("scanBackdrop").addEventListener("click", closeSheet);
   scan.addEventListener("keydown", function (event) {
     if (!scan.classList.contains("sheet-open")) return;

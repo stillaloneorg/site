@@ -75,6 +75,7 @@ describe("Document page", () => {
     await db.prepare("UPDATE units SET state = 'read_once' WHERE document = ?").bind(document).run();
     const read = vi.spyOn(environment.SCANS, "get"), response = await get(), html = await response.text();
     expect(response.status).toBe(200); expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+    expect(html).toContain('<span class="st st-once"><i aria-hidden="true"></i>Being read</span>');
     expect(words(html)).toContain("Waiting for a second reading.");
     for (const secret of ["Écho", "reed", "Proof", 'class="record"', "raw-1", commit]) expect(html).not.toContain(secret);
     expect(html).toContain('id="findIn"'); expect(html).toContain("disabled"); expect(read).not.toHaveBeenCalled();
@@ -150,6 +151,11 @@ describe("Document page", () => {
     await db.prepare("UPDATE units SET scan_use = 'holder_link' WHERE document = ?").bind(document).run();
     let html = await (await get()).text(); expect(words(html)).toContain("This page's scan is on the holder's site.");
     expect(words(html)).toContain("Open at the holder's site"); expect(html).not.toContain("/archive/_scan");
+    expect(html).toContain('class="scan-pane holder-only"'); expect(html).toContain('<div class="tonly">');
+    expect(words(html)).toContain("p001 · slips, page 1 See it ↗"); expect(words(html)).toContain("p002 · slips, page 2 See it ↗");
+    expect(html).toMatch(/<div class="viewer" hidden="">/);
+    await db.prepare("UPDATE units SET scan_use = 'shown' WHERE id = ?").bind(file + "/p002").run();
+    expect(await (await get()).text()).not.toContain('<div class="tonly">');
     await db.prepare("UPDATE units SET scan_use = 'none' WHERE document = ?").bind(document).run();
     expect(words(await (await get()).text())).toContain("No scan is available here.");
     await db.prepare("UPDATE units SET scan_use = 'shown', scan_page_sha256 = NULL, scan_small_sha256 = NULL WHERE document = ?").bind(document).run();
@@ -265,6 +271,10 @@ describe("Document page", () => {
       VALUES ('invented-open', ?, 'open', 0, 1, 0, 1, 1)`).bind(file + "/p001").run();
     const html = await (await get()).text(); expect(html).toContain("/review/line?document=" + encodeURIComponent(document));
     expect(words(html)).toContain("Open this document in Review"); expect(html).not.toContain("Reading A"); expect(html).not.toContain("Proof");
+    expect(html).toContain('<span class="st st-set"><i aria-hidden="true"></i>Being settled: 1 line waiting</span>');
+    expect(html).toMatch(/<a class="st-link link-arrow" href="\/review\/line\?document=[^"]+">Open this document in Review<\/a>/);
+    expect(words(html)).toContain("1 line needs a person. A scan, two readings, you decide. No setup. Settle the first");
+    expect(html).toMatch(/<a class="btn btn-primary btn-sm" href="\/review\/line\?document=[^"]+">Settle the first<\/a>/);
     expect(words(html)).toContain("Holder's reference slips"); expect(words(html)).toContain("Our transcription and translation are open (CC BY 4.0).");
   });
   it("D22 Every unpublished D-5 state keeps private copy contents off the page", async () => {
@@ -323,6 +333,7 @@ describe("Document page", () => {
   it("D27 Not started offers Agent setup and the current reading rate without a reading", async () => {
     const html = await (await get()).text();
     expect(words(html)).toContain("No agent has read this yet"); expect(html).toContain('href="/agent-setup"');
+    expect(html).toContain('<span class="st st-none"><i aria-hidden="true"></i>Not started</span>');
     expect(words(html)).toContain(`2 pages, ${pointsPerUnit("reading")} points a page.`);
     expect(words(html)).toContain("Read https://stillalone.org/agents.txt and follow it.");
     expect(html).not.toContain("Reading A");
@@ -897,7 +908,12 @@ describe("Archive Browse and results", () => {
     expect(html).not.toContain('href="/archive/br-an"'); expect(html).toContain('href="/archive/uk-paper"');
     expect(html).toContain('href="/archive/ca-paper"');
     expect(text(html)).not.toContain("Invented paper collection br-an");
-    expect(text(html)).toContain(catalogue.collections.find(primary => primary.id === "C0047")!.original);
+    expect(text(html)).toContain("Open now · 2 collections");
+    expect(text(html)).toContain(`Catalogued, not open · the largest, of ${catalogue.meta.primaries} in 55 countries and international bodies`);
+    expect(text(html)).toContain(catalogue.collections.find(primary => primary.id === "C0586")!.original);
+    expect(text(html)).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.original);
+    expect(html.match(/<tr class="row">/g)).toHaveLength(2 + 6);
+    expect(html).toMatch(/data-col-sort="0"/);
     expect(html).not.toContain('href="/archive/es-paper"'); expect(text(html)).toContain("Paused");
     expect(text(html)).toContain("Catalogued");
   });
@@ -1081,7 +1097,9 @@ describe("Archive Browse and results", () => {
   it("B13 shown thumbnails use the small digest and first shown page", async () => {
     await copy(1, { language: "en" });
     await db.prepare("UPDATE units SET scan_use = 'shown', scan_small_sha256 = ? WHERE document = 'br-an/paper/d001'").bind("b".repeat(64)).run();
-    const html = await request();
+    const staging = await request();
+    expect(staging).not.toContain("/archive/_scan?"); expect(text(staging)).toContain("Sign in with a test account to see this scan.");
+    const html = await (await device(Object.assign({}, environment, { ENVIRONMENT: "production" })).get("/archive")).text();
     expect(html).toContain("size=small&amp;v=" + "b".repeat(64));
     expect(html).toMatch(/<img[^>]*width="280"[^>]*height="204"[^>]*loading="lazy"/);
     expect(text(html)).toContain("English original");

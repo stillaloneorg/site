@@ -91,22 +91,30 @@ function OpenRows({ projects, selected, progress, failed }: { projects: Project[
 }
 
 function CollectionRows({ projects, progress, failed }: { projects: Project[]; progress: Map<string, Progress>; failed: boolean }) {
-  const matched = new Map(projects.flatMap(project => projectMappings[project.id] ? [[projectMappings[project.id], project] as const] : []));
-  const rows: { primary?: Primary; project?: Project }[] = [
-    ...projects.map(project => ({ project, primary: primaryOf(project.id) })),
-    ...catalogue.collections.filter(primary => !matched.has(primary.id)).map(primary => ({ primary })),
-  ];
+  const matched = new Set(projects.flatMap(project => projectMappings[project.id] ? [projectMappings[project.id]] : []));
+  // As drawn: the open and paused collections, then only the largest of the rest; the atlas and the country list name them all.
+  const largestRest = catalogue.collections.filter(primary => !matched.has(primary.id))
+    .sort((a, b) => (pagesOf(b)?.value ?? 0) - (pagesOf(a)?.value ?? 0)).slice(0, 6);
+  const row = ({ project, primary }: { primary?: Primary; project?: Project }) => {
+    const finished = project && progress.get(project.id);
+    return <tr class="row">
+      <td class="cn"><span class="ctr">{countryName(primary?.country ?? countryOf(project!.id))}</span>
+        <b>{project?.title ?? primary?.original ?? primary?.english}</b>{primary?.english !== (project?.title ?? primary?.original) && <span class="en">{primary?.english}</span>}
+        {project && <Tags project={project} />}</td><td data-label="Holder">{project?.holder ?? primary?.holder}</td>
+      <td data-label="Years"><span class="m yrs" title={primary?.years}>{primary?.years || "—"}</span></td>
+      <td data-label="Size · language"><span class="m sz">{project?.holder_units || pagesOf(primary)?.as_written}</span><span class="sub">{project ? languageName(project.language) : primary?.languages}</span></td>
+      <td data-label="State"><State project={project} primary={primary} progress={finished} /></td>
+      <td class="num" data-label="Finished" data-sort={finished?.documents_known ? finished.documents_finished / finished.documents_known : -1}>{project ? <Finished progress={finished} /> : "—"}</td>
+      <td class="go">{project ? <a class="link-arrow" href={path(project.id)}>Open</a> : primary?.landing && <a class="link-arrow" href={primary.landing}>Open</a>}</td>
+    </tr>;
+  };
   return <>{failed && <p>— Collection status unavailable.</p>}<div class="ft-wrap"><table class="ft"><thead><tr>
-    {["Collection", "Holder", "Years", "Size · language", "State", "Finished", "Open"].map(label => <th scope="col">{label}</th>)}
-  </tr></thead><tbody>{rows.map(({ project, primary }) => <tr class="row">
-    <td class="cn"><span class="ctr">{countryName(primary?.country ?? countryOf(project!.id))}</span>
-      <b>{project?.title ?? primary?.original ?? primary?.english}</b>{primary?.english !== (project?.title ?? primary?.original) && <span class="en">{primary?.english}</span>}
-      {project && <Tags project={project} />}</td><td>{project?.holder ?? primary?.holder}</td><td>{primary?.years}</td>
-    <td><span class="m">{project?.holder_units || pagesOf(primary)?.as_written}</span><span class="sub">{project ? languageName(project.language) : primary?.languages}</span></td>
-    <td><State project={project} primary={primary} progress={project && progress.get(project.id)} /></td>
-    <td class="num">{project ? <Finished progress={progress.get(project.id)} /> : "—"}</td>
-    <td>{project ? <a class="link-arrow" href={path(project.id)}>Open</a> : primary?.landing && <a class="link-arrow" href={primary.landing}>Open</a>}</td>
-  </tr>)}</tbody></table></div><Tiers /></>;
+    {["Collection", "Holder", "Years", "Size · language", "State", "Finished"].map((label, index) => <th scope="col" class={index === 5 ? "num" : undefined}>
+      <button class="sortb" type="button" data-col-sort={index}>{label}</button></th>)}<th scope="col"><span class="sr-only">Open</span></th>
+  </tr></thead><tbody><tr class="grp"><th colspan={7} scope="colgroup">Open now · {count(projects.length, "collection")}</th></tr>
+    {projects.map(project => row({ project, primary: primaryOf(project.id) }))}</tbody>
+    <tbody><tr class="grp"><th colspan={7} scope="colgroup">Catalogued, not open · the largest, of {number(catalogue.meta.primaries)} in {countryCount} countries and international bodies</th></tr>
+    {largestRest.map(primary => row({ primary }))}</tbody></table></div><Tiers /></>;
 }
 
 function largest(code: string) {
@@ -169,7 +177,7 @@ function LanguageSwitch({ language, name }: { language: string; name: string }) 
     <label><input type="radio" name={name} value="original" checked />Original</label><label><input type="radio" name={name} value="en" />English</label></fieldset>;
 }
 
-function Shelf({ copies, projects }: { copies: ShelfCopy[] | null; projects: Project[] }) {
+function Shelf({ copies, projects, signedOut }: { copies: ShelfCopy[] | null; projects: Project[]; signedOut: boolean }) {
   return <section class="rr wrap" aria-labelledby="readH"><div class="rr-head"><h2 id="readH">Read something finished</h2>
     {copies && copies.length > 0 && <p class="lead">{copies.length === 1 ? "One document, checked line by line by two readers and settled by a person where they differed."
       : copies.length === 2 ? "Two documents, newest first." : "Three documents, checked line by line by two readers and settled by a person where they differed."}</p>}</div>
@@ -183,7 +191,7 @@ function Shelf({ copies, projects }: { copies: ShelfCopy[] | null; projects: Pro
           && Array.isArray(value.english) && value.english.every((line: unknown) => typeof line === "string")) excerpt = value;
       } catch { /* Leave the text place as a gap. */ }
       return <article class="rd-card"><div class="rd-pic">
-        {copy.shown ? copy.scan && copy.digest ? <img src={queryScan(copy.scan, copy.digest)} alt="" width="280" height="204" loading="lazy" /> : <p>— Scan unavailable.</p>
+        {copy.shown ? signedOut ? <p>Sign in with a test account to see this scan.</p> : copy.scan && copy.digest ? <img src={queryScan(copy.scan, copy.digest)} alt="" width="280" height="204" loading="lazy" /> : <p>— Scan unavailable.</p>
           : <svg viewBox="0 0 280 204" aria-hidden="true"><rect class="tbox" x="34" y="14" width="212" height="196" rx="5" />
             <text class="tm" x="46" y="30" font-size="5.4" letter-spacing=".9">PLAIN TEXT · {copy.collection.toUpperCase()}</text>
             <rect x="186" y="21" width="48" height="12" rx="6" fill="none" stroke="var(--text-2)" stroke-width=".7" stroke-dasharray="2 1.6" /><text class="tm" x="210" y="29.4" font-size="5.6" text-anchor="middle">no scan</text>
@@ -212,12 +220,13 @@ function Holders() {
   const total = kinds.reduce((sum, kind) => sum + kind.n, 0);
   let x = 0;
   return <section class="rr wrap" aria-labelledby="holdH"><div class="holders"><div class="holders-head"><h2 id="holdH">Who holds the files</h2><p>Catalogued collections, by kind of holder</p></div>
-    <svg class="hbar" viewBox="0 0 1000 28" role="img" aria-label={kinds.map(kind => kind.label + " " + kind.n).join(", ")}>{kinds.map((kind, i) => {
+    <svg class="hbar" viewBox="0 0 1000 28" preserveAspectRatio="none" role="img" aria-label={kinds.map(kind => kind.label + " " + kind.n).join(", ")}>{kinds.map((kind, i) => {
       const width = kind.n / total * 1000, start = x; x += width;
       return <rect class="hseg" x={start} y={0} width={Math.max(0, width - 2)} height={28} style={{ "--mix": (90 - i * 8) + "%" }}><title>{kind.label}: {kind.n}</title></rect>;
-    })}</svg><svg class="hlead" viewBox="0 0 1000 30" aria-hidden="true">{kinds.map((kind, index) => {
+    })}</svg><svg class="hlead" viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true">{kinds.map((kind, index) => {
       const before = kinds.slice(0, index).reduce((sum, item) => sum + item.n, 0);
-      return <path d={`M${(before + kind.n / 2) / total * 1000} 0V8L${(index + .5) / kinds.length * 1000} 24V30`} />;
+      // As drawn: from the middle of the segment to the start of its label column (nine columns, 12 px gaps at about 1,100 px wide).
+      return <path d={`M${(before + kind.n / 2) / total * 1000} 0V6L${index * (1000 + 11) / kinds.length + .5} 24V30`} vector-effect="non-scaling-stroke" />;
     })}</svg><div class="hlabels">{kinds.map(kind => <span class="hl"><b>{kind.n}</b><span class="hn">{kind.label}</span></span>)}</div></div></section>;
 }
 
@@ -478,10 +487,10 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
         <nav class={"doors" + (hasYears ? "" : " three")} aria-label="Browse by">{(["country", "collection", ...(hasYears ? ["year"] : []), "case"]).map(kind =>
           <a class="door" href={kind === "country" ? "/archive" : query({ by: kind })} aria-current={door === kind ? "page" : undefined}>
             <span class="d-ico" aria-hidden="true">{raw(doorIcons[kind])}</span><span><b>By {kind === "case" ? "named case" : kind}</b>
-              <small>{kind === "country" ? "55 countries" : kind === "collection" ? registryFailed ? "— Collection status unavailable." : `${projects.filter(project => project.state === "open").length} open, ${catalogue.meta.primaries} catalogued` : kind === "case" ? checkedCases().length ? count(checkedCases().length, "named case") : "No named cases listed yet." : [...facets.years.keys()].sort()[0] + " to today"}</small></span></a>)}</nav>
+              <small>{kind === "country" ? `${countryCount} countries` : kind === "collection" ? registryFailed ? "— Collection status unavailable." : `${projects.filter(project => project.state === "open").length} open, ${catalogue.meta.primaries} catalogued` : kind === "case" ? checkedCases().length ? count(checkedCases().length, "named case") : "No named cases listed yet." : [...facets.years.keys()].sort()[0] + " to today"}</small></span></a>)}</nav>
         <div class="br-panels">{door === "country" ? <div class="bc-grid"><Atlas projects={projects} selected={selected} failed={registryFailed} /><OpenRows projects={projects} selected={selected} progress={progress} failed={registryFailed} /></div>
           : door === "collection" ? <CollectionRows projects={projects} progress={progress} failed={registryFailed} /> : door === "case" ? <Cases projects={projects} /> : <Years years={facets.years} url={url} />}</div></section>
-        <Countries projects={projects} selected={selected} failed={registryFailed} /><Shelf copies={copies} projects={projects} /><Holders /></>}
+        <Countries projects={projects} selected={selected} failed={registryFailed} /><Shelf copies={copies} projects={projects} signedOut={c.env.ENVIRONMENT === "staging" && !c.var.person} /><Holders /></>}
       {band}
     </div></Shell>}`);
 }

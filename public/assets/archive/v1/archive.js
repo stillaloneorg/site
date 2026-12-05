@@ -4,7 +4,7 @@
   const filterButton = root.querySelector('[data-filters]');
   const filters = root.querySelector('#archive-filters');
   if (filterButton && filters) {
-    filters.hidden = !location.search.includes('q=');
+    filters.hidden = true;
     filterButton.setAttribute('aria-expanded', String(!filters.hidden));
     filterButton.addEventListener('click', () => {
       filters.hidden = !filters.hidden;
@@ -38,17 +38,23 @@
       event.preventDefault(); inputs[next].checked = true; inputs[next].focus();
     });
   });
-  root.querySelectorAll('[data-file-sort]').forEach(button => {
+  root.querySelectorAll('[data-file-sort],[data-col-sort]').forEach(button => {
     button.addEventListener('click', () => {
-      const table = button.closest('table'), body = table.tBodies[0], column = Number(button.dataset.fileSort);
+      const table = button.closest('table'), column = Number(button.dataset.fileSort ?? button.dataset.colSort);
       const direction = button.dataset.direction === 'asc' ? 'desc' : 'asc';
       table.querySelectorAll('th').forEach(heading => heading.removeAttribute('aria-sort'));
-      table.querySelectorAll('[data-file-sort]').forEach(other => { delete other.dataset.direction; });
+      table.querySelectorAll('[data-file-sort],[data-col-sort]').forEach(other => { delete other.dataset.direction; });
       button.dataset.direction = direction;
       button.closest('th').setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
-      const rows = [...body.rows];
-      rows.sort((a, b) => (Number(a.cells[column].dataset.sort) - Number(b.cells[column].dataset.sort)) * (direction === 'asc' ? 1 : -1));
-      body.append(...rows);
+      const key = cell => cell.dataset.sort !== undefined ? Number(cell.dataset.sort) : cell.textContent.trim();
+      for (const body of table.tBodies) {
+        const rows = [...body.rows].filter(row => row.classList.contains('row'));
+        rows.sort((a, b) => {
+          const x = key(a.cells[column]), y = key(b.cells[column]);
+          return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * (direction === 'asc' ? 1 : -1);
+        });
+        body.append(...rows);
+      }
     });
   });
   const chart = root.querySelector('[data-years]');

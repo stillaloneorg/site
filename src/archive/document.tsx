@@ -115,6 +115,12 @@ function Reader({ original, english, audit, comparisons, language, mode }: { ori
 }
 
 function StateNotice({ state }: { state: DocumentState }) {
+  if (state.review && state.person) {
+    const cut = state.person.indexOf(". ") + 1, need = cut ? state.person.slice(0, cut) : state.person, rest = cut ? state.person.slice(cut + 1) : "";
+    return <div class="banner b-set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 7h16M4 12h10M4 17h7" /><circle cx="18" cy="16" r="3" /></svg><div><b>{need}</b>{rest && <p>{rest}</p>}</div>
+      <a class="btn btn-primary btn-sm" href={state.review}>Settle the first</a></div>;
+  }
   return <div class="banner"><Clock /><div><b>{state.message}</b>
     {state.person && <p>{state.person}</p>}{state.review && <a class="btn btn-outline btn-sm" href={state.review}>{documentWords.review}</a>}
     {state.agent && <div class="empty"><svg class="unread-drawing" viewBox="0 0 180 150" fill="none" aria-hidden="true">
@@ -124,6 +130,13 @@ function StateNotice({ state }: { state: DocumentState }) {
       <div><p>{state.agent}</p><a class="btn btn-outline" href="/agent-setup">{documentWords.connect}</a>
       <div class="instr"><code>{documentWords.instruction}</code><button type="button" data-copy={documentWords.instruction} aria-label="Copy">{raw(copyIcon)}</button></div>
       <p>{documentWords.tools}</p></div></div>}</div></div>;
+}
+
+function chipClass(state: DocumentState, published: boolean) {
+  if (published || state.chip === documentWords.settledChip) return "st-fin";
+  if (state.chip === documentWords.notStarted) return "st-none";
+  if (state.chip === documentWords.readingChip) return "st-once";
+  return "st-set";
 }
 
 function waitWords(proof: Proof) {
@@ -172,19 +185,28 @@ function BentwatersWoodbridge({ c, pages, state, original, english, audit, compa
   const index = pages.indexOf(chosen), signedOut = c.env.ENVIRONMENT === "staging" && !c.var.person;
   const published = state.state === "published", inEnglish = !needsEnglish(language);
   const pageLink = (i: number) => "?page=" + last(pages[Math.max(0, Math.min(pages.length - 1, i))].id) + (c.req.query("view") ? "&view=" + mode : "");
+  const holderOnly = pages.every(page => page.scan_use === "holder_link");
   return <div class="wrap panes" id="panes">
-    <aside class="scan-pane" id="scanPane" aria-label="Scan" data-page={last(chosen.id)}>
+    <aside class={"scan-pane" + (holderOnly ? " holder-only" : "")} id="scanPane" aria-label="Scan" data-page={last(chosen.id)}>
       <div class="phone-scan-head"><h2 id="sheetTitle">Scan {last(chosen.id)}</h2><p>Scan of the page you are reading</p><button id="scanClose" type="button">Close</button></div>
-      <div class="sp-bar"><div class="tb-grp"><a class="tb" href={pageLink(index - 1)} id="pgPrev" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></a>
+      {holderOnly && <div class="tonly"><svg class="pic" viewBox="0 0 300 150" fill="none" aria-hidden="true"><rect x="20" y="22" width="92" height="120" rx="3" fill="var(--band)" stroke="var(--hair)" />
+        <rect x="34" y="12" width="92" height="120" rx="3" fill="var(--surface)" stroke="var(--text-2)" /><g stroke="var(--hair)" stroke-width="3" stroke-linecap="round"><path d="M48 34h62M48 46h54M48 58h62M48 70h40M48 82h58M48 94h46" /></g>
+        <path d="M58 104l44 0" stroke="var(--text-2)" stroke-width="1.4" stroke-dasharray="3 3" /><g transform="translate(138 34)"><rect width="142" height="84" rx="8" fill="var(--surface)" stroke="var(--text-2)" />
+        <text x="14" y="26" font-family="var(--mono)" font-size="11" fill="var(--text-2)">catalogue</text><text x="14" y="48" font-family="var(--mono)" font-size="13" fill="var(--text)">{source.file}</text>
+        <path d="M14 64h70" stroke="var(--action)" stroke-width="2" /><path d="M96 58l10 6-10 6" stroke="var(--action)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></g><path d="M128 76h8" stroke="var(--text-2)" stroke-width="1.4" /></svg>
+        <h2>This page's scan is on the holder's site.</h2>
+        {holderAddress(chosen.holder_url) && <p><a href={holderAddress(chosen.holder_url)!}>Open at the holder's site</a></p>}
+        <ul>{pages.map(page => holderAddress(page.holder_url) && <li><a href={holderAddress(page.holder_url)!}><span class="mono">{last(page.id)} · {source.file}, page {page.holder_page}</span><span class="go">See it ↗</span></a></li>)}</ul></div>}
+      <div class="sp-bar" hidden={holderOnly}><div class="tb-grp"><a class="tb" href={pageLink(index - 1)} id="pgPrev" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg></a>
         <span class="pg-l mono" id="pgLabel">{last(chosen.id)} <span>of {pages.length}</span></span>
         <a class="tb" href={pageLink(index + 1)} id="pgNext" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></a></div><span class="grow" />
         <div class="tb-grp"><button class="tb" id="zOut" type="button" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M8 11h6M16 16l4 4" /></svg></button><span class="zoom-v" id="zVal">100%</span>
           <button class="tb" id="zIn" type="button" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M8 11h6M11 8v6M16 16l4 4" /></svg></button></div>
         <button class="tb" id="rot" type="button" aria-label="Rotate the page a quarter turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.6-5.9M20 4v5h-5" /></svg></button></div>
-      <div class="viewer"><nav class="thumbs" id="thumbs" aria-label="Pages">{pages.map((page, n) => <a class="th" href={pageLink(n)} data-scan-page={last(page.id)} aria-current={page === chosen ? "true" : undefined}>
+      <div class="viewer" hidden={holderOnly}><nav class="thumbs" id="thumbs" aria-label="Pages">{pages.map((page, n) => <a class="th" href={pageLink(n)} data-scan-page={last(page.id)} aria-current={page === chosen ? "true" : undefined}>
         {!signedOut && page.scan_use === "shown" && page.scan_page_sha256 && page.scan_small_sha256 && <img src={scanAddress(page, "small")} width="60" height="85" loading="lazy" alt={last(page.id)} />}
         <span>{last(page.id)}</span></a>)}</nav><div class="pv" id="scanFrame"><ScanContent page={chosen} signedOut={signedOut} eager /></div></div>
-      <div class="sp-cap"><span class="mono" id="scanId">{last(chosen.id)}</span><span>Scan as released by the holder</span></div>
+      <div class="sp-cap" hidden={holderOnly}><span class="mono" id="scanId">{last(chosen.id)}</span><span>Scan as released by the holder</span></div>
       <p class="phone-scan-foot">Follows the page you are reading.</p>
       {pages.map(page => <template data-scan-template={last(page.id)}><ScanContent page={page} signedOut={signedOut} /></template>)}
     </aside>
@@ -276,14 +298,15 @@ export async function archiveDocument(c: Context<AccountEnv>) {
       <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={language}>{title}</h1>{description.title_en && <p class="h1-en">{description.title_en}</p>}
         <div class="facts"><span class="mono">{[description.date, description.issuer, metadata.holder, `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`,
           new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language, state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
-          {state.chip && <span class={"st " + (published ? "st-fin" : "st-wait")}>{state.chip}</span>}</div>
+          {state.chip && <span class={"st " + chipClass(state, published)}>{chipClass(state, published) !== "st-fin" && <i aria-hidden="true" />}{state.chip}</span>}
+          {state.review && <a class="st-link link-arrow" href={state.review}>{documentWords.review}</a>}</div>
         {published && waitWords(proof) && <p class="wait-line"><Clock />{waitWords(proof)}</p>}</div>
         <div class="addr-box"><span class="addr-l" id="addrL">Permanent address</span><div class="addr"><code id="addrCode" tabindex={0} aria-labelledby="addrL">{canonical}</code>
           <button class="copy-ico" id="addrCopy" type="button" aria-label="Copy the address">{raw(copyIcon)}</button></div><p class="addr-note">Every page and line has its own address. Click a line number to copy it.</p>
           <p id="copyStatus" role="status" /></div></div>
       {!!description.tags?.length && <div class="tags" id="tags">{description.tags.map(tag => <a class="tg" href={"/archive?" + new URLSearchParams({ q: tag.text })}><small>{tag.kind}</small>{tag.text}</a>)}</div>}</header>
       {published && <div class="wrap"><details class="record"><summary><span class="rec-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6zM8.6 12.2l2.4 2.4 4.4-4.6" /></svg></span>
-        <span class="rec-line">{recordLine}</span><span class="rec-more">How this text was made <span aria-hidden="true">⌄</span></span></summary>
+        <span class="rec-line">{recordLine}</span><span class="rec-more"><span class="rm-t">How this text was made</span> <span aria-hidden="true">⌄</span></span></summary>
         <div class="rec-body"><div class="rec-cols"><div><RecordDetails audit={audit} comparisons={comparisons} english={inEnglish} /></div>
           <ProofDetails event={event} proof={proof} pages={pages} copy={copy} repository={repository} document={document} /></div></div></details></div>}
       <BentwatersWoodbridge c={c} pages={pages} state={state} original={original} english={english} audit={audit} comparisons={comparisons} language={language} mode={mode}
