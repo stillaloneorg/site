@@ -102,13 +102,20 @@ describe("row 27: removal rule and scan reports", () => {
       expect(html).not.toContain(omitted);
   });
 
-  // mutation: remove hidden from a copy button in CopyRows.
+  // mutation: delete display:none from the .copy-ico rule in removals.css.
   it("T2: keeps copy controls hidden and fallback text selectable without scripts", async () => {
     const html = await (await rule()).text();
+    expect(html.match(/<html\b[^>]*>/)?.[0]).not.toMatch(/\bjs-copy\b/);
+    const assets = import.meta.glob<string>("../public/assets/removals/v1/*", { query: "?raw", import: "default", eager: true });
+    const css = assets["../public/assets/removals/v1/removals.css"];
+    expect(css).toMatch(/(?:^|\})\s*\.copy-ico\s*\{[^}]*\bdisplay\s*:\s*none\s*[;}]/);
+    expect(css).toMatch(/\.js-copy\s+\.copy-ico\s*\{\s*display\s*:\s*grid\s*;?\s*\}/);
+    expect(assets["../public/assets/removals/v1/report.js"]).toContain("document.documentElement.classList.add('js-copy')");
     const buttons = html.match(/<button\b[^>]*\bdata-copy(?:="[^"]*")?[^>]*>/g) ?? [];
     expect(buttons).toHaveLength(2);
     for (const button of buttons) {
-      expect(button).toMatch(/\shidden(?:[\s=>])/);
+      expect(button).toContain('class="copy-ico"');
+      expect(button).not.toMatch(/\shidden(?:[\s=>])/);
       expect(button).toContain('aria-label="Copy"');
     }
     rows(html, "Removal request");

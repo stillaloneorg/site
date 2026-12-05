@@ -129,10 +129,15 @@ it("A key not collected within 15 minutes of approval expires", async () => {
   await expectExpired(claim, id);
 });
 
+// mutation: drop the pairings DELETE from deleteAccount in src/desk/people.ts
 it("An owner deleted before collection leaves the agent keyless", async () => {
   const { id, owner, claim } = await approvedPairing();
   await deleteAccount(DB, { person: owner });
-  await expectExpired(claim, id);
+  const response = await poll(claim);
+  expect(response.status).toBe(410);
+  expect(await response.json()).toEqual({ version: expect.any(Number), status: "expired" });
+  expect(await DB.prepare("SELECT key_hash FROM agents WHERE id = ?").bind(id).first()).toEqual({ key_hash: null });
+  expect(await DB.prepare("SELECT count(*) AS n FROM pairings WHERE agent = ?").bind(id).first("n")).toBe(0);
 });
 
 it("A removed agent's pairing gives no key", async () => {

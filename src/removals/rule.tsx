@@ -18,20 +18,20 @@ export function removalRequests(c: Context<AccountEnv>) {
           <p>Send the document or page address and what you want removed. The founder replies within 7 days and checks the privacy or rights issue against the holder’s release before deciding.</p>
           <p>When a request is granted, we withdraw the material from this site and the current archive files and mark the change in public. Earlier downloads and clones may persist.</p>
           <p class="rq-git">Git history is rewritten only in exceptional cases after legal review.</p>
-          <a class="rq-terms" href="/terms">Terms and privacy</a>
+          <p class="rq-terms"><a class="link-arrow" href="/terms">Terms and privacy</a></p>
         </div>
-        <section class="fig obj rq-card">
+        <section class="obj rq-card">
           <h3>Write a removal request</h3>
           <p>Email <a href={mailto}>firstcontact@stillalone.org</a> with the subject ‘Removal request’.</p>
           <a class="btn btn-primary" href={mailto}>Write a removal request</a>
           <CopyRows subject="Removal request" />
           <p class="rq-inc">Include the address or identifier. You do not need to send us a copy of the material.</p>
-          <p>For example, {example}</p>
+          <p class="rq-inc">For example, {example}</p>
         </section>
       </div>
       <section class="blk rq-next">
         <h2>What happens next</h2>
-        <p>Replies go only to the requester.</p>
+        <p class="lead">Replies go only to the requester.</p>
         <ol class="vsteps">
           <li class="vs"><span class="vs-n" aria-hidden="true">1</span><div><h3>Received</h3><p>“We received your removal request for {example}. The founder will review it.”</p></div></li>
           <li class="vs"><span class="vs-n" aria-hidden="true">2</span><div><h3>Under review</h3><p>“The founder is reviewing your removal request for {example}.”</p></div></li>
