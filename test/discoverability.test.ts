@@ -762,6 +762,16 @@ describe("Sightings pages and their incoming links", () => {
     }
   });
 
+  // Mutation: browsePage takes the cards of a place filter from the live condition rather than the stored list.
+  it("A bare United States filter lists only the documents its count holds, those with no recognised state", async () => {
+    const stateless = await copy(1, { region: null });
+    await copy(2);
+    await rebuildBrowsePages(db, S);
+    const html = await body("/sightings/year/1952?place=us");
+    expect(await links(html, ".rs-card h3 a")).toEqual(["/archive/" + stateless]);
+    expect((await elements(html, 'a.rk[aria-current="true"] .n'))[0].text).toBe("1");
+  });
+
   // Mutation: browsePage accepts unknown or multiple filters or allows a filter on a case page or the hub.
   it("Unknown repeated and combined filters and all case and hub filters return 404", async () => {
     await page(countryPath, { facets: { decade: { "1950s": 1 }, conclusion: { unidentified: 1 } } });
