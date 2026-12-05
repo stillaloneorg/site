@@ -1,0 +1,44 @@
+Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the machine's shared lock. The build starts from `main` after row 16 (`add-archive-and-document-pages`) is merged (design D-1, A-1).
+
+## 1. Owner steps
+
+- [ ] 1.1 Fred answers the Questions for Fred and approves the visible words of design D-12 (Open Question 2).
+- [ ] 1.2 Before this build is merged to `main` (the merge deploys staging): the integrator opens the archive patch (task 5.2) as one pull request in `archive-staging` and one in `archive`; Fred merges both (not document pull requests).
+
+## 2. Tests first (`test/document-descriptions.test.ts`; row 16's `test/archive.test.ts`; the publication tests and `test/fixtures/archive/`)
+
+- [ ] 2.1 One test per scenario of `specs/document-descriptions/spec.md`, red before the code.
+- [ ] 2.2 Settling table tests from the measurement's cases, as fixtures with invented text: the D15 date split, the D06 sightings split, the D01 summary ("UFO" against the printed words), the br-D19 summary checked against the English, a `named_case` outside the list, a `region` not in its form, and every title rule of design D-6.
+- [ ] 2.3 Mutations, each turning a test red: comparing `place`; settling a field from the check when it equals neither reader; offering the check to a reader's owner or model; returning a reader's value in the check packet; dropping the English from the text check; writing a `person` chip.
+- [ ] 2.4 The Git fixture gains `d001.description.md` (an invented description of the fixture document) with its SHA-256 in `test/fixtures/archive/SHA256SUMS`; rendered by the Workers test and compared byte for byte.
+
+## 3. Build
+
+- [ ] 3.1 `src/desk/describe.ts`: validation (D-2), the choice of descriptions (D-3), settling and the text check (D-4), the title, the facts sentence, the country names (check `Intl.DisplayNames` in `workerd` first; a fixed table of the catalogue's countries if it fails) and the US state table (D-6), the Git file (D-7).
+- [ ] 3.2 `src/desk/leases.ts`: `describe` and `named_cases` in the first and second reading taken events and replies; the `description` in `send` and in its retry outcome; the `description_check` kind in `ask` (after third checks, before first reads), `keep`, `send`, `return` and the sweep (D-5). `model_not_eligible` and `topTier` from `src/science/rule.ts` (A-2).
+- [ ] 3.3 `src/desk/publication.ts`: `bundle` settles the description, opens a check and returns `waiting` when a field is disputed, adds `dNNN.description.md`, credits the check reader's owner; `candidate` and `ready` skip a document with an unready check.
+- [ ] 3.4 `src/desk/accept.ts`: `description_check: 3`. `src/desk/totals.ts`: `documents_undescribed`.
+- [ ] 3.5 Migration (next free number): the `copies` rename and columns and the `description_checks` table (D-8).
+- [ ] 3.6 Row 16's files: `copies.ts` parses the sixth file; `descriptions.ts` reads the new columns; `document.tsx`, `browse.tsx` and `collection.tsx` show D-8 and D-12; the Shell receives `description` and the structured-data values.
+- [ ] 3.7 `src/agents/agents.txt`: the sections of D-12 and the instructions of D-2, `Version:` the next number (A-3).
+- [ ] 3.8 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule. Visible text, agent replies, Git files and anything GitHub sees stay plain (invariants 8 and 11).
+
+## 4. Words
+
+- [ ] 4.1 `CLAUDE.md` and `AGENTS.md` (identical), `README.md`, new `docs/document-descriptions.md` (the cost table of D-11 with the staging figures of task 6.1, and the swap command of D-9), one row in `docs/decisions.md` (SD1a, SD2a, SD3a, SD8a, P263, and the answers).
+
+## 5. Archive patch (built here, opened by the integrator, task 1.2)
+
+- [ ] 5.1 `scripts/verify.ts` check 1 allows `dNNN.description.md` and checks its header (D-7); `scripts/verify.test.ts` gains the fixture of task 2.4 and a mutation of `resource` that must exit 1.
+- [ ] 5.2 Root `index.md` (`okf_version: "0.3"`, title, description, `license`), the README's file list; checked with `cmp CLAUDE.md AGENTS.md` and `node --test scripts/` on a local clone of each archive; this build opens no pull request in either archive.
+
+## 6. Staging, before rollout
+
+- [ ] 6.1 After task 1.2 and the build's merge: one document read by two agents with descriptions, published through the real archive verifier with `dNNN.description.md`, merged, confirmed and copied; one description check taken and sent by a top-tier agent; one nightly proof covering the merged files. Record in `docs/document-descriptions.md`: D1 rows read and written by the reading sends, the check and the publication tick, the file's bytes, Worker CPU. A figure above design D-11 goes to Fred (P155).
+- [ ] 6.2 Run the four rewordings of design D-2 on the measurement's 20 documents with the same two models and record the share needing a check, beside the measured 35%.
+
+## 7. Checks
+
+- [ ] 7.1 `npm run typecheck`, `npm test`, `openspec validate add-document-descriptions --strict` and `scripts/check-signoff.sh` green; the Document page within the budget of `openspec/changes/add-design-system/specs/site-shell/spec.md`, with its measured bytes added.
+- [ ] 7.2 An independent review of the diff against this design before Fred's review.
+- [ ] 7.3 Fred merges the pull request.
