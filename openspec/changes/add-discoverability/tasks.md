@@ -19,7 +19,7 @@
 
 ## 4. Checks
 
-- [ ] 4.1 `test/discoverability.test.ts` with D-11's checks; update `test/archive.test.ts`, `test/static-pages.test.ts`, `test/design.test.ts` (menu; easter-egg names: none added; the case-name exception if Question 2 is (a)).
+- [ ] 4.1 `test/discoverability.test.ts` with D-11's checks; update `test/archive.test.ts`, `test/static-pages.test.ts`, `test/design.test.ts` (menu; easter-egg names: none added; the case-page exception of 387.2a: the rendered-page scan skips data-sourced case names and `/cases/` addresses on case pages and in links to them, as `workRegistryData` does for `/work`, with a fixture case named "Washington (1952)" showing the page renders and the rest of the page is still scanned).
 - [ ] 4.2 `npm run typecheck`, `npm test`, `openspec validate add-discoverability --strict`.
 - [ ] 4.3 Lighthouse mobile on staging: `/sightings`, a 50-document browse page, a Document page and a Collection page within the budget; the pull request records the JSON-LD bytes of a Document and a full browse page.
 - [ ] 4.4 Rich Results Test (code input) and Schema Markup Validator on the rendered fixtures, one page of each type, and the logo's size (≥112 px); results in the pull request before review.
@@ -39,4 +39,4 @@
 
 ## 7. Words
 
-- [ ] 7.1 `CLAUDE.md` and `AGENTS.md` (where-things-live rows, State, invariant 11 if Question 2 is (a)), README, a row in `docs/decisions.md`, `docs/discoverability-cost.md`.
+- [ ] 7.1 `CLAUDE.md` and `AGENTS.md` (where-things-live rows, State, invariant 11 ends with the sentence in design Answers 2, 387.2a), README, a row in `docs/decisions.md`, `docs/discoverability-cost.md`.

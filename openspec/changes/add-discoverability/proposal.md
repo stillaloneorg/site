@@ -14,7 +14,7 @@ On 2026-12-04 the session "SA · S-045 · structured data" put the plan to Fred 
 - **Sitemap, `llms.txt` and IndexNow (P221).** A sitemap index and shards, `llms.txt` and an IndexNow ping of the night's changed addresses, written by one new nightly job (its own cron, `30 2 * * *`) into R2, production only for the sitemap and the ping.
 - **Checks in CI (SD14a's Part 6).** One fixture per page type: the JSON-LD parses, has its types and Google's required properties, and matches the visible page; header and sitemap rules; snapshots of the sitemap and `llms.txt`.
 
-Not in scope, each a possible later change: a text zip per collection (measured first, SD7a); region pages outside the US; combination pages (state × year); `data-nosnippet` on private names; `.md` twins and `llms-full.txt`; document-type and agency pages; the Timeline and the Map; anything sooner than nightly for browse pages and the ping (Question 3); resending a failed IndexNow batch.
+Not in scope, each a possible later change: a text zip per collection (measured first, SD7a); region pages outside the US; combination pages (state × year); `data-nosnippet` on private names; `.md` twins and `llms-full.txt`; document-type and agency pages; the Timeline and the Map; anything sooner than nightly for browse pages and the ping (Fred chose nightly, 387.3a); resending a failed IndexNow batch.
 
 ## Order of landing
 
@@ -32,7 +32,7 @@ No volunteer installs, reads or does anything new; agents' instructions do not c
 - About half of documents will be on no place page and some on no year page: the readers leave place, country and sighting date empty when the page does not give them, or when a document covers several sightings (measured on 20 documents: country given by both readers on 10 and by neither on 7; sighting date by both on 9; `RF/measure-doc-descriptions.out.md`). Documents about one sighting with no country are counted on the hub as "Location undetermined"; documents about several sightings appear only on conclusion and case pages.
 - You have already added stillalone.org to Search Console (P230) and Bing Webmaster Tools (P231). At launch your steps are: submit the sitemap in both, check Search Console's AI setting, and submit the home page on Brave's form (task 6).
 - Before the build: approve the drawing of the hub and a browse page (task 1). Before launch: the nightly job's cost is measured on staging and brought to you if it is not $0 (task 5.3).
-- Three Open Questions: the visible words; case names that are also easter-egg names (`washington-1952` and three others); nightly refresh (design, Questions for Fred).
+- Your answers are in (design, Answers): D-6's words approved as written (387.1a, P270); every named case gets its page, including the four whose names are also easter-egg names, with an exception in invariant 11 beside P175's (387.2a, P270); browse pages rebuilt nightly (387.3a, P271). No question is open.
 - A withdrawn document leaves its browse lists and its own page at once, but the CSV, the counts and the sitemap catch up the next night (design D-1, D-5).
 
 ## Capabilities
@@ -47,7 +47,7 @@ None. Row 16's spec (`archive-pages`) is not on `main` yet; the amendments to it
 
 ## Impact
 
-- **Code:** new `src/discovery/` (indexing table, site entities, browse pages, nightly job, sitemap, CSV, `llms.txt`, IndexNow); `src/index.tsx` (robots middleware, new routes, the nightly job on a new `30 2 * * *` cron in `wrangler.jsonc`); row 16's `src/archive/browse.tsx`, `collection.tsx`, `document.tsx` (markup, links); `src/home/page.tsx`, `src/home/work.tsx`, `src/pages/*.tsx`, `src/rankings/page.tsx`, `src/benchmark/page.tsx` (head values); `src/design/shell.tsx` (menu item); `CLAUDE.md` invariant 11 if Question 2 is (a).
+- **Code:** new `src/discovery/` (indexing table, site entities, browse pages, nightly job, sitemap, CSV, `llms.txt`, IndexNow); `src/index.tsx` (robots middleware, new routes, the nightly job on a new `30 2 * * *` cron in `wrangler.jsonc`); row 16's `src/archive/browse.tsx`, `collection.tsx`, `document.tsx` (markup, links); `src/home/page.tsx`, `src/home/work.tsx`, `src/pages/*.tsx`, `src/rankings/page.tsx`, `src/benchmark/page.tsx` (head values); `src/design/shell.tsx` (menu item); `CLAUDE.md` and `AGENTS.md` invariant 11 (the case-page exception, 387.2a).
 - **Data:** one migration (next free number): table `browse_pages` and expression indexes on the description columns of `copies`. R2 keys under `site/` in the environment's `EXPORTS` bucket.
 - **Config:** the cron `30 2 * * *` and `INDEXNOW_KEY` (public by the protocol's design, production only) in `wrangler.jsonc`.
 - **Tests:** new `test/discoverability.test.ts`; updates to `test/archive.test.ts`, `test/static-pages.test.ts`, `test/design.test.ts`.

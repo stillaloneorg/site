@@ -41,7 +41,7 @@ A new job `discovery` runs on a new cron `30 2 * * *`, its own invocation, so it
 4. write `llms.txt`, listing only CSVs and pages that exist after steps 1 to 3 (D-8);
 5. in production, ping IndexNow with the difference between the previous and the new sitemap shards (D-10).
 
-Everything goes to the environment's `EXPORTS` bucket under `site/`; the Worker serves exact keys only, never a listing, so the private `pool/` and desk exports beside them are never reachable. A failed step records its note in R8 and leaves the previous night's object; the route serves an object only while it is under 48 hours old [design value] and answers 404 after, so a broken job cannot keep a withdrawn document in a download for more than two days. Why nightly and not on each publication: one place, no new work in the minute tick, and the sitemap is never rebuilt per request (plan, part 4). What it costs a visitor is Question 3.
+Everything goes to the environment's `EXPORTS` bucket under `site/`; the Worker serves exact keys only, never a listing, so the private `pool/` and desk exports beside them are never reachable. A failed step records its note in R8 and leaves the previous night's object; the route serves an object only while it is under 48 hours old [design value] and answers 404 after, so a broken job cannot keep a withdrawn document in a download for more than two days. Why nightly and not on each publication: one place, no new work in the minute tick, and the sitemap is never rebuilt per request (plan, part 4). Fred chose nightly over live counts (387.3a, P271; Answers).
 
 ### D-2. One indexing table
 
@@ -94,7 +94,7 @@ Rules: every `url`, `item`, `@id` and canonical is absolute (`https://stillalone
 
 ### D-5. Browse pages
 
-- **Addresses.** `/sightings`; `/sightings/place/<cc>` (ISO 3166-1 alpha-2, lowercase: `/sightings/place/us`); `/sightings/place/us/<st>` (the 50 states and DC only at launch, the ISO 3166-2 code without `US-`, lowercase: `/sightings/place/us/nm`); `/sightings/year/<yyyy>`; `/sightings/decade/<yyyy>s`; `/sightings/conclusion/<value>` (`_` as `-`: `other-explained`; none for `not_stated`); `/cases/<slug>` (the named-case entry's name and year, lowercase, words joined by `-`: `levelland-1957`; Question 2). Codes rather than names so one place has one address. No `/sightings/place/at-sea` or `in-the-air` (the reader leaves the country empty there).
+- **Addresses.** `/sightings`; `/sightings/place/<cc>` (ISO 3166-1 alpha-2, lowercase: `/sightings/place/us`); `/sightings/place/us/<st>` (the 50 states and DC only at launch, the ISO 3166-2 code without `US-`, lowercase: `/sightings/place/us/nm`); `/sightings/year/<yyyy>`; `/sightings/decade/<yyyy>s`; `/sightings/conclusion/<value>` (`_` as `-`: `other-explained`; none for `not_stated`); `/cases/<slug>` (the named-case entry's name and year, lowercase, words joined by `-`: `levelland-1957`; every named case gets one, including those whose name spells an easter-egg name: 387.2a, Answers). Codes rather than names so one place has one address. No `/sightings/place/at-sea` or `in-the-air` (the reader leaves the country empty there).
 - **Who is on a page.** Each document counts once, by its current public revision: its highest revision whose copy is `ready`, with no held page (row 16's rule). Place, year and decade pages take documents with `sightings = one` (the fields exist only then); conclusion and case pages take any document with that value. A year needs a sighting date of at least `YYYY`.
 - **Eligibility, decided nightly in `browse_pages`.** 0 documents: no row, the address is a 404 and nothing links to it. Comparable parents are only country → state and decade → year; a page whose document set equals its parent's is `noindex` and out of the sitemap. Fewer than 3 documents [judgement, plan part 2]: `noindex`, out of the sitemap. A case page has no parent comparison and is indexed from 1 document. A `noindex` page stays reachable by links.
 - **Fresh and withdrawn.** Counts, headers, eligibility and the sitemap come from the night's snapshot (documents with `finished_at <= S`). The cards read live with the same held and ready rule and `finished_at <= S`, so a document held or withdrawn during the day leaves the cards at once while counts catch up the next night [accepted: a page can show one card fewer than its header for up to a day].
@@ -105,7 +105,7 @@ Rules: every `url`, `item`, `@id` and canonical is absolute (`https://stillalone
 
 `browse_pages` (one row per page that exists: `path` primary key, `kind`, `value`, `parent`, `documents`, `indexable`, `header` JSON, `members` (a SHA-256 of its sorted document ids), `lastmod` (S when `members` changed, else kept), `snapshot` = S) is replaced in one D1 batch each night. Lists read `copies` through expression indexes on the fields they filter, partial on `state = 'ready'` (row 16's own predicate, `migrations/0014_archive_pages.sql`: `state IN ('copying', 'ready', 'failed')` and index `copies_ready`; the held rule is its separate `NOT EXISTS`); which indexes stay is decided by the query plans measured in task 5.3.
 
-### D-6. Visible words (Question 1)
+### D-6. Visible words (approved as written, 387.1a)
 
 - Titles and H1 (SD5a): "UFO sighting records in {Country}"; "UFO sighting records in {State}, United States"; "UFO sighting records from {yyyy}"; "UFO sighting records from the {yyyy}s"; conclusion pages "UFO sighting records left unidentified", "… explained as astronomical objects", "… explained as aircraft", "… explained as balloons", "… with other explanations", "… closed for insufficient data", "… still open"; case pages "{Case name}: UFO sighting records" ("Levelland (1957): UFO sighting records"); hub "UFO sighting records by place, year and conclusion".
 - Hub lead: "Where and when the sightings in published documents happened. Counts are of documents: three memos on one event count three."
@@ -184,11 +184,17 @@ This change adds nothing to the publication path, so the plan's "measure one pub
 - **A lost IndexNow batch** is not resent; the sitemap carries the change. Accepted.
 - **Contract with `add-document-descriptions`.** If it lands without the contract in Context, task 1.2 stops the build and the gap goes to the integrator.
 
-## Questions for Fred
+## Answers
 
-1. **The visible words in D-6.** (a) Approve them as written. (b) Change any of them: say which and how. Suggested: (a); they follow SD5a and the voice rule for pages that do not speak to a volunteer.
-2. **Case names that are also easter-egg names.** Four easter eggs carry real case names (`washington-1952`, `green-fireball`, `mcminnville-flyby`, `fata-morgana`), and invariant 11 keeps easter-egg names out of addresses, titles and visible text. A case page for "Washington (1952)" would have the address `/cases/washington-1952`. (a) Real case names taken from the registry's named-case list are content, not easter eggs: invariant 11 gains a second exception, for `/cases/<slug>`, its title, the CSV's `named_case` and the structured data, as P175 allowed them on `/work`. (b) Case pages whose name matches an easter egg get no page and stay plain text. Suggested: (a), because these are among the best-known cases and (b) would leave them without a page.
-3. **How fresh the browse pages are.** (a) Nightly: a document joins its browse pages, the sitemap, the CSV and `llms.txt` the night after it is published; $0 and fast pages. (b) Live: within minutes, at the cost of counting each page on each view (a slower page on large places, more D1 reads [estimated within the allowance; latency not measured]). Suggested: (a); the document itself is live at once and IndexNow covers the rest overnight.
+Fred answered the three Open Questions in the integrator's chat (S-050) on 2026-12-05. No question is open.
+
+1. **The visible words in D-6: "387.1a"** (07:55, P270). Approved as written; the drawing (task 1.1) and the build use them unchanged.
+2. **Case names that are also easter-egg names: "387.2a"** (07:55, P270: "real case names get /cases pages; exception like P175"). Four easter eggs carry real case names (`washington-1952`, `green-fireball`, `mcminnville-flyby`, `fata-morgana`). A real case name from a collection's named-case list is content, not an easter egg, so every named case gets its page, `/cases/washington-1952` included. The build ends invariant 11 in `CLAUDE.md` and `AGENTS.md` with this sentence, in place of the current one on registry data:
+
+   > Real case names are the one exception: a famous-case name the registry writes is stored in the mirror and shown as written on `/work` (P175), and a named case from a collection's named-case list is stored, shown as written and used in its address on its case page `/cases/<slug>` (title, H1, header, breadcrumbs, structured data), in the links to that page, in `browse_pages`, in the sitemap and in the CSV's `named_case` column (P270), even when it spells an easter-egg name.
+
+   `test/design.test.ts` gains the matching scope (task 4.1): on a `/cases/<slug>` page, and in the hub's, Archive door's and Document facts line's links to case pages, the scan of rendered pages skips the case name and the `/cases/` address that come from data, as `workRegistryData` does for `/work`; easter-egg names in source files keep their current rows, and any test file that writes one of the four names as a fixture case gets its own row.
+3. **How fresh the browse pages are: "387.3a"** (09:05, P271). Nightly, as designed (D-1, D-5): a document joins its browse pages, the sitemap, the CSV and `llms.txt` the night after it is published; the document itself is live at once and IndexNow covers the rest overnight.
 
 ## Reviews
 

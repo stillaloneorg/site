@@ -64,7 +64,7 @@ Every page the indexing table marks for indexing SHALL carry a meta description,
 - **THEN** its JSON-LD is a `CollectionPage` with an `ItemList` of the documents shown and a `BreadcrumbList` of the trail shown
 
 ### Requirement: Browse pages by place, year, conclusion and named case
-The site SHALL serve `/sightings` and browse pages by country, by US state, by sighting year and decade, by conclusion and by named case. Counts, headers and eligibility SHALL come from the last nightly snapshot; each document SHALL count once, by its current public revision. Cards SHALL apply the held and ready rule on every request. Place, year and decade pages SHALL include only documents about one sighting. A page with no document SHALL be a 404 and SHALL NOT be linked. A state whose document set equals its country's, or a year whose set equals its decade's, or any page with fewer than 3 documents, SHALL be `noindex` and absent from the sitemap; a named case page SHALL be indexed from 1 document. Lists SHALL show 50 documents a page with `?page=n` links; a page number out of range SHALL be a 404. Counts SHALL say "documents". Headers SHALL be computed from codes and counts, never from a document's free-text place.
+The site SHALL serve `/sightings` and browse pages by country, by US state, by sighting year and decade, by conclusion and by named case. Counts, headers and eligibility SHALL come from the last nightly snapshot; each document SHALL count once, by its current public revision. Cards SHALL apply the held and ready rule on every request. Place, year and decade pages SHALL include only documents about one sighting. A page with no document SHALL be a 404 and SHALL NOT be linked. A state whose document set equals its country's, or a year whose set equals its decade's, or any page with fewer than 3 documents, SHALL be `noindex` and absent from the sitemap; a named case page SHALL be indexed from 1 document. Every named case SHALL get its page, including a case whose name spells an easter-egg name (P270). Lists SHALL show 50 documents a page with `?page=n` links; a page number out of range SHALL be a 404. Counts SHALL say "documents". Headers SHALL be computed from codes and counts, never from a document's free-text place.
 
 #### Scenario: An empty place
 - **WHEN** no published document has a sighting in a country
@@ -78,6 +78,10 @@ The site SHALL serve `/sightings` and browse pages by country, by US state, by s
 #### Scenario: A small named case
 - **WHEN** a named case has one published document
 - **THEN** its case page is indexed and in the sitemap
+
+#### Scenario: A case name that is also an easter-egg name
+- **WHEN** a collection's named-case list has "Washington (1952)" and a published document names it
+- **THEN** `/cases/washington-1952` serves its case page titled "Washington (1952): UFO sighting records"
 
 #### Scenario: A newly published document
 - **WHEN** a document is published after the night's snapshot
