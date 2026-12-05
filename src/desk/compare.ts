@@ -324,6 +324,51 @@ export function compare(a: string, b: string): { open: Item[]; fromB: Item[] } {
   return { open, fromB };
 }
 
+export function thirdOutcome(a: string, b: string, c: string, lines: Item[]): ("a" | "b" | null)[] {
+  const left = tokens(a), right = tokens(b), third = tokens(c);
+  const sAC = script(left, third), sBC = script(right, third);
+  if (sAC === null || sBC === null) return lines.map(() => null);
+
+  function range(page: Token[], start: number, end: number): [number, number] {
+    const lo = page.filter(token => token.end <= start).length;
+    const hi = page.filter(token => token.start < end).length;
+    return [lo, Math.max(lo, hi)];
+  }
+
+  function mapping(edits: Edit[]): { first: number[]; last: number[] } {
+    const first = [0], last = [0];
+    let x = 0, y = 0;
+    for (const edit of edits) {
+      if (edit !== "-") y++;
+      if (edit !== "+") first[++x] = y;
+      // Include C insertions at either edge, including empty source ranges
+      // and trailing insertions after the last source token.
+      last[x] = y;
+    }
+    return { first, last };
+  }
+
+  function overlaps(line: [number, number], other: [number, number]): boolean {
+    if (line[0] === line[1]) return other[0] <= line[0] && line[0] <= other[1];
+    if (other[0] === other[1]) return line[0] <= other[0] && other[0] <= line[1];
+    return line[0] < other[1] && other[0] < line[1];
+  }
+
+  const mapA = mapping(sAC), mapB = mapping(sBC);
+  const openA = compare(a, c).open.map(item => range(left, item.a_start, item.a_end));
+  const openB = compare(b, c).open.map(item => range(right, item.a_start, item.a_end));
+  return lines.map(line => {
+    const aRange = range(left, line.a_start, line.a_end), bRange = range(right, line.b_start, line.b_end);
+    const mappedA = [mapA.first[aRange[0]], mapA.last[aRange[1]]], mappedB = [mapB.first[bRange[0]], mapB.last[bRange[1]]];
+    if (mappedA[0] !== mappedB[0] || mappedA[1] !== mappedB[1]) return null;
+    const agreesA = !openA.some(item => overlaps(aRange, item));
+    const agreesB = !openB.some(item => overlaps(bRange, item));
+    if (agreesA && !agreesB) return "a";
+    if (agreesB && !agreesA) return "b";
+    return null;
+  });
+}
+
 // D-7 step 8
 export function normalize(text: string): string {
   const result: string[] = [];
