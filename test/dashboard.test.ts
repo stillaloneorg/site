@@ -16,7 +16,7 @@ import {
 const dashboard = "/dashboard";
 const setup = "/agent-setup";
 const email = "marta@example.org";
-const accepted = "Last six accepted (one row per page or line)";
+const accepted = "Last six accepted (one row per page, line, entry or candidate)";
 const finishing = "Paused · finishing its current job";
 let env: ReturnType<typeof testEnv>;
 let browser: Device;
@@ -709,6 +709,67 @@ it("No earned badge yet", async () => {
   expect(notices.map(section => section.text)).toEqual(["Notices No notices yet"]);
 });
 
+async function scienceSource(path: "text" | "signal", person: string, work = "check") {
+  const id = path === "text" ? "ships" : "solar", ref = path === "text" ? "Remark 7" : "Frame 9";
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES (?, 'checking', 'open', ?, 'sample', 0)`).bind(id, JSON.stringify({ title: id + " title" })).run();
+  await db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at)
+    VALUES (?, 'first', ?, 'blob', '{}', 0)`).bind(id, path).run();
+  await db.prepare(`INSERT INTO science_parents (project, batch, parent, ref, status, units, unit, domain)
+    VALUES (?, 'first', 'parent', 'Parent', 'searched', 1, 'day', 'Sample')`).bind(id).run();
+  await db.prepare(`INSERT INTO science_items (project, id, batch, parent, path, packet, audit, opened_at)
+    VALUES (?, 'item', 'first', 'parent', ?, ?, 0, 0)`).bind(id, path, JSON.stringify({ ref })).run();
+  const source = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'item') RETURNING id`).bind(now(), work === "check" ? "work" : "decision",
+    work === "check" ? "check" : "science_decided", id + work, person, id, `science/${id}/item`).first<number>("id");
+  await db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+    VALUES (?, ?, ?, ?, ?, ?, 5, strftime('%Y-%m', 'now'), ?, 'counted')`)
+    .bind(source, source, person, work, id, `science/${id}/item`, now()).run();
+  return { id, ref };
+}
+
+it("Dashboard accepted caption includes page line entry candidate and the Source column", async () => {
+  const id = await owner(); await award(id, "page", now(), 10);
+  const html = await get(dashboard);
+  expect(visible(html)).toContain(accepted);
+  expect((await elements(html, "th")).map(el => el.text)).toContain("Source");
+  expect(await elements(html, 'td[data-label="Document"]')).toHaveLength(0);
+});
+it("Dashboard check rows name Entry or Candidate project and item reference in Source", async () => {
+  const id = await owner();
+  await scienceSource("text", id); await scienceSource("signal", id);
+  const html = await get(dashboard);
+  const sources = (await elements(html, 'td[data-label="Source"]')).map(el => el.text);
+  expect(sources).toEqual(expect.arrayContaining(["ships title · Entry Remark 7", "solar title · Candidate Frame 9"]));
+  expect((await elements(html, 'td[data-label="Work"]')).map(el => el.text)).toEqual(["Check", "Check"]);
+  expect((await elements(html, 'td[data-label="Unit"]')).map(el => el.text).sort()).toEqual(["candidate", "entry"]);
+});
+it("Dashboard science decision rows use the same Entry or Candidate source", async () => {
+  const id = await owner();
+  await scienceSource("text", id, "science_decision"); await scienceSource("signal", id, "science_decision");
+  const html = await get(dashboard);
+  expect((await elements(html, 'td[data-label="Source"]')).map(el => el.text).sort())
+    .toEqual(["ships title · Entry Remark 7", "solar title · Candidate Frame 9"]);
+  expect((await elements(html, 'td[data-label="Work"]')).map(el => el.text)).toEqual(["Science decision", "Science decision"]);
+});
+it("Dashboard current text check job names project title Entry reference and lease end", async () => {
+  const id = await owner(); await scienceSource("text", id); await addAgent(id, "Text checker");
+  const ends = now() + 1200;
+  await lease("Text checker", "science/ships/item", "check", ends);
+  await db.exec("UPDATE leases SET collection = 'ships'");
+  const html = await get(dashboard), expected = `ships title · Entry Remark 7 · lease ends ${hhmm(ends)} UTC`;
+  expect((await row(html, "Text checker")).text).toContain(expected);
+  expect(between(visible(html), "In my hands now", accepted)).toContain(expected);
+});
+it("Dashboard current signal check job names project title Candidate reference and lease end", async () => {
+  const id = await owner(); await scienceSource("signal", id); await addAgent(id, "Signal checker");
+  const ends = now() + 1200;
+  await lease("Signal checker", "science/solar/item", "check", ends);
+  await db.exec("UPDATE leases SET collection = 'solar'");
+  const html = await get(dashboard), expected = `solar title · Candidate Frame 9 · lease ends ${hhmm(ends)} UTC`;
+  expect((await row(html, "Signal checker")).text).toContain(expected);
+  expect(between(visible(html), "In my hands now", accepted)).toContain(expected);
+});
 
 async function badgeAwards(person: string, work: string, count: number, start: number, last: number) {
   const prefix = "notice-" + work;

@@ -312,8 +312,9 @@ export function archiveFor(environment: string): string {
   throw new Error("unknown environment");
 }
 
-const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
+export const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
 type PublisherEnvironment = Environment & { GITHUB_APP_KEY: string; PUBLICATION_PAUSED?: string };
+export type ArchiveFile = { path: string } & ({ bytes: Uint8Array } | { blob: string });
 type StoredFiles = Record<string, { blob: string; sha256: string }>;
 type Publication = {
   document: string; revision: number; file: string; repository: string; branch: string;
@@ -364,7 +365,7 @@ function rateLimit(response: Response) {
 }
 
 // One client and one installation token belong to a tick. Only content writes are paced.
-async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, delay: number) {
+export async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch = fetch, delay = 1000) {
   const repository = archiveFor(env.ENVIRONMENT);
   const tokenFetch: typeof fetch = async (input, init) => rateLimit(await fetchFn(input, init));
   const token = await installationToken(env, repository, { contents: "write", pull_requests: "write", actions: "read" }, "Archive", tokenFetch);
@@ -479,6 +480,9 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
       + `Verify: ${codeSpan("node scripts/verify.ts '" + (folder + "/" + last(bundle.document)).replace(/'/g, "'\\''") + "'")}\n\n`
       + `Still Alone, ${codeSpan(bundle.document)}, https://github.com/${repository}/tree/${head}/${folder.split("/").map(encodeURIComponent).join("/")}, `
       + "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), first publication (revision 1)";
+    return openPull(branch, head, since, title, body);
+  }
+  async function openPull(branch: string, head: string, since: number, title: string, body: string) {
     const value = await request("POST", "pulls", { head: branch, base: "main", title, body }, [422], true);
     if (value === 422) {
       const existing = await find(branch, since);
@@ -488,25 +492,58 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
     const data = object(value);
     return { pr: pullNumber(data.number), head: nonempty(object(data.head).sha) };
   }
-  async function create(bundle: Bundle, since: number) {
+  async function blob(bytes: Uint8Array): Promise<string> {
+    const content = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+    return nonempty(object(await request("POST", "git/blobs", { content, encoding: "base64" }, [], true)).sha);
+  }
+  async function createCommit(files: ArchiveFile[], branch: string, message: string): Promise<string> {
     const base = (await ref("main"))!;
     const baseTree = nonempty(object(object(await request("GET", "git/commits/" + base)).tree).sha);
     const tree = nonempty(object(await request("POST", "git/trees", { base_tree: baseTree,
-      tree: bundle.files.map(f => ({ path: f.path, mode: "100644", type: "blob", content: new TextDecoder().decode(f.bytes) })),
+      tree: files.map(f => ({ path: f.path, mode: "100644", type: "blob", ...("bytes" in f
+        ? { content: new TextDecoder("utf-8", { ignoreBOM: true, fatal: false }).decode(f.bytes) } : { sha: f.blob }) })),
     }, [], true)).sha);
-    const title = `Publish ${bundle.document} (revision 1)`;
-    const message = `${title}\n\n${bundle.pages.length} pages of ${bundle.collection}.\n\n`
-      + bundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") + signOff;
     let head = nonempty(object(await request("POST", "git/commits", { tree, parents: [base], message }, [], true)).sha);
-    const reference = await request("POST", "git/refs", { ref: "refs/heads/" + bundle.branch, sha: head }, [422], true);
+    const reference = await request("POST", "git/refs", { ref: "refs/heads/" + branch, sha: head }, [422], true);
     if (reference === 422) {
-      const existing = await ref(bundle.branch, true);
+      const existing = await ref(branch, true);
       if (existing === null) throw new GitHubRefusal();
       head = existing;
     } else head = nonempty(object(object(reference).object).sha);
+    return head;
+  }
+  async function create(bundle: Bundle, since: number) {
+    const title = `Publish ${bundle.document} (revision 1)`;
+    const message = `${title}\n\n${bundle.pages.length} pages of ${bundle.collection}.\n\n`
+      + bundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") + signOff;
+    const head = await createCommit(bundle.files, bundle.branch, message);
     return open(bundle, bundle.branch, head, since);
   }
-  return { find, ref, getPull, verifierRun, brings, merge, close, landedFiles, open, create };
+  return { find, ref, getPull, verifierRun, brings, merge, close, landedFiles, open, create, blob, createCommit, openPull };
+}
+
+// Callers own the tick's merge budget. Reserve it only at the merge call; an
+// uncertain reply keeps it reserved, while 405/409 explicitly release it.
+export async function mergeVerified(
+  github: Awaited<ReturnType<typeof archiveClient>>, repository: string, pull: Pull,
+  row: { pr: number; head: string | null; branch: string | null; opened_at: number; files: StoredFiles },
+  at: number, title: string, useMerge: (used: boolean) => void,
+): Promise<"merged" | "waiting"> {
+  if (pull.head.sha !== row.head || pull.head.ref !== row.branch || pull.head.repo !== repository
+    || pull.base.repo.full_name !== repository || pull.base.ref !== "main") throw new Error("Archive head moved");
+  const run = await github.verifierRun(row.head);
+  if (run === null || run.status !== "completed") {
+    if (at - row.opened_at > 3600) throw new Error("Verify archive missing");
+    return "waiting";
+  }
+  if (run.conclusion !== "success") throw new Error("Verify archive failed");
+  if (!await github.brings(row.head, row.files)) throw new Error("Archive head moved");
+  useMerge(true);
+  const result = await github.merge(row.pr, row.head, title);
+  if (result === 405 || result === 409) {
+    useMerge(false); throw new Error(`Archive GitHub HTTP ${result}`);
+  }
+  return "merged";
 }
 
 // Existing publications survive a cleared cut and a paused project.
@@ -602,20 +639,11 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
       if (pull.state === "open" && !pull.merged) {
         if (await stillPublishable(db, row.document)) {
           if (paused || mergeUsed) return;
-          if (pull.head.sha !== row.head || pull.head.ref !== row.branch || pull.head.repo !== repository
-            || pull.base.repo.full_name !== repository || pull.base.ref !== "main") throw new Error("Archive head moved");
-          const run = await github.verifierRun(row.head);
-          if (run === null || run.status !== "completed") {
-            if (at - row.opened_at > 3600) throw new Error("Verify archive missing");
-            return;
-          }
-          if (run.conclusion !== "success") throw new Error("Verify archive failed");
-          if (!await github.brings(row.head, readFiles(row))) throw new Error("Archive head moved");
-          mergeUsed = true;
-          const result = await github.merge(row.pr, row.head, `Publish ${row.document} (revision 1) (#${row.pr})`);
-          if (result === 405 || result === 409) {
-            mergeUsed = false; throw new Error(`Archive GitHub HTTP ${result}`);
-          }
+          await mergeVerified(github, repository, pull, {
+            ...row, pr: row.pr,
+            // Validate stored files only after the head and verifier guards, as before.
+            get files() { return readFiles(row); },
+          }, at, `Publish ${row.document} (revision 1) (#${row.pr})`, used => { mergeUsed = used; });
           return;
         }
         pull = await github.close(row.pr);
