@@ -86,6 +86,20 @@ describe("Document page", () => {
       expect(response.status).toBe(404); expect(await response.text()).not.toContain("Écho");
     }
   });
+  it("D29 A held document stays a 404 when the first state read fails", async () => {
+    await publish(); await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(file + "/p002").run();
+    const prepare = db.prepare.bind(db);
+    let failed = false;
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (!failed && sql.includes("INDEXED BY units_document JOIN files")) { failed = true; throw new Error("Invented database failure"); }
+      return prepare(sql);
+    });
+    const response = await device(environment).get("/archive/" + document);
+    expect(failed).toBe(true);
+    expect(response.status).toBe(404);
+    const html = await response.text();
+    expect(html).not.toContain("slips/p001"); expect(html).not.toContain("application/ld+json\">{");
+  });
   it("D03 Paused wins over English pending and hides Review and the agent box", async () => {
     await db.prepare("UPDATE units SET settled_at = 3, state = 'read_twice' WHERE document = ?").bind(document).run();
     await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();

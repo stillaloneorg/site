@@ -216,7 +216,8 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     c.title, c.title_en, c.date, c.issuer, c.tags, c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
     FROM units u LEFT JOIN copies c ON c.document = u.document AND c.revision = 1
     LEFT JOIN events e ON e.kind = 'finished' AND e.idem_key = 'publication:' || u.document || ':1'
-    WHERE u.document = ? AND u.file = ? AND u.collection = ? ORDER BY u.holder_page`).bind(document, file, project.id).all<PageRow>();
+    WHERE u.document = ? AND u.file = ? AND u.collection = ?
+      AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = u.document AND h.text_use = 'held') ORDER BY u.holder_page`).bind(document, file, project.id).all<PageRow>();
   if (!pages.length) return archiveNotFound(c);
   const metadata = JSON.parse(project.data) as { title: string; holder: string; language: string };
   const published = state.state === "published", row = pages[0];
