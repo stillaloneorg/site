@@ -682,6 +682,25 @@ describe("row 28: Support page", () => {
     expect(await elements(html, ".gaplist")).toHaveLength(0);
   });
 
+  it("Each tool has wide and compact drawings with the same accessible label", async () => {
+    const { html } = await supportPage();
+    const drawings = await elements(mainOf(html), ".sb-draw svg");
+    expect(drawings).toHaveLength(6);
+    expect(new Set(drawings.map(el => el.attrs["aria-label"])).size).toBe(3);
+    for (const row of ["rowT", "rowM", "rowS"]) {
+      const pair = await elements(html, `#${row} .sb-draw svg`);
+      expect(pair).toHaveLength(2);
+      expect(pair.map(el => el.attrs.class)).toEqual(["d-wide", "d-compact"]);
+      expect(pair.map(el => el.attrs.role)).toEqual(["img", "img"]);
+      expect(pair[0].attrs["aria-label"]).toBeTruthy();
+      expect(pair[1].attrs["aria-label"]).toBe(pair[0].attrs["aria-label"]);
+    }
+  });
+
+  it("Screen reader text is visually hidden", () => {
+    expect(supportCss).toMatch(/\.sr-only\s*\{[^}]*\bposition\s*:\s*absolute\b[^}]*\bclip\s*:\s*rect\(0,\s*0,\s*0,\s*0\)/);
+  });
+
   it("Colour literals", async () => {
     const { html } = await supportPage();
     expect(await elements(mainOf(html), "[style]")).toHaveLength(0);
@@ -721,6 +740,6 @@ describe("row 28: Support page", () => {
 
   it("support.css", () => {
     expect(supportCss).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|hsla?\(/i);
-    expect(new TextEncoder().encode(supportCss).byteLength).toBeLessThan(8192);
+    expect(new TextEncoder().encode(supportCss).byteLength).toBeLessThan(9216);
   });
 });

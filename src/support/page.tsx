@@ -76,12 +76,18 @@ export async function support(c: Context<AccountEnv>) {
               <h3>The Timeline</h3>
               <p>Every dated event from every country’s files on one line, each linked to the page it comes from.</p>
             </div>
-            <div class="sb-draw"><svg viewBox="0 0 720 250" width="720" height="250" role="img" aria-label="Illustration of a future timeline from 1940 to 2020 with one highlighted tick">
+            <div class="sb-draw"><svg class="d-wide" viewBox="0 0 720 250" width="720" height="250" role="img" aria-label="Illustration of a future timeline from 1940 to 2020 with one highlighted tick">
             <path class="d-axis" d="M24 184H696"/>
             {Array.from({ length: 161 }, (_, i) => <path class="d-hair" d={`M${24 + i * 4.2} 184v-${10 + ((i * 17) % 63)}`}/>)}
             {Array.from({ length: 9 }, (_, i) => <g><path class="d-maj" d={`M${24 + i * 84} 184v12`}/><text class="d-yr" x={24 + i * 84} y="220" text-anchor="middle">{1940 + i * 10}</text></g>)}
             <path class="d-yel" d="M344 184V68"/><circle class="d-node-c" cx="344" cy="184" r="3"/>
             <text class="d-tb" x="360" y="72">Report</text><text class="d-t2" x="360" y="92">Country A</text>
+          </svg><svg class="d-compact" viewBox="0 0 340 214" width="340" height="214" role="img" aria-label="Illustration of a future timeline from 1940 to 2020 with one highlighted tick">
+            <path class="d-axis" d="M24 152H316"/>
+            <path class="d-hair" d={Array.from({ length: 81 }, (_, i) => `M${(24 + i * 3.65).toFixed(2)} 152v-${10 + ((i * 17) % 53)}`).join("")}/>
+            {[1940, 1980, 2020].map((year, i) => <g><path class="d-maj" d={`M${24 + i * 146} 152v12`}/><text class="d-yr" x={24 + i * 146} y="188" text-anchor="middle">{year}</text></g>)}
+            <path class="d-yel" d="M163 152V52"/><circle class="d-node-c" cx="163" cy="152" r="3"/>
+            <text class="d-tb" x="179" y="56">Report</text><text class="d-t2" x="179" y="76">Country A</text>
           </svg></div>
           </div>
           <div class="sb-row" id="rowM">
@@ -90,7 +96,7 @@ export async function support(c: Context<AccountEnv>) {
               <h3>The Map of connections</h3>
               <p>People, places, organisations and cases linked across archives that were never read together. Every link names its source.</p>
             </div>
-            <div class="sb-draw"><svg viewBox="0 0 720 270" width="720" height="270" role="img" aria-label="Illustration of a future map connecting two archives through a place">
+            <div class="sb-draw"><svg class="d-wide" viewBox="0 0 720 270" width="720" height="270" role="img" aria-label="Illustration of a future map connecting two archives through a place">
             <path class="d-edge" d="M220 108L348 138M372 138L500 108M220 176Q360 246 500 176"/>
             <g class="d-fold"><path d="M24 68V44h104l18 24h74v136H24z"/><path d="M500 68V44h104l18 24h74v136H500z"/></g>
             <g class="d-name"><text x="42" y="92">Archive A</text><text x="518" y="92">Archive B</text></g>
@@ -98,6 +104,14 @@ export async function support(c: Context<AccountEnv>) {
             <circle class="d-node" cx="360" cy="138" r="12"/><text class="d-tb" x="360" y="174" text-anchor="middle">Place</text>
             <text class="d-t2" x="246" y="106">mentions</text><text class="d-t2" x="402" y="106">reported by</text>
             <text class="d-t2" x="360" y="237" text-anchor="middle">same date</text>
+          </svg><svg class="d-compact" viewBox="0 0 340 390" width="340" height="390" role="img" aria-label="Illustration of a future map connecting two archives through a place">
+            <path class="d-edge" d="M170 124V183M170 207V276M72 92H24V324H72"/>
+            <g class="d-fold"><path d="M72 44V24h104l18 20h114v80H72z"/><path d="M72 296v-20h104l18 20h114v80H72z"/></g>
+            <g class="d-name"><text x="90" y="72">Archive A</text><text x="90" y="324">Archive B</text></g>
+            <g class="d-t2"><text x="90" y="100">Report</text><text x="90" y="352">Cable</text></g>
+            <circle class="d-node" cx="170" cy="195" r="12"/><text class="d-tb" x="194" y="199">Place</text>
+            <text class="d-t2" x="184" y="158">mentions</text><text class="d-t2" x="184" y="248">reported by</text>
+            <text class="d-t2" transform="translate(42 208) rotate(-90)" text-anchor="middle">same date</text>
           </svg></div>
           </div>
           <div class="sb-row" id="rowS">
@@ -106,7 +120,7 @@ export async function support(c: Context<AccountEnv>) {
               <h3>The full search engine</h3>
               <p>Every word of every file, in the original and in English, searchable by anyone, for good.</p>
             </div>
-            <div class="sb-draw"><svg viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="Illustration of a future search with three original and English result pairs">
+            <div class="sb-draw"><svg class="d-wide" viewBox="0 0 720 300" width="720" height="300" role="img" aria-label="Illustration of a future search with three original and English result pairs">
             <rect class="d-field" x="24" y="16" width="672" height="42" rx="8"/><circle class="d-ico" cx="46" cy="36" r="7"/><path class="d-ico" d="M51 41l6 6"/>
             <text class="d-field-t" x="72" y="43">luz intensa</text>
             <text class="d-colh" x="36" y="84">Original</text><text class="d-colh" x="376" y="84">English</text>
@@ -114,7 +128,19 @@ export async function support(c: Context<AccountEnv>) {
               <rect class="d-card" x="24" y="98" width="672" height="58" rx="4"/><path class="d-div" d="M360 98v58"/>
               <text class="d-t2" x="36" y="116">{kind} · Country A</text><text class="d-t2" x="376" y="116">{kind} · Country A</text>
               <rect class="d-yelf" x="36" y="126" width="108" height="18"/><rect class="d-yelf" x="376" y="126" width="104" height="18"/>
-              <text class="d-orig" x="36" y="140">luz intensa sobre a baía</text><text class="d-en" x="376" y="140">intense light over the bay</text>
+              <text class="d-orig d-mark" x="36" y="140" textLength="108" lengthAdjust="spacingAndGlyphs">luz intensa</text><text class="d-orig" x="152" y="140">sobre a baía</text>
+              <text class="d-en d-mark" x="376" y="140" textLength="104" lengthAdjust="spacingAndGlyphs">intense light</text><text class="d-en" x="488" y="140">over the bay</text>
+            </g>)}
+          </svg><svg class="d-compact" viewBox="0 0 340 388" width="340" height="388" role="img" aria-label="Illustration of a future search with three original and English result pairs">
+            <rect class="d-field" x="8" y="16" width="324" height="42" rx="8"/><circle class="d-ico" cx="30" cy="36" r="7"/><path class="d-ico" d="M35 41l6 6"/>
+            <text class="d-field-t" x="56" y="43">luz intensa</text>
+            <text class="d-colh" x="20" y="84">Original · English</text>
+            {["Report", "Cable", "Report"].map((kind, i) => <g transform={`translate(0 ${i * 96})`}>
+              <rect class="d-card" x="8" y="98" width="324" height="88" rx="4"/>
+              <text class="d-t2" x="20" y="118">{kind} · Country A</text>
+              <rect class="d-yelf" x="20" y="128" width="108" height="18"/><rect class="d-yelf" x="20" y="156" width="104" height="18"/>
+              <text class="d-orig d-mark" x="20" y="142" textLength="108" lengthAdjust="spacingAndGlyphs">luz intensa</text><text class="d-orig" x="136" y="142">sobre a baía</text>
+              <text class="d-en d-mark" x="20" y="170" textLength="104" lengthAdjust="spacingAndGlyphs">intense light</text><text class="d-en" x="132" y="170">over the bay</text>
             </g>)}
           </svg></div>
           </div>
@@ -259,7 +285,7 @@ export async function support(c: Context<AccountEnv>) {
                 <text class="pt" font-size="7.6" x="28" y="64">the bay and the crew [illegible]</text>
                 <text class="pt" font-size="7.6" x="28" y="78">logged the observation.</text>
                 <rect class="action-fill" x="28" y="85" width="2" height="9"/>
-                <g transform="translate(112 4)"><rect width="52" height="17" rx="8.5" class="tagbox"/><text class="tagtx" x="26" y="11.6" font-size="8" text-anchor="middle">line · reading</text></g>
+                <g transform="translate(62 4)"><rect width="108" height="17" rx="8.5" class="tagbox"/><text class="tagtx" x="54" y="11.6" text-anchor="middle">line · reading</text></g>
               </svg>
             </div>
             <div>
