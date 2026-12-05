@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import data from "../src/benchmark/data.json";
+import archiveCases from "../src/archive/cases.json";
 import { csvField, type Row } from "../src/benchmark/page";
 import { indexing, indexingRules, robotsFor } from "../src/discovery/indexing";
 import { descriptions } from "../src/discovery/site";
@@ -554,4 +555,342 @@ describe("Nightly browse summaries", () => {
     const crons = JSON.parse(wranglerSource.match(/"crons":\s*(\[[^\]]*\])/)![1]);
     expect(crons).toEqual(["* * * * *", "0 2 * * *", "30 2 * * *"]);
   });
+});
+
+describe("Sightings pages and their incoming links", () => {
+  const S = 1_800_000_000;
+  const collection = "us-records", file = collection + "/reports";
+  const countryPath = "/sightings/place/us", statePath = countryPath + "/nm";
+  type PageOptions = { kind?: string; value?: string; documents?: number; indexable?: number;
+    first?: number | null; last?: number | null; unidentified?: number; places?: string[];
+    facets?: Record<string, Record<string, number>>; undetermined?: number };
+  async function page(path = countryPath, options: PageOptions = {}) {
+    const { kind = "country", value = "us", documents = 1, indexable = 1, first = 1952, last = 1952,
+      unidentified = documents, places = [], facets = {}, undetermined = 0 } = options;
+    await db.prepare(`INSERT INTO browse_pages
+      (path, kind, value, documents, indexable, header, members, lastmod, snapshot)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(path, kind, value, documents, indexable, JSON.stringify({ documents, first, last, unidentified, places, facets, undetermined }), "fixture", S, S).run();
+  }
+  async function copy(n: number, options: Partial<DescriptionRow> & { language?: string; revision?: number; finished_at?: number; state?: string } = {}) {
+    const document = file + "/d" + String(n).padStart(3, "0");
+    const values = { title: "Report " + n, date: "1952-07-01", issuer: "Records office", language: "en",
+      event_date: "1952-07-01", sighting_country: "US", region: "US-NM", sightings: "one", named_case: "Levelland (1957)",
+      conclusion: "unidentified", summary: "A reported light.", facts_sentence: "A checked facts sentence.", summary_reported_at: null,
+      revision: 1, finished_at: S, state: "ready", ...options };
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, language, finished_at,
+      title, date, issuer, event_date, sighting_country, region, sightings, named_case, conclusion, summary, facts_sentence, summary_reported_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(document, values.revision, n, values.state, S, collection, values.language, values.finished_at,
+        values.title, values.date, values.issuer, values.event_date, values.sighting_country, values.region, values.sightings,
+        values.named_case, values.conclusion, values.summary, values.facts_sentence, values.summary_reported_at).run();
+    if (values.revision === 1) await db.prepare(`INSERT INTO units
+      (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(file + "/p" + String(n).padStart(3, "0"), collection, file, document, n, "not_started", "publish", "none", 0, 0).run();
+    return document;
+  }
+  const get = (path: string, production = true) => app.request(origin + path, undefined,
+    { ...testEnv(), ENVIRONMENT: production ? "production" as const : "staging" as const });
+  const body = async (path: string) => { const response = await get(path); expect(response.status, path).toBe(200); return response.text(); };
+  const links = async (html: string, selector: string) => (await elements(html, selector)).map(el => el.attrs.href);
+  beforeEach(async () => {
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(collection, "collection", "open", JSON.stringify({ title: "Public records", holder: "Public office", language: "en" }), "fixture", 0).run();
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, ?, ?)").bind(file, collection, 0, 1).run();
+  });
+
+  // Mutation: browsePage renders without an exact row lookup or sightingsHub invents chips for missing rows.
+  it("Missing and differently spelled browse addresses are the site 404 and have no hub chip", async () => {
+    await page("/sightings", { kind: "hub", value: "" });
+    await page();
+    for (const path of [statePath, "/sightings/year/1952", "/cases/missing", "/sightings/place/US", "/sightings/place/%75s"]) {
+      const response = await get(path);
+      expect(response.status, path).toBe(404);
+      expect(await response.text()).toContain("Page not found");
+    }
+    expect(await links(await body("/sightings"), ".sg-chips a")).toEqual([countryPath]);
+  });
+
+  // Mutation: browsePage keeps page=1 in canonical, drops page=2, changes LIMIT/OFFSET, or reverses the date/id ordering.
+  it("Fifty one documents have fifty cards then one with clean and self canonical addresses and the drawn pager", async () => {
+    await page(countryPath, { documents: 51 });
+    for (let n = 51; n >= 1; n--) await copy(n, { event_date: n === 51 ? null : "1952" });
+    const first = await body(countryPath + "?page=1"), second = await body(countryPath + "?page=2");
+    expect((await elements(first, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + countryPath);
+    expect((await elements(second, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + countryPath + "?page=2");
+    const firstCards = await links(first, ".rs-card h3 a"), secondCards = await links(second, ".rs-card h3 a");
+    expect(firstCards).toEqual(Array.from({ length: 50 }, (_, i) => "/archive/" + file + "/d" + String(i + 1).padStart(3, "0")));
+    expect(secondCards).toEqual(["/archive/" + file + "/d051"]);
+    expect((await elements(first, ".sg-of"))[0].text).toBe("Page 1 of 2");
+    expect((await elements(second, ".sg-of"))[0].text).toBe("Page 2 of 2");
+    expect((await elements(first, '.sg-off[aria-disabled="true"]'))[0].text).toBe("Previous");
+    expect((await elements(second, '.sg-off[aria-disabled="true"]'))[0].text).toBe("Next");
+    expect(await links(first, 'a[rel="next"]')).toEqual([countryPath + "?page=2"]);
+    expect(await links(second, 'a[rel="prev"]')).toEqual([countryPath]);
+    expect(structured(second).mainEntity.itemListElement[0].position).toBe(51);
+  });
+
+  // Mutation: browsePage coerces page strings with Number before validating their exact whole-number spelling and range.
+  it("Zero nonnumeric fractional duplicate padded and past the last page values return 404", async () => {
+    await page(countryPath, { documents: 51 });
+    for (const query of ["page=0", "page=x", "page=3", "page=-1", "page=1.5", "page=01", "page=", "page=2e0", "page=2&page=1"]) {
+      expect((await get(countryPath + "?" + query)).status, query).toBe(404);
+    }
+    expect((await get(countryPath)).status).toBe(200);
+  });
+
+  // Mutation: Pager shows all page numbers above seven or omits the current page's neighbours.
+  it("Long pagers show the ends and current neighbours with gaps", async () => {
+    await page(countryPath, { documents: 600 });
+    const html = await body(countryPath + "?page=6");
+    expect((await elements(html, ".sg-pp a")).map(el => el.text)).toEqual(["Previous", "1", "5", "6", "7", "12", "Next"]);
+    expect((await elements(html, ".sg-pp span")).map(el => el.text)).toEqual(["…", "…"]);
+    expect((await elements(html, '.sg-pp [aria-current="page"]'))[0].text).toBe("6");
+  });
+
+  // Mutation: browsePage ignores indexable or sets a production-only header on staging.
+  it("Row eligibility sets production noindex and preserves the staging header", async () => {
+    await page(countryPath, { indexable: 0 });
+    expect((await get(countryPath)).headers.get("X-Robots-Tag")).toBe("noindex");
+    expect((await get(countryPath, false)).headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    await db.prepare("UPDATE browse_pages SET indexable = ? WHERE path = ?").bind(1, countryPath).run();
+    const response = await get(countryPath);
+    expect(response.headers.get("X-Robots-Tag")).toBeNull();
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+  });
+
+  // Mutation: browsePage uses the row count for filtered paging, canonicalizes to the filter, or removes nofollow from rail links.
+  it("One filter narrows cards and paging while the canonical stays on unfiltered page one", async () => {
+    await page(countryPath, { documents: 100, facets: { decade: { "1950s": 51, "1960s": 49 }, conclusion: { unidentified: 51 } } });
+    for (let n = 1; n <= 52; n++) await copy(n, { event_date: n === 52 ? "1964" : "1952" });
+    const html = await body(countryPath + "?decade=1950s&page=2");
+    expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + countryPath);
+    expect(await links(html, ".rs-card h3 a")).toEqual(["/archive/" + file + "/d051"]);
+    expect((await elements(html, ".sg-of"))[0].text).toBe("Page 2 of 2");
+    expect((await get(countryPath + "?decade=1950s")).headers.get("X-Robots-Tag")).toBe("noindex");
+    const rail = await elements(html, "aside.rail a.rk");
+    expect(rail).toHaveLength(3);
+    expect(rail.every(el => el.attrs.rel === "nofollow")).toBe(true);
+    expect(rail.find(el => el.attrs["aria-current"] === "true")?.attrs.href).toBe(countryPath);
+    expect(await links(html, 'a[rel="prev"]')).toEqual([countryPath + "?decade=1950s"]);
+    expect((await get(countryPath + "?decade=1950s&page=3")).status).toBe(404);
+  });
+
+  // Mutation: filterCondition matches place against holder country or compares a state code without its US prefix.
+  it("Conclusion country and state filters use their description fields and approved labels", async () => {
+    await page("/sightings/year/1952", { kind: "year", value: "1952", documents: 3, facets: { conclusion: { aircraft: 1 }, place: { br: 1, "us-nm": 1 } } });
+    const br = await copy(1, { sighting_country: "BR", region: null, conclusion: "aircraft" });
+    const nm = await copy(2);
+    await copy(3, { region: "US-TX" });
+    for (const [query, document, label] of [["place=br", br, "Brazil"], ["place=us-nm", nm, "New Mexico"], ["conclusion=aircraft", br, "Explained as aircraft"]]) {
+      const html = await body("/sightings/year/1952?" + query);
+      expect(await links(html, ".rs-card h3 a")).toEqual(["/archive/" + document]);
+      expect((await elements(html, 'a.rk[aria-current="true"] .t'))[0].text).toBe(label);
+    }
+  });
+
+  // Mutation: browsePage accepts unknown or multiple filters or allows a filter on a case page or the hub.
+  it("Unknown repeated and combined filters and all case and hub filters return 404", async () => {
+    await page(countryPath, { facets: { decade: { "1950s": 1 }, conclusion: { unidentified: 1 } } });
+    await page("/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" });
+    for (const query of ["decade=1940s", "decade=1950s&conclusion=unidentified", "decade=1950s&decade=1950s", "place=zz"]) {
+      expect((await get(countryPath + "?" + query)).status).toBe(404);
+    }
+    for (const field of ["decade", "conclusion", "place"]) for (const path of ["/cases/levelland-1957", "/sightings"]) {
+      expect((await get(path + "?" + field + "=1950s")).status).toBe(404);
+    }
+    const html = await body("/cases/levelland-1957");
+    expect(await elements(html, "aside.rail")).toHaveLength(0);
+    expect(await elements(html, ".rs-grid.sg-full")).toHaveLength(1);
+    expect(await elements(html, ".sg-pager")).toHaveLength(0);
+  });
+
+  // Mutation: browsePage drops the shared held or latest-ready predicate or the snapshot bound.
+  it("Live cards drop held withdrawn superseded and newer documents while the nightly count stays", async () => {
+    await page(countryPath, { documents: 4 });
+    const held = await copy(1), withdrawn = await copy(2);
+    await copy(3);
+    await copy(3, { revision: 2, sighting_country: "BR" });
+    const kept = await copy(4);
+    await copy(5, { finished_at: S + 1 });
+    await db.prepare("UPDATE units SET text_use = ? WHERE document = ?").bind("held", held).run();
+    await db.prepare("UPDATE copies SET state = ? WHERE document = ?").bind("failed", withdrawn).run();
+    const html = await body(countryPath);
+    expect(await links(html, ".rs-card h3 a")).toEqual(["/archive/" + kept]);
+    expect((await elements(html, ".sg-head"))[0].text).toBe("4 documents · 1952 · 100% unidentified");
+  });
+
+  // Mutation: membership forgets sightings=one on place/year/decade pages or case pages compare the slug instead of the stored name.
+  it("Each browse dimension uses the nightly membership rule and cases use the stored name", async () => {
+    const paths: [string, PageOptions][] = [[countryPath, {}], [statePath, { kind: "state", value: "nm" }],
+      ["/sightings/year/1952", { kind: "year", value: "1952" }], ["/sightings/decade/1950s", { kind: "decade", value: "1950s" }],
+      ["/sightings/conclusion/unidentified", { kind: "conclusion", value: "unidentified" }], ["/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" }]];
+    const one = await copy(1), several = await copy(2, { sightings: "several" });
+    await copy(3, { sightings: "none", conclusion: "open", named_case: null });
+    for (const [path, options] of paths) {
+      await page(path, options);
+      expect(await links(await body(path), ".rs-card h3 a")).toEqual((options.kind === "case" || options.kind === "conclusion" ? [one, several] : [one]).map(id => "/archive/" + id));
+    }
+  });
+
+  // Mutation: title/scope/headerLine changes any approved title, breadcrumb, range, percentage or meta-description form.
+  it("Every page kind has the approved title header crumbs and description", async () => {
+    const cases: [string, PageOptions, string, string, string[]][] = [
+      [countryPath, {}, "UFO sighting records in United States", "in United States", ["Sightings", "United States"]],
+      [statePath, { kind: "state", value: "nm" }, "UFO sighting records in New Mexico, United States", "in New Mexico, United States", ["Sightings", "United States", "New Mexico"]],
+      ["/sightings/year/1952", { kind: "year", value: "1952" }, "UFO sighting records from 1952", "from 1952", ["Sightings", "1950s", "1952"]],
+      ["/sightings/decade/1950s", { kind: "decade", value: "1950s" }, "UFO sighting records from the 1950s", "from the 1950s", ["Sightings", "1950s"]],
+      ["/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" }, "Levelland (1957): UFO sighting records", "in the Levelland (1957) case", ["Sightings", "Levelland (1957)"]],
+    ];
+    for (const [value, tail] of [["unidentified", "left unidentified"], ["astronomical", "explained as astronomical objects"], ["aircraft", "explained as aircraft"], ["balloon", "explained as balloons"], ["other_explained", "with other explanations"], ["insufficient_data", "closed for insufficient data"], ["open", "still open"]]) {
+      cases.push(["/sightings/conclusion/" + value.replaceAll("_", "-"), { kind: "conclusion", value }, "UFO sighting records " + tail, tail, ["Sightings", tail[0].toUpperCase() + tail.slice(1)]]);
+    }
+    for (const [path, options, title, scope, crumbs] of cases) {
+      await page(path, { ...options, documents: 1204, first: 1947, last: 1969, unidentified: 470, places: ["New Mexico", "Texas"] });
+      const html = await body(path);
+      expect((await elements(html, "h1"))[0].text).toBe(title);
+      expect((await elements(html, "title"))[0].text).toBe(title + " · Still Alone");
+      expect((await elements(html, ".sg-head"))[0].text).toBe("1,204 documents · 1947 to 1969 · 39% unidentified · most in New Mexico, Texas");
+      expect((await elements(html, 'meta[name="description"]'))[0].attrs.content).toBe(`1,204 published documents on UFO sightings ${scope}${options.kind === "year" ? "" : ", 1947 to 1969"}, each transcribed and checked by independent readers.`);
+      expect((await elements(html, ".crumbs a, .crumbs [aria-current]")).map(el => el.text)).toEqual(crumbs);
+      expect((await elements(html, '.crumbs [aria-current="page"]'))[0].text).toBe(crumbs.at(-1));
+    }
+  });
+
+  // Mutation: headerLine emits a null date or a zero-document percentage, or the description always uses plurals and date ranges.
+  it("Singular empty and equal-year headers leave absent parts out", async () => {
+    await page();
+    let html = await body(countryPath);
+    expect((await elements(html, ".sg-head"))[0].text).toBe("1 document · 1952 · 100% unidentified");
+    expect((await elements(html, 'meta[name="description"]'))[0].attrs.content).toBe("1 published document on UFO sightings in United States, each transcribed and checked by independent readers.");
+    await db.prepare("UPDATE browse_pages SET documents = ?, header = ? WHERE path = ?")
+      .bind(0, JSON.stringify({ first: null, last: null, unidentified: 0, places: [], facets: {} }), countryPath).run();
+    html = await body(countryPath);
+    expect((await elements(html, ".sg-head"))[0].text).toBe("0 documents");
+  });
+
+  // Mutation: browsePage uses summary after a report, omits the collection/page subquery, or structured data stops matching cards and crumbs.
+  it("Cards use the shown summary and facts and structured data describes exactly the rendered list", async () => {
+    await page(statePath, { kind: "state", value: "nm" });
+    const document = await copy(1, { summary_reported_at: S, language: "pt" });
+    const html = await body(statePath), json = structured(html);
+    expect((await elements(html, ".sg-sum"))[0].text).toBe("A checked facts sentence.");
+    expect((await elements(html, ".rs-facts"))[0].text).toBe("1952-07-01 · Records office · Portuguese · " + document);
+    expect((await elements(html, ".rs-cfoot span"))[0].text).toBe("Public records · 1 page");
+    expect(json).toMatchObject({ "@context": "https://schema.org", "@type": "CollectionPage", inLanguage: "en", url: origin + statePath,
+      isPartOf: { "@type": "WebSite", name: "Still Alone", url: origin + "/" } });
+    expect(json.name).toBe((await elements(html, "h1"))[0].text);
+    expect(json.description).toBe((await elements(html, 'meta[name="description"]'))[0].attrs.content);
+    expect(json.mainEntity.numberOfItems).toBe(1);
+    expect(json.mainEntity.itemListElement.map((item: { url: string }) => item.url)).toEqual((await links(html, ".rs-card h3 a")).map(path => origin + path));
+    expect(json.breadcrumb.itemListElement.map((item: { name: string }) => item.name)).toEqual((await elements(html, ".crumbs a, .crumbs [aria-current]")).map(el => el.text));
+    expect(json.breadcrumb.itemListElement.at(-1)).not.toHaveProperty("item");
+    expect(json.breadcrumb.itemListElement.slice(0, -1).map((item: { item: string }) => item.item)).toEqual([origin + "/sightings", origin + countryPath]);
+    await db.prepare("UPDATE copies SET summary_reported_at = ?, summary = ? WHERE document = ?").bind(null, "", document).run();
+    expect(await elements(await body(statePath), ".sg-sum")).toHaveLength(0);
+    await db.prepare("UPDATE copies SET summary = ? WHERE document = ?").bind("A reported light.", document).run();
+    expect((await elements(await body(statePath), ".sg-sum"))[0].text).toBe("A reported light.");
+  });
+
+  // Mutation: sightingsHub changes category sorting, invents a missing chip, drops the undetermined line, or builds JSON-LD from a different list.
+  it("The hub shows existing categories in the approved order with sorted chips and matching structured data", async () => {
+    await page("/sightings", { kind: "hub", value: "", undetermined: 1 });
+    for (const [path, options] of [
+      [countryPath, { documents: 4 }], ["/sightings/place/br", { value: "br", documents: 4 }], ["/sightings/place/ca", { value: "ca", documents: 8 }],
+      [statePath, { kind: "state", value: "nm" }], [countryPath + "/az", { kind: "state", value: "az" }],
+      ["/sightings/decade/1960s", { kind: "decade", value: "1960s" }], ["/sightings/decade/1950s", { kind: "decade", value: "1950s" }],
+      ["/sightings/year/1957", { kind: "year", value: "1957" }], ["/sightings/year/1952", { kind: "year", value: "1952" }],
+      ["/sightings/conclusion/open", { kind: "conclusion", value: "open" }], ["/sightings/conclusion/aircraft", { kind: "conclusion", value: "aircraft" }],
+      ["/cases/socorro-1964", { kind: "case", value: "Socorro (1964)" }], ["/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" }],
+    ] as [string, PageOptions][]) await page(path, options);
+    const html = await body("/sightings");
+    expect((await elements(html, ".rr h2")).map(el => el.text)).toEqual(["By place", "By year", "By conclusion", "By named case"]);
+    expect(await links(html, ".sg-first > .sg-chips a")).toEqual(["/sightings/place/ca", "/sightings/place/br", countryPath]);
+    expect(await links(html, ".sg-sub .sg-chips a")).toEqual([countryPath + "/az", statePath]);
+    expect(await links(html, ".sg-wall h3 a")).toEqual(["/sightings/decade/1950s", "/sightings/decade/1960s"]);
+    expect(await links(html, ".sg-wall li a")).toEqual(["/sightings/year/1952", "/sightings/year/1957"]);
+    expect(await links(html, 'section[aria-labelledby="hConc"] li a')).toEqual(["/sightings/conclusion/aircraft", "/sightings/conclusion/open"]);
+    expect(await links(html, ".sg-last li a")).toEqual(["/cases/levelland-1957", "/cases/socorro-1964"]);
+    expect((await elements(html, ".sg-none"))[0].text).toBe("Location undetermined: 1 document");
+    const json = structured(html);
+    expect(json.name).toBe((await elements(html, "h1"))[0].text);
+    expect(json.description).toBe((await elements(html, "p.lead"))[0].text);
+    const shown = await elements(html, ".sg-chips a, .sg-wall a");
+    expect(json.mainEntity.itemListElement.map((item: { url: string }) => item.url)).toEqual(shown.map(el => origin + el.attrs.href));
+    expect(json.mainEntity.itemListElement.map((item: { name: string }) => item.name)).toEqual(shown.map(el => el.text.trim().replace(/\s+[\d,]+$/, "")));
+    expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + "/sightings");
+  });
+
+  // Mutation: sightingsHub treats a missing hub as 404, emits JSON-LD/empty sections, or removes its production noindex.
+  it("The empty hub keeps its approved words and menu link without categories or structured data", async () => {
+    const response = await get("/sightings"), html = await response.text();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+    expect((await elements(html, "h1"))[0].text).toBe("UFO sighting records by place, year and conclusion");
+    expect((await elements(html, ".pg .lead"))[0].text).toBe("Where and when the sightings in published documents happened. Counts are of documents: three memos on one event count three.");
+    expect((await elements(html, ".sg-uap"))[0].text).toBe("The files say UFO, and so do most searches. Governments now say UAP, unidentified anomalous phenomena; so does the rest of this site.");
+    expect(html).toContain("No documents finished yet.");
+    expect(await elements(html, '.archive-page .rr, script[type="application/ld+json"]')).toHaveLength(0);
+    expect(await links(html, '.nav a[aria-current="page"], .menu-panel a[aria-current="page"]')).toEqual(["/sightings", "/sightings"]);
+  });
+
+  // Mutation: archiveBrowse shows the Sightings door without a hub or Cases always links to a checked search.
+  it("Archive adds the hub door only when present and checked cases prefer an existing case page", async () => {
+    const item = { name: "Levelland", year: "1957", query: "Levelland", collections: [collection], checked: "2026-12-04" };
+    const mutable = archiveCases as typeof item[];
+    mutable.push(item);
+    try {
+      let html = await body("/archive?by=case");
+      expect(await links(html, 'a.door[href="/sightings"]')).toEqual([]);
+      expect(await links(html, ".wall a.case")).toContain("/archive?q=Levelland");
+      await page("/sightings", { kind: "hub", value: "" });
+      await page("/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" });
+      html = await body("/archive?by=case");
+      expect((await elements(html, 'a.door[href="/sightings"] b'))[0].text).toBe("Sightings by place and year");
+      expect(await elements(html, 'a.door[href="/sightings"] small')).toHaveLength(0);
+      expect(await links(html, ".wall a.case")).toContain("/cases/levelland-1957");
+      expect((await elements(html, ".nav a")).map(el => el.text).slice(0, 3)).toEqual(["Archive", "Sightings", "Work"]);
+    } finally { mutable.splice(mutable.indexOf(item), 1); }
+  });
+
+  // Mutation: archiveDocument keeps search links on date/place/case chips, links absent rows, or fails to fall back from state to country.
+  it("Document chips link only existing year place and case rows while person and organisation keep search", async () => {
+    const document = await copy(1);
+    const tags = ["date", "place", "case", "organisation", "person"].map(kind => ({ kind, text: "Label " + kind }));
+    await db.prepare("UPDATE copies SET tags = ? WHERE document = ?").bind(JSON.stringify(tags), document).run();
+    let html = await body("/archive/" + document);
+    expect(await elements(html, "span.tg")).toHaveLength(3);
+    expect(await links(html, "a.tg")).toEqual(["/archive?q=Label+organisation", "/archive?q=Label+person"]);
+    await page("/sightings/year/1952", { kind: "year", value: "1952" });
+    await page();
+    await page("/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" });
+    html = await body("/archive/" + document);
+    expect(await links(html, "a.tg")).toEqual(["/sightings/year/1952", countryPath, "/cases/levelland-1957", "/archive?q=Label+organisation", "/archive?q=Label+person"]);
+    await page(statePath, { kind: "state", value: "nm" });
+    expect((await links(await body("/archive/" + document), "a.tg"))[1]).toBe(statePath);
+    await db.prepare("DELETE FROM browse_pages WHERE path = ?").bind(countryPath).run();
+    expect((await links(await body("/archive/" + document), "a.tg"))[1]).toBe(statePath);
+    await db.prepare("DELETE FROM browse_pages").run();
+    html = await body("/archive/" + document);
+    expect((await elements(html, "span.tg")).map(el => el.text)).toEqual(["dateLabel date", "placeLabel place", "caseLabel case"]);
+  });
+
+  // Mutation: browsePage reads cards or collection titles per document instead of in one bounded query each.
+  it("A browse view reads one summary row and one bounded card query with one registry title query", async () => {
+    await page(countryPath, { documents: 2 });
+    await copy(1); await copy(2);
+    const statements: string[] = [], prepare = db.prepare.bind(db);
+    const spy = vi.spyOn(db, "prepare").mockImplementation(sql => { statements.push(sql); return prepare(sql); });
+    try {
+      await body(countryPath);
+      expect(statements.filter(sql => sql.includes("FROM browse_pages"))).toHaveLength(1);
+      const cards = statements.filter(sql => sql.includes("FROM copies c"));
+      expect(cards).toHaveLength(1);
+      expect(cards[0]).toContain("LIMIT ? OFFSET ?");
+      expect(cards[0]).toContain("(SELECT count(*) FROM units WHERE document = c.document) AS pages");
+      expect(statements.filter(sql => sql.startsWith("SELECT id, data FROM projects"))).toHaveLength(1);
+    } finally { spy.mockRestore(); }
+  });
+
 });

@@ -5,6 +5,7 @@ import { jsx } from "hono/jsx";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
 import { catalogue } from "../src/archive/catalogue";
+import archiveCases from "../src/archive/cases.json";
 import { Field } from "../src/design/components";
 import { jsonLd, Shell } from "../src/design/shell";
 import { descriptions } from "../src/discovery/site";
@@ -26,7 +27,7 @@ const eggs: Record<string, RegExp[]> = {
   "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],
   "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
-  "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/, /^\.\.\/test\/discoverability\.test\.ts$/],
+  "washington-1952": [/^\.\.\/test\/design\.test\.ts$/, /^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/, /^\.\.\/test\/discoverability\.test\.ts$/],
   "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/],
   "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/],
   "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
@@ -41,7 +42,52 @@ const eggs: Record<string, RegExp[]> = {
 };
 // Registry data, written by whoever maintains the registry, shown as written on /work (P175).
 const workRegistryData = async (html: string) => { const cases = (await elements(html, ".case-chip")).map(el => el.text.trim()); return new HTMLRewriter().on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } }).on('input[name="q"]', { element(el) { if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value"); } }).transform(new Response(html)).text(); };
-const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
+// P270 permits registry case names in their own page identity and in links to case pages only.
+async function caseRegistryData(html: string, requestPath?: string) {
+  const rows = (await testEnv().DB.prepare("SELECT path, value FROM browse_pages WHERE kind = ?")
+    .bind("case").all<{ path: string; value: string }>()).results;
+  const canonical = (await elements(html, 'link[rel="canonical"]'))[0]?.attrs.href;
+  const paths = [canonical, requestPath].filter((path): path is string => !!path)
+    .map(path => new URL(path, origin).pathname).filter(path => /^\/cases\/[^/]+$/.test(path));
+  const page = rows.find(row => paths.includes(row.path));
+  const reader = new HTMLRewriter().on('a[href^="/cases/"]', {
+    element(el) { el.removeAttribute("href"); },
+    text(chunk) {
+      chunk.replace(rows.reduce((text, row) => text.replaceAll(row.value, "")
+        .replaceAll(row.value.replace(/\s*\(\d{4}\)$/, ""), ""), chunk.text));
+    },
+  });
+  if (page) {
+    const strip = (text: string) => text.replaceAll(page.value, "");
+    reader.on("h1, title, .sg-head, .crumbs", { text(chunk) { chunk.replace(strip(chunk.text)); } })
+      .on('link[rel="canonical"]', { element(el) {
+        if (new URL(el.getAttribute("href") ?? "", origin).pathname === page.path) el.removeAttribute("href");
+      } })
+      .on('meta[name="description"]', { element(el) { el.setAttribute("content", strip(el.getAttribute("content") ?? "")); } });
+  }
+  let structuredData = "";
+  reader.on('script[type="application/ld+json"]', {
+    element() { structuredData = ""; },
+    text(chunk) {
+      structuredData += chunk.text;
+      if (!chunk.lastInTextNode) { chunk.remove(); return; }
+      const text = JSON.stringify(JSON.parse(structuredData, (_key, value) => {
+        if (value && typeof value === "object") for (const row of rows) {
+          const address = new RegExp(`^(?:[a-zA-Z][a-zA-Z\\d+.-]*://[^/?#]+)?${row.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+          const links = ["url", "item"].filter(key => typeof value[key] === "string" && address.test(value[key]));
+          if (JSON.stringify(value.name) === JSON.stringify(row.value) && links.length) {
+            delete value.name;
+            for (const key of links) delete value[key];
+          }
+        }
+        return value;
+      }));
+      chunk.replace(page ? text.replaceAll(page.value, "").replaceAll(page.path, "") : text);
+    },
+  });
+  return reader.transform(new Response(html)).text();
+}
+const squash = (text: string) => text.toLowerCase().replace(/[-_\s()]/g, "");
 
 function namesInText(text: string) {
   const squashed = squash(text);
@@ -86,8 +132,9 @@ async function elements(html: string, selector: string) {
 
 type Match = Awaited<ReturnType<typeof elements>>[number];
 
-async function eggsInPage(html: string, svg = false, catalogueNames = false, work = false) {
+async function eggsInPage(html: string, svg = false, catalogueNames = false, work = false, requestPath?: string) {
   if (work) html = await workRegistryData(html);
+  html = await caseRegistryData(html, requestPath);
   // Holders’ own catalogue names are not project-chosen eggs.
   if (catalogueNames) for (const primary of catalogue.collections) for (const name of [primary.english, primary.original, primary.holder]) {
     if (name) html = html.replaceAll(name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"), "");
@@ -618,4 +665,54 @@ describe("raw colour", () => {
       if (!/\/v[1-5]\/tokens\.css$/.test(file)) expect(rawColours(file, css), file).toEqual([]);
     }
   });
+});
+
+// Mutation: caseRegistryData exempts whole pages, non-case identities, hub JSON-LD or card titles, or fails to exempt case identities and links.
+it("Case names from data are allowed in page identities and links while card titles are still scanned", async () => {
+  const env = testEnv(), db = env.DB, S = 1_800_000_000;
+  const name = "Washington (1952)", path = "/cases/washington-1952";
+  const collection = "us-records", file = collection + "/reports", document = file + "/d001";
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at) VALUES (?, ?, ?, ?, ?, ?)`)
+    .bind(collection, "collection", "open", JSON.stringify({ title: "Public records", holder: "Public office", language: "en" }), "fixture", 0).run();
+  await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, ?, ?)").bind(file, collection, 0, 1).run();
+  await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(file + "/p001", collection, file, document, 1, "not_started", "publish", "none", 0, 0).run();
+  await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, country, language, finished_at, title, named_case, tags)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(document, 1, 1, "ready", S, collection, "US", "en", S, "Public report", name, JSON.stringify([{ kind: "case", text: name }])).run();
+  for (const [address, kind, value] of [[path, "case", name], ["/sightings", "hub", ""]]) {
+    await db.prepare(`INSERT INTO browse_pages (path, kind, value, documents, indexable, header, members, lastmod, snapshot)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(address, kind, value, 1, 1, JSON.stringify({ first: 1952, last: 1952, unidentified: 1, places: [], facets: {} }), "fixture", S, S).run();
+  }
+  const item = { name: "Washington", year: "1952", query: "capital report", collections: [collection], checked: "2026-12-04" };
+  const mutable = archiveCases as typeof item[];
+  mutable.push(item);
+  try {
+    for (const address of [path, "/sightings", "/archive?by=case", "/archive/" + document]) {
+      const response = await app.request(origin + address, undefined, env);
+      expect(response.status, address).toBe(200);
+      const html = await response.text();
+      if (address === path) {
+        expect((await elements(html, "h1"))[0].text).toBe("Washington (1952): UFO sighting records");
+        expect((await elements(html, "title"))[0].text).toBe("Washington (1952): UFO sighting records · Still Alone");
+      }
+      // The hub's JSON-LD case links are exempt; other names remain scanned.
+      expect(await eggsInPage(html, false, address.startsWith("/archive"), false, address), address)
+        .toEqual([]);
+    }
+    expect(await eggsInPage(await caseRegistryData(`<html><script type="application/ld+json">{"name":${JSON.stringify(name)}}</script></html>`, "/sightings"))).toContain("text: washington-1952");
+    await db.prepare("UPDATE copies SET title = ? WHERE document = ?").bind("Washington 1952", document).run();
+    const html = await (await app.request(origin + path, undefined, env)).text();
+    expect(await eggsInPage(html)).toContain("text: washington-1952");
+    await db.prepare("UPDATE copies SET title = ? WHERE document = ?").bind(name, document).run();
+    const response = await app.request(origin + "/archive/" + document, undefined, env);
+    expect(response.status).toBe(200);
+    const documentHtml = await response.text();
+    expect((await elements(documentHtml, "h1"))[0].text).toBe(name);
+    expect(await eggsInPage(documentHtml)).toContain("text: washington-1952");
+    expect(namesInText((await elements(await caseRegistryData(documentHtml), "h1"))[0].text))
+      .toContain("washington-1952");
+  } finally { mutable.splice(mutable.indexOf(item), 1); }
 });

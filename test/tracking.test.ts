@@ -106,7 +106,13 @@ const reviewedRoutes = [
   ["GET /archive/:project/:file/:page/:line", "Public archive line address; no secret link or email."],
   ["GET /archive/_scan", "Page and small display copies of scans the registry lets the site show; signed-in only on staging, with no secret link or email."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
+  ["GET /cases/:slug", "Public case page of published documents; no secret link or email."],
   ["GET /join/:token", "Only sets the invite cookie and redirects to /join; it renders no page, so no measurement loader runs on it."],
+  ["GET /sightings/conclusion/:conclusion", "Public browse page of published documents; no secret link or email."],
+  ["GET /sightings/decade/:decade", "Public browse page of published documents; no secret link or email."],
+  ["GET /sightings/place/:country", "Public browse page of published documents; no secret link or email."],
+  ["GET /sightings/place/us/:state", "Public browse page of published documents; no secret link or email."],
+  ["GET /sightings/year/:year", "Public browse page of published documents; no secret link or email."],
   ["GET /team/:id", "Public team page: team name, description, member handles and published points; no secret link, key or email."],
 ];
 

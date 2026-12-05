@@ -1,3 +1,5 @@
+import { descriptionColumns, type DescriptionRow } from "../discovery/fields";
+import { caseSlug } from "../discovery/places";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { parse as yaml } from "yaml";
@@ -16,7 +18,7 @@ import { catalogue } from "./catalogue";
 import mappings from "./projects.json";
 import { copyIcon } from "./art";
 
-type PageRow = { id: string; holder_page: number; scan_use: string; holder_url: string | null;
+type PageRow = DescriptionRow & { id: string; holder_page: number; scan_use: string; holder_url: string | null;
   scan_page_sha256: string | null; scan_small_sha256: string | null; tags: string | null;
   title: string | null; title_en: string | null; date: string | null; issuer: string | null;
   copy_state: string | null; copy_commit: string | null; ref: string | null; at: number | null; detail: string | null };
@@ -235,7 +237,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const state = await documentState(c.env.DB, document);
   if (!state.found) return archiveNotFound(c);
   const { results: pages } = await c.env.DB.prepare(`SELECT u.id, u.holder_page, u.scan_use, u.holder_url, u.scan_page_sha256, u.scan_small_sha256,
-    c.title, c.title_en, c.date, c.issuer, c.tags, c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
+    ${descriptionColumns.map(column => "c." + column).join(", ")}, c.tags, c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
     FROM units u LEFT JOIN copies c ON c.document = u.document AND c.revision = 1
     LEFT JOIN events e ON e.kind = 'finished' AND e.idem_key = 'publication:' || u.document || ':1'
     WHERE u.document = ? AND u.file = ? AND u.collection = ?
@@ -244,6 +246,21 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const metadata = JSON.parse(project.data) as { title: string; holder: string; language: string };
   const published = state.state === "published", row = pages[0];
   const description = readDescription(row), title = description.title || document, canonical = new URL(path(document), c.req.url).href;
+  const year = row.event_date?.match(/^\d{4}/)?.[0];
+  const yearPath = year ? "/sightings/year/" + year : "";
+  const countryPath = row.sighting_country ? "/sightings/place/" + row.sighting_country.toLowerCase() : "";
+  const statePath = row.sighting_country === "US" && /^US-[A-Z]{2}$/.test(row.region ?? "")
+    ? "/sightings/place/us/" + row.region!.slice(3).toLowerCase() : "";
+  const casePath = row.named_case ? "/cases/" + caseSlug(row.named_case) : "";
+  // The third path chooses the state when it exists, otherwise its country.
+  const browsePaths = new Set((await c.env.DB.prepare(`SELECT path FROM browse_pages WHERE path IN
+    (?, ?, coalesce((SELECT path FROM browse_pages WHERE path = ?), ?))`)
+    .bind(yearPath, casePath, statePath, countryPath).all<{ path: string }>()).results.map(row => row.path));
+  const tagLink = (kind: string, text: string) => {
+    if (kind === "organisation" || kind === "person") return "/archive?" + new URLSearchParams({ q: text });
+    const target = kind === "date" ? yearPath : kind === "case" ? casePath : browsePaths.has(statePath) ? statePath : countryPath;
+    return browsePaths.has(target) ? target : null;
+  };
   let event: Event | null = null;
   if (published && row.ref && row.at !== null) {
     let pr: number | null = null;
@@ -304,7 +321,10 @@ export async function archiveDocument(c: Context<AccountEnv>) {
         <div class="addr-box"><span class="addr-l" id="addrL">Permanent address</span><div class="addr"><code id="addrCode" tabindex={0} aria-labelledby="addrL">{canonical}</code>
           <button class="copy-ico" id="addrCopy" type="button" aria-label="Copy the address">{raw(copyIcon)}</button></div><p class="addr-note">Every page and line has its own address. Click a line number to copy it.</p>
           <p id="copyStatus" role="status" /></div></div>
-      {!!description.tags?.length && <div class="tags" id="tags">{description.tags.map(tag => <a class="tg" href={"/archive?" + new URLSearchParams({ q: tag.text })}><small>{tag.kind}</small>{tag.text}</a>)}</div>}</header>
+      {!!description.tags?.length && <div class="tags" id="tags">{description.tags.map(tag => {
+        const href = tagLink(tag.kind, tag.text), inner = <><small>{tag.kind}</small>{tag.text}</>;
+        return href ? <a class="tg" href={href}>{inner}</a> : <span class="tg">{inner}</span>;
+      })}</div>}</header>
       {published && <div class="wrap"><details class="record"><summary><span class="rec-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6zM8.6 12.2l2.4 2.4 4.4-4.6" /></svg></span>
         <span class="rec-line">{recordLine}</span><span class="rec-more"><span class="rm-t">How this text was made</span> <span aria-hidden="true">⌄</span></span></summary>
         <div class="rec-body"><div class="rec-cols"><div><RecordDetails audit={audit} comparisons={comparisons} english={inEnglish} /></div>

@@ -218,6 +218,8 @@ describe("Document page", () => {
     html = await (await get()).text(); expect(words(html)).toContain("Invented title English title");
     expect(words(html)).toContain("1977-10-12 · Invented issuer · Invented office · 2 pages · Portuguese");
     expect(html).toContain('id="tags"'); expect(html).toContain("Invented place"); expect(html).toContain("Invented case");
+    expect(html).toContain('<span class="tg"><small>place</small>Invented place</span>');
+    expect(html).toContain('<span class="tg"><small>case</small>Invented case</span>');
   });
   it("D16 A published Document has a canonical head without queries and safe structured data", async () => {
     await publish(); await db.prepare("UPDATE copies SET title = ? WHERE document = ?").bind("Invented </script> & title", document).run();
@@ -940,6 +942,7 @@ describe("Archive Browse and results", () => {
     expect(text(html)).toContain("No collection is open in France yet.");
     expect(html).toContain('href="/archive?by=collection"'); expect(html).toContain('href="/archive?by=case"');
     expect(html).toContain('href="/archive?country=br"');
+    expect(html).not.toContain('class="door" href="/sightings"');
     expect(text(await request("/archive?by=case"))).toContain("No named cases listed yet.");
   });
   it("B04 stale and failed totals leave the catalogue and rows readable", async () => {
