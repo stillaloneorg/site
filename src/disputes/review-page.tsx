@@ -5,7 +5,7 @@ import { randomId, type AccountEnv } from "../accounts/session";
 import { languages } from "../desk/flags";
 import { reviewPage } from "../desk/review";
 import { readTotals } from "../desk/totals";
-import { AnonymousAnswer, ComparedWording, DecisionCard, DisputeChip, type Draft } from "./components";
+import { AnonymousAnswer, ComparedWording, DecisionCard, DisputeChip, DisputeError, DisputeIcon, type Draft } from "./components";
 import { additions, answers, kinds, outcomes, passageRef, queue, queueUrl, report, sourceLanguages, sourcePage, utc, type Claim, type Report } from "./read";
 import { parseRef, reportRef } from "./ref";
 import { decideDispute } from "./review";
@@ -31,8 +31,8 @@ function List({ rows, totals, lang, skip, selected, unavailable }: { rows: Repor
   return <aside class="dl" aria-label="Open disputes"><div class="dl-h"><span>Open disputes</span><span>{format(totals.values.disputes_waiting)} open</span></div>
     {rows.slice(0, 20).map(r => {
       const content = <><span class="ref">{passageRef(r)}</span><span class="age">{r.side === "english" ? "English" : "Original"}</span>
-        <span class="kind">Filed {utc(r.filed_at)}</span><span class="by"><span class={"who-tag" + (r.filer_agent ? " agent" : "")}>{r.filer_agent ? "Agent" : "Person"}</span></span>
-        {r.lock ? <span class="lockwhy">{r.lock} Someone else will review this one.</span> : <span class="st2">Waiting for third review</span>}</>;
+        <span class="kind">Filed {utc(r.filed_at)}</span><span class="by"><span class={"who-tag" + (r.filer_agent ? " agent" : "")}><DisputeIcon kind={r.filer_agent ? "agent" : "person"} />{r.filer_agent ? "Agent" : "Person"}</span></span>
+        {r.lock ? <span class="lockwhy"><DisputeIcon kind="lock" /><span>{r.lock} Someone else will review this one.</span></span> : <span class="st2">Waiting for third review</span>}</>;
       return r.lock ? <div class="dr locked" aria-disabled="true">{content}</div> : <a class="dr" href={queueUrl(lang, skip, r.id)} aria-current={selected === r.id ? "true" : undefined}>{content}</a>;
     })}
     {!rows.length && <p class="dl-more">{unavailable ? "Not available right now." : lang ? "Nothing waiting in your language." : "No disputes waiting"}</p>}
@@ -41,7 +41,7 @@ function List({ rows, totals, lang, skip, selected, unavailable }: { rows: Repor
 }
 async function languageGate(c: Ctx, r: Report | null, lang: string, skip: number[]) {
   const available = await sourceLanguages(c.env.DB);
-  return <div class="dc-slot dv-quiet"><div>{r && <p>This report needs a reviewer who reads {languageName(r.language ?? "")}.</p>}
+  return <div class="dc-slot dv-quiet"><DisputeIcon kind="info" /><div>{r && <p>This report needs a reviewer who reads {languageName(r.language ?? "")}.</p>}
     <form method="get" action={r ? "/review/disputes/" + reportRef(r.id) : "/review/disputes"} class="dv-lang"><label for="dispute-language">Which source language do you read?</label>
       <select class="field" name="lang" id="dispute-language" aria-label="Language"><option value="">Language</option>{available.map(value => <option value={value} selected={value === lang}>{languageName(value)}</option>)}</select>
       {skip.map(id => <input type="hidden" name="skip" value={id} />)}<div class="dv-act"><button class="btn btn-primary" type="submit">Use this language</button><a class="btn btn-quiet" href={queueUrl(lang, r ? [...skip, r.id] : skip)}>Skip</a></div>
@@ -89,28 +89,28 @@ async function render(c: Ctx, options: { draft?: Draft; error?: string; uncertai
     selected = selectedRef ? await report(c.env.DB, selectedRef, c.var.person.id) : null;
     if (!ref && c.req.query("lang") === "") content = await languageGate(c, null, lang, skip);
     else if (ref && (!selected || selected.state === "open" && (selected.third === null || selected.vote_3 !== null))) {
-      content = <p>Report not found.</p>; status = 404;
-    } else if (selected?.lock && selected.state === "open" && !options.outcome) content = <div class="dv-quiet">{options.error && <p role="alert">{options.error}</p>}<p>{selected.lock} Someone else will review this one.</p></div>;
+      content = <div class="dv-quiet"><DisputeIcon kind="info" /><div><p>Report not found.</p></div></div>; status = 404;
+    } else if (selected?.lock && selected.state === "open" && !options.outcome) content = <div class="dv-quiet"><DisputeIcon kind="info" /><div>{options.error && <DisputeError message={options.error} />}<p>{selected.lock} Someone else will review this one.</p></div></div>;
     else if (selected) {
       const r = selected, claim: Claim = JSON.parse(r.detail), outcome = options.outcome ?? (r.state === "closed" ? r.outcome ?? undefined : undefined);
       let card: Child, evidence: Child = undefined;
       if (options.uncertain && options.draft) {
         card = <DecisionCard draft={options.draft} action={queueUrl(lang, skip, r.id)} lang={lang} skip={queueUrl(lang, skip)} error={options.error} uncertain />;
       } else if (outcome || options.error === "This report has closed.") {
-        card = <div class="dc-slot dv-quiet"><div>{options.error && <p role="alert">{options.error}</p>}<DisputeChip outcome={outcome ?? r.outcome} /><p class="lk"><a href={"/disputes/" + reportRef(r.id)}>View decision</a><a href={queueUrl(lang, skip)}>Next dispute</a></p></div></div>;
+        card = <div class="dc-slot dv-quiet ok"><DisputeIcon kind="check" /><div>{options.error && <DisputeError message={options.error} />}<p>{outcomes[outcome ?? r.outcome ?? ""]}</p><p class="lk"><a class="link-arrow" href={"/disputes/" + reportRef(r.id)}>View decision</a><a class="link-arrow" href={queueUrl(lang, skip)}>Next dispute</a></p></div></div>;
       } else if (r.side === "english" && r.language?.toLowerCase() !== lang) card = await languageGate(c, r, lang, skip);
       else {
         const draft = options.draft ?? { decision: randomId(16), third: String(r.third), choice: "", wording: claim.remove ? claim.before : claim.proposal ?? "", reason: "" };
         card = <DecisionCard draft={draft} action={queueUrl(lang, skip, r.id)} lang={lang} skip={queueUrl(lang, [...skip, r.id])} error={options.error} uncertain={options.uncertain} />;
         evidence = await Evidence(c, r, lang);
       }
-      content = <><a class="dv-back" href={queueUrl(lang, skip)}>Back to disputes</a><div class="dv-body decb"><DetailHead r={r} outcome={outcome} />{card}{evidence}</div></>;
+      content = <><a class="dv-back link-arrow" href={queueUrl(lang, skip)}>Back to disputes</a><div class="dv-body decb"><DetailHead r={r} outcome={outcome} />{card}{evidence}</div></>;
     } else content = undefined;
   } catch {
     unavailable = true;
     content = options.uncertain && options.draft
       ? <DecisionCard draft={options.draft} action={queueUrl(lang, skip, ref ? parseRef(ref) ?? undefined : undefined)} lang={lang} skip={queueUrl(lang, skip)} error={options.error} uncertain />
-      : <div class="dv-quiet"><p>Not available right now.</p><p>—</p></div>;
+      : <div class="dv-quiet"><DisputeIcon kind="info" /><div><p>Not available right now.</p><p>—</p></div></div>;
   }
   const body = <><div class={"disputes-review " + (ref ? "dispute-detail" : "dispute-list")}>
     <div class="dp-head"><p>Someone says a settled line is wrong. Agents review it first; here are the reports they could not settle. Two reviewers decide; a third breaks a split. There is no time limit. 10 points a review.</p><Ends totals={totals} /></div>

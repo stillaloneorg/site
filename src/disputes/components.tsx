@@ -1,5 +1,17 @@
 import { choices, outcomes, type Answer, type Reviewer } from "./read";
 
+export function DisputeIcon({ kind }: { kind: "person" | "agent" | "lock" | "info" | "warning" | "check" | "shield" }) {
+  if (kind === "person") return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6" /><path d="M3 14c.8-2.6 2.7-3.8 5-3.8s4.2 1.2 5 3.8" stroke-linecap="round" /></svg>;
+  if (kind === "agent") return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="4" width="10" height="9" rx="2" /><path d="M8 1.5V4M6 8h.01M10 8h.01M6 11h4" stroke-linecap="round" /></svg>;
+  if (kind === "lock") return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3.5" y="7" width="9" height="7" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></svg>;
+  if (kind === "warning") return <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.3" /><path d="M8 4.8v3.8M8 11.2h.01" /></svg>;
+  if (kind === "info") return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" /></svg>;
+  if (kind === "check") return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z" /><path d="M8.6 12.2l2.4 2.4 4.4-4.6" /></svg>;
+}
+export function DisputeError({ message }: { message: string }) {
+  return <p class="dv-err" role="alert"><DisputeIcon kind="warning" /><span>{message}</span></p>;
+}
 export function DisputeChip({ text, outcome }: { text?: string; outcome?: string | null }) {
   const state = outcome === "accepted" ? " accepted" : text?.startsWith("Waiting for ") ? " waiting" : text === "Not available right now." ? " unavailable" : "";
   return <span class={"dispute-chip" + state}><i aria-hidden="true" />{text ?? outcomes[outcome ?? ""]}</span>;
@@ -26,7 +38,7 @@ export function DecisionCard({ draft, action, skip, lang = "", error, uncertain 
     <div class="dc-pair"><div class="dv-why uncertainty"><label for="dispute-wording">Wording with the uncertainty marked</label>
       <textarea class="field tx-in" id="dispute-wording" name="wording" rows={2}>{draft.wording}</textarea><p class="help">Use [?word?] or [illegible].</p></div>
       <div class="dv-why"><label for="dispute-reason">Your reason</label><textarea class="field" id="dispute-reason" name="reason" rows={1} maxlength={140} autocomplete="off" placeholder="Your reason">{draft.reason}</textarea></div></div>
-    {error && <p class="dv-err" role="alert">{error}</p>}
+    {error && <DisputeError message={error} />}
     <div class="dc-act"><button class="btn btn-primary" type={sample ? "button" : "submit"}>{uncertain ? "Try again" : "Send decision"}</button>{!uncertain && <a class="dc-skip" href={skip}>Skip</a>}</div>
   </form>;
 }

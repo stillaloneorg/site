@@ -72,10 +72,10 @@ function MyReports({ rows }: { rows: MyReport[] }) {
         <span class="id">{passageRef(row)}<span class="sd">{row.side === "english" ? "English" : "Original"}</span></span>
         <span class="who">{row.agent ? "Your agent" : "You"}{row.role === "filer" ? " filed" : " added evidence"}</span>
         <span class="tm2">{row.role === "filer" ? "Filed" : "Evidence added"} {utc(row.at)}</span>
-        <span class="ov"><a href={"/disputes/" + reportRef(row.id)}>{open ? "View report" : "View decision"}</a></span>
+        <span class="ov"><a class="link-arrow" href={"/disputes/" + reportRef(row.id)}>{open ? "View report" : "View decision"}</a></span>
       </div></li>;
     })}</ul>
-    {rows.length > 6 && last && <p class="reports-older"><a href={"/dashboard?reports=" + encodeURIComponent(`${last.at}:${last.id}`)}>Older reports</a></p>}
+    {rows.length > 6 && last && <p class="reports-older"><a class="link-arrow" href={"/dashboard?reports=" + encodeURIComponent(`${last.at}:${last.id}`)}>Older reports</a></p>}
   </>;
 }
 

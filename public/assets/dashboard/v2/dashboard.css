@@ -59,7 +59,11 @@ main .fi{min-width:0;max-width:100%}
 .mr-b .mk.op{border-color:var(--action);background:var(--action)}
 .mr-b .mk.ac{border-color:var(--live);background:var(--live)}
 .mr-b .mk.kp{background:linear-gradient(90deg,var(--text-2) 50%,transparent 50%)}
-.mr-b .id{display:block;margin-top:4px}
+.mr-b .id{display:block;margin-top:4px;font:500 12.5px/1.45 var(--mono);letter-spacing:-.02em;overflow-wrap:anywhere}
+.mr .link-arrow,.reports-older .link-arrow{font-weight:500;display:inline-flex;align-items:center;gap:6px;border-radius:4px}
+.mr .link-arrow::after,.reports-older .link-arrow::after{content:"→";transition:transform .15s}
+.mr .link-arrow:hover::after,.reports-older .link-arrow:hover::after{transform:translateX(3px)}
+.reports-older .link-arrow{font-size:14px}
 .reports-older{text-align:right;font-size:13px}
 .dispute-notice{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;align-items:start;padding-top:var(--space-3);border-top:1px solid var(--angel-hair);font-size:13.5px;line-height:1.45}
 .dispute-notice>svg{width:28px;height:28px;display:block}
