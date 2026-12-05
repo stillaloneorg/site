@@ -10,6 +10,8 @@ const counts = {
   collections_open: "(SELECT count(*) FROM projects WHERE kind = 'collection' AND state = 'open')",
   science_open: "(SELECT count(*) FROM projects WHERE kind <> 'collection' AND state = 'open')",
   pages_known: "count(*)",
+  science_people_waiting: `(SELECT count(*) FROM science_items i JOIN projects p ON p.id = i.project
+    WHERE i.state = 'person' AND p.kind = 'checking' AND p.state = 'open')`,
   pages_read_once: "count(*) FILTER (WHERE state <> 'not_started')",
   pages_read_twice: "count(*) FILTER (WHERE state IN ('read_twice', 'waiting', 'finished'))",
   pages_unread: `count(*) FILTER (WHERE state IN ('not_started', 'read_once') AND text_use = 'publish' AND scan_use <> 'none'
@@ -43,6 +45,30 @@ const counts = {
   second_waiting_day: "count(*) FILTER (WHERE state = 'read_once' AND a_at <= ?1 - 86400)",
 };
 
+// Aggregate parents separately from items so a parent with many items contributes its units once.
+const science = `(SELECT json_group_object('science_' || figures.key || ':' || p.id, figures.value)
+  FROM projects p
+  LEFT JOIN (
+    SELECT i.project,
+      count(*) FILTER (WHERE i.state = 'person') AS people,
+      count(*) FILTER (WHERE b.published_at IS NOT NULL) AS raised,
+      count(*) FILTER (WHERE b.published_at IS NOT NULL AND i.final IS NOT NULL AND i.final <> 'more_evidence') AS checked,
+      count(*) FILTER (WHERE b.published_at IS NOT NULL AND i.lead = 1) AS unexplained
+    FROM science_items i JOIN science_batches b ON b.project = i.project AND b.batch = i.batch
+    WHERE i.project IN (SELECT id FROM projects WHERE kind = 'checking' AND state IN ('open', 'paused'))
+    GROUP BY i.project
+  ) items ON items.project = p.id
+  LEFT JOIN (
+    SELECT r.project, sum(r.units) AS searched
+    FROM science_parents r JOIN science_batches b ON b.project = r.project AND b.batch = r.batch
+    WHERE b.published_at IS NOT NULL AND r.status = 'searched'
+      AND r.project IN (SELECT id FROM projects WHERE kind = 'checking' AND state IN ('open', 'paused'))
+    GROUP BY r.project
+  ) parents ON parents.project = p.id
+  JOIN json_each(json_object('searched', coalesce(parents.searched, 0), 'raised', coalesce(items.raised, 0),
+    'checked', coalesce(items.checked, 0), 'unexplained', coalesce(items.unexplained, 0), 'people', coalesce(items.people, 0))) figures
+  WHERE p.kind = 'checking' AND p.state IN ('open', 'paused'))`;
+
 const names = Object.keys(counts);
 const fields = Object.entries(counts).map(([name, sql]) => `'${name}', ${sql}`).join(", ");
 type Values = Record<string, number | null>;
@@ -51,9 +77,9 @@ export async function publishTotals(db: D1Database, at: number) {
   const [previous, published] = await db.batch<{ data: string }>([
     db.prepare("SELECT data FROM totals WHERE id = 1"),
     db.prepare(`INSERT INTO totals (id, as_of, data)
-      SELECT 1, ?1, json_patch(json_object(${fields}), (SELECT json_group_object('lines_waiting:' || collection, n)
+      SELECT 1, ?1, json_patch(json_patch(json_object(${fields}), (SELECT json_group_object('lines_waiting:' || collection, n)
         FROM (SELECT lines.collection, count(*) AS n FROM lines JOIN units ON units.id = lines.unit
-          WHERE lines.status = 'open' AND units.text_use <> 'held' AND lines.collection IS NOT NULL GROUP BY lines.collection))) FROM units WHERE text_use <> 'held' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
+          WHERE lines.status = 'open' AND units.text_use <> 'held' AND lines.collection IS NOT NULL GROUP BY lines.collection))), ${science}) FROM units WHERE text_use <> 'held' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
       RETURNING data`).bind(at),
   ]);

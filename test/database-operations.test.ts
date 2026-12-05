@@ -52,7 +52,18 @@ it("The export can be read back into an empty database", async () => {
     VALUES ('portuguese-file/d001', 1, 'portuguese-file', 'stillaloneorg/archive-staging', 'failed', 'evidence', 40)`).run();
   await db.prepare("INSERT INTO stamp_files (night, path, sha256) VALUES (?, ?, ?)")
     .bind("2026-12-01", "br/br-test/INVENTED.0.0.2/d001.md", "a".repeat(64)).run();
-  const tables = ["stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  await db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at, branch, files, pr, head, pub_state, published_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind("ships", "first", "text", "accepted-blob", "{}", 10, "science/ships/first", "{}", 12, "head-blob", "merged", 50).run();
+  await db.prepare(`INSERT INTO science_parents (project, batch, parent, ref, status, units, usable, total, unit, domain)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind("ships", "first", "log-1", "Log 1", "searched", 1, 8, 10, "entries", "Sea").run();
+  await db.prepare(`INSERT INTO science_items (project, id, batch, parent, path, packet, audit, opened_at,
+    a_event, a_owner, a_family, a_model, a_class, state, final, lead, closed_event, closed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind("ships", "entry-1", "first", "log-1", "text", "{}", 1, 10, a.id, "reader-a", "claude", "claude-opus-5-5",
+      "weather", "closed", "weather", 0, a.id, 40).run();
+  const tables = ["stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events", "science_batches", "science_parents", "science_items", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -71,7 +82,7 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
@@ -174,8 +185,9 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     expect(saved.tables.team_requests).toBe(2);
 
     // Drop children first, then rerun the same migrations as the shared test setup; copies and passages are row 16's derived tables.
-    for (const table of ["copies", "passages", ...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours",
-      "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
+    // Row 27's tables are not exported and reference people, so they go first.
+    for (const table of ["withdrawals", "deletion_links", "account_exports", "copies", "passages", ...tables, "projects", "registry_files",
+      "registry_cursor", "collection_totals", "hours", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
     for (const table of [...tables].reverse()) {
@@ -203,7 +215,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 7, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 8, totals: 1,
   });
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'publication'")).toEqual([{
@@ -221,7 +233,7 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
     agents_24h: 0, documents_known: 0, collections_open: 0, science_open: 0,
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_unread: 0, lines_waiting: 0, lines_settled_today: 0,
-    english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null,
+    english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null, science_people_waiting: 0,
     documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null,
     ...Object.fromEntries(["claude", "gpt", "gemini", "grok", "muse", "other"].flatMap(f => [
       ["second_waiting_" + f, 0], ["second_oldest_wait_" + f, null], ["second_mean_wait_" + f, null]])),
