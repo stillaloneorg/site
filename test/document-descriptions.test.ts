@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { bundle, candidate, describedReadingSql, publish, ready, type Bundle } from "../src/desk/publication";
+import { translationFixtures } from "./translation-fixtures";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import {
   descriptionFile, descriptionKeys, factsSentence, settleDescription, siteOrigin,
@@ -810,5 +812,258 @@ describe("document descriptions: pages", () => {
       expect(readDescription({ ...row, ...values })).toMatchObject({ summary: factsSentence, summaryLine: "Summary built from the document's facts." });
     for (const values of [{ summary_source: null }, { summary_source: "unknown" }, { summary: "" }, { summary: "   " }])
       expect(readDescription({ ...row, ...values })).toMatchObject({ summary: null, summaryLine: null });
+  });
+});
+
+
+describe("document descriptions: publication", () => {
+  const collection = "us-description", file = collection + "/slips", document = file + "/d001";
+  const cases = ["Invented Lake (1960)"];
+  const agreed = description({ doc_type: "report", doc_date: "1960-12", sightings: "one", conclusion: "astronomical",
+    summary: "Report of lights." });
+  let environment: Awaited<ReturnType<typeof registryEnv>>, archive: FakeArchive;
+  let events: number[], pages: string[];
+  const row = () => db.prepare("SELECT * FROM description_checks WHERE document = ?").bind(document)
+    .first<{ pins: string; a_event: number; b_event: number; check: number | null; ready_at: number | null; opened_at: number }>();
+  const publication = () => db.prepare("SELECT * FROM publications WHERE document = ?").bind(document)
+    .first<{ state: string; reason: string; files: string; head: string }>();
+  const fixture = () => translationFixtures(() => environment);
+  const headers = (text: string) => Object.fromEntries(text.split("\n---\n")[0].split("\n").slice(1)
+    .map(line => { const colon = line.indexOf(": "); return [line.slice(0, colon), JSON.parse(line.slice(colon + 2))]; }));
+  function built(value: Awaited<ReturnType<typeof bundle>>): Bundle {
+    expect(value).not.toHaveProperty("refused"); expect(value).not.toHaveProperty("waiting");
+    if ("refused" in value || "waiting" in value) throw new Error("Unexpected publication result");
+    return value;
+  }
+  function descriptionText(value: Bundle) {
+    return new TextDecoder().decode(value.files.find(f => f.path.endsWith(".description.md"))!.bytes);
+  }
+  function gitDescription() {
+    const request = archive.writes.find(r => r.url.pathname.endsWith("/git/trees"))!;
+    const tree = (request.body as { tree: { path: string; content: string }[] }).tree;
+    return tree.find(f => f.path.endsWith(".description.md"))?.content;
+  }
+  async function tick(at = 2_000_000_000) {
+    await db.prepare(`INSERT INTO job_runs (job, last_attempt, last_success, outcome) VALUES ('registry', ?, ?, 'ok')
+      ON CONFLICT(job) DO UPDATE SET last_attempt = excluded.last_attempt, last_success = excluded.last_success`)
+      .bind(at, at).run();
+    return publish(environment, at, archive.fetch, 0);
+  }
+  async function source(a: Description | null = agreed, b: Description | null = a, language = "en", text = "Report of lights. UNIDENTIFIED FLYING OBJECTS.") {
+    const f = fixture();
+    const project = await f.project(collection, language);
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.famous_cases', json(?)) WHERE id = ?")
+      .bind(JSON.stringify(cases), collection).run();
+    const doc = await f.document(project, 1, 3); pages = doc.pages.map(p => p.page);
+    await db.prepare(`INSERT INTO registry_files (path, blob, "commit") VALUES (?, ?, ?)`)
+      .bind("projects/" + file + ".yaml", "b".repeat(40), "c".repeat(40)).run();
+    for (const [id, handle] of [["publication-a", "paper_reader"], ["publication-b", "cloud_reader"], ["publication-check", "lake_checker"]]) {
+      await crashTestDummy(id); await db.prepare("UPDATE people SET handle = ? WHERE id = ?").bind(handle, id).run();
+    }
+    const keys = [await f.agent("publication-agent-a", "publication-a", "grok", "invented-a"),
+      await f.agent("publication-agent-b", "publication-b", "gemini", "invented-b")];
+    await fooFighter("publication-agent-check", "publication-check", "gpt", "gpt-6.2-astra");
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+      VALUES ('publication-cut', 'publication-agent-a', ?, ?, 1, 1201, 2, 'cutting')`).bind(collection, file).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, item, n, detail)
+      VALUES (2, 'work', 'cutting', 'cut:publication-cut', ?, ?, 1, ?)`)
+      .bind(collection, file, JSON.stringify({ documents: { [document]: [11, 13] }, retired: [] })).run();
+    events = [];
+    for (const [i, key] of keys.entries()) {
+      const job = await f.deskReply(key, "ask", { project: collection });
+      expect(job.document).toBe(document); expect(job.pages).toHaveLength(3);
+      await f.deskReply(key, "send", { lease: job.lease, pages: job.pages!.map(p => ({ ...p, text })),
+        ...([a, b][i] === null ? {} : { description: [a, b][i] }) }, 200, "received");
+      events.push((await db.prepare("SELECT id FROM events WHERE idem_key = ? AND kind = 'lease'")
+        .bind(job.lease + ":ended").first<number>("id"))!);
+    }
+    if (language !== "en") {
+      for (const [i, family] of ["gpt", "claude", "gemini"].entries()) {
+        const key = await f.translator("publication-translator-" + i, family);
+        await db.prepare("UPDATE people SET handle = ? WHERE id = ?")
+          .bind("translation_reader_" + i, "publication-translator-" + i + "-owner").run();
+        const job = await f.deskReply(key, "ask", { project: collection });
+        await f.deskReply(key, "send", { lease: job.lease,
+          passages: job.passages.map(p => ({ id: p.id, text: "Air Force report of lights." })) }, 200, "received");
+      }
+    }
+    return doc;
+  }
+  async function sent(value: Description) {
+    const inserted = await db.prepare(`INSERT INTO events
+      (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
+      SELECT 1900000000, 'lease', 'submitted', 'publication-check:ended', 'publication-check', id, owner, family, model, ?, ?, ?
+      FROM agents WHERE id = 'publication-agent-check' RETURNING id`)
+      .bind(collection, document, JSON.stringify({ description: value })).first<number>("id");
+    await db.prepare('UPDATE description_checks SET "check" = ?, ready_at = 1900000000 WHERE document = ?')
+      .bind(inserted, document).run();
+  }
+  beforeEach(async () => {
+    environment = await registryEnv(); archive = new FakeArchive();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("the described-reading lookup uses the event key index", async () => {
+    for (const side of ["a", "b"]) {
+      const { results } = await db.prepare("EXPLAIN QUERY PLAN " + describedReadingSql)
+        .bind(side, document).all<{ detail: string }>();
+      const plan = results.map(row => row.detail).join("\n");
+      expect(plan).not.toMatch(/\bSCAN (?:t|s)\b/);
+      for (const alias of ["t", "s"]) {
+        expect(plan).toMatch(new RegExp(`SEARCH ${alias} USING INDEX \\S+ \\(kind=\\? AND idem_key=\\?\\)`));
+      }
+    }
+  });
+
+  it("Agreed fields settle with no extra job", async () => {
+    await source(); await tick();
+    expect(headers(gitDescription()!)["x-stillalone-facts"]).toMatchObject({ doc_type: "report", doc_date: "1960-12" });
+    expect(await row()).toBeNull(); expect((await publication())!.state).toBe("open");
+  });
+  it("The coarser date settles", async () => {
+    await source(agreed, { ...agreed, doc_date: "1960-12-06" }); await tick();
+    expect(headers(gitDescription()!)["x-stillalone-facts"].doc_date).toBe("1960-12"); expect(await row()).toBeNull();
+  });
+  it("A summary that fails the check is replaced by the other reader's", async () => {
+    await source({ ...agreed, summary: "UFO report." }, agreed); await tick();
+    expect(headers(gitDescription()!)).toMatchObject({ description: agreed.summary, "x-stillalone-summary": "r2" });
+  });
+  it("A summary is checked against the English", async () => {
+    await source({ ...agreed, summary: "Air Force report." }, agreed, "pt", "Registro de luzes."); await tick();
+    expect(headers(gitDescription()!)).toMatchObject({ description: "Air Force report.", "x-stillalone-summary": "r1" });
+  });
+  it("A description of another page set is not used", async () => {
+    await source();
+    await db.prepare("UPDATE units SET document = ? WHERE id = ?").bind(file + "/d002", pages[2]).run();
+    await tick(); expect(gitDescription()).toBeUndefined(); expect(await row()).toBeNull();
+    expect((await publication())!.state).toBe("open");
+  });
+  it("A document read without two descriptions is published without one", async () => {
+    await source(null, agreed); await tick();
+    expect(gitDescription()).toBeUndefined(); expect(await row()).toBeNull(); expect((await publication())!.state).toBe("open");
+  });
+  it("An agreed named case is linked with no check", async () => {
+    await source({ ...agreed, named_case: cases[0] }); await tick();
+    expect(headers(gitDescription()!)["x-stillalone-facts"].named_case).toBe(cases[0]); expect(await row()).toBeNull();
+  });
+  it("A split named case goes to the check", async () => {
+    await source({ ...agreed, named_case: cases[0] }, agreed); await tick();
+    expect(await row()).toMatchObject({ a_event: events[0], b_event: events[1], ready_at: null });
+    expect(await publication()).toBeNull(); expect(archive.pulls.size).toBe(0);
+    expect(await candidate(db)).toBeNull(); expect(await ready(db, document)).toBe(false);
+    await sent({ ...agreed, named_case: cases[0] }); await tick(2_000_000_060);
+    expect(headers(gitDescription()!)["x-stillalone-facts"].named_case).toBe(cases[0]);
+  });
+  it("A check cannot link a split named case it does not name", async () => {
+    await source({ ...agreed, named_case: cases[0] }, agreed); await tick(); await sent(agreed); await tick(2_000_000_060);
+    const h = headers(gitDescription()!); expect(h["x-stillalone-facts"].named_case).toBe(""); expect(h.tags).not.toContain(cases[0]);
+  });
+  it("The check settles a split with one reader", async () => {
+    await source(agreed, { ...agreed, conclusion: "not_stated" }); await tick(); await sent(agreed); await tick(2_000_000_060);
+    const h = headers(gitDescription()!);
+    expect(h["x-stillalone-facts"].conclusion).toBe("astronomical");
+    expect(h["x-stillalone-readings"].check).toEqual({ reader: "lake_checker", model: "gpt-6.2-astra", description: agreed });
+    expect(archive.commits.get((await publication())!.head)!.message).toContain("Co-authored-by: lake_checker");
+    await db.prepare("UPDATE people SET project = 1 WHERE id = 'publication-check'").run();
+    expect(built(await bundle(environment, document)).credits).not.toContain("lake_checker");
+    await db.prepare("UPDATE people SET project = 0, deleted_at = 1900000001 WHERE id = 'publication-check'").run();
+    const deleted = built(await bundle(environment, document));
+    expect(deleted.credits).not.toContain("lake_checker");
+    expect(headers(descriptionText(deleted))["x-stillalone-readings"].check.reader).toBe("former volunteer");
+  });
+  it("A check that agrees with neither leaves the field empty", async () => {
+    await source({ ...agreed, event_date: "1960-12-06" }, { ...agreed, event_date: "1960-12-05" });
+    await tick(); await sent({ ...agreed, event_date: "1960-11-30" }); await tick(2_000_000_060);
+    expect(headers(gitDescription()!)["x-stillalone-facts"].event_date).toBe("");
+  });
+  it.each(["en", "pt"])("The sixth file lands with the document (%s)", async language => {
+    await source(agreed, agreed, language); await tick(); const r = (await publication())!;
+    archive.verify(r.head); await tick(2_000_000_060); await tick(2_000_000_120);
+    const detail = JSON.parse((await db.prepare("SELECT detail FROM events WHERE kind = 'finished' AND document = ?")
+      .bind(document).first<string>("detail"))!);
+    expect(Object.keys(detail.files)).toHaveLength(language === "en" ? 6 : 7);
+    const path = Object.keys(detail.files).find(p => p.endsWith("/d001.description.md"))!;
+    expect(path).toBeDefined(); expect(detail.files[path]).toBe(await hash(gitDescription()!));
+    expect((await publication())!.state).toBe("merged");
+  });
+  it("a waiting tick spends the creation", async () => {
+    await source(agreed, { ...agreed, doc_type: "letter" });
+    const extra = await fixture().document({ collection, file }, 2, 1);
+    await fooFighter("reader-a", "publication-a", "grok", "invented-a");
+    await fooFighter("reader-b", "publication-b", "gemini", "invented-b");
+    await fixture().addPage(extra.pages[0], ["Report of lights.", "Report of lights."], 0, 2_000_000_010);
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+      VALUES ('publication-recut', 'publication-agent-a', ?, ?, 3, 1203, 4, 'cutting')`).bind(collection, file).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, item, n, detail)
+      VALUES (4, 'work', 'cutting', 'cut:publication-recut', ?, ?, 2, ?)`)
+      .bind(collection, file, JSON.stringify({ documents: { [document]: [11, 13], [extra.document]: [21, 21] }, retired: [] })).run();
+    await tick(); expect(await row()).not.toBeNull(); expect(await rows("SELECT * FROM publications")).toEqual([]);
+    expect(archive.pulls.size).toBe(0);
+    expect(await candidate(db)).toMatchObject({ document: extra.document });
+  });
+  it("overlapping ticks keep one check row", async () => {
+    await source(agreed, { ...agreed, doc_type: "letter" });
+    await db.prepare("INSERT INTO job_runs (job, last_attempt, last_success) VALUES ('registry', 2000000000, 2000000000)").run();
+    let arrived = 0, release!: () => void;
+    const both = new Promise<void>(resolve => { release = resolve; });
+    const scans = new Proxy(environment.SCANS, { get(target, property) {
+      if (property === "get") return async (key: string) => {
+        if (++arrived <= 2) { if (arrived === 2) release(); await both; }
+        return target.get(key);
+      };
+      const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const shared = { ...environment, SCANS: scans };
+    await Promise.all([publish(shared, 2_000_000_000, archive.fetch, 0), publish(shared, 2_000_000_000, archive.fetch, 0)]);
+    expect(await rows("SELECT * FROM description_checks")).toHaveLength(1); expect(await publication()).toBeNull();
+    const first = await row(); await tick(2_000_000_060); expect(await row()).toEqual(first); expect(archive.pulls.size).toBe(0);
+  });
+  it("a stale unsent check does not block and is re-pinned", async () => {
+    await source(agreed, { ...agreed, doc_type: "letter" }); await tick();
+    await db.prepare("UPDATE units SET settled_at = settled_at + 1 WHERE id = ?").bind(pages[0]).run();
+    expect(await candidate(db)).toMatchObject({ document }); expect(await ready(db, document)).toBe(true);
+    const previous = (await row())!; await tick(2_000_000_060); const next = (await row())!;
+    expect(JSON.parse(next.pins)[pages[0]]).toBe(JSON.parse(previous.pins)[pages[0]] + 1);
+    expect(next).toMatchObject({ ready_at: null, check: null, opened_at: 2_000_000_060 }); expect(await publication()).toBeNull();
+  });
+  it("a sent check whose pins changed is ignored and reopened", async () => {
+    await source(agreed, { ...agreed, doc_type: "letter" }); await tick(); await sent(agreed);
+    await db.prepare("UPDATE units SET settled_at = settled_at + 1 WHERE id = ?").bind(pages[0]).run();
+    await tick(2_000_000_060);
+    expect(await row()).toMatchObject({ check: null, ready_at: null, opened_at: 2_000_000_060 });
+    expect(await publication()).toBeNull(); expect(archive.pulls.size).toBe(0);
+  });
+  it.each(["a_event", "b_event"])("a sent check for another reader submission is ignored (%s)", async side => {
+    await source(agreed, { ...agreed, doc_type: "letter" }); await tick(); await sent(agreed);
+    await db.prepare("UPDATE description_checks SET " + side + " = 0 WHERE document = ?").bind(document).run();
+    await tick(2_000_000_060);
+    expect(await row()).toMatchObject({ a_event: events[0], b_event: events[1], check: null, ready_at: null });
+    expect(await publication()).toBeNull(); expect(archive.pulls.size).toBe(0);
+  });
+  it("an unsent check must pin exactly the current page set", async () => {
+    await source(agreed, { ...agreed, doc_type: "letter" }); await tick();
+    for (const pins of [{}, { ...JSON.parse((await row())!.pins), absent: 123 }]) {
+      await db.prepare("UPDATE description_checks SET pins = ? WHERE document = ?").bind(JSON.stringify(pins), document).run();
+      expect(await candidate(db)).toMatchObject({ document }); expect(await ready(db, document)).toBe(true);
+    }
+  });
+  it("the opening recovery path fails waiting evidence", async () => {
+    await source(agreed, { ...agreed, doc_type: "letter" });
+    await db.prepare(`INSERT INTO publications (document, revision, file, repository, branch, files, state, opened_at)
+      VALUES (?, 1, ?, 'stillaloneorg/archive-staging', 'publish/invented-opening', '{}', 'opening', 1999999990)`)
+      .bind(document, file).run();
+    await tick(); expect(await publication()).toMatchObject({ state: "failed", reason: "evidence" });
+    expect(archive.pulls.size).toBe(0); expect(await row()).toBeNull();
+  });
+  it.each([false, true])("the Git private-name sentinel stays only in raw descriptions when supplied (%s)", async supplied => {
+    const sentinel = "Invented Neral Voss";
+    await source({ ...agreed, sightings: "none", place: supplied ? sentinel : "" }, { ...agreed, sightings: "none" }, "en", "Report of lights. " + sentinel);
+    await tick(); const text = gitDescription()!, h = headers(text);
+    for (const [key, value] of Object.entries(h)) if (key !== "x-stillalone-readings") expect(JSON.stringify(value)).not.toContain(sentinel);
+    expect(JSON.stringify(h["x-stillalone-readings"]).includes(sentinel)).toBe(supplied);
+    expect(archive.blobs.size).toBeGreaterThan(0);
+    const tree = archive.writes.find(r => r.url.pathname.endsWith("/git/trees"))!.body as { tree: { path: string; content: string }[] };
+    expect(tree.tree.find(f => f.path.endsWith("/d001.md"))!.content).toContain(sentinel);
   });
 });

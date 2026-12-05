@@ -1,3 +1,4 @@
+import { descriptionFile, settleDescription, siteOrigin, validDescription } from "./describe";
 import { hash } from "../accounts/session";
 import { installationToken, repositoryFor } from "../registry/github";
 import { needsEnglish as englishLanguageSql } from "./reading";
@@ -6,6 +7,9 @@ import { write } from "./write";
 import { englishDocument, readSource, readTranslation } from "./translation";
 
 export type Refusal = { refused: "evidence" | "path" | "url" };
+export type Waiting = { waiting: {
+  document: string; collection: string; pins: Record<string, number>; a_event: number; b_event: number;
+} };
 export type Bundle = {
   document: string; file: string; collection: string; language: string | null; pages: string[];
   files: { path: string; bytes: Uint8Array; blob: string; sha256: string }[];
@@ -13,6 +17,15 @@ export type Bundle = {
 };
 type Environment = { DB: D1Database; SCANS: R2Bucket; ENVIRONMENT: string };
 type DocumentRow = { document: string; file: string; collection: string };
+
+export const describedReadingSql = `SELECT s.id, t.detail AS taken, s.detail AS submitted
+  FROM units u JOIN events w ON w.id = CASE ? WHEN 'a' THEN u.reading_a ELSE u.reading_b END
+    AND w.kind = 'work' AND w.action = 'reading'
+  JOIN events t ON t.kind = 'lease' AND t.action = 'taken'
+    AND t.idem_key = substr(w.idem_key, 9, length(w.idem_key) - 9 - length(u.id)) || ':taken'
+  JOIN events s ON s.kind = 'lease' AND s.action = 'submitted'
+    AND s.idem_key = substr(w.idem_key, 9, length(w.idem_key) - 9 - length(u.id)) || ':ended'
+  WHERE u.document = ? AND t.document = u.document ORDER BY u.holder_page`;
 
 export function needsEnglish(language: string | null): boolean {
   const value = (language ?? "").toLowerCase();
@@ -24,6 +37,11 @@ const readySql = `u.document <> u.file || '/d000' AND f.cut_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM units g INDEXED BY units_document WHERE g.document = u.document
     AND (g.settled_at IS NULL OR g.text_use IS NOT 'publish' OR g.state = 'finished'
       OR EXISTS (SELECT 1 FROM lines l WHERE l.unit = g.id AND l.status = 'open')))
+  AND NOT EXISTS (SELECT 1 FROM description_checks c WHERE c.document = u.document AND c.ready_at IS NULL
+    AND json_type(c.pins) = 'object'
+    AND (SELECT count(*) FROM json_each(c.pins)) = (SELECT count(*) FROM units g WHERE g.document = u.document)
+    AND NOT EXISTS (SELECT 1 FROM json_each(c.pins) pin LEFT JOIN units g ON g.id = pin.key AND g.document = u.document
+      WHERE g.id IS NULL OR g.settled_at IS NOT pin.value))
   AND (NOT (${englishLanguageSql}) OR (
     EXISTS (SELECT 1 FROM english e WHERE e.document = u.document)
     AND NOT EXISTS (SELECT 1 FROM english e WHERE e.document = u.document AND e.ready_at IS NULL)))`;
@@ -76,7 +94,7 @@ async function digestBytes(algorithm: "SHA-1" | "SHA-256", bytes: Uint8Array) {
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function bundle(env: Environment, document: string): Promise<Bundle | Refusal> {
+export async function bundle(env: Environment, document: string): Promise<Bundle | Refusal | Waiting> {
   const db = env.DB;
   const metadata = await db.prepare(`SELECT u.file, u.collection, p.data ->> '$.language' AS language
     FROM units u JOIN projects p ON p.id = u.collection WHERE u.document = ? LIMIT 1`)
@@ -253,6 +271,49 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
       englishAudit = { ready_at: round.ready_at!, ...(translators ? { translators, arbiter: arbiterId! } : {}),
         source_pages: sourcePages, blocks };
     }
+    // A description belongs to a whole-document lease, not just to any reading of one page.
+    async function describedReading(side: "a" | "b") {
+      const { results } = await db.prepare(describedReadingSql).bind(side, document)
+        .all<{ id: number; taken: string; submitted: string }>();
+      if (results.length !== original.length || results.some(row => row.id !== results[0].id)) return null;
+      const taken = JSON.parse(results[0].taken);
+      if (taken.describe !== true || !taken.pages || typeof taken.pages !== "object" || Array.isArray(taken.pages)
+        || Object.keys(taken.pages).length !== original.length || original.some(page => !Object.hasOwn(taken.pages, page.page))) return null;
+      const description = validDescription(JSON.parse(results[0].submitted).description);
+      if (!description) return null;
+      return { event: results[0].id, description, namedCases: Array.isArray(taken.named_cases)
+        && taken.named_cases.every((value: unknown) => typeof value === "string") ? taken.named_cases as string[] : [] };
+    }
+    let description: string | undefined;
+    let waiting: Waiting | undefined;
+    const a = await describedReading("a"), b = await describedReading("b");
+    if (a && b) {
+      const pins = Object.fromEntries(original.map(page => [page.page, page.evidence.settled_at]));
+      const checked = await db.prepare(`SELECT c.pins, e.person, e.model, e.detail FROM description_checks c
+        JOIN events e ON e.id = c."check" AND e.kind = 'lease' AND e.action = 'submitted'
+        WHERE c.document = ? AND c.ready_at IS NOT NULL AND c.a_event = ? AND c.b_event = ?`)
+        .bind(document, a.event, b.event).first<{ pins: string; person: string | null; model: string | null; detail: string }>();
+      let check: ReturnType<typeof validDescription> = null;
+      if (checked) {
+        let stored: unknown;
+        try { stored = JSON.parse(checked.pins); } catch { stored = null; }
+        if (stored && typeof stored === "object" && !Array.isArray(stored)
+          && Object.keys(stored).length === original.length
+          && original.every(page => (stored as Record<string, unknown>)[page.page] === pins[page.page])) {
+          check = validDescription(JSON.parse(checked.detail).description);
+        }
+      }
+      const settled = settleDescription({ a: a.description, b: b.description, check, namedCases: a.namedCases,
+        original: original.map(page => page.text).join("\n"),
+        english: needsEnglish(language) ? english.map(block => block.english).join("\n") : null, document });
+      if ("waiting" in settled) waiting = { waiting: { document, collection, pins, a_event: a.event, b_event: b.event } };
+      else {
+        if (check && !checked!.model) evidence();
+        description = descriptionFile({ settled, a: a.description, b: b.description,
+          check: check ? { reader: await handle(checked!.person), model: checked!.model!, description: check } : null,
+          namedCases: a.namedCases, origin: siteOrigin(env.ENVIRONMENT), document });
+      }
+    }
     // A page changed after the evidence read must not produce an apparently consistent snapshot.
     const { results: current } = await db.prepare(`SELECT id, settled_at FROM units WHERE document = ? ORDER BY holder_page`)
       .bind(document).all<{ id: string; settled_at: number | null }>();
@@ -261,13 +322,15 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
       || page.settled_at !== original[i].evidence.settled_at)) evidence();
     if (current.length !== original.length || current.some((page, i) => page.id !== original[i].page
       || page.settled_at !== original[i].evidence.settled_at)) evidence();
+    if (waiting) return waiting;
     const audit = { format: 1, document, revision: 1, language, readers, pages,
       ...(englishAudit ? { english: englishAudit } : {}), settlers: unique(settlers), deciders: unique(deciders) };
     const base = collection.slice(0, separator) + "/" + collection + "/" + name + "/";
     const number = last(document);
     const contents: Record<string, string> = { "file.yaml": json(fileYaml),
       [number + ".md"]: markdown, [number + ".raw-1.md"]: rawA, [number + ".raw-2.md"]: rawB,
-      [number + ".audit.json"]: json(audit), ...(englishAudit ? { [number + ".en.md"]: englishMarkdown } : {}) };
+      [number + ".audit.json"]: json(audit), ...(englishAudit ? { [number + ".en.md"]: englishMarkdown } : {}),
+      ...(description === undefined ? {} : { [number + ".description.md"]: description }) };
     const files = [];
     for (const path of Object.keys(contents).sort()) {
       const bytes = encoder.encode(contents[path]);
@@ -640,6 +703,7 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         return;
       }
       const built = await bundle(env, row.document);
+      if ("waiting" in built) { await update(row, "failed", "evidence"); return; }
       if ("refused" in built) { await update(row, "failed", built.refused); return; }
       if (built.branch !== row.branch || storedFiles(built) !== row.files) {
         const result = await db.prepare(`UPDATE publications SET branch = ?, files = ?, checked_at = ?
@@ -680,30 +744,42 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         document = next?.document;
         creationUsed = true;
         if (next && await ready(db, next.document)) {
-          await client();
-          const built = await bundle(env, next.document), refused = "refused" in built;
-          let claimed = false;
-          try {
-            const insert = await db.prepare(`INSERT INTO publications
-              (document, revision, file, repository, branch, files, state, reason, opened_at)
-              VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)`)
-              .bind(next.document, next.file, repository, refused ? null : built.branch,
-                refused ? null : storedFiles(built), refused ? "failed" : "opening", refused ? built.refused : null, at).run();
-            claimed = insert.meta.changes > 0;
-          } catch (error) {
-            // Only the claim's two uniqueness constraints are an overlapping tick, not a D1 outage.
-            if (!(error instanceof Error) || !/UNIQUE constraint failed: publications\.(document|file)/.test(error.message)) throw error;
-          }
-          if (claimed) {
-            changed.add(next.document);
-            if (!refused) {
-              const row: Publication = { ...next, revision: 1, repository, branch: built.branch, files: storedFiles(built),
-                state: "opening", reason: null, pr: null, head: null, landed: null, opened_at: at, checked_at: null };
-              try {
-                if (!await ready(db, next.document)) throw new Error("not ready");
-                await setCreated(row, await (await client()).create(built, row.opened_at));
-              } catch (error) {
-                if (error instanceof GitHubRefusal) await update(row, "failed", "github"); else throw error;
+          const built = await bundle(env, next.document);
+          if ("waiting" in built) {
+            const waiting = built.waiting;
+            await db.prepare(`INSERT INTO description_checks (document, collection, opened_at, pins, a_event, b_event)
+              VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (document) DO UPDATE SET
+                opened_at = excluded.opened_at, pins = excluded.pins, a_event = excluded.a_event, b_event = excluded.b_event,
+                "check" = NULL, ready_at = NULL
+              WHERE description_checks.pins IS NOT excluded.pins OR description_checks.a_event IS NOT excluded.a_event
+                OR description_checks.b_event IS NOT excluded.b_event`)
+              .bind(waiting.document, waiting.collection, at, JSON.stringify(waiting.pins), waiting.a_event, waiting.b_event).run();
+          } else {
+            await client();
+            const refused = "refused" in built;
+            let claimed = false;
+            try {
+              const insert = await db.prepare(`INSERT INTO publications
+                (document, revision, file, repository, branch, files, state, reason, opened_at)
+                VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)`)
+                .bind(next.document, next.file, repository, refused ? null : built.branch,
+                  refused ? null : storedFiles(built), refused ? "failed" : "opening", refused ? built.refused : null, at).run();
+              claimed = insert.meta.changes > 0;
+            } catch (error) {
+              // Only the claim's two uniqueness constraints are an overlapping tick, not a D1 outage.
+              if (!(error instanceof Error) || !/UNIQUE constraint failed: publications\.(document|file)/.test(error.message)) throw error;
+            }
+            if (claimed) {
+              changed.add(next.document);
+              if (!refused) {
+                const row: Publication = { ...next, revision: 1, repository, branch: built.branch, files: storedFiles(built),
+                  state: "opening", reason: null, pr: null, head: null, landed: null, opened_at: at, checked_at: null };
+                try {
+                  if (!await ready(db, next.document)) throw new Error("not ready");
+                  await setCreated(row, await (await client()).create(built, row.opened_at));
+                } catch (error) {
+                  if (error instanceof GitHubRefusal) await update(row, "failed", "github"); else throw error;
+                }
               }
             }
           }
