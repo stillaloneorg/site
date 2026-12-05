@@ -3,13 +3,13 @@ Steps marked **(Fred)** need his own sign-in; each is written in `docs/launch.md
 ## 1. Before anything
 
 - [x] 1.1 Fred approves the proposal and answers Questions 1 to 6 and the soft launch question; answers recorded in `design.md` → Answers (P270, P272, P274).
-- [ ] 1.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
-- [ ] 1.3 Read the landed state at build time: which of rows 16 to 33, `add-blue-book-images`, `add-third-agent-settling`, `add-discoverability` and `add-document-descriptions` are on `main`; the loader's refusal text; where row 21 keeps `launchDate`; whether the stamp's self-merge change landed; the migrations list. Each unmet dependency goes to Fred as passed, failed or to defer (D-2).
-- [ ] 1.4 Confirm on the account, with read-only commands, the D1 Time Travel commands and window and the included allowances of the Workers paid plan, D1 and R2; record each with its source in `docs/launch-rehearsal.md`.
+- [x] 1.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
+- [x] 1.3 Read the landed state at build time: which of rows 16 to 33, `add-blue-book-images`, `add-third-agent-settling`, `add-discoverability` and `add-document-descriptions` are on `main`; the loader's refusal text; where row 21 keeps `launchDate`; whether the stamp's self-merge change landed; the migrations list. Each unmet dependency goes to Fred as passed, failed or to defer (D-2).
+- [x] 1.4 Confirm on the account, with read-only commands, the D1 Time Travel commands and window and the included allowances of the Workers paid plan, D1 and R2; record each with its source in `docs/launch-rehearsal.md`.
 
 ## 2. Tests first
 
-- [ ] 2.1 `scripts/load-scans-test.ts`: a production apply with a shown page and a production opening check ask `cred` for `stillalone/cloudflare-r2/prod/site` only, after the target checks; staging asks for staging's only; a dry run and a link-only list read no credential; a missing or inactive production credential stops before any request. Red before 4.1.
+- [x] 2.1 `scripts/load-scans-test.ts`: a production apply with a shown page and a production opening check ask `cred` for `stillalone/cloudflare-r2/prod/site` only, after the target checks; staging asks for staging's only; a dry run and a link-only list read no credential; a missing or inactive production credential stops before any request. Red before 4.1.
 
 ## 3. Gates (D-2 A)
 

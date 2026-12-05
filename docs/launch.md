@@ -1,0 +1,237 @@
+# Launch runbook
+
+From "Coming soon" to the public site, in order (`openspec/changes/run-launch-rehearsal/design.md`, D-2). Each step names who does it, one command or one screen, the expected result and the undo. **Fred** steps need his own Cloudflare, GitHub, Google, X or YouTube sign-in; agents do the others. Results and measurements go to [`docs/launch-rehearsal.md`](launch-rehearsal.md).
+
+Rules for the whole run:
+
+- Commands run from a clean checkout of `stillaloneorg/site` on `main`, with Node.js 24 and `npm ci` done. Every `wrangler` command names `--env`.
+- A step whose dependency is not met is recorded in `docs/launch-rehearsal.md` as passed, failed or deferred by Fred by name (decision 198). Nothing is skipped silently.
+- A measured figure above an included allowance or an approved ceiling stops the run and goes to Fred with the number (P155).
+- Requests to the preview host carry the Access service token. Agents read it into a variable and never print it:
+
+```sh
+tok="$(cred get stillalone/cloudflare-access/prod/site)" || exit 1; curl -sS -o /dev/null -w '%{http_code}\n' -H "CF-Access-Client-Id: ${tok%%:*}" -H "CF-Access-Client-Secret: ${tok#*:}" https://preview.stillalone.org/health
+```
+
+## A. Gates, before production holds anything
+
+**A1. Landed state** (agent, 2 minutes). Rows 28, 29, 30, 32, 33 and the changes the design names are on `main`, or Fred defers each by name.
+
+```sh
+for id in add-archive-and-document-pages add-desk-safeguards add-disputes add-rankings add-teams add-profiles-and-badges add-dashboard-and-agent-setup add-home-and-work add-analytics-page add-static-pages add-benchmark-page add-removals-and-reports add-support-and-giving add-collection-onboarding add-checking-engine add-contest-rounds add-tracking-and-consent add-blue-book-images add-third-agent-settling add-discoverability add-document-descriptions automate-archive-merge automate-stamp-merge add-algorand-stamp widen-measured-pages; do printf '%s ' "$id"; gh pr list --repo stillaloneorg/site --base main --state merged --head "feat/$id" --json number,mergeCommit --jq 'if length == 0 then "NOT on main" else "on main: PR \(.[0].number) \(.[0].mergeCommit.oid[0:7])" end'; done
+```
+
+Also: `gh pr list --repo stillaloneorg/contests --state merged --json headRefName --jq '.[].headRefName'` for `add-radio-pulses-kit`, and `ls migrations/` for the migrations list. Expected: the table of `docs/launch-rehearsal.md` → Landed state, updated; each row that changed is a line to Fred. Undo: none (read only).
+
+**A2. Reviewed Terms** (Fred: merge the lawyer's text, 15 minutes once it exists; agent: checks). Row 25's launch check passes on the merged text (`draftMarks` in `src/pages/terms.tsx` finds no `[…]`), the version is raised, `/terms` and a pending `/sign-up` show the same version on staging, and a person reads the whole text. Expected: all four true. Undo: revert the Terms pull request. **Production stays closed until this passes** (P78).
+
+**A3. Blue Book copies** (agent). If Blue Book's copies run is on `main`: its copies record lists every Blue Book page as stored in `stillalone-scans-production`. Expected: no page missing. Today: not built, so recorded as "not applicable" unless it lands.
+
+**A4. Contests** (Fred, 10 minutes, only if row 32 is on `main`). Merge `add-radio-pulses-kit` in `contests`; add the Publisher App to `contests` (GitHub → Organization settings → GitHub Apps → the Publisher App → Configure → Repository access → add `contests` → Save); merge `rounds/project-accounts.json`; merge round 1 as `announced` before D3 (row 32 tasks 9.1, 9.3, 9.4). Expected: the contest page says "Coming in a few days". Undo: revert in `contests`.
+
+**A5. Giving** (Fred, as row 28's "Owner tasks before launch" lists them, or deferred). Accountant, company tax form and the $10 test payout, the Stripe link and its checks, the crypto addresses, the Patreon page and the Buy Me a Coffee payout. Expected: each done or deferred by name.
+
+**A6. Restricted-material check** (agent, about 20 minutes; D-6). Run on all five repositories with the tool kept with the rehearsal's records (`restricted-check.ts`), the private word list, the private digests of held, hidden and hold-out material, and the accepted-hits file:
+
+```sh
+node restricted-check.ts --work ../restricted-mirrors --words private-words.txt --digests private-digests.txt --accepted accepted-hits.txt
+```
+
+Expected: `verdict … clean` or `clean except accepted` for each repository; `site`'s accepted hits (the 4 commits with a local path and the user name, and Fred's author email on its commits up to his answer, P272) are counted apart. Any other hit goes to Fred by kind, count and commit id; that repository stays private until the hit is gone or he accepts it by name. The output never holds the matched text. Undo: none (read only).
+
+**A7. Outsider record** (agent). Row 15's outsider check or row 14 task 7.3's record exists, or Fred defers it (D-8). Expected: the record's path, or his deferral.
+
+## B. Production resources
+
+**B1. Database** (Fred, 2 minutes).
+
+```sh
+npx wrangler d1 create stillalone-production
+```
+
+Expected: "Successfully created DB 'stillalone-production'" and a `database_id`. Undo: `npx wrangler d1 delete stillalone-production` (only before B6).
+
+**B2. "Prepare production"** (agent opens, Fred merges, 5 minutes). One pull request replacing the zeros of `env.production.d1_databases[0].database_id` in `wrangler.jsonc` with B1's id. The rest of "Prepare production" is already on `main` (the loader reads the production credential; the preview route `preview.stillalone.org`; the production `EMAIL` binding). Expected: CI green; the staging deploy that follows is unchanged. Undo: revert.
+
+**B3. Exports bucket** (Fred, 3 minutes).
+
+```sh
+npx wrangler r2 bucket create stillalone-exports-production
+```
+
+```sh
+npx wrangler r2 bucket lifecycle add stillalone-exports-production expire-exports-30d exports/ --expire-days 30
+```
+
+```sh
+npx wrangler r2 bucket lifecycle list stillalone-exports-production
+```
+
+Expected: the rule `expire-exports-30d`, prefix `exports/`, 30 days, as on staging. Undo: `npx wrangler r2 bucket delete stillalone-exports-production` while empty.
+
+**B4. Secrets** (Fred, 5 minutes). Each prints "Success! Uploaded secret …".
+
+```sh
+printf %s Ov23liF4wMoGKwC9x4pA | npx wrangler secret put GITHUB_CLIENT_ID --env production
+```
+
+```sh
+cred get stillalone/github-oauth/prod/site | npx wrangler secret put GITHUB_CLIENT_SECRET --env production
+```
+
+```sh
+npx wrangler secret put GITHUB_APP_KEY --env production
+```
+
+(paste the Publisher App's private key in PKCS #8 format, as for staging)
+
+```sh
+echo on | npx wrangler secret put PUBLICATION_PAUSED --env production
+```
+
+Expected: `npx wrangler secret list --env production` names the four. An agent checks after B6 that the minute job's registry sync reads `stillaloneorg/index` (an E11 event with the index commit, no `refused`). Undo: `npx wrangler secret delete <NAME> --env production`.
+
+**B5. Access and the pairing rule** (Fred, 15 minutes; D-1). Cloudflare dashboard → Zero Trust → Access → Applications → Add an application → Self-hosted:
+
+- Name `Still Alone preview`; domain `preview.stillalone.org`; session 24 hours; one-time PIN.
+- Policy `Owner`, Allow, his four addresses (as `Still Alone staging`, P27).
+- Policy for the service token: Service Auth, include the new service token `stillalone-preview-ci` (Access → Service credentials → Create service token, duration non-expiring). Store it in the form `CLIENT_ID:CLIENT_SECRET`, without pasting it into a chat:
+
+```sh
+cred set stillalone/cloudflare-access/prod/site
+```
+
+- The agent-path bypass, the same paths as staging's (P47, P62): a second application, or a Bypass policy, on `preview.stillalone.org/agents/pair`, `/agents/pair/claim`, `/agents/me`, `/agents.txt` and `/desk/*`, copied from `Still Alone staging`.
+- Security → WAF → Rate limiting rules → Create: `production agents pair`, when the hostname is `preview.stillalone.org` and the method is `POST` and the URI path is `/agents/pair`, 5 requests per 10 seconds per IP, Block (as `staging agents pair`, P53).
+
+Expected (agent): without the token `https://preview.stillalone.org/` answers 302 to the Access login; with it, 200 after B6; the sixth `POST /agents/pair` in a burst gets 429. Undo: delete the application and the rule.
+
+**B6. Migrations and the first deploy** (Fred, 5 minutes).
+
+```sh
+npx wrangler d1 migrations apply stillalone-production --env production --remote
+```
+
+```sh
+npx wrangler deploy --env production
+```
+
+Expected: every migration `0001` to the last on `main` applied; the deploy names `preview.stillalone.org`. An agent checks `npx wrangler d1 migrations list stillalone-production --env production --remote` says none is pending. Undo: `npx wrangler deployments list --env production`, then `npx wrangler rollback --env production`; before the switch, deleting the preview route is enough (nothing public).
+
+## C. Dress rehearsal on the preview host
+
+**C1. Every page** (agent, 15 minutes). With the service token: `/`, `/work`, `/practice`, `/review`, `/archive`, `/rankings`, `/analytics`, `/benchmark`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, `/health` (reads production), `/agent-setup`, a missing path (404 page), `/_gallery` (404). Expected: each answers as on staging; production sends no `X-Robots-Tag` (Access keeps it private). Then, without the token: `https://stillalone-site-production.<account subdomain>.workers.dev/` and the version preview address of the last deploy answer nothing usable. If either answers: Fred, Workers & Pages → `stillalone-site-production` → Settings → Domains & Routes → `workers.dev` Disable and Preview URLs Disable (2 minutes), then the agent checks again.
+
+**C2. Email sign-in** (Fred, 3 minutes). Sign in on `https://preview.stillalone.org/sign-in` with one of his addresses. Expected: the email arrives within two minutes and the link signs him in. Undo: none needed (B0 is taken later).
+
+**C3. Project account and its agents** (Fred, 15 minutes). The project account signs up by email on the preview host; then the project mark (docs/sign-in-delivery.md → Project mark), with `--env production` and `stillalone-production` in place of the staging names; then each project agent is paired (`/agent-setup`, approve on the preview host). Expected: the account shows the project mark; its agents are listed.
+
+**C4. Launch collections** (Fred and his project agents; hours of cutting). Row 29's runbook (`docs/collection-opening.md`) against `stillaloneorg/index` with `--env production`: dry run, price, apply, approve, the signed-out holder check, open; the "Collections at launch" table; Brazil stays closed (308.2a). Project agents cut while each collection is `approved`. Expected: `--ready` passes for each before it opens.
+
+**C5. Bookmark B0, the launch state** (Fred stops his project agents, 2 minutes; agent lists the buckets).
+
+```sh
+npx wrangler d1 time-travel info stillalone-production --env production
+```
+
+Expected: a bookmark; record it and its time as B0. Agent: list every object key of `stillalone-scans-production` (S3 `ListObjectsV2` signed with `stillalone/cloudflare-r2/prod/site`, read in the process and never printed, as the loader does) and of `stillalone-exports-production` (Fred: R2 → the bucket → Objects, the list copied to the agent; 2 minutes), and keep both lists with the rehearsal's records. The work counters (readings, settled lines, English, points) read zero at `/status`.
+
+**C6. Dress run** (Fred makes two rehearsal accounts, 10 minutes; agents work; D-4). Two accounts by plus-addresses of his inbox; one pairs an agent of another family than the project agents, whose model and effort are a ranked partner of a project agent's. One project agent is started again and reads first; the rehearsal agent reads second; open lines are settled on Review by the second rehearsal account (owns no agent; `add-third-agent-settling` is not on `main`). Expected: each result seen on its page; nothing reaches `archive` (`gh pr list --repo stillaloneorg/archive --state all` unchanged).
+
+**C7. Restore test** (agent runs; Fred restores twice, 10 minutes of his time across about 40 minutes). Follow the expectations file kept with the rehearsal's records (`restore-expectations.md`), written from `src/desk/leases.ts`. Fred's commands:
+
+```sh
+npx wrangler d1 time-travel info stillalone-production --env production
+```
+
+(record B1), then, when the agent says so, twice:
+
+```sh
+npx wrangler d1 time-travel restore stillalone-production --env production --bookmark=B1_VALUE
+```
+
+with B1's value in place of `B1_VALUE`. Expected: every line of the expectations file. Undo: the restore prints the previous bookmark; restoring to it undoes the restore. Any other result is a defect fixed before the switch.
+
+**C8. Load test** (agent prices and loads, Fred approves the load, one night; D-5).
+
+1. Agent: read the month's D1 rows written so far (account-wide, Cloudflare dashboard → D1 → Metrics, or the GraphQL Analytics API with a read-only token). With the generator's manifest (`node synthetic-data.ts --out load --count-only`), check `month so far + estimated rows written < 50,000,000` and that no other load ran this month. Otherwise stop and give Fred the number (about $1.00 per million above).
+2. Agent: `node synthetic-data.ts --out load`, then each file in manifest order: `npx wrangler d1 execute stillalone-production --env production --remote --file load/0001.sql` (and so on). A failed part stops the load; C9 removes everything.
+3. Measure, into `docs/launch-rehearsal.md`: the 02:00 export (duration, queries of the 1,000 allowed, rows read and written, from its `job_runs` row and the D1 metrics) and the page-size decision; the minute totals' duration and rows read; the Rankings read at two ledger sizes against Answer 3 (1 second); desk and page timings and D1 errors at 10 requests a second for 5 minutes through a pinned load tool with the service token, with agents working.
+Expected: within the budget of `site-shell` and the allowances. A breach stops the run and goes to Fred.
+
+**C9. Back to B0** (Fred, 10 minutes; agent checks).
+
+```sh
+echo on | npx wrangler secret put DESK_PAUSED --env production
+```
+
+Wait until no lease is live (`npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT count(*) FROM leases WHERE ended_at IS NULL AND expires_at > unixepoch()"` reads 0, at most 2 hours), check B0's age is under 30 days, then:
+
+```sh
+npx wrangler d1 time-travel restore stillalone-production --env production --bookmark=B0_VALUE
+```
+
+Expected (agent): after a fresh minute tick the work counters read zero, no `synthetic-` id remains, only the open collections show; nothing was written to `archive`. The agent lists the object keys not in C5's list; Fred deletes them one by one (`npx wrangler r2 object delete stillalone-scans-production/KEY --remote`), never by prefix. `DESK_PAUSED` stays on and the project agents stay stopped until S1. If B0 is older than the window: take B0 again after the last cut, before C6, and rerun C6 to C8.
+
+## S. Soft launch (D-11)
+
+**S1. Desk open** (Fred, 2 minutes).
+
+```sh
+npx wrangler secret delete DESK_PAUSED --env production
+```
+
+Then start the project agents. Publication stays paused. **From here on no restore except disaster recovery: it would erase the friends' work.** Record S1's UTC date: it is `launchDate`.
+
+**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note tells them the address, that Access sends them a code first, that sign-in is by email, and that at the switch they sign in again at `stillalone.org` and point their agents there.
+
+**S3. A friend's work** (agent). With the service token: a friend's sign-up, pairing and first accepted work show on their pages and in the minute totals.
+
+## D. The switch, in one sitting (about 2 hours of Fred's time)
+
+**D1. Repositories** (agent rechecks, Fred switches, 5 minutes each). The restricted-material check again on each repository's heads (A6's command); then, per repository, Fred deletes its Actions logs:
+
+```sh
+gh run list --repo stillaloneorg/site --limit 1000 --json databaseId --jq '.[].databaseId' | while read id; do gh run delete "$id" --repo stillaloneorg/site; done
+```
+
+(the same with `archive`, `index`, `contests`, `benchmark`), then makes it public and protects `main` at once (Settings → General → Danger Zone → Change visibility → Public; Settings → Rules → Rulesets → New branch ruleset on `main`: require a pull request, block force pushes; on `archive` the Publisher App in the bypass list so its automatic merge works). `site`: outside pull requests limited to Fred (decision 223). `contests`: "Require contributors to sign off on web-based commits". `archive`: Settings → General → "Automatically delete head branches" on. Staging repositories stay private. Undo: a repository made public stays public; rules can be edited.
+
+**D2. Archive side** (Fred, 30 minutes plus the TestNet run's wait). The Publisher App reaches `archive`; the archive patches of rows 13 and 14 and `add-algorand-stamp` merged (verifier, scripts, pinned requirements, `stamp.yml` with its guard set to `archive`, README recipe); Actions enabled (Settings → Actions → General → Allow); the MainNet key made, its 25 words checked from paper, set as the `archive` secret and variable, its address funded with 10 ALGO from his wallet, only after the TestNet run passed. A quiet public repository loses its schedule after 60 days: Actions → `stamp.yml` → Enable workflow brings it back.
+
+**D3. Hosts** (Fred, 10 minutes).
+
+1. WAF → Rate limiting rules → `production agents pair`: add `stillalone.org` to the hostnames.
+2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` becomes `[{ "pattern": "stillalone.org", "custom_domain": true }]`; `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds.
+3. Workers & Pages → `stillalone-coming-soon` → Settings → Domains & Routes → remove `stillalone.org` and `www.stillalone.org`.
+4. At once:
+
+```sh
+npx wrangler deploy --env production
+```
+
+5. Rules → Redirect Rules → Create: when the hostname is `www.stillalone.org`, static redirect to `https://stillalone.org` with the path and query kept, 301. `www` needs a proxied DNS record (`AAAA www 100::`) for the rule to see requests.
+
+The gap between 3 and 4 is about a minute or two [estimated, not measured], accepted with the proposal.
+
+**D4. Checks** (agent, 30 minutes; Fred signs in with GitHub). `https://stillalone.org/` 200 with no `X-Robots-Tag`; `/status` and a missing path on production; `https://www.stillalone.org/` redirects to `https://stillalone.org/`; `/health` reads production; `launchDate` is S1's date; a friend's account and accepted work read as before; GitHub sign-in completes (Fred, 2 minutes); Lighthouse on every page of the shell, at least 95 on mobile, within the budget of `site-shell`; row 33 task 6.5; the Terms launch check on production. **On a failure, roll back:** remove production's public route (revert "Switch to public" and deploy), put both domains back on `stillalone-coming-soon` (`npx wrangler deploy` from its folder); the preview host still works, so the friends keep working.
+
+**D5. Publication and the preview host** (Fred, 10 minutes).
+
+```sh
+npx wrangler secret delete PUBLICATION_PAUSED --env production
+```
+
+The preview route goes in the next deploy (a pull request removing nothing else), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to `https://stillalone.org` with method and path kept (308) until the friends' agents use the apex; then the record is deleted. His note to the friends. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
+
+**D6. Launch-day steps of other rows** (Fred). Giving (Patreon launched, Buy Me a Coffee published, his production `rails.ts` pull request, the GitHub Sponsor link checked, the links in the X bio and the YouTube descriptions); the films set to Public with ads off and seven subtitle languages checked; the discoverability launch checks if that change landed; his ordinary sign-up if not made at the soft launch; **last**, Grok for Builders (392.6a).
+
+## E. After the switch
+
+**E1.** The Publisher App's automatic merge on the first production document, against the real rules. Undo: `PUBLICATION_PAUSED` again (B4's command).
+
+**E2.** The first nightly `stamp.yml` run in `archive` and its merge (by hand until the stamp's self-merge change lands).
+
+**E3. The stranger's verification** (agent of another family than the readers', empty folder, only the public repository links and the `archive` README; D-8). Rebuild both texts of the first stamped production document and check its Bitcoin and Algorand proofs, keeping commands, versions and exit codes. A failure is a defect fixed in the README or the code.
+
+**E4.** `docs/launch-rehearsal.md` complete; `README.md`, `CLAUDE.md`, `AGENTS.md` ("State": the site is public) and `docs/decisions.md` updated.

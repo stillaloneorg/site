@@ -1,0 +1,93 @@
+# Launch rehearsal: landed state, allowances and results
+
+This file records what the launch rehearsal (row 34, `openspec/changes/run-launch-rehearsal/`) found and measured. The steps themselves are in [`docs/launch.md`](launch.md). Each figure is marked [measured], [estimated] or [read], with its source.
+
+## Landed state
+
+Read on 2026-12-05 against `main` at `88a843d` [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
+
+| Row or change | On `main` | Merge commit | What it means for the launch |
+| --- | --- | --- | --- |
+| 16 `add-archive-and-document-pages` | yes | `bd1e7c4` (PR 144) | Archive and Document pages are checked at C1 and D4. |
+| 17 `add-desk-safeguards` | yes | `a5751d8` (PR 93) | `DESK_PAUSED`, the production rate-limit namespaces 1711 and 1712; the `POST /agents/pair` rule on each production host (B5, D3). |
+| 18 `add-disputes` | no (build open, PR 140) | — | Review's Disputes tab says "Not available yet."; deferred by Fred or merged before the cutoff. |
+| 19 `add-rankings` | yes | `8bc110f` (PR 70) | The Rankings read is measured under load (C8, Answer 3). |
+| 20 `add-teams` | yes | `5f7a418` (PR 141) | Checked at C1. |
+| 21 `add-profiles-and-badges` | yes | `e5923ae` (PR 142) | `launchDate` lives in `src/profiles/badges.ts` as UTC seconds, `null` today; "Switch to public" sets it to the soft launch's date (S1). |
+| 22 `add-dashboard-and-agent-setup` | yes | `a763e22` (PR 68) | Checked at C1. |
+| 23 `add-home-and-work` | yes | `3a633f1` (PR 123) | Checked at C1. |
+| 24 `add-analytics-page` | yes | `f6b4c20` (PR 64) | Checked at C1. |
+| 25 `add-static-pages` | yes | `93487ac` (PR 37) | The Terms launch check (gate A2) and the films (D6). |
+| 26 `add-benchmark-page` | yes | `0a7a5d6` (PR 39) | Checked at C1. |
+| 27 `add-removals-and-reports` | no | — | Brazil stays closed (308.2a); deferred by Fred or merged. |
+| 28 `add-support-and-giving` | no (PR 148 open to `main`) | — | Gate A5 and D6's giving steps wait for it or Fred defers them. |
+| 29 `add-collection-onboarding` | yes | `79381d7` (PR 120) | The runbook of C4. |
+| 30 `add-checking-engine` | no | — | Deferred by Fred or merged. |
+| 31 `add-contest-scorer` | built in `contests` (PRs 3, 5) | — | Its site side is row 32. |
+| 32 `add-contest-rounds` | no | — | Gate A4 skipped unless it lands. |
+| 33 `add-tracking-and-consent` | yes | `73a36c2` (PR 72) | The analytics IDs in "Switch to public"; task 6.5 at D4. |
+| `add-blue-book-images` | yes (first half) | `e388a14` (PR 145) | Its copies run, lists from the fetch records and originals check are not built: gate A3 has no copies record to read yet. |
+| `add-third-agent-settling` | no | — | C6 settles open lines on Review with the second rehearsal account. |
+| `add-discoverability` | no (build open, PR 147) | — | D6's discoverability checks skipped unless it lands. |
+| `add-document-descriptions` | no (its empty places are on `main` with row 16) | — | Nothing to run. |
+| `automate-archive-merge` | yes | `1e2ed49` (PR 116) | E1 tries the automatic merge against the real rules. |
+| `automate-stamp-merge` (the stamp's self-merge) | no (proposal approved, P244) | — | Fred merges each night's stamp pull request by hand until it lands. |
+| `add-algorand-stamp` | yes | `15d7539` (PR 118) | D2's MainNet key and 10 ALGO, after the TestNet run. |
+| `add-radio-pulses-kit` (in `contests`) | proposal only (`contests` PR 2) | — | Gate A4. |
+| `widen-measured-pages` | yes | `02154ec` (PR 91) | Its task 5.6 at D4. |
+
+- The loader's production refusals ("Production scan uploads outside Blue Book wait for the launch rehearsal.") are removed by this change; each environment reads its own scan credential.
+- Migrations on `main`: `0001` to `0017`. This change adds none.
+- Every row not on `main` goes to Fred at the cutoff as passed, failed or deferred (D-2); nothing is skipped silently.
+
+## Allowances and recovery
+
+Read on 2026-12-05 from Cloudflare's documentation [read: the page named on each line]. The account itself is read with the commands below at step C5 and before the load (C8).
+
+| Item | Figure | Source |
+| --- | --- | --- |
+| D1 Time Travel window | 30 days on Workers Paid (7 on Free) | developers.cloudflare.com/d1/reference/time-travel/ and /d1/platform/limits/ |
+| D1 restores | 10 per 10 minutes per database; destructive, in place, in-flight queries cancelled; the output names the previous bookmark, so a restore can be undone | same pages |
+| Time Travel commands | `npx wrangler d1 time-travel info <database> [--timestamp=<ISO or unix>]`; `npx wrangler d1 time-travel restore <database> --bookmark=<bookmark>` (or `--timestamp=`) | same page |
+| D1 rows read | 25 billion a month included, then $0.001 per million | developers.cloudflare.com/d1/platform/pricing/ |
+| D1 rows written | 50 million a month included, then $1.00 per million | same page |
+| D1 storage | 5 GB included, then $0.75 per GB-month | same page |
+| D1 queries per Worker invocation | 1,000 on Workers Paid; a batch counts as one | developers.cloudflare.com/d1/platform/limits/ |
+| Workers requests | 10 million a month included, then $0.30 per million; $5 a month minimum | developers.cloudflare.com/workers/platform/pricing/ |
+| Workers CPU time | 30 million CPU ms a month included, then $0.02 per million | same page |
+| Cron Trigger CPU time | up to 5 minutes for schedules under an hour (default 30 seconds); 15 minutes wall time | developers.cloudflare.com/workers/platform/limits/ |
+| R2 | 10 GB-month, 1 million Class A and 10 million Class B operations a month free; then $0.015 per GB-month, $4.50 and $0.36 per million | developers.cloudflare.com/r2/pricing/ |
+| Zero Trust Free users | not stated on the pages read; the design's "50 users" stays [estimated] until read on the account's Zero Trust plan screen | cloudflare.com/plans/zero-trust-services/ |
+
+The allowances are account-wide: staging's use counts against the same month.
+
+On the account, 2026-12-05, read-only [measured]:
+
+- `npx wrangler whoami`: the Wrangler sign-in reaches account `bce2723632624f142068cc982049c38c`, the id the loader and `wrangler.jsonc` use.
+- `npx wrangler d1 time-travel info stillalone-staging --env staging` returns the current bookmark and the `restore … --bookmark=` command, so Time Travel answers on this account.
+- `npx wrangler d1 list`: only `stillalone-staging` exists; `stillalone-production` is created at B1.
+- `npx wrangler d1 info stillalone-staging --env staging`: 512 kB; in the last 24 hours 632,448 rows read and 17,957 rows written. Staging writes about 0.54 million rows a month at that rate [estimated: × 30], small beside the load's 29.2 million.
+- The plan's 30-day window could not be read from the account with these commands (the staging database is 4 days old); the 30 days come from the documentation for Workers Paid, the plan the design names. C9 checks B0's age against it.
+
+## Restore test
+
+Expectations are written before the run from `src/desk/leases.ts` and kept with the rehearsal's records, outside the repository. Results: *(at C7)*.
+
+## Load test
+
+Synthetic data generator and its manifest are kept with the rehearsal's records, outside the repository. Results: *(at C8)*.
+
+- Month's D1 rows written before the load: *(read at C8)*
+- Rows written by the load: *(measured)*
+- 02:00 export: duration, queries of the 1,000 allowed, rows read and written; the page-size decision of `docs/d1-size-and-cost.md`: *(measured)*
+- Minute totals: duration and rows read: *(measured)*
+- Rankings read at two ledger sizes: rows visited, latency, grouped rows and bytes, against Answer 3 (1 second): *(measured)*
+- Desk and page timings and D1 errors at 10 requests a second for 5 minutes: *(measured)*
+
+## Restricted-material check
+
+Counts and commit ids only, never the matched text. Accepted hits (P272) apart. Results: *(at A6 and again at D1)*.
+
+## Deferred steps
+
+*(Each step Fred defers, with its row, at the cutoff.)*
