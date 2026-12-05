@@ -66,7 +66,7 @@ it("The export can be read back into an empty database", async () => {
     outcome: "ok", items_changed: Object.values(tableCounts).reduce((sum, n) => sum + n, 0),
   }]);
 
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
