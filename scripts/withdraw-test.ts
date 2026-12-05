@@ -22,6 +22,8 @@ const json = (v: unknown) => JSON.stringify(v, null, 1) + "\n";
 const hash = (v: Buffer | string) => createHash("sha256").update(v).digest("hex");
 const seedRecord = JSON.stringify({ page: document.replace("d001", "p002") });
 const seedHash = hash(seedRecord);
+const seedSet = JSON.stringify({ pages: [{ page: document.replace("d001", "p002"), record: seedHash }], project: "br-test" });
+const seedSetHash = hash(seedSet);
 
 // Extend the repository's byte-identical archive fixture, retaining CRLF, blank pages,
 // non-ASCII text and a page marker embedded in a raw reading.
@@ -139,6 +141,7 @@ async function fixture(t: TestContext, environment = "staging") {
   const objects: Record<string, string> = {};
   for (let n = 1; n <= 3; n++) objects[`stillalone-scans-${environment}/scans/${document.replace("d001", `p00${n}`)}`] = "scan";
   objects[`stillalone-exports-${environment}/pool/br-test/pages/${seedHash}.json`] = seedRecord;
+  objects[`stillalone-exports-${environment}/pool/br-test/sets/${seedSetHash}.json`] = seedSet;
   writeFileSync(statePath, JSON.stringify(objects)); writeFileSync(ghPath, "[]"); writeFileSync(callsPath, "");
   const wrangler = join(dir, "wrangler.mjs");
   writeFileSync(wrangler, `import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
@@ -152,6 +155,7 @@ else if (a[0] === 'd1') {
 } else {
  const objects = JSON.parse(readFileSync(process.env.OBJECTS)); const key = a[3];
  if (!key.startsWith('stillalone-scans-'+process.env.TARGET_ENV+'/') && !key.startsWith('stillalone-exports-'+process.env.TARGET_ENV+'/')) process.exit(3);
+ if (a[0] === 'r2' && a[1] === 'object' && a[2] === 'get' && key.startsWith('stillalone-exports-'+process.env.TARGET_ENV+'/pool/br-test/pages/')) process.exit(3);
  if (a[2] === 'delete') { delete objects[key]; writeFileSync(process.env.OBJECTS,JSON.stringify(objects)); }
  else if (process.env.R2_ERROR === '1') { console.error('Permission denied'); process.exit(1); }
  else if (!(key in objects)) { console.error('The specified key does not exist.'); process.exit(1); }
@@ -164,7 +168,7 @@ import {execFileSync} from 'node:child_process';
 const a=process.argv.slice(2); appendFileSync(process.env.CALLS,JSON.stringify(['gh',...a])+'\\n');
 const prs=JSON.parse(readFileSync(process.env.PRS));
 if(a[0]==='api') { console.log(2853530); }
-else if(a[1]==='list') { console.log(JSON.stringify(prs.filter(p=>p.state==='OPEN'&&p.headRefName===a[a.indexOf('--head')+1]))); }
+else if(a[1]==='list') { if(process.env.GH_PR_LIST_OUTPUT) process.stdout.write(process.env.GH_PR_LIST_OUTPUT); else console.log(JSON.stringify(prs.filter(p=>p.state==='OPEN'&&p.headRefName===a[a.indexOf('--head')+1]))); }
 else if(a[1]==='view') { const p=prs.find(p=>p.number===Number(a[2])); if(!p) process.exit(1); console.log(JSON.stringify(p)); }
 else if(a[1]==='create') {
 const head=a[a.indexOf('--head')+1]; const oid=execFileSync('git',['-C',process.env.ARCHIVE,'rev-parse','refs/heads/'+head],{encoding:'utf8'}).trim();
@@ -180,7 +184,7 @@ const r=spawnSync('git',a,{stdio:'pipe'});process.stdout.write(r.stdout??'');pro
 `, { mode: 0o755 });
   const server = createServer((req, res) => {
     const url = new URL(req.url!, "http://127.0.0.1");
-    if (url.pathname === "/holder") { if (holderDown) res.writeHead(503).end(); else res.end("holder"); return; }
+    if (url.pathname === "/holder") { if (holderDown) res.writeHead(503).end(); else res.end(holderBody); return; }
     if (url.pathname.includes("/r2/buckets/")) {
       const stored = JSON.parse(readFileSync(statePath, "utf8"));
       const bucket = url.pathname.split("/buckets/")[1].split("/")[0];
@@ -193,6 +197,7 @@ const r=spawnSync('git',a,{stdio:'pipe'});process.stdout.write(r.stdout??'');pro
     res.writeHead(siteStatus.get(url.pathname) ?? 404).end();
   });
   let holderDown = false;
+  let holderBody = "holder";
   const siteStatus = new Map<string, number>();
   server.listen(0, "127.0.0.1"); await once(server, "listening");
   t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
@@ -233,15 +238,20 @@ const r=spawnSync('git',a,{stdio:'pipe'});process.stdout.write(r.stdout??'');pro
     return commit;
   };
   return { dir, work, archive, db, env, run, prepare, merge, calls, prs, setPR, expect, endpoint, siteStatus,
-    holderUnavailable: () => { holderDown = true; }, statePath, listPath: join(dir, "list") };
+    holderUnavailable: () => { holderDown = true; }, holderBytes: (text: string) => { holderBody = text; },
+    statePath, listPath: join(dir, "list") };
 }
 
 // mutation: retain the withdrawn page's English blocks.
 test("W1 interior page retains published segments and verifier-shaped invariants", () => {
   const files = archiveFiles();
+  const originalAudit = JSON.parse(files["d001.audit.json"].toString());
+  assert.ok(originalAudit.english.blocks.some((b: any) => b.id.split("/").at(-2) === "p002"));
   const result = buildWithdrawal(files, "pages", ["p002"], 2, date);
   const audit = prove(result.files);
   assert.deepEqual(audit.pages.map((p: any) => p.page), ["p001", "p003"]); assert.equal(audit.revision, 2);
+  assert.equal(audit.english.blocks.some((b: any) => b.id.split("/").at(-2) === "p002"), false);
+  assert.deepEqual(audit.english.source_pages.map((p: any) => p.page), ["p001", "p003"]);
   for (const suffix of ["md", "raw-1.md", "raw-2.md", "en.md"]) {
     const name = "d001." + suffix, original = files[name];
     // The final p002 marker is its actual frame; earlier ones are content.
@@ -344,15 +354,34 @@ test("W8 finish refuses unmerged, wrong approver, wrong branch and changed curre
 });
 
 // mutation: remove ON CONFLICT DO NOTHING from the withdrawal insert.
+// mutation: download each page record again
+// mutation: report unrelated sets or duplicate a record shared by sets.
 test("W9 finish records exact evidence, deletes scans, lists seed records and repeats safely", async t => {
   const f = await fixture(t), commit = await f.merge();
+  const stored = JSON.parse(readFileSync(f.statePath, "utf8"));
+  const keptPage = document.replace("d001", "p001"), keptRecord = JSON.stringify({ page: keptPage });
+  const keptEntry = { page: keptPage, record: hash(keptRecord) };
+  const keptSet = JSON.stringify({ pages: [keptEntry], project: "br-test" });
+  const sharedSet = JSON.stringify({ pages: [keptEntry, { page: document.replace("d001", "p002"), record: seedHash }], project: "br-test" });
+  stored[`stillalone-exports-staging/pool/br-test/pages/${hash(keptRecord)}.json`] = keptRecord;
+  for (const manifest of [keptSet, sharedSet]) stored[`stillalone-exports-staging/pool/br-test/sets/${hash(manifest)}.json`] = manifest;
+  writeFileSync(f.statePath, JSON.stringify(stored));
   // Exercise gh's login-only mergedBy response and numeric-id fallback.
   f.setPR({ mergedBy: { login: "fixture-approver" } });
   for (let repeat = 0; repeat < 2; repeat++) {
     if (repeat) f.setPR({ mergedBy: { id: "opaque-graphql-id", login: "fixture-approver" } });
     const result = await f.run("finish", ["--pr", "1"]); assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /Checking current files/); assert.match(result.stdout, /Withdrawal verified/);
-    assert.match(result.stdout, new RegExp(`pool/br-test/pages/${seedHash}\\.json`));
+    assert.deepEqual(result.stdout.split("\n").filter(line => line.startsWith("Seed ")).sort(), [
+      `Seed page record for operator deletion: pool/br-test/pages/${seedHash}.json`,
+      `Seed set naming a withdrawn page: pool/br-test/sets/${seedSetHash}.json`,
+      `Seed set naming a withdrawn page: pool/br-test/sets/${hash(sharedSet)}.json`,
+    ].sort());
+  }
+  const gets = f.calls().filter(a => a[0] === "wrangler" && a[1] === "r2" && a[2] === "object" && a[3] === "get");
+  assert.equal(gets.some(a => a[4].startsWith("stillalone-exports-staging/pool/br-test/pages/")), false);
+  for (const manifest of [seedSet, keptSet, sharedSet]) {
+    assert.equal(gets.filter(a => a[4] === `stillalone-exports-staging/pool/br-test/sets/${hash(manifest)}.json`).length, 2);
   }
   const rows = f.db.prepare("SELECT * FROM withdrawals").all(); assert.equal(rows.length, 1);
   const row = rows[0]; assert.equal(row.document, document); assert.equal(row.revision, 2); assert.equal(row.scope, "pages");
@@ -365,6 +394,18 @@ test("W9 finish records exact evidence, deletes scans, lists seed records and re
   }
   const objects = JSON.parse(readFileSync(f.statePath, "utf8"));
   assert.equal(objects[`stillalone-scans-staging/scans/${document.replace("d001", "p002")}`], undefined);
+});
+
+// mutation: skip the set digest check
+test("W16 a seed set whose bytes differ from its digest stays incomplete", async t => {
+  const f = await fixture(t); await f.merge();
+  const objects = JSON.parse(readFileSync(f.statePath, "utf8"));
+  objects[`stillalone-exports-staging/pool/br-test/sets/${seedSetHash}.json`] = JSON.stringify({ pages: [], project: "br-test" });
+  writeFileSync(f.statePath, JSON.stringify(objects));
+  const result = await f.run("finish", ["--pr", "1"]);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /Withdrawal incomplete\. Material remains withheld\./);
+  assert.match(result.stdout, /— Could not check pool seed page records\./);
 });
 
 // mutation: classify every R2 get error as not-found.
@@ -404,7 +445,17 @@ test("W13 scan compares original, metadata and holder; differing or unavailable 
   const run = () => new Promise<{ stdout: string; stderr: string }>((resolve, reject) => execFile(process.execPath,
     [join(root, "scripts/withdraw.ts"), "scan", "staging", document.replace("d001", "p002")],
     { cwd: root, env: f.env, timeout: 15000 }, (e, stdout, stderr) => e ? reject(e) : resolve({ stdout, stderr })));
-  assert.match((await run()).stdout, /Scan matches the holder's copy\./);
+  const matching = await run();
+  assert.match(matching.stdout, /Scan matches the holder's copy\./);
+  assert.match(matching.stdout, /Holder file against file_sha256: equal/);
+  f.holderBytes("different holder");
+  const differingHolder = await run();
+  assert.match(differingHolder.stdout, /Original against units.scan_sha256: equal/);
+  assert.match(differingHolder.stdout, /Original against object metadata sha256: equal/);
+  assert.match(differingHolder.stdout, /Holder file against file_sha256: differs/);
+  assert.match(differingHolder.stdout, /Case stays open\./);
+  assert.doesNotMatch(differingHolder.stdout, /Scan matches the holder's copy\./);
+  f.holderBytes("holder");
   const objects = JSON.parse(readFileSync(f.statePath, "utf8"));
   const objectKey = `stillalone-scans-staging/scans/${document.replace("d001", "p002")}`;
   objects[objectKey] = "different scan"; writeFileSync(f.statePath, JSON.stringify(objects));
@@ -428,8 +479,14 @@ test("W14 environment repositories and buckets stay separate; unknown env fails 
 // mutation: print a person row or raw external-tool diagnostics.
 test("W15 prepare and finish never print a private address or credential", async t => {
   const f = await fixture(t); const prepared = await f.prepare(); assert.equal(prepared.code, 0, prepared.stderr);
+  // Unlike finish's fixed failure result, prepare's PR-list parse error reaches the top-level catch unchanged.
+  const failed = await f.run("prepare", ["--pages", "p002", "--expect", f.expect], {
+    GH_PR_LIST_OUTPUT: "invented-secret-token private-person@example.invalid",
+  });
+  assert.notEqual(failed.code, 0);
+  assert.equal(failed.stderr, "Withdrawal command could not complete. Material remains withheld.\n");
   await f.merge(); const finished = await f.run("finish", ["--pr", "1"]); assert.equal(finished.code, 0, finished.stderr);
-  for (const result of [prepared, finished]) {
+  for (const result of [prepared, finished, failed]) {
     assert.doesNotMatch(result.stdout + result.stderr, /@|invented-secret-token|private-person|operator@example/);
   }
 });

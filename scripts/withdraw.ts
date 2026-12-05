@@ -475,16 +475,28 @@ async function finish(env: Environment, document: string, pr: number) {
       if (!r2Gone(targets[env].scans, key)) failures.add("scan object " + key);
     }
     try {
-      const prefix = "pool/" + rows[0].collection + "/pages/";
+      const project = rows[0].collection, prefix = "pool/" + project + "/sets/";
       const keys = await listObjects(targets[env].exports, prefix);
+      const records = new Set<string>();
       for (const object of keys) {
-        // Only seed record keys are printable, never arbitrary object names/data.
+        // Only seed set and record keys are printable, never arbitrary object names/data.
         requireThat(new RegExp("^" + prefix + "[a-f0-9]{64}\\.json$").test(object.key), "Seed listing failed.");
         const bytes = r2Get(targets[env].exports, object.key);
-        requireThat(hash(bytes) === last(object.key).slice(0, -5), "Seed record digest differs.");
-        const record = readJson<{ page: string }>(bytes);
-        requireThat(typeof record.page === "string", "Seed record invalid.");
-        if (fullPages.includes(record.page)) console.log("Seed page record for operator deletion: " + object.key);
+        requireThat(hash(bytes) === last(object.key).slice(0, -5), "Seed set digest differs.");
+        const manifest = readJson<{ project: string; pages: { page: string; record: string }[] }>(bytes);
+        requireThat(manifest && manifest.project === project && Array.isArray(manifest.pages)
+          && manifest.pages.every(entry => entry && typeof entry.page === "string"
+            && typeof entry.record === "string" && /^[a-f0-9]{64}$/.test(entry.record)), "Seed set invalid.");
+        let matches = false;
+        for (const entry of manifest.pages) if (fullPages.includes(entry.page)) {
+          matches = true;
+          const key = "pool/" + project + "/pages/" + entry.record + ".json";
+          if (!records.has(key)) {
+            records.add(key);
+            console.log("Seed page record for operator deletion: " + key);
+          }
+        }
+        if (matches) console.log("Seed set naming a withdrawn page: " + object.key);
       }
     } catch { failures.add("pool seed page records"); }
   } catch { failures.add("archive withdrawal evidence"); }
