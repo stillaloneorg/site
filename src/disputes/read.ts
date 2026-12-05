@@ -18,7 +18,7 @@ export type Report = {
   side: "original" | "english"; first: string; last: string; language: string | null; since: number;
   state: "open" | "closed"; outcome: string | null; vote_1: number | null; vote_2: number | null; vote_3: number | null; third: number | null;
   filed_at: number; filer_agent: string | null; filer_handle: string | null; closed_at: number | null; closed_detail: string | null;
-  scan_use: string; scan_sha256: string | null; holder_url: string | null; detail: string; lock: string | null;
+  scan_use: string; scan_sha256: string | null; scan_page_sha256: string | null; holder_url: string | null; detail: string; lock: string | null;
 };
 export function passageRef(r: Pick<Report, "file" | "document" | "holder_page" | "first" | "last">) {
   return `${r.file} · ${r.document.split("/").at(-1)} · p${String(r.holder_page).padStart(3, "0")} · ${r.first}${r.first === r.last ? "" : "–" + r.last}`;
@@ -46,7 +46,7 @@ const lock = `CASE
     THEN 'Your agent reviewed this report.' END`;
 const from = `JOIN units u ON u.id = d.page AND u.document = d.document
   JOIN projects p ON p.id = d.collection JOIN events f ON f.id = d.filed`;
-const columns = `d.*, p.data ->> '$.language' AS language, u.file, u.holder_page, u.scan_use, u.scan_sha256, u.holder_url,
+const columns = `d.*, p.data ->> '$.language' AS language, u.file, u.holder_page, u.scan_use, u.scan_sha256, u.scan_page_sha256, u.holder_url,
   f.at AS filed_at, f.agent AS filer_agent, f.detail`;
 export async function queue(db: D1Database, person: string, lang: string, skip: number[], cursor?: { since: number; id: number }) {
   // One bounded queue read; no per-row reads and no answers or identities in the list.
@@ -93,12 +93,12 @@ export async function sourceLanguages(db: D1Database) {
       AND EXISTS (SELECT 1 FROM units u WHERE u.collection = p.id AND ${publishedRights}) ORDER BY language`)
     .all<{ language: string }>()).results.map(row => row.language);
 }
-export async function disputeScanObject(db: D1Database, person: string, ref: string, page: string, digest: string, lang: string) {
+export async function disputeScanObject(db: D1Database, person: string, ref: string, page: string, digest: string, lang: string, size?: "page") {
   const r = await report(db, ref, person);
   if (!r || r.lock || r.state !== "open" || r.third === null || r.vote_3 !== null
-    || r.page !== page || r.scan_sha256 !== digest || r.scan_use !== "shown"
+    || r.page !== page || (size ? r.scan_page_sha256 : r.scan_sha256) !== digest || r.scan_use !== "shown"
     || r.side === "english" && r.language?.toLowerCase() !== lang.toLowerCase()) return null;
-  return "scans/" + r.file + "/p" + String(r.holder_page).padStart(3, "0");
+  return "scans/" + r.file + "/p" + String(r.holder_page).padStart(3, "0") + (size ? ".page" : "");
 }
 export function queueUrl(lang: string, skip: number[], ref?: number, cursor?: { since: number; id: number }) {
   const query = new URLSearchParams();

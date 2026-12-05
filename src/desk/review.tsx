@@ -493,7 +493,7 @@ review.get("/scan", async c => {
   c.header("Cache-Control", "private, no-store");
   const page = c.req.query("page") ?? "", v = c.req.query("v") ?? "";
   const dispute = c.req.query("dispute"), size = c.req.query("size") === "page" ? "page" : undefined;
-  const key = dispute ? c.var.person ? await disputeScanObject(c.env.DB, c.var.person.id, dispute, page, v, c.req.query("lang") ?? "") : null
+  const key = dispute ? c.var.person ? await disputeScanObject(c.env.DB, c.var.person.id, dispute, page, v, c.req.query("lang") ?? "", size) : null
     : c.var.person ? await scanObject(c.env.DB, c.var.person.id, page, v, size) : await publicScanObject(c.env.DB, page, v, size);
   if (!key) return c.notFound();
   const object = await c.env.SCANS.get(key);

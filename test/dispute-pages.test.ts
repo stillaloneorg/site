@@ -305,6 +305,17 @@ it("Review scan rechecks current rights independence digest and holder permissio
   await db.prepare("UPDATE units SET text_use = 'publish', scan_use = 'holder_link', holder_url = ? WHERE id = ?").bind(origin + "/holder", target.page).run();
   expect((await who.get(scan!)).status).toBe(404); expect(text(await (await who.get("/review/disputes/D-0001")).text())).toContain("This page's scan is on the holder's site.");
 });
+it("Review scan uses the page copy as the Review line does", async () => {
+  await waiting();
+  const bytes = "Invented page copy", digest = await hash(bytes);
+  await environment.SCANS.put("scans/" + target.page + ".page", bytes, { httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: digest } });
+  await db.prepare("UPDATE units SET scan_page_sha256 = ? WHERE id = ?").bind(digest, target.page).run();
+  const who = await browser(); const html = await (await who.get("/review/disputes/D-0001")).text();
+  const scan = new URL(html.match(/<img[^>]*src="([^"]+)"/)![1].replaceAll("&amp;", "&"), origin);
+  expect([scan.searchParams.get("size"), scan.searchParams.get("v")]).toEqual(["page", digest]);
+  const reply = await who.get(scan.pathname + scan.search);
+  expect(reply.status).toBe(200); expect(await reply.text()).toBe(bytes);
+});
 it("totals publish seven dispute figures from the last 50 excluding held documents", async () => {
   await waiting(); await copies(54);
   await db.exec("UPDATE disputes SET state = 'closed', closed_at = id, outcome = CASE id % 4 WHEN 0 THEN 'accepted' WHEN 1 THEN 'kept' WHEN 2 THEN 'uncertain' ELSE 'overtaken' END WHERE id > 2");

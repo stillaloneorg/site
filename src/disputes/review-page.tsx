@@ -55,7 +55,8 @@ function DetailHead({ r, outcome }: { r: Report; outcome?: string }) {
 async function Evidence(c: Ctx, r: Report, lang: string) {
   const claim: Claim = JSON.parse(r.detail);
   const [previous, source, joined] = await Promise.all([answers(c.env.DB, r, false), sourcePage(c.env.DB, c.env.SCANS, r), additions(c.env.DB, r)]);
-  const scan = "/review/scan?" + new URLSearchParams({ dispute: reportRef(r.id), page: r.page, v: r.scan_sha256 ?? "", lang });
+  const scan = "/review/scan?" + new URLSearchParams({ dispute: reportRef(r.id), page: r.page,
+    ...(r.scan_page_sha256 ? { size: "page" } : {}), v: r.scan_page_sha256 || r.scan_sha256 || "", lang });
   return <div class="dv-evid" data-private><div class="scan">
     {r.scan_use !== "shown" ? <div class="dv-hold"><p>This page's scan is on the holder's site.</p>{r.holder_url && <a href={r.holder_url} rel="noopener noreferrer" target="_blank">Open page {r.holder_page} there</a>}</div>
       : <><input type="checkbox" id="dispute-zoom" class="sr-only dispute-zoom" aria-label="Zoom" /><span class="scan-tag">Scan crop</span><div class="scan-vp" style={"--f:" + ((Number(r.first.slice(1)) - .5) / source.count).toFixed(3)}><img src={scan} alt="Page scan" fetchpriority="high" /></div>
