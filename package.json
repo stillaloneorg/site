@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev --local --env staging",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && node --test test/review-script.node-test.ts",
+    "test": "vitest run && node --test test/review-script.node-test.ts test/practice-script.node-test.ts",
     "deploy:staging": "wrangler deploy --env staging",
     "staging-run": "node scripts/staging-run.ts",
     "load-scans": "node scripts/load-scans.ts",

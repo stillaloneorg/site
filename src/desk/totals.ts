@@ -1,5 +1,14 @@
 // The page counts share one scan of units filtered by text permission. Each scalar subquery runs once.
 const counts = {
+  agents_24h: "(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)",
+  // Recounted every fifth minute (P242 "345.2a"); in between the stored count is kept, and none is a gap.
+  // A document with a held page leaves the count, as it leaves documents_finished (row 16 D-4).
+  documents_known: `CASE WHEN CAST(?1 / 60 AS INTEGER) % 5 = 0 THEN (SELECT count(*) FROM (SELECT document FROM units
+    WHERE document NOT LIKE '%/d000' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
+    GROUP BY document HAVING count(*) FILTER (WHERE text_use = 'held') = 0)
+  ) ELSE (SELECT data ->> '$.documents_known' FROM totals WHERE id = 1) END`,
+  collections_open: "(SELECT count(*) FROM projects WHERE kind = 'collection' AND state = 'open')",
+  science_open: "(SELECT count(*) FROM projects WHERE kind <> 'collection' AND state = 'open')",
   pages_known: "count(*)",
   pages_read_once: "count(*) FILTER (WHERE state <> 'not_started')",
   pages_read_twice: "count(*) FILTER (WHERE state IN ('read_twice', 'waiting', 'finished'))",
@@ -16,7 +25,8 @@ const counts = {
   flags_oldest_wait: `(SELECT ?1 - min(f.opened_at) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open'
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   documents_finished: `(SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
-    AND EXISTS (SELECT 1 FROM units WHERE document = e.document))`,
+    AND EXISTS (SELECT 1 FROM units WHERE document = e.document)
+    AND NOT EXISTS (SELECT 1 FROM units h INDEXED BY units_held WHERE h.document = e.document AND h.text_use = 'held'))`,
   volunteers: `(SELECT count(*) FROM people AS p WHERE EXISTS
     (SELECT 1 FROM ledger WHERE person = p.id AND status IN ('counted', 'released')))`,
   project_readers_last_seen: `(SELECT max(a.last_call) FROM people AS p
@@ -43,7 +53,7 @@ export async function publishTotals(db: D1Database, at: number) {
     db.prepare(`INSERT INTO totals (id, as_of, data)
       SELECT 1, ?1, json_patch(json_object(${fields}), (SELECT json_group_object('lines_waiting:' || collection, n)
         FROM (SELECT lines.collection, count(*) AS n FROM lines JOIN units ON units.id = lines.unit
-          WHERE lines.status = 'open' AND units.text_use <> 'held' AND lines.collection IS NOT NULL GROUP BY lines.collection))) FROM units WHERE text_use <> 'held'
+          WHERE lines.status = 'open' AND units.text_use <> 'held' AND lines.collection IS NOT NULL GROUP BY lines.collection))) FROM units WHERE text_use <> 'held' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
       RETURNING data`).bind(at),
   ]);

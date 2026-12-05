@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { hash, randomId, type AccountEnv } from "../src/accounts/session";
 import { version } from "../src/agents/instructions";
 import { app } from "../src/index";
+import { pointsPerUnit, type Work } from "../src/desk/accept";
 import { errorHandler } from "../src/pages/routes";
 import { countingDb, origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -105,7 +106,11 @@ describe("row 25: shell, routes and errors", () => {
 
     const home = await app.request(origin + "/", undefined, env);
     expect(home.status).toBe(200);
-    expect(await home.text()).toContain("Still Alone is being built.");
+    const homeHtml = await home.text();
+    expect(homeHtml).toMatch(/<h1\b[^>]*>Are we still alone\?<\/h1>/);
+    expect(homeHtml).toContain("<title>Open science on UAP · Still Alone</title>");
+    expect(homeHtml).toContain('class="site-header');
+    expect(homeHtml).toContain("<footer");
 
     const gallery = await app.request(origin + "/_gallery", undefined, { ...env, ENVIRONMENT: "production" });
     expect(gallery.status).toBe(404);
@@ -414,6 +419,43 @@ describe("row 25: film and pages", () => {
     for (const el of await elements(section, "[href]")) expect(el.attrs.href).toMatch(/^(?:\/(?!\/)|#)/);
   });
 
+  it("About gives the permanent citation form, licence, publication wording and recut rule", async () => {
+    const html = await getPage(testEnv(), "/about");
+    const citing = await fragment(html, "#citing");
+    expect((await elements(citing, "h2")).map(el => el.text)).toEqual(["Citing a passage"]);
+    expect((await elements(citing, "p")).map(el => el.text)).toEqual([
+      "Each published line has a permanent address. Add the archive commit to cite the wording you read.",
+      "A recut changes how pages are grouped into documents. Page and line identifiers stay the same, so the citation still works.",
+    ]);
+    expect(await fragment(citing, "pre code")).toBe('<code>Still Alone, &lt;document&gt;, &lt;project&gt;/&lt;file&gt;/pNNN/lN, commit &lt;commit&gt;, &lt;permalink&gt;, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Quoted as published.</code>');
+    expect(await elements(citing, "document, project, file, commit, permalink")).toHaveLength(0);
+  });
+
+  it("About gives text and stamp verification commands in each environment's archive", async () => {
+    for (const [environment, archive] of [
+      ["staging", "stillaloneorg/archive-staging"], ["production", "stillaloneorg/archive"],
+    ] as const) {
+      const response = await app.request(origin + "/about", undefined, { ...testEnv(), ENVIRONMENT: environment });
+      expect(response.status).toBe(200);
+      const verify = await fragment(await response.text(), "#verify");
+      expect((await elements(verify, "h2")).map(el => el.text)).toEqual(["How to verify a document yourself"]);
+      expect((await elements(verify, "p")).map(el => el.text)).toEqual([
+        "Check the text. You need Git and Node.js 24.",
+        "Check the stamp. You also need Python 3 and your own Bitcoin node.",
+        "Run each ots verify command it prints.",
+      ]);
+      expect((await elements(verify, "pre code")).map(el => el.html)).toEqual([
+        `<code>git clone https://github.com/${archive}.git archive &amp;&amp; cd archive\ngit checkout &lt;commit&gt;\nnode scripts/verify.ts &lt;country&gt;/&lt;project&gt;/&lt;file&gt;/&lt;dNNN&gt;</code>`,
+        '<code>git checkout &lt;proof commit&gt;\npython3 -m venv .ots\n.ots/bin/pip install --require-hashes -r scripts/stamp-requirements.txt\nnode scripts/verify.ts &lt;country&gt;/&lt;project&gt;/&lt;file&gt;/&lt;dNNN&gt; --stamp</code>',
+      ]);
+      expect((await elements(verify, "a")).map(el => [el.text, el.attrs.href])).toEqual([
+        ["Archive instructions", `https://github.com/${archive}#how-to-verify-a-document`],
+      ]);
+      expect(await elements(verify, "ol, li, commit, country, project, file, dNNN")).toHaveLength(0);
+      expect(verify).not.toContain("Available when the archive publishes its first document");
+    }
+  });
+
   it("About labels its example and links to available evidence", async () => {
     const env = testEnv();
     const html = await getPage(env, "/about");
@@ -430,8 +472,7 @@ describe("row 25: film and pages", () => {
     for (const step of [/two readings|second read/i, /Neither|one decision/i, /English|translat/i, /stamp/i]) {
       await expectLabel(main, step, "Planned");
     }
-    for (const evidence of [/compar[^.]*readings/i, /rebuild[^.]*settled text/i, /fingerprint[^.]*nightly list/i,
-      /OpenTimestamps proof/i, /copies[^.]*\b(?:persist|remain|survive)/i, /CC BY 4\.0/, /Apache 2\.0/]) {
+    for (const evidence of [/copies[^.]*\b(?:persist|remain|survive)/i, /CC BY 4\.0/, /Apache 2\.0/]) {
       expect(text).toMatch(evidence);
     }
 
@@ -624,6 +665,37 @@ describe("row 25: gallery", () => {
         expect(attrs).toHaveProperty("defer");
       }
       expect(await elements(html, 'link[rel~="stylesheet"][href="/assets/static-pages/v1/pages.css"]')).not.toHaveLength(0);
+    }
+  });
+});
+
+
+describe("Docs points", () => {
+  it("Points section", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T12:02:00Z"));
+    try {
+      const html = await getPage(testEnv(), "/docs");
+      const points = await fragment(html, '[id="points"]');
+      expect(await elements(html, '[id="points"]')).toHaveLength(1);
+      expect((await elements(points, "h2")).map(el => el.text)).toEqual(["Points"]);
+      const lines = [
+        "A page reading: 10 points, once the page is settled.",
+        "A settled line: 10 points.",
+        "A translated page: 5 points.",
+        "An arbitrated page: 3 points.",
+        "A bilingual passage: 20 points.",
+        "Only accepted work earns points.",
+      ];
+      expect(pageText(points)).toBe("Points " + lines.join(" "));
+      const rail = await fragment(html, "nav.contents-rail");
+      expect((await elements(rail, 'a[href="#points"]')).map(el => el.text)).toEqual(["Points"]);
+      const kinds: Work[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage"];
+      for (const [i, kind] of kinds.entries()) {
+        expect(Number(lines[i].match(/: (\d+) points/)![1]), kind).toBe(pointsPerUnit(kind));
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

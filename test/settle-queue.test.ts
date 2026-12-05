@@ -103,6 +103,7 @@ function decisionFields(html: string) {
     line: hidden(html, "line"), decision: hidden(html, "decision"), scan: hidden(html, "scan"),
     served_at: hidden(html, "served_at"), sitting: hidden(html, "sitting"), delay: hidden(html, "delay"),
     collection: hidden(html, "collection"),
+    ...(html.includes('name="document"') ? { document: hidden(html, "document") } : {}),
     ...(html.includes('name="skip"') ? { skip: hidden(html, "skip") } : {}),
   };
   expect(fields.decision).toMatch(/^[A-Za-z0-9_-]{22}$/);
@@ -114,6 +115,187 @@ async function offer(browser: Device, path = linePath) {
   const html = await htmlAt(browser, path);
   return { html, fields: decisionFields(html) };
 }
+
+it("Public Review stays on a document through skips and its sign-in link", async () => {
+  await desk();
+  await addPage(1, one, 1, { doc: 1 });
+  const sheet = await addPage(2, two, 2, { doc: 2 });
+  const path = "/review/line?document=" + encodeURIComponent(sheet.document);
+  const visitor = device(env), html = await htmlAt(visitor, path);
+  expect(html).toContain('title="' + file + ' · d002 · p002 · l1"');
+  const signin = new URL(link(html, "Sign in to settle this line"), origin);
+  expect(signin.searchParams.get("next")).toBe(path);
+  const next = link(html, "Next line");
+  expect(new URL(next, origin).searchParams.get("document")).toBe(sheet.document);
+  expect(new URL(next, origin).searchParams.getAll("skip")).toEqual([sheet.lines[0].id]);
+  const skipped = await htmlAt(visitor, next);
+  expect(skipped).toContain('title="' + file + ' · d002 · p002 · l2"');
+});
+
+it("The public document filter precedes the bounded one-hundred-line walk", async () => {
+  await desk();
+  const sheet = await addPage(151, one, 1, { doc: 2 });
+  await db.batch(Array.from({ length: 150 }, (_, i) => db.prepare(`INSERT INTO units
+    (id, collection, document, file, holder_page, state, opened_at, changed_at, text_use, scan_use, reading_a, reading_b)
+    SELECT ?, collection, file || '/d001', file, ?, 'waiting', 0, 0, 'held', 'shown', reading_a, reading_b
+    FROM units WHERE id = ?`).bind(file + "/p" + String(i + 1).padStart(3, "0"), i + 1, sheet.page)));
+  await db.batch(Array.from({ length: 150 }, (_, i) => db.prepare(`INSERT INTO lines
+    (id, unit, collection, comparison, status, opened_at, a_start, a_end, b_start, b_end)
+    SELECT ?, ?, collection, comparison, 'open', 0, a_start, a_end, b_start, b_end FROM lines WHERE id = ?`)
+    .bind("scope-line-" + i, file + "/p" + String(i + 1).padStart(3, "0"), sheet.lines[0].id)));
+  expect(await publicLine(db, env.SCANS, collection, [])).toEqual({ state: "empty", withheld: [] });
+  expect(await publicLine(db, env.SCANS, collection, [], sheet.document))
+    .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
+  // The same scope must still stop before rights checks at its own hundredth open line.
+  await db.prepare("UPDATE units SET document = ? WHERE holder_page <= 100").bind(sheet.document).run();
+  expect(await publicLine(db, env.SCANS, collection, [], sheet.document)).toEqual({ state: "empty", withheld: [] });
+  await db.prepare("UPDATE lines SET status = 'returned' WHERE id = 'scope-line-99'").run();
+  expect(await publicLine(db, env.SCANS, collection, [], sheet.document))
+    .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
+});
+
+it("Signed-in Review carries a document through the script URLs, submit, pause and resume", async () => {
+  const { reviewer } = await desk();
+  await addPage(1, one, 1);
+  const sheet = await addPage(2, two, 2, { doc: 2 });
+  expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [], document: sheet.document }))
+    .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
+  const start = now() - 60;
+  const query = new URLSearchParams({ collection, document: sheet.document, sitting: String(start) });
+  const { html, fields } = await offer(reviewer.browser, "/review/line?" + query);
+  expect(hidden(html, "document")).toBe(sheet.document);
+  expect(html).toContain('data-u="' + ("/review/line?" + query).replaceAll("&", "&amp;") + '"');
+  const skipped = link(html, "Skip");
+  expect(skipped).toBe("/review/line?" + query + "&skip=" + encodeURIComponent(sheet.lines[0].id));
+  expect((await offer(reviewer.browser, skipped)).fields.line).toBe(sheet.lines[1].id);
+  const redirect = resultUrl(await post(reviewer.browser, fields, "a"));
+  expect(redirect.search).toBe("?" + query + "&done=settled");
+  expect((await offer(reviewer.browser, redirect.href)).fields.line).toBe(sheet.lines[1].id);
+  const pause = link(html, "Pause");
+  expect(pause).toBe("/review/done?" + query);
+  expect(link(await htmlAt(reviewer.browser, pause), "Resume")).toBe("/review/line?" + query);
+});
+
+it("A document settled meanwhile stays empty even when other lines wait", async () => {
+  const { reviewer } = await desk();
+  const other = await addPage(1, one, 1);
+  const sheet = await addPage(2, one, 1, { doc: 2 });
+  const path = linePath + "&document=" + encodeURIComponent(sheet.document);
+  const { fields } = await offer(reviewer.browser, path);
+  expect(resultUrl(await post(reviewer.browser, fields, "a")).searchParams.get("done")).toBe("settled");
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('other-slips', 'collection', 'open', '{"title":"Other slips"}', 'sample', 0)`).run();
+  await db.prepare("UPDATE units SET collection = 'other-slips' WHERE id = ?").bind(other.page).run();
+  await db.prepare("UPDATE lines SET collection = 'other-slips' WHERE unit = ?").bind(other.page).run();
+  await totals({ lines_waiting: 1, ["lines_waiting:" + collection]: 0, "lines_waiting:other-slips": 1 });
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, path);
+    expect(visible(html)).toContain("Nothing waiting here.");
+    expect(visible(html)).toContain("No lines are waiting in this document.");
+    expect(html).not.toContain('id="decide"');
+    expect(html).not.toContain("Switch to ");
+    expect(html).not.toContain("to read first");
+    expect(html).not.toContain("Pin copper");
+  }
+});
+
+it("A document scope keeps own-agent lines for someone else", async () => {
+  const { reviewer } = await desk();
+  await addPage(1, one, 1);
+  await fooFighter("reviewers-reader", reviewer.person, readers[0].family);
+  const sheet = await addPage(2, one, 1, { doc: 2, agents: ["reviewers-reader", readers[1].id] });
+  expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [], document: sheet.document }))
+    .toEqual({ state: "own_work", own: 1 });
+  const html = await htmlAt(reviewer.browser, "/review/line?document=" + encodeURIComponent(sheet.document));
+  expect(visible(html)).toContain("The lines waiting here are on pages your agents read. Someone else settles them.");
+  expect(html).not.toContain('id="decide"');
+  expect(html).not.toContain("Switch to ");
+});
+
+it("Try other lines retains the document after a broken reading", async () => {
+  const { reviewer } = await desk();
+  const broken = await addPage(1, one, 1, { doc: 2 });
+  await addPage(2, one, 1);
+  const submission = await db.prepare(`SELECT detail ->> '$.texts' AS object FROM events
+    WHERE kind = 'lease' AND action = 'submitted' AND document = ? LIMIT 1`)
+    .bind(broken.document).first<string>("object");
+  await env.SCANS.delete(submission!);
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, "/review/line?document=" + encodeURIComponent(broken.document));
+    expect(visible(html)).toContain("Some lines are waiting for repair.");
+    expect(visible(html)).not.toContain("No lines are waiting in this document.");
+    const retry = new URL(link(html, "Try other lines"), origin);
+    expect(retry.searchParams.get("document")).toBe(broken.document);
+    expect(retry.searchParams.getAll("skip")).toEqual([broken.lines[0].id]);
+    expect(visible(await htmlAt(browser, retry.href))).toContain("No lines are waiting in this document.");
+  }
+});
+
+it("Malformed document scopes are ignored by Review", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1);
+  for (const document of ["bad", file + "/d000", file + "/d0001", sheet.document + "&collection=y"]) {
+    const path = linePath + "&document=" + encodeURIComponent(document);
+    const { html, fields } = await offer(reviewer.browser, path);
+    expect(fields.line).toBe(sheet.lines[0].id);
+    expect(html).not.toContain('name="document"');
+    expect(await publicLine(db, env.SCANS, collection, [], document))
+      .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
+  }
+});
+
+it.each([true, false])("Review scan frame, zoom and previews select a page copy when present: %s", async hasCopy => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1), sha = await hash("Invented page copy");
+  if (hasCopy) {
+    await db.prepare("UPDATE units SET scan_page_sha256 = ? WHERE id = ?").bind(sha, sheet.page).run();
+    await env.SCANS.put("scans/" + sheet.page + ".page", "Invented page copy", { customMetadata: { sha256: sha } });
+    await env.SCANS.delete("scans/" + sheet.page);
+  }
+  const scan = hasCopy ? "/review/scan?" + new URLSearchParams({ page: sheet.page, size: "page", v: sha }) : sheet.scanUrl;
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, linePath);
+    const urls = [...html.matchAll(/(?:src|href)="([^"<>]*\/review\/scan[^"<>]*)"/g)].map(m => m[1].replaceAll("&amp;", "&"));
+    expect(urls).toEqual(Array(4).fill(scan));
+    if (browser === reviewer.browser) expect(hidden(html, "scan")).toBe(sheet.sha);
+  }
+  expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] }))
+    .toMatchObject({ state: "line", line: { scan_page_sha256: hasCopy ? sha : null, scan_sha256: sheet.sha } });
+});
+
+it("Review page-copy scans preserve public and signed-in rights, metadata and cache headers", async () => {
+  const { reviewer, owners } = await desk();
+  const sheet = await addPage(1, one, 1), bytes = "Invented display scan", sha = await hash(bytes);
+  await db.prepare("UPDATE units SET scan_page_sha256 = ? WHERE id = ?").bind(sha, sheet.page).run();
+  const key = "scans/" + sheet.page + ".page";
+  const put = (digest: string) => env.SCANS.put(key, bytes, { httpMetadata: { contentType: "image/webp" }, customMetadata: { sha256: digest } });
+  await put(sha);
+  const path = "/review/scan?" + new URLSearchParams({ page: sheet.page, size: "page", v: sha });
+  for (const browser of [device(env), reviewer.browser]) {
+    const response = await browser.get(path);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(bytes);
+    expect(response.headers.get("Content-Type")).toBe("image/webp");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Cache-Control")).toBe(browser === reviewer.browser ? "private, no-store" : "private, max-age=86400");
+    if (browser !== reviewer.browser) expect(response.headers.get("Vary")).toBe("Cookie");
+    expect((await browser.get(path.replace(sha, sheet.sha))).status).toBe(404);
+    await put(sheet.sha);
+    expect((await browser.get(path)).status).toBe(404);
+    await put(sha);
+  }
+  expect((await owners[0].browser.get(path)).status).toBe(404);
+  for (const update of ["scan_use = 'holder_link'", "scan_use = 'none'", "text_use = 'held'"]) {
+    await db.prepare("UPDATE units SET " + update + " WHERE id = ?").bind(sheet.page).run();
+    for (const browser of [device(env), reviewer.browser]) expect((await browser.get(path)).status).toBe(404);
+    await db.prepare("UPDATE units SET scan_use = 'shown', text_use = 'publish' WHERE id = ?").bind(sheet.page).run();
+  }
+  await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+  for (const browser of [device(env), reviewer.browser]) expect((await browser.get(path)).status).toBe(404);
+  await db.prepare("UPDATE projects SET state = 'open' WHERE id = ?").bind(collection).run();
+  await db.prepare("UPDATE lines SET b_start = NULL WHERE unit = ?").bind(sheet.page).run();
+  for (const browser of [device(env), reviewer.browser]) expect((await browser.get(path)).status).toBe(404);
+});
 
 type Fields = ReturnType<typeof decisionFields>;
 type Reviewer = Awaited<ReturnType<typeof login>>;
@@ -331,7 +513,8 @@ it("A visitor looks at a waiting line read only", async () => {
     const response = await visitor.get(url);
     expect(response.status).toBe(status);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Cache-Control")).toBe(status === 200 ? "private, max-age=86400" : "private, no-store");
+    expect(response.headers.get("Vary")).toBe(status === 200 ? "Cookie" : null);
     if (status === 200) {
       expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
       expect(response.headers.get("Content-Type")).toBe("image/png");
@@ -348,6 +531,80 @@ it("A visitor looks at a waiting line read only", async () => {
     expect(response.headers.get("X-Robots-Tag")).toBeNull();
   }
   expect(await snapshot()).toEqual(before);
+});
+
+// Moving frame after publicLine, or awaiting the two rawText calls in sequence, must add a round.
+it("A visitor's line view reads in three rounds", async () => {
+  await desk();
+  await addPage(1, one, 1);
+  await addPage(2, two, 2);
+  await totals({ lines_waiting: 3, ["lines_waiting:" + collection]: 3 });
+  vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  let inFlight = 0, rounds = 0, release = () => {};
+  let done = Promise.resolve();
+  async function tracked<T>(call: () => Promise<T>): Promise<T> {
+    if (inFlight++ === 0) {
+      rounds++;
+      done = new Promise<void>(resolve => { release = resolve; });
+    }
+    const current = done;
+    try {
+      await new Promise(resolve => setTimeout(resolve, 5));
+      return await call();
+    } finally {
+      if (--inFlight === 0) release();
+      // Release a round together so binding completion order cannot merge successive rounds.
+      await current;
+    }
+  }
+  const originals = new WeakMap<D1PreparedStatement, D1PreparedStatement>();
+  function statement(stmt: D1PreparedStatement): D1PreparedStatement {
+    const wrapped = new Proxy(stmt, {
+      get(target, key: keyof D1PreparedStatement) {
+        if (key === "bind") return (...args: unknown[]) => statement(target.bind(...args));
+        const method = target[key];
+        if (["first", "all", "run", "raw"].includes(key)) {
+          return (...args: unknown[]) => tracked(() => Reflect.apply(method, target, args));
+        }
+        return method.bind(target);
+      },
+    });
+    originals.set(wrapped, stmt);
+    return wrapped;
+  }
+  const wrappedEnv = Object.assign({}, env, {
+    DB: new Proxy(env.DB, {
+      get(target, key: keyof D1Database) {
+        if (key === "prepare") return (sql: string) => statement(target.prepare(sql));
+        if (key === "batch") return (stmts: D1PreparedStatement[]) =>
+          tracked(() => target.batch(stmts.map(stmt => originals.get(stmt) ?? stmt)));
+        return target[key].bind(target);
+      },
+    }),
+    SCANS: new Proxy(env.SCANS, {
+      get(target, key) {
+        const value = Reflect.get(target, key, target);
+        if (key === "get" || key === "head") {
+          return (...args: unknown[]) => tracked(async () => Reflect.apply(value, target, args));
+        }
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    }),
+  });
+  const response = await device(wrappedEnv).get(linePath), html = await response.text();
+  expect(response.status).toBe(200);
+  expect(html).toBe(await htmlAt(device(env), linePath));
+  expect(rounds).toBe(3);
+  expect(inFlight).toBe(0);
+  const images = [...html.matchAll(/<img\b[^>]*>/g)].map(match => match[0]);
+  const main = html.match(/<div\b[^>]*class="scan-vp"[^>]*>(<img\b[^>]*>)/)?.[1];
+  expect(main).toContain('alt="Page scan"');
+  expect(main).toContain('fetchpriority="high"');
+  expect(images).toHaveLength(3);
+  expect(images.filter(image => image.includes('fetchpriority="high"'))).toEqual([main]);
+  const whole = images.filter(image => image.includes('loading="lazy"'));
+  expect(whole).toHaveLength(1);
+  expect(whole[0]).not.toContain("fetchpriority");
 });
 
 it("An eligible person gets the document with the fewest open lines", async () => {
@@ -492,6 +749,7 @@ it("Only the current shown scan loads and a holder-linked page makes no image re
   const imageResponse = await browser.get(url.href);
   expect(imageResponse.status).toBe(200);
   expect(imageResponse.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(imageResponse.headers.get("Vary")).toBeNull();
   expect(imageResponse.headers.get("Content-Type")).toBe("image/png");
   expect(new Uint8Array(await imageResponse.arrayBuffer())).toEqual(new TextEncoder().encode(shown.bytes));
   url.searchParams.set("v", old);
@@ -1133,7 +1391,7 @@ describe("Review reads", () => {
     const prepared = vi.spyOn(db, "prepare");
     await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] });
     const sql = prepared.mock.calls.find(([sql]) => sql.includes("WITH pending AS"))![0];
-    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(reviewer.person, collection, "[]")
+    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(reviewer.person, collection, "[]", null)
       .all<{ detail: string }>();
     // A scalar subquery over pending can show as SEARCH (automatic index) as well as SCAN.
     expect(results.filter(row => /^(SCAN|SEARCH) pending\b/.test(row.detail))).toHaveLength(2);
@@ -1248,7 +1506,7 @@ describe("Review reads", () => {
     const sql = prepared.mock.calls.find(([sql]) => sql.includes("SELECT l.id FROM ("))![0];
     const walk = sql.slice(sql.indexOf("SELECT l.*"), sql.indexOf(") l JOIN units"));
     for (const choice of [collection, "missing-collection", null]) {
-      const { results } = await db.prepare("EXPLAIN QUERY PLAN " + walk).bind(choice).all<{ detail: string }>();
+      const { results } = await db.prepare("EXPLAIN QUERY PLAN " + walk).bind(choice, null, null).all<{ detail: string }>();
       const plan = results.map(row => row.detail).join("\n");
       expect(plan).toMatch(/SEARCH l USING INDEX lines_open_collection \(collection=\?\)/);
       expect(plan).not.toContain("USE TEMP B-TREE");
@@ -1701,6 +1959,6 @@ it("Versioned Review assets fit their budgets and preserve the cached assets", a
   const { reviewer } = await desk();
   for (const path of ["/about", "/review", linePath, "/review/done", "/review/flags", "/missing"]) {
     const response = await reviewer.browser.get(path);
-    expect(await response.text()).toContain('href="/assets/v3/tokens.css"');
+    expect(await response.text()).toContain('href="/assets/v5/tokens.css"');
   }
 });

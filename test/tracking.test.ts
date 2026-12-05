@@ -100,12 +100,17 @@ const reviewedRoutes = [
   ["ALL /desk/*", "Desk middleware; JSON only."],
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
   ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path."],
+  ["GET /archive/:project", "Public archive collection page; no secret link or email."],
+  ["GET /archive/:project/:file", "Public archive file page; no secret link or email."],
+  ["GET /archive/:project/:file/:document", "Public document metadata and published text only; no reading, reader or proof before publication and no secret link or email."],
+  ["GET /archive/:project/:file/:page/:line", "Public archive line address; no secret link or email."],
+  ["GET /archive/_scan", "Page and small display copies of scans the registry lets the site show; signed-in only on staging, with no secret link or email."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
 ];
 
 function routesForReview(routes: { method: string; path: string }[]): string[] {
   return routes.filter(route =>
-    (route.method === "GET" || route.method === "ALL") && /[:*]/.test(route.path)
+    (route.method === "GET" || route.method === "ALL") && (/[:*]/.test(route.path) || route.path === "/archive/_scan")
     && eligiblePath(route.path),
   ).map(route => route.method + " " + route.path).sort();
 }
@@ -840,7 +845,7 @@ describe("row 33: tracking and consent", () => {
     for (const cookie of [undefined, grantedBoth]) {
       for (const path of ["/", "/roadmap", "/benchmark", "/sign-in", "/no-such-page"]) {
         const response = await get(path, cookie, { ga4: "", clarity: "" });
-        if (path === "/") expect(response.headers.get("Cache-Control")).toBeNull();
+        if (path === "/") expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
         const body = await response.text();
         expect(body, path).not.toContain('class="consent"');
         expect(await consentNotices(body), path).toHaveLength(0);
@@ -852,6 +857,8 @@ describe("row 33: tracking and consent", () => {
   it("A route with a parameter must be left out or reviewed", () => {
     expect(app.routes.some(route => route.method === "GET" && route.path === "/l/:token")).toBe(true);
     expect(eligiblePath("/l/:token")).toBe(false);
+    expect(eligiblePath("/archive")).toBe(true);
+    expect(routesForReview([{ method: "GET", path: "/archive" }])).toEqual([]);
     expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
     const reviewed = reviewedRoutes.map(([registration]) => registration);
     expect(routesForReview(app.routes)).toEqual(reviewed);

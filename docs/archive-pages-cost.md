@@ -1,0 +1,115 @@
+# Archive and Document pages: sizes, reads and cost
+
+Row 16, `add-archive-and-document-pages`. Figures are tagged [measured] or [estimated]. MB and KB are decimal. Staging figures are owed until the build reaches staging (task 8.2): this build made no staging deploy, no remote migration and no upload.
+
+## Catalogue
+
+| Item | Result |
+| --- | --- |
+| `src/archive/catalogue.json` (release of 2026-11-29) | 375,584 bytes raw, 82,826 gzip [measured]; the design estimated about 254 KB |
+| Primaries | 676 in 56 country codes; 657 in the nine drawn holder kinds [measured] |
+| Tier totals | measured 145,642, stated 159,085, claimed 35,049 pages, equal to the release's per-country totals [measured] |
+
+The file is bundled with the Worker and never sent whole to a browser.
+
+## Display copies of scans (D-8, 312.1a)
+
+Measured locally on the staging slice's holder file (20 pages), with nothing uploaded:
+
+| Item | Result |
+| --- | --- |
+| Originals | 3,516,502 bytes [measured] |
+| Page copies (1000 px wide, JPEG quality 80) | 2,105,195 bytes; mean 105 KB, largest 147 KB [measured] |
+| Small copies (240 px wide) | 209,972 bytes; mean 10.5 KB [measured] |
+| Both copies per page | about 116 KB [measured on 20 pages] |
+
+At launch size (200,000 pages) the copies come to about 23 GB [estimated from the 20-page mean]. The design estimated about 65 KB per page, 13 GB in all and about $0.20 a month, and the owner approved that figure (P205). The originals already use more than R2's included 10 GB, so every copy byte is billed. At the measured mean the copies cost about $0.35 a month [estimated: 23 GB at $0.015 per GB-month, a price not read today]. That is above the approved figure, so under P155 it goes back to Fred before launch. A 20-page slice of one holder is a small sample; the loader prints the copies' bytes for every batch in its dry run, before anything is sent.
+
+The loader renders each size with one `pdftoppm` call per file over the pages that need it. Standalone JPEG or PNG inputs are resized with the `sharp` already installed in Wrangler's tree. No package was added.
+
+## Page assets
+
+| File | Raw | gzip | Design estimate |
+| --- | --- | --- | --- |
+| `public/assets/archive/v1/archive.css` (Archive, Collection, File and Document) | 50,822 B [measured] | 9,689 B | about 14 KB raw, 4 KB gzip |
+| `public/assets/archive/v1/archive.js` (Archive, Collection and File) | 5,986 B [measured] | 1,881 B | about 5 KB raw, 2 KB gzip |
+| `public/assets/archive/v1/document.js` (Document) | 10,889 B [measured] | 3,246 B | none stated |
+
+The stylesheet is above the design's estimate; the budget is the Lighthouse result below, and splitting the file waits for a measured miss (decision 221).
+
+## Lighthouse mobile, local [measured]
+
+Lighthouse 13.7.0, mobile form factor, simulated throttling, headless Chrome, on this Mac (2026-12-04). The Archive pages come from `wrangler dev --local` with invented data; the Review line pages are the Worker's rendered HTML for a waiting line, served with the repository's assets and a 169,227-byte page copy as the scan. These are not the staging figures the design asks for (task 8.2).
+
+| Page | Performance | LCP | CLS | TBT | Bytes |
+| --- | --- | --- | --- | --- | --- |
+| Review line, signed out, page copy | 98 | 2.3 s | 0 | 0 ms | 305,321 |
+| Review line, signed in, page copy | 98 | 2.3 s | 0 | 0 ms | 306,598 |
+| Browse `/archive` | 100 | 1.2 s | 0 | 0 ms | 171,354 |
+| Browse "By collection" (5 runs, median 100) | 99 to 100 | 1.2 to 2.0 s | 0 | 0 to 10 ms | 164,611 |
+| Results `/archive?q=objeto` | 100 | 1.1 s | 0 | 0 ms | 143,238 |
+| Collection | 100 | 1.1 s | 0 | 0 ms | 130,609 |
+| File | 100 | 0.9 s | 0 | 0 ms | 128,418 |
+| Document, finished (3 runs) | 99 to 100 | 1.1 to 1.9 s | 0 | 0 ms | 327,559 |
+| Document, read once (2 runs) | 99 to 100 | 1.1 to 1.8 s | 0 | 0 ms | 299,699 |
+| Document, holder-link pages (UK project) | 100 | 1.1 s | 0 | 0 ms | 157,343 |
+
+The fix round (review findings 6 and 9) measured Browse, By collection, Results, Collection and the finished and holder-link Documents again on the fix round's head, with a machine load average of 16 to 58; File and read once are the earlier figures. Before the round, By collection scored 78 (median of three, 480,685 bytes of HTML); with the drawn groups it is 72,767 bytes. The fix round's first runs showed a layout shift of 0.114 on By collection (one run of five) and 0.219 on the finished Document at phone width: deferred scripts closed the filter panel and the phone scan pane after the first paint. Both now close in CSS under `@media (scripting: enabled)`, and every later run has CLS 0. Accessibility is 100 on every page above.
+
+Before the first scan got `fetchpriority="low"`, two of five Document runs missed the LCP limit: 96 with 2.7 s and 95 with 2.9 s. In those runs the largest paint was the title, and the 169 KB scan competed with the fonts in Lighthouse's simulation. On a phone with scripts on, that scan sits in a closed sheet anyway. The image stays eager, as the design asks (Performance: "the first scan eager"), only at low priority; test D28 holds it.
+
+Both Review line pages meet the budget with the page copy, so the P204 exception is removed (decision 222). Accessibility on the published Document is 93: the "Finished" chip's text and background tokens give a contrast of 3.42 against 4.5 (the drawing's colours); the reader's line-number links were 26 by 22 px and the settled dot 10 by 14 px against 24 by 24; the reader tables have no header cells. The fix round gave the chip the darker `--finished-text` (tokens `v5`, P264 "379.2a"; 4.84 to 1 on its tint) and the line numbers and dot 24 px targets; the header-cell audit has no weight in the score.
+
+## Reads per view
+
+| View | D1 | R2 |
+| --- | --- | --- |
+| Collection | the guard, one totals row, one count and one grouped query for the eight files, the five newest copies [counted from `src/archive/collection.tsx`] | 1 (the newest copy, for the band's citation) |
+| File | the guard and one grouped query for the file's documents [counted] | 1 (the band's citation) |
+| Line address | the guard, one unit read and the document's state; one R2 read only for a published document with a ready copy [counted] | 0 or 1 |
+
+## Reads at 128,733 pages [measured]
+
+Local D1 (`wrangler` 4.169 platform proxy, no `ANALYZE`), a synthetic seed: 128,733 pages in 1,288 files of 12 open collections, 30% published (5,805 ready copies, 348,300 passages), 1% held, 263,271 events. `meta.rows_read` of each statement before the fix round and after it (`0014`'s two new indexes, `units_held` and `events_kind_id`, `copies_ready` on `(finished_at, document)`, and the query changes).
+
+| Statement | Before | After | Plan after |
+| --- | --- | --- | --- |
+| Browse, open projects (shown pages now from `collection_totals.pages_scan_shown`) | 1,560,264 | 15,468 | `SEARCH files` per project, no `SCAN units` |
+| Browse, shelf (three copies first, then their page reads) | 188 | 114 | `copies_ready`, `units_held` |
+| Browse, facets and ready count | 56,115 | 17,415 | `SCAN copies_ready`, `units_held` probe |
+| Results, a word in every passage, no filter | 19,729 | 25,998 | rowid floor over the newest 20,000 matches |
+| Results, a word in every passage, a filter that matches nothing | 3,448,170 | 59,999 | same; was every match joined and probed |
+| Results, a rare word | 11,610 | 4,644 | same |
+| Results, search coverage | 23,224 | 6 | `events_kind_id (kind=? AND id<?)`, `copies_claim` |
+| Collection, files page (eight files) | 131,412 | 1,987 | `CROSS JOIN`: `SEARCH u USING INDEX units_file (file=?)` |
+| Collection, file count and newest five | 6,157 | 6,108 | unchanged |
+| Document, state and pages | 137 | 137 | unchanged, plus the held probe on the pages read |
+| Copy job, idle minute | 5,808 | 2 | `events_kind_id (kind=? AND id>?)`, no sort |
+| Copy job, a first copy's passage delete | 348,300 | 0 | skipped: only a row copied before (`copied_at`) can have passages |
+| Totals, `documents_finished` (each minute) | 56,116 | 11,611 | `units_held` probe per finished event; `kind` already led the unique `(kind, idem_key)` index, the cost was the probes into `units` |
+| Totals, `documents_known` (every fifth minute) | 257,478 | 257,478 | unchanged: a grouped scan of `units` |
+| Home counts, per-collection documents (every fifth minute) | 276,581 | 276,581 | unchanged: a grouped scan of `units` |
+| Totals, the page counts (each minute, row 03) | 128,733 | 128,733 | unchanged |
+
+Search now applies filters and rights within the newest 20,000 matching passages. A rare filter on a very common word can miss older passages; "Showing the newest 2,000 matching passages." still marks the cap of what is shown.
+
+Month at 128,733 pages, with the review's traffic (1,000 Browse views, 500 results pages and 1,000 Collection views a day; every search taken at its worst):
+
+| Reads | Rows a month |
+| --- | --- |
+| Browse, about 33,000 a view | 1.0 billion |
+| Results, about 93,000 a view (it also runs Browse's reads) | 1.4 billion |
+| Collection, about 8,100 a view | 0.24 billion |
+| `documents_finished`, each minute | 0.50 billion |
+| `documents_known` and the per-collection documents, every fifth minute | 4.6 billion |
+| The page counts, each minute (row 03) | 5.6 billion |
+| Total | about 13.4 billion, inside the 25 billion included |
+
+Before the fix round the same traffic read about 36 billion rows a month on the Archive alone (the review's figure). The jobs not listed (registry sync, leases, publication) are unchanged by this change.
+
+## Owed on staging (task 8.2)
+
+- Lighthouse mobile, INP and bytes on staging for Browse, results, Collection, File and Document, and for Review's line page with the page copy (local figures above).
+- Query plans and rows read for search, including a common word, and for the Document reads.
+- The `passages` index size, R2 operations and the copies' bytes after the operator reloads the staging slice with copies.
+- The staging FTS5 probe. FTS5 with `unicode61 remove_diacritics 2` was checked only in local D1 and in the Workers test pool.

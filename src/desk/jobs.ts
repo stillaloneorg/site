@@ -1,4 +1,4 @@
-export async function runJob(db: D1Database, job: "totals" | "export" | "registry" | "leases" | "publication" | "stamps", at: number, work: () => Promise<number>) {
+export async function runJob(db: D1Database, job: "totals" | "export" | "registry" | "leases" | "publication" | "stamps" | "collections" | "hours" | "copies", at: number, work: () => Promise<number>) {
   await db.prepare(`INSERT INTO job_runs (job, last_attempt) VALUES (?, ?)
     ON CONFLICT(job) DO UPDATE SET last_attempt = excluded.last_attempt, outcome = NULL, items_changed = NULL, note = NULL`)
     .bind(job, at).run();

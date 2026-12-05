@@ -38,11 +38,25 @@ export async function hash(value: string) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export function reviewDocument(value: unknown): string {
+  return typeof value === "string" && /^[a-z0-9-]+\/[A-Za-z0-9._-]{1,100}\/d(?!000)[0-9]{3,}$/.test(value) ? value : "";
+}
+
 export function safeNext(value: string | null | undefined, requestUrl: string, referer?: string) {
   if (value == null && referer) {
     // Compare parsed origins, but check the original path before URL normalization.
     const parts = /^(https?:\/\/[^/@?#\\\s]+)(\/.*)$/i.exec(referer);
     if (parts && URL.canParse(parts[1]) && new URL(parts[1]).origin === new URL(requestUrl).origin) value = parts[2];
+  }
+  if (value) {
+    const origin = new URL(requestUrl).origin;
+    let target: URL;
+    try { target = new URL(value, origin); } catch { return "/"; }
+    if (target.origin !== origin) return "/";
+    const document = reviewDocument(target.searchParams.get("document"));
+    if (target.pathname === "/review/line" && target.searchParams.size === 1 && document) {
+      return "/review/line?document=" + encodeURIComponent(document);
+    }
   }
   if (value?.startsWith("/review")) return "/review";
   switch (value) {

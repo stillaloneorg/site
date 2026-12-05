@@ -24,6 +24,58 @@ function mirror(id = "br-an") {
   return db.prepare("SELECT * FROM projects WHERE id = ?").bind(id).first();
 }
 
+function displayList(pageHash = "c".repeat(64), smallHash = "d".repeat(64), holderUrl = "https://example.org/A") {
+  return JSON.stringify({ file: "A", holder_url: holderUrl, file_sha256: "a".repeat(64),
+    page_count: 3, scan: "holder_link", text: "publish", pages: [
+      { page: 1, scan: "shown", sha256: "b".repeat(64), page_sha256: pageHash, small_sha256: smallHash },
+      { page: 2 },
+      { page: 3, scan: "shown", sha256: "b".repeat(64) },
+    ] });
+}
+
+it("Display fingerprints are synced for shown pages and null for holder links", async () => {
+  const env = await registryEnv();
+  const gh = history("open");
+  gh.commit({ "br-an/A.yaml": displayList() });
+  await syncRegistry(env, 100, gh.fetch);
+  expect(await rows("SELECT scan_page_sha256, scan_small_sha256 FROM units ORDER BY holder_page")).toEqual([
+    { scan_page_sha256: "c".repeat(64), scan_small_sha256: "d".repeat(64) },
+    { scan_page_sha256: null, scan_small_sha256: null },
+    { scan_page_sha256: null, scan_small_sha256: null },
+  ]);
+  gh.commit({ "br-an/A.yaml": pages("A", "publish", 3) });
+  await syncRegistry(env, 160, gh.fetch);
+  expect(await rows("SELECT scan_page_sha256, scan_small_sha256 FROM units ORDER BY holder_page")).toEqual([
+    { scan_page_sha256: null, scan_small_sha256: null }, { scan_page_sha256: null, scan_small_sha256: null },
+    { scan_page_sha256: null, scan_small_sha256: null },
+  ]);
+});
+
+it("Each changed display fingerprint updates the unit", async () => {
+  const env = await registryEnv();
+  const gh = history("open");
+  gh.commit({ "br-an/A.yaml": displayList() });
+  await syncRegistry(env, 100, gh.fetch);
+  gh.commit({ "br-an/A.yaml": displayList("e".repeat(64)) });
+  await syncRegistry(env, 160, gh.fetch);
+  expect(await rows("SELECT scan_page_sha256, scan_small_sha256, changed_at FROM units WHERE holder_page = 1"))
+    .toEqual([{ scan_page_sha256: "e".repeat(64), scan_small_sha256: "d".repeat(64), changed_at: 160 }]);
+  gh.commit({ "br-an/A.yaml": displayList("e".repeat(64), "f".repeat(64)) });
+  await syncRegistry(env, 220, gh.fetch);
+  expect(await rows("SELECT scan_page_sha256, scan_small_sha256, changed_at FROM units WHERE holder_page = 1"))
+    .toEqual([{ scan_page_sha256: "e".repeat(64), scan_small_sha256: "f".repeat(64), changed_at: 220 }]);
+});
+
+it("Unchanged display fingerprints preserve the unit change time", async () => {
+  const env = await registryEnv();
+  const gh = history("open");
+  gh.commit({ "br-an/A.yaml": displayList() });
+  await syncRegistry(env, 100, gh.fetch);
+  gh.commit({ "br-an/A.yaml": displayList(undefined, undefined, "https://example.org/changed") });
+  expect(await syncRegistry(env, 160, gh.fetch)).toBe(1);
+  expect(await rows("SELECT changed_at FROM units WHERE holder_page = 1")).toEqual([{ changed_at: 100 }]);
+});
+
 function snapshot() {
   return Promise.all(["projects", "registry_files", "events", "units", "registry_cursor"]
     .map(table => rows("SELECT * FROM " + table + " ORDER BY 1")));

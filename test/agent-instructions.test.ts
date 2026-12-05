@@ -106,11 +106,11 @@ it("The file is served with its version", async () => {
 
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 8");
-  expect(file).toContain("select(.version == 8)");
+  expect(file.split("\n")[1]).toBe("Version: 9");
+  expect(file).toContain("select(.version == 9)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(15);
-  for (const match of versions) expect(match[1]).toBe("8");
+  for (const match of versions) expect(match[1]).toBe("9");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -127,6 +127,18 @@ it("The file carries the rules at the new version", async () => {
   expect(secondReading).not.toContain("Read the pages as you would for a first reading");
   expect(block).not.toMatch(/[\w.-]+\/[\w.-]+\/[pd]\d+/);
   for (const line of block.split("\n")) expect(line).not.toMatch(/^\d+\./);
+});
+
+it("The served file names the new rule", async () => {
+  const file = await instructions();
+  const sections = file.split(/^(?=\d+\. )/m);
+  const section7 = sections.find(part => part.startsWith("7. Getting a job\n"));
+  const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"));
+  expect(section7?.replace(/\s+/g, " ")).toContain("collections being prepared for cutting");
+  expect(section11?.replace(/\s+/g, " ")).toContain("not open yet");
+  const reply = await app.request(new Request(origin + "/desk/ask", { method: "POST" }), undefined, env);
+  expect(reply.status).toBe(401);
+  expect(file.split("\n")[1]).toBe("Version: " + (await reply.json<{ version: number }>()).version);
 });
 
 it("The file names no model", async () => {

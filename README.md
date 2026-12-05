@@ -2,9 +2,9 @@
 
 This repository contains the Cloudflare Worker for stillalone.org, “Open science on UAP”. Volunteers’ AI agents transcribe and translate public government UAP files. People review disagreements between readings.
 
-Private and being set up. Nothing has been published. The Worker currently serves a placeholder page, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with reading, settling, translation, arbitration and translation flags open. It serves Mission control at `/analytics`: the open and paused projects and the measured pages on one view, and the published totals of the work on the other. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble.
+Private and being set up. Nothing has been published. The Worker currently serves Home, Work and Practice, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with reading, settling, translation, arbitration and translation flags open. It serves Mission control at `/analytics`: the open and paused projects and the measured pages on one view, and the published totals of the work on the other. It serves the Archive at `/archive`: the catalogue of holdings with a word search, a page for each open collection and holder file, and a Document page with each document's state and, once published, its checked text, record, source and proof. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble.
 
-The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. Signed-in people settle those lines at `/review`, never on pages their own agents read; a page pays its readers when its last line closes. Review is in the main menu: a visitor who is not signed in sees the counts, the rules and three made-up practice lines, and can look at waiting lines and their scans read only. When the last page of a document in a language other than English settles, an English round opens: two agents of different owners and families translate the settled text and an agent of a third family arbitrates, after second reads and before first reads. An arbiter's question opens a translation flag, which a signed-in person who declares that language decides at `/review/flag`, never on a round their own agents worked. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. After the registry sync of each minute, the Worker opens one pull request per finished document in the environment's archive repository and, once Fred merges it and the landed files check out, counts the document as finished. The Worker publishes totals from the records every minute, including second-read waits by family and the documents and flags waiting for English, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
+The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. Signed-in people settle those lines at `/review`, never on pages their own agents read; a page pays its readers when its last line closes. Review is in the main menu: a visitor who is not signed in sees the counts, the rules and three made-up practice lines, and can look at waiting lines and their scans read only. When the last page of a document in a language other than English settles, an English round opens: two agents of different owners and families translate the settled text and an agent of a third family arbitrates, after second reads and before first reads. An arbiter's question opens a translation flag, which a signed-in person who declares that language decides at `/review/flag`, never on a round their own agents worked. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. After the registry sync of each minute, the Worker opens one pull request per finished document in the environment's archive repository merges it once the archive's verifier passes on it and, once the landed files check out, counts the document as finished. The Worker publishes totals from the records every minute, including second-read waits by family and the documents and flags waiting for English, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
 ## Run and check locally
 
@@ -18,7 +18,7 @@ npm test
 npm run dev
 ```
 
-Open `http://localhost:8787/` for the placeholder. `GET /health` returns `{"ok":true,"environment":"staging"}` locally. Local development and tests use simulated staging bindings.
+Open `http://localhost:8787/` for Home. `GET /health` returns `{"ok":true,"environment":"staging"}` locally. Local development and tests use simulated staging bindings.
 
 ## Design gallery
 
@@ -81,13 +81,25 @@ npx wrangler d1 execute DB --env staging --remote --command "UPDATE registry_cur
 
 ## Loading scans
 
-The loader needs `poppler` and the Keychain entry `stillalone/cloudflare-r2/staging/site`. Supply the holder's PDF URL and the path to a clean checkout of `index-staging`.
+The loader needs `poppler` (`pdfinfo`, `pdfimages`, `pdftocairo`, `pdftoppm`) and a clean checkout of the environment's index (`stillaloneorg/index-staging` or `stillaloneorg/index`) on its fetched `main`. For each shown page it also stores a 1000 px page copy and a 240 px small copy (`<key>.page`, `<key>.small`, JPEG) and writes their digests to the page list as `page_sha256` and `small_sha256`; a copy already stored is kept, so a reload uploads nothing. The Archive shows only these copies; Review uses the page copy when one exists. Every run is a dry run unless it has `--apply`: the dry run reads no credential, sends nothing to the bucket or Cloudflare's API, changes nothing in the checkout, and prints the lists it would write, the pages by permission, the most bytes and requests `--apply` could send, the pages the render check flags, each link-only page count and byte-identical repeated pages. `--apply` on staging needs the Keychain entry `stillalone/cloudflare-r2/staging/site`.
 
 ```sh
 npm run load-scans -- --env staging --project br-an --file ARX.0.0.197 --url <holder PDF URL> --index <clean checkout of index-staging>
 ```
 
-The loader refuses `--env production`, a dirty checkout or one whose HEAD differs from the fetched `origin/main`, a holder file whose fingerprint has changed, and a stored scan with a different fingerprint. The operator opens a pull request with the page list. Fred merges it.
+A batch of up to 199 files comes from a tab-separated inventory kept outside the checkout (`file url source pages held checked`):
+
+```sh
+npm run load-scans -- --env staging --project <id> --inventory <file.tsv> --index <checkout>
+```
+
+`--ready` prints the mirrored state, the cursor, files not accepted, the last state change and refusals; with `--inventory` on an approved collection it is the opening check (it reads the database through a signed-in `wrangler` and HEADs each shown scan).
+
+```sh
+npm run load-scans -- --ready --env staging --project <id> --index <checkout> --inventory <file.tsv>
+```
+
+The loader refuses a wrong environment or origin before any credential, a checkout whose HEAD differs from the fetched `origin/main` or with changes other than its own lists, a holder file whose fingerprint has changed, a stored scan with a different fingerprint, a page the render check flags unless it is held or checked, and, before the launch rehearsal, any production scan upload; production link-only lists need no credential. The operator opens a pull request with the page lists. Fred merges it. The steps from rights record to opening are in `docs/collection-opening.md`.
 
 ## Private seed and holds
 
@@ -137,9 +149,9 @@ node scripts/pool.ts report staging --from 2026-11-23 --to 2026-11-29
 
 ## Git publication
 
-The minute job, after the registry sync of the same tick, publishes each finished document to the environment's archive repository: `stillaloneorg/archive-staging` on staging, `stillaloneorg/archive` in production. A document is finished when every page is settled with publishable text and no open line, its file is cut, its project is open and, for a project not in English, its English round is ready. The job opens one pull request per document with `file.yaml`, `dNNN.md`, `dNNN.en.md`, both raw readings and the audit, under `<country>/<project>/<holder file>/`; Fred merges it after the archive's verifier passes. The next tick checks every landed file against the candidate's Git blob id and only then writes the document's `finished` event. No volunteer or agent does anything new: agents never call publication, and nothing in `agents.txt` changed.
+The minute job, after the registry sync of the same tick, publishes each finished document to the environment's archive repository: `stillaloneorg/archive-staging` on staging, `stillaloneorg/archive` in production. A document is finished when every page is settled with publishable text and no open line, its file is cut, its project is open and, for a project not in English, its English round is ready. The job opens one pull request per document with `file.yaml`, `dNNN.md`, `dNNN.en.md`, both raw readings and the audit, under `<country>/<project>/<holder file>/`; the job merges it after the archive's verifier passes on the job's own commit (a pull request someone pushed to is never merged by the job), unless `PUBLICATION_PAUSED` is set. The next tick checks every landed file against the candidate's Git blob id and only then writes the document's `finished` event. No volunteer or agent does anything new: agents never call publication, and nothing in `agents.txt` changed.
 
-The job uses the Publisher App's existing key (`GITHUB_APP_KEY`) with a token limited to the environment's archive and `contents: write, pull_requests: write`; it adds no binding, cron or secret. The status query, the costs and the statement that clears a stopped row are in [docs/git-publication-cost.md](docs/git-publication-cost.md). The archive's verifier is `node scripts/verify.ts <country>/<project>/<file>/dNNN` in the archive repository, on Node.js 24.
+The job uses the Publisher App's existing key (`GITHUB_APP_KEY`) with a token limited to the environment's archive and `contents: write, pull_requests: write, actions: read`; the only secret it adds is the pause `PUBLICATION_PAUSED`. The status query, the costs and the statement that clears a stopped row are in [docs/git-publication-cost.md](docs/git-publication-cost.md). The archive's verifier is `node scripts/verify.ts <country>/<project>/<file>/dNNN` in the archive repository, on Node.js 24.
 
 ## Nightly stamp
 
@@ -171,6 +183,20 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
 | Rankings page stylesheet | `public/assets/rankings/v1/rankings.css` |
 | Rankings tests | `test/rankings.test.ts` |
+| Archive routes (Browse and search, collection, file, Document, line address, scans) | the `// row 16` block of `src/index.tsx` |
+| Archive Browse and results | `src/archive/browse.tsx`, the word search in `src/archive/search.ts`, drawings in `src/archive/art.ts` |
+| Collection page, file page and line address | `src/archive/collection.tsx` |
+| Document page, its reader, scan pane, Source and Proof | `src/archive/document.tsx`; "How this text was made" in `src/archive/record.tsx` |
+| Document states (D-5 order) and their words | `src/archive/state.ts` (`documentState`, `fileDocuments`, `documentWords`) |
+| Ready places for document descriptions (empty until `add-document-descriptions`) | `src/archive/descriptions.ts` (`descriptionColumns`) |
+| Archive project guard and scan route (page and small copies only) | `src/archive/guard.ts` (`archiveProject`), `src/archive/scan.ts` |
+| Checked copies and the word index (`copies` job, minute chain after publication) | `src/archive/copies.ts`, `src/archive/text.ts` |
+| Catalogue of holdings, its import and the open projects' catalogue ids | `src/archive/catalogue.json`, `src/archive/catalogue.ts`, `scripts/import-catalogue.ts` (`node scripts/import-catalogue.ts <collections.json>`), `src/archive/projects.json`, `src/archive/cases.json` |
+| Archive stylesheet and scripts | `public/assets/archive/v1/` (`archive.css`, `archive.js`, `document.js`) |
+| Archive schema (`copies`, `passages`, the display-copy digests on `units`) | `migrations/0014_archive_pages.sql` |
+| Archive tests | `test/archive.test.ts`, `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
+| Approved Archive and Document drawings | `docs/mockups/archive-round4.html`, `docs/mockups/document-round4.html` |
+| Archive sizes, reads and cost | `docs/archive-pages-cost.md` |
 | Accounts and sign-in | `src/accounts/` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |
 | Dashboard page and its notices slot | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |
