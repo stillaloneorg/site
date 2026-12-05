@@ -123,7 +123,7 @@ export async function roadmap(c: Context<AccountEnv>) {
           </div>
           <div class="plan-media">
             <Film {...planFilm} />
-            <p class="plan-support"><strong>Support this</strong> <span class="note">Hosting, scanning and people’s time.</span></p>
+            <p class="plan-support"><a href="/support"><strong>Support this</strong></a> <span class="note">Hosting, scanning and people’s time.</span></p>
           </div>
         </div>
         <div class="future-tools">
