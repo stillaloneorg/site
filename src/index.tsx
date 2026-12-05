@@ -57,6 +57,7 @@ import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
 import { mirrorStamps } from "./desk/stamps";
 import { copyDocuments } from "./archive/copies";
+import { runDiscovery } from "./discovery/job";
 // row 23: home counts
 import { isCollectionMinute, recordHours, writeCollectionTotals } from "./home/counts";
 // end row 23
@@ -100,6 +101,11 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
+      break;
+    case "30 2 * * *":
+      ctx.waitUntil(runJob(env.DB, "discovery", at, () => runDiscovery(env, at)).catch(() => {
+        console.error("Discovery job failed");
+      }));
       break;
   }
 }

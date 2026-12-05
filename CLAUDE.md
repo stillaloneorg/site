@@ -114,6 +114,10 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Nightly stamp tests and fixtures | `test/nightly-stamp.test.ts`, `test/fixtures/proofs/` |
 | Nightly stamp cost, query plans and what staging owes | `docs/nightly-stamp-cost.md` |
 | Scheduled handler and crons | `src/index.tsx` (row 03 block), `wrangler.jsonc` |
+| Nightly browse summaries and discovery step order | `src/discovery/browse.ts`, `src/discovery/job.ts` |
+| Description column contract, public-copy predicate and place codes | `src/discovery/fields.ts`, `src/discovery/places.ts` |
+| Browse summary schema and tests | `migrations/0019_discoverability.sql`, `test/discoverability.test.ts` |
+| Temporary description columns in test databases | `test/helpers/description-columns.ts`, `test/apply-migrations.ts` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
 | D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
 | Project registry validator, GitHub reader and sync | `src/registry/` (`validate.ts`, `github.ts`, `sync.ts`) |
@@ -165,7 +169,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 8. Easter eggs only where `list.md` allows, one meaning per name and one thing per name: never in a document, a legal text, an error a person must act on, or a figure. The one named exception is Home's "Aliens confirmed: 0" readout (P144).
 9. Staging and production never share a database, a bucket or a repository.
 10. All colours come from design tokens. `tokens.css` is the only stylesheet with colour literals.
-11. Easter-egg names appear only in CSS, in HTML class attributes, in the names of internal components, functions, variables, types and test fixtures, in log-only error codes and in the `X-Twining` header of `/health`, each only in the files `test/design.test.ts` lists for it. They never appear in anything stored or exchanged (tables, columns, migrations, events and their fields, JSON fields, routes, query parameters, the status and error words of the API and `/desk/*`, exports, R2 keys, bindings, environment names, `src/agents/agents.txt` or anything else an agent reads), in file names the documentation cites, in test names that quote a spec scenario, or in visible text, alt text, ARIA text, page titles, emails, URLs or cookies. Registry data is the one exception: a famous-case name the registry writes is stored in the mirror and shown as written on `/work`, even when it spells an easter-egg name (P175).
+11. Easter-egg names appear only in CSS, in HTML class attributes, in the names of internal components, functions, variables, types and test fixtures, in log-only error codes and in the `X-Twining` header of `/health`, each only in the files `test/design.test.ts` lists for it. They never appear in anything stored or exchanged (tables, columns, migrations, events and their fields, JSON fields, routes, query parameters, the status and error words of the API and `/desk/*`, exports, R2 keys, bindings, environment names, `src/agents/agents.txt` or anything else an agent reads), in file names the documentation cites, in test names that quote a spec scenario, or in visible text, alt text, ARIA text, page titles, emails, URLs or cookies. Real case names are the one exception: a famous-case name the registry writes is stored in the mirror and shown as written on `/work` (P175), and a named case from a collection's named-case list is stored, shown as written and used in its address on its case page `/cases/<slug>` (title, H1, header, breadcrumbs, structured data), in the links to that page, in `browse_pages`, in the sitemap and in the CSV's `named_case` column (P270), even when it spells an easter-egg name.
 12. Events are append-only. Database triggers refuse updates, deletes and inserts that would replace an event.
 13. Only accepted work earns points, under the acceptance rules and single rate table in `src/desk/accept.ts`.
 

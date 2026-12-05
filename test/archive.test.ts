@@ -11,6 +11,7 @@ import { runJob } from "../src/desk/jobs";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import { catalogue, kindLabels } from "../src/archive/catalogue";
 import { descriptionColumns, readDescription } from "../src/archive/descriptions";
+import { descriptionColumns as discoveryDescriptionColumns } from "../src/discovery/fields";
 import projects from "../src/archive/projects.json";
 import { crashTestDummy, db, fooFighter, page, rows } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
@@ -471,6 +472,7 @@ describe("migration 0014", () => {
       note: null, commit: null, collection: null, country: null, language: null, english: null,
       finished_at: null, excerpt: null, contributors: null, copied_at: null,
       title: null, title_en: null, date: null, issuer: null, tags: null,
+      ...Object.fromEntries(discoveryDescriptionColumns.map(column => [column, null])),
     });
     await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES (?, ?, ?, ?)")
       .bind("Operação Prato", document, "p001/l1", "original").run();
@@ -620,7 +622,8 @@ describe("checked publication copies", () => {
       note: null, commit: event.ref, collection, country: "br", language: "en", english: 0, finished_at: 501,
       excerpt: JSON.stringify({ page: "p011", lines: [{ n: 1, text: "Copper" }, { n: 3, text: "Silver" },
         { n: 4, text: "Ochre" }, { n: 5, text: "Pearl" }], english: [] }), contributors: 2, copied_at: 600,
-      title: null, title_en: null, date: null, issuer: null, tags: null });
+      title: null, title_en: null, date: null, issuer: null, tags: null,
+      ...Object.fromEntries(discoveryDescriptionColumns.map(column => [column, null])) });
     expect(await indexed()).toHaveLength(4);
     expect(await rows("SELECT line, lang FROM passages WHERE passages MATCH 'copper'"))
       .toEqual([{ line: "p011-l1", lang: "original" }]);

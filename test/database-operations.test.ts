@@ -2,6 +2,7 @@ import {
   applyD1Migrations, createExecutionContext, createScheduledController, waitOnExecutionContext, type D1Migration,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { addDescriptionColumns } from "./helpers/description-columns";
 import { expect, it, vi } from "vitest";
 import worker from "../src/index";
 import { exportDesk, tables } from "../src/desk/export";
@@ -71,11 +72,12 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
   await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+  await addDescriptionColumns(db);
   for (const table of tables) {
     expect(await rows(`SELECT * FROM ${table}`)).toEqual([]);
     const object = await bindings.EXPORTS.get(prefix + table + "-0001.ndjson.gz");
@@ -174,10 +176,11 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     expect(saved.tables.team_requests).toBe(2);
 
     // Drop children first, then rerun the same migrations as the shared test setup.
-    for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours",
+    for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "collection_totals", "hours",
       "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+    await addDescriptionColumns(db);
     for (const table of [...tables].reverse()) {
       expect(await rows(`SELECT * FROM ${table}`)).toEqual([]);
       // Empty tables have no object. Populated tables in this fixture fit in one part.
