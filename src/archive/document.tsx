@@ -11,7 +11,7 @@ import { documentState, documentWords, type DocumentState } from "./state";
 import { readDescription } from "./descriptions";
 import { parseEnglish, parseOriginal, type OriginalPage, type EnglishPage } from "./text";
 import { readAudit, readingComparisons, RecordDetails, kept, handle, type Audit, type Comparison } from "./record";
-import { PrivacyNotice } from "./browse";
+import { languageName, PrivacyNotice } from "./browse";
 import { catalogue } from "./catalogue";
 import mappings from "./projects.json";
 import { copyIcon } from "./art";
@@ -297,7 +297,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
       <a href={path(project.id)}>{metadata.title}</a><span aria-hidden="true">›</span><a href={path(file)}>{last(file)}</a><span aria-hidden="true">›</span><span aria-current="page">{number}</span></nav>
       <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={language}>{title}</h1>{description.title_en && <p class="h1-en">{description.title_en}</p>}
         <div class="facts"><span class="mono">{[description.date, description.issuer, metadata.holder, `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`,
-          new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language, state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
+          languageName(language), state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
           {state.chip && <span class={"st " + chipClass(state, published)}>{chipClass(state, published) !== "st-fin" && <i aria-hidden="true" />}{state.chip}</span>}
           {state.review && <a class="st-link link-arrow" href={state.review}>{documentWords.review}</a>}</div>
         {published && waitWords(proof) && <p class="wait-line"><Clock />{waitWords(proof)}</p>}</div>

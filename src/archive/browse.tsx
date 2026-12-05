@@ -23,7 +23,10 @@ const number = (n: number) => n.toLocaleString("en-US");
 const count = (n: number, noun: string) => `${number(n)} ${noun}${n === 1 ? "" : "s"}`;
 const countryCount = Object.keys(catalogue.countries).filter(code => code !== "INT").length;
 const countryName = (code: string) => catalogue.countries[code.toUpperCase()]?.name ?? code;
-const languageName = (code: string) => new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
+// The registry validator accepts any non-empty language, so a tag Intl rejects shows as written instead of failing the page.
+export function languageName(code: string) {
+  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; }
+}
 const path = (document: string) => "/archive/" + document.split("/").map(encodeURIComponent).join("/");
 const query = (values: Record<string, string>) => "/archive?" + new URLSearchParams(values);
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);

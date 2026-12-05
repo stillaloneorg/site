@@ -101,6 +101,12 @@ describe("Document page", () => {
     const html = await response.text();
     expect(html).not.toContain("slips/p001"); expect(html).not.toContain("application/ld+json\">{");
   });
+  it("D30 A registry language Intl rejects shows as written instead of failing the page", async () => {
+    await publish();
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'pt_BR') WHERE id = ?").bind(collection).run();
+    const response = await get();
+    expect(response.status).toBe(200); expect(words(await response.text())).toContain("pt_BR");
+  });
   it("D03 Paused wins over English pending and hides Review and the agent box", async () => {
     await db.prepare("UPDATE units SET settled_at = 3, state = 'read_twice' WHERE document = ?").bind(document).run();
     await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
@@ -960,6 +966,13 @@ describe("Archive Browse and results", () => {
     expect(words).toContain("Open now · — ");
     expect(words).not.toContain("Open now · 0"); expect(words).not.toContain("Catalogued, not open");
     expect(words).toContain(`Catalogued · the largest, of ${catalogue.meta.primaries}`);
+  });
+  it("B22 a registry language Intl rejects shows as written on Browse and the collection page", async () => {
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'pt_BR') WHERE id = 'br-an'").run();
+    expect(text(await request())).toContain("pt_BR");
+    expect(text(await request("/archive?by=collection"))).toContain("pt_BR");
+    const response = await device(environment).get("/archive/br-an");
+    expect(response.status).toBe(200); expect(text(await response.text())).toMatch(/ · pt_BR Finished /);
   });
   it("B06 collection totals enforce the 900 second boundary per field", async () => {
     await progress({ pages_known: 10, pages_settled: 5, documents_known: 4, documents_finished: 2 }, at - 900);
