@@ -9,6 +9,7 @@ type Environment = {
 type Batch = {
   project: string; batch: string; path: "text" | "signal"; blob: string; method: string; accepted_at: number;
   branch: string | null; files: string | null; pr: number | null; head: string | null; pub_state: string | null; opened_at: number | null;
+  checked_at: number | null;
 };
 type Item = {
   id: string; audit: number; a_event: number | null; b_event: number | null; c_event: number | null; d_event: number | null;
@@ -43,12 +44,14 @@ async function results(db: D1Database, batch: Batch): Promise<Uint8Array> {
     LEFT JOIN people p ON p.id = e.person WHERE i.project = ? AND i.batch = ?`)
     .bind(batch.project, batch.batch).all<Event>();
   const byId = new Map(events.map(event => [event.id, event]));
-  const owners = new Map<string, string>(), people = new Map<string, string>(), contributors = new Set<string>();
-  function reference(event: Event, references: Map<string, string>, prefix: string) {
+  // One number per account for both roles, so the archive can check that a deciding person owns
+  // none of the item's checks (invariant 4, design D-9): owner-N and person-N are the same account (F2).
+  const numbers = new Map<string, number>(), contributors = new Set<string>();
+  function reference(event: Event, prefix: "owner-" | "person-") {
     if (!event.person || event.project_account === null || (event.deleted_at === null && !event.handle)) throw new Error("science evidence missing");
-    if (!references.has(event.person)) references.set(event.person, prefix + (references.size + 1));
+    if (!numbers.has(event.person)) numbers.set(event.person, numbers.size + 1);
     if (event.project_account === 0) contributors.add(event.deleted_at !== null ? "former volunteer" : event.handle!);
-    return references.get(event.person)!;
+    return prefix + numbers.get(event.person)!;
   }
   function check(id: number | null): Check {
     const event = id === null ? undefined : byId.get(id);
@@ -58,7 +61,7 @@ async function results(db: D1Database, batch: Batch): Promise<Uint8Array> {
     // Allow-list the public answer. Never copy event detail wholesale (or any agent/account id).
     const evidence: Evidence = batch.path === "text" ? { quotes: detail.evidence.quotes! }
       : { tests: Object.fromEntries(Object.entries(detail.evidence.tests!).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) };
-    return { owner: reference(event, owners, "owner-"), family: event.family, model: event.model,
+    return { owner: reference(event, "owner-"), family: event.family, model: event.model,
       effort: detail.effort ?? null, class: detail.class, reason: detail.reason, evidence };
   }
   const exported = items.map(item => {
@@ -74,7 +77,7 @@ async function results(db: D1Database, batch: Batch): Promise<Uint8Array> {
       if (!event || !((event.kind === "decision" && event.action === "science_decided")
         || (event.kind === "items" && event.action === "science_more_evidence"))) throw new Error("science evidence missing");
       const detail = JSON.parse(event.detail) as { choice: string; reason: string; final: string; lead: boolean };
-      decision = { person: reference(event, people, "person-"), choice: detail.choice, reason: detail.reason,
+      decision = { person: reference(event, "person-"), choice: detail.choice, reason: detail.reason,
         final: detail.final, lead: detail.lead };
     }
     return { id: item.id, A, B, ...(C ? { C } : {}), ...(D ? { D } : {}), outcome, audit: item.audit === 1,
@@ -124,8 +127,10 @@ export const scienceNextSql = `SELECT b.* FROM science_batches b
 export async function publishScience(env: Environment, at: number, fetchFn = fetch): Promise<number> {
   try {
     const db = env.DB, repository = archiveFor(env.ENVIRONMENT), paused = !!env.PUBLICATION_PAUSED;
+    // Rotate as the document job does: the least recently inspected first, so ten pull requests
+    // that stay open never hide an eleventh (F13).
     const { results: live } = await db.prepare(`SELECT * FROM science_batches
-      WHERE pub_state = 'open' ORDER BY accepted_at, project, batch LIMIT 10`).all<Batch>();
+      WHERE pub_state = 'open' ORDER BY checked_at NULLS FIRST, accepted_at, project, batch LIMIT 10`).all<Batch>();
     const next = paused ? null : await db.prepare(scienceNextSql).first<Batch>();
     if (!live.length && !next) return 0;
     let client: ReturnType<typeof archiveClient> | undefined;
@@ -138,6 +143,7 @@ export async function publishScience(env: Environment, at: number, fetchFn = fet
       changed += updated.meta.changes;
     }
     async function inspect(batch: Batch) {
+      await db.prepare("UPDATE science_batches SET checked_at = ? WHERE project = ? AND batch = ?").bind(at, batch.project, batch.batch).run();
       const api = await github(), pull = await api.getPull(batch.pr!);
       if (!pull.merged) {
         if (pull.state === "closed") await state(batch, "closed");

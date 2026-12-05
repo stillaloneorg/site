@@ -60,6 +60,10 @@ export function validateBatch(path: string, text: string | null, projectAccepted
     const value: ScienceBatch = parse(text);
     fields(value, "", ["batch", "path", "revision", "settings", "question", "results", "tests", "source", "parents", "items"]);
     if (value.batch !== match[2]) throw new Error("batch must match the file name");
+    // The name becomes the branch science/<project>/<batch>: a name Git refuses would stop publication (F17).
+    if (!/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(value.batch) || value.batch.length > 100 || value.batch.endsWith(".lock")) {
+      throw new Error("batch must be 1 to 100 letters, digits, underscores, hyphens and single inner dots, not ending in .lock");
+    }
     if (value.path !== "text" && value.path !== "signal") throw new Error("path must be text or signal");
     nonempty(value.revision, "revision");
     if (!mapping(value.settings)) throw new Error("settings must be a mapping");

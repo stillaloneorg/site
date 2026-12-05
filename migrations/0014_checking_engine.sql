@@ -11,6 +11,7 @@ CREATE TABLE science_batches (
   head TEXT,
   pub_state TEXT,
   opened_at INTEGER,
+  checked_at INTEGER,
   published_at INTEGER,
   PRIMARY KEY (project, batch)
 );

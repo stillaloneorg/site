@@ -62,13 +62,13 @@ async function check(id: string, slot: "a" | "b" | "c" | "d", result: string, na
     WHERE project = 'ships' AND id = ?`).bind(event, "private-account-" + slot, "private-agent-" + slot, "private-agent-" + slot, result, id).run();
   return event!;
 }
-async function closeItem(id: string, name = "first", a = "weather", b = "weather", c?: string, decision?: string) {
+async function closeItem(id: string, name = "first", a = "weather", b = "weather", c?: string, decision?: string, decider = "private-decider") {
   await check(id, "a", a, name);
   let last = await check(id, "b", b, name);
   if (c) last = await check(id, "c", c, name);
   if (decision) last = (await db.prepare(`INSERT INTO events (at,kind,action,idem_key,person,collection,item,detail)
-    VALUES (201,?,?,?,'private-decider','ships',?,?) RETURNING id`)
-    .bind(decision === "more_evidence" ? "items" : "decision", decision === "more_evidence" ? "science_more_evidence" : "science_decided", "decision:" + id, id,
+    VALUES (201,?,?,?,?,'ships',?,?) RETURNING id`)
+    .bind(decision === "more_evidence" ? "items" : "decision", decision === "more_evidence" ? "science_more_evidence" : "science_decided", "decision:" + id, decider, id,
       JSON.stringify({ choice: "other", final: decision, lead: false, reason: "A person checked" })).first<number>("id"))!;
   await db.prepare(`UPDATE science_items SET audit = 0, state = 'closed', final = ?, closed_event = ?, closed_at = 201 WHERE id = ?`)
     .bind(decision ?? c ?? b, last, id).run();
@@ -267,23 +267,25 @@ async function verifiedBatches() {
 }
 it("No merge without every guard: at most one science merge a tick", async () => {
   const [first, second] = await verifiedBatches(); const secondPull = archive.pulls.get(second.pr)!;
-  secondPull.base.ref = "other"; await tick(502);
+  // The never-inspected second pull request comes first (F13): its moved base is reported, the first still merges.
+  secondPull.base.ref = "other"; await expect(tick(502)).rejects.toThrow(/^Archive head moved$/);
   expect(mergeRequests().map(request => request.url.pathname)).toEqual([`/repos/stillaloneorg/archive-staging/pulls/${first.pr}/merge`]);
   expect(archive.pulls.get(second.pr)!.merged).toBe(false);
   expect((await row()).published_at).toBeNull(); expect(await row("second")).toMatchObject({ pub_state: "open", published_at: null });
-  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first()).toEqual({ outcome: "ok", note: null });
+  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first()).toEqual({ outcome: "failed", note: "Archive head moved" });
   secondPull.base.ref = "main";
   await tick(503); expect(mergeRequests()).toHaveLength(2); expect(archive.pulls.get(second.pr)!.merged).toBe(true);
   expect((await row()).published_at).toBe(503); expect((await row("second")).published_at).toBeNull();
   await tick(504); expect((await row("second")).published_at).toBe(504);
 });
 it("a 405 merge reply frees the science merge budget and records the fixed note", async () => {
-  const [first, second] = await verifiedBatches(); archive.status("PUT", `pulls/${first.pr}/merge`, 405);
+  // The never-inspected second pull request is tried first (F13); its 405 frees the budget for the first.
+  const [first, second] = await verifiedBatches(); archive.status("PUT", `pulls/${second.pr}/merge`, 405);
   await expect(tick(502)).rejects.toThrow(/^Archive GitHub HTTP 405$/);
   expect(mergeRequests().map(request => request.url.pathname))
-    .toEqual([first, second].map(batch => `/repos/stillaloneorg/archive-staging/pulls/${batch.pr}/merge`));
-  expect(archive.pulls.get(first.pr)!.merged).toBe(false); expect(archive.pulls.get(second.pr)!.merged).toBe(true);
-  expect(await row()).toMatchObject({ pub_state: "open", published_at: null }); expect((await row("second")).published_at).toBeNull();
+    .toEqual([second, first].map(batch => `/repos/stillaloneorg/archive-staging/pulls/${batch.pr}/merge`));
+  expect(archive.pulls.get(second.pr)!.merged).toBe(false); expect(archive.pulls.get(first.pr)!.merged).toBe(true);
+  expect(await row("second")).toMatchObject({ pub_state: "open", published_at: null }); expect((await row()).published_at).toBeNull();
   expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first())
     .toEqual({ outcome: "failed", note: "Archive GitHub HTTP 405" });
 });
@@ -313,7 +315,7 @@ it("results.yaml carries private batch-local references C only when used and det
   expect(initial.A).toMatchObject({ owner: "owner-1", family: "claude", model: "claude-opus-5-5", effort: "high", class: "weather", reason: "Observed light", evidence: { quotes: ["Light above the sea"] } });
   expect(initial.B.owner).toBe("owner-2"); expect(initial).not.toHaveProperty("C");
   expect(second.C).toMatchObject({ owner: "owner-3", class: "instrument" });
-  expect(third.C.class).toBe("cannot_tell"); expect(third.decision).toMatchObject({ person: "person-1", final: "weather", reason: "A person checked" });
+  expect(third.C.class).toBe("cannot_tell"); expect(third.decision).toMatchObject({ person: "person-4", final: "weather", reason: "A person checked" });
   expect(third.decision.person).not.toMatch(/^owner-/); expect(third.outcome).toBe("person");
   expect(data.contributors).toEqual(["checker_a", "checker_b", "checker_c", "decider_one"]);
   expect(first.endsWith("\n")).toBe(true); expect(first).not.toContain("\r");
@@ -348,7 +350,7 @@ it("an unclosed item or a missing final blocks the whole batch", async () => {
 });
 it("more_evidence is a closed publishable outcome with the person's reference", async () => {
   await seed(); await closeItem("entry-1", "more", "weather", "instrument", "cannot_tell", "more_evidence"); await tick();
-  expect(results().items[0]).toMatchObject({ final: "more_evidence", lead: false, decision: { person: "person-1", final: "more_evidence" } });
+  expect(results().items[0]).toMatchObject({ final: "more_evidence", lead: false, decision: { person: "person-4", final: "more_evidence" } });
   await archive.merge(1); await tick(501); expect((await row()).published_at).toBe(501);
 });
 it("a lost pull request reply recovers the stored head without creating a second pull request", async () => {
@@ -423,5 +425,30 @@ it("A person decision after D exports both the fourth check and decision", async
   await seed(); await closeItem("entry-1", "lead-person", "none_fits", "weather", "none_fits", "weather");
   await check("entry-1", "d", "cannot_tell", "lead-person"); await tick();
   expect(results().items[0]).toMatchObject({ outcome: "person", final: "weather", lead: false,
-    D: { owner: "owner-4", class: "cannot_tell" }, decision: { person: "person-1", final: "weather", reason: "A person checked" } });
+    D: { owner: "owner-4", class: "cannot_tell" }, decision: { person: "person-5", final: "weather", reason: "A person checked" } });
+});
+
+it("F2 owners and the deciding person share one batch-local numbering, so Git can show invariant 4", async () => {
+  const value = batch(); value.items = ["a-first", "b-second"].map(id => ({ ...value.items[0], id }));
+  await seed(value, undefined, false);
+  await closeItem("a-first", "first", "weather", "instrument", "cannot_tell", "weather");
+  // Recorded as decided by the owner of its own C check: the site refuses this, and Git must be able to show it.
+  await closeItem("b-second", "first", "weather", "instrument", "cannot_tell", "weather", "private-account-c");
+  await tick();
+  const [first, second] = results().items;
+  expect([first.A.owner, first.B.owner, first.C.owner]).toEqual(["owner-1", "owner-2", "owner-3"]);
+  expect(first.decision.person).toBe("person-4");
+  expect(second.C.owner).toBe("owner-3"); expect(second.decision.person).toBe("person-3");
+});
+it("F13 open science pull requests are inspected in turn, oldest check first, so an eleventh is reached", async () => {
+  await seed(batch(), undefined, false);
+  for (let n = 1; n <= 11; n++) await db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at, branch, files, pr, head, pub_state, opened_at)
+    SELECT project, 'open-' || ?1, path, blob, method, ?1, 'science/ships/open-' || ?1, '{}', 100 + ?1, ?2, 'open', 300 FROM science_batches WHERE batch = 'first'`)
+    .bind(n, "e".repeat(40)).run();
+  const pulls = () => archive.requests.filter(r => r.method === "GET" && /\/pulls\/\d+$/.test(r.url.pathname)).map(r => Number(r.url.pathname.split("/").at(-1)));
+  await tick(500).catch(() => undefined);
+  expect(pulls()).toEqual([101, 102, 103, 104, 105, 106, 107, 108, 109, 110]);
+  archive.requests.length = 0;
+  await tick(560).catch(() => undefined);
+  expect(pulls()[0]).toBe(111);
 });

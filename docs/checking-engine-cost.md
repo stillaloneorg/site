@@ -49,6 +49,16 @@ The totals statement gains `science_people_waiting` (a count on `science_items_p
 
 Science's own GitHub requests per tick, beside the document job [counted from code, the comment above `publishScience`]: an idle tick makes none (no token request); otherwise one archive token shared by up to 10 live batches and one creation. A waiting batch costs one pull-request read. A merged text batch costs 7 (the pull request, the merge commit and four tree levels); a merged signal batch 13. Opening reads the input blob from the index (a registry token and one read), uploads at most 20 frames a tick (one write each) and then makes 6 calls (4 writes): main ref, main commit, tree, commit, ref, pull request. Since the owner's answer 352c (decision 224) the science step also merges its own pull request with the document path's guards: a waiting batch adds one workflow-runs read a tick, and a verified one a compare and the merge (2 calls, 1 write), at most one science merge a tick. Each lead adds one lead confirmation, one send's writes like any check (design D-14).
 
+## Clearing a stuck batch (only on Fred's word)
+
+A batch in `uploading` wins the one creation slot every tick, so a batch that fails for good (a frame missing from R2, an archive that refuses its branch) stops every later batch of that environment; the `science` row of `job_runs` carries the fixed note. Since the fix round (review F17) intake refuses a batch name Git would refuse as a branch, so this is for missing frames and archive failures. Once Fred decides the batch will not publish as it is, this one statement stops it, and the next tick takes the next batch. Replace the project and batch; the statement touches only a row still `uploading`.
+
+```sh
+npx wrangler d1 execute stillalone-staging --env staging --remote --command "UPDATE science_batches SET pub_state = 'closed' WHERE project = 'solar-images' AND batch = 'round-1' AND pub_state = 'uploading'"
+```
+
+Its items keep "Waiting for publication" on `/work/<id>`, and nothing of them is published. A branch the job already made stays in the archive; if it must not stay, delete it by hand: `gh api -X DELETE repos/stillaloneorg/archive-staging/git/refs/heads/science/<project>/<batch>`.
+
 ## Measured
 
 Measured on 2026-12-04 against `wrangler dev --local --env staging` on an Apple M-series laptop under other load (load average 17 to 54), with an invented local database: two open checking projects (one text, one signal with five 480 × 480 PNG frames), a paused one, a published batch per project with a lead each, and items at every state. Lighthouse 12.6.1, mobile, performance only, one run each [measured]:

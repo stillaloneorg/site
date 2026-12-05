@@ -150,16 +150,21 @@ export async function sendScience(db: D1Database, agent: string, lease: string,
     || ((row.slot === "c" || row.slot === "d") && result === "cannot_tell"))) return invalid("result");
   if (typeof reason !== "string" || bytes(reason) < 1 || bytes(reason) > 4096) return invalid("reason");
   if (!record(evidence)) return invalid("evidence");
+  // Only the validated field is stored: anything else an agent sends never reaches the append-only event (F11).
+  let kept: { quotes: string[] } | { tests: Record<string, unknown> };
   if (row.path === "text") {
     const quotes = evidence.quotes;
+    // An empty quote is in every text, so it would earn points without quoting the source (F12).
     if (!Array.isArray(quotes) || quotes.length < 1 || quotes.length > 20
-      || quotes.some(quote => typeof quote !== "string" || bytes(quote) > 1024
+      || quotes.some(quote => typeof quote !== "string" || bytes(quote) > 1024 || !folded(quote).trim()
         || !folded(packet.text!).includes(folded(quote)))) return invalid("evidence");
+    kept = { quotes };
   } else {
     const tests = evidence.tests;
     if (!record(tests) || Object.keys(tests).length !== packet.tests.length
       || packet.tests.some(test => !Object.hasOwn(tests, test) || (tests[test] !== "done" && tests[test] !== "not_done")
         || (result === "none_fits" && tests[test] !== "done"))) return invalid("evidence");
+    kept = { tests };
   }
   let state: "b" | "c" | "d" | "closed" | "person" = "b";
   let outcome: { outcome: "closed"; final: string; lead: boolean } |
@@ -186,7 +191,7 @@ export async function sendScience(db: D1Database, agent: string, lease: string,
         p.id, ${actor}, l.collection, l.document, i.id,
         json_object('slot', ${sendSlot}, 'result', 'passed_checks', 'class', ?3, 'reason', ?4,
           'evidence', json(?5), 'effort', a.effort) ${sendFrom()} RETURNING id, at`)
-      .bind(lease, agent, result, reason, JSON.stringify(evidence)),
+      .bind(lease, agent, result, reason, JSON.stringify(kept)),
     db.prepare(`UPDATE science_items SET
       ${slot}_event = w.id, ${slot}_owner = w.person, ${slot}_family = w.family, ${slot}_model = w.model, ${slot}_class = ?2,
       state = ?3, final = ?4, lead = ?5, person_label = ?6,

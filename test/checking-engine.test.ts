@@ -194,7 +194,7 @@ it("A new batch uses the stored checking project kind", async () => {
 it("Science tables preserve working and publication fields and enforce their invariants", async () => {
   await intake();
   const batchColumns = (await rows("PRAGMA table_info(science_batches)")).map(row => row.name);
-  expect(batchColumns).toEqual(["project", "batch", "path", "blob", "method", "accepted_at", "branch", "files", "pr", "head", "pub_state", "opened_at", "published_at"]);
+  expect(batchColumns).toEqual(["project", "batch", "path", "blob", "method", "accepted_at", "branch", "files", "pr", "head", "pub_state", "opened_at", "checked_at", "published_at"]);
   const itemColumns = (await rows("PRAGMA table_info(science_items)")).map(row => row.name);
   for (const slot of ["a", "b", "c", "d"]) {
     for (const field of ["event", "owner", "family", "model", "class"]) expect(itemColumns).toContain(`${slot}_${field}`);
@@ -542,6 +542,9 @@ const badChecks: [string, "text" | "signal", Record<string, unknown>, string][] 
   ["21 quotes", "text", { evidence: { quotes: Array(21).fill("Light") } }, "evidence"],
   ["1025-byte quote", "text", { evidence: { quotes: ["x".repeat(1025)] } }, "evidence"],
   ["empty quotes", "text", { evidence: { quotes: [] } }, "evidence"],
+  // F12: an empty quote is in every text and earned points without quoting the source.
+  ["an empty quote", "text", { evidence: { quotes: [""] } }, "evidence"],
+  ["a quote of spaces", "text", { evidence: { quotes: ["Light", " \n "] } }, "evidence"],
   ["case-sensitive quote", "text", { evidence: { quotes: ["light above"] } }, "evidence"],
   ["signal missing a test", "signal", { evidence: { tests: {} } }, "evidence"],
   ["signal extra test", "signal", { evidence: { tests: { "Compare neighbouring frames": "done", extra: "done" } } }, "evidence"],
@@ -1128,4 +1131,26 @@ it("F3 the publication job's next batch reads a few rows however many items the 
   expect(ready.results.map(row => row.batch)).toEqual(["first"]); expect(ready.meta.rows_read).toBeLessThan(20);
   await db.exec("UPDATE science_items SET final = NULL WHERE id = 'closed-7'");
   expect((await db.prepare(scienceNextSql).all()).results).toEqual([]);
+});
+
+it.each([["text", { quotes: ["Light above the sea"], tests: "x", key: "pasted by mistake" }, { quotes: ["Light above the sea"] }],
+  ["signal", { tests: { "Compare neighbouring frames": "done" }, quotes: "x", key: "pasted by mistake" }, { tests: { "Compare neighbouring frames": "done" } }]] as const)(
+  "F11 a %s check stores only its validated evidence", async (path, sent, kept) => {
+  const { a } = await scienceDesk(path); const job = await checkReply(a);
+  await checkReply(a, "send", checkInput(job, "weather", sent), "received", 200);
+  const [event] = await rows("SELECT detail FROM events WHERE kind = 'work' AND action = 'check'");
+  expect(JSON.parse(String(event.detail)).evidence).toEqual(kept);
+  // An identical retry still gets the same receipt.
+  await checkReply(a, "send", checkInput(job, "weather", sent), "received", 200);
+});
+it("F17 a batch name must be a safe Git branch component", () => {
+  for (const name of ["round 1", "a..b", "x.lock", ".hidden", "trailing.", "semi;colon", "a~1", "b^2", "c:d", "e?f", "g*h", "i[j", "k\\l", "@{x}", "a".repeat(101)]) {
+    const value = batch(); value.batch = name;
+    const result = validateBatch(`projects/ships/${name}.yaml`, JSON.stringify(value), true);
+    expect(result, name).toMatchObject({ ok: false });
+  }
+  for (const name of ["first", "round-1", "round_1.v2", "2026.12.05"]) {
+    const value = batch(); value.batch = name;
+    expect(validateBatch(`projects/ships/${name}.yaml`, JSON.stringify(value), true), name).toMatchObject({ ok: true });
+  }
 });
