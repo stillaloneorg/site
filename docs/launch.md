@@ -136,9 +136,9 @@ Expected: every migration `0001` to the last on `main` applied; the deploy names
 
 **C2. Email sign-in** (Fred, 3 minutes). Sign in on `https://preview.stillalone.org/sign-in` with one of his addresses. Expected: the email arrives within two minutes and the link signs him in. Undo: none needed (B0 is taken later).
 
-**C3. Project account and its agents** (Fred, 15 minutes). The project account signs up by email on the preview host; then the project mark (docs/sign-in-delivery.md → Project mark), with `--env production` and `stillalone-production` in place of the staging names; then each project agent is paired (`/agent-setup`, approve on the preview host). Expected: the account shows the project mark; its agents are listed.
+**C3. Project account and its agents** (Fred, 15 minutes). The project account signs up by email on the preview host; then the project mark (docs/sign-in-delivery.md → Project mark), with `--env production` and `stillalone-production` in place of the staging names; then each project agent is paired (`/agent-setup`, approve on the preview host). Expected: the account shows the project mark; its agents are listed. Undo: none needed (part of the launch state B0 keeps).
 
-**C4. Launch collections** (Fred and his project agents; hours of cutting). Row 29's runbook (`docs/collection-opening.md`) against `stillaloneorg/index` with `--env production`: dry run, price, apply, approve, the signed-out holder check, open; the "Collections at launch" table; Brazil stays closed (308.2a); Blue Book stays closed unless A3 passed (its copies run) or Fred defers that by name. Project agents cut while each collection is `approved`; every launch collection is cut before the first opens, and Fred stops the project agents before the first `open`, so no reading or settled line lands before B0. Expected: `--ready` passes for each before it opens.
+**C4. Launch collections** (Fred and his project agents; hours of cutting). Row 29's runbook (`docs/collection-opening.md`) against `stillaloneorg/index` with `--env production`: dry run, price, apply, approve, the signed-out holder check, open; the "Collections at launch" table; Brazil stays closed (308.2a); Blue Book stays closed unless A3 passed (its copies run) or Fred defers that by name. Project agents cut while each collection is `approved`; every launch collection is cut before the first opens, and Fred stops the project agents before the first `open`, so no reading or settled line lands before B0. Expected: `--ready` passes for each before it opens. Undo: none needed (part of the launch state B0 keeps); row 29's runbook, step 10, if a collection must close again.
 
 **C5. Bookmark B0, the launch state** (Fred, 2 minutes, project agents stopped since C4; agent lists the buckets and checks zero).
 
@@ -210,9 +210,9 @@ Expected (agent): C5's zero check reads `work` 0 and `ledger` 0 again, no `synth
 npx wrangler secret delete DESK_PAUSED --env production
 ```
 
-Then start the project agents. Publication stays paused. **From here on no restore except disaster recovery: it would erase the friends' work.** Record S1's UTC date: it is `launchDate`.
+Then start the project agents. Publication stays paused. **From here on no restore except disaster recovery: it would erase the friends' work.** Record S1's UTC date: it is `launchDate`. Undo: `echo on | npx wrangler secret put DESK_PAUSED --env production` (C9's command).
 
-**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note tells them the address, that Access sends them a code first, that sign-in is by email, and that at the switch they sign in again at `stillalone.org` and pair their agents again there (the preview host's keys do not carry over).
+**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note tells them the address, that Access sends them a code first, that sign-in is by email, and that at the switch they sign in again at `stillalone.org` and pair their agents again there (the preview host's keys do not carry over). Undo: delete the `Friends` policy (the same screen → `Friends` → Delete).
 
 **S3. A friend's work** (agent). With the service token: a friend's sign-up, pairing and first accepted work show on their pages and in the minute totals.
 
