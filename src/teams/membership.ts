@@ -315,17 +315,18 @@ export function makeFounder(db: D1Database, o: Options & { member: string }): Pr
     changes: exists => [sql`UPDATE teams SET founder = ${o.member}
       WHERE id = (SELECT team FROM events WHERE kind = 'account' AND idem_key = ${`team:${o.actor}:${o.intent}`}) AND ${exists}`] });
 }
-export async function editTeam(db: D1Database, o: NameOptions): Promise<Result> {
+export async function editTeam(db: D1Database, o: Omit<NameOptions, "open"> & { open?: boolean }): Promise<Result> {
   const saved = await earlier(db, `team:${o.actor}:${o.intent}`);
   if (saved) return saved;
   const input = names(o.name, o.description);
   if (typeof input === "string") return { ok: false, reason: input };
   const team = sql`(SELECT team FROM events WHERE kind = 'account' AND idem_key = ${`team:${o.actor}:${o.intent}`})`;
   return commit(db, o, { from: context(o, effective("p", o.at)), team: raw("t.id"), action: raw("'team_edited'"), rules: founderRules(),
-    changes: exists => [sql`UPDATE teams SET name = ${input.name}, name_key = ${input.key}, description = ${input.description}, open = ${o.open ? 1 : 0}
+    changes: exists => [sql`UPDATE teams SET name = ${input.name}, name_key = ${input.key}, description = ${input.description},
+      open = COALESCE(${o.open === undefined ? null : o.open ? 1 : 0}, open)
       WHERE id = ${team} AND ${exists}`,
     sql`UPDATE team_requests SET answer = 'opened', answered_at = ${o.at}
-      WHERE team = ${team} AND answer IS NULL AND ${o.open ? 1 : 0} = 1 AND ${exists}`],
+      WHERE team = ${team} AND answer IS NULL AND ${o.open === true ? 1 : 0} = 1 AND ${exists}`],
   }, async () => {
     const current = await currentTeam(db, o.actor, o.at);
     return { ok: false, reason: await nameTaken(db, input.key, current.status === "member" ? current.id : null) ? "name_taken" : "unavailable" };

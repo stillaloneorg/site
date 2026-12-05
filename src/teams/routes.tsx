@@ -230,7 +230,6 @@ async function post(c: Ctx, action: string) {
   const base = { actor, at, intent: value("intent") };
   const before = await optional(() => personState(c, at));
   let result: Result = { ok: false, reason: "stale" };
-  if (action === "invite-join") writeCookie(c, "sa_invite", "");
   if (validToken(base.intent)) {
     try {
       switch (action) {
@@ -241,14 +240,15 @@ async function post(c: Ctx, action: string) {
           result = action === "join" ? await joinTeam(db, { ...o, expect: value("expect") }) : action === "ask" ? await askToJoin(db, o) : await cancelAsk(db, o); break;
         }
         case "invite-join": {
-          // Read the request cookie, not the expired response cookie. The token is also a commit-time guard.
+          // The form names the team it shows; the cookie's token must still be that team's at commit.
           const invite = readCookie(c, "sa_invite");
-          const team = invite && validToken(invite) ? await db.prepare("SELECT id FROM teams WHERE invite = ?").bind(invite).first<string>("id") : null;
-          result = team && invite ? await joinTeam(db, { ...base, team, expect: value("expect"), invite }) : { ok: false, reason: "invite_invalid" }; break;
+          result = invite && validToken(invite) && validTeam(value("team"))
+            ? await joinTeam(db, { ...base, team: value("team"), expect: value("expect"), invite }) : { ok: false, reason: "invite_invalid" }; break;
         }
         case "leave": result = await leaveTeam(db, base); break;
         case "cancel": result = await cancelMove(db, { ...base, expect: value("expect") }); break;
-        case "edit": result = await editTeam(db, { ...base, name: value("name"), description: value("description"), open: value("open") === "1" }); break;
+        case "edit": result = await editTeam(db, { ...base, name: value("name"), description: value("description"),
+          open: typeof body.open === "string" ? body.open === "1" : undefined }); break;
         case "invite": result = await resetInvite(db, base); break;
         case "remove": result = await removeMember(db, { ...base, member: value("member") }); break;
         case "founder": result = await makeFounder(db, { ...base, member: value("member") }); break;
@@ -268,6 +268,12 @@ async function post(c: Ctx, action: string) {
     return render(c, "Profile and team", <TeamTab model={model} />, true, true);
   }
   const query = new URLSearchParams();
+  let target = back;
+  if (result.ok && action === "invite-join") {
+    // The invite is used: the newcomer lands on their Team tab, not on the emptied invite landing.
+    writeCookie(c, "sa_invite", "");
+    target = "/account/team";
+  }
   if (result.ok) {
     query.set("done", actionCodes[result.action]); query.set("team", result.team);
     const ref = await optional(() => db.prepare("SELECT ref FROM events WHERE id = ? AND person = ?").bind(result.receipt.id, actor).first<string>("ref"));
@@ -278,7 +284,7 @@ async function post(c: Ctx, action: string) {
     query.set("why", result.reason);
     if (result.reason === "asker_cannot_join") query.set("person", value("asker"));
   }
-  return c.redirect(back + "?" + query, 303);
+  return c.redirect(target + "?" + query, 303);
 }
 for (const action of ["create", "join", "leave", "cancel", "edit", "invite", "remove", "founder", "close", "ask", "unask", "accept", "decline"]) {
   teams.post(`/account/team/${action}`, requirePerson, ...postGuards, c => post(c, action));

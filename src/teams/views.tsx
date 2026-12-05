@@ -99,7 +99,7 @@ function Edit({ model, description = false }: { model: TeamModel; description?: 
   const field = description ? "description" : "name";
   return <details class={description ? "ed tdesc" : "ed"} open={!!model.input}>
     <summary>{description ? team.description : <span class="tnm">{team.name}</span>} <Pen label={description ? "Edit team description" : "Edit team name"} /></summary>
-    <Form model={model} action="/account/team/edit" fields={{ [description ? "name" : "description"]: description ? input.name : input.description, open: input.open ? "1" : "0" }}>
+    <Form model={model} action="/account/team/edit" fields={{ [description ? "name" : "description"]: description ? input.name : input.description }}>
       <label class="lbl" for={`edit-${field}`}>{description ? "One line about it" : "Team name"}</label>
       <input class="fi" id={`edit-${field}`} name={field} maxlength={description ? 100 : 30} value={input[field]} />
       <button class="btn btn-primary btn-sm" type="submit">Save</button>
@@ -192,7 +192,7 @@ function Action({ model, team, invite = false, list = false }: { model: TeamMode
   else if (!immediate(model, team)) label += ` on ${date}`;
   return <>
     {invite && isBooked(model) && <p>Moving to {model.bookingName ?? gap} on {date}</p>}
-    <ButtonForm model={model} action={invite ? "/join" : "/account/team/join"} fields={invite ? {} : { team: team.id }} label={label} outline={list} small={!invite} />
+    <ButtonForm model={model} action={invite ? "/join" : "/account/team/join"} fields={{ team: team.id }} label={label} outline={list} small={!invite} />
   </>;
 }
 function TeamList({ model, switching = false }: { model: TeamModel; switching?: boolean }) {
@@ -348,7 +348,7 @@ export const PublicTeam = Moonwatch;
 
 export function Invite({ model, missing }: { model: TeamModel; missing?: boolean }) {
   return <div class="wrap teams-page public"><NoticeLine model={model} />
-    {!model.team ? <p>{missing ? "Open your invite link again." : "This invite link no longer works. Ask the team's founder for a new one."}</p> : <>
+    {!model.team ? !model.notice && <p>{missing ? "Open your invite link again." : "This invite link no longer works. Ask the team's founder for a new one."}</p> : <>
       <Card model={model} publicView /><p class="hint membership-note">{membershipNotice}</p><Action model={model} team={model.team} invite />
     </>}
   </div>;

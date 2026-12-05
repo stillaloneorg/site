@@ -244,8 +244,12 @@ it("Signed-out, reset and closed invites give the right landing without a write"
   await reader.browser.get(`/join/${X.invite}`);
   const old = fields(await get("/join", reader.browser), "/join");
   await submit(X.browser, "/account/team", "/account/team/invite");
-  expect(text(await get(redirect(await reader.browser.post("/join", old)), reader.browser)))
-    .toContain("This invite link no longer works. Ask the team's founder for a new one.");
+  const refusedJoin = await reader.browser.post("/join", old);
+  // A refused invite join keeps the invite cookie and says the reason once.
+  expect(refusedJoin.headers.getSetCookie().some(line => line.startsWith("__Host-sa_invite="))).toBe(false);
+  const refusedText = text(await get(redirect(refusedJoin), reader.browser));
+  expect(refusedText.split("This invite link no longer works. Ask the team's founder for a new one.")).toHaveLength(2);
+  expect(refusedText).not.toContain("Open your invite link again.");
   await reader.browser.get(`/join/${X.invite}`);
   expect(text(await get("/join", reader.browser))).toContain("This invite link no longer works.");
   const fresh = await env.DB.prepare("SELECT invite FROM teams WHERE id = ?").bind(X.id).first<string>("invite");
@@ -281,7 +285,11 @@ it("Signed-out, reset and closed invites give the right landing without a write"
   expect(JSON.stringify(directForm)).not.toContain(Y.invite);
   const joined = await direct.browser.post("/join", directForm);
   expect(joined.headers.getSetCookie().some(line => line.startsWith("__Host-sa_invite=") && line.includes("Max-Age=0"))).toBe(true);
-  expect(text(await get(redirect(joined), direct.browser))).toContain("You joined Night Shift.");
+  // A successful invite join lands on the Team tab, never on the emptied invite landing.
+  expect(redirect(joined)).toMatch(/^\/account\/team\?done=joined&/);
+  const joinedText = text(await get(redirect(joined), direct.browser));
+  expect(joinedText).toContain("You joined Night Shift.");
+  expect(joinedText).not.toContain("Open your invite link again.");
   expect(await env.DB.prepare("SELECT team FROM people WHERE id = ?").bind(direct.person).first<string>("team")).toBe(Y.id);
   expect((await events()).length).toBe(unchanged.length + 1);
   expect(text(await get("/join", direct.browser))).toContain("Open your invite link again.");
@@ -486,4 +494,37 @@ it("Done and refusal codes render their sentences from database identities", asy
     .toContain("If they accept, you join on the first day of the month after they answer. Your move to Southern Cross is then cancelled.");
   vi.setSystemTime(new Date(Date.UTC(2027, 0, 4)));
   expect(text(await get("/account/team?why=left_this_month", reader.browser))).toContain("1 February 2027");
+});
+
+it("An invite form joins only the team it shows, even after another invite link replaced the cookie", async () => {
+  const A = await team("Southern Cross", true, "a_founder");
+  const B = await team("Night Shift", true, "b_founder");
+  const reader = await person("two_tabs");
+  await reader.browser.get(`/join/${A.invite}`);
+  const formA = fields(await get("/join", reader.browser), "/join");
+  expect(formA.team).toBe(A.id);
+  await reader.browser.get(`/join/${B.invite}`);
+  const before = await events();
+  const response = await reader.browser.post("/join", formA);
+  expect(redirect(response)).toMatch(/^\/join\?why=invite_invalid/);
+  expect(await events()).toEqual(before);
+  expect(await env.DB.prepare("SELECT team, team_next FROM people WHERE id = ?").bind(reader.person).first())
+    .toEqual({ team: null, team_next: null });
+  // The cookie still holds B's invite, so the landing offers B.
+  expect(text(await get("/join", reader.browser))).toContain("Join Night Shift");
+});
+
+it("A name or line saved from an older page keeps who can join as it is now", async () => {
+  const X = await team("Southern Cross", true);
+  const old = await get("/account/team", X.browser);
+  const nameForm = fields(old, "/account/team/edit", { name: "Southern Cross Two" });
+  expect(nameForm).not.toHaveProperty("open");
+  await X.browser.post("/account/team/edit", { ...fields(old, "/account/team/edit"), intent: "invite-only-intent-001", open: "0", name: "Southern Cross" });
+  expect(await env.DB.prepare("SELECT open FROM teams WHERE id = ?").bind(X.id).first<number>("open")).toBe(0);
+  const asker = await person("late_asker");
+  await submit(asker.browser, `/team/${X.id}`, "/account/team/ask");
+  redirect(await X.browser.post("/account/team/edit", nameForm), `/account/team?done=edited&team=${X.id}`);
+  expect(await env.DB.prepare("SELECT name, open FROM teams WHERE id = ?").bind(X.id).first())
+    .toEqual({ name: "Southern Cross Two", open: 0 });
+  expect(await env.DB.prepare("SELECT answer FROM team_requests WHERE person = ?").bind(asker.person).first<string | null>("answer")).toBeNull();
 });
