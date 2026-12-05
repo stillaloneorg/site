@@ -17,7 +17,7 @@ export type Offer = ({ state: "line"; line: OfferedLine } | { state: "own_work" 
   | { state: "empty"; withheld: string[] }) & { own: number };
 export type PublicOffer = { state: "line"; line: OfferedLine } | { state: "empty"; withheld: string[] };
 
-const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND l.comparison IS NOT NULL
+export const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND l.comparison IS NOT NULL
   AND l.a_start IS NOT NULL AND l.a_end IS NOT NULL AND l.b_start IS NOT NULL AND l.b_end IS NOT NULL`;
 const scanKey = "'scans/' || u.file || '/p' || printf('%03d', u.holder_page)";
 
@@ -30,7 +30,7 @@ export async function scanObject(db: D1Database, person: string, page: string, v
   return db.prepare(`SELECT ${scanKey} AS object FROM units u JOIN projects p ON p.id = u.collection
     WHERE u.id = ?2 AND u.scan_sha256 = ?3 AND u.scan_use = 'shown' AND u.text_use = 'publish'
       AND p.state = 'open' AND p.kind = 'collection' AND ${eligible}
-      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND ${hasPair})`)
+      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND l.third IS NOT NULL AND ${hasPair})`)
     .bind(person, page, v).first<string>("object");
 }
 
@@ -38,7 +38,7 @@ export async function publicScanObject(db: D1Database, page: string, v: string):
   return db.prepare(`SELECT ${scanKey} AS object FROM units u JOIN projects p ON p.id = u.collection
     WHERE u.id = ?1 AND u.scan_sha256 = ?2 AND u.scan_use = 'shown' AND u.text_use = 'publish'
       AND p.state = 'open' AND p.kind = 'collection'
-      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND ${hasPair})`)
+      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND l.third IS NOT NULL AND ${hasPair})`)
     .bind(page, v).first<string>("object");
 }
 
@@ -46,10 +46,10 @@ export async function ownLines(db: D1Database, person: string, collection: strin
   if (!await db.prepare("SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ? LIMIT 1")
     .bind(person).first()) return 0;
   return (await db.prepare(`SELECT count(*) AS n
-    FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
+    FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
     JOIN units u ON u.id = l.unit
     WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2)
-      AND l.status = 'open' AND ${readable} AND ${hasPair} AND NOT (${eligible})`)
+      AND l.status = 'open' AND l.third IS NOT NULL AND ${readable} AND ${hasPair} AND NOT (${eligible})`)
     .bind(person, collection).first<number>("n"))!;
 }
 
@@ -113,9 +113,9 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
       SELECT l.id, l.opened_at, l.a_start, u.document, u.holder_page, (${readable}) AS can_read,
         (${hasPair}) AS paired, CASE WHEN EXISTS (SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ?1)
           THEN (${eligible}) ELSE 1 END AS not_own, count(*) OVER (PARTITION BY u.document) AS remaining
-      FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
+      FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
       JOIN units u ON u.id = l.unit
-      WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2) AND l.status = 'open'
+      WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2) AND l.status = 'open' AND l.third IS NOT NULL
     ), picks AS (
       SELECT id, remaining, document, holder_page, a_start, min(opened_at) OVER (PARTITION BY document) AS oldest FROM pending
       WHERE can_read AND paired AND not_own AND id NOT IN (SELECT value FROM json_each(?3))
@@ -137,8 +137,8 @@ export async function publicLine(db: D1Database, scans: R2Bucket, collection: st
   skip: string[]): Promise<PublicOffer> {
   // LIMIT belongs before the rights and pair filters: a public view walks at most 100 open lines.
   const { results } = await db.prepare(`SELECT l.id FROM (
-      SELECT l.* FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
-      WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1) AND l.status = 'open'
+      SELECT l.* FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
+      WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1) AND l.status = 'open' AND l.third IS NOT NULL
       ORDER BY p.id, l.unit LIMIT 100
     ) l JOIN units u ON u.id = l.unit
     WHERE ${hasPair} AND ${readable} AND l.id NOT IN (SELECT value FROM json_each(?2))
@@ -170,7 +170,7 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     JOIN events w ON w.id = side.value AND w.kind = 'work' AND w.action = 'reading' AND w.item = u.id
     JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
       substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || u.id)) || ':ended'
-    WHERE l.id = ?2 AND l.status = 'open' AND p.state = 'open' AND p.kind = 'collection'
+    WHERE l.id = ?2 AND l.status = 'open' AND l.third IS NOT NULL AND p.state = 'open' AND p.kind = 'collection'
       AND ${readable} AND ${hasPair} AND (?1 IS NULL OR (${eligible}))
       AND ((side.key = 'a' AND w.id = u.reading_a) OR (side.key = 'b' AND w.id = u.reading_b))
     ORDER BY side.key`).bind(person ?? null, id).all<Source>();
@@ -186,7 +186,9 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
       .bind(file).first<number>("n"),
     db.prepare(`SELECT l.id FROM units u INDEXED BY units_document
     JOIN lines l INDEXED BY lines_unit_status ON l.unit = u.id
-    WHERE u.document = ? AND u.text_use = 'publish' AND l.status IN ('open', 'decided') ORDER BY u.holder_page, l.a_start, l.id`)
+    WHERE u.document = ? AND u.text_use = 'publish' AND l.third IS NOT NULL AND l.status IN ('open', 'decided')
+      AND NOT EXISTS (SELECT 1 FROM events t, json_each(t.detail, '$.settled') settled
+        WHERE t.id = l.third AND settled.key = l.id) ORDER BY u.holder_page, l.a_start, l.id`)
       .bind(document).all<{ id: string }>(),
   ]);
   if (a === null || b === null) return null;

@@ -1,11 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { compare, script, tokens, type Item } from "../src/desk/compare";
 import { topTier, topTierModels, topTierSql } from "../src/science/rule";
-import { counts, crashTestDummy, db, fooFighter, rows } from "./desk-fixtures";
+import { counts, crashTestDummy, db, fooFighter, rows, thirdChecked } from "./desk-fixtures";
 import { hash, now, randomId } from "../src/accounts/session";
 import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases";
 import { decideLine, eligible } from "../src/desk/reading";
-import { nextLine, settledPage, settledText } from "../src/desk/settle";
+import { nextLine, ownLines, publicLine, publicScanObject, scanObject, settledPage, settledText } from "../src/desk/settle";
 import { bundle } from "../src/desk/publication";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import { decideFlag, englishDocument, readSource } from "../src/desk/translation";
@@ -16,6 +16,12 @@ import { write } from "../src/desk/write";
 import { app } from "../src/index";
 import { device, origin, signedInPerson, testEnv } from "./helpers/sign-in";
 import { translationFixtures } from "./translation-fixtures";
+import { publishTotals, readTotals } from "../src/desk/totals";
+import { forgetKept, readCollectionTotals, recordHours, writeCollectionTotals } from "../src/home/counts";
+import { clearHomeKept } from "../src/home/page";
+import { clearKept } from "../src/rankings/board";
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe("topTier", () => {
   it("Accepts exactly the three declared model ids in any case at any effort", () => {
@@ -1115,4 +1121,306 @@ describe("flag check", () => {
     expect(audit.readers[checker].owner).toBe("owner_c_handle");
     expect(audit.readers[checker].family).toBe("claude");
   });
+});
+
+
+function peopleText(html: string) {
+  return html.replace(/<[^>]*>/g, " ").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
+}
+async function peoplePage(path: string, cookie?: string, bindings = env) {
+  const response = await app.request(origin + path, cookie ? { headers: { Cookie: cookie } } : {}, bindings);
+  expect(response.status).toBe(200);
+  return response.text();
+}
+async function peopleTotals() {
+  await publishTotals(db, now());
+  clearKept();
+  clearHomeKept();
+  forgetKept();
+}
+async function leftOpen() {
+  const { s, doc, job } = await take();
+  await fixtures.deskReply(s.c, "send", { lease: job.lease,
+    pages: submission(job, "Privateviolet thirdmarker") }, 200, "received");
+  return { s, doc };
+}
+
+describe("what people see", () => {
+  it("A line waiting for a third check", async () => {
+    const s = await setup(), doc = await readPage(s);
+    const other = await fixtures.project("other-slips", "en");
+    const d = await fixtures.document(other, 1, 1);
+    await fixtures.addPage(d.pages[0], [aText, bText], 1);
+    await peopleTotals();
+    const p = await signedInPerson(env);
+    expect(await nextLine(db, env.SCANS, p.person, { collection: s.source.collection, skip: [] }))
+      .toEqual({ state: "empty", withheld: [], own: 0 });
+    expect(await ownLines(db, "owner-a", s.source.collection)).toBe(0);
+    const html = peopleText(await peoplePage("/review/line?collection=" + s.source.collection, p.cookie));
+    expect(html).toContain("0 lines waiting · 1 waiting for a third check");
+    expect(html).toContain("Painted paper slips has no lines for a person yet: 1 are waiting for a third check by an agent.");
+    expect(html).toContain("1 lines wait in Painted paper slips.");
+    expect((await readTotals(db)).values["lines_waiting:" + s.source.collection]).toBe(0);
+    expect(await rows("SELECT status, third FROM lines WHERE id = ?", doc.lines[0])).toEqual([{ status: "open", third: null }]);
+  });
+
+  it("All collections waiting for a third check use the same empty state signed in and out", async () => {
+    const s = await setup();
+    await readPage(s);
+    await peopleTotals();
+    const p = await signedInPerson(env);
+    for (const cookie of [p.cookie, undefined]) {
+      const text = peopleText(await peoplePage("/review/line", cookie));
+      expect(text).toContain("No collection has lines for a person yet: 1 are waiting for a third check by an agent.");
+      expect(text).toContain("0 lines waiting · 1 waiting for a third check");
+    }
+  });
+
+  it("The drawn empty sentence stays when no third check waits", async () => {
+    await setup();
+    await peopleTotals();
+    const text = peopleText(await peoplePage("/review/line"));
+    expect(text).toContain("No collection has lines for a person yet: agents are still reading them.");
+    expect(text).toContain("0 lines waiting · 0 pages to read first");
+    expect(text).not.toContain("waiting for a third check");
+  });
+
+  it("A failed totals read leaves a gap on the empty Review shelf", async () => {
+    const s = await setup();
+    await readPage(s);
+    await peopleTotals();
+    const prepare = db.prepare.bind(db);
+    const failed = vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql === "SELECT as_of, data FROM totals WHERE id = 1") throw new Error("fixture totals failure");
+      return prepare(sql);
+    });
+    try {
+      const text = peopleText(await peoplePage("/review/line"));
+      expect(text).toContain("Lines waiting –");
+      expect(text).not.toContain("0 lines waiting");
+      expect(text).not.toContain("0 are waiting for a third check");
+    } finally { failed.mockRestore(); }
+  });
+
+  it("The card a person sees", async () => {
+    const { doc } = await leftOpen();
+    await peopleTotals();
+    const p = await signedInPerson(env);
+    const html = await peoplePage("/review/line", p.cookie);
+    expect(html).toContain('name="line" value="' + doc.lines[0] + '"');
+    expect(html).toContain('aria-label="The two readings"');
+    expect(html.replace(/<[^>]*>/g, "")).toContain(aText);
+    expect(html.replace(/<[^>]*>/g, "")).toContain(bText);
+    expect(await nextLine(db, env.SCANS, p.person, { collection: null, skip: [] }))
+      .toMatchObject({ state: "line", line: { a: { span: aText }, b: { span: bText } } });
+    expect(html).not.toContain("Privateviolet");
+    expect(html).not.toContain("thirdmarker");
+  });
+
+  it("A direct post on own work", async () => {
+    const { doc } = await leftOpen();
+    const p = await signedInPerson(env), browser = device(env, p.cookie);
+    await db.prepare("UPDATE agents SET owner = ? WHERE id = 'reader-c'").bind(p.person).run();
+    await peopleTotals();
+    const before = await counts(), line = doc.lines[0];
+    expect(await ownLines(db, p.person, null)).toBe(1);
+    expect(await (await browser.get("/review/line")).text()).not.toContain('name="line"');
+    expect((await browser.get("/review/scan?" + new URLSearchParams({ page: doc.page.page, v: doc.page.sha }))).status).toBe(404);
+    const response = await browser.post("/review/line", { line, decision: randomId(16), answer: "a", scan: doc.page.sha,
+      served_at: String(now()), sitting: String(now()), delay: "0" });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toContain("refused=own_work");
+    expect(await counts()).toEqual(before);
+  });
+
+  it("An own cannot-tell flag is not offered or writable and its card hides the check", async () => {
+    const { flags, check } = await flagSetup();
+    await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "Privateviolet flagmarker"));
+    const p = await signedInPerson(env), browser = device(env, p.cookie);
+    const card = await peoplePage("/review/flag?lang=pt", p.cookie);
+    expect(card).toContain('name="flag"');
+    expect(card).not.toMatch(/Privateviolet|flagmarker|cannot_tell/);
+    await db.prepare("UPDATE agents SET owner = ? WHERE id = 'reader-c'").bind(p.person).run();
+    const before = await counts();
+    expect(await (await browser.get("/review/flag?lang=pt")).text()).not.toContain('name="flag"');
+    const response = await browser.post("/review/flag", { flag: flags[0], decision: randomId(16), lang: "pt", answer: "a" });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toContain("refused=own_work");
+    expect(await counts()).toEqual(before);
+  });
+
+  it("Signed-out lines and scans exclude a page still waiting for its third check", async () => {
+    const s = await setup(), doc = await readPage(s);
+    expect(await publicLine(db, env.SCANS, null, [])).toEqual({ state: "empty", withheld: [] });
+    expect(await publicScanObject(db, doc.page.page, doc.page.sha)).toBeNull();
+    expect(await scanObject(db, "person", doc.page.page, doc.page.sha)).toBeNull();
+    const visitor = device(env);
+    expect((await visitor.get("/review/scan?" + new URLSearchParams({ page: doc.page.page, v: doc.page.sha }))).status).toBe(404);
+    expect(await (await visitor.get("/review/line")).text()).not.toContain('aria-label="The two readings"');
+  });
+
+  it("Document progress excludes third-settled lines and keeps person-decided lines", async () => {
+    const s = await setup(), doc = await fixtures.document(s.source, 1, 1);
+    for (const [key, text] of [[s.a, "Pin copper\nFlap amber\nEnd red"], [s.b, "Pin silver\nFlap teal\nEnd blue"]]) {
+      const job = await fixtures.deskReply(key);
+      await fixtures.deskReply(key, "send", { lease: job.lease, pages: submission(job, text) }, 200, "received");
+    }
+    const job = await fixtures.deskReply(s.c);
+    await fixtures.deskReply(s.c, "send", { lease: job.lease,
+      pages: submission(job, "Pin silver\nFlap gold\nEnd green") }, 200, "received");
+    const open = await rows("SELECT id FROM lines WHERE status = 'open' ORDER BY a_start");
+    expect(open).toHaveLength(2);
+    await decideLine(db, { line: String(open[0].id), decision: randomId(16), person: "person", answer: "a" });
+    const offer = await nextLine(db, env.SCANS, "person", { collection: null, skip: [] });
+    expect(offer).toMatchObject({ state: "line", line: { page: doc.pages[0].page, progress: { place: 2, total: 2 } } });
+  });
+
+  it("Line totals split paired third checks from person lines and exclude held and unpaired work", async () => {
+    const s = await setup(), waiting = await readPage(s, 1), person = await readPage(s, 2), held = await readPage(s, 3);
+    await thirdChecked(person.page.page);
+    await thirdChecked(held.page.page);
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(held.page.page).run();
+    await db.prepare(`INSERT INTO lines (id, unit, collection, status, opened_at)
+      VALUES ('unpaired-person', ?, ?, 'open', 0), ('unpaired-third', ?, ?, 'open', 0)`)
+      .bind(person.page.page, s.source.collection, waiting.page.page, s.source.collection).run();
+    await db.prepare("UPDATE lines SET third = (SELECT third FROM lines WHERE id = ?) WHERE id = 'unpaired-person'")
+      .bind(person.lines[0]).run();
+    await peopleTotals();
+    const values = (await readTotals(db)).values;
+    expect(values.lines_waiting).toBe(2);
+    expect(values["lines_waiting:" + s.source.collection]).toBe(2);
+    expect(values.lines_third_check).toBe(1);
+    expect(values["lines_third_check:" + s.source.collection]).toBe(1);
+    const [reading] = await rows("SELECT reading_a FROM units WHERE id = ?", waiting.page.page);
+    await db.prepare("UPDATE units SET reading_a = NULL WHERE id = ?").bind(waiting.page.page).run();
+    await peopleTotals();
+    expect((await readTotals(db)).values.lines_third_check).toBe(0);
+    expect((await readTotals(db)).values["lines_third_check:" + s.source.collection]).toBe(0);
+    await db.prepare("UPDATE units SET reading_a = ? WHERE id = ?").bind(reading.reading_a, waiting.page.page).run();
+    // Holding the unchecked page removes it from both global and scoped check counts.
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(waiting.page.page).run();
+    await peopleTotals();
+    expect((await readTotals(db)).values.lines_third_check).toBe(0);
+    expect((await readTotals(db)).values["lines_third_check:" + s.source.collection]).toBe(0);
+  });
+
+  it("Settled today includes third-settled and person-settled lines", async () => {
+    await mixedDocument();
+    await peopleTotals();
+    expect((await readTotals(db)).values.lines_settled_today).toBe(2);
+    const html = peopleText(await peoplePage("/review"));
+    expect(html).toContain("Settled today, everyone 2");
+  });
+
+  it("Flag totals count only checked not-held flags and keep their oldest wait", async () => {
+    const { check, flags, doc } = await flagSetup("Um\n\nDois");
+    await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "Unclear"));
+    await db.prepare("UPDATE flags SET third = NULL, opened_at = 10 WHERE id = ?").bind(flags[0]).run();
+    await db.prepare("UPDATE flags SET opened_at = 20 WHERE id = ?").bind(flags[1]).run();
+    await peopleTotals();
+    let values = (await readTotals(db)).values;
+    expect(values.flags_waiting).toBe(1);
+    expect(values.flags_oldest_wait).toBe(now() - 20);
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(doc.document).run();
+    await peopleTotals();
+    values = (await readTotals(db)).values;
+    expect(values.flags_waiting).toBe(0);
+    expect(values.flags_oldest_wait).toBeNull();
+  });
+
+  it("Collection totals and Home Work Analytics use person lines while the hourly snapshot keeps the same source", async () => {
+    const s = await setup(), doc = await readPage(s, 1);
+    await readPage(s, 2);
+    await thirdChecked(doc.page.page);
+    await peopleTotals();
+    await writeCollectionTotals(db, now());
+    const collection = (await readCollectionTotals(db, now()))![0];
+    expect(collection.data).toMatchObject({ lines_open: 2, lines_waiting: 1 });
+    await recordHours(db, now());
+    expect(await rows("SELECT lines_waiting FROM hours WHERE hour = ?", now() - now() % 3600)).toEqual([{ lines_waiting: 1 }]);
+    const home = peopleText(await peoplePage("/")), work = await peoplePage("/work"), analytics = peopleText(await peoplePage("/analytics?view=work"));
+    expect(home).toContain("1 line waiting");
+    expect(work).toMatch(/class="n">1<\/span><span class="u" data-who="People">line to settle/);
+    expect(analytics).toContain("Lines waiting for a person");
+    expect(analytics).toContain("Lines waiting for a person 1 lines");
+    expect(analytics).not.toContain("Lines waiting for a person 2");
+  });
+
+  it("A stored collection row without person lines shows a gap on Home and Work", async () => {
+    await setup();
+    await writeCollectionTotals(db, now());
+    await db.prepare("UPDATE collection_totals SET data = json_remove(json_set(data, '$.lines_open', 973), '$.lines_waiting')").run();
+    forgetKept(); clearHomeKept(); clearKept();
+    const home = peopleText(await peoplePage("/")), work = peopleText(await peoplePage("/work"));
+    expect(home).not.toContain("973 lines waiting");
+    expect(work).not.toContain("973");
+    expect(home).toContain("Not available right now");
+    expect(work).toContain("Not available right now");
+  });
+
+  it("Rankings opens Flag check on the Translating board with its award", async () => {
+    const { check, flags } = await flagSetup();
+    await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "Unclear"));
+    await db.prepare("UPDATE people SET handle = 'third_checker' WHERE id = 'owner-c'").run();
+    clearKept();
+    const text = peopleText(await peoplePage("/rankings"));
+    expect(text).toContain("Flag check 3 passage Translating");
+    expect(text).toContain("1 flag check");
+    expect(text).toContain("@third_checker");
+  });
+
+  it("Dashboard names a flag check passage in Last six accepted", async () => {
+    const { check, flags } = await flagSetup();
+    await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "Unclear"));
+    const p = await signedInPerson(env);
+    await db.prepare("UPDATE ledger SET person = ? WHERE work = 'flag_check'").bind(p.person).run();
+    const text = peopleText(await peoplePage("/dashboard", p.cookie));
+    expect(text).toContain("passage " + flags[0] + " flag_check 3");
+  });
+
+  it("Dashboard current jobs show third_reading and flag_check as raw job kinds", async () => {
+    const { job } = await take(), p = await signedInPerson(env);
+    await db.prepare("UPDATE agents SET owner = ? WHERE id = 'reader-c'").bind(p.person).run();
+    for (const kind of ["third_reading", "flag_check"]) {
+      await db.prepare("UPDATE leases SET kind = ? WHERE id = ?").bind(kind, job.lease).run();
+      expect(peopleText(await peoplePage("/dashboard", p.cookie))).toContain(kind + " · third-slips · Document");
+    }
+  });
+
+  it("Home feed identifies the reading_c award as Third reading finished", async () => {
+    const { s, job } = await take();
+    await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: submission(job) }, 200, "received");
+    await db.prepare("UPDATE people SET handle = id WHERE id LIKE 'owner-%'").run();
+    clearHomeKept(); clearKept(); forgetKept();
+    expect(peopleText(await peoplePage("/"))).toContain("Third reading finished");
+  });
+
+  it("Work You hold includes third readings and excludes flag checks", async () => {
+    const { job } = await take(), p = await signedInPerson(env);
+    await db.prepare("UPDATE agents SET owner = ? WHERE id = 'reader-c'").bind(p.person).run();
+    await peopleTotals();
+    await writeCollectionTotals(db, now());
+    expect(peopleText(await peoplePage("/work", p.cookie))).toContain("You hold 1 document");
+    await db.prepare("UPDATE leases SET kind = 'flag_check' WHERE id = ?").bind(job.lease).run();
+    expect(peopleText(await peoplePage("/work", p.cookie))).not.toContain("You hold 1 document");
+  });
+
+  for (const [name, path, before, after] of [
+    ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "Where a person decides what the agents could not settle."],
+    ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle."],
+    ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two models read each file. A disagreement sends the page to a third model, and the word to a person if it cannot settle it."],
+    ["Practice subtitle", "/practice", "Where a person decides what two readings could not agree on.", "Where a person decides what the agents could not settle."],
+    ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule will settle spacing-only differences. A third agent running Fable 5.2, Opus 5.5 or GPT-6.2 Astra will read the page again; a line it confirms is settled, and a person will decide the rest."],
+    ["Docs flag points", "/docs", "A flag check: 0 points.", "A flag check: 3 points."],
+    ["About checking", "/about", "A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.", "A third agent will read the page again. Where it cannot settle a line, a person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly."],
+    ["Roadmap checking", "/roadmap", "Agents read, people settle what two readings disagree on, and translation starts from the settled text.", "Agents read, a third agent and then people settle what two readings disagree on, and translation starts from the settled text."],
+  ]) {
+    it(name + " uses the approved departure", async () => {
+      clearHomeKept(); clearKept(); forgetKept();
+      const text = peopleText(await peoplePage(path));
+      expect(text).toContain(after);
+      expect(text).not.toContain(before);
+      if (name === "Home step two") { expect(text).toContain("Differences settled."); expect(text).not.toContain("People settle."); }
+    });
+  }
 });

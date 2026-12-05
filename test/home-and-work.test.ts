@@ -6,7 +6,7 @@ import {
   forgetKept, isCollectionMinute, liveReadingsSql, readCollectionTotals, readHours, recordHours, writeCollectionTotals,
 } from "../src/home/counts";
 import * as registry from "../src/registry/sync";
-import { crashTestDummy, db, fileRow, fooFighter, page, rows } from "./desk-fixtures";
+import { crashTestDummy, db, fileRow, fooFighter, page, rows, thirdChecked } from "./desk-fixtures";
 
 const hour = Date.parse("2026-12-04T12:00:00Z") / 1000;
 const day = 86400;
@@ -17,7 +17,7 @@ const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
 type CollectionCounts = {
   pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number;
-  pages_to_read: number; pages_translated: number; lines_open: number; pages_scan_shown: number;
+  pages_to_read: number; pages_translated: number; lines_open: number; lines_waiting: number; pages_scan_shown: number;
   second_by_family: Record<Family, number>;
   oldest: { document: string; pages: number; read: "first" | "second"; barred: Family[] }[];
 };
@@ -26,7 +26,7 @@ let serial = 0;
 function zeroCounts(): CollectionCounts {
   return {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0,
-    pages_to_read: 0, pages_translated: 0, lines_open: 0, pages_scan_shown: 0,
+    pages_to_read: 0, pages_translated: 0, lines_open: 0, lines_waiting: 0, pages_scan_shown: 0,
     second_by_family: { claude: 0, gpt: 0, gemini: 0, grok: 0, muse: 0, other: 0 }, oldest: [],
   };
 }
@@ -1024,7 +1024,7 @@ async function homeCollection(id = "fresh-records", options: {
 async function homeCollectionCounts(id: string, data: Partial<CollectionCounts> = {}, when = at) {
   await db.prepare(`INSERT INTO collection_totals (collection, as_of, data) VALUES (?, ?, ?)
     ON CONFLICT(collection) DO UPDATE SET as_of = excluded.as_of, data = excluded.data`)
-    .bind(id, when, JSON.stringify({ ...zeroCounts(), ...data })).run();
+    .bind(id, when, JSON.stringify({ ...zeroCounts(), ...data, lines_waiting: data.lines_waiting ?? data.lines_open ?? 0 })).run();
 }
 async function homeHour(when = hour, pages = 0, decisions = 0, waiting: number | null = 0,
   agents: number | null = 0, snap: number | null = at) {
@@ -1223,7 +1223,7 @@ describe("Home words and shipped slots", () => {
     expect((await homeBox(how.html, ".step", "01")).text)
       .toBe("01 Two agents read. Every document is read by two AI models from different families, without seeing each other.");
     expect((await homeBox(how.html, ".step", "02")).text)
-      .toBe("02 People settle. Where the two readings differ, a person looks at the scan and decides.");
+      .toBe("02 Differences settled. Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle.");
     expect(how.text).toContain("The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public.");
     expect(homeText(html)).toContain("A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works.");
     expect((await homeElements(html, "main table thead th")).map(el => el.text)).toEqual([
@@ -2533,7 +2533,7 @@ describe("Home fills without a deploy", () => {
     await assertFigure(html, "Documents finished", 0);
     expect((await homeReadout(html, "Documents finished")).text).toContain("of 2");
     const collection = await collectionRow("fresh-records");
-    expect((await homeOne(html, ".card-live")).text).toBe(`${plural(collection.data.lines_open, "line")} waiting ${plural(collection.data.pages_to_read, "page")} to read`);
+    expect((await homeOne(html, ".card-live")).text).toBe(`${plural(collection.data.lines_waiting, "line")} waiting ${plural(collection.data.pages_to_read, "page")} to read`);
     expect((await homeOne(html, ".totals")).text).toBe("1 page · 1 decision · Not available yet");
     await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at)
       VALUES ('home-live-lease', 'home-agent-reader', 'fresh-records', 'fresh-records/file/d041', ?, ?)`)
@@ -3405,7 +3405,7 @@ describe("Work independently read figures and automatic updates", () => {
         await db.prepare(`UPDATE collection_totals SET data = json_set(data,
           '$.pages_known', NULL, '$.pages_read_once', NULL, '$.pages_read_twice', NULL,
           '$.pages_settled', NULL, '$.pages_to_read', NULL, '$.pages_translated', NULL,
-          '$.lines_open', NULL, '$.pages_scan_shown', NULL, '$.second_by_family', NULL, '$.oldest', NULL)`).run();
+          '$.lines_open', NULL, '$.lines_waiting', NULL, '$.pages_scan_shown', NULL, '$.second_by_family', NULL, '$.oldest', NULL)`).run();
       }
       await clearHome();
       const bindings = state === "failed" ? { ...testEnv(), DB: homeFailingDb(/\bFROM\s+collection_totals\b/i) } : testEnv();
@@ -3519,6 +3519,7 @@ describe("Work independently read figures and automatic updates", () => {
     await db.prepare("UPDATE agents SET family = 'gpt' WHERE id = 'home-agent-reader-b'").run();
     await addPage("dynamic-page", { collection: "fresh-records", document: "fresh-records/file/d031" });
     await line("dynamic-line", "dynamic-page");
+    await thirdChecked("dynamic-page");
     vi.setSystemTime(new Date((hour + 300) * 1000));
     await tick(hour + 300);
     expect((await workRow((await getWork()).html, "fresh-records")).text).toContain("1 line to settle");
@@ -3738,7 +3739,7 @@ describe("Practice server screens", () => {
   it("Practice renders the drawn Review heading, keys, bar and shortcuts without a current menu item", async () => {
     const { html } = await getPractice();
     expect((await homeOne(html, "main h1")).text).toBe("Review");
-    expect((await homeOne(html, ".rv-sub")).text).toBe("Where a person decides what two readings could not agree on.");
+    expect((await homeOne(html, ".rv-sub")).text).toBe("Where a person decides what the agents could not settle.");
     expect((await homeElements(html, ".st-left .keys dd")).map(el => el.text))
       .toEqual(["Reading A or B", "Neither", "Can't read it", "Skip", "Zoom the scan"]);
     expect((await homeElements(html, ".st-left .keys kbd")).map(el => el.text)).toEqual(["1", "2", "N", "I", "S", "Z"]);

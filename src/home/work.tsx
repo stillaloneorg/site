@@ -51,7 +51,7 @@ const matches = (project: Project, lang: string, q: string) => (lang === "any" |
 async function heldDocuments(db: D1Database, person: string): Promise<number | null> {
   try {
     const { results } = await ownedAgents(db, person).all<OwnedAgent>();
-    return new Set(ownerView(results).agents.filter(agent => agent.job_kind === "reading" || agent.job_kind === "second_reading")
+    return new Set(ownerView(results).agents.filter(agent => agent.job_kind === "reading" || agent.job_kind === "second_reading" || agent.job_kind === "third_reading")
       .map(agent => agent.job_target)).size;
   } catch { return null; }
 }
@@ -119,7 +119,7 @@ function Figure({ value, unit, who, big, side }: { value: number | null; unit: s
 function WorkRow({ project, counts, family, at, open, index, asOf }: { project: Project; counts: Counts | null;
   family: string; at: number; open: boolean; index: number; asOf?: number }) {
   const art = collectionArt(project.id), hit = needsFamily(counts, family.toLowerCase());
-  const pages = counts?.pages_to_read ?? null, lines = counts?.lines_open ?? null;
+  const pages = counts?.pages_to_read ?? null, lines = counts?.lines_waiting ?? null;
   const chips = counts?.second_by_family == null ? null : families.filter(f => needsFamily(counts, f));
   const sizes = [project.data.holder, project.data.holder_units, project.data.unit_total == null ? null : `${n(project.data.unit_total)} ${project.data.unit ?? ""}`].filter(Boolean);
   const title = project.data.title ?? project.id;

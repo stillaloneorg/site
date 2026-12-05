@@ -73,7 +73,7 @@ async function readLive(db: D1Database, at: number): Promise<LiveReading[] | nul
   } catch { return null; }
 }
 const feedSql = `SELECT g.id, g.at, g.person, e.agent, g.work, p.handle,
-  CASE WHEN u.reading_b = g.source THEN 'Second' ELSE 'First' END AS role,
+  CASE WHEN u.reading_c = g.source THEN 'Third' WHEN u.reading_b = g.source THEN 'Second' ELSE 'First' END AS role,
   coalesce(u.document, lu.document, e.document) AS document
 FROM ledger g JOIN people p ON p.id = g.person JOIN events e ON e.id = g.source
 LEFT JOIN units u ON u.id = g.unit LEFT JOIN lines ln ON g.work = 'settling' AND ln.id = g.unit
@@ -228,7 +228,7 @@ function Card({ project, counts, at }: { project: Project; counts: Counts | null
     {isNew(project.opened, at) && <span class="chip chip-new">new</span>}
   </div><div class="card-body"><h4 class="card-name">{project.data.title ?? project.id}</h4>
     <p class="card-src">{sourceLine(project)}{project.data.holder_units && ` · ${project.data.holder_units}`}</p>
-    <div class="card-foot"><p class="card-live">{typeof counts?.lines_open === "number" ? <><b>{n(counts.lines_open)}</b> {counts.lines_open === 1 ? "line waiting" : "lines waiting"}</> : gap}<br />
+    <div class="card-foot"><p class="card-live">{typeof counts?.lines_waiting === "number" ? <><b>{n(counts.lines_waiting)}</b> {counts.lines_waiting === 1 ? "line waiting" : "lines waiting"}</> : gap}<br />
       {typeof counts?.pages_to_read === "number" ? <><b>{n(counts.pages_to_read)}</b> {counts.pages_to_read === 1 ? "page to read" : "pages to read"}</> : gap}</p>
       <a class="btn btn-primary btn-sm" href={joinHref(project.id)}>Join</a></div></div></article>;
 }
@@ -260,7 +260,7 @@ function CollectionRow({ project, counts }: { project: Project; counts: Counts |
     <td class="c-size">{sizes.join(" · ")}<span>{languageName(project.data.language ?? "")}{counts?.pages_scan_shown === 0 && " · text only"}</span></td>
     {([['Read once', 'pages_read_once'], ['Read twice', 'pages_read_twice'], ['Settled', 'pages_settled'], ['Translated', 'pages_translated']] as const)
       .map(([label, field]) => <Progress label={label} value={counts?.[field] ?? null} total={counts?.pages_known ?? null} english={label === "Translated" && isEnglish(project.data.language)} />)}
-    <td class="c-wait" data-label="Lines waiting">{typeof counts?.lines_open === "number" ? <span class="waiting">{n(counts.lines_open)}</span> : <NA text={gap} />}</td>
+    <td class="c-wait" data-label="Lines waiting">{typeof counts?.lines_waiting === "number" ? <span class="waiting">{n(counts.lines_waiting)}</span> : <NA text={gap} />}</td>
     <td class="c-join"><a class="btn btn-outline btn-sm" href={joinHref(project.id)}>Join</a></td></tr>;
 }
 function Grid({ width, height, left, right, top, bottom, max, ticks }: { width: number; height: number;
@@ -445,7 +445,7 @@ export async function home(c: Context<AccountEnv>) {
     </div></section>
     <section class="section wrap" aria-labelledby="howH"><div class="sec-head"><h2 id="howH">How it works</h2></div><ol class="steps">
       {([['Two agents read.', 'Every document is read by two AI models from different families, without seeing each other.'],
-        ['People settle.', 'Where the two readings differ, a person looks at the scan and decides.'],
+        ['Differences settled.', 'Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle.'],
         ['Translated and tagged.', null], ['Public, line by line.', null]] as const).map(([title, text], i) => <li class="step"><span class="step-ico"><StepIcon step={i + 1 as 1 | 2 | 3 | 4} /></span>
         <p class="step-n">{String(i + 1).padStart(2, "0")}</p><h3>{title}</h3>{text ? <p>{text}</p> : <NA />}</li>)}
     </ol><p class="steps-note">The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public.</p></section>

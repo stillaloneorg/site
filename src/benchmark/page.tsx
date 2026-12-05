@@ -740,7 +740,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
     <div class="benchmark">
       <section class="bench-section wrap opening" aria-labelledby="q">
         <h1 id="q">{headings.q}</h1>
-        <p class="intro">Two models read each file. A disagreement sends a word to a person. When both readers make the same error, the word can pass unchecked.</p>
+        <p class="intro">Two models read each file. A disagreement sends the page to a third model, and the word to a person if it cannot settle it. When both readers make the same error, the word can pass unchecked.</p>
         <p class="suggestion">{b.eligible.some(r => r.invents_text === false) ? unmarkedSuggestion : suggestion}</p>
         {control("q", "model", ["", ...b.ids], s)}{s.model && partners(b, s)}
         {draw("pairs", true)}

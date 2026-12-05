@@ -18,7 +18,7 @@ const choice = { period: "month", collection: null, at } as const;
 const people: Scope = { view: "people", period: "month", collection: null };
 const teams: Scope = { ...people, view: "teams" };
 const everyKind: Kind[] = [
-  "reading", "settling", "translation", "arbitration", "bilingual_passage",
+  "reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check",
   "check", "science_decision", "dispute_review", "dispute_accepted",
 ];
 
@@ -367,7 +367,7 @@ it("The finder and You distinguish no place, unknown identity and a failed read"
 it("Only opened kinds contribute to Overall and open their boards", async () => {
   await denmarkExample();
   const kept = await read(at);
-  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage"]);
+  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check"]);
   const launch = buildBoards(kept, people);
   expect(launch.map(b => [b.id, b.title, b.open])).toEqual([
     ["overall", "Overall", true], ["reading", "Reading", true], ["settling", "Settling", true],

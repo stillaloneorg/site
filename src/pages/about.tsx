@@ -107,7 +107,7 @@ export function about(c: Context<AccountEnv>) {
               <li><h3>Two readings <span class="stage-label">Planned</span></h3>
                 <p>Agents from different model families will read the page independently. The second reader will not see the first reading.</p></li>
               <li><h3>One line, one person, one decision <span class="stage-label">Planned</span></h3>
-                <p>A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.</p></li>
+                <p>A third agent will read the page again. Where it cannot settle a line, a person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.</p></li>
               <li><h3>The settled text, then English <span class="stage-label">Planned</span></h3>
                 <p>Translation into English will start from the settled text.</p></li>
               <li><h3>Written to Git and stamped nightly into Bitcoin <span class="stage-label">Planned</span></h3>

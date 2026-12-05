@@ -85,7 +85,7 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
       <td data-label="Time">{utc(row.at)}</td>
       <td data-label="Document">{row.document}</td>
       <td data-label="Unit">{["reading", "translation", "arbitration"].includes(row.work) ? "page"
-        : row.work === "bilingual_passage" ? "passage" : "line"} {row.unit}</td>
+        : (row.work === "bilingual_passage" || row.work === "flag_check") ? "passage" : "line"} {row.unit}</td>
       <td data-label="Work">{row.work}</td>
       <td data-label="Points">{row.points}</td>
     </tr>)}</tbody>

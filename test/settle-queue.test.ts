@@ -1118,6 +1118,7 @@ describe("Review reads", () => {
       SELECT 'punctuation-item', ?, ?, id, 'open', 100, 5, 6, 5, 5 FROM events
       WHERE kind = 'items' AND action = 'compared' AND item = ?`)
       .bind(punct.page, collection, punct.page).run();
+    await thirdChecked(punct.page);
     const illegible = await addPage(3, ["approved", "[illegible]"], 1);
     const skip: string[] = [];
     for (const [id, kind] of [[word.lines[0].id, "word"], ["punctuation-item", "punct"], [illegible.lines[0].id, "illegible"]]) {
@@ -1307,9 +1308,14 @@ describe("Review reads", () => {
       SELECT ?, collection, document, file, ?, 'waiting', 0, 0, 'held', 'shown', reading_a, reading_b
       FROM units WHERE id = ?`).bind(file + "/p" + String(i + 1).padStart(3, "0"), i + 1, last.page)));
     await db.batch(Array.from({ length: 100 }, (_, i) => db.prepare(`INSERT INTO lines
+      (id, unit, collection, comparison, status, opened_at, a_start, a_end, b_start, b_end, third)
+      SELECT ?, ?, collection, comparison, 'open', 0, a_start, a_end, b_start, b_end, third FROM lines WHERE id = ?`)
+      .bind("bounded-line-" + i, file + "/p" + String(i + 1).padStart(3, "0"), last.lines[0].id)));
+    // Unchecked entries sort first but must not consume any of the hundred checked slots.
+    await db.batch(Array.from({ length: 100 }, (_, i) => db.prepare(`INSERT INTO lines
       (id, unit, collection, comparison, status, opened_at, a_start, a_end, b_start, b_end)
       SELECT ?, ?, collection, comparison, 'open', 0, a_start, a_end, b_start, b_end FROM lines WHERE id = ?`)
-      .bind("bounded-line-" + i, file + "/p" + String(i + 1).padStart(3, "0"), last.lines[0].id)));
+      .bind("unchecked-bound-" + i, file + "/p001", last.lines[0].id)));
     expect(await publicLine(db, env.SCANS, collection, [])).toEqual({ state: "empty", withheld: [] });
     // Moving just the 100th line out of the open index admits the real, paired p101.
     await db.prepare("UPDATE lines SET status = 'returned' WHERE id = 'bounded-line-99'").run();
@@ -1327,7 +1333,7 @@ describe("Review reads", () => {
     for (const choice of [collection, "missing-collection", null]) {
       const { results } = await db.prepare("EXPLAIN QUERY PLAN " + walk).bind(choice).all<{ detail: string }>();
       const plan = results.map(row => row.detail).join("\n");
-      expect(plan).toMatch(/SEARCH l USING INDEX lines_open_collection \(collection=\?\)/);
+      expect(plan).toMatch(/SEARCH l USING INDEX lines_people_collection \(collection=\?\)/);
       expect(plan).not.toContain("USE TEMP B-TREE");
       expect(plan).not.toContain("SCAN l");
     }
@@ -1621,6 +1627,7 @@ it("Punctuation and illegible lines get their drawn layouts", async () => {
   await db.prepare(`INSERT INTO lines (id, unit, collection, comparison, status, opened_at, a_start, a_end, b_start, b_end)
     SELECT 'punctuation-layout', ?, ?, id, 'open', 10, 5, 6, 5, 5 FROM events
     WHERE kind = 'items' AND action = 'compared' AND item = ?`).bind(punct.page, collection, punct.page).run();
+  await thirdChecked(punct.page);
   const unclear = await addPage(2, ["Evaluation approved", "Evaluation [illegible]"], 1);
   const first = await offer(reviewer.browser);
   expect(first.html).toContain('class="pline"');

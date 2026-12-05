@@ -9,7 +9,7 @@ type Family = typeof families[number];
 type Waiting = { document: string; pages: number; read: "first" | "second"; barred: Family[] };
 type CollectionCounts = {
   pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number;
-  pages_to_read: number; pages_translated: number; lines_open: number; pages_scan_shown: number;
+  pages_to_read: number; pages_translated: number; lines_open: number; lines_waiting?: number; pages_scan_shown: number;
   second_by_family: Record<Family, number>; oldest: Waiting[];
 };
 type CollectionRow = { collection: string; as_of: number; data: CollectionCounts };
@@ -34,7 +34,8 @@ const collectionSql = `WITH page_counts AS MATERIALIZED (
     count(*) FILTER (WHERE scan_use = 'shown') AS pages_scan_shown
   FROM units WHERE text_use <> 'held' GROUP BY collection
 ), line_counts AS MATERIALIZED (
-  SELECT ln.collection, count(*) AS lines_open FROM lines ln JOIN units w ON w.id = ln.unit
+  SELECT ln.collection, count(*) AS lines_open,
+    count(*) FILTER (WHERE ln.third IS NOT NULL) AS lines_waiting FROM lines ln JOIN units w ON w.id = ln.unit
   WHERE ln.status = 'open' AND w.text_use <> 'held' GROUP BY ln.collection
 ), second_documents AS MATERIALIZED (
   SELECT u.collection, u.document, count(*) AS pages, min(u.a_at) AS oldest_at, min(u.id) AS first_id,
@@ -64,7 +65,7 @@ SELECT p.id, ?1, json_object(
   'pages_known', coalesce(pc.pages_known, 0), 'pages_read_once', coalesce(pc.pages_read_once, 0),
   'pages_read_twice', coalesce(pc.pages_read_twice, 0), 'pages_settled', coalesce(pc.pages_settled, 0),
   'pages_to_read', coalesce(pc.pages_to_read, 0), 'pages_translated', coalesce(pc.pages_translated, 0),
-  'lines_open', coalesce(ln.lines_open, 0), 'pages_scan_shown', coalesce(pc.pages_scan_shown, 0),
+  'lines_open', coalesce(ln.lines_open, 0), 'lines_waiting', coalesce(ln.lines_waiting, 0), 'pages_scan_shown', coalesce(pc.pages_scan_shown, 0),
   'second_by_family', json_object(${families.map(family => `'${family}',
     (SELECT coalesce(sum(s.pages), 0) FROM second_documents s WHERE s.collection = p.id
       AND NOT EXISTS (SELECT 1 FROM json_each(s.barred) WHERE value = '${family}'))`).join(", ")}),

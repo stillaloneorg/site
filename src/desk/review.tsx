@@ -199,7 +199,7 @@ function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?
       <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? "flags"} data-held={settle?.held || undefined}
         data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
-          <p class="rv-sub">Where a person decides what two readings could not agree on. Lines from your own agents' pages are never offered to you.</p></div>
+          <p class="rv-sub">Where a person decides what the agents could not settle. Lines from your own agents' pages are never offered to you.</p></div>
           <div class="rv-fig" aria-label="Waiting for people">
             <div><span>Lines waiting</span><b id="f-wait" data-f="w">{format(f.totals.values.lines_waiting)}</b></div>
             <div><span>Settled today, everyone</span><b data-f="today">{format(f.totals.values.lines_settled_today)}</b></div>
@@ -394,10 +394,10 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
   </div></>;
 }
 
-function Shelf({ pages, capped }: { pages: number | null; capped: boolean }) {
+function Shelf({ pages, capped, third }: { pages: number | null; capped: boolean; third: number | null }) {
   return <svg class="ill" viewBox="0 0 320 120" aria-hidden="true"><rect class="shelf" x="40" y="70" width="240" height="10" rx="2" />
     {[60, 118, 176].map(x => <rect x={x} y="30" width="44" height="40" rx="3" fill="none" style="stroke:var(--text-2)" stroke-dasharray="3 3" />)}
-    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {capped ? "1,000+" : format(pages)} {pages === 1 ? "page" : "pages"} to read first</text></svg>;
+    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {third !== null && third > 0 ? `${format(third)} waiting for a third check` : <>{capped ? "1,000+" : format(pages)} {pages === 1 ? "page" : "pages"} to read first</>}</text></svg>;
 }
 
 review.get("/line", async c => {
@@ -420,6 +420,7 @@ review.get("/line", async c => {
       line.scan_ok && line.scan_use === "shown" ? <PagePreview line={line} scan={scan} /> : undefined);
   }
   const empty = count(f, collection) === 0;
+  const third = (collection ? f.totals.values["lines_third_check:" + collection] : f.totals.values.lines_third_check) ?? null;
   const chosenTitle = f.projects.find(project => project.id === collection)?.title;
   const other = orderedProjects(f).find(project => project.id !== collection && (count(f, project.id) ?? 0) > 0);
   const repair = offer.state === "empty" && offer.withheld.length > 0;
@@ -428,11 +429,13 @@ review.get("/line", async c => {
   const pages = shelf ? collection ? await unreadPages(c.env.DB, collection) : f.totals.values.pages_unread ?? null : null;
   const heading = repair ? "Some lines are waiting for repair." : own || empty ? "Nothing waiting here." : "Nothing is waiting here for you now.";
   return settlePage(c, f, <>{empty && !own && !repair && <Topbar f={f} />}<div class="state-card stage">
-    {shelf && <Shelf pages={pages} capped={!!collection && pages === 1001} />}<h2>{heading}</h2>
+    {shelf && <Shelf pages={pages} capped={!!collection && pages === 1001} third={third} />}<h2>{heading}</h2>
     {own ? <p>The lines waiting here are on pages your agents read. Someone else settles them.</p> : empty && !repair && <p>
-      {other ? <>{f.projects.find(p => p.id === collection)?.title ?? "All open collections"} has no lines for a person yet: agents are still reading them. {format(count(f, other.id))} lines wait in {other.title}.</>
-        : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
-          : "No collection has lines for a person yet: agents are still reading them."}</p>}
+      {third !== null && third > 0 ? `${chosenTitle ? `${chosenTitle} has no lines` : "No collection has lines"} for a person yet: ${format(third)} are waiting for a third check by an agent.`
+        : other ? `${chosenTitle ?? "All open collections"} has no lines for a person yet: agents are still reading them.`
+          : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
+            : "No collection has lines for a person yet: agents are still reading them."}
+      {other && <> {format(count(f, other.id))} lines wait in {other.title}.</>}</p>}
     <div class="btns">{repair ? <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(collection, [...skip, ...offer.withheld]) : lineUrl(collection, f.sitting, [...skip, ...offer.withheld])}>Try other lines</a>
       : <>{empty && other && !own && <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(other.id) : lineUrl(other.id, f.sitting, [])}>Switch to {other.title}</a>}{!f.signedOut && <a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a>}</>}</div>
   </div></>);
