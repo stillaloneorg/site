@@ -3,12 +3,11 @@ import { fileReport, lookup } from "../src/disputes/file";
 import { publishedPassage } from "../src/disputes/passage";
 import { parseRef, reportRef } from "../src/disputes/ref";
 import { topTier, topTierModels } from "../src/science/rule";
-import { decideLine } from "../src/desk/reading";
-import { decideFlag } from "../src/desk/translation";
 import { app } from "../src/index";
 import { db, rows } from "./desk-fixtures";
 import { origin, testEnv } from "./helpers/sign-in";
 import { translationFixtures } from "./translation-fixtures";
+import { person, published } from "./dispute-fixtures";
 
 let environment: ReturnType<typeof testEnv>;
 let key: string;
@@ -22,37 +21,6 @@ const file = (body: Record<string, unknown>) => fileReport(db, environment.SCANS
 const totals = () => db.prepare(`SELECT (SELECT count(*) FROM events) AS events,
   (SELECT count(*) FROM disputes) AS disputes, (SELECT count(*) FROM dispute_people) AS people`).first();
 
-function person(id: string) {
-  return db.prepare("INSERT INTO people (id, joined_at) VALUES (?, 0)").bind(id).run();
-}
-
-async function published(language = "en", collection = "paper", finished = true) {
-  const fixtures = translationFixtures(() => environment);
-  const source = await fixtures.project(collection, language);
-  const doc = await fixtures.document(source, 1, 1);
-  const page = doc.pages[0];
-  const added = await fixtures.addPage(page, ["Paper copper\nColour blue\n\nLast line", "Paper copper\nColour green\n\nLast line"], 1);
-  await decideLine(db, { line: String(added.lines[0].id), decision: collection + "-settled", person: "settler",
-    answer: "a", at: 110 });
-  if (language !== "en") {
-    for (const [n, family] of ["gpt", "claude", "other"].entries()) {
-      const bearer = await fixtures.translator(collection + "-translator-" + n, family);
-      const job = await fixtures.deskReply(bearer, "ask", { project: collection });
-      await fixtures.deskReply(bearer, "send", { lease: job.lease,
-        passages: job.passages.map(({ id }) => ({ id, text: id.endsWith("l1") ? "Paper translated. Colour blue." : "Final translated line.",
-          ...(n === 2 ? { question: "Which colour is written?" } : {}) })) }, 200, "received");
-    }
-    for (const flag of await rows("SELECT id FROM flags WHERE collection = ?", collection)) {
-      expect(await decideFlag(db, { flag: String(flag.id), decision: requestId(),
-        person: "settler", lang: language, answer: "arbiter", at: 120 })).toMatchObject({ status: "decided" });
-    }
-  }
-  if (finished) await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document)
-    VALUES (200, 'finished', 'merged', ?, ?)`)
-    .bind("publication:" + doc.document + ":1", doc.document).run();
-  return { document: doc.document, page: page.page };
-}
-
 beforeEach(async () => {
   environment = testEnv();
   sequence = 0;
@@ -61,7 +29,7 @@ beforeEach(async () => {
   await fixtures.agent("reader-a", "owner-a", "claude", "claude-opus-5-5");
   await fixtures.agent("reader-b", "owner-b", "gpt", "gpt-6.2-astra");
   key = await fixtures.agent("filer-agent", "filer");
-  target = await published();
+  target = await published(environment);
 });
 
 function desk(path: string, body?: unknown) {
@@ -109,8 +77,8 @@ it("files the event report and barred people in one batch", async () => {
 });
 
 it("refuses invalid submissions and unavailable targets without storing anything", async () => {
-  const unpublished = await published("en", "unpublished-paper", false);
-  const english = await published("pt", "translated-paper");
+  const unpublished = await published(environment, "en", "unpublished-paper", false);
+  const english = await published(environment, "pt", "translated-paper");
   const rejected: [Record<string, unknown>, Record<string, unknown>][] = [
     [unpublished, { status: "not_published" }],
     [{ document: "missing" }, { status: "not_published" }],
@@ -171,7 +139,7 @@ it("refuses filing and lookup when another page of the document is held", async 
 
 it.each([["l4", "filed"], ["l2", "not_available"]])(
   "checks English source overlap with a waiting Original change at %s: %s", async (line, status) => {
-    const english = await published("pt", "english-overlap");
+    const english = await published(environment, "pt", "english-overlap");
     expect(await file(input({ ...english, first: line, last: line }))).toMatchObject({ status: "filed" });
     await db.exec("UPDATE disputes SET state = 'closed', outcome = 'accepted', changes = 1");
     const before = await totals();
@@ -312,7 +280,7 @@ it("matches only the three top tier model ids in any case", () => {
 it("uses published line positions and widens English reports to their source block", async () => {
   const original = await publishedPassage(db, environment.SCANS, { ...target, side: "original", first: "l2", last: "l4" });
   expect(original).toMatchObject({ revision: 1, lines: ["l2", "l4"], before: "Colour blue\n\nLast line" });
-  const english = await published("pt", "english-blocks");
+  const english = await published(environment, "pt", "english-blocks");
   expect(await publishedPassage(db, environment.SCANS, { ...english, side: "english", first: "l2", last: "l2" }))
     .toMatchObject({ lines: ["l1", "l2"], before: "Paper translated. Colour blue.", source: "Paper copper\nColour blue", block: english.page + "/l1" });
   expect(await publishedPassage(db, environment.SCANS, { ...english, side: "english", first: "l1", last: "l4" }))
