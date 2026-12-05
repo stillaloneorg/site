@@ -6,7 +6,7 @@ import { moonDust } from "../src/desk/leases";
 import { canonical, holdStatements, inline, lineKind, seedSet, sha256, verifySet, type Hold, type Query, type Store } from "../src/desk/pool";
 import { decideLine, recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
-import { fooFighter, fileRow, crashTestDummy } from "./desk-fixtures";
+import { fooFighter, fileRow, crashTestDummy, thirdChecked } from "./desk-fixtures";
 import { device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const { DB: db, SCANS, EXPORTS } = testEnv();
@@ -59,6 +59,7 @@ async function addPage(file: string, n: number, a: string, b: string | null = a,
   }
   const first = await read(a);
   const second = b === null ? null : await read(b, first.id);
+  await thirdChecked(page);
   return { page, document, fingerprint, first, second };
 }
 

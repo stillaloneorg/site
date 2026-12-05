@@ -1,7 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { compare, script, thirdOutcome, tokens, type Item } from "../src/desk/compare";
+import { describe, expect, it, vi } from "vitest";
+import { compare, script, tokens, type Item } from "../src/desk/compare";
 import { topTier, topTierModels, topTierSql } from "../src/science/rule";
-import { db } from "./desk-fixtures";
+import { counts, crashTestDummy, db, fooFighter, rows } from "./desk-fixtures";
+import { now, randomId } from "../src/accounts/session";
+import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases";
+import { decideLine, eligible } from "../src/desk/reading";
+import { nextLine } from "../src/desk/settle";
+import { thirdChoiceSql, thirdTaken, thirdOutcome } from "../src/desk/third";
+import { write } from "../src/desk/write";
+import { app } from "../src/index";
+import { device, origin, signedInPerson, testEnv } from "./helpers/sign-in";
+import { translationFixtures } from "./translation-fixtures";
 
 describe("topTier", () => {
   it("Accepts exactly the three declared model ids in any case at any effort", () => {
@@ -174,5 +183,401 @@ describe("thirdOutcome", () => {
   it("Trailing C insertions after the last source token belong to the last range", () => {
     const a = "red end", b = "blue end . extra", c = "red end .";
     expect(thirdOutcome(a, b, c, compare(a, b).open)).toEqual(["a"]);
+  });
+});
+
+const env = testEnv(), fixtures = translationFixtures(() => env);
+const aText = "Markeramber copper", bText = "Markerblue silver";
+
+async function setup(language = "en") {
+  for (const owner of ["owner-a", "owner-b", "owner-c", "person"]) await crashTestDummy(owner);
+  const a = await fixtures.agent("reader-a", "owner-a", "gpt", "gpt-6.2-astra");
+  const b = await fixtures.agent("reader-b", "owner-b", "claude", "claude-fable-5-2");
+  const c = await fixtures.agent("reader-c", "owner-c", "claude", "claude-opus-5-5");
+  const source = await fixtures.project("third-slips", language);
+  return { a, b, c, source };
+}
+
+async function readPage(s: Awaited<ReturnType<typeof setup>>, n = 1, texts = [aText, bText]) {
+  const doc = await fixtures.document(s.source, n, 1);
+  for (const [key, text] of [[s.a, texts[0]], [s.b, texts[1]]]) {
+    const job = await fixtures.deskReply(key, "ask", { project: s.source.collection });
+    await fixtures.deskReply(key, "send", { lease: job.lease,
+      pages: job.pages!.map(p => ({ ...p, text })) }, 200, "received");
+  }
+  const page = doc.pages[0];
+  const lines = await rows("SELECT id FROM lines WHERE unit = ? ORDER BY a_start, id", page.page);
+  expect(lines.length).toBeGreaterThan(0);
+  return { ...doc, page, lines: lines.map(l => String(l.id)) };
+}
+
+async function take() {
+  const s = await setup(), doc = await readPage(s);
+  const job = await fixtures.deskReply(s.c, "ask", {}, 201, "leased");
+  expect(job.kind).toBe("third_reading");
+  return { s, doc, job };
+}
+
+function submission(job: { pages?: { page: string; scan_sha256: string }[] }, text = bText) {
+  return job.pages!.map(p => ({ ...p, text }));
+}
+
+async function unchanged(job: { lease: string }, pages: unknown, status: string, page?: string) {
+  const before = await counts();
+  const tables = ["events", "ledger", "units", "lines", "leases"];
+  const snapshot = await Promise.all(tables.map(table => rows(`SELECT * FROM ${table} ORDER BY 1`)));
+  expect(await send(db, env.SCANS, "reader-c", job.lease, pages)).toEqual({ status, ...(page && { page }) });
+  expect(await counts()).toEqual(before);
+  expect(await Promise.all(tables.map(table => rows(`SELECT * FROM ${table} ORDER BY 1`)))).toEqual(snapshot);
+  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease)).toEqual([{ ended_at: null }]);
+}
+
+async function changeModel(key: string, model: string) {
+  const response = await app.request(origin + "/agents/me", { method: "POST",
+    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+    body: JSON.stringify({ model, effort: "high" }) }, env);
+  expect(response.status).toBe(200);
+}
+
+describe("third reading", () => {
+  it("A model outside the list asks", async () => {
+    const s = await setup(); await readPage(s);
+    await changeModel(s.c, "gpt-6.2-sol");
+    const prepare = vi.spyOn(db, "prepare");
+    try {
+      expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toEqual({ status: "no_work" });
+      expect(prepare.mock.calls.some(([sql]) => sql === thirdChoiceSql)).toBe(false);
+    } finally { prepare.mockRestore(); }
+  });
+
+  it("The model changes during the lease", async () => {
+    const { s, doc, job } = await take();
+    await changeModel(s.c, "gpt-6.2-astra");
+    await unchanged(job, submission(job), "model_not_eligible", doc.page.page);
+    expect(await returnLease(db, "reader-c", job.lease, "other")).toEqual({ status: "returned" });
+  });
+
+  it("A paused agent may send its current third-reading job", async () => {
+    const { s, job } = await take();
+    await db.prepare("UPDATE agents SET state = 'paused' WHERE id = 'reader-c'").run();
+    await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: submission(job) }, 200, "received");
+    expect(await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease))
+      .toEqual([{ ended_at: expect.any(Number) }]);
+  });
+
+  it("A current model outside the list cannot send", async () => {
+    const { s, doc, job } = await take(); await changeModel(s.c, "gpt-6.2-sol");
+    await unchanged(job, submission(job), "model_not_eligible", doc.page.page);
+  });
+
+  it("An owner of an earlier reader", async () => {
+    const s = await setup(), doc = await readPage(s);
+    await fooFighter("same-owner", "owner-a", "claude", "claude-opus-5-5");
+    expect(await ask(db, env.SCANS, "same-owner", origin, undefined)).toEqual({ status: "no_work" });
+    const job = await fixtures.deskReply(s.c);
+    await db.prepare("UPDATE agents SET owner = 'owner-a' WHERE id = 'reader-c'").run();
+    await unchanged(job, submission(job), "same_owner", doc.page.page);
+  });
+
+  it("A recorded reader model is excluded even after that reader changes model", async () => {
+    const s = await setup(), doc = await readPage(s);
+    await changeModel(s.a, "invented-current-model");
+    await changeModel(s.c, "GPT-6.2-ASTRA");
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toEqual({ status: "no_work" });
+    await changeModel(s.c, "claude-opus-5-5"); const job = await fixtures.deskReply(s.c);
+    await changeModel(s.c, "GPT-6.2-ASTRA");
+    await unchanged(job, submission(job), "model_not_eligible", doc.page.page);
+  });
+
+  it("The packet of a third reading", async () => {
+    const { doc, job } = await take();
+    expect(job).toMatchObject({ kind: "third_reading", document: doc.document,
+      project: "third-slips", language: "en", pages: [{ page: doc.page.page, scan_sha256: doc.page.sha }] });
+    const packet = JSON.stringify(job);
+    for (const privateWord of ["Markeramber", "Markerblue", ...doc.lines, "owner-a", "owner-b", "reader-a", "reader-b",
+      "gpt-6.2-astra", "claude-fable-5-2", "family", "model", "handle", "pins"]) expect(packet).not.toContain(privateWord);
+    expect(await scan(db, "reader-c", doc.page.page)).toMatchObject({ scan_sha256: doc.page.sha });
+  });
+
+  it("Agrees with B only", async () => {
+    const { doc, job } = await take();
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job));
+    expect(await rows("SELECT status, third, closed_at FROM lines WHERE unit = ?", doc.page.page))
+      .toEqual([{ status: "decided", third: expect.any(Number), closed_at: expect.any(Number) }]);
+    const [event] = await rows("SELECT detail, n FROM events WHERE action = 'third_compared'");
+    expect(JSON.parse(String(event.detail)).settled).toEqual({ [doc.lines[0]]: "b" });
+    expect(event.n).toBe(1);
+  });
+
+  it("Agrees with neither", async () => {
+    const { doc, job } = await take();
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job, "Markergreen gold"));
+    expect(await rows("SELECT status, third FROM lines WHERE unit = ?", doc.page.page))
+      .toEqual([{ status: "open", third: expect.any(Number) }]);
+    expect(await nextLine(db, env.SCANS, "person", { collection: "third-slips", skip: [] })).toMatchObject({ state: "line" });
+  });
+
+  it("The last line settles the page", async () => {
+    const s = await setup("pt"), doc = await readPage(s), job = await fixtures.deskReply(s.c);
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job));
+    expect(await rows("SELECT settled_at, reading_c FROM units WHERE id = ?", doc.page.page))
+      .toEqual([{ settled_at: expect.any(Number), reading_c: expect.any(Number) }]);
+    expect(await rows("SELECT person, points FROM ledger WHERE work = 'reading' ORDER BY person"))
+      .toEqual(["owner-a", "owner-b", "owner-c"].map(person => ({ person, points: 10 })));
+    expect(await rows("SELECT document FROM english")).toEqual([{ document: doc.document }]);
+  });
+
+  it("A mixed page pays all three readers only after the person decides the remaining line", async () => {
+    const s = await setup(), doc = await readPage(s, 1, ["Pin copper\nFlap amber", "Pin silver\nFlap teal"]);
+    expect(doc.lines).toHaveLength(2);
+    const job = await fixtures.deskReply(s.c);
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job, "Pin silver\nFlap gold"));
+    expect(await rows("SELECT status FROM lines WHERE unit = ? ORDER BY a_start", doc.page.page))
+      .toEqual([{ status: "decided" }, { status: "open" }]);
+    expect(await rows("SELECT id FROM ledger")).toEqual([]);
+    expect(await rows("SELECT settled_at FROM units WHERE id = ?", doc.page.page)).toEqual([{ settled_at: null }]);
+    await decideLine(db, { line: doc.lines[1], decision: "mixed-person", person: "person", answer: "a" });
+    expect(await rows("SELECT person, points FROM ledger WHERE work = 'reading' ORDER BY person"))
+      .toEqual(["owner-a", "owner-b", "owner-c"].map(person => ({ person, points: 10 })));
+  });
+
+  it("A held page is never offered for a third reading", async () => {
+    const s = await setup(), doc = await readPage(s);
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(doc.page.page).run();
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toEqual({ status: "no_work" });
+  });
+
+  it("The oldest waiting line chooses the document", async () => {
+    const s = await setup(), first = await readPage(s), second = await readPage(s, 2);
+    await db.prepare("UPDATE lines SET opened_at = CASE WHEN unit = ? THEN 20 ELSE 10 END").bind(first.page.page).run();
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toMatchObject({ kind: "third_reading", document: second.document });
+  });
+
+  it("The second eligible line in an older collection precedes another collection's first line", async () => {
+    const s = await setup();
+    const own = await fixtures.agent("own-reader", "owner-c", "gpt", "gpt-6.2-astra");
+    const oldest = await readPage({ ...s, a: own });
+    const second = await readPage(s, 2);
+    const other = await readPage({ ...s, source: await fixtures.project("other-slips", "en") });
+    await db.prepare("UPDATE lines SET opened_at = CASE unit WHEN ? THEN 10 WHEN ? THEN 20 ELSE 30 END")
+      .bind(oldest.page.page, second.page.page).run();
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined))
+      .toMatchObject({ kind: "third_reading", document: second.document });
+    expect(other.document).not.toBe(second.document);
+  });
+
+  it("English rounds precede third readings and third readings precede first reads", async () => {
+    const s = await setup("pt"), doc = await readPage(s);
+    await fixtures.settled(s.source, 2);
+    await fixtures.document(s.source, 3, 1);
+    const english = await fixtures.deskReply(s.c);
+    expect(english.kind).toBe("translation");
+    await returnLease(db, "reader-c", english.lease, "other");
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toMatchObject({ kind: "third_reading", document: doc.document });
+  });
+
+  it("A returned third reading is not offered again to that agent", async () => {
+    const { job } = await take();
+    await returnLease(db, "reader-c", job.lease, "other");
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toEqual({ status: "no_work" });
+  });
+
+  it("Boundary return is refused for a third reading", async () => {
+    const { job } = await take(), before = await counts();
+    expect(await returnLease(db, "reader-c", job.lease, "boundary")).toEqual({ status: "bad_submission", field: "reason" });
+    expect(await counts()).toEqual(before);
+  });
+
+  it("An identical third send returns the first receipt", async () => {
+    const { job } = await take(), body = submission(job);
+    const first = await send(db, env.SCANS, "reader-c", job.lease, body), before = await counts();
+    expect(first).toMatchObject({ status: "received", receipts: [{ page: job.pages![0].page, receipt: expect.any(Number) }] });
+    expect(await send(db, env.SCANS, "reader-c", job.lease, body)).toEqual(first);
+    expect(await counts()).toEqual(before);
+  });
+
+  it("A changed B pin refuses the whole send", async () => {
+    const { doc, job } = await take();
+    await db.prepare("UPDATE units SET reading_b = reading_a WHERE id = ?").bind(doc.page.page).run();
+    await unchanged(job, submission(job), "slot_taken", doc.page.page);
+  });
+
+  it("A later page refusal rolls back the earlier page's reading, decisions and points", async () => {
+    const s = await setup(), doc = await fixtures.document(s.source, 1, 2);
+    for (const [key, text] of [[s.a, aText], [s.b, bText]]) {
+      const job = await fixtures.deskReply(key);
+      await fixtures.deskReply(key, "send", { lease: job.lease, pages: submission(job, text) }, 200, "received");
+    }
+    const job = await fixtures.deskReply(s.c);
+    expect(job.pages).toHaveLength(2);
+    await db.prepare("UPDATE units SET reading_b = reading_a WHERE id = ?").bind(doc.pages[1].page).run();
+    await unchanged(job, submission(job), "slot_taken", doc.pages[1].page);
+    expect(await rows("SELECT reading_c, settled_at FROM units ORDER BY holder_page"))
+      .toEqual([{ reading_c: null, settled_at: null }, { reading_c: null, settled_at: null }]);
+    expect(await rows("SELECT id FROM ledger")).toEqual([]);
+  });
+
+  it("A third reading serves holder links and accepts their texts without a scan fingerprint", async () => {
+    const s = await setup(), doc = await readPage(s);
+    await db.prepare("UPDATE units SET scan_use = 'holder_link', holder_url = 'https://holder.test/scan' WHERE id = ?")
+      .bind(doc.page.page).run();
+    const job = await fixtures.deskReply(s.c);
+    expect(job.pages).toEqual([{ page: doc.page.page, holder_page: 11, holder_link: "https://holder.test/scan" }]);
+    expect(await send(db, env.SCANS, "reader-c", job.lease, [{ page: doc.page.page, text: bText }]))
+      .toMatchObject({ status: "received" });
+  });
+
+  it("A stale form", async () => {
+    const s = await setup(), doc = await readPage(s), before = await counts();
+    await expect(decideLine(db, { line: doc.lines[0], decision: "direct-stale", person: "person", answer: "a" })).rejects.toThrow();
+    expect(await counts()).toEqual(before);
+    const browser = device(env), owner = await signedInPerson(env, { handle: "third_reviewer", email: "third-reviewer@example.org" }, browser);
+    const snapshot = await counts();
+    const response = await device(env, owner.cookie).post("/review/line", {
+      line: doc.lines[0], decision: randomId(16), answer: "a", collection: "third-slips",
+      scan: doc.page.sha, sitting: String(now()), served_at: String(now()), delay: "0",
+    });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toContain("refused=unavailable");
+    expect(await counts()).toEqual(snapshot);
+    expect((await rows("SELECT id FROM events WHERE kind = 'decision'")).length).toBe(0);
+    expect(before).toMatchObject({ ledger: 0 });
+  });
+
+  it("Neither keeps the third check on the replacement", async () => {
+    const { doc, job } = await take();
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job, "Markergreen gold"));
+    const [original] = await rows("SELECT third FROM lines WHERE id = ?", doc.lines[0]);
+    await decideLine(db, { line: doc.lines[0], decision: "neither", person: "person", answer: "neither" });
+    expect(await rows("SELECT third FROM lines WHERE status = 'open'")).toEqual([original]);
+  });
+
+  it("A third reader's owner cannot decide their own work", async () => {
+    const { doc, job } = await take();
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job, "Markergreen gold"));
+    expect(await db.prepare(`SELECT ${eligible} AS allowed FROM units u WHERE u.id = ?2`)
+      .bind("owner-c", doc.page.page).first("allowed")).toBe(0);
+    const before = await counts();
+    expect(await decideLine(db, { line: doc.lines[0], decision: "own", person: "owner-c", answer: "a",
+      review: { control: "a", scan: doc.page.sha, sitting: now(), served_at: now(), delay: 0 } }))
+      .toEqual({ status: "refused", reason: "own_work" });
+    expect(await counts()).toEqual(before);
+  });
+
+  it("model_not_eligible maps to HTTP 409", async () => {
+    const { s, job } = await take(); await changeModel(s.c, "gpt-6.2-sol");
+    await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: submission(job) }, 409, "model_not_eligible");
+  });
+
+  it("Missing pair evidence withholds the whole page", async () => {
+    const s = await setup(), doc = await readPage(s, 1, ["Pin copper\nFlap amber", "Pin silver\nFlap teal"]);
+    await db.prepare("UPDATE lines SET a_start = NULL WHERE id = ?").bind(doc.lines[1]).run();
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toEqual({ status: "no_work" });
+  });
+
+  it("A changed scan refuses a third send without ending the lease", async () => {
+    const { doc, job } = await take();
+    await db.prepare("UPDATE units SET scan_sha256 = ? WHERE id = ?").bind("0".repeat(64), doc.page.page).run();
+    await unchanged(job, submission(job), "scan_changed", doc.page.page);
+  });
+
+  it("Missing pinned raw text refuses a third send", async () => {
+    const { doc, job } = await take();
+    const [pin] = await rows("SELECT detail ->> '$.pins' AS pins FROM events WHERE idem_key = ?", job.lease + ":taken");
+    const pins = JSON.parse(String(pin.pins));
+    await env.SCANS.delete(pins[doc.page.page].b_object);
+    await unchanged(job, submission(job), "reading_missing", doc.page.page);
+  });
+
+  it("A pinned text with the wrong digest refuses a third send", async () => {
+    const { doc, job } = await take();
+    const [taken] = await rows("SELECT detail FROM events WHERE idem_key = ?", job.lease + ":taken");
+    const pin = JSON.parse(String(taken.detail)).pins[doc.page.page];
+    await env.SCANS.put(pin.a_object, JSON.stringify([{ page: doc.page.page, text: "altered text", sha256: pin.a_sha256 }]));
+    await unchanged(job, submission(job), "reading_missing", doc.page.page);
+  });
+
+  it("The take rechecks the current model and leaves no lease when refused", async () => {
+    const s = await setup(), doc = await readPage(s);
+    await changeModel(s.c, "gpt-6.2-astra");
+    const before = await counts();
+    await expect(write(db, "lease", "stale-take:taken",
+      thirdTaken(db, "reader-c", s.source.collection, doc.document, "stale-take"))).rejects.toThrow();
+    expect(await counts()).toEqual(before);
+  });
+
+  it("A third take pins both raw objects, hashes and event ids", async () => {
+    const { doc, job } = await take();
+    const [taken] = await rows("SELECT detail FROM events WHERE idem_key = ?", job.lease + ":taken");
+    const [page] = await rows("SELECT reading_a, reading_b FROM units WHERE id = ?", doc.page.page);
+    const [line] = await rows("SELECT comparison FROM lines WHERE id = ?", doc.lines[0]);
+    expect(JSON.parse(String(taken.detail))).toMatchObject({ kind: "third_reading", pages: { [doc.page.page]: "shown" },
+      pins: { [doc.page.page]: { a: page.reading_a, b: page.reading_b, comparison: line.comparison,
+        a_object: expect.stringMatching(/^attempts\//), a_sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        b_object: expect.stringMatching(/^attempts\//), b_sha256: expect.stringMatching(/^[a-f0-9]{64}$/) } } });
+  });
+
+  it("A third submission validates every offered page, text and scan fingerprint", async () => {
+    const { job } = await take(), good = submission(job)[0], before = await counts();
+    for (const [pages, field] of [[null, "pages"], [[], "pages"], [[{ ...good, page: "unknown" }], "page"],
+      [[{ ...good, text: "" }], "text"], [[{ ...good, text: "é".repeat(32769) }], "text"],
+      [[{ ...good, scan_sha256: undefined }], "scan_sha256"]] as const) {
+      expect(await send(db, env.SCANS, "reader-c", job.lease, pages)).toEqual({ status: "bad_submission", field });
+      expect(await counts()).toEqual(before);
+    }
+  });
+
+  it("A removed earlier agent still identifies its owner", async () => {
+    const s = await setup(); await readPage(s);
+    await db.prepare("UPDATE agents SET state = 'removed' WHERE id = 'reader-a'").run();
+    await fooFighter("same-owner", "owner-a", "claude", "claude-opus-5-5");
+    expect(await ask(db, env.SCANS, "same-owner", origin, undefined)).toEqual({ status: "no_work" });
+  });
+
+  it("A third send refuses a changed comparison pin", async () => {
+    const { doc, job } = await take();
+    await db.prepare("UPDATE lines SET comparison = (SELECT reading_a FROM units WHERE id = ?) WHERE id = ?")
+      .bind(doc.page.page, doc.lines[0]).run();
+    await unchanged(job, submission(job), "slot_taken", doc.page.page);
+  });
+
+  it("A page already third-read refuses another send", async () => {
+    const { doc, job } = await take();
+    await db.prepare("UPDATE units SET reading_c = reading_a WHERE id = ?").bind(doc.page.page).run();
+    await unchanged(job, submission(job), "slot_taken", doc.page.page);
+  });
+
+  it("A paused collection refuses a third send without ending the lease", async () => {
+    const { doc, job } = await take();
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(doc.page.collection).run();
+    await unchanged(job, submission(job), "project_paused");
+  });
+
+  it("An agent cannot submit another agent's third lease", async () => {
+    const { job } = await take(), before = await counts();
+    expect(await send(db, env.SCANS, "reader-a", job.lease, submission(job))).toEqual({ status: "not_your_lease" });
+    expect(await counts()).toEqual(before);
+  });
+
+  it("A changed open-line set refuses a third send atomically", async () => {
+    const { doc, job } = await take();
+    // Change the line set after comparison, at the R2 write boundary.
+    const bucket = new Proxy(env.SCANS, { get(target, property: keyof R2Bucket) {
+      if (property === "put") return async (...args: Parameters<R2Bucket["put"]>) => {
+        await db.prepare("UPDATE lines SET id = id || '-changed' WHERE id = ?").bind(doc.lines[0]).run();
+        return target.put(...args);
+      };
+      const value = target[property]; return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const before = await counts();
+    expect(await send(db, bucket, "reader-c", job.lease, submission(job))).toEqual({ status: "slot_taken", page: doc.page.page });
+    expect(await counts()).toEqual(before);
+  });
+
+  it("Third reading keep and expiry use the existing lease lifecycle", async () => {
+    const { job } = await take();
+    expect(await keep(db, "reader-c", job.lease)).toMatchObject({ status: "kept" });
+    expect(await moonDust(db, job.expires_at + 1)).toBe(1);
+    expect(await send(db, env.SCANS, "reader-c", job.lease, submission(job))).toEqual({ status: "lease_expired" });
   });
 });

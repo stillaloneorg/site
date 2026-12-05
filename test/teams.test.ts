@@ -9,7 +9,7 @@ import {
   editTeam, expectOf, foundedTeamWithMembers, joinTeam, leaveTeam, makeFounder, removeMember,
   resetInvite, roster, type Done, type Refusal, type Result,
 } from "../src/teams/membership";
-import { crashTestDummy, db, first, fooFighter, page, rows, second } from "./desk-fixtures";
+import { crashTestDummy, db, first, fooFighter, page, rows, second, thirdChecked } from "./desk-fixtures";
 
 const day = (date: number) => Date.UTC(2026, 11, date) / 1000;
 const M = Date.UTC(2027, 0, 1) / 1000;
@@ -299,6 +299,7 @@ it("Switch is booked and effective at midnight", async () => {
   await page("settled-line");
   const firstRead = await first(M - 2, "settled-line", "line-first");
   await second(firstRead.id, ["line"], M - 1, "settled-line", "line-second");
+  await thirdChecked("settled-line");
   await decideLine(db, { line: "line-second:1", decision: "late-decision", person: "settler", answer: "a", at: M - 1 });
   expect(await rows("SELECT team FROM ledger WHERE person = 'settler' AND work = 'settling'"))
     .toEqual([{ team: A.id }]);

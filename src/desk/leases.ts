@@ -1,4 +1,5 @@
 import { hash, now, randomId } from "../accounts/session";
+import { topTier } from "../science/rule";
 import { compare } from "./compare";
 import { key, partners, projectWinners } from "./pairs";
 import { effectiveTeam } from "./people";
@@ -126,7 +127,7 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
       refusal: "removed" | "paused" | "held" | null; lease: string | null; document: string; project: string;
       owner: string; family: string; model: string; effort: string | null; project_account: number;
       language: string; state: string; expires_at: number; choice_closed: number; page: string | null;
-      kind: "reading" | "second_reading" | "cutting" | "translation" | "arbitration";
+      kind: "reading" | "second_reading" | "third_reading" | "cutting" | "translation" | "arbitration";
       project_kind: string; translation: number; round: string; slot: string; source: string;
       translation_a: number | null; translation_b: number | null; source_unchanged: number;
       page_document: string; holder_page: number; scan_use: string | null; scan_sha256: string; holder_url: string;
@@ -170,6 +171,7 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     if (!(state === "open" || (state === "approved" && job.caller.project_account === 1))) return { status: "project_paused" } as const;
   }
   const { cuttingChoiceSql, cuttingTaken } = await import("./cutting");
+  const { thirdChoiceSql, thirdTaken } = await import("./third");
   const skipped: string[] = [];
   for (let tries = 0; tries < 3; tries++) {
     const at = now();
@@ -217,13 +219,16 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
         }
       }
     }
-    const choice = cut ?? second ?? english ?? await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
+    const third = !cut && !second && !english && topTier(job.caller!.model)
+      ? await db.prepare(thirdChoiceSql).bind(...args).first<{ collection: string; document: string; opened_at: number }>() : null;
+    const choice = cut ?? second ?? english ?? third ?? await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
     if (!choice) break;
     const id = randomId(16);
     try {
       await write(db, "lease", id + ":taken", "file" in choice ? cuttingTaken(db, agent, choice.collection, choice.file, id)
         : second ? secondTaken(db, agent, second.collection, second.document, id, now(), winningKeys)
-        : english ? englishTaken(db, agent, english, id, pin!) : [
+        : english ? englishTaken(db, agent, english, id, pin!)
+        : third ? thirdTaken(db, agent, third.collection, third.document, id) : [
         db.prepare(`WITH pages AS (SELECT json_group_object(u.id, u.scan_use) AS offered, count(*) AS n
           FROM units u WHERE u.collection = ?2 AND u.document = ?3 AND u.state = 'not_started' AND ${readable}
             AND EXISTS (SELECT 1 FROM files c WHERE c.id = u.file AND c.cut_at IS NOT NULL))
@@ -282,7 +287,7 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
   if (reason === "boundary") {
     const kind = await db.prepare("SELECT kind FROM leases WHERE id = ? AND agent = ?").bind(lease, agent).first("kind");
     if (!kind) return { status: "not_your_lease" } as const;
-    if (kind === "cutting" || kind === "translation" || kind === "arbitration") return { status: "bad_submission", field: "reason" } as const;
+    if (kind === "cutting" || kind === "translation" || kind === "arbitration" || kind === "third_reading") return { status: "bad_submission", field: "reason" } as const;
   } else if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
     return { status: "bad_submission", field: "reason" } as const;
   }
@@ -346,21 +351,26 @@ export async function moonDust(db: D1Database, at: number) {
 const missingLink = "(u.scan_use = 'holder_link' AND u.holder_url IS NULL)";
 const changedUse = `SELECT m.key FROM json_each(?) m LEFT JOIN units u ON u.id = m.key
   WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT m.value OR ${missingLink} LIMIT 1`;
-const scanChanged = `u.text_use IS NOT 'publish' OR u.scan_use IS NOT (input.value ->> '$.scan_use')
+export const scanChanged = `u.text_use IS NOT 'publish' OR u.scan_use IS NOT (input.value ->> '$.scan_use')
   OR ${missingLink} OR (u.scan_use = 'shown' AND u.scan_sha256 IS NOT (input.value ->> '$.scan_sha256'))`;
 const changedPage = `SELECT input.value ->> '$.page' FROM json_each(?3) input
   LEFT JOIN units u ON u.id = input.value ->> '$.page' WHERE ${scanChanged} LIMIT 1`;
 
 type FirstText = { reading: number; text: string };
 
+// Work events name their submitted object through the immutable attempt key.
+// The event-id expression is supplied by code, never by a caller.
+export function readingTextSource(event: string, page: string) {
+  return `(SELECT json_object('object', e.detail ->> '$.texts', 'sha256', e.detail -> '$.pages' ->> w.item)
+    FROM events w LEFT JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
+      substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || w.item)) || ':ended'
+    WHERE w.id = ${event} AND w.item = ${page} AND w.kind = 'work' AND w.action = 'reading')`;
+}
+
 async function firstTexts(db: D1Database, bucket: R2Bucket, offered: string) {
-  const { results } = await db.prepare(`SELECT page.key AS page, u.reading_a AS reading,
-    e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> page.key AS digest
-    FROM json_each(?) page LEFT JOIN units u ON u.id = page.key
-    LEFT JOIN events w ON w.id = u.reading_a AND w.kind = 'work' AND w.action = 'reading' AND w.item = page.key
-    LEFT JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
-      -- Strip the attempt: prefix and the :<page> suffix to recover the first lease.
-      substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || page.key)) || ':ended'`)
+  const { results } = await db.prepare(`WITH sources AS (SELECT page.key AS page, u.reading_a AS reading,
+      ${readingTextSource("u.reading_a", "u.id")} AS source FROM json_each(?) page LEFT JOIN units u ON u.id = page.key)
+    SELECT page, reading, source ->> '$.object' AS object, source ->> '$.sha256' AS digest FROM sources`)
     .bind(offered).all<{ page: string; reading: number | null; object: string | null; digest: string | null }>();
   const missing = (page: string) => ({ status: "reading_missing", page } as const);
   const objects = new Map<string, { page: string; reading: number; digest: string }[]>();
@@ -476,6 +486,11 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   }
   // A submitted event and its receipts are immutable.
   if (submitted) return (await sendOutcome(db, lease, agent, row.kind, "[]", row.ending, hashes))!;
+
+  if (row.kind === "third_reading") {
+    const { sendThird } = await import("./third");
+    return sendThird(db, bucket, agent, lease, texts, checks, hashes);
+  }
 
   const first = row.kind === "second_reading" ? await firstTexts(db, bucket, row.offered) : new Map<string, FirstText>();
   if ("status" in first) return first;

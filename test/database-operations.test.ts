@@ -9,7 +9,7 @@ import { clearKept, placing, readBoards } from "../src/rankings/board";
 import { askToJoin, createTeam, currentTeam, declineAsk, expectOf, joinTeam, roster } from "../src/teams/membership";
 import { readTotals } from "../src/desk/totals";
 import { decideLine } from "../src/desk/reading";
-import { counts, db, decide, fileRow, first, firstReader, crashTestDummy, fooFighter, page, rows, second, secondReader } from "./desk-fixtures";
+import { counts, db, decide, fileRow, first, firstReader, crashTestDummy, fooFighter, page, rows, second, secondReader, thirdChecked } from "./desk-fixtures";
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
 const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
@@ -38,6 +38,7 @@ it("The export can be read back into an empty database", async () => {
   const a = await first();
   await second(a.id, ["l1"]);
   await crashTestDummy("settler");
+  await thirdChecked();
   await decide("a2:1", "d1", "settler");
   await tick("* * * * *");
   await db.exec("INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at) VALUES ('lease-a', 'agent-a', 'archive', 'portuguese-file/d001', 10, 1210, 30)");
@@ -114,6 +115,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     await page("restore-award");
     const a = await first(at - 80, "restore-award", "restore-first");
     await second(a.id, ["line"], at - 80, "restore-award", "restore-second");
+    await thirdChecked("restore-award");
     await decideLine(db, { line: "restore-second:1", decision: "restore-decision", person: "founder-b", answer: "a", at: at - 80 });
     expect(await rows("SELECT team FROM ledger WHERE person = 'reader-a'"))
       .toEqual([{ team: "alpha" }]);

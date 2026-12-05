@@ -9,7 +9,7 @@ import {
   buildBoards, clearKept, leader, normaliseHandle, openedKinds, placing, readBoards,
   type Board, type BoardId, type Kind, type Scope,
 } from "../src/rankings/board";
-import { fooFighter, db, first, page, second } from "./desk-fixtures";
+import { fooFighter, db, first, page, second, thirdChecked } from "./desk-fixtures";
 import { countingDb, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const december = Date.UTC(2026, 11, 1) / 1000;
@@ -58,7 +58,9 @@ async function readers(teamA: string | null = null, teamB: string | null = null)
   await page();
 }
 
-function settle(line: string, person: string, time = at) {
+async function settle(line: string, person: string, time = at) {
+  const unit = await db.prepare("SELECT unit FROM lines WHERE id = ?").bind(line).first<string>("unit");
+  await thirdChecked(unit!);
   return decideLine(db, { line, decision: line, person, answer: "a", at: time });
 }
 

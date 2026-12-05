@@ -693,7 +693,7 @@ it("keeps an arbitration flag open with its original opened_at after a lease swe
   const at = await db.prepare("SELECT at FROM events WHERE id = ?").bind(sent.receipt).first<number>("at");
   const flags = await rows("SELECT * FROM flags WHERE round = ?", job.round);
   expect(flags).toEqual([{ id: job.round + ":" + entries[0].id, round: job.round, passage: entries[0].id,
-    collection: job.project, language: "pt", status: "open", opened_at: at, closed_at: null, decision: null }]);
+    collection: job.project, language: "pt", status: "open", opened_at: at, closed_at: null, decision: null, third: null }]);
   await moonDust(db, at! + 3600);
   expect(await rows("SELECT * FROM flags WHERE round = ?", job.round)).toEqual(flags);
   expect(await rows("SELECT ready_at FROM english WHERE id = ?", job.round)).toEqual([{ ready_at: null }]);

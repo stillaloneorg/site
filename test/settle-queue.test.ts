@@ -7,7 +7,7 @@ import { finishedDocuments, nextLine, openProjects, ownLines, publicLine, public
 import { app } from "../src/index";
 import { clearKept, readBoards } from "../src/rankings/board";
 import { translationFixtures } from "./translation-fixtures";
-import { db, decide, fileRow, fooFighter, rows } from "./desk-fixtures";
+import { db, decide, fileRow, fooFighter, rows, thirdChecked } from "./desk-fixtures";
 import { ageLinks, confirmEmail, device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const collection = "paper-kites", file = collection + "/slips", title = "Painted kite slips";
@@ -76,6 +76,7 @@ async function addPage(n: number, [a, b]: readonly [string, string | null], open
     expect(items).toHaveLength(openCount);
     await read(b, agents[1], at, { reading: first.id, items });
   }
+  await thirdChecked(page);
   const lines = await pageLines(page);
   expect(lines.map(l => l.status)).toEqual(Array(openCount).fill("open"));
   return { page, document, sha, bytes, lines, scanUrl: "/review/scan?" + new URLSearchParams({ page, v: sha }) };

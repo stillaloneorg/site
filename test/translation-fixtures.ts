@@ -4,7 +4,7 @@ import { hash, randomId } from "../src/accounts/session";
 import { compare, type Item } from "../src/desk/compare";
 import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
-import { crashTestDummy, db, fileRow, fooFighter, rows } from "./desk-fixtures";
+import { crashTestDummy, db, fileRow, fooFighter, rows, thirdChecked } from "./desk-fixtures";
 import { origin } from "./helpers/sign-in";
 
 const bindings = env as Cloudflare.StagingEnv;
@@ -66,6 +66,7 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
       expect(items).toHaveLength(openCount);
       await read(b, readers[1], at, { reading: first.id, items });
     }
+    await thirdChecked(page.page);
     const lines = await rows("SELECT id, status FROM lines WHERE unit = ? ORDER BY a_start, id", page.page);
     expect(lines.map(l => l.status)).toEqual(Array(openCount).fill("open"));
     return { ...page, lines };

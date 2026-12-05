@@ -8,7 +8,7 @@ import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import worker, { app } from "../src/index";
-import { fooFighter, db, decide, fileRow, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting } from "./desk-fixtures";
+import { fooFighter, db, decide, fileRow, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting, thirdChecked } from "./desk-fixtures";
 import raw from "./fixtures/pairs.json?raw";
 import { origin, testEnv } from "./helpers/sign-in";
 
@@ -562,6 +562,7 @@ it("A neither decision opens a replacement and keeps the passage waiting", async
   const passage = { unit: "p1", collection: "archive", comparison: e4.id, ...item };
   expect(await rows(lines)).toEqual([{ id: "a2:1", status: "open", ...passage }]);
   await crashTestDummy("settler");
+  await thirdChecked();
   const decision = await decide("a2:1", "d1", "settler", "neither");
   const [e5] = await rows(`SELECT json_extract(detail, '$.replacement_line') AS replacement FROM events
     WHERE id = ? AND kind = 'decision' AND action = 'line_settled' AND item = 'a2:1'`, decision.id);
@@ -817,6 +818,7 @@ it("A waiting page counts as read twice and pays only after its last open line c
   const { readings: [reading] } = await sendPairs([{ a: "red\neast", b: "blue\nwest",
     spans: [[0, 3, 0, 4, "red", "blue"], [4, 8, 5, 9, "east", "west"]] }]);
   await crashTestDummy("settler");
+  await thirdChecked(reading.page);
   const at = now();
   for (const [i, line] of reading.lines.entries()) {
     const tick = at + 60 * i;

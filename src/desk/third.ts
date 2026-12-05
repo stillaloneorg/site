@@ -1,0 +1,239 @@
+import { hash, now } from "../accounts/session";
+import { topTierSql } from "../science/rule";
+import { rule, tokens, script, compare, type Item, type Token } from "./compare";
+import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live,
+  readable, readingTextSource, refusedGuard, scanChanged } from "./leases";
+import { settlePage } from "./reading";
+import { effectiveTeam } from "./people";
+import { write } from "./write";
+
+type Edit = "=" | "-" | "+";
+
+export function thirdOutcome(a: string, b: string, c: string, lines: Item[]): ("a" | "b" | null)[] {
+  const left = tokens(a), right = tokens(b), third = tokens(c);
+  const sAC = script(left, third), sBC = script(right, third);
+  if (sAC === null || sBC === null) return lines.map(() => null);
+
+  function range(page: Token[], start: number, end: number): [number, number] {
+    const lo = page.filter(token => token.end <= start).length;
+    const hi = page.filter(token => token.start < end).length;
+    return [lo, Math.max(lo, hi)];
+  }
+
+  function mapping(edits: Edit[]): { first: number[]; last: number[] } {
+    const first = [0], last = [0];
+    let x = 0, y = 0;
+    for (const edit of edits) {
+      if (edit !== "-") y++;
+      if (edit !== "+") first[++x] = y;
+      // Include C insertions at either edge, including empty source ranges
+      // and trailing insertions after the last source token.
+      last[x] = y;
+    }
+    return { first, last };
+  }
+
+  function overlaps(line: [number, number], other: [number, number]): boolean {
+    if (line[0] === line[1]) return other[0] <= line[0] && line[0] <= other[1];
+    if (other[0] === other[1]) return line[0] <= other[0] && other[0] <= line[1];
+    return line[0] < other[1] && other[0] < line[1];
+  }
+
+  const mapA = mapping(sAC), mapB = mapping(sBC);
+  const openA = compare(a, c).open.map(item => range(left, item.a_start, item.a_end));
+  const openB = compare(b, c).open.map(item => range(right, item.a_start, item.a_end));
+  return lines.map(line => {
+    const aRange = range(left, line.a_start, line.a_end), bRange = range(right, line.b_start, line.b_end);
+    const mappedA = [mapA.first[aRange[0]], mapA.last[aRange[1]]], mappedB = [mapB.first[bRange[0]], mapB.last[bRange[1]]];
+    if (mappedA[0] !== mappedB[0] || mappedA[1] !== mappedB[1]) return null;
+    const agreesA = !openA.some(item => overlaps(aRange, item));
+    const agreesB = !openB.some(item => overlaps(bRange, item));
+    if (agreesA && !agreesB) return "a";
+    if (agreesB && !agreesA) return "b";
+    return null;
+  });
+}
+
+// Current owners include removed agents. Models come from the immutable work events.
+const earlierOwner = `EXISTS (SELECT 1 FROM events earlier JOIN agents reader ON reader.id = earlier.agent
+  WHERE earlier.id IN (u.reading_a, u.reading_b) AND reader.owner = a.owner)`;
+const earlierModel = `EXISTS (SELECT 1 FROM events earlier
+  WHERE earlier.id IN (u.reading_a, u.reading_b) AND lower(earlier.model) = lower(a.model))`;
+const modelAllowed = `${topTierSql("a.model")} AND NOT (${earlierModel})`;
+const pairedLine = `ln.comparison IS NOT NULL AND ln.a_start IS NOT NULL AND ln.a_end IS NOT NULL
+  AND ln.b_start IS NOT NULL AND ln.b_end IS NOT NULL`;
+const candidate = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND u.reading_c IS NULL
+  AND u.settled_at IS NULL AND ${readable}
+  AND EXISTS (SELECT 1 FROM files f WHERE f.id = u.file AND f.cut_at IS NOT NULL)
+  AND EXISTS (SELECT 1 FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL
+    AND NOT (${pairedLine}))
+  AND NOT (${earlierOwner}) AND ${modelAllowed}`;
+const notReturned = `NOT EXISTS (SELECT 1 FROM leases r JOIN events ended
+  ON ended.kind = 'lease' AND ended.idem_key = r.id || ':ended'
+  WHERE r.document = u.document AND r.agent = a.id AND ended.action = 'returned'
+    AND ended.detail ->> '$.reason' IN ('unreadable','out_of_time','other','boundary'))`;
+
+// ?1 = time, ?2 = optional collection, ?3 = agent. The age is shared with the flag-check slot.
+export const thirdChoiceSql = `SELECT ln.collection, u.document, ln.opened_at
+  FROM projects p JOIN agents a ON a.id = ?3
+  JOIN lines ln ON ln.id = (
+    SELECT waiting.id FROM lines waiting INDEXED BY lines_third_waiting JOIN units u ON u.id = waiting.unit
+    WHERE waiting.collection = p.id AND waiting.status = 'open' AND waiting.third IS NULL AND ${candidate}
+      AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = u.document AND l.ended_at IS NULL AND l.expires_at > ?1)
+      AND ${notReturned}
+    ORDER BY waiting.opened_at, waiting.id LIMIT 1)
+  JOIN units u ON u.id = ln.unit
+  WHERE p.state = 'open' AND p.kind = 'collection' AND (?2 IS NULL OR p.id = ?2)
+  ORDER BY ln.opened_at, u.document LIMIT 1`;
+
+export function thirdTaken(db: D1Database, agent: string, collection: string, document: string, id: string) {
+  return [
+    db.prepare(`WITH offered AS (
+      SELECT u.id, u.scan_use, u.reading_a, u.reading_b,
+        (SELECT min(ln.comparison) FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL) AS comparison,
+        ${readingTextSource("u.reading_a", "u.id")} AS a_source, ${readingTextSource("u.reading_b", "u.id")} AS b_source
+      FROM units u JOIN agents a ON a.id = ?1
+      WHERE u.collection = ?2 AND u.document = ?3 AND ${candidate} AND ${notReturned}),
+      pages AS (SELECT count(*) AS n, json_group_object(id, scan_use) AS pages,
+        json_group_object(id, json_object('a', reading_a, 'b', reading_b, 'comparison', comparison,
+          'a_object', a_source ->> '$.object', 'a_sha256', a_source ->> '$.sha256',
+          'b_object', b_source ->> '$.object', 'b_sha256', b_source ->> '$.sha256')) AS pins FROM offered)
+      INSERT INTO events ${eventColumns}
+      SELECT unixepoch(), 'lease', 'taken', CASE WHEN ${askFailure} IS NULL AND ${topTierSql("a.model")}
+        AND pages.n > 0 AND EXISTS (SELECT 1 FROM projects WHERE id = ?2 AND state = 'open' AND kind = 'collection')
+        AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = ?1 AND ${live})
+        AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = ?3 AND ${live})
+        THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
+        json_object('kind', 'third_reading', 'expires_at', unixepoch() + 1200, 'pages', json(pages.pages), 'pins', json(pages.pins))
+      FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
+      .bind(agent, collection, document, id),
+    db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
+      SELECT ref, agent, collection, document, at, at + 1200, 'third_reading'
+      FROM events WHERE kind = 'lease' AND idem_key = ?`).bind(id + ":taken"),
+  ];
+}
+
+type Pin = { a: number; b: number; comparison: number;
+  a_object: string | null; a_sha256: string | null; b_object: string | null; b_sha256: string | null };
+type Line = Item & { id: string };
+type Text = { page: string; text: string; sha256: string };
+type Check = { page: string; scan_use: string; scan_sha256: string | null };
+
+// The same expression names a refused send and guards each page's first event.
+// ?3 holds the pages, pins and the exact set of lines used by the comparison.
+const pageFailure = `CASE WHEN ${scanChanged} THEN 'scan_changed'
+  WHEN u.reading_a IS NOT (input.value ->> '$.pin.a') OR u.reading_b IS NOT (input.value ->> '$.pin.b')
+    OR u.reading_c IS NOT NULL OR u.settled_at IS NOT NULL OR u.document IS NOT l.document
+    OR u.collection IS NOT l.collection
+    OR NOT EXISTS (SELECT 1 FROM files f WHERE f.id = u.file AND f.cut_at IS NOT NULL)
+    OR json_array_length(input.value -> '$.lines') = 0
+    OR (SELECT count(*) FROM lines ln WHERE ln.unit = u.id AND ln.status = 'open' AND ln.third IS NULL)
+      <> json_array_length(input.value -> '$.lines')
+    OR EXISTS (SELECT 1 FROM json_each(input.value, '$.lines') expected LEFT JOIN lines ln ON ln.id = expected.value
+      WHERE ln.unit IS NOT u.id OR ln.status IS NOT 'open' OR ln.third IS NOT NULL
+        OR ln.comparison IS NOT (input.value ->> '$.pin.comparison') OR NOT (${pairedLine})) THEN 'slot_taken'
+  WHEN ${earlierOwner} THEN 'same_owner'
+  WHEN NOT (${modelAllowed}) THEN 'model_not_eligible' END`;
+
+async function pinnedText(bucket: R2Bucket, objects: Map<string, unknown>, object: string | null, digest: string | null, page: string) {
+  if (!object || !digest) return null;
+  try {
+    if (!objects.has(object)) objects.set(object, await (await bucket.get(object))?.json());
+    const entries = objects.get(object);
+    if (!Array.isArray(entries)) return null;
+    const matching = entries.filter(entry => entry?.page === page);
+    if (matching.length !== 1 || typeof matching[0].text !== "string" || matching[0].sha256 !== digest
+      || await hash(matching[0].text) !== digest) return null;
+    return matching[0].text as string;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string, lease: string,
+  texts: Text[], checks: Check[], hashes: Map<string, string>) {
+  const pins = JSON.parse((await db.prepare("SELECT detail ->> '$.pins' AS pins FROM events WHERE kind = 'lease' AND idem_key = ?")
+    .bind(lease + ":taken").first<string>("pins"))!) as Record<string, Pin>;
+  const objects = new Map<string, unknown>(), at = now();
+  const statements: D1PreparedStatement[] = [], checked = [];
+  for (const { page, text } of texts) {
+    const pin = pins[page];
+    const a = await pinnedText(bucket, objects, pin.a_object, pin.a_sha256, page);
+    const b = await pinnedText(bucket, objects, pin.b_object, pin.b_sha256, page);
+    if (a === null || b === null) return { status: "reading_missing", page } as const;
+    const { results: lines } = await db.prepare(`SELECT id, a_start, a_end, b_start, b_end FROM lines
+      WHERE unit = ? AND status = 'open' AND third IS NULL ORDER BY id`).bind(page).all<Line>();
+    const outcomes = thirdOutcome(a, b, text, lines);
+    const settled: Record<string, "a" | "b"> = {}, open: string[] = [];
+    for (const [i, line] of lines.entries()) {
+      const answer = outcomes[i];
+      if (answer === null) open.push(line.id); else settled[line.id] = answer;
+    }
+    const input = { ...checks.find(check => check.page === page)!, pin, lines: lines.map(line => line.id) };
+    checked.push(input);
+    const key = "attempt:" + lease + ":" + page, comparisonKey = "third:" + page + ":" + lease;
+    statements.push(
+      db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, collection, document, item, detail)
+        SELECT ?4, 'work', 'reading', CASE WHEN ${jobFailure} IS NULL
+          AND (${pageFailure}) IS NULL THEN ?5 END, p.id, a.id, a.family, a.model, ${effectiveTeam("?4")}, l.collection, l.document, u.id,
+          json_object('result', 'passed_checks', 'effort', a.effort, 'slot', 'c')
+        ${leaseFrom} JOIN json_each(?3) input ON true LEFT JOIN units u ON u.id = input.value ->> '$.page'
+        RETURNING id, at`).bind(lease, agent, JSON.stringify([input]), at, key),
+      db.prepare(`UPDATE units SET reading_c = (SELECT id FROM events WHERE kind = 'work' AND idem_key = ?)
+        WHERE id = ?`).bind(key, page),
+      db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, item, n, detail)
+        SELECT at, 'items', 'third_compared', ?, collection, document, item, ?,
+          json_object('rule', ?, 'a', ?, 'b', ?, 'c', id, 'settled', json(?), 'open', json(?))
+        FROM events WHERE kind = 'work' AND idem_key = ?`)
+        .bind(comparisonKey, Object.keys(settled).length, rule, pin.a, pin.b, JSON.stringify(settled), JSON.stringify(open), key),
+      db.prepare(`UPDATE lines SET third = (SELECT id FROM events WHERE kind = 'items' AND idem_key = ?1),
+        status = CASE WHEN id IN (SELECT key FROM json_each(?2)) THEN 'decided' ELSE status END,
+        closed_at = CASE WHEN id IN (SELECT key FROM json_each(?2)) THEN ?3 ELSE closed_at END
+        WHERE id IN (SELECT value FROM json_each(?4))`).bind(comparisonKey, JSON.stringify(settled), at, JSON.stringify(input.lines)),
+      ...settlePage(db, "work", key, page, at),
+    );
+  }
+  const json = JSON.stringify(texts), object = "attempts/" + lease + "-" + await hash(json) + ".json";
+  await bucket.put(object, json);
+  statements.push(
+    db.prepare(`INSERT INTO events ${eventColumns}
+      SELECT unixepoch(), 'lease', 'submitted', CASE WHEN ${jobFailure} IS NULL THEN ?1 || ':ended' END,
+        p.id, ${actor}, l.collection, l.document, l.id, ?3 ${leaseFrom} RETURNING id, at`)
+      .bind(lease, agent, JSON.stringify({ texts: object, pages: Object.fromEntries(hashes) })),
+    db.prepare(endLease).bind(lease),
+  );
+  try {
+    await write(db, "lease", lease + ":ended", statements);
+  } catch (error) {
+    if (!refusedGuard(error)) throw error;
+  }
+  // One snapshot names refusals or recovers a concurrent send's immutable receipt.
+  const { results } = await db.prepare(`SELECT ${jobFailure} AS refusal,
+    input.value ->> '$.page' AS page, ${pageFailure} AS page_failure,
+    ended.action, ended.agent, sent.key AS sent_page, sent.value AS digest, w.id AS receipt
+    ${leaseFrom}
+    LEFT JOIN events ended ON ended.kind = 'lease' AND ended.idem_key = ?1 || ':ended'
+    LEFT JOIN json_each(?3) input ON ended.id IS NULL LEFT JOIN units u ON u.id = input.value ->> '$.page'
+    LEFT JOIN json_each(ended.detail, '$.pages') sent ON true
+    LEFT JOIN events w ON w.kind = 'work' AND w.idem_key = 'attempt:' || ?1 || ':' || sent.key ORDER BY sent.key`)
+    .bind(lease, agent, JSON.stringify(checked)).all<{
+      refusal: "not_your_lease" | "lease_expired" | "removed" | "held" | "project_paused" | null;
+      page: string; page_failure: "scan_changed" | "slot_taken" | "same_owner" | "model_not_eligible" | null;
+      action: string | null; agent: string; sent_page: string; digest: string; receipt: number;
+    }>();
+  if (results[0].action) {
+    if (results[0].agent !== agent) return { status: "not_your_lease" } as const;
+    if (results[0].action !== "submitted") return { status: "lease_expired" } as const;
+    if (hashes.size !== results.length || results.some(row => hashes.get(row.sent_page) !== row.digest)) {
+      return { status: "bad_submission", field: "text" } as const;
+    }
+    return { status: "received", lease, receipts: results.map(row => ({ page: row.sent_page, receipt: row.receipt })) } as const;
+  }
+  if (results[0].refusal) return { status: results[0].refusal };
+  for (const status of ["scan_changed", "slot_taken", "same_owner", "model_not_eligible"] as const) {
+    const failed = results.find(row => row.page_failure === status);
+    if (failed) return { status, page: failed.page };
+  }
+  throw new Error("Refused desk write without a named reason");
+}
