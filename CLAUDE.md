@@ -33,7 +33,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Benchmark tests | `test/benchmark.test.ts` |
 | Rankings page | `src/rankings/page.tsx`, the `// row 19` block of `src/index.tsx` |
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
-| Rankings page stylesheet | `public/assets/rankings/v1/rankings.css` |
+| Rankings page stylesheet | `public/assets/rankings/v2/rankings.css` (`v1` stays for cached pages) |
 | Rankings tests | `test/rankings.test.ts` |
 | Archive routes (Browse and search, collection, file, Document, line address, scans) | the `// row 16` block of `src/index.tsx` |
 | Archive Browse and results | `src/archive/browse.tsx`, the word search in `src/archive/search.ts`, drawings in `src/archive/art.ts` |
