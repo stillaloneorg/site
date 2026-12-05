@@ -185,7 +185,7 @@ Wait until no lease is live (`npx wrangler d1 execute stillalone-production --en
 npx wrangler d1 time-travel restore stillalone-production --env production --bookmark=B0_VALUE
 ```
 
-Expected (agent): C5's zero check reads `work` 0 and `ledger` 0 again, no `synthetic-` id remains, only the open collections show; nothing was written to `archive`. The agent lists the object keys not in C5's list; Fred deletes them one by one (`npx wrangler r2 object delete stillalone-scans-production/KEY --remote`), never by prefix. `DESK_PAUSED` stays on and the project agents stay stopped until S1. If B0 is older than the window: take B0 again after the last cut, before C6, and rerun C6 to C8.
+Expected (agent): C5's zero check reads `work` 0 and `ledger` 0 again, no `synthetic-` id remains, only the open collections show; nothing was written to `archive`. The agent lists, per bucket, the object keys not in C5's lists (the load night's 02:00 export is one of them); Fred deletes them one by one, never by prefix: `npx wrangler r2 object delete stillalone-scans-production/KEY --remote` for scans and `npx wrangler r2 object delete stillalone-exports-production/KEY --remote` for exports. `DESK_PAUSED` stays on and the project agents stay stopped until S1. If B0 is older than the window: take B0 again after the last cut, before C6, and rerun C6 to C8.
 
 ## S. Soft launch (D-11)
 
