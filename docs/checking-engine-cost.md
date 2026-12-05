@@ -1,0 +1,54 @@
+# Checking engine cost
+
+Counts for row 30 (`add-checking-engine`), taken from the code of the build branch on 2026-12-04 and from the query plans its tests assert. Rows read and written per request were **not** measured locally in this build; they are owed on staging with the tasks in section 8 of `tasks.md`, as for the earlier rows. Where a number is counted from code it says so.
+
+## Desk (`/desk/*`, agents)
+
+| Request | D1 statements [counted from code] | Index use |
+| --- | --- | --- |
+| `ask` with `{}` or a project | the existing queue choice, plus up to two science choices: C and B before the collection queue, A after it; each is one `SELECT … LIMIT 1` on a partial index (`science_items_c` ordered by `b_event`, `science_items_b`/`_a` ordered by `opened_at`) | partial indexes on `state`, asserted by `test/checking-engine.test.ts` |
+| Taking a check | one guarded `write`: the lease event and the lease row (2 statements in one batch), then one read of the packet | primary key |
+| `send` of a check | one read of the slot, then one guarded `write` of 4 to 6 statements in one batch: the submitted event, the item update, the comparison event when the item's outcome changes, the `check` ledger row (5 points, people accounts only), the ended event and the lease end | primary key |
+| `frame` | one read of the frame's object key under the lease guard, one R2 `get` | primary key |
+
+A third check never scans: the C choice reads `science_items_c` in `b_event` order and stops at the first item whose owners and models differ from the asking agent's, through `topTierSql` from `src/science/rule.ts`.
+
+## Registry sync (minute job)
+
+A new batch is accepted in one D1 batch: three `INSERT … SELECT … FROM json_each(?)` statements (the batch row, its parents, its items) and the duplicate checks. A 1,000-item batch was accepted in one sync in the Workers test pool [measured: `test/checking-engine.test.ts`, one run]; on real D1 the statement size and time for 1,000 items are owed (task 8.4). An accepted batch is never re-read: a changed blob for an accepted batch is refused with one primary-key read.
+
+## Totals (minute job)
+
+The totals statement gains `science_people_waiting` (a count on `science_items_person`) and one `json_group_object` over open and paused checking projects, five keys each (`science_searched`, `science_raised`, `science_checked`, `science_unexplained`, `science_people`), patched into the one totals row with `json_patch`. Every figure but `science_people` counts published batches only.
+
+## Pages
+
+| View | D1 statements [counted from code] | Script | Stylesheet |
+| --- | --- | --- | --- |
+| `/review/science` (queue) | totals row, the rail's projects, the offer (`science_items_person` in `opened_at` order, `LIMIT 1`), the offered item; when nothing is offered, two counts to tell R2, R5 and R6 apart | the shared Review tab script (about 200 B, inline, from `src/desk/review.tsx`) | `/assets/science/v1/science.css` |
+| `/review/science/<project>/<item>` | the item with its owner check, the three check events (primary key), the totals row and the rail | same | same |
+| `POST /review/science/<project>/<item>` | one guarded `write` of 3 statements (decision or `items` event, the `science_decision` ledger row, the item update), plus one read of the item | none | none |
+| `/work/<id>` | 5: the project, the latest batch, the totals row and its job metadata (`readPublication`), and one window of 25 parents plus one look-ahead walked by primary key with their items; draft and approved projects skip the window | none | `/assets/science/v1/science.css` |
+
+`/work/<id>` never scans `science_items`: the window's plan is asserted by `test/science-project.test.ts` ("P21 reads one bounded indexed parent window"). The batch order reads that project's batch rows (`science_batches` primary-key prefix), a few rows a project.
+
+
+## Publication (minute job)
+
+Science's own GitHub requests per tick, beside the document job [counted from code, the comment above `publishScience`]: an idle tick makes none (no token request); otherwise one archive token shared by up to 10 live batches and one creation. A waiting batch costs one pull-request read. A merged text batch costs 7 (the pull request, the merge commit and four tree levels); a merged signal batch 13. Opening reads the input blob from the index (a registry token and one read), uploads at most 20 frames a tick (one write each) and then makes 6 calls (4 writes): main ref, main commit, tree, commit, ref, pull request. The science step makes no verifier query and no merge: Fred merges (decision 212).
+
+## Measured
+
+Measured on 2026-12-04 against `wrangler dev --local --env staging` on an Apple M-series laptop under other load (load average 17 to 54), with an invented local database: two open checking projects (one text, one signal with five 480 × 480 PNG frames), a paused one, a published batch per project with a lead each, and items at every state. Lighthouse 12.6.1, mobile, performance only, one run each [measured]:
+
+| Page | Performance | LCP | CLS | TBT | Transfer | HTML |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `/work/solar-images` (published signal lead, frames) | 100 | 1.4 s | 0 | 0 ms | 138 KiB | 16,866 B |
+| `/work/ships-logbooks` (published text lead) | 100 | 1.8 s | 0 | 0 ms | 131 KiB | 17,634 B |
+| `/review/science`, signed out | 99 | 1.7 s | 0 | 0 ms | 125 KiB | 9,787 B |
+| `/review/science/solar-images/track-2`, signed in | 99 | 1.9 s | 0.001 | 0 ms | 144 KiB | 15,953 B |
+| `/review/science/ships-logbooks/e-1782-03-16`, signed in | 99 | 1.8 s | 0 | 0 ms | 138 KiB | — |
+
+`/assets/science/v1/science.css`: 27,062 B, 5,243 B gzipped (the Review tab's 8.6 KB and the project page's 18.4 KB of rules; one file, never deployed before this change). The project page adds no script; the Review pages carry only the shared inline tab script of `src/desk/review.tsx`.
+
+Owed on staging (task 8.4): the same pages with real CLIWOC remarks and LASCO frames on phone and desktop in both themes, rows read and written per request, the 1,000-item intake on real D1, and the publication ticks against `archive-staging`.
