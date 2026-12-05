@@ -1,15 +1,16 @@
 // Task 1.12 is covered by test/design.test.ts, which globs public/assets/**/*.css.
 import { formatWithOptions } from "node:util";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hash, now } from "../src/accounts/session";
 import { setHold } from "../src/desk/holds";
 import { exportDesk } from "../src/desk/export";
 import { runJob } from "../src/desk/jobs";
 import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
+import { acceptAsk, askToJoin, closeTeam, declineAsk, editTeam } from "../src/teams/membership";
 import { db, decide, page, second, secondReader, waiting } from "./desk-fixtures";
 import {
-  acceptTerms, ageLinks, confirmEmail, device, hidden, origin, pendingForm, redirect, signedInPerson, testEnv, type Device,
+  acceptTerms, ageLinks, confirmEmail, countingDb, device, hidden, origin, pendingForm, redirect, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
 
 const dashboard = "/dashboard";
@@ -24,6 +25,35 @@ beforeEach(() => {
   env = testEnv();
   browser = device(env);
 });
+
+afterEach(() => vi.useRealTimers());
+
+const noticeDay = (day: number) => Date.UTC(2026, 11, day, 12) / 1000;
+const pauseNotice = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
+
+function noticeClock() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(noticeDay(20) * 1000));
+}
+
+async function requestTeam(person: string, team: string, at: number, name = team.toUpperCase()) {
+  const founder = "founder-" + team;
+  await db.prepare("INSERT INTO people (id, handle, joined_at) VALUES (?, ?, 0)").bind(founder, founder).run();
+  await db.prepare("INSERT INTO teams (id, name, founder) VALUES (?, ?, ?)").bind(team, name, founder).run();
+  await db.prepare("UPDATE people SET team = ? WHERE id = ?").bind(team, founder).run();
+  expect((await askToJoin(db, { actor: person, team, at: at - 60, intent: "ask-" + team })).ok).toBe(true);
+  return founder;
+}
+
+async function answerTeam(person: string, team: string, answer: "accepted" | "declined" | "opened" | "closed", at: number, name?: string) {
+  const founder = await requestTeam(person, team, at, name);
+  const options = { actor: founder, at, intent: "answer-" + team };
+  const result = answer === "accepted" ? await acceptAsk(db, { ...options, asker: person })
+    : answer === "declined" ? await declineAsk(db, { ...options, asker: person })
+      : answer === "closed" ? await closeTeam(db, options)
+        : await editTeam(db, { ...options, name: name ?? team.toUpperCase(), description: "", open: true });
+  expect(result.ok).toBe(true);
+}
 
 async function owner() {
   return (await signedInPerson(env, {}, browser)).person;
@@ -223,6 +253,117 @@ it("A new account sees true zeros", async () => {
   expect(hand).toContain('href="/review"');
   expect(text).not.toContain("Settling is not open yet.");
   await points(html, 0);
+});
+
+it("A team request answered appears as a notice", async () => {
+  noticeClock();
+  const id = await owner();
+  for (const [team, answer, day, sentence] of [
+    ["x", "accepted", 3, "X accepted your request."],
+    ["y", "accepted", 4, "Y accepted your request. You join it on 1 January 2027 (00:00 UTC)."],
+    ["z", "declined", 5, "Z declined your request."],
+    ["closed", "closed", 6, "CLOSED closed, so your request ended."],
+    ["opened", "opened", 7, "OPENED is now open to everyone. Join it from its page."],
+  ] as const) {
+    await answerTeam(id, team, answer, noticeDay(day));
+    const counted = countingDb(db);
+    const client = device({ ...env, DB: counted.db }, browser.cookie("__Host-sa_session"));
+    const html = await get(dashboard, client);
+    // The session lookup and existing batch cost two calls, the badge producer three (owner, groups,
+    // thresholds); this producer adds exactly one.
+    expect(counted.count()).toBe(2 + 3 + 1);
+    const [panel] = await elements(html, 'section[aria-labelledby="notices-h"]');
+    const entry = await row(panel.html, sentence);
+    expect(entry.text).toContain(`${day} December 2026`);
+    expect((await elements(entry.html, `a[href="/team/${team}"]`)).map(link => link.text)).toEqual([sentence]);
+    expect(panel.text).not.toContain("No notices yet");
+    if (team === "y") {
+      // The earlier acceptance is not for the currently booked team.
+      expect((await elements(panel.html, 'a[href="/team/x"]')).map(link => link.text)).toEqual(["X accepted your request."]);
+      vi.setSystemTime(new Date(Date.UTC(2027, 0, 1)));
+      const due = await row(await get(dashboard), "Y accepted your request.");
+      expect(due.text).not.toContain("You join it on");
+      vi.setSystemTime(new Date(noticeDay(20) * 1000));
+    }
+    if (team === "x") {
+      const failed = await get(dashboard, failedReads().client);
+      expect(visible(failed)).toContain("Not available right now");
+      expect((await row(failed, sentence)).text).toContain("3 December 2026");
+    }
+  }
+  // A team's name is text even when it contains markup.
+  await answerTeam(id, "escaped", "declined", noticeDay(8), "A<b>");
+  const escaped = await get(dashboard);
+  expect(escaped).toContain("A&lt;b&gt; declined your request.");
+  expect(escaped).not.toContain("A<b>");
+});
+
+it("Answers older than 30 days and other people's answers are not listed", async () => {
+  noticeClock();
+  const id = await owner();
+  const cutoff = now() - 30 * 86400;
+  await answerTeam(id, "old-answer", "declined", cutoff - 1);
+  await answerTeam(id, "at-cutoff", "declined", cutoff);
+  const other = (await signedInPerson(env, { handle: "other_reader", email: "other@example.org" })).person;
+  await answerTeam(other, "other-answer", "declined", now());
+  const [panel] = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
+  expect((await elements(panel.html, "li a")).map(link => link.attr.href)).toEqual(["/team/at-cutoff"]);
+  expect(panel.text).not.toContain("OLD-ANSWER");
+  expect(panel.text).not.toContain("OTHER-ANSWER");
+});
+
+it("At most three team notices, newest first", async () => {
+  noticeClock();
+  const id = await owner();
+  // Insert out of chronological order so insertion order cannot satisfy the assertion.
+  for (const day of [6, 3, 5, 4]) await answerTeam(id, "team-" + day, "declined", noticeDay(day));
+  const [panel] = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
+  expect((await elements(panel.html, "ul > li a")).map(link => link.attr.href))
+    .toEqual(["/team/team-6", "/team/team-5", "/team/team-4"]);
+});
+
+it("A failed team request read shows a gap and the rest of the Dashboard renders", async () => {
+  noticeClock();
+  await owner();
+  const DB = new Proxy(db, { get(target, key: keyof D1Database) {
+    if (key === "prepare") return (sql: string) => {
+      if (/\bteam_requests\b/.test(sql)) throw new Error("Team request read unavailable");
+      return target.prepare(sql);
+    };
+    return target[key].bind(target);
+  } });
+  for (const paused of [false, true]) {
+    const client = device({ ...env, DB, DESK_PAUSED: paused ? "on" : "" }, browser.cookie("__Host-sa_session"));
+    const html = await get(dashboard, client);
+    const [panel] = await elements(html, 'section[aria-labelledby="notices-h"]');
+    expect(panel.text).toBe("Notices " + (paused ? pauseNotice + " See Status " : "") + "Not available right now");
+    expect(panel.text).not.toContain("No notices yet");
+    for (const sentence of ["Signed in as @marta_r.", "No agents yet", "Nothing in your hands", "No accepted work yet"]) {
+      expect(visible(html)).toContain(sentence);
+    }
+    await points(html, 0);
+  }
+});
+
+it("No answer yet", async () => {
+  noticeClock();
+  const id = await owner();
+  await requestTeam(id, "waiting", now());
+  const [panel] = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
+  expect(panel.text).toBe("Notices No notices yet");
+  expect(await elements(panel.html, "li")).toHaveLength(0);
+});
+
+it("A paused desk and a team answer both appear, with the paused line first", async () => {
+  noticeClock();
+  const id = await owner();
+  await answerTeam(id, "x", "accepted", noticeDay(3));
+  const client = device({ ...env, DESK_PAUSED: "on" }, browser.cookie("__Host-sa_session"));
+  const [panel] = await elements(await get(dashboard, client), 'section[aria-labelledby="notices-h"]');
+  expect(panel.text).toContain(pauseNotice);
+  expect(panel.text).toContain("X accepted your request.");
+  expect(panel.text.indexOf(pauseNotice)).toBeLessThan(panel.text.indexOf("X accepted your request."));
+  expect(panel.text).not.toContain("No notices yet");
 });
 
 it("Agents and their jobs are shown as stored", async () => {

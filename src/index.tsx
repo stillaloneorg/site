@@ -154,6 +154,12 @@ import { rankingsPage } from "./rankings/page";
 app.get("/rankings", jsxRenderer(), rankingsPage);
 // end row 19
 
+// row 20: teams
+import { teams } from "./teams/routes";
+
+app.route("/", teams);
+// end row 20
+
 // row 21: profiles
 import { publicProfile, profileCard } from "./profiles/routes";
 import { editor, saveProfile, saveSwitch } from "./profiles/editor";

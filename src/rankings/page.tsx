@@ -36,7 +36,7 @@ const stateText = {
   "not-open": "Not open yet",
   empty: "Nothing accepted here yet for this choice.",
   failed: "Not available right now",
-  "teams-empty": "No team has accepted work yet. Teams open with the team pages.",
+  "teams-empty": "No team has accepted work yet.",
 } as const;
 
 type BoardState = keyof typeof stateText | "listed";
@@ -175,7 +175,8 @@ function BoardTable({ board, scope, collectionName }: { board: Board; scope: Sco
     </tr></thead>
     <tbody>{board.entries.map(entry => <tr>
       <td>{entry.place}</td>
-      <td>{scope.view === "people" ? <a href={"/" + entry.name}>{entry.name}</a> : entry.name}</td>
+      <td>{scope.view === "people" ? <a href={"/" + entry.name}>{entry.name}</a>
+        : scope.view === "teams" ? <a href={`/team/${entry.id}`}>{entry.name}</a> : entry.name}</td>
       <td>{entry.points}</td>
       <td>{extraCell(board.id, entry)}</td>
     </tr>)}</tbody>
@@ -188,7 +189,7 @@ function BoardBlock({ def, built, teamsEmpty, scope, collectionName }: {
   const state = boardState(built, teamsEmpty);
   const body = state === "listed" && built
     ? <BoardTable board={built} scope={scope} collectionName={collectionName} />
-    : state !== "listed" ? <p class="rk-state">{stateText[state]}</p> : null;
+    : state !== "listed" ? <p class="rk-state">{stateText[state]}{state === "teams-empty" && <> <a href="/account/team">Create or join a team</a></>}</p> : null;
   const more = state === "listed" && built && built.moreTied > 0
     ? <p class="rk-more">and {built.moreTied} more tied{scope.view === "teams" ? "" : " · use Find a volunteer"}</p>
     : null;

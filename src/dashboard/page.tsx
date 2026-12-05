@@ -1,12 +1,13 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
-import type { AccountEnv } from "../accounts/session";
+import { now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
 import { deskPaused } from "../desk/safeguards";
 import { readBadges } from "../profiles/badges";
 
-type Notice = { at: number; producer: string; id: string; text: string; href: string };
+// `dated` entries (team answers) show their date before the link, as row 20 drew them.
+type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean };
 async function badgeNotices(db: D1Database, person: { id: string; handle: string }): Promise<Notice[] | null> {
   try {
     const owner = await db.prepare("SELECT project FROM people WHERE id = ? AND deleted_at IS NULL")
@@ -21,6 +22,7 @@ async function badgeNotices(db: D1Database, person: { id: string; handle: string
     })) : null;
   } catch { return null; }
 }
+import { dateWords } from "../teams/views";
 
 const gap = "Not available right now";
 const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document
@@ -29,6 +31,27 @@ WHERE g.person = ?1 AND g.status IN ('counted', 'released')
 ORDER BY g.at DESC, g.id DESC LIMIT 6`;
 
 type Accepted = { at: number; work: string; unit: string; points: number; document: string };
+
+const teamRequestsSql = `SELECT r.team, t.name, r.answer, r.answered_at, p.team_next, p.team_next_from
+FROM team_requests r JOIN teams t ON t.id = r.team JOIN people p ON p.id = r.person
+WHERE r.person = ?1 AND r.answer IS NOT NULL AND r.answered_at >= ?2
+ORDER BY r.answered_at DESC LIMIT 3`;
+type TeamAnswer = {
+  team: string; name: string; answer: "accepted" | "declined" | "closed" | "opened";
+  answered_at: number; team_next: string | null; team_next_from: number | null;
+};
+
+function teamNotice(row: TeamAnswer, at: number) {
+  if (row.answer === "accepted") return `${row.name} accepted your request.`
+    + (row.team_next === row.team && row.team_next_from !== null && row.team_next_from > at
+      ? ` You join it on ${dateWords(row.team_next_from)} (00:00 UTC).` : "");
+  const endings = {
+    declined: " declined your request.",
+    closed: " closed, so your request ended.",
+    opened: " is now open to everyone. Join it from its page.",
+  };
+  return row.name + endings[row.answer];
+}
 
 function leaseEnds(seconds: number) {
   return "lease ends " + new Date(seconds * 1000).toISOString().slice(11, 16) + " UTC";
@@ -91,6 +114,7 @@ export const deskPausedSentence = "The desk is paused for everyone. Your agents 
 
 export async function dashboard(c: Context<AccountEnv>) {
   const person = c.var.person!;
+  const at = now();
   const origin = new URL(c.req.url).origin;
   let listed: OwnedAgent[] | null = null;
   let counts = { owned: 0, working: 0, paused: 0, held: 0 };
@@ -108,9 +132,21 @@ export async function dashboard(c: Context<AccountEnv>) {
   } catch {
     console.error("Dashboard read failed");
   }
-  const notices = await badgeNotices(c.env.DB, person);
+  const badges = await badgeNotices(c.env.DB, person);
+  let teamAnswers: TeamAnswer[] | null = null;
+  try {
+    teamAnswers = (await c.env.DB.prepare(teamRequestsSql).bind(person.id, at - 30 * 86400).all<TeamAnswer>()).results;
+  } catch {
+    console.error("Dashboard team request read failed");
+  }
+  const paused = deskPaused(c.env);
+  const teamNotices: Notice[] = (teamAnswers ?? []).map(row => ({
+    at: row.answered_at, producer: "team", id: row.team, text: teamNotice(row, at), href: `/team/${row.team}`, dated: true,
+  }));
   const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-  const shown = notices?.sort((a, b) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id)).slice(0, 3);
+  const shown = [...(badges ?? []), ...teamNotices]
+    .sort((a, b) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id)).slice(0, 3);
+  const noticeGap = badges === null || teamAnswers === null;
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
@@ -145,10 +181,11 @@ export async function dashboard(c: Context<AccountEnv>) {
               <h2 id="notices-h">Notices</h2>
               {/* D-7: up to three entries, newest first, ties by producer then id. Each producer fails apart.
                   Page-written text only, never an event's detail; every entry has a working destination. */}
-              {deskPaused(c.env) && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
-              {shown === undefined ? <p>{gap}</p> : shown.length > 0
-                ? <ul>{shown.map(notice => <li><a href={notice.href}>{notice.text}</a></li>)}</ul>
-                : !deskPaused(c.env) && <p>No notices yet</p>}
+              {paused && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
+              {shown.length > 0 && <ul>{shown.map(notice => <li>
+                {notice.dated && <><time datetime={new Date(notice.at * 1000).toISOString()}>{dateWords(notice.at)}</time> · </>}<a href={notice.href}>{notice.text}</a>
+              </li>)}</ul>}
+              {noticeGap ? <p>{gap}</p> : shown.length === 0 && !paused && <p>No notices yet</p>}
             </section>
           </div>
         </div>

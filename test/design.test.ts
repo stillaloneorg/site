@@ -16,6 +16,7 @@ const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-test
 const translationTests = /^\.\.\/test\/translation-pipeline\.test\.ts$/;
 const stamps = /^\.\.\/src\/design\/stamps\.tsx$/;
 const eggs: Record<string, RegExp[]> = {
+  "Moonwatch": [/^\.\.\/src\/teams\/views\.tsx$/],
   "mcminnville-flyby": [/^\.\.\/public\/assets\/home\/.*\.css$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
   "missing-time": [/^\.\.\/src\/desk\/stamps\.ts$/],
   "golden-record": [/^\.\.\/test\/git-publication\.test\.ts$/],

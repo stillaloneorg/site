@@ -10,7 +10,7 @@ export type CardValues = {
   person: Pick<ProfilePerson, "handle" | "display_name" | "joined_at" | "links">;
   month: Placing;
   badges: Badges | null;
-  team: { name: string } | undefined | null;
+  team: { id: string; name: string } | undefined | null;
 };
 const linkKinds = new Set(["Website", "X", "GitHub", "Other"]);
 // Invariant 6: no profile shows an address of this site or its staging host (sign-in or pairing links included).
@@ -57,7 +57,7 @@ export function ProfileCard({ values, download = false, square = false, editor }
         <div class="pc-logo"><Logo /></div>
         <div class="pc-id">
           <div class="pc-name-row">{editor ? <h2 class="pc-n">{name}</h2> : <h1 class="pc-n">{name}</h1>}{editor?.name}</div>
-          <div class="pc-h">@{person.handle}{editor?.team}{team && <span class="pc-team-group"><span aria-hidden="true">·</span><span class="pc-team">Team <span class="pc-team-name">{team.name}</span></span></span>}{team === null && <span>Not available right now</span>}</div>
+          <div class="pc-h">@{person.handle}{editor?.team}{team && <span class="pc-team-group"><span aria-hidden="true">·</span><span class="pc-team">Team <a class="pc-team-name" href={`/team/${team.id}`}>{team.name}</a></span></span>}{team === null && <span>Not available right now</span>}</div>
           {editor?.handle}
           <div class="pc-m">{links.length > 0 && <span class="pc-links">{links.map(link => download
             ? <span class="pc-host">{link.host}</span>

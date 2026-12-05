@@ -123,7 +123,7 @@ export async function editor(c: Context<AccountEnv>, refusal?: Refusal) {
     <link rel="stylesheet" href="/assets/profiles/v1/profiles.css" />
     <div class="wrap pf-editor" data-private="">
       <div class="pf-heading"><h1>Profile and team</h1>{!person.project && <p>This is the page other people see. Use a pencil to change what is beside it.</p>}</div>
-      {!person.project && <nav class="pf-tabs"><span aria-current="page">Profile</span><span>Team</span><a href="#account">Account</a></nav>}
+      {!person.project && <nav class="pf-tabs"><span aria-current="page">Profile</span><a href="/account/team">Team</a><a href="#account">Account</a></nav>}
       {refusal ? !refusal.field && <p class="note field-error" role="alert">{refusal.message}</p> : c.req.query("saved") === "1" && <p class="pf-saved">Saved.</p>}
       <div class={values ? "pf-editor-grid" : "pf-editor-grid pf-project"}>
         {values ? <ProfilePage values={values} editor={controls} /> : <p>Project accounts have no public profile.</p>}

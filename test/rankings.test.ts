@@ -729,7 +729,8 @@ it("Teams with no team awards and tied leaders", async () => {
   for (const id of openBoards) {
     const block = section(teamsHtml, id);
     expect(block).toContain('data-state="teams-empty"');
-    expect(block).toContain("No team has accepted work yet. Teams open with the team pages.");
+    expect(block).toContain("No team has accepted work yet.");
+    expect(block).toContain('<a href="/account/team">Create or join a team</a>');
   }
   const peopleHtml = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
   expect(peopleHtml).toContain("First in Settling · @" + [...handles].sort()[0] + " and 1 more tied");
@@ -747,10 +748,31 @@ it("Teams with no team awards and tied leaders", async () => {
   clearKept();
   const tiedTeams = await body(await app.request("https://site.test/rankings?view=teams", undefined, testEnv()));
   const overall = section(tiedTeams, "overall").replace(/\s+/g, "");
-  for (const name of teamNames) expect(overall).toContain(`<td>1</td><td>${name}</td>`);
+  for (const name of teamNames) expect(overall).toContain(`<td>1</td><td><ahref="/team/${name === "Bravo" ? "ta" : "tb"}">${name}</a></td>`);
   const leader = [...tiedTeams.matchAll(/<p class="rk-leader">([\s\S]*?)<\/p>/g)].map(match => match[1])
     .find(line => line.startsWith("First in Overall"));
   expect(leader).toContain("First in Overall · " + [...teamNames].sort()[0] + " and 1 more tied");
+});
+
+it("Team names link to their team page and the empty Teams view links to the Team tab", async () => {
+  pinClock();
+  const t = Math.floor(Date.now() / 1000);
+  const env = testEnv();
+  const empty = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  expect(empty).toContain("No team has accepted work yet.");
+  expect(anchor(empty, "Create or join a team")).toBe("/account/team");
+  expect(empty).not.toContain("Teams open with the team pages.");
+  await addTeam("ta", "Alpha");
+  await addTeam("tb", "Bravo");
+  await readers("ta", "tb");
+  const reading = await first(t);
+  await second(reading.id, [], t);
+  clearKept();
+  const html = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  expect(anchor(section(html, "overall"), "Alpha")).toBe("/team/ta");
+  expect(anchor(section(html, "overall"), "Bravo")).toBe("/team/tb");
+  const personal = await body(await app.request("https://site.test/rankings", undefined, env));
+  expect(personal).not.toContain('href="/team/');
 });
 
 it("Filters work without script and sessions never share personal results", async () => {
@@ -875,8 +897,8 @@ it("Team names and collection titles are escaped", async () => {
     expect(html).not.toContain("D<i>");
   }
   for (const id of ["overall", "reading"] as const) {
-    expect(section(teamsHtml, id).replace(/\s+/g, "")).toContain("<td>A&lt;b&gt;</td>");
-    expect(section(bothHtml, id).replace(/\s+/g, "")).toContain("<td>A&lt;b&gt;</td>");
+    expect(section(teamsHtml, id).replace(/\s+/g, "")).toContain('<td><ahref="/team/tb">A&lt;b&gt;</a></td>');
+    expect(section(bothHtml, id).replace(/\s+/g, "")).toContain('<td><ahref="/team/tb">A&lt;b&gt;</a></td>');
   }
   expect(teamsHtml).toContain('<option value="dk">D&lt;i&gt;</option>');
   expect(collectionHtml).toMatch(/<option value="dk"(?: selected="")?>D&lt;i&gt;<\/option>/);

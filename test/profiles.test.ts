@@ -864,7 +864,7 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
     const { browser, person } = await editorOwner();
     await db.prepare("INSERT INTO teams (id, name) VALUES ('editor-team', 'Southern Cross')").run();
     await db.prepare("UPDATE people SET team = 'editor-team' WHERE id = ?").bind(person).run();
-    const row = '<div class="pc-h">@alice<span class="pc-team-group"><span aria-hidden="true">·</span><span class="pc-team">Team <span class="pc-team-name">Southern Cross</span></span></span></div>';
+    const row = '<div class="pc-h">@alice<span class="pc-team-group"><span aria-hidden="true">·</span><span class="pc-team">Team <a class="pc-team-name" href="/team/editor-team">Southern Cross</a></span></span></div>';
     const html = await (await browser.get("/account")).text();
     expect(html).toContain(row + '<span class="pf-lock">');
     expect(html.indexOf('class="pc-team"')).toBeLessThan(html.indexOf('class="pf-lock"'));

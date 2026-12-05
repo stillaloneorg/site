@@ -104,6 +104,8 @@ const reviewedRoutes = [
   ["GET /:handle{@[A-Za-z0-9_]+}/card-square.svg", "Public profile card download; no secret link or email."],
   ["GET /:handle{@[A-Za-z0-9_]+}/card-wide.svg", "Public profile card download; no secret link or email."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
+  ["GET /join/:token", "Only sets the invite cookie and redirects to /join; it renders no page, so no measurement loader runs on it."],
+  ["GET /team/:id", "Public team page: team name, description, member handles and published points; no secret link, key or email."],
 ];
 
 function routesForReview(routes: { method: string; path: string }[]): string[] {
