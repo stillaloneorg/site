@@ -75,7 +75,7 @@ Expectations are written before the run from `src/desk/leases.ts` and kept with 
 
 ## Load test
 
-Synthetic data generator and its manifest are kept with the rehearsal's records, outside the repository. Results: *(at C8)*.
+Synthetic data generator and its manifest are kept with the rehearsal's records, outside the repository. Its default manifest (200,000 pages, 1,740,000 settled lines, 2,140,000 awards, 2,000 people and agents, one paused collection) writes 6,426,009 rows: 2,340,000 events, 200,000 units, 1,740,000 lines, 2,140,000 ledger rows and the rest small. Counting one write per index entry, including SQLite's automatic and partial indexes, it estimates 34,868,034 rows written [estimated: the generator's manifest, a deliberate over-count], above the design's 29.2 million because today's schema has more indexes than the row-03 schema measured on 2026-12-01. With staging's month (about 0.54 million) it stays under the 50 million included. Results: *(at C8)*.
 
 - Month's D1 rows written before the load: *(read at C8)*
 - Rows written by the load: *(measured)*
