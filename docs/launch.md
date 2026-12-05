@@ -41,6 +41,8 @@ Expected: `verdict … clean` or `clean except accepted` for each repository; `s
 
 **A7. Outsider record** (agent). Row 15's outsider check or row 14 task 7.3's record exists, or Fred defers it (D-8). Expected: the record's path, or his deferral.
 
+**A8. Analytics privacy runs** (Fred and agent, before D3's "Switch to public" carries a real ID). `widen-measured-pages` task 5.4 (row 33 task 6.3: Fred's GA4 and Clarity settings recorded) and task 5.5 (row 33 task 6.4: the local run with the real IDs and the marker pages), then the first pass of 5.6 (row 33 task 6.5) before the ID reaches production. Expected: each recorded in its change. If any is not done, "Switch to public" leaves both IDs empty and they follow in a later pull request once it is. Undo: none (read only).
+
 ## B. Production resources
 
 **B1. Database** (Fred, 2 minutes).
@@ -214,7 +216,7 @@ gh run list --repo stillaloneorg/site --limit 1000 --json databaseId --jq '.[].d
 **D3. Hosts** (Fred, 10 minutes).
 
 1. WAF → Rate limiting rules → `production agents pair`: add `stillalone.org` to the hostnames.
-2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` becomes `[{ "pattern": "stillalone.org", "custom_domain": true }, { "pattern": "preview.stillalone.org", "custom_domain": true }]` (both: a deploy detaches every custom domain its routes do not list, so the friends keep the preview host until D5); `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds.
+2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` becomes `[{ "pattern": "stillalone.org", "custom_domain": true }, { "pattern": "preview.stillalone.org", "custom_domain": true }]` (both: a deploy detaches every custom domain its routes do not list, so the friends keep the preview host until D5); `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs only if A8 passed, else they stay empty; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds.
 3. Workers & Pages → `stillalone-coming-soon` → Settings → Domains & Routes → remove `stillalone.org` and `www.stillalone.org`.
 4. At once:
 
