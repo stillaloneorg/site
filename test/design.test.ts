@@ -347,7 +347,7 @@ it("Rendered pages and their headers carry no egg", async () => {
   for (const path of [
     "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
     "/", "/work", "/work?q=Washington%201952", "/practice", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
-    "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
+    "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);

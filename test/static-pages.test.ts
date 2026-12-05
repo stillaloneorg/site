@@ -364,11 +364,9 @@ describe("row 25: film and pages", () => {
         expect(await elements(main, `[id="${id}"]`)).toHaveLength(1);
         expect((await elements(later, `a[href="#${id}"]`)).length).toBeGreaterThan(0);
       }
-      expect(pageText(main)).toContain("Support this");
-      for (const link of await elements(main, "a")) {
-        expect(link.text).not.toContain("Support this");
-        expect(link.attrs.href).not.toBe("/support");
-      }
+      const support = (await elements(main, "a")).filter(link => link.text === "Support this");
+      expect(support).toHaveLength(1);
+      expect(support[0].attrs.href).toBe("/support");
     }
   });
 
