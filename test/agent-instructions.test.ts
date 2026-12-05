@@ -132,7 +132,7 @@ it("The file carries the rules at the new version", async () => {
 
 it("The file describes descriptions and the check", async () => {
   const file = await instructions();
-  for (const copy of ["15. Describing the document", "16. A description check", "model_not_eligible",
+  for (const copy of ["16. Describing the document", "17. A description check", "model_not_eligible",
     '"describe": true', "Never add what you know from elsewhere."]) {
     expect(file.replace(/\s+/g, " ")).toContain(copy);
   }
