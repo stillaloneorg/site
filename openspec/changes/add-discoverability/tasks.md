@@ -1,7 +1,7 @@
 ## 1. Before the build
 
 - [ ] 1.1 Draw the hub `/sightings` and one browse page (`/sightings/place/us/nm`, page 1 and page 2) on row 16's results list, phone and wide, in `docs/mockups/sightings.html`, with D-6's words. OWNER STEP: Fred approves the drawing before task 3. Drawn; the built pages beside it await the owner's look.
-- [ ] 1.2 Confirm row 16's build and `add-document-descriptions` are on `main`, and that the latter meets the contract in design Context (own columns, the sighting's country apart from `copies.country`, checked values only, the shown summary readable); take its column names. If it does not, stop and tell the integrator. Not met: `add-document-descriptions` is not built. The build reads its PR 132 column names through `src/discovery/fields.ts`, with a test stand-in, and must not reach staging before that migration (decision 233).
+- [ ] 1.2 Confirm row 16's build and `add-document-descriptions` are on `main`, and that the latter meets the contract in design Context (own columns, the sighting's country apart from `copies.country`, checked values only, the shown summary readable); take its column names. If it does not, stop and tell the integrator. Not met: `add-document-descriptions` is not built. The build reads its PR 132 column names through `src/discovery/fields.ts`, with a test stand-in, and must not reach staging before that migration (decision 243).
 
 ## 2. The site
 
@@ -12,7 +12,7 @@
 
 ## 3. Browse pages and the nightly job
 
-- [x] 3.1 Migration (next free number): `browse_pages` and the expression indexes on `copies` (D-5); cron `30 2 * * *` and `INDEXNOW_KEY` in `wrangler.jsonc`. Built: `browse_pages`, the cron and `INDEXNOW_KEY`; the expression indexes wait for task 5.3's plans (decision 232).
+- [x] 3.1 Migration (next free number): `browse_pages` and the expression indexes on `copies` (D-5); cron `30 2 * * *` and `INDEXNOW_KEY` in `wrangler.jsonc`. Built: `browse_pages`, the cron and `INDEXNOW_KEY`; the expression indexes wait for task 5.3's plans (decision 242).
 - [x] 3.2 The `discovery` job (D-1) in its order: `browse_pages` (D-5), CSVs (D-9), sitemap shards then index (D-7), `llms.txt` (D-8), IndexNow (D-10); routes `/sitemap.xml`, `/sitemap-*.xml`, `/llms.txt`, `/data/<project>.csv`, `/{key}.txt` served from `EXPORTS` `site/` keys only, 404 when over 48 hours old.
 - [x] 3.3 `/sightings`, place, state, year, decade, conclusion and case pages as drawn (task 1.1): paging, filters on `/sightings` pages only, with `rel="nofollow"`, breadcrumbs, `noindex` when not eligible, 404 when absent or out of range.
 - [x] 3.4 The Document facts line's links; Archive's door "Sightings by place and year" and the named-case links; "Sightings" in the main menu after "Archive".

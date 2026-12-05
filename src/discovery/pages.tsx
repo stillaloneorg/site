@@ -5,6 +5,7 @@ import type { AccountEnv } from "../accounts/session";
 import { Shell, cookieTheme } from "../design/shell";
 import { notFoundHandler } from "../pages/routes";
 import { path as documentPath } from "../archive/collection";
+import { languageName } from "../archive/browse";
 import { currentPublicCopy, descriptionColumns, type DescriptionRow } from "./fields";
 import { countryName, usStates } from "./places";
 
@@ -147,7 +148,6 @@ export async function browsePage(c: Context<AccountEnv>) {
     isPartOf: { "@type": "WebSite", name: "Still Alone", url: url.origin + "/" },
     mainEntity: { "@type": "ItemList", numberOfItems: cards.length, itemListElement: cards.map((card, i) => ({ "@type": "ListItem", position: offset + i + 1, url: url.origin + documentPath(card.document) })) },
     breadcrumb: { "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, i) => ({ "@type": "ListItem", position: i + 1, name: crumb.name, ...(crumb.path ? { item: url.origin + crumb.path } : {}) })) } };
-  const language = new Intl.DisplayNames(["en"], { type: "language" });
   return render(c, title, description, canonical, structured, <div class="collection-page wrap sg-page">
     <nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>{i > 0 && <span class="sep" aria-hidden="true">›</span>}
       {crumb.path ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
@@ -161,7 +161,7 @@ export async function browsePage(c: Context<AccountEnv>) {
       <div class="rs-list">{cards.map(card => {
         const summary = card.summary_reported_at !== null ? card.facts_sentence : card.summary;
         return <article class="rs-card"><div class="rs-ctop"><div><h3><a href={documentPath(card.document)}>{card.title || card.document}</a></h3></div></div>
-          {summary && <p class="sg-sum">{summary}</p>}<p class="rs-facts">{[card.date, card.issuer, card.language ? language.of(card.language) ?? card.language : null, card.document].filter(Boolean).join(" · ")}</p>
+          {summary && <p class="sg-sum">{summary}</p>}<p class="rs-facts">{[card.date, card.issuer, card.language ? languageName(card.language) : null, card.document].filter(Boolean).join(" · ")}</p>
           <div class="rs-cfoot"><span>{titles.get(card.collection)} · {number(card.pages)} {card.pages === 1 ? "page" : "pages"}</span><a class="link-arrow" href={documentPath(card.document)}>Open document</a></div></article>;
       })}<Pager page={page} last={last} link={link} /></div></div></section></div>);
 }

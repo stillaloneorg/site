@@ -2,6 +2,7 @@
 import { formatWithOptions } from "node:util";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hash, now } from "../src/accounts/session";
+import { setHold } from "../src/desk/holds";
 import { exportDesk } from "../src/desk/export";
 import { runJob } from "../src/desk/jobs";
 import { recordReading } from "../src/desk/reading";
@@ -268,8 +269,9 @@ it("A team request answered appears as a notice", async () => {
     const counted = countingDb(db);
     const client = device({ ...env, DB: counted.db }, browser.cookie("__Host-sa_session"));
     const html = await get(dashboard, client);
-    // The session lookup and existing batch cost two calls; this producer adds exactly one.
-    expect(counted.count()).toBe(2 + 1);
+    // The session lookup and existing batch cost two calls, the badge producer three (owner, groups,
+    // thresholds); this producer adds exactly one.
+    expect(counted.count()).toBe(2 + 3 + 1);
     const [panel] = await elements(html, 'section[aria-labelledby="notices-h"]');
     const entry = await row(panel.html, sentence);
     expect(entry.text).toContain(`${day} December 2026`);
@@ -537,7 +539,7 @@ it("A failed read is not shown as zero", async () => {
   for (const empty of ["No agents yet", "Nothing in your hands", "No accepted work yet"]) expect(text).not.toContain(empty);
   expect(text).not.toMatch(/\b(?:0\s+(?:owned|working|paused|held)|(?:owned|working|paused|held)[:\s]+0)\b/i);
   await points(html, 1234);
-  expect(text).toContain("No notices yet");
+  expect(text).toContain("You earned First contribution");
 });
 
 it("A failed read on Agent setup is a gap", async () => {
@@ -698,11 +700,83 @@ it("Both pages agree", async () => {
   expect(retired.html).not.toMatch(/<form\b/i);
 });
 
-it("No producer yet", async () => {
+it("No earned badge yet", async () => {
   await owner();
   const at = now();
   await runJob(db, "export", at, () => exportDesk(db, env.EXPORTS, at));
   expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'export'").first("outcome")).toBe("ok");
   const notices = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
   expect(notices.map(section => section.text)).toEqual(["Notices No notices yet"]);
+});
+
+
+async function badgeAwards(person: string, work: string, count: number, start: number, last: number) {
+  const prefix = "notice-" + work;
+  await db.batch([
+    db.prepare(`WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < ?1)
+      INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+      SELECT CASE WHEN n = ?1 THEN ?3 ELSE ?2 END, 'work', ?4, ?5 || ':' || n, ?6, 'archive', 'volume/d001', ?5 || ':' || n
+      FROM numbers`).bind(count, start, last, work, prefix, person),
+    db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+      SELECT id, id, person, ?1, collection, item, 10, strftime('%Y-%m', at, 'unixepoch'), at, 'counted'
+      FROM events WHERE kind = 'work' AND substr(idem_key, 1, length(?2) + 1) = ?2 || ':'`).bind(work, prefix),
+  ]);
+}
+
+it("An earned badge notice uses its qualifying date and disappears when that award is held", async () => {
+  const person = await owner();
+  const start = Date.UTC(2026, 11, 1) / 1000, threshold = Date.UTC(2026, 11, 3) / 1000;
+  await badgeAwards(person, "reading", 1000, start, threshold);
+  const html = await get(dashboard);
+  const notices = (await elements(html, 'section[aria-labelledby="notices-h"]'))[0];
+  expect(notices.html).toContain('href="/@marta_r#badges">You earned Reader 1,000 on 3 December 2026.</a>');
+  expect(notices.text).not.toContain("No notices yet");
+  const source = (await db.prepare("SELECT source FROM ledger WHERE person = ? ORDER BY at DESC, id DESC LIMIT 1").bind(person).first<number>("source"))!;
+  await setHold(db, { action: "held", key: "notice-held-thousandth", sources: [source], at: threshold + 1 });
+  const held = (await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]'))[0];
+  expect(held.text).not.toContain("Reader 1,000");
+  expect(held.text).toContain("First contribution");
+});
+
+it("Four earned badges show the newest three with stable ties and the paused notice first", async () => {
+  const person = await owner();
+  const start = Date.UTC(2026, 11, 1) / 1000;
+  await badgeAwards(person, "reading", 1000, start, start + 2 * 86400);
+  await badgeAwards(person, "settling", 100, start + 3 * 86400, start + 3 * 86400);
+  const paused = device({ ...env, DESK_PAUSED: "on" }, browser.cookie("__Host-sa_session"));
+  const notices = (await elements(await get(dashboard, paused), 'section[aria-labelledby="notices-h"]'))[0];
+  const links = await elements(notices.html, 'li a');
+  expect(links.map(link => link.text)).toEqual([
+    "You earned Settler 100 on 4 December 2026.",
+    "You earned Reader 1,000 on 3 December 2026.",
+    "You earned Collection: archive on 1 December 2026.",
+  ]);
+  expect(links.every(link => link.attr.href === "/@marta_r#badges")).toBe(true);
+  expect(notices.text.indexOf("The desk is paused")).toBeLessThan(notices.text.indexOf("You earned"));
+  expect(notices.text).not.toContain("No notices yet");
+});
+
+it("Project accounts skip badges and a failed badge producer leaves the other Dashboard parts", async () => {
+  const person = await owner();
+  await award(person, "notice-evidence", now(), 10);
+  let badgeReads = 0;
+  const DB = new Proxy(db, { get(target, key: keyof D1Database) {
+    if (key === "prepare") return (sql: string) => {
+      if (sql.includes("GROUP BY work, collection, month")) { badgeReads++; throw new Error("Badge read failed"); }
+      return target.prepare(sql);
+    };
+    return target[key].bind(target);
+  } });
+  const failing = device({ ...env, DB }, browser.cookie("__Host-sa_session"));
+  const html = await get(dashboard, failing);
+  const notices = (await elements(html, 'section[aria-labelledby="notices-h"]'))[0];
+  expect(notices.text).toBe("Notices Not available right now");
+  expect(notices.text).not.toContain("No notices yet");
+  expect(html).toContain("document-notice-evidence");
+  expect(visible(html)).toContain("No agents yet");
+  expect(badgeReads).toBe(1);
+  await project(person);
+  const projectHtml = await get(dashboard, failing);
+  expect((await elements(projectHtml, 'section[aria-labelledby="notices-h"]'))[0].text).toBe("Notices No notices yet");
+  expect(badgeReads).toBe(1);
 });

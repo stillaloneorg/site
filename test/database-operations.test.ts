@@ -175,8 +175,8 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     const saved = await manifest!.json<{ tables: Record<string, number> }>();
     expect(saved.tables.team_requests).toBe(2);
 
-    // Drop children first, then rerun the same migrations as the shared test setup.
-    for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "collection_totals", "hours",
+    // Drop children first, then rerun the same migrations as the shared test setup; copies and passages are row 16's derived tables.
+    for (const table of ["copies", "passages", ...tables, "projects", "registry_files", "registry_cursor", "browse_pages", "collection_totals", "hours",
       "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);

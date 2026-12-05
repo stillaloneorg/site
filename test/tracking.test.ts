@@ -100,6 +100,9 @@ const reviewedRoutes = [
   ["ALL /desk/*", "Desk middleware; JSON only."],
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
   ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path."],
+  ["GET /:handle{@[A-Za-z0-9_]+}", "Public profile; no secret link or email."],
+  ["GET /:handle{@[A-Za-z0-9_]+}/card-square.svg", "Public profile card download; no secret link or email."],
+  ["GET /:handle{@[A-Za-z0-9_]+}/card-wide.svg", "Public profile card download; no secret link or email."],
   ["GET /:key{[0-9a-f]{32}\\.txt}", "IndexNow key file, public by the protocol; text only."],
   ["GET /:name{sitemap-(?:pages|documents-[1-9][0-9]*)\\.xml}", "Sitemap shard written by the nightly job; XML only, no secret link or email."],
   ["GET /archive/:project", "Public archive collection page; no secret link or email."],
@@ -830,6 +833,23 @@ describe("row 33: tracking and consent", () => {
       expect(html.split('<script defer src="' + measureSrc + '"').length - 1, path).toBe(1);
       await expectLoader(html, path, "G-TEST123", "clarity-test");
       expect(response.headers.get("Cache-Control"), path).toContain("private, no-store");
+    }
+  });
+
+  it("The signed-in header's points and account menu are masked from recordings", async () => {
+    const env = trackingEnv();
+    const { cookie } = await signedInPerson(env, { handle: "masked_one" });
+    for (const path of ["/roadmap", "/rankings", "/dashboard"]) {
+      const html = await (await app.request(origin + path, { headers: { Cookie: cookie + "; " + grantedBoth } }, env)).text();
+      const marked: string[] = [];
+      await new HTMLRewriter().on("header .pts, header details.me, header .me-line", { element(el) {
+        marked.push(el.tagName + ":" + el.hasAttribute("data-private"));
+      } }).transform(new Response(html)).text();
+      expect(marked, path).toEqual(["span:true", "details:true", "div:true"]);
+      const header = (html.match(/<header[\s\S]*?<\/header>/) ?? [""])[0];
+      const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
+        .transform(new Response(header)).text();
+      expect(masked, path).not.toMatch(/masked_one| pts</);
     }
   });
 

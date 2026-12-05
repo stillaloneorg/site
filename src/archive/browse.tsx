@@ -10,7 +10,7 @@ import mappings from "./projects.json";
 import cases from "./cases.json";
 import { atlasPlate, illustrationDefs, illustrations, positions, doorIcons, methodIcons, copyIcon } from "./art";
 import { readDescription } from "./descriptions";
-import { searchArchive, searchCoverage, searchPairs, type CopyRow } from "./search";
+import { searchArchive, searchCoverage, searchPairs, searchWindow, type CopyRow } from "./search";
 import { parseOriginal } from "./text";
 
 type Primary = typeof catalogue.collections[number];
@@ -24,7 +24,10 @@ const number = (n: number) => n.toLocaleString("en-US");
 const count = (n: number, noun: string) => `${number(n)} ${noun}${n === 1 ? "" : "s"}`;
 const countryCount = Object.keys(catalogue.countries).filter(code => code !== "INT").length;
 const countryName = (code: string) => catalogue.countries[code.toUpperCase()]?.name ?? code;
-const languageName = (code: string) => new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
+// The registry validator accepts any non-empty language, so a tag Intl rejects shows as written instead of failing the page.
+export function languageName(code: string) {
+  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code; } catch { return code; }
+}
 const path = (document: string) => "/archive/" + document.split("/").map(encodeURIComponent).join("/");
 const query = (values: Record<string, string>) => "/archive?" + new URLSearchParams(values);
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);
@@ -112,9 +115,9 @@ function CollectionRows({ projects, progress, failed }: { projects: Project[]; p
   return <>{failed && <p>— Collection status unavailable.</p>}<div class="ft-wrap"><table class="ft"><thead><tr>
     {["Collection", "Holder", "Years", "Size · language", "State", "Finished"].map((label, index) => <th scope="col" class={index === 5 ? "num" : undefined}>
       <button class="sortb" type="button" data-col-sort={index}>{label}</button></th>)}<th scope="col"><span class="sr-only">Open</span></th>
-  </tr></thead><tbody><tr class="grp"><th colspan={7} scope="colgroup">Open now · {count(projects.length, "collection")}</th></tr>
+  </tr></thead><tbody><tr class="grp"><th colspan={7} scope="colgroup">Open now · {failed ? "—" : count(projects.length, "collection")}</th></tr>
     {projects.map(project => row({ project, primary: primaryOf(project.id) }))}</tbody>
-    <tbody><tr class="grp"><th colspan={7} scope="colgroup">Catalogued, not open · the largest, of {number(catalogue.meta.primaries)} in {countryCount} countries and international bodies</th></tr>
+    <tbody><tr class="grp"><th colspan={7} scope="colgroup">{failed ? "Catalogued" : "Catalogued, not open"} · the largest, of {number(catalogue.meta.primaries)} in {countryCount} countries and international bodies</th></tr>
     {largestRest.map(primary => row({ primary }))}</tbody></table></div><Tiers /></>;
 }
 
@@ -340,20 +343,21 @@ async function Results({ c, url, finished, zero, years, projects, result }: { c:
   const pairs = new Map(await Promise.all(result.shown.map(async document => [document,
     await searchPairs(c.env.SCANS, document, result.hits.filter(hit => hit.document === document).slice(0, 3))] as const)));
   const heading = result.failed ? "— Search unavailable. Try again." : result.hits.length ? `${count(result.hits.length, "passage")} in ${count(result.documents.length, "document")} for ‘${words}’`
-    : `No finished passage for ‘${words}’.`;
+    : result.full ? `No match for ‘${words}’ in the newest ${number(searchWindow)} matching passages.` : `No finished passage for ‘${words}’.`;
   const filterLink = (field: string, value: string) => {
     const params = new URLSearchParams(url.searchParams); params.set(field, value); if (field === "from") params.set("to", value); if (field !== "page") params.delete("page");
     return "/archive?" + params;
   };
   return <section class="rs wrap" aria-labelledby="rsH"><div class="rs-top"><div><h2 id="rsH">{heading}</h2>
     {result.hits.length === 2000 && <p>Showing the newest 2,000 matching passages.</p>}
+    {result.full && <p>Only the newest {number(searchWindow)} matching passages are searched; older ones are left out.</p>}
     <p>Plain word search over finished text. Passages show the line they come from.</p>
     {coverage.map(line => <p>{line}</p>)}{zero && <p>Nothing finished yet.</p>}</div><a class="btn btn-quiet btn-sm" href="/archive">Clear search</a></div>
     <div class="rs-grid"><aside class="rail" aria-label="Narrow the results">{(["country", "collection", "language"] as const).map(field =>
       result.facets[field].size > 0 && <div><h3>{field[0].toUpperCase() + field.slice(1)}</h3>{[...result.facets[field]].map(([value, n]) => <a class="rk" href={filterLink(field, value)}>
         <span class="bx" aria-hidden="true" /><span class="t">{field === "country" ? countryName(value) : field === "language" ? languageName(value) : projects.find(project => project.id === value)?.title ?? value}</span><span class="n">{n}</span></a>)}</div>)}
       {years.size > 0 && result.facets.year.size > 0 && <ResultYears years={result.facets.year} link={year => filterLink("from", year)} />}</aside>
-      <div class="rs-list">{result.failed ? <p>— Search unavailable. Try again.</p> : !result.hits.length ? <GreatSilence finished={finished} /> : result.shown.map((document, index) => {
+      <div class="rs-list">{result.failed ? <p>— Search unavailable. Try again.</p> : !result.hits.length ? !result.full && <GreatSilence finished={finished} /> : result.shown.map((document, index) => {
         const row = result.metadata.get(document)!; const description = readDescription(row);
         const hits = result.hits.filter(hit => hit.document === document), pair = pairs.get(document);
         return <article class="rs-card"><div class="rs-ctop"><div><h3><a href={path(document)} lang={row.language}>{description.title || document}</a></h3>

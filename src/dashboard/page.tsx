@@ -4,6 +4,24 @@ import { now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
 import { deskPaused } from "../desk/safeguards";
+import { readBadges } from "../profiles/badges";
+
+// `dated` entries (team answers) show their date before the link, as row 20 drew them.
+type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean };
+async function badgeNotices(db: D1Database, person: { id: string; handle: string }): Promise<Notice[] | null> {
+  try {
+    const owner = await db.prepare("SELECT project FROM people WHERE id = ? AND deleted_at IS NULL")
+      .bind(person.id).first<{ project: number }>();
+    if (!owner || owner.project) return [];
+    const badges = await readBadges(db, person.id);
+    return badges && !badges.gap ? badges.earned.map(badge => ({
+      at: badge.at, producer: "badge", id: badge.name,
+      text: "You earned " + badge.name + " on " + new Date(badge.at * 1000).toLocaleString("en-GB", {
+        day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+      }) + ".", href: "/@" + person.handle + "#badges",
+    })) : null;
+  } catch { return null; }
+}
 import { dateWords } from "../teams/views";
 
 const gap = "Not available right now";
@@ -114,6 +132,7 @@ export async function dashboard(c: Context<AccountEnv>) {
   } catch {
     console.error("Dashboard read failed");
   }
+  const badges = await badgeNotices(c.env.DB, person);
   let teamAnswers: TeamAnswer[] | null = null;
   try {
     teamAnswers = (await c.env.DB.prepare(teamRequestsSql).bind(person.id, at - 30 * 86400).all<TeamAnswer>()).results;
@@ -121,6 +140,13 @@ export async function dashboard(c: Context<AccountEnv>) {
     console.error("Dashboard team request read failed");
   }
   const paused = deskPaused(c.env);
+  const teamNotices: Notice[] = (teamAnswers ?? []).map(row => ({
+    at: row.answered_at, producer: "team", id: row.team, text: teamNotice(row, at), href: `/team/${row.team}`, dated: true,
+  }));
+  const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+  const shown = [...(badges ?? []), ...teamNotices]
+    .sort((a, b) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id)).slice(0, 3);
+  const noticeGap = badges === null || teamAnswers === null;
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
@@ -153,10 +179,13 @@ export async function dashboard(c: Context<AccountEnv>) {
             </section>
             <section aria-labelledby="notices-h">
               <h2 id="notices-h">Notices</h2>
+              {/* D-7: up to three entries, newest first, ties by producer then id. Each producer fails apart.
+                  Page-written text only, never an event's detail; every entry has a working destination. */}
               {paused && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
-              {teamAnswers === null ? <p>{gap}</p> : teamAnswers.length > 0 ? <ul>{teamAnswers.map(row => <li>
-                <time datetime={new Date(row.answered_at * 1000).toISOString()}>{dateWords(row.answered_at)}</time> · <a href={`/team/${row.team}`}>{teamNotice(row, at)}</a>
-              </li>)}</ul> : !paused && <p>No notices yet</p>}
+              {shown.length > 0 && <ul>{shown.map(notice => <li>
+                {notice.dated && <><time datetime={new Date(notice.at * 1000).toISOString()}>{dateWords(notice.at)}</time> · </>}<a href={notice.href}>{notice.text}</a>
+              </li>)}</ul>}
+              {noticeGap ? <p>{gap}</p> : shown.length === 0 && !paused && <p>No notices yet</p>}
             </section>
           </div>
         </div>

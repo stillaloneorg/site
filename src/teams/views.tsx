@@ -255,7 +255,7 @@ function Members({ model, publicView = false }: { model: TeamModel; publicView?:
       <div class="work"><div class="mh"><span>Member</span><span>Role</span><span>This month</span>{!publicView && <span class="jh">Joined</span>}{founder && <span />}</div>
         {model.members.slice(0, 200).map(row => {
           const points = memberPoints(model, row.id);
-          return <div class="mr"><span class="who"><span class="av" aria-hidden="true">{initials(row.handle)}</span>{row.handle && "@" + row.handle}
+          return <div class="mr"><span class="who"><span class="av" aria-hidden="true">{initials(row.handle)}</span>{row.handle && (row.project ? "@" + row.handle : <a href={"/@" + row.handle}>@{row.handle}</a>)}
             {!publicView && row.id === model.person?.id && <span class="you">you</span>}</span>
             <span class={row.id === model.team!.founder ? "role f" : "role"}>{row.id === model.team!.founder ? "Founder" : "Member"}</span>
             {row.project ? <span>project account, not ranked</span> : <span class="pv">
@@ -315,7 +315,7 @@ function Create({ model }: { model: TeamModel }) {
 export function TeamTab({ model }: { model: TeamModel }) {
   const founder = model.team && model.person?.id === model.team.founder;
   return <div class="wrap teams-page"><div class="pghead"><h1>Profile and team</h1></div>
-    <div class="tabs" aria-label="Profile, team, account"><span class="tab">Profile</span><span class="tab" id="tab-team" aria-current="page">Team{model.team && <small>{model.team.name}</small>}</span><span class="tab">Account</span></div>
+    <div class="tabs" aria-label="Profile, team, account"><a class="tab" href="/account">Profile</a><span class="tab" id="tab-team" aria-current="page">Team{model.team && <small>{model.team.name}</small>}</span><a class="tab" href="/account#account">Account</a></div>
     <section class="panel" aria-labelledby="tab-team" data-private data-founder={founder ? "true" : undefined}>
       <NoticeLine model={model} />
       {model.stateFailed ? <p>{gap}</p> : <>

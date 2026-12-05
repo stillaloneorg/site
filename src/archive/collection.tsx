@@ -8,7 +8,7 @@ import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments } from "./state";
 import { parseOriginal } from "./text";
-import { Band } from "./browse";
+import { Band, languageName } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
 import { currentPublicCopy } from "../discovery/fields";
 import { exportIsFresh } from "../discovery/serve";
@@ -205,7 +205,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
       <header class="cp-head"><div><h1>{data.title}</h1>{otherName && otherName !== data.title && <p class="en">{otherName}</p>}
         <dl class="cp-facts"><dt>Holder</dt><dd>{data.holder}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
           {primary?.years && <><dt>Years</dt><dd class="mono">{primary.years}</dd></>}
-          {size && <><dt>Size</dt><dd class="mono">{size} · {new Intl.DisplayNames(["en"], { type: "language" }).of(data.language) ?? data.language}</dd></>}
+          {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
           <dt>Finished</dt><dd class="mono">{finished(totals)}</dd></dl>
         {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}

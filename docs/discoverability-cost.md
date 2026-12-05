@@ -19,7 +19,7 @@ The browse step reads the current public copies once in keyset pages of 5,000, n
 | Item | Figure |
 | --- | --- |
 | Rows read | about 4 passes over the current public copies (browse, CSVs, sitemap, IndexNow difference): about 800,000 a night at 200,000 documents [estimated], under the design's 1.8 million |
-| D1 queries | browse: 1 + 40 keyset pages + 1 batch of about 400 statements; CSVs, sitemap and difference: about 40 keyset pages each; plus a few small reads. About 570 at 200,000 documents [estimated] against 1,000 per invocation. The design estimated about 100; the swap batch is the difference (decision 238) |
+| D1 queries | browse: 1 + 40 keyset pages + 1 batch of about 400 statements; CSVs, sitemap and difference: about 40 keyset pages each; plus a few small reads. About 570 at 200,000 documents [estimated] against 1,000 per invocation. The design estimated about 100; the swap batch is the difference (decision 248) |
 | Rows written | about 400 `browse_pages` rows a night [estimated, design D-12] |
 | R2 writes | design D-12's figure stands: about 40 Class A operations a night at 200,000 documents [estimated] |
 | IndexNow | at most one post per 10,000 changed addresses, production only |

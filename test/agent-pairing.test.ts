@@ -438,7 +438,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
   for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/analytics", "/rankings",
-    "/sign-in", "/dashboard", "/agent-setup"]) {
+    "/sign-in", "/dashboard", "/agent-setup", "/account"]) {
     const response = await app.request(origin + path, undefined, mail);
     expect(response.status, path).toBe(200);
     expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
@@ -461,6 +461,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
   keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
   keep("/agent-setup", await browser.get("/agent-setup"));
+  keep("/account", await browser.get("/account"));
   // Row 20: visit each state so the scan reaches every guarded team action.
   keep("team: no team", await browser.get("/account/team"));
   const owner = await DB.prepare("SELECT id FROM people WHERE handle = 'walker'").first<string>("id");

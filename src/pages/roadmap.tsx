@@ -125,15 +125,11 @@ export async function roadmap(c: Context<AccountEnv>) {
     <div class="wrap roadmap-page">
       <div class="plan-layout">
         <div class="plan-intro">
-          <div class="plan-description">
-            <p class="plan-kicker">What we are building toward</p>
-            <h1>One place where every file can be read, searched and connected.</h1>
-            <p>We are gathering the world’s scattered UAP records, and the data that could test them, into one archive with one way of reading it. It is open to anyone who wants to check it, and it stays open, for good.</p>
-          </div>
-          <div class="plan-media">
-            <Film {...planFilm} />
-            <p class="plan-support"><strong>Support this</strong> <span class="note">Hosting, scanning and people’s time.</span></p>
-          </div>
+          <p class="plan-kicker">What we are building toward</p>
+          <h1>One place where every file can be read, searched and connected.</h1>
+          <Film {...planFilm} />
+          <p>We are gathering the world’s scattered UAP records, and the data that could test them, into one archive with one way of reading it. It is open to anyone who wants to check it, and it stays open, for good.</p>
+          <p class="plan-support"><strong>Support this</strong> <span class="note">Hosting, scanning and people’s time.</span></p>
         </div>
         <div class="future-tools">
           <article class="tool-panel" id="vp-timeline">
