@@ -76,7 +76,7 @@ desk.on("POST", ["/keep", "/send", "/return"], async c => {
   const { DB, SCANS } = c.env;
   const agent = c.var.deskAgent;
   if (c.req.path === "/desk/keep") return reply(c, await keep(DB, agent, lease));
-  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages));
+  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages, body?.flags));
   return reply(c, await returnLease(DB, agent, lease, body?.reason));
 });
 

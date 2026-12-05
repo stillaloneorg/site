@@ -1258,6 +1258,9 @@ it("A flag survives the sweep, ages and leaves source-line counts alone", async 
   const held = await flaggedRound({ collection: "held-hour-slips" });
   await db.prepare("UPDATE flags SET opened_at = ? WHERE id = ?").bind(opened - 100, held.flags[0]).run();
   await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(held.doc.pages[0].page).run();
+  // This existing person-facing scenario starts after the flag's third check.
+  await db.prepare("UPDATE flags SET third = (SELECT arbitration FROM english WHERE id = flags.round) WHERE round = ?")
+    .bind(job.round).run();
   await moonDust(db, opened + 3600);
   await publishTotals(db, opened + 3600);
   const reviewer = await flagReviewer("paper_hour");
@@ -1305,6 +1308,9 @@ it("The last flag makes English ready without E6 or a finished count", async () 
   await deskReply(key, "send", { lease: job.lease, passages: job.passages.map(({ id }, n) => ({
     id, text: "Arbiter paper " + n, ...(n < 2 ? { question: "Which paper?" } : {}),
   })) }, 200, "received");
+  // This existing person-facing scenario starts after the flag's third check.
+  await db.prepare("UPDATE flags SET third = (SELECT arbitration FROM english WHERE id = flags.round) WHERE round = ?")
+    .bind(job.round).run();
   const reviewer = await flagReviewer("paper_pair");
   await publishTotals(db, now());
   const finished = (await readTotals(db, ["documents_finished"])).values;

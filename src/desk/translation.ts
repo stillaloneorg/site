@@ -112,7 +112,11 @@ type SlotEvidence = {
   event: number; object: string; sha256: string; passage_sha256: string;
   agent: string | null; family: string | null; model: string | null; person: string | null;
 };
-type DecisionEvidence = { event: number; person: string; answer: "a" | "b" | "arbiter" | "text"; text: string | null };
+export type DecisionEvidence = {
+  event: number; person: string; answer: "a" | "b" | "arbiter" | "text"; text: string | null;
+  agent?: string; model?: string;
+  check?: { event: number; agent: string; model: string; answer: "cannot_tell"; reason: string };
+};
 type EnglishBlock = {
   id: string; page: string; lines: [number, number]; source: string; sha256: string;
   english: string; round: string; revision: number;
@@ -159,11 +163,35 @@ export async function englishDocument(db: D1Database, scans: R2Bucket, document:
         slots.push({ evidence: { ...evidence, sha256: evidence.object.slice(-69, -5) },
           hashes: JSON.parse(hashes) as Record<string, string>, texts });
       }
-      const { results: decisions } = await db.prepare(`SELECT f.passage, d.id AS event, d.person,
-          d.detail ->> '$.answer' AS answer, d.detail ->> '$.text' AS text
-        FROM flags f LEFT JOIN events d ON d.id = f.decision AND d.kind = 'decision' AND d.action = 'passage_decided'
-        WHERE f.round = ? AND f.status = 'decided'`).bind(round).all<DecisionEvidence & { passage: string }>();
-      if (decisions.some(d => d.event === null)) throw new Error(round);
+      const { results: rows } = await db.prepare(`SELECT f.passage, d.id AS event, d.person, d.kind,
+          d.agent, d.model, d.detail ->> '$.answer' AS answer, d.detail ->> '$.text' AS text,
+          c.id AS check_event, c.agent AS check_agent, c.model AS check_model,
+          c.detail ->> '$.answer' AS check_answer, c.detail ->> '$.reason' AS check_reason
+        FROM flags f LEFT JOIN events d ON d.id = f.decision AND
+          ((d.kind = 'decision' AND d.action = 'passage_decided') OR
+           (d.kind = 'work' AND d.action = 'flag_check' AND d.id = f.third AND d.item = f.id AND d.ref = f.round
+            AND d.detail ->> '$.result' = 'passed_checks' AND d.detail ->> '$.answer' IN ('a', 'b', 'arbiter')))
+        LEFT JOIN events c ON c.id = f.third AND c.kind = 'work' AND c.action = 'flag_check'
+          AND c.item = f.id AND c.ref = f.round AND c.detail ->> '$.result' = 'passed_checks'
+        WHERE f.round = ? AND f.status = 'decided'`).bind(round).all<DecisionEvidence & { passage: string; kind: string;
+          check_event: number | null; check_agent: string; check_model: string; check_answer: string; check_reason: string;
+        }>();
+      const decisions = rows.map(d => {
+        if (d.event === null) throw new Error(round);
+        const decision: DecisionEvidence & { passage: string } = {
+          passage: d.passage, event: d.event, person: d.person, answer: d.answer, text: d.text,
+        };
+        if (d.kind === "work") {
+          if (!d.agent || !d.model) throw new Error(round);
+          decision.agent = d.agent; decision.model = d.model;
+        } else if (d.check_event !== null) {
+          if (!d.check_agent || !d.check_model || d.check_answer !== "cannot_tell"
+            || typeof d.check_reason !== "string" || !d.check_reason.trim()) throw new Error(round);
+          decision.check = { event: d.check_event, agent: d.check_agent, model: d.check_model,
+            answer: "cannot_tell", reason: d.check_reason };
+        }
+        return decision;
+      });
       checked.set(round, { source, object: pinned.source!, slots, decisions });
     }
     const { source, object, slots, decisions } = checked.get(round)!;
@@ -186,7 +214,9 @@ export async function englishDocument(db: D1Database, scans: R2Bucket, document:
     }
     result.push({ id: block.id, page: block.page, lines: block.lines, source: block.text, sha256: block.sha256,
       english, round, revision, evidence: { source: { object, sha256: object.slice(-69, -5) }, a, b, arbiter,
-        ...(decision ? { decision: { event: decision.event, person: decision.person, answer: decision.answer, text: decision.text } } : {}) } });
+        ...(decision ? { decision: { event: decision.event, person: decision.person, answer: decision.answer, text: decision.text,
+          ...(decision.agent ? { agent: decision.agent, model: decision.model } : {}),
+          ...(decision.check ? { check: decision.check } : {}) } } : {}) } });
   }
   return result;
 }
@@ -437,7 +467,7 @@ export async function sendEnglish(db: D1Database, bucket: R2Bucket, agent: strin
 
 // Bind ?1 to the deciding person. Removed agents still identify their owner.
 export const flagEligible = `NOT EXISTS (SELECT 1 FROM events w JOIN agents a ON a.id = w.agent
-  WHERE w.id IN (e.translation_a, e.translation_b, e.arbitration) AND a.owner = ?1)`;
+  WHERE w.id IN (e.translation_a, e.translation_b, e.arbitration, f.third) AND a.owner = ?1)`;
 
 type FlagDecision = {
   flag: string; decision: string; person: string; lang: string;
@@ -464,7 +494,7 @@ export async function decideFlag(db: D1Database, { flag, decision, person, lang,
   const key = "decision:" + decision;
   const refusal = `CASE WHEN f.id IS NULL THEN 'unknown_flag'
     WHEN f.status <> 'open' THEN 'already_decided'
-    WHEN e.pages IS NULL OR NOT (${englishSourceUnchanged}) THEN 'changed'
+    WHEN f.third IS NULL OR e.pages IS NULL OR NOT (${englishSourceUnchanged}) THEN 'changed'
     WHEN NOT (${flagEligible}) THEN 'own_work'
     WHEN f.language IS NOT ?3 THEN 'wrong_language'
     WHEN j.state IS NOT 'open' THEN 'project_paused' END`;

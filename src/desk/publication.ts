@@ -57,7 +57,8 @@ type AuditReader = { owner: string; family: string; model: string; effort: strin
 type EnglishAuditBlock = {
   id: string; lines: [number, number]; sha256: string; a: string; a_receipt: string; b: string; b_receipt: string;
   arbiter: string; question?: string; arbiter_receipt: string; answer?: "a" | "b" | "arbiter" | "text";
-  text?: string; by?: string; lang?: string;
+  text?: string; by?: string; reader?: string; lang?: string;
+  check?: { reader: string; answer: "cannot_tell"; reason: string };
 };
 type EnglishAudit = {
   ready_at: number; translators?: string[]; arbiter?: string;
@@ -243,18 +244,32 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
         translators = ids.slice(0, 2); arbiterId = ids[2];
         if (Boolean(decision) !== (texts[2].question !== undefined)) evidence();
         let flag: { lang: string | null } | null = null;
+        let checker: string | undefined, check: EnglishAuditBlock["check"];
         if (decision) {
-          flag = await db.prepare(`SELECT detail ->> '$.lang' AS lang FROM events
-            WHERE id = ? AND kind = 'decision' AND action = 'passage_decided'`)
-            .bind(decision.event).first<{ lang: string | null }>();
+          flag = await db.prepare(`SELECT CASE WHEN d.kind = 'work' THEN f.language ELSE d.detail ->> '$.lang' END AS lang
+            FROM flags f JOIN events d ON d.id = f.decision WHERE f.round = ? AND f.passage = ? AND d.id = ?`)
+            .bind(round.id, block.id, decision.event).first<{ lang: string | null }>();
           if (!flag?.lang) evidence();
-          deciders.push(await handle(decision.person));
+          const checkedReader = async (event: number) => {
+            const row = await db.prepare(`SELECT agent, person, family, model, detail ->> '$.effort' AS effort
+              FROM events WHERE id = ? AND kind = 'work' AND action = 'flag_check'`)
+              .bind(event).first<Reader>();
+            if (!row) evidence();
+            return reader(row);
+          };
+          if (decision.agent) checker = await checkedReader(decision.event);
+          else {
+            deciders.push(await handle(decision.person));
+            if (decision.check) check = { reader: await checkedReader(decision.check.event),
+              answer: "cannot_tell", reason: decision.check.reason };
+          }
         }
         blocks.push({ id: block.id, lines: block.lines, sha256: block.sha256,
           a: texts[0].text, a_receipt: a.passage_sha256, b: texts[1].text, b_receipt: b.passage_sha256,
           arbiter: texts[2].text, ...(decision ? { question: texts[2].question! } : {}), arbiter_receipt: arbiter.passage_sha256,
           ...(decision ? { answer: decision.answer, ...(decision.answer === "text" ? { text: decision.text! } : {}),
-            by: await handle(decision.person), lang: flag!.lang! } : {}),
+            ...(checker ? { reader: checker } : { by: await handle(decision.person) }), lang: flag!.lang!,
+            ...(check ? { check } : {}) } : {}),
         });
       }
       englishAudit = { ready_at: round.ready_at!, ...(translators ? { translators, arbiter: arbiterId! } : {}),

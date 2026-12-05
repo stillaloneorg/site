@@ -7,8 +7,10 @@ import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases
 import { decideLine, eligible } from "../src/desk/reading";
 import { nextLine, settledPage, settledText } from "../src/desk/settle";
 import { bundle } from "../src/desk/publication";
-import { readSource } from "../src/desk/translation";
+import { acceptance, pointsPerUnit } from "../src/desk/accept";
+import { decideFlag, englishDocument, readSource } from "../src/desk/translation";
 import { repositoryFor } from "../src/registry/github";
+import { flagCheckChoiceSql, flagCheckTaken, type FlagCheckChoice } from "../src/desk/flag-check";
 import { thirdChoiceSql, thirdTaken, thirdOutcome } from "../src/desk/third";
 import { write } from "../src/desk/write";
 import { app } from "../src/index";
@@ -796,5 +798,321 @@ describe("settled text and publication", () => {
         { reader: "r1", bytes: 3, sha256: await hash("red") }, { reader: "r2", bytes: 4, sha256: await hash("blue") },
       ], choices: [{ a: [0, 3], b: [0, 4], answer: "b", by: "person_handle" }] }], settlers: ["person_handle"], deciders: [] }),
     });
+  });
+});
+
+async function flagSetup(text = "Papel cobre", takeCheck = true) {
+  const s = await setup();
+  const round = await fixtures.flaggedRound({ collection: "flag-check-slips", text, checked: false,
+    owners: ["owner-a", "owner-b", "person"], models: ["gpt-6.2-astra", "claude-fable-5-2", "gpt-6.2-astra"] });
+  const job = takeCheck ? await fixtures.deskReply(s.c) : null;
+  if (job) expect(job.kind).toBe("flag_check");
+  return { s, ...round, check: job };
+}
+
+function flagAnswers(ids: string[], answer = "arbiter", reason?: string) {
+  return ids.map(id => ({ id, answer, ...(reason === undefined ? {} : { reason }) }));
+}
+async function sendFlags(lease: string, flags: unknown) {
+  return send(db, env.SCANS, "reader-c", lease, undefined, undefined, undefined, flags);
+}
+async function flagUnchanged(lease: string, flags: unknown, expected: object) {
+  const tables = ["events", "ledger", "flags", "english", "leases"];
+  const before = await Promise.all(tables.map(table => rows(`SELECT * FROM ${table} ORDER BY 1`)));
+  expect(await sendFlags(lease, flags)).toEqual(expected);
+  expect(await Promise.all(tables.map(table => rows(`SELECT * FROM ${table} ORDER BY 1`)))).toEqual(before);
+  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", lease)).toEqual([{ ended_at: null }]);
+}
+
+describe("flag check", () => {
+  it("Cannot tell records the check, pays 3 and then pays the person 20", async () => {
+    const { flags, check, job } = await flagSetup();
+    const result = await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "Meaning is ambiguous."));
+    expect(result.status).toBe("received");
+    const [event] = await rows("SELECT detail FROM events WHERE kind = 'work' AND action = 'flag_check'");
+    expect(JSON.parse(String(event.detail))).toEqual({ result: "passed_checks", answer: "cannot_tell", reason: "Meaning is ambiguous.", effort: null });
+    expect(await rows("SELECT status, decision, third FROM flags WHERE id = ?", flags[0]))
+      .toEqual([{ status: "open", decision: null, third: expect.any(Number) }]);
+    expect(await rows("SELECT person, work, unit, points FROM ledger WHERE work = 'flag_check'"))
+      .toEqual([{ person: "owner-c", work: "flag_check", unit: flags[0], points: 3 }]);
+    expect(await rows("SELECT ready_at FROM english WHERE id = ?", job.round)).toEqual([{ ready_at: null }]);
+    const person = await signedInPerson(env), browser = device(env, person.cookie);
+    expect(await (await browser.get("/review/flag?lang=pt")).text()).toContain('name="flag" value="' + flags[0] + '"');
+    expect(await decideFlag(db, { flag: flags[0], person: person.person, decision: randomId(16), lang: "pt", answer: "b" }))
+      .toMatchObject({ status: "decided" });
+    expect(await rows("SELECT person, points FROM ledger WHERE work = 'bilingual_passage'"))
+      .toEqual([{ person: person.person, points: 20 }]);
+  });
+
+  it("A flag check decides", async () => {
+    const { flags, check, doc, job, s } = await flagSetup();
+    await fixtures.deskReply(s.c, "send", { lease: check!.lease, flags: flagAnswers(flags) }, 200, "received");
+    expect(await rows("SELECT status, decision = third AS same, closed_at IS NOT NULL AS closed FROM flags WHERE id = ?", flags[0]))
+      .toEqual([{ status: "decided", same: 1, closed: 1 }]);
+    expect(await rows("SELECT points FROM ledger WHERE work = 'flag_check'")).toEqual([{ points: 3 }]);
+    expect(await rows("SELECT ready_at IS NOT NULL AS ready FROM english WHERE id = ?", job.round)).toEqual([{ ready: 1 }]);
+    expect((await englishDocument(db, env.SCANS, doc.document))![0].english).toBe("Papel cobre English");
+  });
+
+  it("A project account's flag check earns no ledger row", async () => {
+    const { flags, check } = await flagSetup();
+    await db.prepare("UPDATE people SET project = 1 WHERE id = 'owner-c'").run();
+    expect((await sendFlags(check!.lease, flagAnswers(flags))).status).toBe("received");
+    expect(await rows("SELECT status FROM flags WHERE id = ?", flags[0])).toEqual([{ status: "decided" }]);
+    expect(await rows("SELECT id FROM ledger WHERE work = 'flag_check'")).toEqual([]);
+  });
+
+  it("Each of A and B decides with that translation and reader evidence", async () => {
+    const { flags, check, doc } = await flagSetup("Papel cobre\n\nPapel prata");
+    expect((await sendFlags(check!.lease, flags.map((id, n) => ({ id, answer: n ? "b" : "a" })))).status).toBe("received");
+    const english = (await englishDocument(db, env.SCANS, doc.document))!;
+    expect(english.map(b => b.english)).toEqual(["Papel cobre A", "Papel prata B"]);
+    expect(english.map(b => b.evidence.decision)).toEqual(flags.map((id, n) => ({
+      event: expect.any(Number), person: "owner-c", agent: "reader-c", model: "claude-opus-5-5",
+      answer: n ? "b" : "a", text: null,
+    })));
+  });
+
+  it("A flag left out", async () => {
+    const { flags, check } = await flagSetup("Um\n\nDois\n\nTrês");
+    expect(flags).toHaveLength(3);
+    await flagUnchanged(check!.lease, flagAnswers(flags.slice(0, 2)), { status: "bad_submission", field: "flags" });
+  });
+  it("An extra or repeated flag id is refused", async () => {
+    const { flags, check } = await flagSetup("Um\n\nDois");
+    for (const input of [null, [...flagAnswers(flags), { id: "extra", answer: "a" }],
+      [flagAnswers(flags)[0], flagAnswers(flags)[0]]]) {
+      await flagUnchanged(check!.lease, input, { status: "bad_submission", field: "flags" });
+    }
+  });
+  it("Cannot tell without a reason", async () => {
+    const { flags, check } = await flagSetup();
+    for (const reason of [undefined, "", "  ", 42]) await flagUnchanged(check!.lease,
+      flags.map(id => ({ id, answer: "cannot_tell", ...(reason === undefined ? {} : { reason }) })),
+      { status: "bad_submission", field: "reason" });
+  });
+  it("A reason sent with A is refused", async () => {
+    const { flags, check } = await flagSetup();
+    await flagUnchanged(check!.lease, flagAnswers(flags, "a", "Explanation"), { status: "bad_submission", field: "reason" });
+  });
+  it("A 501-character reason is refused and 500 characters are accepted", async () => {
+    const { flags, check } = await flagSetup();
+    await flagUnchanged(check!.lease, flagAnswers(flags, "cannot_tell", "x".repeat(501)), { status: "bad_submission", field: "reason" });
+    expect((await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "x".repeat(500)))).status).toBe("received");
+  });
+  it("An unknown answer is refused", async () => {
+    const { flags, check } = await flagSetup();
+    await flagUnchanged(check!.lease, flagAnswers(flags, "text"), { status: "bad_submission", field: "answer" });
+  });
+  it("The flag packet contains only the original, three English texts and question", async () => {
+    const { flags, check, doc, job, s } = await flagSetup();
+    const response = await app.request(origin + "/desk/ask", { method: "POST",
+      headers: { Authorization: "Bearer " + s.c }, body: "{}" }, env);
+    const packet = await response.json();
+    expect(packet).toEqual({ version: expect.any(Number), status: "lease_held", kind: "flag_check", lease: check!.lease,
+      expires_at: expect.any(Number), document: doc.document, project: job.project, language: "pt", round: job.round,
+      flags: [{ id: flags[0], passage: job.passages[0].id, original: "Papel cobre", a: "Papel cobre A",
+        b: "Papel cobre B", arbiter: "Papel cobre English", question: "Which paper colour is written?" }] });
+    for (const marker of ["owner-a", "owner-b", "owner-c", "invented-translator", "claude-opus-5-5", "flag-agent-", "event", "family", "model", "handle"])
+      expect(JSON.stringify(packet)).not.toContain(marker);
+    expect(await rows("SELECT expires_at - taken_at AS duration, kind FROM leases WHERE id = ?", check!.lease))
+      .toEqual([{ duration: 1200, kind: "flag_check" }]);
+  });
+  it("Owners of any earlier agent cannot take a flag check", async () => {
+    const { job } = await flagSetup("Papel", false);
+    for (const [n, owner] of ["owner-a", "owner-b", "person"].entries()) {
+      const key = await fixtures.agent("own-check-" + n, owner, "other", "claude-opus-5-5");
+      await fixtures.deskReply(key, "ask", { project: job.project }, 200, "no_work");
+    }
+  });
+  it("Recorded models and non-top-tier models cannot take a flag check", async () => {
+    const { s, job } = await flagSetup("Papel", false);
+    for (let n = 0; n < 3; n++) {
+      const models = ["invented-a", "invented-b", "invented-arbiter"];
+      models[n] = "claude-opus-5-5";
+      const round = await fixtures.flaggedRound({ collection: "model-flag-" + n, checked: false, models,
+        owners: ["owner-a", "owner-b", "person"] });
+      // The models on the earlier agents can change, but the work-event models remain authoritative.
+      await db.prepare("UPDATE agents SET model = 'changed-live-model' WHERE id LIKE ?")
+        .bind("flag-agent-model-flag-" + n + "%").run();
+      await fixtures.deskReply(s.c, "ask", { project: round.job.project }, 200, "no_work");
+    }
+    await changeModel(s.c, "gpt-6.2-sol");
+    await fixtures.deskReply(s.c, "ask", { project: job.project }, 200, "no_work");
+  });
+  it("The model changes during the flag lease", async () => {
+    const { s, flags, check } = await flagSetup();
+    await changeModel(s.c, "gpt-6.2-astra");
+    await flagUnchanged(check!.lease, flagAnswers(flags), { status: "model_not_eligible" });
+    expect(await returnLease(db, "reader-c", check!.lease, "other")).toEqual({ status: "returned" });
+  });
+  it("A new earlier owner at send is refused", async () => {
+    const { flags, check } = await flagSetup();
+    await db.prepare("UPDATE agents SET owner = 'owner-c' WHERE id = 'flag-agent-flag-check-slips0'").run();
+    await flagUnchanged(check!.lease, flagAnswers(flags), { status: "same_owner" });
+  });
+  it("A source changed between take and send is refused", async () => {
+    const { flags, check, doc, s } = await flagSetup();
+    await db.prepare("UPDATE units SET settled_at = settled_at + 1 WHERE document = ?").bind(doc.document).run();
+    await flagUnchanged(check!.lease, flagAnswers(flags), { status: "source_changed" });
+    await fixtures.deskReply(s.c, "ask", {}, 409, "source_changed");
+  });
+  it("A paused collection or translation switched off refuses the packet and send", async () => {
+    const { flags, check, job, s } = await flagSetup();
+    for (const sql of ["UPDATE projects SET state = 'paused' WHERE id = ?",
+      "UPDATE projects SET state = 'open', data = json_set(data, '$.translation', 0) WHERE id = ?"]) {
+      await db.prepare(sql).bind(job.project).run();
+      await flagUnchanged(check!.lease, flagAnswers(flags), { status: "project_paused" });
+      await fixtures.deskReply(s.c, "ask", {}, 409, "project_paused");
+    }
+  });
+  it("A pinned flag already checked refuses the whole write", async () => {
+    const { flags, check, job } = await flagSetup("Um\n\nDois");
+    await db.prepare("UPDATE flags SET third = (SELECT arbitration FROM english WHERE id = ?) WHERE id = ?")
+      .bind(job.round, flags[1]).run();
+    await flagUnchanged(check!.lease, flagAnswers(flags), { status: "slot_taken" });
+  });
+  it("Flag choice skips held documents, changed sources and disabled translation", async () => {
+    const { job, doc } = await flagSetup("Papel", false);
+    const choice = () => db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c").first<FlagCheckChoice>();
+    expect(await choice()).toMatchObject({ round: job.round, document: doc.document });
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ?").bind(doc.document).run();
+    expect(await choice()).toBeNull();
+    await db.prepare("UPDATE units SET text_use = 'publish', settled_at = settled_at + 1 WHERE document = ?").bind(doc.document).run();
+    expect(await choice()).toBeNull();
+    await db.prepare("UPDATE units SET settled_at = settled_at - 1 WHERE document = ?").bind(doc.document).run();
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.translation', 0) WHERE id = ?").bind(job.project).run();
+    expect(await choice()).toBeNull();
+  });
+  it("The flag take rechecks eligibility and a competing document lease", async () => {
+    const { job, s } = await flagSetup("Papel", false);
+    const choice = (await db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c").first<FlagCheckChoice>())!;
+    const take = () => write(db, "lease", "guarded-check:taken", flagCheckTaken(db, "reader-c", choice, "guarded-check"));
+    await changeModel(s.c, "gpt-6.2-sol");
+    const before = await counts();
+    await expect(take()).rejects.toThrow("NOT NULL constraint failed: events.idem_key");
+    expect(await counts()).toEqual(before);
+    await db.prepare("UPDATE agents SET model = 'claude-opus-5-5' WHERE id = 'reader-c'").run();
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
+      VALUES ('competing-check', 'reader-a', ?, ?, unixepoch(), unixepoch() + 1200, 'flag_check')`)
+      .bind(choice.collection, choice.document).run();
+    expect(await db.prepare(flagCheckChoiceSql).bind(now(), job.project, "reader-c").first()).toBeNull();
+    const snapshot = await counts();
+    await expect(take()).rejects.toThrow("NOT NULL constraint failed: events.idem_key");
+    expect(await counts()).toEqual(snapshot);
+    expect(await rows("SELECT id FROM leases WHERE id = 'guarded-check'")).toEqual([]);
+  });
+  it("A flag send rechecks its source and arbitration pins", async () => {
+    const { flags, check, job } = await flagSetup();
+    const [pin] = await rows("SELECT source, arbitration, translation_a FROM english WHERE id = ?", job.round);
+    await db.prepare("UPDATE english SET source = 'changed-source' WHERE id = ?").bind(job.round).run();
+    await flagUnchanged(check!.lease, flagAnswers(flags), { status: "source_changed" });
+    await db.prepare("UPDATE english SET source = ?, arbitration = translation_a WHERE id = ?").bind(pin.source, job.round).run();
+    await flagUnchanged(check!.lease, flagAnswers(flags), { status: "source_changed" });
+  });
+  it("Older work first", async () => {
+    const { s, job } = await flagSetup("Papel", false);
+    const doc = await readPage(s);
+    await db.prepare("UPDATE lines SET opened_at = 32400 WHERE unit = ?").bind(doc.page.page).run();
+    await db.prepare("UPDATE flags SET opened_at = 36000 WHERE round = ?").bind(job.round).run();
+    const read = await fixtures.deskReply(s.c);
+    expect(read.kind).toBe("third_reading");
+    await returnLease(db, "reader-c", read.lease, "other");
+    // A new eligible agent has not returned this document; equal ages favour a third reading.
+    const key = await fixtures.agent("tie-check", "owner-c", "claude", "claude-opus-5-5");
+    await db.prepare("UPDATE flags SET opened_at = 32400 WHERE round = ?").bind(job.round).run();
+    const tied = await fixtures.deskReply(key);
+    expect(tied.kind).toBe("third_reading");
+    await returnLease(db, "tie-check", tied.lease, "other");
+    const reverse = await fixtures.agent("older-check", "owner-c", "claude", "claude-opus-5-5");
+    await db.prepare("UPDATE flags SET opened_at = 30000 WHERE round = ?").bind(job.round).run();
+    expect((await fixtures.deskReply(reverse)).kind).toBe("flag_check");
+  });
+  it("A person cannot decide a flag waiting for its third check", async () => {
+    const { flags } = await flagSetup("Papel", false);
+    const before = await counts();
+    expect(await decideFlag(db, { flag: flags[0], decision: randomId(16), person: "owner-c", lang: "pt", answer: "a" }))
+      .toEqual({ status: "refused", reason: "changed" });
+    expect(await counts()).toEqual(before);
+    const p = await signedInPerson(env), browser = device(env, p.cookie);
+    expect(await (await browser.get("/review/flag?lang=pt")).text()).not.toContain('name="flag"');
+  });
+  it("A direct post on own flag check is refused and the queue excludes its owner", async () => {
+    const { flags, check } = await flagSetup();
+    await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "Private check reason"));
+    const p = await signedInPerson(env), browser = device(env, p.cookie);
+    await db.prepare("UPDATE agents SET owner = ? WHERE id = 'reader-c'").bind(p.person).run();
+    const before = await counts();
+    expect(await decideFlag(db, { flag: flags[0], decision: randomId(16), person: p.person, lang: "pt", answer: "a" }))
+      .toEqual({ status: "refused", reason: "own_work" });
+    expect(await counts()).toEqual(before);
+    const html = await (await browser.get("/review/flag?lang=pt")).text();
+    expect(html).not.toContain('name="flag"');
+    expect(html).toContain("These flags are on work your agents did.");
+  });
+  it("The flag card never shows the third answer or reason", async () => {
+    const { flags, check } = await flagSetup();
+    await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "Private check reason"));
+    const p = await signedInPerson(env), browser = device(env, p.cookie);
+    const html = await (await browser.get("/review/flag?lang=pt")).text();
+    expect(html).toContain('name="flag" value="' + flags[0] + '"');
+    expect(html).not.toContain("Private check reason");
+    expect(html.toLowerCase()).not.toMatch(/cannot[_ ]tell|could not tell/);
+  });
+  it("An identical flag retry returns the first per-flag receipts", async () => {
+    const { flags, check } = await flagSetup("Um\n\nDois");
+    const input = flagAnswers(flags);
+    const first = await sendFlags(check!.lease, input), before = await counts();
+    expect(first).toEqual({ status: "received", lease: check!.lease, receipts: flags.map(id => ({ flag: id, receipt: expect.any(Number) })) });
+    expect(await sendFlags(check!.lease, [...input].reverse())).toEqual(first);
+    expect(await sendFlags(check!.lease, flagAnswers(flags, "a"))).toEqual({ status: "bad_submission", field: "flags" });
+    expect(await counts()).toEqual(before);
+  });
+  it("A flag check cannot be returned for boundary and a returned round is not offered again", async () => {
+    const { check, s } = await flagSetup();
+    expect(await returnLease(db, "reader-c", check!.lease, "boundary")).toEqual({ status: "bad_submission", field: "reason" });
+    expect(await returnLease(db, "reader-c", check!.lease, "other")).toEqual({ status: "returned" });
+    await fixtures.deskReply(s.c, "ask", {}, 200, "no_work");
+  });
+  it("Flag checks use the single rate and accept only passing work events", () => {
+    expect(pointsPerUnit("flag_check")).toBe(3);
+    expect(acceptance("flag_check", { kind: "work", action: "flag_check", result: "passed_checks" })).toBe("now");
+    for (const event of [{ kind: "decision", action: "flag_check", result: "passed_checks" },
+      { kind: "work", action: "arbitration", result: "passed_checks" }, { kind: "work", action: "flag_check" },
+      { kind: "work", action: "flag_check", result: "failed_checks" }]) expect(acceptance("flag_check", event)).toBe("none");
+  });
+  it("English and Git preserve check readers and a person's cannot-tell check exactly", async () => {
+    const { flags, check, doc, s, source } = await flagSetup("Papel cobre\n\nPapel prata");
+    await sendFlags(check!.lease, [{ id: flags[0], answer: "arbiter" },
+      { id: flags[1], answer: "cannot_tell", reason: "Meaning remains ambiguous." }]);
+    // A separate person decides after the checker could not tell.
+    await crashTestDummy("flag-decider");
+    expect(await decideFlag(db, { flag: flags[1], decision: randomId(16), person: "flag-decider", lang: "pt",
+      answer: "text", text: "Silver paper written" })).toMatchObject({ status: "decided" });
+    await db.prepare("UPDATE people SET handle = 'flag_decider' WHERE id = 'flag-decider'").run();
+    await publicationMetadata({ ...s, source }, doc);
+    const english = (await englishDocument(db, env.SCANS, doc.document))!;
+    expect(english[0].evidence.decision).toMatchObject({ agent: "reader-c", model: "claude-opus-5-5", answer: "arbiter" });
+    expect(english[1].evidence.decision).toMatchObject({ person: "flag-decider", answer: "text", text: "Silver paper written", check: {
+      event: expect.any(Number), agent: "reader-c", model: "claude-opus-5-5", answer: "cannot_tell", reason: "Meaning remains ambiguous.",
+    } });
+    const packed = await bundle(env, doc.document);
+    expect(packed).not.toHaveProperty("refused");
+    if ("refused" in packed) throw new Error(packed.refused);
+    const audit = JSON.parse(new TextDecoder().decode(packed.files.find(f => f.path.endsWith(".audit.json"))!.bytes));
+    const checker = Object.keys(audit.readers).find(id => audit.readers[id].model === "claude-opus-5-5")!;
+    const blocks = audit.english.blocks;
+    const expected = english.map((block, n) => ({ id: block.id, lines: block.lines, sha256: block.sha256,
+      a: ["Papel cobre A", "Papel prata A"][n], a_receipt: block.evidence.a.passage_sha256,
+      b: ["Papel cobre B", "Papel prata B"][n], b_receipt: block.evidence.b.passage_sha256,
+      arbiter: ["Papel cobre English", "Papel prata English"][n], arbiter_receipt: block.evidence.arbiter.passage_sha256,
+      question: "Which paper colour is written?", lang: "pt",
+      ...(n === 0 ? { answer: "arbiter", reader: checker } : { answer: "text", text: "Silver paper written", by: "flag_decider",
+        check: { reader: checker, answer: "cannot_tell", reason: "Meaning remains ambiguous." } }),
+    }));
+    expect(blocks).toEqual(expected);
+    expect(audit.deciders).toEqual(["flag_decider"]);
+    expect(audit.readers[checker].owner).toBe("owner_c_handle");
+    expect(audit.readers[checker].family).toBe("claude");
   });
 });

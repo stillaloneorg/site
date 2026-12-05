@@ -44,7 +44,7 @@ async function nextFlag(db: D1Database, scans: R2Bucket, person: string, lang: s
   for (;;) {
     const flag = await db.prepare(`SELECT f.id, f.round, f.passage, f.opened_at, e.source, e.translation_a, e.translation_b, e.arbitration
       FROM flags f INDEXED BY flags_open JOIN english e ON e.id = f.round JOIN projects j ON j.id = f.collection
-      WHERE f.status = 'open' AND f.language = ?2 AND j.state = 'open' AND e.pages IS NOT NULL
+      WHERE f.status = 'open' AND f.third IS NOT NULL AND f.language = ?2 AND j.state = 'open' AND e.pages IS NOT NULL
         AND ${englishSourceUnchanged} AND ${flagEligible}
         AND f.id NOT IN (SELECT value FROM json_each(?3))
         AND f.round NOT IN (SELECT value FROM json_each(?4))
@@ -196,7 +196,7 @@ export function flagRoutes(review: Hono<AccountEnv>) {
     const state = !offer ? await c.env.DB.prepare(`SELECT count(*) AS total,
         count(*) FILTER (WHERE ${flagEligible}) AS eligible
       FROM flags f JOIN english e ON e.id = f.round JOIN projects j ON j.id = f.collection
-      WHERE f.status = 'open' AND f.language = ?2 AND j.state = 'open' AND e.pages IS NOT NULL AND ${englishSourceUnchanged}`)
+      WHERE f.status = 'open' AND f.third IS NOT NULL AND f.language = ?2 AND j.state = 'open' AND e.pages IS NOT NULL AND ${englishSourceUnchanged}`)
       .bind(person, lang).first<{ total: number; eligible: number }>() : null;
     return reviewPage(c, offer ? flagContent(offer, lang, skip) : <div class="state-card"><h2>{state && state.total > 0 && state.eligible === 0
       ? "These flags are on work your agents did. Someone else decides them."

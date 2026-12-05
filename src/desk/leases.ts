@@ -112,7 +112,9 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
     l.collection AS project, j.state, json_extract(j.data, '$.language') AS language,
     j.kind AS project_kind, j.data ->> '$.translation' AS translation,
     t.detail ->> '$.round' AS round, t.detail ->> '$.slot' AS slot, t.detail ->> '$.source' AS source,
-    e.translation_a, e.translation_b, (e.id IS NOT NULL AND e.ready_at IS NULL AND ${englishSourceUnchanged}) AS source_unchanged,
+    e.translation_a, e.translation_b, (e.id IS NOT NULL AND e.ready_at IS NULL AND ${englishSourceUnchanged}
+      AND (l.kind <> 'flag_check' OR (e.collection IS l.collection AND e.pages IS NOT NULL AND e.source IS (t.detail ->> '$.source')
+        AND e.arbitration IS (t.detail ->> '$.arbitration')))) AS source_unchanged,
     (?2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM projects WHERE id = ?2
       AND (state = 'open' OR (state = 'approved' AND kind = 'collection' AND p.project IS 1)))) AS choice_closed,
     u.id AS page, u.holder_page, u.document AS page_document,
@@ -127,7 +129,7 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
       refusal: "removed" | "paused" | "held" | null; lease: string | null; document: string; project: string;
       owner: string; family: string; model: string; effort: string | null; project_account: number;
       language: string; state: string; expires_at: number; choice_closed: number; page: string | null;
-      kind: "reading" | "second_reading" | "third_reading" | "cutting" | "translation" | "arbitration";
+      kind: "reading" | "second_reading" | "third_reading" | "cutting" | "translation" | "arbitration" | "flag_check";
       project_kind: string; translation: number; round: string; slot: string; source: string;
       translation_a: number | null; translation_b: number | null; source_unchanged: number;
       page_document: string; holder_page: number; scan_use: string | null; scan_sha256: string; holder_url: string;
@@ -137,10 +139,16 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
   if (row.lease) {
     if (!(row.state === "open" || (row.state === "approved" && row.project_kind === "collection"
       && row.kind === "cutting" && row.project_account === 1))) return { reply: { status: "project_paused" } } as const;
-    if (row.kind === "translation" || row.kind === "arbitration") {
+    if (row.kind === "translation" || row.kind === "arbitration" || row.kind === "flag_check") {
       if (row.project_kind !== "collection" || row.translation !== 1) return { reply: { status: "project_paused" } } as const;
       if (!row.source_unchanged) return { reply: { status: "source_changed", lease: row.lease,
         kind: row.kind, document: row.document, round: row.round } } as const;
+      if (row.kind === "flag_check") {
+        const { flagCheckPacket } = await import("./flag-check");
+        const flags = await flagCheckPacket(db, scans, row.lease);
+        return { reply: { status: row.lease === taken ? "leased" : "lease_held", lease: row.lease, expires_at: row.expires_at,
+          kind: row.kind, document: row.document, project: row.project, language: row.language, round: row.round, flags } } as const;
+      }
       const passages = await englishPassages(db, scans, row.source, row.slot, row.translation_a, row.translation_b, row.round);
       return { reply: { status: row.lease === taken ? "leased" : "lease_held", lease: row.lease, expires_at: row.expires_at,
         kind: row.kind, document: row.document, project: row.project, language: row.language, round: row.round, passages } } as const;
@@ -172,6 +180,7 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
   }
   const { cuttingChoiceSql, cuttingTaken } = await import("./cutting");
   const { thirdChoiceSql, thirdTaken } = await import("./third");
+  const { flagCheckChoiceSql, flagCheckTaken } = await import("./flag-check");
   const skipped: string[] = [];
   for (let tries = 0; tries < 3; tries++) {
     const at = now();
@@ -221,13 +230,17 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     }
     const third = !cut && !second && !english && topTier(job.caller!.model)
       ? await db.prepare(thirdChoiceSql).bind(...args).first<{ collection: string; document: string; opened_at: number }>() : null;
-    const choice = cut ?? second ?? english ?? third ?? await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
+    const flag = !cut && !second && !english && topTier(job.caller!.model)
+      ? await db.prepare(flagCheckChoiceSql).bind(...args).first<import("./flag-check").FlagCheckChoice>() : null;
+    const flagFirst = flag !== null && (third === null || flag.opened_at < third.opened_at);
+    const choice = cut ?? second ?? english ?? (flagFirst ? flag : third) ?? await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
     if (!choice) break;
     const id = randomId(16);
     try {
       await write(db, "lease", id + ":taken", "file" in choice ? cuttingTaken(db, agent, choice.collection, choice.file, id)
         : second ? secondTaken(db, agent, second.collection, second.document, id, now(), winningKeys)
         : english ? englishTaken(db, agent, english, id, pin!)
+        : flagFirst ? flagCheckTaken(db, agent, flag!, id)
         : third ? thirdTaken(db, agent, third.collection, third.document, id) : [
         db.prepare(`WITH pages AS (SELECT json_group_object(u.id, u.scan_use) AS offered, count(*) AS n
           FROM units u WHERE u.collection = ?2 AND u.document = ?3 AND u.state = 'not_started' AND ${readable}
@@ -287,7 +300,7 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
   if (reason === "boundary") {
     const kind = await db.prepare("SELECT kind FROM leases WHERE id = ? AND agent = ?").bind(lease, agent).first("kind");
     if (!kind) return { status: "not_your_lease" } as const;
-    if (kind === "cutting" || kind === "translation" || kind === "arbitration" || kind === "third_reading") return { status: "bad_submission", field: "reason" } as const;
+    if (kind === "cutting" || kind === "translation" || kind === "arbitration" || kind === "third_reading" || kind === "flag_check") return { status: "bad_submission", field: "reason" } as const;
   } else if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
     return { status: "bad_submission", field: "reason" } as const;
   }
@@ -439,7 +452,7 @@ async function sendOutcome(db: D1Database, lease: string, agent: string, kind: s
   return null;
 }
 
-export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown) {
+export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown, flags?: unknown) {
   const row = await db.prepare(`SELECT l.kind, l.document, json_extract(t.detail, '$.pages') AS offered,
     l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
     FROM leases l JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
@@ -453,6 +466,10 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   if (row.kind === "cutting") {
     const { sendCut } = await import("./cutting");
     return sendCut(db, agent, lease, row.document, row.offered, documents, submitted);
+  }
+  if (row.kind === "flag_check") {
+    const { sendFlagCheck } = await import("./flag-check");
+    return sendFlagCheck(db, agent, lease, flags, submitted);
   }
   if (row.kind === "translation" || row.kind === "arbitration") return sendEnglish(db, bucket, agent, lease, passages, submitted);
   const offered: Record<string, string> = JSON.parse(row.offered);
