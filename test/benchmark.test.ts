@@ -481,7 +481,7 @@ it("Anonymous rendering needs no D1 and stays within D-16", async () => {
     fetch.mockRestore();
   }
   const resources = await elements(html, "script, link, img, source");
-  const scripts = resources.filter(el => el.tag === "script");
+  const scripts = resources.filter(el => el.tag === "script" && el.attrs.type !== "application/ld+json");
   expect(scripts).toHaveLength(1);
   expect(scripts[0].attrs.src).toBeUndefined();
   expect(encoder.encode(scripts[0].text).byteLength).toBeLessThanOrEqual(1024);

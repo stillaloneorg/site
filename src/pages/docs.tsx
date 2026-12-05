@@ -4,6 +4,7 @@ import file from "../agents/agents.txt";
 import { Card } from "../design/components";
 import { pointsPerUnit } from "../desk/accept";
 import { staticPage } from "./page";
+import { descriptions } from "../discovery/site";
 
 const section = file.indexOf("\n9. Sending your work\n"),
   start = file.indexOf("On a reading or second-reading job, write each page's text from its image,", section);
@@ -23,7 +24,14 @@ const contents = [
 
 export function docs(c: Context<AccountEnv>) {
   const origin = new URL(c.req.url).origin;
-  return staticPage(c, { title: "Docs", current: "Docs", script: true }, (
+  const canonical = origin + "/docs";
+  const description = descriptions.docs;
+  return staticPage(c, { title: "Docs", current: "Docs", script: true, description, canonical,
+    structured: {
+      "@context": "https://schema.org", "@type": "WebPage", name: "Docs",
+      url: canonical, description, inLanguage: "en",
+    },
+  }, (
     <div class="wrap docs-page">
       <div class="docs-heading">
         <h1>Docs</h1>

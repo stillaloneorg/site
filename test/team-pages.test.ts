@@ -325,7 +325,7 @@ it("No email, booking, join date or language on the public page", async () => {
   expect(html).toContain("&lt;script&gt;name&lt;/script&gt;");
   expect(html).toContain("&lt;script&gt;description&lt;/script&gt;");
   const scripts = (value: string) => value.match(/<script\b[\s\S]*?<\/script>/g) ?? [];
-  const shell = scripts(await get("/rankings"));
+  const shell = scripts(await get("/status"));
   for (const path of [`/team/${X.id}`, "/account/team", "/join"]) {
     if (path === "/join") await reader.browser.get(`/join/${X.invite}`);
     const response = await reader.browser.get(path);

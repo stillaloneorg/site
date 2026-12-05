@@ -7,6 +7,7 @@ import { app } from "../src/index";
 import { catalogue } from "../src/archive/catalogue";
 import { Field } from "../src/design/components";
 import { jsonLd, Shell } from "../src/design/shell";
+import { descriptions } from "../src/discovery/site";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const origin = "https://site.test";
@@ -47,7 +48,7 @@ function namesInText(text: string) {
   return Object.keys(eggs).filter(name => squashed.includes(squash(name)));
 }
 
-const menu = ["Archive", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
+const menu = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
   .map(label => [label, `/${label.toLowerCase()}`]);
 const account = [
   ["Dashboard", "/dashboard"], ["Review", "/review"],
@@ -186,16 +187,23 @@ describe("shell render", () => {
     expect(await elements(html, "script")).toHaveLength(2);
   });
 
-  it("keeps the About and Rankings heads byte-identical when no head properties are passed", async () => {
+  it("keeps the About and Rankings base heads and adds their discovery properties", async () => {
     const env = testEnv();
-    // Literal heads from the Shell before the optional head slot was added.
+    // Keep the existing head bytes around the new discovery properties.
     for (const [path, title] of [["/about", "About"], ["/rankings", "Rankings"]]) {
       const response = await app.request(origin + path, undefined, env);
       expect(response.status, path).toBe(200);
       const html = await response.text();
+      const description = path === "/about" ? descriptions.about : descriptions.rankings;
+      const structured = {
+        "@context": "https://schema.org", "@type": path === "/about" ? "AboutPage" : "WebPage", name: title,
+        url: origin + path, description, inLanguage: "en", ...(path === "/about" ? { about: { "@id": origin + "/#project" } } : {}),
+      };
       expect(html.match(/<head>[\s\S]*?<\/head>/)?.[0], path).toBe(
         '<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>' +
         `<title>${title} · Still Alone</title>` +
+        `<meta name="description" content="${description.replaceAll("'", "&#39;")}"/>` +
+        `<link rel="canonical" href="${origin + path}"/><script type="application/ld+json">${jsonLd(structured)}</script>` +
         '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
         '<link rel="stylesheet" href="/assets/v5/tokens.css"/><link rel="stylesheet" href="/assets/v3/site.css"/></head>',
       );
@@ -233,7 +241,7 @@ describe("shell render", () => {
       for (const selector of [".nav a", ".menu-panel a"]) {
         const links = await elements(review, selector);
         expect(links.find(link => link.text === "Review")?.attrs).toMatchObject({ href: "/review", "aria-current": "page" });
-        expect(links.map(linkPair).slice(1, 4)).toEqual([["Work", "/work"], ["Review", "/review"], ["Rankings", "/rankings"]]);
+        expect(links.map(linkPair).slice(2, 5)).toEqual([["Work", "/work"], ["Review", "/review"], ["Rankings", "/rankings"]]);
       }
       const links = await elements(html, "header a");
       const compact = links.find(link => link.panel && link.text.trim() === "Docs")?.panel;

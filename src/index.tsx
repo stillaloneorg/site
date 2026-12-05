@@ -3,12 +3,11 @@ import { jsxRenderer } from "hono/jsx-renderer";
 
 const app = new Hono<{ Bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv }>();
 
-app.use("*", async (c, next) => {
-  await next();
-  if (c.env.ENVIRONMENT !== "production") {
-    c.header("X-Robots-Tag", "noindex, nofollow");
-  }
-});
+// add-discoverability
+import { indexing } from "./discovery/indexing";
+
+app.use("*", indexing);
+// end add-discoverability
 
 // row 33: tracking and consent
 import { postGuards } from "./accounts/routes";
@@ -135,6 +134,21 @@ import { analytics } from "./analytics/page";
 
 app.get("/analytics", analytics);
 // end row 24
+
+// add-discoverability
+import { robots } from "./discovery/robots";
+import { scoreboardCsv } from "./benchmark/page";
+
+app.get("/robots.txt", robots);
+app.get("/logo.svg", async (c) => {
+  const response = await c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url)));
+  return new Response(response.body, {
+    status: response.status,
+    headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" },
+  });
+});
+app.get("/benchmark/scoreboard.csv", scoreboardCsv);
+// end add-discoverability
 
 // row 25: static pages
 import { pages, notFoundHandler, errorHandler } from "./pages/routes";

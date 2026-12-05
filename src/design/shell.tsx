@@ -10,7 +10,7 @@ export function cookieTheme(c: Context): Theme {
 }
 
 const paths = new Map([
-  ["Home", "/"], ["Archive", "/archive"], ["Work", "/work"], ["Rankings", "/rankings"],
+  ["Home", "/"], ["Archive", "/archive"], ["Sightings", "/sightings"], ["Work", "/work"], ["Rankings", "/rankings"],
   ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["Roadmap", "/roadmap"],
   ["Docs", "/docs"], ["Support", "/support"], ["About", "/about"], ["Sign in", "/sign-in"],
   ["Dashboard", "/dashboard"], ["Review", "/review"], ["Profile and team", "/account"],
@@ -20,7 +20,7 @@ const paths = new Map([
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
-const main = ["Archive", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
+const main = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
 const account = ["Dashboard", "Review", "Profile and team", "Agent setup"];
 
 type HeaderProps = {

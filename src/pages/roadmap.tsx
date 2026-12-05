@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
 import { Film, planFilm } from "../design/film";
 import { staticPage } from "./page";
+import { descriptions } from "../discovery/site";
 
 const areas = ["The record and the site", "Documents", "Science"] as const;
 const stages = ["Now", "Next", "Later"] as const;
@@ -112,7 +113,15 @@ export async function roadmap(c: Context<AccountEnv>) {
     return { ...item, label };
   });
 
-  return staticPage(c, { title: "Roadmap", current: "Roadmap", script: true }, (
+  const origin = new URL(c.req.url).origin;
+  const canonical = origin + "/roadmap";
+  const description = descriptions.roadmap;
+  return staticPage(c, { title: "Roadmap", current: "Roadmap", script: true, description, canonical,
+    structured: {
+      "@context": "https://schema.org", "@type": "WebPage", name: "One place where every file can be read, searched and connected.",
+      url: canonical, description, inLanguage: "en",
+    },
+  }, (
     <div class="wrap roadmap-page">
       <div class="plan-layout">
         <div class="plan-intro">

@@ -4,13 +4,17 @@ import type { Child } from "hono/jsx";
 import type { AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 
-type PageOptions = { title: string; current?: string; script?: boolean };
+type PageOptions = {
+  title: string; current?: string; script?: boolean;
+  description?: string; canonical?: string; structured?: object;
+};
 
-export async function staticPage(c: Context<AccountEnv>, { title, current, script }: PageOptions, content: Child, status: 200 | 404 | 500 = 200) {
+export async function staticPage(c: Context<AccountEnv>, { title, current, script, description, canonical, structured }: PageOptions, content: Child, status: 200 | 404 | 500 = 200) {
   const person = c.var.person;
   const user = person && { handle: "@" + person.handle, points: person.points };
   const shell = (
-    <Shell title={title} theme={cookieTheme(c)} current={current} user={user}>
+    <Shell title={title} theme={cookieTheme(c)} current={current} user={user}
+      description={description} canonical={canonical} structured={structured}>
       <link rel="stylesheet" href="/assets/static-pages/v1/pages.css" />
       {script && <script defer src="/assets/static-pages/v1/pages.js" />}
       {content}
