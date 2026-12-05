@@ -47,15 +47,21 @@ function render(r: Rails) {
   return jsx(GiveMoney, { rails: r, hosts: testHosts }).toString();
 }
 
+function decode(s: string) {
+  return s.replaceAll("&#39;", "'").replaceAll("&quot;", '"')
+    .replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+}
+
 // Use the Workers HTML parser, including for boolean input attributes and nested link text.
 async function elements(html: string, selector: string) {
   const matches: { tag: string; attrs: Record<string, string>; text: string }[] = [];
   await new HTMLRewriter().on(selector, {
     element(el) {
-      matches.push({ tag: el.tagName, attrs: Object.fromEntries(el.attributes), text: "" });
+      matches.push({ tag: el.tagName, attrs: Object.fromEntries(Array.from(el.attributes, ([name, value]) => [name, decode(value)])), text: "" });
     },
     text(chunk) { matches[matches.length - 1].text += chunk.text; },
   }).transform(new Response(html)).text();
+  for (const match of matches) match.text = decode(match.text);
   return matches;
 }
 
@@ -64,12 +70,62 @@ async function text(html: string) {
 }
 
 function mailParams(href: string) {
-  // Hono escapes the query separator in HTML; accept either parser representation.
-  return new URL(href.replaceAll("&amp;", "&")).searchParams;
+  return new URL(href).searchParams;
 }
 
 function values(r: Rails) {
   return [r.stripe, r.patreon, r.buymeacoffee, ...Object.values(r.addresses)];
+}
+
+function railsProblems(r: { staging: Rails; production: Rails }, h: Hosts): string[] {
+  const problems: string[] = [];
+  const setValues: string[][] = [];
+  for (const environment of ["staging", "production"] as const) {
+    const block = r[environment];
+    if (values(block).length !== 16) problems.push(`${environment}: expected 16 entries`);
+    const set: string[] = [];
+    for (const key of ["stripe", "patreon", "buymeacoffee"] as const) {
+      const entry = block[key];
+      if (entry !== UNSET) {
+        if (readyLink(entry, h[key], key === "stripe" ? "donorTypesAmount" : "projectPage") !== entry.url) {
+          problems.push(`${environment}.${key}: invalid link`);
+        }
+        set.push(entry.url);
+      }
+    }
+    for (const coin of coins) {
+      const entry = block.addresses[coin.id];
+      if (entry !== UNSET) {
+        if (readyAddress(coin, entry) !== entry.address) problems.push(`${environment}.${coin.id}: invalid address`);
+        set.push(entry.address);
+      }
+    }
+    setValues.push(set);
+  }
+  for (const key of ["patreon", "buymeacoffee"] as const) {
+    if (r.staging[key] !== UNSET) problems.push(`staging.${key}: must stay UNSET`);
+  }
+  for (const value of setValues[0].filter(value => setValues[1].includes(value))) {
+    problems.push(`staging and production share a value: ${value}`);
+  }
+  return problems;
+}
+
+function supporterProblems(list: readonly Supporter[]): string[] {
+  const problems: string[] = [];
+  for (const [index, row] of list.entries()) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date)) problems.push(`${index}: invalid date`);
+    if (!["money", "documents", "knowledge", "time"].includes(row.help)) problems.push(`${index}: invalid help`);
+    if (!(row.name === null || (typeof row.name === "string" && row.name.trim().length > 0 && !row.name.includes("@")))) {
+      problems.push(`${index}: invalid name`);
+    }
+    if (!Object.keys(row).every(key => ["date", "name", "help", "crypto"].includes(key))) problems.push(`${index}: unexpected field`);
+    if (row.crypto !== undefined) {
+      if (row.crypto !== true) problems.push(`${index}: invalid crypto`);
+      if (row.name !== null) problems.push(`${index}: crypto must be anonymous`);
+    }
+  }
+  return problems;
 }
 
 describe("row 28: money surface", () => {
@@ -182,15 +238,20 @@ describe("row 28: money surface", () => {
   });
 
   it("A look-alike host is refused", async () => {
-    for (const url of ["https://give.example.net/p", "https://xgive.example/p", "https://give.example:8443/p"]) {
-      const html = await render(withRails({ patreon: { url, projectPage: true } }));
+    for (const url of [
+      "https://give.example.net/p", "https://xgive.example/p", "https://give.example:8443/p",
+      "https:www.give.example/p", "https://www.give.example:443/p", "https://WWW.GIVE.EXAMPLE/p", " https://www.give.example/p",
+    ]) {
+      const html = await render(withRails({ patreon: { url, projectPage: true }, addresses: { btc } }));
       expect(html).not.toContain("Open our Patreon");
-      expect(await text(html)).toBe("Giving is not open yet.");
+      expect(await elements(html, ".pv-panel")).toHaveLength(0);
+      expect(await elements(html, "li.coin")).toHaveLength(1);
+      expect((await elements(html, "code.coin-a"))[0].text).toBe(btc.address);
     }
     const html = await render(withRails({ patreon: { url: "https://www.give.example/p", projectPage: true } }));
     expect((await elements(html, ".gp-give"))[0].attrs.href).toBe("https://www.give.example/p");
     expect(html).toContain("Open our Patreon");
-    expect(readyLink({ url: "https://GIVE.EXAMPLE/p", projectPage: true }, ["GIVE.EXAMPLE"], "projectPage")).toBe("https://GIVE.EXAMPLE/p");
+    expect(readyLink({ url: "https://give.example/p", projectPage: true }, ["GIVE.EXAMPLE"], "projectPage")).toBe("https://give.example/p");
   });
 
   it("Address checks", async () => {
@@ -241,8 +302,10 @@ describe("row 28: money surface", () => {
       "Send only USDC on the Algorand network.",
     ]);
     const all = allUnset();
-    for (const coin of coins) all.addresses[coin.id] = coin.id === "zec" ? zec : {
-      address: `TESTCOIN${coin.id.replaceAll("-", "")}0000`, receivesOnNetwork: true,
+    const addresses = coins.map((coin, index) => `${coin.id === "zec" ? "zs1" : "TEST"}COIN${index}0000`);
+    for (const [index, coin] of coins.entries()) all.addresses[coin.id] = {
+      address: addresses[index], receivesOnNetwork: true,
+      ...(coin.id === "zec" ? { noTransparentReceiver: true as const } : {}),
       ...(coin.id === "usdc-algorand" ? { optedInToUsdc: true as const } : {}),
     };
     const full = await render(all);
@@ -265,6 +328,11 @@ describe("row 28: money surface", () => {
     ];
     expect(coins.map(coin => `Send only ${coin.ticker} on ${coin.network}.`)).toEqual(expected);
     expect((await elements(full, ".coin-net")).map(el => el.text)).toEqual(expected);
+    const coinRows = await elements(full, "li.coin");
+    for (const [index, row] of coinRows.entries()) {
+      expect(row.text).toContain(addresses[index]);
+      expect(row.text).toContain(expected[index]);
+    }
     expect(readyRails(all, testHosts).coins.map(({ coin }) => coin.id)).toEqual(coins.map(coin => coin.id));
     const rows = await elements(full, ".coin-n");
     expect(rows.map(el => el.text)).toEqual([
@@ -279,32 +347,18 @@ describe("row 28: money surface", () => {
   });
 
   it("The shipped file is consistent", () => {
-    const setValues: string[][] = [];
+    expect(railsProblems(rails, hosts)).toEqual([]);
     for (const block of [rails.staging, rails.production]) {
-      expect(values(block)).toHaveLength(16);
       for (const entry of values(block)) expect(entry).toBe(UNSET);
-      const set: string[] = [];
-      for (const key of ["stripe", "patreon", "buymeacoffee"] as const) {
-        const entry = block[key];
-        if (entry !== UNSET) {
-          expect(readyLink(entry, hosts[key], key === "stripe" ? "donorTypesAmount" : "projectPage")).toBe(entry.url);
-          set.push(entry.url);
-        }
-      }
-      for (const coin of coins) {
-        const entry = block.addresses[coin.id];
-        if (entry !== UNSET) {
-          expect(readyAddress(coin, entry)).toBe(entry.address);
-          set.push(entry.address);
-        }
-      }
-      setValues.push(set);
     }
-    expect(rails.staging.patreon).toBe(UNSET);
-    expect(rails.staging.buymeacoffee).toBe(UNSET);
-    expect(setValues[0].filter(value => setValues[1].includes(value))).toEqual([]);
     expect(hosts).toEqual({ stripe: [], patreon: ["patreon.com", "www.patreon.com"], buymeacoffee: ["buymeacoffee.com"] });
     expect(source.match(/PLACEHOLDER — UNSET/g)).toHaveLength(32);
+    expect(railsProblems({ staging: allUnset(), production: withRails({ stripe: { url: "https://pay.example/x", donorTypesAmount: true } }) }, hosts))
+      .toEqual(["production.stripe: invalid link"]);
+    expect(railsProblems({ staging: withRails({ addresses: { btc } }), production: withRails({ addresses: { btc } }) }, hosts))
+      .toEqual([`staging and production share a value: ${btc.address}`]);
+    expect(railsProblems({ staging: withRails({ patreon: { url: "https://www.patreon.com/project", projectPage: true } }), production: allUnset() }, hosts))
+      .toEqual(["staging.patreon: must stay UNSET"]);
   });
 
   it("railsFor selects only the named environment", () => {
@@ -330,8 +384,19 @@ describe("row 28: money surface", () => {
   it("The chosen subject reaches the draft", async () => {
     const html = await jsx(Underwrite, {}).toString();
     const links = await elements(html, ".uw-links a");
-    expect(underwriteSubjects).toEqual(["the timeline", "the map", "the search", "one country’s archive"]);
-    expect(links.map(el => el.text)).toEqual(underwriteSubjects.map(subject => `Write to the founder about ${subject}`));
+    expect(underwriteSubjects).toEqual(["the timeline", "the map", "the search", "one country's archive"]);
+    expect(links.map(el => el.text)).toEqual([
+      "Write to the founder about the timeline",
+      "Write to the founder about the map",
+      "Write to the founder about the search",
+      "Write to the founder about one country's archive",
+    ]);
+    expect(links.map(el => mailParams(el.attrs.href).get("subject"))).toEqual([
+      "Underwrite a build: the timeline",
+      "Underwrite a build: the map",
+      "Underwrite a build: the search",
+      "Underwrite a build: one country's archive",
+    ]);
     expect(links).toHaveLength(4);
     for (const [index, subject] of underwriteSubjects.entries()) {
       const href = links[index].attrs.href;
@@ -388,8 +453,6 @@ describe("row 28: money surface", () => {
     expect(html).not.toMatch(/@|\$|USD|Stripe|Patreon|Buy Me a Coffee|tier/);
     const four: Supporter[] = [...list, { date: "2026-12-04", name: null, help: "time" }];
     expect(latestSupporters(four)).toEqual(four.slice(1));
-    expect(latestSupporters(four, 2)).toEqual(four.slice(2));
-    expect(latestSupporters(four, 0)).toEqual([]);
     expect(latestSupporters([])).toEqual([]);
     expect(four).toEqual([...list, { date: "2026-12-04", name: null, help: "time" }]);
     const anonymous = await jsx(SupportersList, { list: [four[3]] }).toString();
@@ -401,15 +464,11 @@ describe("row 28: money surface", () => {
   });
 
   it("The shipped supporters rows have only valid listing values", () => {
-    for (const row of supporters) {
-      expect(row.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(["money", "documents", "knowledge", "time"]).toContain(row.help);
-      expect(row.name === null || (typeof row.name === "string" && row.name.trim().length > 0 && !row.name.includes("@"))).toBe(true);
-      expect(Object.keys(row).every(key => ["date", "name", "help", "crypto"].includes(key))).toBe(true);
-      if (row.crypto !== undefined) {
-        expect(row.crypto).toBe(true);
-        expect(row.name).toBeNull();
-      }
-    }
+    expect(supporterProblems(supporters)).toEqual([]);
+    const row: Supporter = { date: "2026-12-05", name: null, help: "money" };
+    expect(supporterProblems([{ ...row, date: "2026-1-5" }])).toEqual(["0: invalid date"]);
+    expect(supporterProblems([{ ...row, name: "@someone" }])).toEqual(["0: invalid name"]);
+    expect(supporterProblems([{ ...row, name: "" }])).toEqual(["0: invalid name"]);
+    expect(supporterProblems([{ ...row, help: "cash" } as unknown as Supporter])).toEqual(["0: invalid help"]);
   });
 });

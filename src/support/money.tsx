@@ -76,10 +76,10 @@ export function ReturnNotice() {
   return <Notice kind="tinted">Thank you. If you are not sure your payment went through, write to <a href="mailto:firstcontact@stillalone.org">firstcontact@stillalone.org</a> before trying again.</Notice>;
 }
 
-export const underwriteSubjects = ["the timeline", "the map", "the search", "one country’s archive"] as const;
+export const underwriteSubjects = ["the timeline", "the map", "the search", "one country's archive"] as const;
 
 function mail(subject: string, body: string) {
-  return `mailto:firstcontact@stillalone.org?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return `mailto:firstcontact@stillalone.org?subject=${encodeURIComponent(subject).replace(/'/g, "%27")}&body=${encodeURIComponent(body).replace(/'/g, "%27")}`;
 }
 
 export function underwriteMail(subject: (typeof underwriteSubjects)[number]) {
@@ -113,6 +113,6 @@ export function SupportersList({ list }: { list: readonly Supporter[] }) {
   </table></div>;
 }
 
-export function latestSupporters(list: readonly Supporter[], count = 3) {
-  return count > 0 ? list.slice(-count) : [];
+export function latestSupporters(list: readonly Supporter[]) {
+  return list.slice(-3);
 }

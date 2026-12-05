@@ -110,8 +110,8 @@ export function readyLink(entry: unknown, allowed: readonly string[], field: "do
   if (!object(entry) || entry[field] !== true || typeof entry.url !== "string") return null;
   try {
     const url = new URL(entry.url);
-    if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
-    return allowed.some(host => host.toLowerCase() === url.hostname.toLowerCase()) ? entry.url : null;
+    if (url.protocol !== "https:" || url.username || url.password || url.port || entry.url !== url.href) return null;
+    return allowed.some(host => host.toLowerCase() === url.hostname.toLowerCase()) ? url.href : null;
   } catch {
     return null;
   }
