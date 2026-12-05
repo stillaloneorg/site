@@ -24,7 +24,8 @@ function available(at: string, agent: string) {
       AND l.ended_at IS NULL AND l.expires_at > ${at})
     AND NOT EXISTS (SELECT 1 FROM leases r INDEXED BY leases_document
       JOIN events ended ON ended.kind = 'lease' AND ended.idem_key = r.id || ':ended'
-      WHERE r.document = 'description/' || c.document AND r.agent = ${agent} AND ended.action = 'returned')`;
+      WHERE r.document = 'description/' || c.document AND r.agent = ${agent} AND ended.action = 'returned'
+        AND ended.detail ->> '$.reason' IN ('unreadable', 'out_of_time', 'other'))`;
 }
 const readers = `LEFT JOIN events ra ON ra.id = c.a_event AND ra.kind = 'lease' AND ra.action = 'submitted'
   LEFT JOIN events rb ON rb.id = c.b_event AND rb.kind = 'lease' AND rb.action = 'submitted'`;

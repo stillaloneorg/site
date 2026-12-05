@@ -982,6 +982,16 @@ describe("document descriptions: check job", () => {
     const other = await f().agent("next-check-agent", "check-owner", "claude", "claude-fable-5-2");
     expect(await f().deskReply(other)).toMatchObject({ kind: "description_check", document });
   });
+  it("a check the sweep returned for a project pause is offered to the same agent again", async () => {
+    await source(); const job = await f().deskReply(checker);
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+    expect(await moonDust(db, Math.floor(Date.now() / 1000))).toBe(1);
+    expect(await rows("SELECT detail ->> '$.reason' AS reason FROM events WHERE kind = 'lease' AND idem_key = ?", job.lease + ":ended"))
+      .toEqual([{ reason: "project_paused" }]);
+    await db.prepare("UPDATE projects SET state = 'open' WHERE id = ?").bind(collection).run();
+    const next = await f().deskReply(checker);
+    expect(next).toMatchObject({ kind: "description_check", document }); expect(next.lease).not.toBe(job.lease);
+  });
   it("an expired lease is swept and the check offered again", async () => {
     await source(); const job = await f().deskReply(checker);
     await db.prepare("UPDATE leases SET expires_at = unixepoch() - 1 WHERE id = ?").bind(job.lease).run();
