@@ -954,6 +954,13 @@ describe("Archive Browse and results", () => {
     const words = text(await request());
     expect(words).toContain("— Finished documents unavailable."); expect(words).toContain("— Citation unavailable.");
   });
+  it("B21 a failed registry read leaves a gap, never a zero, in the By collection headings", async () => {
+    await db.prepare("DROP TABLE projects").run();
+    const words = text(await request("/archive?by=collection"));
+    expect(words).toContain("Open now · — ");
+    expect(words).not.toContain("Open now · 0"); expect(words).not.toContain("Catalogued, not open");
+    expect(words).toContain(`Catalogued · the largest, of ${catalogue.meta.primaries}`);
+  });
   it("B06 collection totals enforce the 900 second boundary per field", async () => {
     await progress({ pages_known: 10, pages_settled: 5, documents_known: 4, documents_finished: 2 }, at - 900);
     expect(text(await request())).toContain("Open: 50% settled"); expect(text(await request())).toContain("2 of 4 finished");

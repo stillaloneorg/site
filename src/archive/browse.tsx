@@ -111,9 +111,9 @@ function CollectionRows({ projects, progress, failed }: { projects: Project[]; p
   return <>{failed && <p>— Collection status unavailable.</p>}<div class="ft-wrap"><table class="ft"><thead><tr>
     {["Collection", "Holder", "Years", "Size · language", "State", "Finished"].map((label, index) => <th scope="col" class={index === 5 ? "num" : undefined}>
       <button class="sortb" type="button" data-col-sort={index}>{label}</button></th>)}<th scope="col"><span class="sr-only">Open</span></th>
-  </tr></thead><tbody><tr class="grp"><th colspan={7} scope="colgroup">Open now · {count(projects.length, "collection")}</th></tr>
+  </tr></thead><tbody><tr class="grp"><th colspan={7} scope="colgroup">Open now · {failed ? "—" : count(projects.length, "collection")}</th></tr>
     {projects.map(project => row({ project, primary: primaryOf(project.id) }))}</tbody>
-    <tbody><tr class="grp"><th colspan={7} scope="colgroup">Catalogued, not open · the largest, of {number(catalogue.meta.primaries)} in {countryCount} countries and international bodies</th></tr>
+    <tbody><tr class="grp"><th colspan={7} scope="colgroup">{failed ? "Catalogued" : "Catalogued, not open"} · the largest, of {number(catalogue.meta.primaries)} in {countryCount} countries and international bodies</th></tr>
     {largestRest.map(primary => row({ primary }))}</tbody></table></div><Tiers /></>;
 }
 
