@@ -194,7 +194,11 @@ export class FakeArchive {
       const sha = route.slice(10), text = this.blobs.get(sha);
       if (text === undefined) return new Response(null, { status: 404 });
       const bytes = this.binaryBlobs.get(sha) ?? encoder.encode(text);
-      return Response.json({ sha, encoding: "base64", content: btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")) });
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 8192) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+      }
+      return Response.json({ sha, encoding: "base64", content: btoa(binary) });
     }
     if (method === "POST" && route === "git/blobs") {
       if (body.encoding !== "base64") throw new Error("Expected binary blob");
