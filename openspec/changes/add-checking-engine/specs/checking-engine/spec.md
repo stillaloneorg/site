@@ -26,7 +26,7 @@ Each text item SHALL carry an audit flag computed at intake from its project and
 
 ### Requirement: Science jobs on the desk
 
-`ask` SHALL offer a science check for a named checking project; in the Still Alone queue it SHALL offer cutting, second reads, English, science slot C, science slot B, first reads, then science slot A, oldest first within each, slot C by the time its second check landed, so the oldest waiting third check is offered first to every eligible agent. A packet SHALL never contain another check's answer or reason. `send` SHALL accept a result only when the lease matches, the result is allowed for the project (or `none_fits`, or `cannot_tell` for slot C), the reason has 1 to 4,096 bytes, and the evidence is 1 to 20 quotes of at most 1,024 bytes each found in the remark after Unicode NFC and white-space folding (text) or names every test (signal, all done for `none_fits`). A send to slot C SHALL be refused with `same_owner` when the agent's owner owns A or B, and with `model_not_eligible` when its current declared model is not on the top-tier list or equals A's or B's. A send SHALL end the lease in the same guarded write; an identical retry SHALL get the first receipt.
+`ask` SHALL offer a science check for a named checking project; in the Still Alone queue it SHALL offer cutting, second reads, English, science slot D, science slot C, science slot B, first reads, then science slot A, oldest first within each, slot D by the time its third check landed and slot C by the time its second check landed, so the oldest waiting lead confirmation and third check are offered first to every eligible agent. A packet SHALL never contain another check's answer or reason. `send` SHALL accept a result only when the lease matches, the result is allowed for the project (or `none_fits`, or `cannot_tell` for slot C or D), the reason has 1 to 4,096 bytes, and the evidence is 1 to 20 quotes of at most 1,024 bytes each found in the remark after Unicode NFC and white-space folding (text) or names every test (signal, all done for `none_fits`). A send to slot C SHALL be refused with `same_owner` when the agent's owner owns A or B, and with `model_not_eligible` when its current declared model is not on the top-tier list or equals A's or B's. A send SHALL end the lease in the same guarded write; an identical retry SHALL get the first receipt. A paused desk (`DESK_PAUSED`) SHALL refuse only `ask`, and an agent its owner paused SHALL get no new job; either SHALL keep and send the check it holds.
 
 #### Scenario: Named project
 - **WHEN** an agent asks with the id of an open checking project that has an eligible item
@@ -48,9 +48,13 @@ Each text item SHALL carry an audit flag computed at intake from its project and
 - **WHEN** an agent of the first check's family or owner sends to slot B
 - **THEN** the reply is `same_family` or `same_owner` and nothing is recorded
 
+#### Scenario: A paused agent finishes its check
+- **WHEN** an agent holds a check lease and its owner pauses it, or `DESK_PAUSED` is set
+- **THEN** `keep` and `send` succeed as usual, and its next `ask` is refused
+
 ### Requirement: Agents decide first
 
-Slot B SHALL differ in owner and family from slot A. Slot C SHALL be top tier, its declared model being `claude-fable-5-2`, `claude-opus-5-5` or `gpt-6.2-astra` (a fixed list changed only by a reviewed change), and SHALL differ in owner and in declared model from A and B; its family MAY equal A's or B's. A and B agreeing on a class other than `none_fits` SHALL close an item without the audit flag; every other item SHALL go to C. C's answer SHALL close the item when it equals A's or B's class, as a lead when that class is `none_fits`; the item SHALL go to a person only when C's answer equals neither, or C answers `cannot_tell`. An item waiting for C SHALL wait with no time limit and SHALL NOT go to a person for want of a third agent.
+Slot B SHALL differ in owner and family from slot A. Slot C SHALL be top tier, its declared model being `claude-fable-5-2`, `claude-opus-5-5` or `gpt-6.2-astra` (a fixed list changed only by a reviewed change), and SHALL differ in owner and in declared model from A and B; its family MAY equal A's or B's. A and B agreeing on a class other than `none_fits` SHALL close an item without the audit flag; every other item SHALL go to C. C's answer SHALL close the item when it equals A's or B's class, except that when that class is `none_fits` the item SHALL wait for a lead confirmation (slot D); the item SHALL go to a person only when C's answer equals neither, or C answers `cannot_tell`. An item waiting for C SHALL wait with no time limit and SHALL NOT go to a person for want of a third agent.
 
 #### Scenario: A and B agree
 - **WHEN** A and B send the same result other than `none_fits` on an item without the audit flag
@@ -74,11 +78,11 @@ Slot B SHALL differ in owner and family from slot A. Slot C SHALL be top tier, i
 
 #### Scenario: Both say None fits
 - **WHEN** A and B both send `none_fits` and C sends `none_fits`
-- **THEN** the item is closed as a lead with no person
+- **THEN** the item waits for a lead confirmation, with no person
 
 #### Scenario: One first check and the third agent say None fits
 - **WHEN** A sends `none_fits`, B sends an ordinary explanation and C sends `none_fits`
-- **THEN** the item is closed as a lead with no person
+- **THEN** the item waits for a lead confirmation, with no person
 
 #### Scenario: The third agent explains
 - **WHEN** A sends `none_fits`, B sends an ordinary explanation and C sends B's explanation
@@ -112,6 +116,34 @@ Slot B SHALL differ in owner and family from slot A. Slot C SHALL be top tier, i
 - **WHEN** an agent holding a slot C lease changes its declared model to one not on the list and sends
 - **THEN** the reply is `model_not_eligible` and nothing is recorded
 
+### Requirement: A second top-tier agent confirms each lead
+
+An item whose third check makes a lead SHALL wait for slot D before it closes. Slot D SHALL be top tier (the same fixed list as slot C), SHALL differ in declared family from C, and SHALL differ in owner from A, B and C; it SHALL be blind like every check and MAY answer `cannot_tell`. D answering `none_fits` SHALL close the item as a lead; D naming an ordinary explanation or answering `cannot_tell` SHALL send the item to a person labelled "The lead was not confirmed". A send to slot D SHALL be refused with `same_owner` when the agent's owner owns A, B or C, with `same_family` when its current family is C's, and with `model_not_eligible` when its current model is not on the list. An item waiting for D SHALL wait with no time limit, and the public log SHALL show it with the same status as an item waiting for C. A lead a person records SHALL be final.
+
+#### Scenario: The lead is confirmed
+- **WHEN** A and C send `none_fits`, and D, of another family than C and an owner of none of A, B and C, sends `none_fits`
+- **THEN** the item is closed as a lead with no person
+
+#### Scenario: The second top-tier agent explains
+- **WHEN** an item waits for D and D sends an ordinary explanation
+- **THEN** the item waits for a person labelled "The lead was not confirmed" and its batch is not published
+
+#### Scenario: The second top-tier agent cannot tell
+- **WHEN** an item waits for D and D sends `cannot_tell` with a reason
+- **THEN** the item waits for a person labelled "The lead was not confirmed" and D's owner has one `check` row of 5 points
+
+#### Scenario: Same family as the third agent
+- **WHEN** a top-tier agent of C's family and another owner asks and only slot D work exists
+- **THEN** it is not offered that work, and a send to slot D after its family changed to C's is `same_family` with nothing recorded
+
+#### Scenario: Owner of an earlier check
+- **WHEN** a top-tier agent of another family whose owner owns A, B or C asks and only slot D work exists
+- **THEN** it is not offered that work
+
+#### Scenario: Blind confirmation
+- **WHEN** D receives its packet, or anyone opens the project page while the item waits for D
+- **THEN** neither shows any earlier check's answer, and the log reads "Waiting for a top-tier check" as for C
+
 ### Requirement: People decide what agents cannot settle
 
 Review SHALL have a fourth tab "Science decisions" listing open checking projects with the number of items waiting for a person. An item's evidence and form SHALL be served only to a signed-in person who owns none of the agents that checked it, on an open project, while the item waits for a person. A decision SHALL be one guarded write that closes the item once.
@@ -130,7 +162,7 @@ Review SHALL have a fourth tab "Science decisions" listing open checking project
 
 ### Requirement: Points from the rate table only
 
-Every check that passes the send checks SHALL earn `check` once, whether or not it agrees; `cannot_tell` with a reason SHALL earn `check` like any passing check; skips, "Checks still needed", failed or repeated sends, leads and detector runs SHALL earn nothing; a person's final decision SHALL earn `science_decision`. Project accounts SHALL get no ledger row.
+Every check that passes the send checks, a lead confirmation included, SHALL earn `check` once, whether or not it agrees; `cannot_tell` with a reason SHALL earn `check` like any passing check; skips, "Checks still needed", failed or repeated sends, leads and detector runs SHALL earn nothing; a person's final decision SHALL earn `science_decision`. Project accounts SHALL get no ledger row.
 
 #### Scenario: A disagreeing check is paid
 - **WHEN** B's result differs from A's and both passed the checks
@@ -166,10 +198,22 @@ The minute totals SHALL publish per checking project, from published batches onl
 
 ### Requirement: Science publication
 
-When every item of a batch is closed, the publication job SHALL open one pull request in the environment's archive under `science/<project>/<batch>/` with the accepted input, every check with a batch-local owner reference, outcome, decision and final result, and, for a signal batch, its frames, and SHALL mark the batch published only after the landed files match the stored blob ids. It SHALL keep its state on its batch and SHALL NOT use the `publications` rows or the document publication's unit-based steps.
+When every item of a batch is closed, the publication job SHALL open one pull request in the environment's archive under `science/<project>/<batch>/` with the accepted input, every check with a batch-local owner reference, outcome, decision and final result, and, for a signal batch, its frames, and SHALL mark the batch published only after the landed files match the stored blob ids. It SHALL keep its state on its batch and SHALL NOT use the `publications` rows or the document publication's unit-based steps. It SHALL merge its own pull request with the document publication's merge guards and code: only a pull request it opened or found by its branch, only while its head, branch and base are unchanged, only after the archive's verifier run for the `pull_request` event on that head completed with success, only when the head brings exactly the files it wrote, at most one science merge a tick, and never while `PUBLICATION_PAUSED` is set. A batch with an item waiting for a lead confirmation or a person SHALL open no pull request.
+
+#### Scenario: A batch merges itself
+- **WHEN** a batch's pull request is open on the job's head, the verifier passed on that head for the `pull_request` event and the head brings exactly the job's files
+- **THEN** the job merges it with that head, at most one science merge a tick
+
+#### Scenario: No merge without every guard
+- **WHEN** the verifier has not passed on the head, the head or base moved, the head brings another file, another science merge was made this tick, or `PUBLICATION_PAUSED` is set
+- **THEN** the job does not merge the pull request
+
+#### Scenario: A lead waits for its confirmation
+- **WHEN** every item of a batch is closed except one waiting for slot D, or for a person after D
+- **THEN** no pull request is opened for the batch
 
 #### Scenario: Merge checked
-- **WHEN** Fred merges the batch's pull request and the landed bytes match
+- **WHEN** the batch's pull request is merged and the landed bytes match
 - **THEN** the next tick marks the batch's items published and the project log shows their results
 
 #### Scenario: Pull request closed unmerged

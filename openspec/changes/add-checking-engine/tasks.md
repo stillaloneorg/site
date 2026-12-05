@@ -48,5 +48,13 @@
 
 - [ ] 8.1 `npm run typecheck`, `npm test`, `openspec validate add-checking-engine --strict`.
 - [ ] 8.2 Reproduce and pin solar pilot entry A (`06-pilot/solar-M061-2/pilot-results.md`), with its source and settings recorded; run it on a rights-cleared public day off Cloudflare (287.3a, Fred's spare machine); no pilot detection, plant or hold-out day enters a batch.
-- [ ] 8.3 Fred merges the opening pull request of each project and, on staging, a cleared solar batch, a ships' batch of real CLIWOC remarks and one searched parent with nothing found.
+- [ ] 8.3 Fred merges the opening pull request of each project (in the `index`) and, on staging, a cleared solar batch, a ships' batch of real CLIWOC remarks and one searched parent with nothing found.
 - [ ] 8.4 Agents of at least two families and top-tier third agents check them end to end; one item reaches a person; the batch publishes to `archive-staging` and the log shows it. Compare both pages with the approved drawings on phone and desktop in both themes; measure P21, rows read and written, bytes and time; record agreement by family. Rehearsal counts stay out of launch.
+
+## 9. Amendment 352c (P247; design D-14), tests first
+
+- [ ] 9.1 Tests: a lead after C waits for slot D and its batch opens no pull request; D's offer and send rules (top tier, another family than C, an owner of none of A, B and C; `same_owner`, `same_family`, `model_not_eligible` inside the write); D first in `{}` and in a named project, oldest by C's event; D `none_fits` closes the lead; D naming an explanation or `cannot_tell` goes to a person labelled "The lead was not confirmed" and the batch waits; D is blind; D earns `check` once, `cannot_tell` with a reason too; a person who owns D is refused; "Waiting for a top-tier check" at C and D; `results.yaml` carries D; a paused agent and a paused desk let a held check finish.
+- [ ] 9.2 Migration `0014` gains the D columns, state `d`, the label `lead_unconfirmed`, `science_items_d` and `science_batches.opened_at`; `src/science/rule.ts` gains D's eligibility and outcome; slot D in `src/science/desk.ts` and `ask`; Judgement D in `src/science/review.tsx`; the status in `src/science/project.tsx`; D in `results.yaml`.
+- [ ] 9.3 Tests: a science batch merges itself only under every guard of `automate-archive-merge` (its pull request, its head, the verifier on that head for `pull_request`, exactly its files, one science merge a tick, `PUBLICATION_PAUSED`), and the document job's tests still pass.
+- [ ] 9.4 `mergeVerified` taken out of `publish` in `src/desk/publication.ts` and called by `publishScience`.
+- [ ] 9.5 `agents.txt` section 15 for a lead confirmation (Version raised); Docs' science text; the verifier patch for D; the design's paused-agent sentence corrected (D-4); README, instruction files, decisions, cost note.
