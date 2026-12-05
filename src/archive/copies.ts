@@ -123,14 +123,18 @@ export async function copyDocuments(env: Environment, at: number, fetchFn = fetc
         } catch { throw new Error("copy store"); }
 
         // `document` is UNINDEXED, so this delete scans every passage. A first copy has none to remove: its batch below
-        // is atomic, so only a row that was ready before (copied_at set) can have passages.
-        const statements = claim?.copied_at != null ? [db.prepare("DELETE FROM passages WHERE document = ?").bind(event.document)] : [];
+        // is atomic, so only a row that was ready before (copied_at set) can have passages. The delete and the inserts
+        // act only while the row is still copying, so when a later tick re-claims a slow copy, whichever batch lands
+        // second changes nothing.
+        const copying = "(SELECT state FROM copies WHERE document = ?2 AND revision = 1) = 'copying'";
+        const statements = claim?.copied_at != null
+          ? [db.prepare(`DELETE FROM passages WHERE document = ?1 AND ${copying}`).bind(event.document, event.document)] : [];
         let chunk: string[] = [], size = 2;
         function insert() {
           if (!chunk.length) return;
           statements.push(db.prepare(`INSERT INTO passages (text, document, line, lang)
-            SELECT value ->> '$.t', ?, value ->> '$.l', value ->> '$.g' FROM json_each(?)`)
-            .bind(event.document, "[" + chunk.join(",") + "]"));
+            SELECT value ->> '$.t', ?2, value ->> '$.l', value ->> '$.g' FROM json_each(?1) WHERE ${copying}`)
+            .bind("[" + chunk.join(",") + "]", event.document));
           chunk = []; size = 2;
         }
         for (const passage of passages) {

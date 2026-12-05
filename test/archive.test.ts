@@ -753,6 +753,21 @@ describe("checked publication copies", () => {
     expect(await copy()).toMatchObject({ title: "Invented slip", title_en: "Invented subtitle", date: "1977", issuer: "Invented office", tags: "[]" });
   });
 
+  it("A tick that re-claims a slow first copy does not duplicate its passages", async () => {
+    await source(); await publishDocument();
+    const batch = db.batch.bind(db);
+    let raced = false;
+    vi.spyOn(db, "batch").mockImplementation(async statements => {
+      // The slow tick's batch is about to commit; a later tick re-claims the row and finishes first.
+      if (!raced) { raced = true; expect(await copyDocuments(environment, 1201, archive.fetch)).toBe(1); }
+      return batch(statements);
+    });
+    await tick();
+    expect(raced).toBe(true);
+    expect(await indexed()).toHaveLength(4);
+    expect(await copy()).toMatchObject({ state: "ready", copied_at: 1201 });
+  });
+
   it("Indexes English blocks and omits an anonymous contributor count", async () => {
     const fixture = translationFixtures(() => environment);
     const round = await fixture.flaggedRound({ collection, text: "Papel cobre\nCor prata" });
