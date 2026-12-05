@@ -386,7 +386,7 @@ const tokensPath = "../public/assets/v4/tokens.css";
 const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css", "../public/assets/review/v2/review.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }

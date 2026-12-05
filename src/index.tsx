@@ -158,8 +158,15 @@ app.get("/rankings", jsxRenderer(), rankingsPage);
 import { review } from "./desk/review";
 import { flagRoutes } from "./desk/flags";
 flagRoutes(review);
-app.route("/review", review);
 // end row 11
+
+// row 18: public reports and the people's final dispute review
+import { disputePage } from "./disputes/page";
+import { disputeReviewRoutes } from "./disputes/review-page";
+disputeReviewRoutes(review);
+app.get("/disputes/:ref", disputePage);
+app.route("/review", review);
+// end row 18
 
 export { app };
 export default { fetch: app.fetch, scheduled };

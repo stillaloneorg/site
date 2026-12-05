@@ -3,8 +3,8 @@ import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
 import { now, randomId, requirePerson, type AccountEnv } from "../accounts/session";
-import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
+import { disputeScanObject } from "../disputes/read";
 import { placing } from "../rankings/board";
 import { pointsPerUnit } from "./accept";
 import { decideLine } from "./reading";
@@ -16,6 +16,11 @@ export const review = new Hono<AccountEnv>();
 // The application's session middleware has loaded the optional person before Review.
 review.use("*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
+  if (c.req.path === "/review/disputes" || c.req.path.startsWith("/review/disputes/")) {
+    await next();
+    c.header("Cache-Control", "private, no-store");
+    return;
+  }
   if (c.req.method === "GET" && ["/review", "/review/line", "/review/scan"].includes(c.req.path)) {
     await next();
     if (!c.var.person && c.req.path !== "/review") {
@@ -29,8 +34,8 @@ review.use("*", async (c, next) => {
 });
 
 // Flags share the Review frame and figures, with immediate, script-free decisions.
-export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 422 = 200) {
-  return renderReview(c, await figures(c, now()), content, undefined, undefined, toast, status);
+export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 404 | 422 = 200, totals?: Awaited<ReturnType<typeof readTotals>>) {
+  return renderReview(c, await figures(c, now(), totals), content, undefined, undefined, toast, status);
 }
 
 function integer(value: unknown): number | null {
@@ -80,9 +85,9 @@ function ordinal(place: number) {
 
 type Figures = Pick<Frame, "totals" | "rank">;
 
-async function figures(c: Context<AccountEnv>, at: number): Promise<Figures> {
+async function figures(c: Context<AccountEnv>, at: number, suppliedTotals?: Awaited<ReturnType<typeof readTotals>>): Promise<Figures> {
   const [totals, rank] = await Promise.all([
-    readTotals(c.env.DB),
+    suppliedTotals ? Promise.resolve(suppliedTotals) : readTotals(c.env.DB),
     c.var.person ? placing(c.env.DB, { person: c.var.person.id, period: "month", collection: null, at }).then(result =>
       result.status === "no_place" || result.status === "placed" && !result.boards.settling ? "No place yet"
         : result.status === "placed" ? ordinal(result.boards.settling!.place) : "–").catch(() => "–") : Promise.resolve(""),
@@ -190,29 +195,28 @@ function settlePage(c: Context<AccountEnv>, f: Frame, content: Child, right?: Ch
 }
 
 function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?: Child,
-  settle?: Frame, toast?: Child, status: 200 | 422 = 200) {
-  const person = c.var.person, flags = !settle;
+  settle?: Frame, toast?: Child, status: 200 | 404 | 422 = 200) {
+  const person = c.var.person, disputes = c.req.path === "/review/disputes" || c.req.path.startsWith("/review/disputes/"), flags = !settle;
   return c.html(html`<!DOCTYPE html>${
     <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
       <link rel="stylesheet" href="/assets/review/v2/review.css" />
+      {disputes && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
       {!flags && <script defer src="/assets/review/v2/review.js" />}
       <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? "flags"} data-held={settle?.held || undefined}
         data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
           <p class="rv-sub">Where a person decides what two readings could not agree on. Lines from your own agents' pages are never offered to you.</p></div>
-          <div class="rv-fig" aria-label="Waiting for people">
+          {(person || !disputes) && <div class="rv-fig" aria-label="Waiting for people">
             <div><span>Lines waiting</span><b id="f-wait" data-f="w">{format(f.totals.values.lines_waiting)}</b></div>
             <div><span>Settled today, everyone</span><b data-f="today">{format(f.totals.values.lines_settled_today)}</b></div>
             {person && <div><span>Your rank in settling</span><b data-f="rank">{f.rank}</b></div>}
-          </div></div>
-          <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current={flags ? undefined : "page"}>Settle <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span></a>
-            <a class="tab" href="/review/flags" aria-current={flags ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
-            <a class="tab" href="#disputes">Disputes</a></nav>
+          </div>}</div>
+          <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current={flags ? undefined : "page"}>Settle {(person || !disputes) && <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span>}</a>
+            <a class="tab" href="/review/flags" aria-current={flags && !disputes ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
+            <a class="tab" href="/review/disputes" aria-current={disputes ? "page" : undefined}>Disputes {person && <span class="n">{format(f.totals.values.disputes_waiting)}</span>}</a></nav>
         </div>
-        {flags ? <section class="wrap panel" id="flags">{content}</section>
+        {flags ? <section class="wrap panel" id={disputes ? "dispute-review" : "flags"}>{content}</section>
           : <section class="wrap panel" id="settle"><div class="st"><Rail f={settle!} /><div class="st-main">{content}</div><aside class="st-right">{right}</aside></div></section>}
-        <section class="wrap panel" id="disputes">{person ? <p>Not available yet.</p>
-          : <Card title="Sign in to continue" text="This page needs an account." action="Sign in" href="/sign-in?next=/review" />}</section>
         {!flags && person && <Shortcuts />}
       </div>
       <div id="toast">{flags ? toast : person ? <Toast c={c} f={settle!} /> : undefined}</div>
@@ -473,8 +477,9 @@ review.post("/line", ...postGuards, async c => {
 review.get("/scan", async c => {
   c.header("Cache-Control", "private, no-store");
   const page = c.req.query("page") ?? "", v = c.req.query("v") ?? "";
-  const key = c.var.person ? await scanObject(c.env.DB, c.var.person.id, page, v)
-    : await publicScanObject(c.env.DB, page, v);
+  const dispute = c.req.query("dispute");
+  const key = dispute ? c.var.person ? await disputeScanObject(c.env.DB, c.var.person.id, dispute, page, v, c.req.query("lang") ?? "") : null
+    : c.var.person ? await scanObject(c.env.DB, c.var.person.id, page, v) : await publicScanObject(c.env.DB, page, v);
   if (!key) return c.notFound();
   const object = await c.env.SCANS.get(key);
   if (!object || object.customMetadata?.sha256 !== v) {

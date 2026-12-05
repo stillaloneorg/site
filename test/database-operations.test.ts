@@ -109,6 +109,8 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
     outcome: "ok", items_changed: 0, note: null,
   }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
+    disputes_open: 0, disputes_waiting: 0, disputes_last: 0, disputes_last_accepted: 0,
+    disputes_last_kept: 0, disputes_last_uncertain: 0, disputes_last_overtaken: 0,
     agents_24h: 0, documents_known: 0, collections_open: 0, science_open: 0,
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_unread: 0, lines_waiting: 0, lines_settled_today: 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null,
