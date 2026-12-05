@@ -1572,6 +1572,18 @@ describe("Nightly public exports", () => {
       .toContain('<loc>https://stillalone.org/a?b=&lt;c&gt;&amp;d=&quot;e&apos;</loc>');
   });
 
+  // Mutation: runDiscovery reads a previous sitemap on staging, or the sitemap route serves a staging object.
+  it("Staging never reads nor serves sitemap objects already in its bucket", async () => {
+    await copy(1);
+    // Reading this index would fail the job: its address is not the staging origin.
+    await bucket().put("site/sitemap.xml", "<sitemapindex><sitemap><loc>https://elsewhere.test/sitemap-pages.xml</loc></sitemap></sitemapindex>");
+    await bucket().put("site/sitemap-pages.xml", "<urlset><url><loc>https://staging.stillalone.org/old</loc></url></urlset>");
+    const send = fakeFetch();
+    await runDiscovery(environment(false), S, { fetch: send });
+    expect(send).not.toHaveBeenCalled();
+    for (const path of ["/sitemap.xml", "/sitemap-pages.xml"]) expect((await get(path, false)).status, path).toBe(404);
+  });
+
   // Mutation: the staging job writes sitemap objects, pings IndexNow, or uses a production origin in its other exports.
   it("Staging writes its own CSV and llms addresses but never writes serves or pings a sitemap", async () => {
     await copy(1); const send = fakeFetch();
