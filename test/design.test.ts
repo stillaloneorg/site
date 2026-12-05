@@ -15,7 +15,9 @@ const css = /^\.\.\/public\/assets\/.*\.css$/, design = /^\.\.\/src\/design\//, 
 const status = /^\.\.\/src\/pages\/status\.tsx$/, analytics = /^\.\.\/src\/analytics\/page\.tsx$/;
 const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-tests\.test\.ts$/;
 const translationTests = /^\.\.\/test\/translation-pipeline\.test\.ts$/;
+const stamps = /^\.\.\/src\/design\/stamps\.tsx$/;
 const eggs: Record<string, RegExp[]> = {
+  "Moonwatch": [/^\.\.\/src\/teams\/views\.tsx$/],
   "mcminnville-flyby": [/^\.\.\/public\/assets\/home\/.*\.css$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
   "missing-time": [/^\.\.\/src\/desk\/stamps\.ts$/],
   "golden-record": [/^\.\.\/test\/git-publication\.test\.ts$/],
@@ -36,6 +38,7 @@ const eggs: Record<string, RegExp[]> = {
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
   "sky-lantern": [/^\.\.\/public\/assets\/review\/v2\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
+  "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
 // Registry data, written by whoever maintains the registry, shown as written on /work (P175).
 const workRegistryData = async (html: string) => { const cases = (await elements(html, ".case-chip")).map(el => el.text.trim()); return new HTMLRewriter().on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } }).on('input[name="q"]', { element(el) { if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value"); } }).transform(new Response(html)).text(); };
@@ -262,7 +265,7 @@ describe("shell render", () => {
       expect(chip!.attrs["aria-label"]).toBe("Account menu");
       expect(chip!.panel).not.toBe(compact);
       expect(links.filter(link => link.panel === chip!.panel).map(linkPair)).toEqual([
-        account[0], account[1], ["Profile", "/account"], account[3],
+        account[0], account[1], account[2], ["My public page", "/" + user.handle], account[3],
       ]);
       const buttons = await elements(html, 'form[action="/sign-out"][method="post" i] button');
       expect(buttons.some(el => el.panel === chip!.panel && el.text.trim() === "Sign out"
@@ -332,8 +335,17 @@ it("Rendered pages and their headers carry no egg", async () => {
       famous_cases: ["Washington 1952"], gate: { criteria: [], thresholds: {} },
       test_set: { sha256: null, size: 0 },
     })).run();
+  await env.DB.prepare("INSERT INTO people (id, handle, joined_at) VALUES ('profile-visitor', 'profile_reader', 0)").run();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+      VALUES (1, 'work', 'reading', 'profile-page-credit', 'profile-visitor', 'public-records', 'file/d001', 'profile-page-credit')`),
+    env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+      SELECT id, id, person, 'reading', collection, item, 10, '1970-01', 1, 'counted'
+      FROM events WHERE idem_key = 'profile-page-credit'`),
+  ]);
   const findings: string[] = [];
   for (const path of [
+    "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
     "/", "/work", "/work?q=Washington%201952", "/practice", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
     "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
   ]) {

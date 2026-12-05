@@ -12,7 +12,7 @@ const collectionPattern = /^[a-z0-9-]+$/;
 const partOrder = ["reading", "settling", "translating", "side_track", "disputes"] as const;
 const placeOrder = ["reading", "settling", "translating", "side_track", "overall"] as const;
 
-const kindMeta: Record<Kind, { name: string; unit: string; one: string; many: string; board: string }> = {
+export const kindMeta: Record<Kind, { name: string; unit: string; one: string; many: string; board: string }> = {
   reading: { name: "Reading", unit: "page", one: "credited reading", many: "credited readings", board: "Reading" },
   settling: { name: "Settling", unit: "line", one: "line", many: "lines", board: "Settling" },
   translation: { name: "Translation", unit: "page", one: "translation", many: "translations", board: "Translating" },
@@ -36,7 +36,7 @@ const stateText = {
   "not-open": "Not open yet",
   empty: "Nothing accepted here yet for this choice.",
   failed: "Not available right now",
-  "teams-empty": "No team has accepted work yet. Teams open with the team pages.",
+  "teams-empty": "No team has accepted work yet.",
 } as const;
 
 type BoardState = keyof typeof stateText | "listed";
@@ -46,7 +46,7 @@ function oneOf<T extends string>(value: string | undefined, allowed: readonly T[
   return value !== undefined && (allowed as readonly string[]).includes(value) ? value as T : fallback;
 }
 
-function collectionTitle(data: unknown, id: string): string {
+export function collectionTitle(data: unknown, id: string): string {
   if (typeof data !== "string" || data === "") return id;
   try {
     const parsed: unknown = JSON.parse(data);
@@ -84,7 +84,7 @@ function observedLabel(at: number): string {
   return "as of " + new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 }
 
-function ordinal(place: number): string {
+export function ordinal(place: number): string {
   const tail = place % 100;
   const digit = place % 10;
   const suffix = tail >= 11 && tail <= 13 ? "th" : digit === 1 ? "st" : digit === 2 ? "nd" : digit === 3 ? "rd" : "th";
@@ -175,7 +175,8 @@ function BoardTable({ board, scope, collectionName }: { board: Board; scope: Sco
     </tr></thead>
     <tbody>{board.entries.map(entry => <tr>
       <td>{entry.place}</td>
-      <td>{entry.name}</td>
+      <td>{scope.view === "people" ? <a href={"/" + entry.name}>{entry.name}</a>
+        : scope.view === "teams" ? <a href={`/team/${entry.id}`}>{entry.name}</a> : entry.name}</td>
       <td>{entry.points}</td>
       <td>{extraCell(board.id, entry)}</td>
     </tr>)}</tbody>
@@ -188,7 +189,7 @@ function BoardBlock({ def, built, teamsEmpty, scope, collectionName }: {
   const state = boardState(built, teamsEmpty);
   const body = state === "listed" && built
     ? <BoardTable board={built} scope={scope} collectionName={collectionName} />
-    : state !== "listed" ? <p class="rk-state">{stateText[state]}</p> : null;
+    : state !== "listed" ? <p class="rk-state">{stateText[state]}{state === "teams-empty" && <> <a href="/account/team">Create or join a team</a></>}</p> : null;
   const more = state === "listed" && built && built.moreTied > 0
     ? <p class="rk-more">and {built.moreTied} more tied{scope.view === "teams" ? "" : " · use Find a volunteer"}</p>
     : null;
@@ -204,7 +205,7 @@ function BoardBlock({ def, built, teamsEmpty, scope, collectionName }: {
   </section>;
 }
 
-function finderSentence(handle: string | null, result: Placing): string {
+function finderSentence(handle: string | null, result: Placing) {
   if (result.status === "placed" && handle) {
     const bits = ["@" + handle];
     for (const id of placeOrder) {
@@ -213,9 +214,9 @@ function finderSentence(handle: string | null, result: Placing): string {
       const title = boards.find(board => board.id === id)?.title ?? id;
       bits.push(title + " " + ordinal(item.place));
     }
-    return bits.join(" · ");
+    return <><a href={"/@" + handle}>@{handle}</a>{" · " + bits.slice(1).join(" · ")}</>;
   }
-  if (result.status === "no_place") return "No place in this choice yet";
+  if (result.status === "no_place") return <>{handle && <><a href={"/@" + handle}>@{handle}</a>{" · "}</>}No place in this choice yet</>;
   if (result.status === "unavailable") return "Not available right now";
   return "No volunteer with that handle";
 }
@@ -345,7 +346,7 @@ export async function rankingsPage(c: Context) {
           <BoardBlock def={def} built={byId.get(def.id) ?? null} teamsEmpty={teamsEmpty} scope={scope} collectionName={collectionName} />)}</div>
       </div>
       {yours && yours.status !== "unknown" && <section class="you" aria-label="You">
-        <p class="rk-you-line">{youSentence(yours)}</p>
+        <p class="rk-you-line"><a href={"/@" + person!.handle}>You</a>{" · " + youSentence(yours).replace(/^You · /, "")}</p>
         <p class="rk-you-note">Your header points count all your work this month; boards count ranked work in this choice.</p>
       </section>}
       <HowPoints />
