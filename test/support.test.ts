@@ -662,6 +662,11 @@ describe("row 28: Support page", () => {
     expect(back.response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(renewed(back.response)).toBe(false);
     expect(await lastSeen()).toBe(old);
+    // Hono answers HEAD with the GET handler, so a HEAD return stores nothing either.
+    const head = await app.request(origin + "/support?gift=thanks", { method: "HEAD", headers: { Cookie: cookie } }, env);
+    expect(head.status).toBe(200);
+    expect(renewed(head)).toBe(false);
+    expect(await lastSeen()).toBe(old);
     const plain = await supportPage(env, "/support", cookie);
     expect(renewed(plain.response)).toBe(true);
     expect(await lastSeen()).toBeGreaterThan(old);
