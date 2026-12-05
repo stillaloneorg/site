@@ -49,7 +49,7 @@ The three ways to help and optional naming follow decision 154; "What money neve
 | Give once (Stripe) | a one-off Stripe Payment Link and that the donor types the amount |
 | Patreon | the project's Patreon page, where its tiers are (P239); at launch the page P223 SD10b names, `patreon.com/cw/stillaloneorg` (`https://www.patreon.com/cw/stillaloneorg` in the integrator's brief) |
 | Buy Me a Coffee | the project's Buy Me a Coffee page, where its one-off gifts and memberships are (P239); at launch `buymeacoffee.com/stillaloneorg` (P223 SD10b) |
-| Each of the thirteen addresses of D-6 | one receiving address, and that it receives that entry's coin on that entry's network (for USDC on Algorand, that the wallet has opted in to USDC; for ZEC, that the address has no transparent receiver) |
+| Each of the nine addresses of D-6 | one receiving address, and that it receives that entry's coin, and the stablecoins its row lists, on that entry's network (for ALGO, that the address has opted in to the USDC asset; for ZEC, that the address has no transparent receiver) |
 
 Monthly giving goes through Patreon and Buy Me a Coffee, which carry Fred's monthly tiers; Stripe takes one-off gifts only (answer 1). Patreon and Buy Me a Coffee have one public page each and no test mode, so only production's entries are ever set; staging's stay `UNSET`, which hides those tabs on staging and keeps the test below. Both pages go public on launch day with this page (P239): Fred sets production's entries in the launch rails pull request, not before.
 
@@ -75,29 +75,25 @@ What Stripe does on Back, on cancel and on failure is not assumed: the page says
 
 ### D-6. Crypto rows and QR codes
 
-Each address entry holds one coin on one network, both fixed in `rails.ts`, and one rule serves them all: a ready row shows the coin's name and ticker, the address in monospace, selectable (not marked `data-private`: it is public), and the line "Send only <coin> on <network>.", where <network> is the network's words from the same file. The thirteen entries, in page order (answers 2 and 7, P260, P261):
+Each address entry holds one coin on one network, both fixed in `rails.ts`, and one rule serves them all: a ready row shows the coin's name and ticker, the address in monospace, selectable (not marked `data-private`: it is public), and the line "Send only <coins> on <network>.", where <coins> is the row's coin followed by the stablecoins it also accepts ("ETH, USDC or USDT") and <network> is the network's words from the same file. A row that accepts stablecoins adds, in the same note style, "Also accepts <stablecoins> on <network name>." with a small single-colour mark for each stablecoin (`public/assets/support/marks/v1/stablecoins.svg`, drawn in `currentColor`, labelled "USDC" or "USDT"). The nine entries, in page order (answers 2 and 7, P260, P261, P280):
 
-| Coin | Network | Network's words |
-| --- | --- | --- |
-| BTC | Bitcoin | the Bitcoin network |
-| ETH | Ethereum | Ethereum mainnet, not a layer-2 network |
-| SOL | Solana | the Solana network |
-| ALGO | Algorand | the Algorand network |
-| SUI | Sui | the Sui network |
-| ADA | Cardano | the Cardano network |
-| NIGHT | Cardano (NIGHT is issued as a Cardano native token [not checked here; Fred checks it with the address]) | the Cardano network |
-| XMR | Monero | the Monero network |
-| ZEC | Zcash, shielded address only | the Zcash network |
-| USDC | Ethereum | Ethereum mainnet, not a layer-2 network |
-| USDC | Solana | the Solana network |
-| USDC | Algorand | the Algorand network |
-| USDC | Sui | the Sui network |
+| Coin | Network | Network's words | Also accepts |
+| --- | --- | --- | --- |
+| BTC | Bitcoin | the Bitcoin network | |
+| ETH | Ethereum | Ethereum mainnet, not a layer-2 network | USDC and USDT on Ethereum |
+| SOL | Solana | the Solana network | USDC and USDT on Solana |
+| ALGO | Algorand | the Algorand network | USDC on Algorand |
+| SUI | Sui | the Sui network | USDC on Sui |
+| ADA | Cardano | the Cardano network | |
+| NIGHT (shown as "Midnight", P280) | Cardano (NIGHT is issued as a Cardano native token [not checked here; Fred checks it with the address]) | the Cardano network | |
+| XMR | Monero | the Monero network | |
+| ZEC | Zcash, shielded address only | the Zcash network | |
 
-So ETH's line reads "Send only ETH on Ethereum mainnet, not a layer-2 network." and BTC's "Send only BTC on the Bitcoin network." Two entries on one network (ETH and USDC on Ethereum, for example) may hold the same address. An Algorand wallet must opt in to USDC before it can receive it, so Fred sets the USDC-on-Algorand entry only after that opt-in, and records it with the entry (D-3). ZEC: answer 7 and D-3's check.
+So ETH's lines read "Send only ETH, USDC or USDT on Ethereum mainnet, not a layer-2 network." and "Also accepts USDC and USDT on Ethereum.", ALGO's "Send only ALGO or USDC on the Algorand network." and "Also accepts USDC on Algorand.", and BTC's "Send only BTC on the Bitcoin network." A stablecoin goes to its network's native address, so it has no row or entry of its own (P280; until then four USDC-only rows, P261). USDT is listed on Ethereum and Solana only: Tether no longer issues on Algorand and has no native token on Sui. ADA and NIGHT share Cardano and may hold the same address. An Algorand address must opt in to the USDC asset before it can receive it, so the ALGO entry carries `optedInToUsdc: true`, which Fred sets only after that opt-in, and without it the ALGO row stays hidden, since its card says it accepts USDC (D-3). ZEC: answer 7 and D-3's check.
 
 A `<details>` "Or send crypto" is shown only when at least one row is ready, with the ready rows in the order above. Above the rows: "Crypto gifts are one-off and cannot be refunded. On most of these networks anyone can see every gift; Monero hides amounts."
 
-QR codes are not part of this change: all thirteen addresses start unset, and selectable text is enough.
+QR codes are not part of this change: all nine addresses start unset, and selectable text is enough.
 
 ### D-7. Supporters
 
@@ -150,7 +146,7 @@ Fred answered the nine Open Questions on 2026-12-04 in the chat of S-048: at 18:
    - Built: one "Give once" button, then "Card payments by Stripe." and the sentence that sends a monthly giver to the ready platforms (D-4); no switch, monthly link or customer portal.
    - Why: donors see one set of monthly prices, the tiers kept on the platforms, and Fred sets and checks four fewer links (three monthly Stripe links and the customer portal of option (a)); the cost is Stripe's lower fee on monthly gifts.
    - Not built: (a) monthly Stripe links with Stripe's customer portal; (b) any monthly amount through Checkout Sessions.
-2. **Stablecoins and coins.** **Chosen: (b)** ("361.2b", "367a"), with the coins of P260. Besides the native coins BTC, ETH, SOL, SUI, XMR, ZEC, ADA, NIGHT and ALGO, the page offers USDC on Ethereum, Solana, Algorand and Sui: thirteen address entries, each one coin on one network under one rule (D-6). An Algorand wallet must opt in to USDC before it can receive it, so that entry is set only after the opt-in. Every address stays `UNSET` until Fred's launch rails pull request. NIGHT is on Cardano (D-6). Not built: (a) native coins only.
+2. **Stablecoins and coins.** **Chosen: (b)** ("361.2b", "367a"), with the coins of P260. Besides the native coins BTC, ETH, SOL, SUI, XMR, ZEC, ADA, NIGHT and ALGO, the page offers USDC on Ethereum, Solana, Algorand and Sui and USDT on Ethereum and Solana, each sent to its network's native address and named on that row (P280 replaced the four USDC-only rows): nine address entries, each one coin on one network under one rule (D-6). An Algorand address must opt in to USDC before it can receive it, so the ALGO entry is set only after the opt-in. Every address stays `UNSET` until Fred's launch rails pull request. NIGHT is on Cardano (D-6). Not built: (a) native coins only.
 3. **Currency printed beside the monthly amounts.** Moot under answer 1 ("361.3a"): the site prints no amount or currency; the donor picks them at Stripe.
 4. **Payment Links or Checkout Sessions.** **Chosen: (a)** ("361.4a"). Stripe Payment Links: the donor types the amount at Stripe, the Worker holds no Stripe secret and has no money code, and the page explains results in words (D-4, D-5). Not built: (b) Checkout Sessions created by the Worker.
 5. **Where the supporters list lives.** **Chosen: (a)** ("361.5a"). A reviewed file in Git, `src/support/supporters.ts`, edited by pull request; the page says listed names stay in the project's history (D-7). Not built: (b) a D1 table with a private form.
@@ -177,7 +173,7 @@ Budget from `14-panel/comum-executoras.md`, Performance: mobile p75 LCP at most 
 ## Risks / Trade-offs
 
 - **Every rail unset at first.** Give money reads "Giving is not open yet." until Fred adds values, as R093 asks (show only what is ready). On staging Patreon and Buy Me a Coffee never show (D-3).
-- **Public crypto totals.** Gifts on Bitcoin, Ethereum, Solana, Algorand, Sui and Cardano, USDC included, are public [estimated: `08-brainstorm/giving-provider/results.md`, not checked network by network]; accepted by Fred (decision 164, and P260 for the coins it adds) until per-gift addresses.
+- **Public crypto totals.** Gifts on Bitcoin, Ethereum, Solana, Algorand, Sui and Cardano, USDC and USDT included, are public [estimated: `08-brainstorm/giving-provider/results.md`, not checked network by network]; accepted by Fred (decision 164, and P260 for the coins it adds) until per-gift addresses.
 - **Hand-kept supporters list.** Slow if gifts are many; the list is small at the start (answer 5).
 - **Payment Links' limits** (no recurring custom amount, no cancel address) are accepted with answers 1 and 4.
 - **Platform fees.** Patreon and Buy Me a Coffee keep a larger share of a gift than a Stripe link [estimated: `giving-accounts/research.md`]; the donor chooses. This change adds no binding, secret, migration or cron (Migration Plan).
@@ -188,7 +184,7 @@ None: Fred answered all nine on 2026-12-04 (Answers, P260 and P261).
 
 ## Owner tasks before launch
 
-The accountant, before money builds up (`giving-accounts/status.md`, To do 5): Simples Anexo III (6%) or V (15.5%) for activity 6319-4/00; export of services or not (Cosit 185/2025); an NFS-e per payout; the W-8BEN-E statuses for Patreon; DeCripto if crypto is received; and whether memberships that give something (the night log, calls) can still be called "gifts" and "donations" on this page and on Home, and whether Home's drawn "No advertising, nothing for sale." still holds (`patreon-brazil.md` reads them as income for a service). Whether the crypto addresses belong to the company or to you. Patreon tax and payout (W-8BEN-E for the company, bank transfer) and Buy Me a Coffee's pending payout check. In Stripe: whether the site's Payment Link uses the Stripe account opened for Buy Me a Coffee or another one; the Payment Link, its confirmation page address of D-5, whether receipt emails are on (only then may the page mention a receipt), Adaptive Pricing and the optional "Name to list" field. For crypto: the thirteen addresses (D-6); the Algorand wallet opted in to USDC before that entry; NIGHT received on Cardano; a ZEC address with no transparent receiver. Each value checked before its `rails.ts` pull request.
+The accountant, before money builds up (`giving-accounts/status.md`, To do 5): Simples Anexo III (6%) or V (15.5%) for activity 6319-4/00; export of services or not (Cosit 185/2025); an NFS-e per payout; the W-8BEN-E statuses for Patreon; DeCripto if crypto is received; and whether memberships that give something (the night log, calls) can still be called "gifts" and "donations" on this page and on Home, and whether Home's drawn "No advertising, nothing for sale." still holds (`patreon-brazil.md` reads them as income for a service). Whether the crypto addresses belong to the company or to you. Patreon tax and payout (W-8BEN-E for the company, bank transfer) and Buy Me a Coffee's pending payout check. In Stripe: whether the site's Payment Link uses the Stripe account opened for Buy Me a Coffee or another one; the Payment Link, its confirmation page address of D-5, whether receipt emails are on (only then may the page mention a receipt), Adaptive Pricing and the optional "Name to list" field. For crypto: the nine addresses (D-6); the Algorand address opted in to the USDC asset before the ALGO entry; NIGHT received on Cardano; a ZEC address with no transparent receiver. Each value checked before its `rails.ts` pull request.
 
 ## Migration Plan
 

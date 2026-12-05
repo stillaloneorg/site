@@ -1,5 +1,5 @@
 import { Notice } from "../design/components";
-import { readyRails, type CoinId, type Hosts, type Rails } from "./rails";
+import { accepted, readyRails, type CoinId, type Hosts, type Rails } from "./rails";
 import type { Supporter } from "./supporters";
 
 function ExternalIcon() {
@@ -18,6 +18,11 @@ function CoinGlyph({ id }: { id: CoinId }) {
     {id === "xmr" && <path d="M8.5 21.5v-9l7.5 7.500 7.500-7.500v9M8.5 21.5h3M20.500 21.500h3"/>}
     {id === "zec" && <path d="M10.500 10.500h11l-11 11h11M16 8v16"/>}
   </svg>;
+}
+
+// "A", "A or B", "A, B or C".
+function either(items: readonly string[]) {
+  return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
 }
 
 export function GiveMoney({ rails, hosts }: { rails: Rails; hosts: Hosts }) {
@@ -63,7 +68,9 @@ export function GiveMoney({ rails, hosts }: { rails: Rails; hosts: Hosts }) {
         <CoinGlyph id={coin.id}/>
         <span class="coin-n">{coin.name} <span class="coin-t">({coin.ticker})</span></span>
         <code class="coin-a">{address}</code>
-        <span class="coin-net">Send only {coin.ticker} on {coin.network}.</span>
+        <span class="coin-net">Send only {either(accepted(coin))} on {coin.network}.</span>
+        {"also" in coin && <span class="coin-net">{coin.also.map(ticker =>
+          <svg class="coin-mk" role="img" aria-label={ticker}><use href={`/assets/support/marks/v1/stablecoins.svg#${ticker.toLowerCase()}`}/></svg>)}Also accepts {coin.also.join(" and ")} on {coin.on}.</span>}
       </li>)}</ul>
     </details></div>}
   </div>;

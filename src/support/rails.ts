@@ -1,6 +1,9 @@
 // Fred: nothing here is secret; every value is printed on the public page. Set an entry
 // only by a pull request recording what you checked. Staging's Patreon and Buy Me a
-// Coffee stay UNSET. Never put the same value in both blocks.
+// Coffee stay UNSET. Never put the same value in both blocks. The ETH, SOL, ALGO and SUI rows
+// also offer the stablecoins in `also`, sent to the same address: before setting the ALGO
+// address, opt it in to the USDC asset (Algorand refuses an asset the address has not opted
+// in to), then set `optedInToUsdc: true`; without it the ALGO row stays hidden.
 export const UNSET = "UNSET" as const;
 export type Unset = typeof UNSET;
 
@@ -15,21 +18,23 @@ export type AddressEntry = {
 
 export const coins = [
   { id: "btc", name: "Bitcoin", ticker: "BTC", network: "the Bitcoin network" },
-  { id: "eth", name: "Ethereum", ticker: "ETH", network: "Ethereum mainnet, not a layer-2 network" },
-  { id: "sol", name: "Solana", ticker: "SOL", network: "the Solana network" },
-  { id: "algo", name: "Algorand", ticker: "ALGO", network: "the Algorand network" },
-  { id: "sui", name: "Sui", ticker: "SUI", network: "the Sui network" },
+  { id: "eth", name: "Ethereum", ticker: "ETH", network: "Ethereum mainnet, not a layer-2 network", also: ["USDC", "USDT"], on: "Ethereum" },
+  { id: "sol", name: "Solana", ticker: "SOL", network: "the Solana network", also: ["USDC", "USDT"], on: "Solana" },
+  { id: "algo", name: "Algorand", ticker: "ALGO", network: "the Algorand network", also: ["USDC"], on: "Algorand" },
+  { id: "sui", name: "Sui", ticker: "SUI", network: "the Sui network", also: ["USDC"], on: "Sui" },
   { id: "ada", name: "Cardano", ticker: "ADA", network: "the Cardano network" },
-  { id: "night", name: "Night", ticker: "NIGHT", network: "the Cardano network" },
+  { id: "night", name: "Midnight", ticker: "NIGHT", network: "the Cardano network" },
   { id: "xmr", name: "Monero", ticker: "XMR", network: "the Monero network" },
   { id: "zec", name: "Zcash", ticker: "ZEC", network: "the Zcash network" },
-  { id: "usdc-ethereum", name: "USD Coin", ticker: "USDC", network: "Ethereum mainnet, not a layer-2 network" },
-  { id: "usdc-solana", name: "USD Coin", ticker: "USDC", network: "the Solana network" },
-  { id: "usdc-algorand", name: "USD Coin", ticker: "USDC", network: "the Algorand network" },
-  { id: "usdc-sui", name: "USD Coin", ticker: "USDC", network: "the Sui network" },
 ] as const;
 
-export type CoinId = (typeof coins)[number]["id"];
+export type Coin = (typeof coins)[number];
+export type CoinId = Coin["id"];
+
+// The tickers a row accepts on its address: its own coin, then the stablecoins of `also`.
+export function accepted(coin: Coin): readonly string[] {
+  return "also" in coin ? [coin.ticker, ...coin.also] : [coin.ticker];
+}
 export type Rails = {
   stripe: StripeEntry | Unset;
   patreon: PlatformEntry | Unset;
@@ -59,10 +64,6 @@ export const rails: { staging: Rails; production: Rails } = {
       night: UNSET, // PLACEHOLDER — UNSET
       xmr: UNSET, // PLACEHOLDER — UNSET
       zec: UNSET, // PLACEHOLDER — UNSET
-      "usdc-ethereum": UNSET, // PLACEHOLDER — UNSET
-      "usdc-solana": UNSET, // PLACEHOLDER — UNSET
-      "usdc-algorand": UNSET, // PLACEHOLDER — UNSET
-      "usdc-sui": UNSET, // PLACEHOLDER — UNSET
     },
   },
   production: {
@@ -79,10 +80,6 @@ export const rails: { staging: Rails; production: Rails } = {
       night: UNSET, // PLACEHOLDER — UNSET
       xmr: UNSET, // PLACEHOLDER — UNSET
       zec: UNSET, // PLACEHOLDER — UNSET
-      "usdc-ethereum": UNSET, // PLACEHOLDER — UNSET
-      "usdc-solana": UNSET, // PLACEHOLDER — UNSET
-      "usdc-algorand": UNSET, // PLACEHOLDER — UNSET
-      "usdc-sui": UNSET, // PLACEHOLDER — UNSET
     },
   },
 };
@@ -96,8 +93,7 @@ export function railsFor(environment: string | undefined): Rails {
     buymeacoffee: UNSET,
     addresses: {
       btc: UNSET, eth: UNSET, sol: UNSET, algo: UNSET, sui: UNSET, ada: UNSET,
-      night: UNSET, xmr: UNSET, zec: UNSET, "usdc-ethereum": UNSET,
-      "usdc-solana": UNSET, "usdc-algorand": UNSET, "usdc-sui": UNSET,
+      night: UNSET, xmr: UNSET, zec: UNSET,
     },
   };
 }
@@ -117,10 +113,10 @@ export function readyLink(entry: unknown, allowed: readonly string[], field: "do
   }
 }
 
-export function readyAddress(coin: (typeof coins)[number], entry: unknown): string | null {
+export function readyAddress(coin: Coin, entry: unknown): string | null {
   if (!object(entry) || entry.receivesOnNetwork !== true || typeof entry.address !== "string"
     || entry.address === UNSET || !/^[A-Za-z0-9]{1,256}$/.test(entry.address)) return null;
-  if (coin.id === "usdc-algorand" && entry.optedInToUsdc !== true) return null;
+  if (coin.id === "algo" && entry.optedInToUsdc !== true) return null;
   if (coin.id === "zec" && (entry.noTransparentReceiver !== true
     || !(entry.address.startsWith("zs1") || entry.address.startsWith("u1")))) return null;
   return entry.address;

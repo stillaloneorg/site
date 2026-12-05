@@ -37,8 +37,7 @@ function allUnset(): Rails {
     buymeacoffee: UNSET,
     addresses: {
       btc: UNSET, eth: UNSET, sol: UNSET, algo: UNSET, sui: UNSET, ada: UNSET,
-      night: UNSET, xmr: UNSET, zec: UNSET, "usdc-ethereum": UNSET,
-      "usdc-solana": UNSET, "usdc-algorand": UNSET, "usdc-sui": UNSET,
+      night: UNSET, xmr: UNSET, zec: UNSET,
     },
   };
 }
@@ -87,7 +86,7 @@ function railsProblems(r: { staging: Rails; production: Rails }, h: Hosts): stri
   const setValues: string[][] = [];
   for (const environment of ["staging", "production"] as const) {
     const block = r[environment];
-    if (values(block).length !== 16) problems.push(`${environment}: expected 16 entries`);
+    if (values(block).length !== 12) problems.push(`${environment}: expected 12 entries`);
     const set: string[] = [];
     for (const key of ["stripe", "patreon", "buymeacoffee"] as const) {
       const entry = block[key];
@@ -277,11 +276,12 @@ describe("row 28: money surface", () => {
     expect(await text(placeholder)).toBe("Giving is not open yet.");
     const unverified = await render(withRails({ addresses: { zec: { address: zec.address, receivesOnNetwork: true } } }));
     expect(await elements(unverified, "li.coin")).toHaveLength(0);
-    const usdc: AddressEntry = { address: "TESTUSDCALGORAND0000", receivesOnNetwork: true };
-    const noOptIn = await render(withRails({ addresses: { "usdc-algorand": usdc } }));
+    // The ALGO row also offers USDC, which an Algorand address receives only after opting in.
+    const algo: AddressEntry = { address: "TESTALGO0000", receivesOnNetwork: true };
+    const noOptIn = await render(withRails({ addresses: { algo } }));
     expect(await elements(noOptIn, "li.coin")).toHaveLength(0);
-    const optedIn = await render(withRails({ addresses: { "usdc-algorand": { ...usdc, optedInToUsdc: true } } }));
-    expect((await elements(optedIn, "code.coin-a"))[0].text).toBe(usdc.address);
+    const optedIn = await render(withRails({ addresses: { algo: { ...algo, optedInToUsdc: true } } }));
+    expect((await elements(optedIn, "code.coin-a"))[0].text).toBe(algo.address);
   });
 
   it("A ready row shows its own text", async () => {
@@ -301,62 +301,76 @@ describe("row 28: money surface", () => {
     for (const absent of ["data-private", "Copy", "QR", "<button", "pv-panel"]) expect(html).not.toContain(absent);
   });
 
-  it("USDC rows follow the same rule", async () => {
+  it("Stablecoins ride on their network's native row", async () => {
     const html = await render(withRails({ addresses: {
-      "usdc-ethereum": { address: "TESTUSDCETHEREUM0000", receivesOnNetwork: true },
-      "usdc-algorand": { address: "TESTUSDCALGORAND0000", receivesOnNetwork: true, optedInToUsdc: true },
+      eth: { address: "TESTETH0000", receivesOnNetwork: true },
+      algo: { address: "TESTALGO0000", receivesOnNetwork: true, optedInToUsdc: true },
     } }));
     expect(await elements(html, "li.coin")).toHaveLength(2);
     expect((await elements(html, ".coin-net")).map(el => el.text)).toEqual([
-      "Send only USDC on Ethereum mainnet, not a layer-2 network.",
-      "Send only USDC on the Algorand network.",
+      "Send only ETH, USDC or USDT on Ethereum mainnet, not a layer-2 network.",
+      "Also accepts USDC and USDT on Ethereum.",
+      "Send only ALGO or USDC on the Algorand network.",
+      "Also accepts USDC on Algorand.",
     ]);
+    const marks = await elements(html, "svg.coin-mk");
+    expect(marks.map(el => [el.attrs.role, el.attrs["aria-label"]])).toEqual([["img", "USDC"], ["img", "USDT"], ["img", "USDC"]]);
+    expect((await elements(html, "svg.coin-mk use")).map(el => el.attrs.href)).toEqual([
+      "/assets/support/marks/v1/stablecoins.svg#usdc", "/assets/support/marks/v1/stablecoins.svg#usdt",
+      "/assets/support/marks/v1/stablecoins.svg#usdc",
+    ]);
+    for (const el of await elements(html, ".coin-mk, .coin-mk *")) {
+      for (const attr of ["fill", "stroke", "style"]) expect(el.attrs).not.toHaveProperty(attr);
+    }
     const all = allUnset();
     const addresses = coins.map((coin, index) => `${coin.id === "zec" ? "zs1" : "TEST"}COIN${index}0000`);
     for (const [index, coin] of coins.entries()) all.addresses[coin.id] = {
       address: addresses[index], receivesOnNetwork: true,
       ...(coin.id === "zec" ? { noTransparentReceiver: true as const } : {}),
-      ...(coin.id === "usdc-algorand" ? { optedInToUsdc: true as const } : {}),
+      ...(coin.id === "algo" ? { optedInToUsdc: true as const } : {}),
     };
     const full = await render(all);
-    expect(await elements(full, "li.coin")).toHaveLength(13);
-    // Thirteen rows on eight networks: ETH and USDC share Ethereum, ADA and NIGHT share Cardano.
+    expect(await elements(full, "li.coin")).toHaveLength(9);
+    // Nine rows on eight networks: ADA and NIGHT share Cardano.
     expect((await elements(full, ".cry-c"))[0].text).toBe("Crypto · 8 networks");
     expect((await elements(html, ".cry-c"))[0].text).toBe("Crypto · 2 networks");
     // An independent list catches changes to the source order and network words too.
     const expected = [
-      "Send only BTC on the Bitcoin network.",
-      "Send only ETH on Ethereum mainnet, not a layer-2 network.",
-      "Send only SOL on the Solana network.",
-      "Send only ALGO on the Algorand network.",
-      "Send only SUI on the Sui network.",
-      "Send only ADA on the Cardano network.",
-      "Send only NIGHT on the Cardano network.",
-      "Send only XMR on the Monero network.",
-      "Send only ZEC on the Zcash network.",
-      "Send only USDC on Ethereum mainnet, not a layer-2 network.",
-      "Send only USDC on the Solana network.",
-      "Send only USDC on the Algorand network.",
-      "Send only USDC on the Sui network.",
+      ["Send only BTC on the Bitcoin network."],
+      ["Send only ETH, USDC or USDT on Ethereum mainnet, not a layer-2 network.", "Also accepts USDC and USDT on Ethereum."],
+      ["Send only SOL, USDC or USDT on the Solana network.", "Also accepts USDC and USDT on Solana."],
+      ["Send only ALGO or USDC on the Algorand network.", "Also accepts USDC on Algorand."],
+      ["Send only SUI or USDC on the Sui network.", "Also accepts USDC on Sui."],
+      ["Send only ADA on the Cardano network."],
+      ["Send only NIGHT on the Cardano network."],
+      ["Send only XMR on the Monero network."],
+      ["Send only ZEC on the Zcash network."],
     ];
-    expect(coins.map(coin => `Send only ${coin.ticker} on ${coin.network}.`)).toEqual(expected);
-    expect((await elements(full, ".coin-net")).map(el => el.text)).toEqual(expected);
+    expect((await elements(full, ".coin-net")).map(el => el.text)).toEqual(expected.flat());
     const coinRows = await elements(full, "li.coin");
     for (const [index, row] of coinRows.entries()) {
       expect(row.text).toContain(addresses[index]);
-      expect(row.text).toContain(expected[index]);
+      for (const line of expected[index]) expect(row.text).toContain(line);
     }
+    // USDT only where Tether issues it natively: Ethereum and Solana.
+    expect((await elements(full, "svg.coin-mk")).map(el => el.attrs["aria-label"])).toEqual(["USDC", "USDT", "USDC", "USDT", "USDC", "USDC"]);
     expect(readyRails(all, testHosts).coins.map(({ coin }) => coin.id)).toEqual(coins.map(coin => coin.id));
     const rows = await elements(full, ".coin-n");
     expect(rows.map(el => el.text)).toEqual([
-      "Bitcoin (BTC)", "Ethereum (ETH)", "Solana (SOL)", "Algorand (ALGO)", "Sui (SUI)", "Cardano (ADA)", "Night (NIGHT)", "Monero (XMR)", "Zcash (ZEC)",
-      "USD Coin (USDC)", "USD Coin (USDC)", "USD Coin (USDC)", "USD Coin (USDC)",
+      "Bitcoin (BTC)", "Ethereum (ETH)", "Solana (SOL)", "Algorand (ALGO)", "Sui (SUI)", "Cardano (ADA)", "Midnight (NIGHT)", "Monero (XMR)", "Zcash (ZEC)",
     ]);
     const glyphs = await elements(full, "svg.coin-g");
-    expect(glyphs).toHaveLength(13);
+    expect(glyphs).toHaveLength(9);
     for (const el of await elements(full, ".coin-g, .coin-g *")) {
       for (const attr of ["fill", "stroke", "style"]) expect(el.attrs).not.toHaveProperty(attr);
     }
+  });
+
+  it("The stablecoin marks are one colour", () => {
+    const marks = Object.values(import.meta.glob<string>("../public/assets/support/marks/v1/stablecoins.svg", { query: "?raw", import: "default", eager: true }))[0];
+    expect(marks).toContain('<symbol id="usdc"');
+    expect(marks).toContain('<symbol id="usdt"');
+    expect(marks).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|hsla?\(|fill="(?!none|currentColor)|stroke="(?!currentColor)/i);
   });
 
   it("The shipped file is consistent", () => {
@@ -365,7 +379,7 @@ describe("row 28: money surface", () => {
       for (const entry of values(block)) expect(entry).toBe(UNSET);
     }
     expect(hosts).toEqual({ stripe: [], patreon: ["patreon.com", "www.patreon.com"], buymeacoffee: ["buymeacoffee.com"] });
-    expect(source.match(/PLACEHOLDER — UNSET/g)).toHaveLength(32);
+    expect(source.match(/PLACEHOLDER — UNSET/g)).toHaveLength(24);
     expect(railsProblems({ staging: allUnset(), production: withRails({ stripe: { url: "https://pay.example/x", donorTypesAmount: true } }) }, hosts))
       .toEqual(["production.stripe: invalid link"]);
     expect(railsProblems({ staging: withRails({ addresses: { btc } }), production: withRails({ addresses: { btc } }) }, hosts))

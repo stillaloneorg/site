@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="usdc" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round">
+    <circle cx="8" cy="8" r="7.3"/>
+    <path d="M5.4 3.9a4.8 4.8 0 0 0 0 8.2M10.6 3.9a4.8 4.8 0 0 1 0 8.2"/>
+    <path d="M9.6 6.4c-.2-.6-.8-.9-1.6-.9-.9 0-1.6.4-1.6 1.1 0 1.6 3.3.8 3.3 2.5 0 .7-.7 1.2-1.7 1.2-.9 0-1.5-.4-1.7-1M8 4.4v1.1M8 10.3v1.3"/>
+  </symbol>
+  <symbol id="usdt" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round">
+    <circle cx="8" cy="8" r="7.3"/>
+    <path d="M4.9 4.9h6.2M8 4.9v7"/>
+    <ellipse cx="8" cy="7.6" rx="3.7" ry="1.1"/>
+  </symbol>
+</svg>
