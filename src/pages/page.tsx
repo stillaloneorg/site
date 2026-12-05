@@ -11,7 +11,7 @@ export async function staticPage(c: Context<AccountEnv>, { title, current, scrip
   const user = person && { handle: "@" + person.handle, points: person.points };
   const shell = (
     <Shell title={title} theme={cookieTheme(c)} current={current} user={user}>
-      <link rel="stylesheet" href="/assets/static-pages/v1/pages.css" />
+      <link rel="stylesheet" href="/assets/static-pages/v2/pages.css" />
       {script && <script defer src="/assets/static-pages/v1/pages.js" />}
       {content}
     </Shell>

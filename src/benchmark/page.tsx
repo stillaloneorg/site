@@ -592,6 +592,7 @@ function imageStyle(css: ChartCss) {
     .frame-note { fill:var(--text-2) }
     .logo-light { fill:var(--band) }
     .logo-name { font:600 40px Georgia,serif }
+    .logo-frame, .logo-frame svg { overflow:visible }
     .grid-cell { fill:var(--surface); stroke:var(--chart-rule) }
     .grid-cell ~ text { fill:currentColor }
     .grid-blank .grid-cell { fill:var(--page) }
@@ -621,7 +622,7 @@ export function chartSvg(data: Data, id: string, params: URLSearchParams, theme:
     width={frameWidth} height={frameHeight} data-theme={theme} class="benchmark" role="img" aria-labelledby="title desc">
     <title id="title">{definition.title}</title><desc id="desc">{desc}</desc>
     <style>{imageStyle(css)}</style><rect class="frame" width={frameWidth} height={frameHeight} />
-    <svg x="24" y="8" width="122" height="46"><Logo /></svg>
+    <svg x="24" y="8" width="122" height="46" class="logo-frame"><Logo /></svg>
     <text x={frameWidth - 24} y="39" text-anchor="end">{data.bench} · preliminary</text>
     <text x="24" y="83" class="frame-title">{definition.title}</text>
     {lines.map((line, i) => <text x="24" y={108 + i * 20} class="frame-note">{line + " "}</text>)}
