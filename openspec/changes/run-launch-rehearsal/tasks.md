@@ -1,60 +1,57 @@
-Steps marked **(Fred)** need his own sign-in; each is written in `docs/launch.md` as one command or one screen with its expected result. Every other step is done by an agent and checked by a second one.
+Steps marked **(Fred)** need his own sign-in; each is written in `docs/launch.md` as one command or one screen with its expected result. Agents do every other step.
 
 ## 1. Before anything
 
-- [ ] 1.1 Fred approves the proposal and answers Questions 1 to 7; answers recorded in `design.md` → Answers.
+- [ ] 1.1 Fred approves the proposal and answers Questions 1 to 6; answers recorded in `design.md` → Answers.
 - [ ] 1.2 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule.
-- [ ] 1.3 Read the landed state at build time: which of rows 16 to 33, `add-blue-book-images`, `add-third-agent-settling`, `add-discoverability` and `add-document-descriptions` are on `main`; the loader's refusal text; where row 21 keeps its launch date; the migrations list. Mark every step of a row not on `main` as skipped by name (decision 198).
-- [ ] 1.4 Confirm on the account, with read-only commands, the D1 Time Travel commands and window, and the included allowances of the Workers paid plan, D1 and R2; record each with its source in `docs/launch-rehearsal.md`.
+- [ ] 1.3 Read the landed state at build time: which of rows 16 to 33, `add-blue-book-images`, `add-third-agent-settling`, `add-discoverability` and `add-document-descriptions` are on `main`; the loader's refusal text; where row 21 keeps `launchDate`; whether the stamp's self-merge change landed; the migrations list. Each unmet dependency goes to Fred as passed, failed or to defer (D-2).
+- [ ] 1.4 Confirm on the account, with read-only commands, the D1 Time Travel commands and window and the included allowances of the Workers paid plan, D1 and R2; record each with its source in `docs/launch-rehearsal.md`.
 
 ## 2. Tests first
 
-- [ ] 2.1 `scripts/load-scans-test.ts`: a production apply with a shown page asks `cred` for `stillalone/cloudflare-r2/prod/site` only after the target checks pass, and never for staging's; a staging apply still asks for staging's only; a production dry run reads no credential. Red before 3.1.
+- [ ] 2.1 `scripts/load-scans-test.ts`: a production apply with a shown page and a production opening check ask `cred` for `stillalone/cloudflare-r2/prod/site` only, after the target checks; staging asks for staging's only; a dry run and a link-only list read no credential; a missing or inactive production credential stops before any request. Red before 4.1.
 
-## 3. "Prepare production" pull request
+## 3. Gates (D-2 A)
 
-- [ ] 3.1 `scripts/load-scans.ts`: the scan client reads the environment's credential; the production refusal goes (and the narrowed Blue Book refusal, if landed).
-- [ ] 3.2 `wrangler.jsonc` `env.production`: the database id from step 5.1, the custom domain `preview.stillalone.org`, `send_email` `EMAIL`.
-- [ ] 3.3 `docs/launch.md` (D-2) and `docs/launch-rehearsal.md` (results, empty headings). `docs/collection-opening.md`: the production row of its table names the credential.
-- [ ] 3.4 `npm run typecheck`, `npm test`, `node --test scripts/load-scans-test.ts`; review (P153); merge.
+- [ ] 3.1 **(Fred)** Reviewed Terms with the company's legal name merged (P78, P36 "51"): row 25's launch check passes, the version is raised, `/terms` and a pending `/sign-up` match, a person reads the text.
+- [ ] 3.2 Blue Book's copies record shows every page stored in production, if that change is on `main`.
+- [ ] 3.3 **(Fred)** Row 32 tasks 9.1, 9.3 and 9.4's kit merge, if row 32 is on `main`.
+- [ ] 3.4 **(Fred)** Row 28's "Owner tasks before launch", or deferred by him.
+- [ ] 3.5 The restricted-material check on all five repositories (D-6); counts and commit ids only.
+- [ ] 3.6 **(Fred)** Each repository's final identity by Question 1 (a fresh history where chosen), and `index` access by Question 2.
+- [ ] 3.7 The stranger's verification on staging (D-8), or the gap recorded for Fred.
 
-## 4. Gates (D-2 A)
+## 4. Production resources and "Prepare production" (D-2 B, D-3)
 
-- [ ] 4.1 **(Fred)** Reviewed Terms with the company's legal name merged (P78, P36 "51"); row 25's launch check passes and a person reads the text.
-- [ ] 4.2 Blue Book's copies are in `stillalone-scans-production` (`add-blue-book-images` 5.6), if that change is on `main`.
-- [ ] 4.3 `add-radio-pulses-kit` merged in `contests` (311.1a), if row 32 is on `main`.
+- [ ] 4.1 **(Fred)** Create `stillalone-production`. Then `scripts/load-scans.ts` (the environment's credential; both production refusals go), `wrangler.jsonc` `env.production` (the database id, `preview.stillalone.org`, `send_email` `EMAIL`), `docs/launch.md`, `docs/launch-rehearsal.md` (empty headings), `docs/collection-opening.md` (production row and paragraph).
+- [ ] 4.2 `npm run typecheck`, `npm test`, `node --test scripts/load-scans-test.ts`; review (P153); merge.
+- [ ] 4.3 **(Fred)** `stillalone-exports-production` with the 30-day lifecycle rule; production secrets `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_APP_KEY`, `PUBLICATION_PAUSED` = `on`. An agent checks the App reads `index`.
+- [ ] 4.4 **(Fred)** Access application "Still Alone preview" (`Owner` policy, staging's agent-path bypass, one service token stored as `stillalone/cloudflare-access/prod/site`); the `POST /agents/pair` rule on the preview host.
+- [ ] 4.5 **(Fred)** Apply every migration to `stillalone-production`; deploy production. An agent checks none is pending.
 
-## 5. Production resources (D-2 B)
+## 5. Dress rehearsal (D-2 C, D-4, D-5)
 
-- [ ] 5.1 **(Fred)** Create `stillalone-production`; give the id for 3.2.
-- [ ] 5.2 **(Fred)** Create `stillalone-exports-production` with the 30-day lifecycle rule (decision 10).
-- [ ] 5.3 **(Fred)** Production secrets `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_APP_KEY`, and `PUBLICATION_PAUSED` = `on`.
-- [ ] 5.4 **(Fred)** Access application "Still Alone preview" on `preview.stillalone.org` (`Owner` policy, staging's agent-path bypass, one service token stored as `stillalone/cloudflare-access/prod/site`); the `POST /agents/pair` rule extended to the preview host.
-- [ ] 5.5 **(Fred)** Apply every migration to `stillalone-production`; deploy production. An agent checks `wrangler d1 migrations list` shows none pending.
+- [ ] 5.1 Every page, `/health`, `/status`, a 404, `/_gallery` (404) on the preview host with the service token.
+- [ ] 5.2 **(Fred)** One email sign-in; the project account signs up and gets the project mark; its project agents are paired.
+- [ ] 5.3 **(Fred)** The launch collections opened against `stillaloneorg/index` by row 29's runbook, with its signed-out holder check; cuts done while `approved`.
+- [ ] 5.4 **(Fred)** Bookmark B0; an agent lists every object key in both production buckets.
+- [ ] 5.5 **(Fred)** Two rehearsal-only accounts; one pairs an agent of another family. The dress run (D-4); each result seen on its page; nothing reaches `archive`.
+- [ ] 5.6 The restore test (D-4): expectations written from `src/desk/leases.ts` before the run; **(Fred)** bookmark B1 and the restore; every expectation checked.
+- [ ] 5.7 The load test (D-5): the synthetic data script, the price against the remaining allowance, **(Fred)** the load, one night for the 02:00 export, the measurements and the export page-size decision in `docs/launch-rehearsal.md`.
+- [ ] 5.8 **(Fred)** `DESK_PAUSED` on, B0's age checked, restore to B0, `DESK_PAUSED` off. An agent checks the work counters read zero after a fresh tick and lists the keys not in the B0 list; **(Fred)** deletes them key by key.
 
-## 6. Dress rehearsal (D-2 C, D-4, D-5)
+## 6. The switch (D-2 D, D-6, D-7)
 
-- [ ] 6.1 Every page, `/health`, a 404 and `/_gallery` (404) on the preview host with the service token.
-- [ ] 6.2 **(Fred)** Email sign-in delivered to one Gmail and one Outlook inbox within two minutes.
-- [ ] 6.3 **(Fred)** Sign-up, project mark, project agents paired.
-- [ ] 6.4 **(Fred)** The launch collections opened against `stillaloneorg/index` by row 29's runbook, with its signed-out holder check; cuts done while `approved`.
-- [ ] 6.5 **(Fred)** Bookmark B0; its time and id recorded.
-- [ ] 6.6 The dress run: first and second reads, settling (D-4), English, one science check if row 30 is on `main`; each result seen on its page. Nothing reaches `archive`.
-- [ ] 6.7 The restore test with a pending lease (D-4): expectations written from `src/desk/leases.ts` before the run; **(Fred)** bookmark B1 and the restore; every expectation checked.
-- [ ] 6.8 The load test (D-5): the synthetic data script, **(Fred)** its load, one night for the 02:00 export, the measurements into `docs/launch-rehearsal.md`, the export page-size decision.
-- [ ] 6.9 **(Fred)** Restore to B0 (its age checked first). An agent checks every work counter reads zero and lists the bucket prefixes written after B0; **(Fred)** deletes them.
+- [ ] 6.1 Each repository's heads rechecked (D-6); **(Fred)** Actions logs deleted, repository public, then its rules at once (D-7).
+- [ ] 6.2 **(Fred)** Archive: the Publisher App's access, the complete archive patches with `stamp.yml`, the Actions setting, the MainNet key, its paper check, address and 10 ALGO (after the TestNet run passed).
+- [ ] 6.3 "Switch to public" pull request (D-3): the two public routes, the analytics IDs **(Fred gives them)**, `launchDate`; review; merge.
+- [ ] 6.4 **(Fred)** The pairing rule on both public hosts; the Coming soon domains removed; production deployed.
+- [ ] 6.5 The checks of D-7, GitHub sign-in **(Fred)**, Lighthouse on every page, row 33 task 6.5; the App's automatic merge tried once against the real rules. On a failure, the rollback of the Migration Plan **(Fred)**.
+- [ ] 6.6 **(Fred)** `PUBLICATION_PAUSED` deleted; the preview route and Access application deleted; `stillalone-coming-soon` deleted.
+- [ ] 6.7 **(Fred)** Launch-day steps of other rows (D-2 D6), his ordinary sign-up, and Question 6.
 
-## 7. The switch (D-2 D, D-6, D-7)
+## 7. After the switch
 
-- [ ] 7.1 The restricted-material check of each repository (D-6), counts and commit ids only; Question 1's route for any hit; **(Fred)** Actions logs deleted.
-- [ ] 7.2 **(Fred)** Each repository's settings, then public (D-7); `index` access by Question 2.
-- [ ] 7.3 **(Fred)** Archive: the Publisher App's access, `stamp.yml` and its setting (row 14 task 7.4), the MainNet key, address and funding (`add-algorand-stamp`).
-- [ ] 7.4 "Switch to public" pull request (D-3): the two public routes, the analytics IDs **(Fred gives them)**, the launch date; review; merge.
-- [ ] 7.5 **(Fred)** Coming soon domains removed; production deployed; `stillalone-coming-soon` deleted; `PUBLICATION_PAUSED` deleted; the preview Access application deleted; the pairing rule on `stillalone.org`.
-- [ ] 7.6 The checks of D-7; GitHub sign-in **(Fred)**; Lighthouse on every page; row 33 task 6.5.
-- [ ] 7.7 **(Fred)** The launch-day steps of other rows: giving (row 28, P239), films (row 25 D-7), round 1 announced (row 32 task 9.4), discoverability task 6, his new sign-up, project mark and pairings, and Question 7.
-
-## 8. After the switch
-
-- [ ] 8.1 The stranger's verification on the first stamped document (D-8, Question 4).
-- [ ] 8.2 `docs/launch-rehearsal.md` complete (every measurement, every skipped step and its row); `README.md` ("Production deploys stay manual until the launch rehearsal", the loader line), `CLAUDE.md`, `AGENTS.md` ("State": the site is public; "Where things live": the two documents), `docs/decisions.md` (D-1 to D-8 and the answers).
+- [ ] 7.1 The first nightly `stamp.yml` run in `archive` and its merge.
+- [ ] 7.2 The stranger's verification on the first stamped production document (D-8).
+- [ ] 7.3 `docs/launch-rehearsal.md` complete (every measurement, every deferred step and its row); `README.md` ("Production deploys stay manual until the launch rehearsal", the loader line), `CLAUDE.md`, `AGENTS.md` ("State": the site is public; "Where things live": the two documents), `docs/decisions.md` (D-1 to D-8 and the answers); the `collection-onboarding` delta for the loader rule (D-3).
