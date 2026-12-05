@@ -12,8 +12,9 @@ CREATE UNIQUE INDEX teams_invite ON teams(invite) WHERE invite IS NOT NULL;
 ALTER TABLE people ADD COLUMN team_since INTEGER;
 ALTER TABLE people ADD COLUMN left_team TEXT REFERENCES teams(id);
 ALTER TABLE people ADD COLUMN left_at INTEGER;
-CREATE INDEX people_team ON people(team);
-CREATE INDEX people_team_next ON people(team_next);
+-- Partial: most people have no team, and a full index looks unselective to the planner after ANALYZE.
+CREATE INDEX people_team ON people(team) WHERE team IS NOT NULL;
+CREATE INDEX people_team_next ON people(team_next) WHERE team_next IS NOT NULL;
 
 CREATE TABLE team_requests (
   person TEXT NOT NULL REFERENCES people(id),

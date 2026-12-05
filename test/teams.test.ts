@@ -802,3 +802,29 @@ it("Deleting a sole founder", async () => {
     }
   }
 });
+
+it("Team reads use the people team indexes when most people have no team, after ANALYZE", async () => {
+  const A = await team("Index Check");
+  await db.batch(Array.from({ length: 6 }, (_, i) => db.prepare("INSERT INTO people (id, joined_at, team, team_since) VALUES (?, 0, ?, ?)")
+    .bind(`member-${i}`, A.id, at)));
+  await db.batch(Array.from({ length: 400 }, (_, i) => db.prepare("INSERT INTO people (id, joined_at) VALUES (?, 0)").bind(`loner-${i}`)));
+  await db.exec("ANALYZE");
+  const reads: { query: string; values: unknown[] }[] = [];
+  const prepare = db.prepare.bind(db);
+  const spy = vi.spyOn(db, "prepare").mockImplementation((query: string) => {
+    const statement = prepare(query), bind = statement.bind.bind(statement), read = { query, values: [] as unknown[] };
+    reads.push(read);
+    statement.bind = (...values: unknown[]) => { read.values = values; return bind(...values); };
+    return statement;
+  });
+  try {
+    expect(await memberIds(A.id, at)).toHaveLength(7);
+    expect(await foundedTeamWithMembers(db, A.founder, at)).toMatchObject({ id: A.id });
+  } finally { spy.mockRestore(); }
+  expect(reads.length).toBeGreaterThanOrEqual(2);
+  for (const { query, values } of reads) {
+    const plan = (await db.prepare(`EXPLAIN QUERY PLAN ${query}`).bind(...values).all()).results.map(row => String(row.detail));
+    expect(plan.filter(detail => /^SCAN (people|other|p)\b/.test(detail)), plan.join("\n")).toEqual([]);
+    expect(plan.some(detail => detail.includes("people_team"))).toBe(true);
+  }
+});
