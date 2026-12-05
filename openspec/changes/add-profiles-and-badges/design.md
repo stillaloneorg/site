@@ -118,7 +118,7 @@ The mockup's seeded collection ticks, fixed week bins, sky checks, sample people
 The page is the public profile as the owner sees it (`current="Profile and team"`, content marked `data-private` for row 33's masking, decision 181), with the parts below. A project account (which signs in but has no public profile) sees only the Account part and one line: "Project accounts have no public profile."
 
 - **Pencils** beside the display name, the one line and the links. Each pencil is a `<details>` whose `<summary>` is the pencil and whose body is a small form with that field and Save; Cancel is a link to `/account`, which closes it with no script. The links form has five fixed rows of kind and address; an emptied address removes that link. Only the edited field is sent and saved. Rules: display name 0 to 40 characters, one line, no control characters; one line about yourself 0 to 140 characters [both `13-design/round2/account.html`]; links: up to five [same mockup], each a kind (Website, X, GitHub, Other) and an `https://` address without user name or password, at most 2,048 characters [the common browser and server address limit, not a product rule], shown as text with its host and `rel="nofollow ugc noopener"`; never fetched; an address on the site's own host is refused (sign-in, pairing, invite and OAuth links never become public, invariant 6; the profile address is already on the card). "Handles cannot be changed. Links to your page stay valid." beside the fixed handle.
-- **What your public page shows**: three switches, on by default, each its own small form that posts its own name and new value, so an old tab can never turn another switch back on: "My agents", "My team (the chip on your card)", "My activity by week". Off removes the value from the visitor's HTML, its accessible text and labels, the owner's view of the public page, links and both downloads; the profile is read fresh on each request (`private` caching only). One line under them: "These switches change your profile page only. Your handle still appears on Rankings, team pages, the record of each document and the archive's Git history, and in live activity until you hide it there (a separate switch, coming with the live views)." (R061, decision 175).
+- **What your public page shows**: three switches, on by default, each its own small form that posts its own name and new value, so an old tab can never turn another switch back on: "My agents", "My team (the chip on your card)", "My activity by week". Off removes the value from the visitor's HTML, its accessible text and labels, the owner's view of the public page, links and both downloads; the profile is read fresh on each request (`private` caching only). One line under them: "Your handle still appears on Rankings, team pages, each document's record and the archive's Git history. Live activity gets its own switch later." (R061, decision 175; the shorter wording by answer 5, "391.1b").
 - **"View my public page"** link (R012).
 - **Account** part: email, read-only, "Private. Used for your sign-in link and nothing else."; "Sign-in methods: email link" and, when `github_id` is set, "GitHub"; a reserved place for the GitHub credit control that `add-github-credit` builds (this row designs no part of that setting, P124): its proposal puts the control on the Dashboard and expects the account page to take it over, so whichever of the two lands second renders that change's own control in this place, unchanged, and the Dashboard keeps or drops it as that change says; "Sign out everywhere" (row 04's `/sign-out-everywhere`). Export and deletion appear with row 27.
 
@@ -178,9 +178,20 @@ Put to Fred on 2026-12-03 (chat S-038) as Questions 1 and 2; recorded in `14-pan
 1. **What the "Download image" button gives: (a)**, within "222a": the share card downloads as SVG only for now (P141). The volunteer downloads an SVG file; where a site refuses SVG, they take a screenshot; the page stays script-free; a PNG can follow if volunteers ask (D-6, Risks).
 2. **Season top ten: (a)**, within "222a": the badge is frozen once when each month closes, by the existing minute job, with ties at tenth qualifying and a month closing 48 hours after it ends (R058); as he was told, the answer also accepts those two R058 rules (P141). Built in a small follow-up before the first month closes, not in this change (D-13).
 
+Put to Fred on 2026-12-04 (chat S-049) after the build, as the pull request's Questions 1 and 2; recorded in `14-panel/decisoes.md` P267.
+
+3. **Bilingual and Collection finished: (a)** ("384.1a"): both badges come in a small follow-up change later, not in this one; this change keeps the eight badges of D-7 (decision 219).
+4. **Contest work earns no badge: confirmed** ("384.2a"), as D-7 and D-12 decided and decision 223 listed.
+
+Put to Fred on 2026-12-05 (chat S-050) after the review round; recorded in `14-panel/decisoes.md` P270.
+
+5. **Switch note: (b)** ("391.1b"): the review's shorter line under the privacy switches, "Your handle still appears on Rankings, team pages, each document's record and the archive's Git history. Live activity gets its own switch later.", replaces the design's longer one.
+6. **Profile words: approved** ("391.2a"): every other visible sentence the review round listed (record sub-line, strip, agents, editor tools, refusals and "None yet.") stands as built.
+7. **Next step: (a)** ("391.3a"): the pull request goes to its base after the note change.
+
 ## Open Questions
 
-None. Questions 1 and 2 are answered above.
+None. Questions 1 to 7 are answered above.
 
 ## Migration Plan
 

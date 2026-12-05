@@ -44,10 +44,12 @@ export function safeNext(value: string | null | undefined, requestUrl: string, r
     const parts = /^(https?:\/\/[^/@?#\\\s]+)(\/.*)$/i.exec(referer);
     if (parts && URL.canParse(parts[1]) && new URL(parts[1]).origin === new URL(requestUrl).origin) value = parts[2];
   }
+  if (value?.startsWith("/review")) return "/review";
   switch (value) {
     case "/pair/approve":
     case "/agent-setup":
     case "/dashboard":
+    case "/account":
     case "/sign-out-everywhere":
     case "/_gallery":
     case "/_gallery?theme=light":

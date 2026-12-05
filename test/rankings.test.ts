@@ -9,7 +9,7 @@ import {
   buildBoards, clearKept, leader, normaliseHandle, openedKinds, placing, readBoards,
   type Board, type BoardId, type Kind, type Scope,
 } from "../src/rankings/board";
-import { agent, db, first, page, second } from "./desk-fixtures";
+import { fooFighter, db, first, page, second } from "./desk-fixtures";
 import { countingDb, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const december = Date.UTC(2026, 11, 1) / 1000;
@@ -53,8 +53,8 @@ function markProject(id: string) {
 async function readers(teamA: string | null = null, teamB: string | null = null) {
   await addPerson("reader-a", "alice", teamA);
   await addPerson("reader-b", "blair", teamB);
-  await agent("agent-a", "reader-a");
-  await agent("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
+  await fooFighter("agent-a", "reader-a");
+  await fooFighter("agent-b", "reader-b", "gpt", "gpt-6.2-astra", "high");
   await page();
 }
 
@@ -365,11 +365,11 @@ it("The finder and You distinguish no place, unknown identity and a failed read"
 it("Only opened kinds contribute to Overall and open their boards", async () => {
   await denmarkExample();
   const kept = await read(at);
-  expect(openedKinds).toEqual(["reading", "settling"]);
+  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage"]);
   const launch = buildBoards(kept, people);
   expect(launch.map(b => [b.id, b.title, b.open])).toEqual([
     ["overall", "Overall", true], ["reading", "Reading", true], ["settling", "Settling", true],
-    ["translating", "Translating", false], ["side_track", "Side track", false],
+    ["translating", "Translating", true], ["side_track", "Side track", false],
   ]);
   expect(scores(launch, "overall")).toEqual([["@alice", 10], ["@blair", 10]]);
   expect(board(launch, "side_track").ranking).toEqual([]);
@@ -477,7 +477,7 @@ it("The lookup matches the page over HTTP", async () => {
   const settled = result.boards.settling;
   expect(settled).toBeDefined();
   if (!settled || result.asOf === null) throw new Error("lookup");
-  const row = `<td>${settled.place}</td><td>@settler</td><td>${settled.points}</td>`;
+  const row = `<td>${settled.place}</td><td><ahref="/@settler">@settler</a></td><td>${settled.points}</td>`;
   expect(section(html, "settling").replace(/\s+/g, "")).toContain(row);
   expect(html).toContain("as of " + new Date(result.asOf * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC");
 
@@ -559,8 +559,8 @@ function anchor(html: string, text: string) {
   return tag?.[1].match(/\bhref="([^"]*)"/)?.[1].replaceAll("&amp;", "&");
 }
 
-const openBoards = ["overall", "reading", "settling"] as const;
-const allBoards = [...openBoards, "translating", "side_track"] as const;
+const openBoards = ["overall", "reading", "settling", "translating"] as const;
+const allBoards = [...openBoards, "side_track"] as const;
 
 it("Empty, unopened, failed and as-of have distinct output", async () => {
   pinClock();
@@ -570,7 +570,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
     expect(block).toContain('data-state="empty"');
     expect(block).toContain("Nothing accepted here yet for this choice.");
   }
-  for (const id of ["translating", "side_track"] as const) {
+  for (const id of ["side_track"] as const) {
     const block = section(html, id);
     expect(block).toContain('data-state="not-open"');
     expect(block).toContain("Not open yet");
@@ -585,7 +585,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
   const how = html.slice(html.indexOf("How points work"), html.indexOf("</main>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(how).toMatch(/Reading\b.{0,80}\b10\b.{0,80}\bpage\b/);
   expect(how).toMatch(/Settling\b.{0,80}\b10\b.{0,80}\bline\b/);
-  expect(how).not.toMatch(/translation/i);
+  expect(how).toMatch(/Translation\s+5\s+page\s+Translating\s+Arbitration\s+3\s+page\s+Translating\s+Bilingual passage\s+20\s+passage\s+Translating/);
   expect(how).not.toMatch(/side track/i);
 
   clearKept();
@@ -626,8 +626,8 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   await second(denmark.id, [], t);
   await addPerson("reader-c", "cara");
   await addPerson("reader-d", "drew");
-  await agent("agent-c", "reader-c");
-  await agent("agent-d", "reader-d", "gpt", "gpt-6.2-astra", "high");
+  await fooFighter("agent-c", "reader-c");
+  await fooFighter("agent-d", "reader-d", "gpt", "gpt-6.2-astra", "high");
   await page("p2");
   await db.exec("UPDATE units SET collection = 'other' WHERE id = 'p2'");
   const other = await recordReading(db, {
@@ -991,4 +991,28 @@ it("A failed board read is not retried for the finder or You", async () => {
   expect(you![0]).toContain("Not available right now");
   expect(you![0]).not.toContain("points");
   expect(grouped).toBe(1);
+});
+
+
+it("People board handles, both finder states and You link to profiles while team rows stay plain", async () => {
+  pinClock();
+  const env = testEnv();
+  const { person, cookie } = await signedInPerson(env);
+  await addTeam("profile-team", "Profile team");
+  await readers("profile-team", "profile-team");
+  const reading = await first(at);
+  await second(reading.id, ["line"], at);
+  await settle("a2:1", person, at);
+  const peopleHtml = await body(await app.request("https://site.test/rankings?find=alice", { headers: { Cookie: cookie } }, env));
+  for (const id of ["overall", "reading"] as const) expect(section(peopleHtml, id)).toContain('<a href="/@alice">@alice</a>');
+  expect(peopleHtml.match(/<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@alice">@alice</a>');
+  expect(peopleHtml.match(/<p[^>]*class="rk-you-line"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@marta_r">You</a>');
+  await addPerson("quiet-profile", "quiet_profile");
+  const quiet = await body(await app.request("https://site.test/rankings?find=quiet_profile", undefined, env));
+  expect(quiet.match(/<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@quiet_profile">@quiet_profile</a> · No place in this choice yet');
+  const teamHtml = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  for (const id of ["overall", "reading"] as const) {
+    expect(section(teamHtml, id)).toContain("Profile team");
+    expect(section(teamHtml, id)).not.toContain('href="/@');
+  }
 });

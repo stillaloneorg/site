@@ -1,0 +1,86 @@
+import type { Child } from "hono/jsx";
+import { Logo } from "../design/logo";
+import { Stamp } from "../design/stamps";
+import { boards, type Placing } from "../rankings/board";
+import { ordinal } from "../rankings/page";
+import type { Badges } from "./badges";
+import { bestPlace, placeWords, type ProfilePerson } from "./reads";
+
+export type CardValues = {
+  person: Pick<ProfilePerson, "handle" | "display_name" | "joined_at" | "links">;
+  month: Placing;
+  badges: Badges | null;
+  team: { name: string } | undefined | null;
+};
+const linkKinds = new Set(["Website", "X", "GitHub", "Other"]);
+// Invariant 6: no profile shows an address of this site or its staging host (sign-in or pairing links included).
+export const siteHost = (host: string, own = "") => {
+  const name = host.toLowerCase().replace(/\.$/, "");
+  return name === own.toLowerCase().replace(/\.$/, "") || /(?:^|\.)stillalone\.org$/.test(name);
+};
+// The same rule for free text: a sign-in or pairing path on this site or the request's own host.
+export function sitePrivatePath(text: string, own = "") {
+  return Array.from(text.matchAll(/([a-z0-9.-]+)(?::\d*)?[\/\\]+(?:l[\/\\]|pair)/gi)).some(match => siteHost(match[1], own));
+}
+export function profileLinks(raw: string | null): { kind: string; url: string; host: string }[] {
+  try {
+    const parsed: unknown = JSON.parse(raw ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(0, 5).flatMap(entry => {
+      if (!entry || typeof entry.url !== "string" || !linkKinds.has(entry.kind)) return [];
+      try {
+        const url = new URL(entry.url);
+        return url.protocol === "https:" && !url.username && !url.password && !siteHost(url.hostname)
+          ? [{ kind: entry.kind as string, url: url.href, host: url.host }] : [];
+      } catch { return []; }
+    });
+  } catch { return []; }
+}
+export const number = (value: number) => value.toLocaleString("en-US");
+export const profileName = (person: CardValues["person"]) => person.display_name || person.handle;
+
+export type CardEditor = { name: Child; handle: Child; links: Child; team?: Child };
+
+export function ProfileCard({ values, download = false, square = false, editor }: {
+  values: CardValues; download?: boolean; square?: boolean; editor?: CardEditor;
+}) {
+  const { person, month, badges, team } = values;
+  const best = bestPlace(month, boards);
+  const words = placeWords(best, month.season);
+  const place = best ? ordinal(best.place) : "";
+  const label = words?.slice(place.length + 1).split(", ");
+  const name = profileName(person);
+  const links = profileLinks(person.links);
+  return <div id="card" class={"pf-card" + (square ? " pc-sq" : "")}>
+    <div class="pc-in"><div class="pc-main">
+      <div class="pc-info">
+        <div class="pc-logo"><Logo /></div>
+        <div class="pc-id">
+          <div class="pc-name-row">{editor ? <h2 class="pc-n">{name}</h2> : <h1 class="pc-n">{name}</h1>}{editor?.name}</div>
+          <div class="pc-h">@{person.handle}{editor?.team}{team && <span class="pc-team-group"><span aria-hidden="true">·</span><span class="pc-team">Team <span class="pc-team-name">{team.name}</span></span></span>}{team === null && <span>Not available right now</span>}</div>
+          {editor?.handle}
+          <div class="pc-m">{links.length > 0 && <span class="pc-links">{links.map(link => download
+            ? <span class="pc-host">{link.host}</span>
+            : <a class="pc-link" href={link.url} rel="nofollow ugc noopener" aria-label={link.kind + ": " + link.host}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">{(link.kind === "Website" || link.kind === "Other") && <circle cx="12" cy="12" r="9" />}<path d={link.kind === "X" ? "M5 5l14 14M19 5L5 19" : link.kind === "GitHub" ? "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" : "M3 12h18M12 3c2.6 2.6 4 5.7 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.7-4-9s1.4-6.4 4-9z"} /></svg>
+            </a>)}</span>}
+            {editor?.links}<p class="pc-s">Volunteer since {new Date(person.joined_at * 1000).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })}</p>
+          </div>
+        </div>
+        <div class="pc-r">
+          {month.status === "unavailable" ? <p class="pc-place">Not available right now</p> : best && <>
+            <div class="pc-place"><b>{place}</b><span>{label?.slice(0, -1).join(", ")}<i>{label?.at(-1)}</i></span></div>
+            <p class="pc-asof">as of {new Date(month.asOf! * 1000).toISOString().slice(11, 16)} UTC · {download ? <span>See on Rankings</span> : <a href={month.url}>See on Rankings</a>}</p>
+          </>}
+          {month.status === "unavailable" ? <p class="pc-pts">Not available right now</p>
+            : <p class="pc-pts"><b>{number(month.boards.overall?.points ?? 0)}</b> <span>points this month</span></p>}
+        </div>
+        <div class="pc-st">{badges === null ? <p>Not available right now</p> : <>
+          {badges.earned.slice(0, 6).map((badge, index) => <Stamp badge={badge} at={badge.at} prefix={"card-" + index} />)}
+          {badges.earned.length > 6 && (download ? <span class="pc-more">+{badges.earned.length - 6}</span> : <a class="pc-more" href="#badges">+{badges.earned.length - 6}</a>)}
+        </>}</div>
+      </div>
+      <div class="pc-pic"><p>No finished work to show yet.</p></div>
+    </div><div class="pc-foot"><b>stillalone.org/@{person.handle}</b><span>points for accepted work</span></div></div>
+  </div>;
+}

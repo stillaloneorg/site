@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Hono } from "hono";
 import { app } from "../src/index";
-import { countingDb, origin, signedInPerson, testEnv } from "./helpers/sign-in";
+import { eligiblePath, measurement } from "../src/tracking/consent";
+import { countingDb, device, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv } from "./helpers/sign-in";
 
 function trackingEnv(ga4 = "G-TEST123", clarity = "clarity-test") {
   // The generated binding types make empty vars the literal "", so assign the test IDs.
@@ -86,7 +88,30 @@ type ToolName = keyof typeof toolFields;
 const choiceStates = ["absent", "granted", "denied", "maybe"] as const;
 type ChoiceState = (typeof choiceStates)[number];
 const grantedBoth = "__Host-sa_analytics=granted; __Host-sa_recordings=granted";
-const measureSrc = "/assets/tracking/v1/measure.js";
+const measureSrc = "/assets/tracking/v2/measure.js";
+
+// Review every GET or ALL registration, including repeated middleware.
+// A fixed-path page that shows a secret or email address from a cookie or session (like /sign-in/confirm) has no : or *, so this check cannot see it; it must join eligiblePath's left-out paths.
+const reviewedRoutes = [
+  ["ALL /*", "X-Robots-Tag middleware."],
+  ["ALL /*", "Measurement middleware."],
+  ["ALL /*", "Session middleware."],
+  ["ALL /agents/*", "Agents middleware; JSON or text only."],
+  ["ALL /desk/*", "Desk middleware; JSON only."],
+  ["ALL /desk/*", "Desk JSON not-found catch-all."],
+  ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path."],
+  ["GET /:handle{@[A-Za-z0-9_]+}", "Public profile; no secret link or email."],
+  ["GET /:handle{@[A-Za-z0-9_]+}/card-square.svg", "Public profile card download; no secret link or email."],
+  ["GET /:handle{@[A-Za-z0-9_]+}/card-wide.svg", "Public profile card download; no secret link or email."],
+  ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
+];
+
+function routesForReview(routes: { method: string; path: string }[]): string[] {
+  return routes.filter(route =>
+    (route.method === "GET" || route.method === "ALL") && /[:*]/.test(route.path)
+    && eligiblePath(route.path),
+  ).map(route => route.method + " " + route.path).sort();
+}
 
 async function get(path: string, cookie?: string, vars: { ga4?: string; clarity?: string } = {}) {
   const env = trackingEnv(vars.ga4 ?? "G-TEST123", vars.clarity ?? "clarity-test");
@@ -168,7 +193,8 @@ async function expectNotice(html: string, offers: readonly ToolName[], back: str
   const label = offers.join("+") || "none";
   const found = await consentNotices(html);
   expect(found, label).toHaveLength(1);
-  expect(await consentFollowsMain(html), label).toBe(true);
+  // Home is the placeholder with no main until row 23.
+  if (new URL(back, origin).pathname !== "/") expect(await consentFollowsMain(html), label).toBe(true);
   const block = found[0];
   expect(block.attrs.class, label).toBe("consent");
   expect(block.attrs["aria-label"], label).toBe("Visit measurement");
@@ -222,10 +248,27 @@ async function expectLoader(html: string, route: string, ga?: string, clarity?: 
   expect(script.defer, route).toBe(true);
   expect(script.attrs.src, route).toBe(measureSrc);
   expect(script.attrs["data-route"], route).toBe(route);
+  expect(script.attrs).not.toHaveProperty("data-label");
   expect(script.attrs["data-ga"], route).toBe(ga);
   expect(script.attrs["data-clarity"], route).toBe(clarity);
-  expect(html.lastIndexOf("</main>"), route).toBeGreaterThan(-1);
-  expect(html.indexOf('src="' + measureSrc + '"'), route).toBeGreaterThan(html.lastIndexOf("</main>"));
+  // Home is the placeholder with no main until row 23.
+  if (route !== "/") {
+    expect(html.lastIndexOf("</main>"), route).toBeGreaterThan(-1);
+    expect(html.indexOf('src="' + measureSrc + '"'), route).toBeGreaterThan(html.lastIndexOf("</main>"));
+  }
+}
+
+async function expectLabelLoader(html: string, label: string, ga: string) {
+  const scripts = await measureScripts(html);
+  expect(scripts, label).toHaveLength(1);
+  expect(html.split('src="' + measureSrc + '"').length - 1, label).toBe(1);
+  const [script] = scripts;
+  expect(script.defer, label).toBe(true);
+  expect(script.attrs.src, label).toBe(measureSrc);
+  expect(script.attrs["data-label"], label).toBe(label);
+  expect(script.attrs["data-ga"], label).toBe(ga);
+  expect(script.attrs).not.toHaveProperty("data-route");
+  expect(script.attrs).not.toHaveProperty("data-clarity");
 }
 
 function choiceCookie(analytics: ChoiceState, recordings: ChoiceState) {
@@ -258,11 +301,12 @@ function wantFromRow(row: (typeof stated)[number]) {
   return { offers: offersFromLabel(row[2]), loader: row[3] === "yes", ga: row[4] === "yes", clarity: row[5] === "yes" };
 }
 
-const loadMeasure = import.meta.glob("../public/assets/tracking/v1/measure.js")["../public/assets/tracking/v1/measure.js"];
+const loadMeasure = import.meta.glob("../public/assets/tracking/v2/measure.js")["../public/assets/tracking/v2/measure.js"];
 
 function fakePage(input: {
   url: string;
-  route: string;
+  route?: string;
+  label?: string;
   ga?: string;
   clarity?: string;
   cookie: string;
@@ -277,7 +321,9 @@ function fakePage(input: {
   const onWindow: Record<string, Array<(event?: unknown) => void>> = {};
   const onDocument: Record<string, Array<(event?: unknown) => void>> = {};
   let jar = input.cookie;
-  const dataset: Record<string, string> = { route: input.route };
+  const dataset: Record<string, string> = {};
+  if (input.route !== undefined) dataset.route = input.route;
+  if (input.label !== undefined) dataset.label = input.label;
   if (input.ga !== undefined) dataset.ga = input.ga;
   if (input.clarity !== undefined) dataset.clarity = input.clarity;
   const attrs: Record<string, string> = {};
@@ -392,7 +438,7 @@ function fakePage(input: {
 async function runMeasure(page: ReturnType<typeof fakePage>) {
   (globalThis as any).window = page.window;
   (globalThis as any).document = page.document;
-  expect(loadMeasure, "public/assets/tracking/v1/measure.js does not exist").toBeTypeOf("function");
+  expect(loadMeasure, "../public/assets/tracking/v2/measure.js does not exist").toBeTypeOf("function");
   vi.resetModules();
   await loadMeasure();
 }
@@ -473,7 +519,7 @@ describe("row 33: tracking and consent", () => {
       ["offer", "analytics"], ["offer", "recordings"], ["recordings", "granted"], ["back", "/benchmark?model=x"],
     ]);
     expect(response.status).toBe(303);
-    expect(response.headers.get("Location")).toBe("/benchmark");
+    expect(response.headers.get("Location")).toBe("/benchmark?model=x");
     const lines = response.headers.getSetCookie();
     expectChoice(lines, "__Host-sa_recordings", "granted");
     expectChoice(lines, "__Host-sa_analytics", "denied");
@@ -493,7 +539,7 @@ describe("row 33: tracking and consent", () => {
   it("Declining clears only the tools' own cookies", async () => {
     const env = trackingEnv("");
     const response = await postTerms(env, [
-      ["offer", "analytics"], ["offer", "recordings"], ["analytics", "granted"], ["decline", "all"], ["back", "/l/token"],
+      ["offer", "analytics"], ["offer", "recordings"], ["analytics", "granted"], ["decline", "all"], ["back", "//other.example/x"],
     ], "_ga=GA1.1.1; _ga_ABC123=GS1.1; _clck=x; _clsk=y; _gat_other=1");
     expect(response.status).toBe(303);
     expect(response.headers.get("Location")).toBe("/terms#cookie-choices");
@@ -508,6 +554,10 @@ describe("row 33: tracking and consent", () => {
     expectHostAndDomain(lines, "_clck");
     expectHostAndDomain(lines, "_clsk");
     expect(lines.some(line => lineName(line) === "_gat_other")).toBe(false);
+
+    const noBack = await postTerms(env, [["offer", "recordings"], ["decline", "all"]]);
+    expect(noBack.status).toBe(303);
+    expect(noBack.headers.get("Location")).toBe("/terms#cookie-choices");
   });
 
   it("An invalid analytics cookie name does not prevent a decline", async () => {
@@ -557,6 +607,7 @@ describe("row 33: tracking and consent", () => {
     async function termsPage(cookie: string) {
       const response = await app.request(origin + "/terms", { headers: { Cookie: cookie } }, env);
       expect(response.status).toBe(200);
+      expect(response.headers.get("Referrer-Policy")).not.toBe("no-referrer");
       return response.text();
     }
     const declined = await termsPage("__Host-sa_analytics=denied");
@@ -570,7 +621,9 @@ describe("row 33: tracking and consent", () => {
       for (const needle of ["__Host-sa_analytics", "__Host-sa_recordings", "_ga", "_clck", "YouTube"]) {
         expect(html).toContain(needle);
       }
-      expect(html).not.toContain("measure.js");
+      expect(pageText(html)).toContain("The page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool.");
+      expect(pageText(html)).toContain("On an error page Google receives only “/404” or “/500”, never the address you typed, and nothing is recorded.");
+      expect(pageText(html)).not.toContain("this page and error pages send nothing");
       const forms = await pieces(html, 'section#privacy form[method="post"][action="/terms"]');
       expect(forms).toHaveLength(2);
       const offers = forms.map(form => {
@@ -587,62 +640,175 @@ describe("row 33: tracking and consent", () => {
       });
       expect(offers.slice().sort()).toEqual(["analytics", "recordings"]);
     }
+    expect(declined).not.toContain("measure.js");
+    await expectLoader(allowed, "/terms", "G-TEST123", "clarity-test");
+    expect(await consentNotices(allowed)).toHaveLength(0);
   });
 
-  it("Excluded paths and responses get nothing", async () => {
-    const paths = [
-      "/l/abc", "/pair", "/pair/approve", "/agents", "/agents/me", "/desk", "/desk/jobs",
-      "/sign-in", "/sign-up", "/auth/github/callback", "/terms", "/_gallery",
-      "/benchmark/chart/pairs.svg", "/health", "/agents.txt", "/no-such-page",
+  it("Pages a person browses carry measurement", async () => {
+    const env = trackingEnv();
+    const pending = device(env);
+    await pendingForm(env, pending, "pending@example.org");
+    const { cookie: session } = await signedInPerson(env);
+    const requests: { path: string; cookie?: string }[] = [
+      ...["/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/analytics", "/rankings",
+        "/sign-in", "/dashboard", "/agent-setup"].map(path => ({ path })),
+      { path: "/sign-up", cookie: pending.cookie("__Host-sa_signup") },
+      { path: "/sign-out-everywhere", cookie: session },
     ];
-    for (const path of paths) {
-      const body = await (await get(path, grantedBoth)).text();
-      for (const mark of ["measure.js", 'class="consent"', "G-TEST123", "clarity-test"]) {
-        expect(body, path).not.toContain(mark);
+    for (const choice of [grantedBoth, undefined]) {
+      for (const { path, cookie } of requests) {
+        const cookies = [cookie, choice].filter(Boolean).join("; ");
+        const response = await app.request(origin + path, { headers: cookies ? { Cookie: cookies } : {} }, env);
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get("Referrer-Policy"), path).not.toBe("no-referrer");
+        const html = await response.text();
+        if (choice) {
+          await expectLoader(html, path, "G-TEST123", "clarity-test");
+          expect(await consentNotices(html), path).toHaveLength(0);
+        } else {
+          expect(html, path).not.toContain("measure.js");
+          if (path === "/terms") expect(await consentNotices(html), path).toHaveLength(0);
+          else await expectNotice(html, ["analytics", "recordings"], path);
+        }
       }
-      expect(await consentNotices(body), path).toHaveLength(0);
     }
-    for (const path of ["/sign-up", "/agent-setup"]) {
-      const posted = await app.request(origin + path, {
-        method: "POST",
-        headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded", Cookie: grantedBoth },
-        body: new URLSearchParams({ email: "x@example.org" }),
-      }, trackingEnv());
-      if (path === "/agent-setup") {
-        expect(posted.status).toBe(200);
-        expect(posted.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
-      }
-      const body = await posted.text();
+    const path = "/sign-in?next=%2Fpair%2Fapprove";
+    const response = await get(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Referrer-Policy")).not.toBe("no-referrer");
+    await expectNotice(await response.text(), ["analytics", "recordings"], path);
+  });
+
+  it("Secret-link pages and things that are not pages get nothing", async () => {
+    const paths = [
+      "/l/abc", "/%6C/abc", "/l/", "/pair?t=abc", "/pair/approve", "/pair/approve?link=expired", "/agents/me", "/desk/scan",
+      "/benchmark/chart/pairs.svg", "/health", "/agents.txt", "/auth/github/callback",
+    ];
+    async function expectNothing(response: Response, label: string) {
+      const body = await response.text();
       for (const mark of ["measure.js", 'class="consent"', "G-TEST123", "clarity-test"]) {
-        expect(body, "POST " + path).not.toContain(mark);
+        expect(body, label).not.toContain(mark);
       }
-      expect(await consentNotices(body), "POST " + path).toHaveLength(0);
+      expect(await consentNotices(body), label).toHaveLength(0);
+    }
+    for (const cookie of [grantedBoth, undefined]) {
+      const env = trackingEnv();
+      for (const path of paths) await expectNothing(await get(path, cookie), path);
+
+      const browser = device(env);
+      if (cookie) {
+        // Let this device keep both choices alongside its sign-in link cookie.
+        expect((await browser.post("/terms", { offer: "analytics", analytics: "granted" })).status).toBe(303);
+        expect((await browser.post("/terms", { offer: "recordings", recordings: "granted" })).status).toBe(303);
+      }
+      expect((await sendLink(browser, cookie ? "link-granted@example.org" : "link-unset@example.org")).status).toBe(200);
+      const confirm = redirect(await browser.get(env.EMAIL.lastLink()), "/sign-in/confirm");
+      const response = await browser.get(confirm);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
+      await expectNothing(response, "/sign-in/confirm");
+
+      const pairing = await app.request(origin + "/agents/pair", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "desk", family: "other", model: "reader", effort: "default", tool: "local" }),
+      }, env);
+      expect(pairing.status).toBe(201);
+      const { link } = await pairing.json<{ link: string }>();
+      const pairingBrowser = device(env);
+      if (cookie) {
+        expect((await pairingBrowser.post("/terms", { offer: "analytics", analytics: "granted" })).status).toBe(303);
+        expect((await pairingBrowser.post("/terms", { offer: "recordings", recordings: "granted" })).status).toBe(303);
+      }
+      const opened = await pairingBrowser.get(link);
+      expect(opened.status).toBe(303);
+      redirect(opened, "/pair/approve");
+      expect(pairingBrowser.cookie("__Host-sa_pair")).toMatch(/^__Host-sa_pair=.+/);
+      const approval = await pairingBrowser.get("/%70air/approve");
+      expect(approval.status).toBe(200);
+      expect(approval.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
+      await expectNothing(approval, "/%70air/approve");
+
+      for (const path of ["/sign-in", "/sign-up", "/agent-setup"]) {
+        const headers = new Headers({ Origin: origin, "Content-Type": "application/x-www-form-urlencoded" });
+        if (cookie) headers.set("Cookie", cookie);
+        const posted = await app.request(origin + path, {
+          method: "POST", headers, body: new URLSearchParams({ email: "x@example.org" }),
+        }, env);
+        if (path === "/agent-setup") {
+          expect(posted.status).toBe(200);
+          expect(posted.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
+        }
+        await expectNothing(posted, "POST " + path);
+      }
     }
   });
 
-  it("An error on an eligible path gets nothing", async () => {
+  it("Error pages are counted under a fixed label, without the path or a notice", async () => {
     const env = trackingEnv();
     const fail = () => { throw new Error("database down"); };
     const broken = { ...env, DB: { prepare: fail, batch: fail, exec: fail } as unknown as D1Database };
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const response = await app.request(origin + "/status", {
-        headers: { Cookie: "__Host-sa_session=abc; " + grantedBoth },
-      }, broken);
-      expect(response.status).toBe(500);
-      const body = await response.text();
-      expect(body).not.toContain("measure.js");
-      expect(body).not.toContain('class="consent"');
-      expect(await consentNotices(body)).toHaveLength(0);
+      for (const cookie of [grantedBoth, "__Host-sa_analytics=granted", "__Host-sa_analytics=granted; __Host-sa_recordings=denied", "__Host-sa_recordings=granted", undefined]) {
+        for (const { path, status } of [
+          { path: "/no-such-page/zq7mail@example.org?t=zq7token", status: 404 },
+          { path: "/status?x=zq7mail", status: 500 },
+        ]) {
+          const cookies = [status === 500 ? "__Host-sa_session=abc" : undefined, cookie].filter(Boolean).join("; ");
+          const response = await app.request(origin + path, {
+            headers: cookies ? { Cookie: cookies } : {},
+          }, status === 500 ? broken : env);
+          expect(response.status, path).toBe(status);
+          expect(response.headers.get("Referrer-Policy"), path).toBe("no-referrer");
+          expect(response.headers.get("Cache-Control"), path).toBe("private, no-store");
+          const body = await response.text();
+          if (cookie?.includes("__Host-sa_analytics=granted")) await expectLabelLoader(body, "/" + status, "G-TEST123");
+          else expect(body, path).not.toContain("measure.js");
+          expect(body, path).not.toContain('class="consent"');
+          expect(await consentNotices(body), path).toHaveLength(0);
+          for (const needle of ["no-such-page", "zq7mail", "zq7token"]) expect(body, path).not.toContain(needle);
+        }
+      }
     } finally {
       error.mockRestore();
     }
   });
 
-  it("A signed-in page is eligible and private", async () => {
+  it("A page that sends no-referrer never gets the notice", async () => {
+    const app = new Hono<any>();
+    app.use("*", measurement);
+    const pages = [
+      ["/about", "no-referrer"],
+      ["/docs", "strict-origin, NO-REFERRER"],
+      ["/roadmap", "no-referrer-when-downgrade"],
+    ];
+    for (const [path, policy] of pages) {
+      app.get(path, c => {
+        c.header("Referrer-Policy", policy);
+        return c.html("<!DOCTYPE html><html><body><main><p>x</p></main></body></html>");
+      });
+    }
+    const env = trackingEnv();
+    for (const cookie of [undefined, grantedBoth]) {
+      for (const [path, policy] of pages) {
+        const response = await app.request(origin + path, { headers: cookie ? { Cookie: cookie } : {} }, env);
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get("Referrer-Policy"), path).toBe(policy);
+        const html = await response.text();
+        if (!cookie && policy === "no-referrer-when-downgrade") await expectNotice(html, ["analytics", "recordings"], path);
+        else expect(await consentNotices(html), path).toHaveLength(0);
+        if (cookie) await expectLoader(html, path, "G-TEST123", "clarity-test");
+        else expect(html, path).not.toContain("measure.js");
+      }
+    }
+  });
+
+  it("Signed-in pages are eligible and private", async () => {
     const env = trackingEnv();
     const { cookie } = await signedInPerson(env);
-    for (const path of ["/agent-setup", "/roadmap"]) {
+    for (const path of ["/dashboard", "/agent-setup", "/roadmap"]) {
       const response = await app.request(origin + path, {
         headers: { Cookie: cookie + "; " + grantedBoth },
       }, env);
@@ -654,30 +820,105 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
+  it("The signed-in header's points and account menu are masked from recordings", async () => {
+    const env = trackingEnv();
+    const { cookie } = await signedInPerson(env, { handle: "masked_one" });
+    for (const path of ["/roadmap", "/rankings", "/dashboard"]) {
+      const html = await (await app.request(origin + path, { headers: { Cookie: cookie + "; " + grantedBoth } }, env)).text();
+      const marked: string[] = [];
+      await new HTMLRewriter().on("header .pts, header details.me, header .me-line", { element(el) {
+        marked.push(el.tagName + ":" + el.hasAttribute("data-private"));
+      } }).transform(new Response(html)).text();
+      expect(marked, path).toEqual(["span:true", "details:true", "div:true"]);
+      const header = (html.match(/<header[\s\S]*?<\/header>/) ?? [""])[0];
+      const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
+        .transform(new Response(header)).text();
+      expect(masked, path).not.toMatch(/masked_one| pts</);
+    }
+  });
+
   it("Signed-out /agent-setup with test IDs is private and keeps no-store", async () => {
     const response = await get("/agent-setup");
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   });
 
-  it("Signed-out /benchmark with test IDs is private", async () => {
+  it("Pages without a cache header become private", async () => {
     const cookies = [undefined, "__Host-sa_analytics=denied; __Host-sa_recordings=denied"];
     for (const cookie of cookies) {
       const label = cookie ?? "no cookie";
-      const response = await get("/benchmark", cookie);
-      expect(response.status, label).toBe(200);
-      expect(response.headers.get("Cache-Control"), label).toContain("private");
+      for (const path of ["/", "/benchmark", "/sign-in"]) {
+        const response = await get(path, cookie);
+        expect(response.status, path + " " + label).toBe(200);
+        expect(response.headers.get("Cache-Control"), path + " " + label)
+          .toBe(path === "/sign-in" ? "private, no-store" : "private, no-cache");
+      }
     }
   });
 
   it("No IDs, no measurement", async () => {
     for (const cookie of [undefined, grantedBoth]) {
-      for (const path of ["/roadmap", "/benchmark"]) {
-        const body = await (await get(path, cookie, { ga4: "", clarity: "" })).text();
+      for (const path of ["/", "/roadmap", "/benchmark", "/sign-in", "/no-such-page"]) {
+        const response = await get(path, cookie, { ga4: "", clarity: "" });
+        if (path === "/") expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+        const body = await response.text();
         expect(body, path).not.toContain('class="consent"');
+        expect(await consentNotices(body), path).toHaveLength(0);
         expect(body, path).not.toContain("measure.js");
       }
     }
+  });
+
+  it("A route with a parameter must be left out or reviewed", () => {
+    expect(app.routes.some(route => route.method === "GET" && route.path === "/l/:token")).toBe(true);
+    expect(eligiblePath("/l/:token")).toBe(false);
+    expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
+    const reviewed = reviewedRoutes.map(([registration]) => registration);
+    expect(routesForReview(app.routes)).toEqual(reviewed);
+    for (const extra of [
+      new Hono().get("/agents/*", c => c.html("<html><body>x</body></html>")),
+      new Hono().get("*", c => c.html("<html><body>x</body></html>")),
+      new Hono().get("/x/:token", c => c.html("<html><body>x</body></html>")),
+      new Hono().use("*", async (_c, next) => { await next(); }),
+    ]) {
+      expect(routesForReview([...app.routes, ...extra.routes])).not.toEqual(reviewed);
+    }
+  });
+
+  it("The form returns to the same page on the site, query included", async () => {
+    const env = trackingEnv();
+    const samples = [
+      ["/sign-in?next=%2Fpair%2Fapprove", "/sign-in?next=%2Fpair%2Fapprove"],
+      ["/dashboard?x=1#y", "/dashboard?x=1"],
+      ["/", "/"],
+      ["/%2F%2Fx", "/%2F%2Fx"],
+      ["/%5Cx", "/%5Cx"],
+      ["//other.example/x", "/terms#cookie-choices"],
+      ["/\\other.example/x", "/terms#cookie-choices"],
+      ["/.//other.example", "/terms#cookie-choices"],
+      ["//[", "/terms#cookie-choices"],
+      ["/a/../x", "/terms#cookie-choices"],
+    ];
+    for (const [back, location] of samples) {
+      const response = await postTerms(env, [["offer", "analytics"], ["analytics", "granted"], ["back", back]]);
+      expect(response.status, back).not.toBe(500);
+      expect(response.status, back).toBe(303);
+      expect(response.headers.get("Location"), back).toBe(location);
+    }
+    const response = await get("/sign-in?next=%2Fpair%2Fapprove");
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    const forms = await pieces(html, 'form[method="post"][action="/sign-in"]');
+    expect(forms).toHaveLength(1);
+    expect(hidden(forms[0].html, "next")).toBe("/pair/approve");
+
+    const encoded = await get("/%61bout?x=1");
+    expect(encoded.status).toBe(200);
+    const notices = await consentNotices(await encoded.text());
+    expect(notices).toHaveLength(1);
+    const noticeForms = await pieces(notices[0].html, 'form[method="post"][action="/terms"]');
+    expect(noticeForms).toHaveLength(1);
+    expect(hidden(noticeForms[0].html, "back")).toBe("/%61bout?x=1");
   });
 
   it("Every combination of the two choices", async () => {
@@ -779,9 +1020,108 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
+  it("A 500 on a left-out path gets nothing", async () => {
+    const env = trackingEnv();
+    const fail = () => { throw new Error("database down"); };
+    const broken = { ...env, DB: { prepare: fail, batch: fail, exec: fail } as unknown as D1Database };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const cookie of [grantedBoth, undefined]) {
+        for (const path of ["/l/abc", "/pair?t=abc", "/pair/approve", "/sign-in/confirm"]) {
+          const cookies = ["__Host-sa_session=abc", cookie].filter(Boolean).join("; ");
+          const response = await app.request(origin + path, { headers: { Cookie: cookies } }, broken);
+          expect(response.status, path).toBe(500);
+          expect(response.headers.get("Content-Type"), path).toMatch(/^text\/html\b/i);
+          const body = await response.text();
+          for (const mark of ["measure.js", "G-TEST123", "clarity-test"]) expect(body, path).not.toContain(mark);
+          expect(await consentNotices(body), path).toHaveLength(0);
+        }
+      }
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   afterEach(() => {
     delete (globalThis as any).window;
     delete (globalThis as any).document;
+  });
+
+  it("An error page gives GA4 only its label and starts no recording", async () => {
+    for (const label of ["/404", "/500"]) {
+      const page = await start(fakePage({
+        url: "https://example.test/no-such-page" + label + "/marta@example.org",
+        label,
+        ga: "G-TEST123",
+        clarity: "clarity-test",
+        cookie: grantedBoth,
+      }));
+      const entries = layerRows(page.window.dataLayer);
+      expect(entries, label).toEqual([
+        ["js", expect.any(Date)],
+        ["config", "G-TEST123", {
+          page_location: "https://example.test" + label,
+          page_title: label,
+          page_referrer: "",
+          cookie_domain: "none",
+          cookie_expires: 15552000,
+          allow_google_signals: false,
+          allow_ad_personalization_signals: false,
+        }],
+      ]);
+      for (const entry of entries) {
+        expect(JSON.stringify(entry), label).not.toContain("no-such-page");
+        expect(JSON.stringify(entry), label).not.toContain("marta");
+      }
+      expect(page.appended, label).toHaveLength(1);
+      expect(page.appended[0].src, label).toBe("https://www.googletagmanager.com/gtag/js?id=G-TEST123");
+      expect(page.appended.some(script => String(script.src).startsWith("https://www.clarity.ms/tag/")), label).toBe(false);
+      expect(page.document.documentElement.getAttribute("data-clarity-mask"), label).toBeNull();
+      expect(page.window.clarity, label).toBeUndefined();
+    }
+  });
+
+  it("Clarity does not start after a page whose address had a query", async () => {
+    for (const referrer of [
+      "https://example.test/rankings?find=marta_r",
+      "https://example.test/rankings#find",
+      "https://example.test/rankings",
+    ]) {
+      const page = await start(fakePage({
+        url: "https://example.test/about",
+        route: "/about",
+        ga: "G-TEST123",
+        clarity: "clarity-test",
+        cookie: grantedBoth,
+        referrer,
+      }));
+      expect(layerRows(page.window.dataLayer), referrer).toEqual([
+        ["js", expect.any(Date)],
+        ["config", "G-TEST123", {
+          page_location: "https://example.test/about",
+          page_title: "/about",
+          page_referrer: "",
+          cookie_domain: "none",
+          cookie_expires: 15552000,
+          allow_google_signals: false,
+          allow_ad_personalization_signals: false,
+        }],
+      ]);
+      const recording = { ...page, appended: page.appended.filter(script => String(script.src).startsWith("https://www.clarity.ms/tag/")) };
+      if (referrer === "https://example.test/rankings") {
+        expect(page.appended.map(script => script.src), referrer).toEqual([
+          "https://www.googletagmanager.com/gtag/js?id=G-TEST123",
+          "https://www.clarity.ms/tag/clarity-test",
+        ]);
+        expectClarity(recording);
+      } else {
+        expect(page.appended.map(script => script.src), referrer).toEqual([
+          "https://www.googletagmanager.com/gtag/js?id=G-TEST123",
+        ]);
+        expectNoClarity(recording, referrer);
+        expect(page.window.clarity, referrer).toBeUndefined();
+      }
+    }
   });
 
   it("GA4 gets only the fixed route, once, and rechecks its own choice", async () => {

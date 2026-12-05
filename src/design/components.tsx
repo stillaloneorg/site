@@ -43,14 +43,14 @@ export function Field({ id, label, value, options, hint, error, disabled, type =
   );
 }
 
-export function LiveDot() {
+export function GreenFireball() {
   return <span class="green-fireball" aria-hidden="true" />;
 }
 
 export function Readout({ label, value, detail, live }: { label: string; value: string; detail: Child; live?: boolean }) {
   return (
     <div class="ro">
-      <div class="ro-l">{live && <LiveDot />}{label}</div>
+      <div class="ro-l">{live && <GreenFireball />}{label}</div>
       <div class="ro-v">{value}</div>
       <div class="ro-m">{detail}</div>
     </div>

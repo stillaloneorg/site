@@ -3,6 +3,24 @@ import { html } from "hono/html";
 import type { AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
+import { deskPaused } from "../desk/safeguards";
+import { readBadges } from "../profiles/badges";
+
+type Notice = { at: number; producer: string; id: string; text: string; href: string };
+async function badgeNotices(db: D1Database, person: { id: string; handle: string }): Promise<Notice[] | null> {
+  try {
+    const owner = await db.prepare("SELECT project FROM people WHERE id = ? AND deleted_at IS NULL")
+      .bind(person.id).first<{ project: number }>();
+    if (!owner || owner.project) return [];
+    const badges = await readBadges(db, person.id);
+    return badges && !badges.gap ? badges.earned.map(badge => ({
+      at: badge.at, producer: "badge", id: badge.name,
+      text: "You earned " + badge.name + " on " + new Date(badge.at * 1000).toLocaleString("en-GB", {
+        day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+      }) + ".", href: "/@" + person.handle + "#badges",
+    })) : null;
+  } catch { return null; }
+}
 
 const gap = "Not available right now";
 const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document
@@ -32,8 +50,8 @@ function WhereIsEverybody({ origin }: { origin: string }) {
         <h3 id="connect-h"><a href="/agent-setup#steps">Connect an agent</a></h3>
       </section>
       <section class="fig" aria-labelledby="settle-h">
-        <h3 id="settle-h">Settle a line</h3>
-        <p>Settling is not open yet.</p>
+        <h3 id="settle-h"><a href="/review">Settle a line</a></h3>
+        <p>You read a scan, two readings, and decide.</p>
       </section>
     </div>
   </>;
@@ -61,12 +79,15 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
     <tbody>{rows.map(row => <tr class="krow">
       <td data-label="Time">{utc(row.at)}</td>
       <td data-label="Document">{row.document}</td>
-      <td data-label="Unit">{row.work === "reading" ? "page" : "line"} {row.unit}</td>
+      <td data-label="Unit">{["reading", "translation", "arbitration"].includes(row.work) ? "page"
+        : row.work === "bilingual_passage" ? "passage" : "line"} {row.unit}</td>
       <td data-label="Work">{row.work}</td>
       <td data-label="Points">{row.points}</td>
     </tr>)}</tbody>
   </table></div>;
 }
+
+export const deskPausedSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 
 export async function dashboard(c: Context<AccountEnv>) {
   const person = c.var.person!;
@@ -87,6 +108,9 @@ export async function dashboard(c: Context<AccountEnv>) {
   } catch {
     console.error("Dashboard read failed");
   }
+  const notices = await badgeNotices(c.env.DB, person);
+  const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+  const shown = notices?.sort((a, b) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id)).slice(0, 3);
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
@@ -119,8 +143,12 @@ export async function dashboard(c: Context<AccountEnv>) {
             </section>
             <section aria-labelledby="notices-h">
               <h2 id="notices-h">Notices</h2>
-              {/* D-7: later rows add one read each. Up to three entries, newest first; page-written text, never an event's detail as HTML; an entry without a working destination is not shown. */}
-              <p>No notices yet</p>
+              {/* D-7: up to three entries, newest first, ties by producer then id. Each producer fails apart.
+                  Page-written text only, never an event's detail; every entry has a working destination. */}
+              {deskPaused(c.env) && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
+              {shown === undefined ? <p>{gap}</p> : shown.length > 0
+                ? <ul>{shown.map(notice => <li><a href={notice.href}>{notice.text}</a></li>)}</ul>
+                : !deskPaused(c.env) && <p>No notices yet</p>}
             </section>
           </div>
         </div>

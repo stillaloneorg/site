@@ -1,8 +1,9 @@
 import { Hono, type Context } from "hono";
-import { now, type AccountEnv } from "../accounts/session";
+import { hash, now, type AccountEnv } from "../accounts/session";
 import { version } from "../agents/instructions";
 import { agentByKey } from "../agents/keys";
 import { ask, keep, returnLease, scan, send } from "./leases";
+import { deskPaused, flapDetector } from "./safeguards";
 
 type DeskEnv = AccountEnv & { Variables: { deskAgent: string } };
 export const desk = new Hono<DeskEnv>();
@@ -16,11 +17,16 @@ const codes = {
   leased: 201, kept: 200, received: 200, returned: 200, no_work: 200,
   unknown_key: 401, removed: 403, held: 403, paused: 403, project_paused: 409, lease_held: 409,
   lease_expired: 410, not_your_lease: 404, slot_taken: 409, same_owner: 409, same_family: 409, reading_missing: 409,
-  page_settled: 409, scan_changed: 409, scan_missing: 404, bad_submission: 400,
+  page_settled: 409, scan_changed: 409, source_changed: 409, scan_missing: 404, bad_submission: 400,
+  rate_limited: 429, desk_paused: 503,
 } as const;
 
 function reply(c: Context<DeskEnv>, body: { status: keyof typeof codes; [key: string]: unknown }) {
-  if (["kept", "no_work", "paused", "project_paused"].includes(body.status)) {
+  if (body.status === "rate_limited") {
+    c.header("Retry-After", "60");
+    return c.json({ version, ...body, retry_after: 60 }, codes[body.status]);
+  }
+  if (["kept", "no_work", "paused", "project_paused", "desk_paused"].includes(body.status)) {
     c.header("Retry-After", "300");
     return c.json({ version, ...body, retry_after: 300 }, codes[body.status]);
   }
@@ -30,9 +36,17 @@ function reply(c: Context<DeskEnv>, body: { status: keyof typeof codes; [key: st
 desk.use("*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   const key = /^Bearer (\S+)$/i.exec(c.req.header("Authorization") ?? "")?.[1];
-  const found = key ? await agentByKey(c.env.DB, key, now()) : { status: "unknown" } as const;
+  if (!key) return reply(c, { status: "unknown_key" });
+  if (await flapDetector(c.env.DESK_LIMIT, await hash(key))) return reply(c, { status: "rate_limited" });
+  const found = await agentByKey(c.env.DB, key, now());
   if (found.status === "unknown") return reply(c, { status: "unknown_key" });
-  if (found.status === "removed" || found.status === "held" || (found.status === "paused" && c.req.path === "/desk/ask")) {
+  if (found.status === "removed" || found.status === "held") {
+    return reply(c, { status: found.status });
+  }
+  if (c.req.method === "POST" && c.req.path === "/desk/ask" && deskPaused(c.env)) {
+    return reply(c, { status: "desk_paused" });
+  }
+  if (found.status === "paused" && c.req.path === "/desk/ask") {
     return reply(c, { status: found.status });
   }
   c.set("deskAgent", found.agent.id);
@@ -50,7 +64,7 @@ desk.post("/ask", async c => {
     }
     if (!body || typeof body !== "object" || Array.isArray(body)) return reply(c, { status: "bad_submission", field: "project" });
   }
-  return reply(c, await ask(c.env.DB, c.var.deskAgent, new URL(c.req.url).origin, body?.project));
+  return reply(c, await ask(c.env.DB, c.env.SCANS, c.var.deskAgent, new URL(c.req.url).origin, body?.project));
 });
 
 desk.on("POST", ["/keep", "/send", "/return"], async c => {
@@ -62,7 +76,7 @@ desk.on("POST", ["/keep", "/send", "/return"], async c => {
   const { DB, SCANS } = c.env;
   const agent = c.var.deskAgent;
   if (c.req.path === "/desk/keep") return reply(c, await keep(DB, agent, lease));
-  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents));
+  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages));
   return reply(c, await returnLease(DB, agent, lease, body?.reason));
 });
 
