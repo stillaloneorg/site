@@ -181,7 +181,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Benchmark tests | `test/benchmark.test.ts` |
 | Rankings page | `src/rankings/page.tsx`, the `// row 19` block of `src/index.tsx` |
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
-| Rankings page stylesheet | `public/assets/rankings/v1/rankings.css` |
+| Rankings page stylesheet | `public/assets/rankings/v2/rankings.css` (`v1` stays for cached pages) |
 | Rankings tests | `test/rankings.test.ts` |
 | Accounts and sign-in | `src/accounts/` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |

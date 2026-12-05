@@ -23,7 +23,7 @@
   - "Launch shows no sample data": with an empty ledger, no handle, leader or Overall parts.
   - Escaped handles; no email, internal id or accuracy in the HTML; no page script; same-origin resources only; the existing design checks cover invariants 8, 10 and 11 for the new stylesheet.
 - [x] 2.2 `src/rankings/page.tsx` in `Shell` with `current="Rankings"` (D-1, D-4, D-5, D-7, D-8, D-10). [19 of 19 rankings tests green, 2.0 s]
-- [x] 2.3 `public/assets/rankings/v1/rankings.css` from tokens, kind colours with `color-mix()` (D-11); record its bytes. [6,140 bytes raw, 1,640 gzipped; no colour literal (design tests pass)]
+- [x] 2.3 `public/assets/rankings/v1/rankings.css` from tokens, kind colours with `color-mix()` (D-11); record its bytes. [6,140 bytes raw, 1,640 gzipped; no colour literal (design tests pass). `v2` (fix-rankings-overflow) adds `min-width:0` to `.rk-collection,.rk-find` so a long collection title no longer widens the page at 390 px: 6,152 bytes raw, 1,638 gzipped (`gzip -9`); `v1` stays for cached pages]
 - [x] 2.4 `src/index.tsx`: one `// row 19` block registering `GET /rankings`. [one block after `// end row 26`]
 - [x] 2.5 `scripts/gallery-screenshots.sh`: one `/rankings` capture. [one line after `/about`; not run here (needs the dev server)]
 
