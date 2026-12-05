@@ -31,6 +31,7 @@ export function GiveMoney({ rails, hosts }: { rails: Rails; hosts: Hosts }) {
     return <div class="gp"><p class="give-closed">Giving is not open yet.</p></div>;
   }
   const monthlyPlatforms = [ready.patreon && "Patreon", ready.buymeacoffee && "Buy Me a Coffee"].filter(Boolean);
+  const networks = new Set(ready.coins.map(({ coin }) => coin.network)).size;
   const monthly = monthlyPlatforms.length ? ` For a monthly gift, use ${monthlyPlatforms.join(" or ")}.` : "";
   return <div class="gp">
     {providers.length > 0 && <div class="gp-part gp-pay">
@@ -56,7 +57,7 @@ export function GiveMoney({ rails, hosts }: { rails: Rails; hosts: Hosts }) {
       </div>)}
     </div>}
     {ready.coins.length > 0 && <div class="gp-part gp-cry"><details class="cry">
-      <summary class="cry-t"><span class="cry-or">Or send crypto</span></summary>
+      <summary class="cry-t"><span><span class="cry-or">Or send crypto</span><span class="cry-c">Crypto · {networks} network{networks === 1 ? "" : "s"}</span></span></summary>
       <p class="gp-line">Crypto gifts are one-off and cannot be refunded. On most of these networks anyone can see every gift; Monero hides amounts.</p>
       <ul class="coins">{ready.coins.map(({ coin, address }) => <li class="coin">
         <CoinGlyph id={coin.id}/>
@@ -91,9 +92,11 @@ export const recordsMail = mail("Records for Still Alone", "Reference, or where 
 export function Underwrite() {
   return <details class="uw" id="underwrite">
     <summary class="major">Discuss a major gift</summary>
-    <h3>Underwrite a build</h3>
-    <p>Fund one of the three tools, or one country’s archive, in full. We write down what the money does and publish the agreement before any wire.</p>
-    <ul class="uw-links">{underwriteSubjects.map(subject => <li><a class="btn btn-outline" href={underwriteMail(subject)}>Write to the founder about {subject}</a></li>)}</ul>
+    <div class="uw-p">
+      <h3>Underwrite a build</h3>
+      <p>Fund one of the three tools, or one country’s archive, in full. We write down what the money does and publish the agreement before any wire.</p>
+      <ul class="uw-links">{underwriteSubjects.map(subject => <li><a class="btn btn-outline" href={underwriteMail(subject)}>Write to the founder about {subject}</a></li>)}</ul>
+    </div>
   </details>;
 }
 

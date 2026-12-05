@@ -288,7 +288,8 @@ describe("row 28: money surface", () => {
     expect((await elements(html, ".coin-net"))[0].text).toBe("Send only BTC on the Bitcoin network.");
     expect((await elements(html, ".cry > .gp-line"))[0].text).toBe(cryptoWarning);
     expect(html.indexOf(cryptoWarning)).toBeLessThan(html.indexOf('<ul class="coins">'));
-    expect((await elements(html, "details.cry > summary.cry-t"))[0].text).toBe("Or send crypto");
+    expect((await elements(html, "details.cry > summary.cry-t .cry-or"))[0].text).toBe("Or send crypto");
+    expect((await elements(html, "summary.cry-t .cry-c"))[0].text).toBe("Crypto · 1 network");
     expect(html).toContain('<svg class="coin-g" viewBox="0 0 32 32" aria-hidden="true">');
     for (const el of await elements(html, ".coin-g, .coin-g *")) {
       for (const attr of ["fill", "stroke", "style"]) expect(el.attrs).not.toHaveProperty(attr);
@@ -315,6 +316,9 @@ describe("row 28: money surface", () => {
     };
     const full = await render(all);
     expect(await elements(full, "li.coin")).toHaveLength(13);
+    // Thirteen rows on eight networks: ETH and USDC share Ethereum, ADA and NIGHT share Cardano.
+    expect((await elements(full, ".cry-c"))[0].text).toBe("Crypto · 8 networks");
+    expect((await elements(html, ".cry-c"))[0].text).toBe("Crypto · 2 networks");
     // An independent list catches changes to the source order and network words too.
     const expected = [
       "Send only BTC on the Bitcoin network.",
@@ -416,7 +420,9 @@ describe("row 28: money surface", () => {
     expect((await elements(html, "details.uw"))[0].attrs.id).toBe("underwrite");
     expect((await elements(html, "summary.major"))[0].text).toBe("Discuss a major gift");
     expect((await elements(html, "h3"))[0].text).toBe("Underwrite a build");
-    expect((await elements(html, ".uw > p"))[0].text).toBe("Fund one of the three tools, or one country’s archive, in full. We write down what the money does and publish the agreement before any wire.");
+    expect(await elements(html, "details.uw > .uw-p > h3")).toHaveLength(1);
+    expect(await elements(html, "details.uw > .uw-p > .uw-links")).toHaveLength(1);
+    expect((await elements(html, ".uw-p > p"))[0].text).toBe("Fund one of the three tools, or one country’s archive, in full. We write down what the money does and publish the agreement before any wire.");
     expect(html).not.toMatch(/IBAN|SWIFT|account number|bank/i);
     const records = await jsx(RecordsDraft, {}).toString();
     const recordLinks = await elements(records, "a");
@@ -740,6 +746,14 @@ describe("row 28: Support page", () => {
 
   it("support.css", () => {
     expect(supportCss).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|hsla?\(/i);
-    expect(new TextEncoder().encode(supportCss).byteLength).toBeLessThan(9216);
+    // Rules the review measured missing against the drawing (V1, V3, V7, V9, V11).
+    for (const rule of [
+      ".sb-cta{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:12px",
+      '.eyebrow::after{content:"";width:40px;height:1px;background:var(--hair)}',
+      ".gp-part+.gp-part{border-top:var(--rule)}",
+      ".uw-links{display:flex;flex-wrap:wrap;gap:8px}",
+      ".ledger{margin-top:32px;border-top:1.5px solid var(--text)}",
+    ]) expect(supportCss).toContain(rule);
+    expect(new TextEncoder().encode(supportCss).byteLength).toBeLessThan(11776);
   });
 });
