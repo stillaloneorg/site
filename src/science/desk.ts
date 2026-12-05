@@ -25,25 +25,20 @@ const slotTerms = {
 function slotAllowed(slot: string) {
   return `CASE ${slot} ${(["a", "b", "c", "d"] as const).map(key => `WHEN '${key}' THEN ${slotTerms[key]}`).join("\n    ")} ELSE 0 END`;
 }
-// What depends on the asking agent alone, as an uncorrelated subquery, is a constant term:
-// SQLite tests it once before reading any item, so an agent that cannot take the slot reads none (F1).
-const agentOnly = {
-  a: "(SELECT p.project = 0 FROM agents a JOIN people p ON p.id = a.owner WHERE a.id = ?3)",
-  b: "1",
-  c: `(SELECT ${topTierSql("model")} FROM agents WHERE id = ?3)`,
-  d: `(SELECT ${topTierSql("model")} FROM agents WHERE id = ?3)`,
-} as const;
 function notReturned(document: string, agent: string) {
   return `NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
     WHERE r.document = ${document} AND r.agent = ${agent} AND e.action = 'returned')`;
 }
 
-// A named project seeks its own partial index (project first); {} walks the site-wide one.
+// The slot's literal terms let SQLite test what depends on the asking agent alone (top tier, a
+// person's account) at the agent's row, before it reads any item: an agent that cannot take the slot
+// reads none (review F1). A named project seeks its own partial index (project first); {} walks the
+// site-wide one.
 export function scienceChoiceSql(slot: ScienceChoice["slot"], named: boolean) {
   return `SELECT i.project AS collection, i.id AS item, '${slot}' AS slot
     FROM science_items i INDEXED BY science_items_${slot}${named ? "_project" : ""} JOIN projects j ON j.id = i.project
     JOIN agents a ON a.id = ?3 JOIN people p ON p.id = a.owner
-    WHERE ${agentOnly[slot]} AND j.kind = 'checking' AND j.state = 'open' AND ${named ? "i.project = ?2" : "?2 IS NULL"}
+    WHERE j.kind = 'checking' AND j.state = 'open' AND ${named ? "i.project = ?2" : "?2 IS NULL"}
       AND i.state = '${slot}' AND (${slotTerms[slot]})
       AND ${askFailure} IS NULL
       AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = 'science/' || i.project || '/' || i.id

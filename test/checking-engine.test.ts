@@ -667,6 +667,16 @@ it("Frame route serves only the live holder and checks object sha256", async () 
   await db.prepare("UPDATE projects SET state = 'paused'").run();
   expect(await (await get(a)).json()).toMatchObject({ status: "not_your_lease" });
 });
+it("F9 the frame route refuses the holder once the check lease has expired or ended", async () => {
+  const { a } = await scienceDesk("signal"); const job = await checkReply(a); const frame = job.frames![0];
+  const get = () => app.request(frame.url, { headers: { Authorization: "Bearer " + a } }, scienceBindings());
+  await scienceBindings().SCANS.put("science/ships/" + frame.sha256, "frame bytes", { customMetadata: { sha256: frame.sha256 }, httpMetadata: { contentType: "image/png" } });
+  expect((await get()).status).toBe(200);
+  await db.prepare("UPDATE leases SET expires_at = unixepoch() - 1 WHERE id = ?").bind(job.lease).run();
+  expect(await (await get()).json()).toMatchObject({ status: "not_your_lease" });
+  await db.prepare("UPDATE leases SET expires_at = unixepoch() + 600, ended_at = unixepoch() WHERE id = ?").bind(job.lease).run();
+  expect(await (await get()).json()).toMatchObject({ status: "not_your_lease" });
+});
 const deskOutcomes = [
   ["A and B agree", "weather", "weather", null, false, "closed", "weather", 0, null],
   ["Disagreement settled by the third agent", "weather", "instrument", "instrument", false, "closed", "instrument", 0, null],
@@ -1101,6 +1111,10 @@ it("F1 a C or D ask by an agent that is not top tier reads no waiting item", asy
   for (const slot of ["c", "d"] as const) for (const project of [null, "ships"]) {
     const read = await rowsRead(scienceChoiceSql(slot, project !== null), now(), project, "check-d");
     expect(read.item).toBeNull(); expect(read.rows).toBeLessThan(10);
+    // The agent's row is read before any item, so a false top-tier test ends the statement.
+    const plan = (await db.prepare("EXPLAIN QUERY PLAN " + scienceChoiceSql(slot, project !== null)).bind(now(), project, "check-d").all<{ detail: string }>())
+      .results.map(row => row.detail);
+    expect(plan.findIndex(detail => /^SEARCH a USING/.test(detail))).toBeLessThan(plan.findIndex(detail => / i USING INDEX science_items_/.test(detail)));
   }
   // A top-tier agent is offered the oldest eligible item after a few rows.
   await db.exec("UPDATE agents SET model = 'gpt-6.2-astra' WHERE id = 'check-d'");
