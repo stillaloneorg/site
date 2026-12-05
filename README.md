@@ -225,7 +225,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in `compare.ts` so the Node seed can import it) |
 | Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
 | Settle queue schema | `migrations/0008_settle_queue.sql` |
-| Review stylesheet and script | `public/assets/review/v2/` (`v1` stays for cached pages) |
+| Review stylesheet and script | `public/assets/review/v2/review.css`, `public/assets/review/v3/review.js` (`v1` and `v2/review.js` stay for cached pages) |
 | Approved Review drawing (signed in) | `docs/mockups/review.html` |
 | Review reads schema (`lines_settled_today` index) | `migrations/0012_review_reads.sql` |
 | Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v2` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
@@ -243,9 +243,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Nightly stamp mirror, `stampState` and the overdue check | `src/desk/stamps.ts`, the `// row 14` block of `src/index.tsx` |
 | Nightly stamp schema, tests and cost | `migrations/0011_nightly_stamp.sql`, `test/nightly-stamp.test.ts`, `docs/nightly-stamp-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
-| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v1/` |
+| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v2/removals.css`, `public/assets/removals/v1/report.js` |
 | Withdrawal command, its tests and the runbook | `scripts/withdraw.ts`, `scripts/withdraw-test.ts`, `docs/withdrawals.md` |
-| Withdrawal, deletion and export schema | `migrations/0017_removals_and_reports.sql` |
+| Withdrawal, deletion and export schema | `migrations/0019_removals_and_reports.sql` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
