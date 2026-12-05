@@ -4,6 +4,7 @@ CREATE TABLE withdrawals (
   revision INTEGER NOT NULL CHECK (revision >= 2),
   scope TEXT NOT NULL CHECK (scope IN ('document', 'pages')),
   pages TEXT NOT NULL,              -- JSON list of page ids, including every page for a whole document
+  date TEXT NOT NULL,               -- the mark's UTC day as the archive holds it (the day prepare ran)
   at INTEGER NOT NULL,              -- archive merge time
   "commit" TEXT NOT NULL,
   pr INTEGER NOT NULL,

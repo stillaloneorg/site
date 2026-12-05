@@ -394,9 +394,10 @@ describe("row 27: deletion inventory and retained withdrawal marks (part 1)", ()
   }
 
   async function withdrawal(scope: "document" | "pages", pages: string[]) {
-    await db.prepare(`INSERT INTO withdrawals (document, revision, scope, pages, at, "commit", pr, files, file_yaml_sha256)
-      VALUES (?, 2, ?, ?, ?, ?, 7, '{}', ?)`)
-      .bind(prior, scope, JSON.stringify(pages), Date.UTC(2026, 10, 25, 23, 30) / 1000,
+    // prepare ran on 25 November; Fred merged on the next UTC day.
+    await db.prepare(`INSERT INTO withdrawals (document, revision, scope, pages, date, at, "commit", pr, files, file_yaml_sha256)
+      VALUES (?, 2, ?, ?, '2026-11-25', ?, ?, 7, '{}', ?)`)
+      .bind(prior, scope, JSON.stringify(pages), Date.UTC(2026, 10, 26, 9, 30) / 1000,
         "d".repeat(40), "e".repeat(64)).run();
   }
 
@@ -412,6 +413,7 @@ describe("row 27: deletion inventory and retained withdrawal marks (part 1)", ()
   });
 
   // mutation: always add withdrawals: [] to fileYaml.
+  // mutation: date the mark from withdrawals.at (the merge time) instead of withdrawals.date.
   it("T15: without withdrawals file.yaml keeps the existing bytes and omits the key", async () => {
     const { archive, tick, originalYaml } = await publicationFixture();
     expect(originalYaml).toBe(expectedYaml);
@@ -490,8 +492,8 @@ describe("row 27: deletion inventory and retained withdrawal marks (part 1)", ()
       { name: "account_exports" }, { name: "deletion_links" }, { name: "events_person" }, { name: "withdrawals" },
     ]);
     const insert = (revision: number, scope: string) => db.prepare(`INSERT INTO withdrawals
-      (document, revision, scope, pages, at, "commit", pr, files, file_yaml_sha256)
-      VALUES ('paper-test/slips/d001', ?, ?, '[]', 10, 'invented-commit', 1, '{}', 'invented-digest')`)
+      (document, revision, scope, pages, date, at, "commit", pr, files, file_yaml_sha256)
+      VALUES ('paper-test/slips/d001', ?, ?, '[]', '1970-01-01', 10, 'invented-commit', 1, '{}', 'invented-digest')`)
       .bind(revision, scope).run();
     await expect(insert(1, "pages")).rejects.toThrow(/CHECK constraint failed/);
     await expect(insert(2, "line")).rejects.toThrow(/CHECK constraint failed/);

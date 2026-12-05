@@ -388,9 +388,9 @@ function checkFiles(dir: string, ref: string, document: string, result: Withdraw
   requireThat(yaml.file === expected.file && result.pages.every(p => yaml.pages.some(v => v.page === p && v.text === "withdrawn")), incomplete);
   requireThat((expected.withdrawals ?? []).every(w => (yaml.withdrawals ?? []).some(v => JSON.stringify(v) === JSON.stringify(w))), incomplete);
 }
-type WithdrawalRow = { document: string; revision: number; scope: Scope; pages: string; at: number; commit: string; pr: number;
+type WithdrawalRow = { document: string; revision: number; scope: Scope; pages: string; date: string; at: number; commit: string; pr: number;
   files: string; file_yaml_sha256: string };
-const rowColumns = 'document, revision, scope, pages, at, "commit", pr, files, file_yaml_sha256';
+const rowColumns = 'document, revision, scope, pages, date, at, "commit", pr, files, file_yaml_sha256';
 function checkRow(env: Environment, row: WithdrawalRow) {
   const rows = query<WithdrawalRow>(env, `SELECT ${rowColumns} FROM withdrawals WHERE document = ? AND revision = ?`, [row.document, row.revision]);
   requireThat(rows.length === 1 && (Object.keys(row) as (keyof WithdrawalRow)[]).every(k => rows[0][k] === row[k]), incomplete);
@@ -451,9 +451,10 @@ async function finish(env: Environment, document: string, pr: number) {
       const path = folder + "/" + name;
       surviving[path] = { blob: gitText(dir, ["rev-parse", `${commit}:${path}`]), sha256: hash(bytes) };
     }
-    const row: WithdrawalRow = { document, revision, scope: result.scope, pages: JSON.stringify(fullPages), at, commit, pr,
+    // date is the merged mark's day (prepare's), which the site writes back into file.yaml.
+    const row: WithdrawalRow = { document, revision, scope: result.scope, pages: JSON.stringify(fullPages), date: mark.date, at, commit, pr,
       files: JSON.stringify(surviving), file_yaml_sha256: hash(blob(dir, commit, folder + "/file.yaml")) };
-    query(env, `INSERT INTO withdrawals (${rowColumns}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+    query(env, `INSERT INTO withdrawals (${rowColumns}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
       WHERE (SELECT count(*) FROM units WHERE document = ? AND id IN (${fullPages.map(() => "?").join(", ")})
         AND text_use = 'held' AND scan_use <> 'shown') = ?
       ON CONFLICT (document, revision) DO NOTHING`, [...Object.values(row), document, ...fullPages, fullPages.length]);

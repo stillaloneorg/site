@@ -130,11 +130,11 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
       .sort((a, b) => a.first - b.first);
     const retired = unique(history.flatMap(c => c.retired.map(last)).filter(id => id !== "d000"))
       .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
-    let withdrawals: { document: string; pages: string; at: number; revision: number }[];
+    let withdrawals: { document: string; pages: string; date: string; revision: number }[];
     try {
-      const result = await db.prepare(`SELECT document, pages, at, revision FROM withdrawals
+      const result = await db.prepare(`SELECT document, pages, date, revision FROM withdrawals
         WHERE document IN (SELECT DISTINCT document FROM units WHERE file = ?)
-        ORDER BY at, document`).bind(file).all<{ document: string; pages: string; at: number; revision: number }>();
+        ORDER BY at, document`).bind(file).all<{ document: string; pages: string; date: string; revision: number }>();
       if (!result.success) evidence();
       withdrawals = result.results;
     } catch { evidence(); }
@@ -143,8 +143,8 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
       const pages: unknown = JSON.parse(row.pages);
       if (!Array.isArray(pages) || pages.some(page => typeof page !== "string")) evidence();
       for (const page of pages) withdrawnPages.add(page);
-      return { document: last(row.document), pages: pages.map(last), date: new Date(row.at * 1000).toISOString().slice(0, 10),
-        revision: row.revision };
+      // The archive's own day, not the merge time: marks.ts needs the entry unchanged.
+      return { document: last(row.document), pages: pages.map(last), date: row.date, revision: row.revision };
     });
     const fileYaml = {
       file, registry: { repository: repositoryFor(env.ENVIRONMENT), path, commit: registry.commit, blob: registry.blob },

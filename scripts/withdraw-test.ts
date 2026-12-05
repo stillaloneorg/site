@@ -229,15 +229,18 @@ const r=spawnSync('git',a,{stdio:'pipe'});process.stdout.write(r.stdout??'');pro
   const calls = () => readFileSync(callsPath, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line));
   const prs = () => JSON.parse(readFileSync(ghPath, "utf8"));
   const setPR = (change: any) => { const p = prs(); Object.assign(p[0], change); writeFileSync(ghPath, JSON.stringify(p)); };
+  // Fred merges on the UTC day after prepare ran (an evening prepare in Brazil).
+  const prepareDay = new Date().toISOString().slice(0, 10);
+  const mergedAt = new Date(Date.parse(prepareDay + "T00:30:00Z") + 86400000).toISOString().replace(".000Z", "Z");
   const merge = async () => {
     const result = await prepare(); assert.equal(result.code, 0, result.stderr);
     git(work, "fetch", "origin", branch); git(work, "merge", "--no-ff", "--signoff", "FETCH_HEAD", "-m", "Approve withdrawal");
     git(work, "push", "origin", "main");
     const commit = git(work, "rev-parse", "HEAD");
-    setPR({ state: "MERGED", mergedBy: { id: 2853530, login: "fixture-approver" }, mergeCommit: { oid: commit }, mergedAt: date + "T12:00:00Z" });
+    setPR({ state: "MERGED", mergedBy: { id: 2853530, login: "fixture-approver" }, mergeCommit: { oid: commit }, mergedAt });
     return commit;
   };
-  return { dir, work, archive, db, env, run, prepare, merge, calls, prs, setPR, expect, endpoint, siteStatus,
+  return { dir, work, archive, db, env, run, prepare, merge, mergedAt, prepareDay, calls, prs, setPR, expect, endpoint, siteStatus,
     holderUnavailable: () => { holderDown = true; }, holderBytes: (text: string) => { holderBody = text; },
     statePath, listPath: join(dir, "list") };
 }
@@ -379,6 +382,7 @@ test("W9 finish records exact evidence, deletes scans, lists seed records and re
     ].sort());
   }
   const gets = f.calls().filter(a => a[0] === "wrangler" && a[1] === "r2" && a[2] === "object" && a[3] === "get");
+// mutation: finish stores the merge's UTC day as the row's date.
   assert.equal(gets.some(a => a[4].startsWith("stillalone-exports-staging/pool/br-test/pages/")), false);
   for (const manifest of [seedSet, keptSet, sharedSet]) {
     assert.equal(gets.filter(a => a[4] === `stillalone-exports-staging/pool/br-test/sets/${hash(manifest)}.json`).length, 2);
@@ -386,7 +390,15 @@ test("W9 finish records exact evidence, deletes scans, lists seed records and re
   const rows = f.db.prepare("SELECT * FROM withdrawals").all(); assert.equal(rows.length, 1);
   const row = rows[0]; assert.equal(row.document, document); assert.equal(row.revision, 2); assert.equal(row.scope, "pages");
   assert.deepEqual(JSON.parse(row.pages as string), [document.replace("d001", "p002")]);
-  assert.equal(row.commit, commit); assert.equal(row.pr, 1); assert.equal(row.at, Date.parse(date + "T12:00:00Z") / 1000);
+  assert.equal(row.commit, commit); assert.equal(row.pr, 1); assert.equal(row.at, Date.parse(f.mergedAt) / 1000);
+  // The site rebuilds the archive's mark from this row (src/desk/publication.ts); the
+  // archive's marks.ts needs it deep-equal, so the day is prepare's, never the merge's.
+  const merged = JSON.parse(execFileSync("git", ["-C", f.archive, "show", `${commit}:${folder}/file.yaml`], { encoding: "utf8" }));
+  const last = (id: string) => id.slice(id.lastIndexOf("/") + 1);
+  assert.notEqual(f.mergedAt.slice(0, 10), f.prepareDay);
+  assert.equal(row.date, f.prepareDay);
+  assert.deepEqual(merged.withdrawals, [{ document: last(row.document as string),
+    pages: JSON.parse(row.pages as string).map(last), date: row.date, revision: row.revision }]);
   assert.equal(row.file_yaml_sha256, hash(execFileSync("git", ["-C", f.archive, "show", `${commit}:${folder}/file.yaml`])));
   for (const [path, value] of Object.entries(JSON.parse(row.files as string)) as [string, any][]) {
     assert.equal(value.sha256, hash(execFileSync("git", ["-C", f.archive, "show", `${commit}:${path}`])));
