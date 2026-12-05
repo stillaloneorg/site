@@ -157,12 +157,12 @@ export async function browsePage(c: Context<AccountEnv>) {
       {crumb.path ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
     <section class="pg" aria-labelledby="pgH"><div class="pg-title"><h1 id="pgH">{title}</h1><p class="lead sg-head">{headerLine(row, header)}</p></div></section>
     <section class="rs" aria-label="Documents"><div class={"rs-grid" + (row.kind === "case" ? " sg-full" : "")}>
-      {row.kind !== "case" && <aside class="rail" aria-label="Narrow the list">{Object.entries(header.facets).map(([field, values]) => <div>
+      {row.kind !== "case" && <aside class="rail" aria-label="Narrow the list"><h2 class="sr-only">Filters</h2>{Object.entries(header.facets).map(([field, values]) => <div>
         <h3>{field[0].toUpperCase() + field.slice(1)}</h3>{railEntries(field, values).map(([value, n]) => <a class="rk" rel="nofollow"
           href={filter?.[0] === field && filter[1] === value ? path : path + "?" + new URLSearchParams({ [field]: value })}
           aria-current={filter?.[0] === field && filter[1] === value ? "true" : undefined}>
           <span class="bx" aria-hidden="true" /><span class="t">{filterLabel(field, value)}</span><span class="n">{number(n)}</span></a>)}</div>)}</aside>}
-      <div class="rs-list">{cards.map(card => {
+      <div class="rs-list"><h2 class="sr-only">Documents</h2>{cards.map(card => {
         const summary = card.summary_reported_at !== null ? card.facts_sentence : card.summary;
         return <article class="rs-card"><div class="rs-ctop"><div><h3><a href={documentPath(card.document)}>{card.title || card.document}</a></h3></div></div>
           {summary && <p class="sg-sum">{summary}</p>}<p class="rs-facts">{[card.date, card.issuer, card.language ? languageName(card.language) : null, card.document].filter(Boolean).join(" · ")}</p>

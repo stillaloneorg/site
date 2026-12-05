@@ -639,6 +639,20 @@ describe("Sightings pages and their incoming links", () => {
     await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, ?, ?)").bind(file, collection, 0, 1).run();
   });
 
+  // Mutation: browsePage drops or shows either hidden h2, puts "Documents" after the cards, or gives a case page "Filters".
+  it("Browse pages carry hidden Filters and Documents headings and case pages Documents only", async () => {
+    await page(countryPath, { facets: { decade: { "1950s": 1 }, conclusion: { unidentified: 1 } } });
+    await page("/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" });
+    const document = await copy(1);
+    await listed(countryPath, [document]);
+    await listed("/cases/levelland-1957", [document]);
+    const headings = async (path: string) => elements(await body(path), ".archive-page h1, .archive-page h2, .archive-page h3");
+    const country = await headings(countryPath), shownCase = await headings("/cases/levelland-1957");
+    expect(country.map(el => el.text)).toEqual(["UFO sighting records in United States", "Filters", "Decade", "Conclusion", "Documents", "Report 1"]);
+    expect(shownCase.map(el => el.text)).toEqual(["Levelland (1957): UFO sighting records", "Documents", "Report 1"]);
+    for (const heading of [...country, ...shownCase].filter(el => ["Filters", "Documents"].includes(el.text))) expect(heading.attrs.class).toBe("sr-only");
+  });
+
   // Mutation: browsePage renders without an exact row lookup or sightingsHub invents chips for missing rows.
   it("Missing and differently spelled browse addresses are the site 404 and have no hub chip", async () => {
     await page("/sightings", { kind: "hub", value: "" });
