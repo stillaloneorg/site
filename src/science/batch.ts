@@ -71,8 +71,8 @@ export function validateBatch(path: string, text: string | null, projectAccepted
     });
     nonempty(value.question, "question");
     strings(value.results, "results");
-    if (!value.results.length || value.results.some(result => result === "none_fits" || result === "cannot_tell")) {
-      throw new Error("results must contain classes and must not include none_fits or cannot_tell");
+    if (!value.results.length || value.results.some(result => result === "none_fits" || result === "cannot_tell" || result === "more_evidence")) {
+      throw new Error("results must contain classes and must not include none_fits, cannot_tell or more_evidence");
     }
     strings(value.tests, "tests");
     if (value.path === "signal" && !value.tests.length) throw new Error("a signal batch needs at least one test");
@@ -106,6 +106,7 @@ export function validateBatch(path: string, text: string | null, projectAccepted
     if (!Array.isArray(value.items) || value.items.length > 1000) throw new Error("items must be an array of at most 1,000 items");
     if (value.path === "signal" && value.items.length > 40) throw new Error("a signal batch holds at most 40 items");
     const ids = new Set<string>();
+    const frameHashes = new Set<string>();
     for (const item of value.items) {
       const common = ["id", "parent", "ref", "date", "limitations"];
       fields(item, "items", [...common, ...(value.path === "text" ? ["text", "context", "image"] : ["frames", "known_objects"])]);
@@ -126,10 +127,14 @@ export function validateBatch(path: string, text: string | null, projectAccepted
       } else {
         const entry = item as Item & { frames: ScienceFrame[]; known_objects: string[] };
         if (!Array.isArray(entry.frames) || !entry.frames.length) throw new Error("item.frames must be a nonempty array");
-        for (const frame of entry.frames) image(frame, "item.frames", true);
+        for (const frame of entry.frames) {
+          image(frame, "item.frames", true);
+          frameHashes.add(frame.sha256);
+        }
         strings(entry.known_objects, "item.known_objects");
       }
     }
+    if (frameHashes.size > 298) throw new Error("a signal batch holds at most 298 distinct frames");
     return { ok: true, value };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };

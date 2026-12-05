@@ -253,7 +253,7 @@ it("Batch validation enforces D-2 fields, reserved results and limits", () => {
   const rejects = [
     { ...valid, batch: "other" }, { ...valid, path: "other" }, { ...valid, revision: "" },
     { ...valid, settings: [] }, { ...valid, question: "" }, { ...valid, results: [] },
-    ...["none_fits", "cannot_tell"].map(result => ({ ...valid, results: [result] })),
+    ...["none_fits", "cannot_tell", "more_evidence"].map(result => ({ ...valid, results: [result] })),
     { ...valid, items: Array.from({ length: 1001 }, (_, i) => ({ ...valid.items[0], id: `i${i}` })) },
     { ...valid, items: [valid.items[0], valid.items[0]] }, { ...valid, parents: [valid.parents[0], valid.parents[0]] },
     { ...batch("signal"), tests: [] },
@@ -267,6 +267,17 @@ it("Batch validation enforces D-2 fields, reserved results and limits", () => {
   expect(validateBatch("projects/ships/first.yaml", "items: [", true).ok).toBe(false);
   expect(validateBatch("projects/ships/first.yaml", JSON.stringify(valid), false).ok).toBe(false);
   expect(validateBatch("projects/ships/first.yaml", JSON.stringify(valid), true).ok).toBe(true);
+  expect(validateBatch("projects/ships/first.yaml", JSON.stringify({ ...valid, results: [...valid.results, "more_evidence"] }), true))
+    .toEqual({ ok: false, error: "results must contain classes and must not include none_fits, cannot_tell or more_evidence" });
+});
+
+it.each([[299, false], [298, true]] as const)("Signal batches count distinct frame SHA-256s at the 298-frame limit: %i", (count, accepted) => {
+  const value = batch("signal"), item = value.items[0];
+  const distinct = Array.from({ length: count }, (_, i) => ({ ...frames(value)[0], sha256: i.toString(16).padStart(64, "0") }));
+  value.items = [distinct.slice(0, 150), distinct.slice(150), distinct.slice(0, 150)]
+    .map((frames, i) => ({ ...item, id: `candidate-${i}`, frames }));
+  expect(validateBatch("projects/ships/first.yaml", JSON.stringify(value), true))
+    .toMatchObject(accepted ? { ok: true } : { ok: false, error: "a signal batch holds at most 298 distinct frames" });
 });
 
 it("Text images, missing coverage and empty batches are accepted", async () => {

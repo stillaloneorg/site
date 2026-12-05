@@ -134,8 +134,6 @@ export async function publishScience(env: Environment, at: number, fetchFn = fet
     }
     async function inspect(batch: Batch) {
       const api = await github(), pull = await api.getPull(batch.pr!);
-      if (pull.head.sha !== batch.head || pull.head.ref !== batch.branch || pull.head.repo !== repository
-        || pull.base.repo.full_name !== repository || pull.base.ref !== "main") { await state(batch, "closed"); return; }
       if (!pull.merged) {
         if (pull.state === "closed") await state(batch, "closed");
         else if (!paused && !mergeUsed) await mergeVerified(api, repository, pull, {
@@ -144,6 +142,8 @@ export async function publishScience(env: Environment, at: number, fetchFn = fet
         }, at, `Publish science/${batch.project}/${batch.batch} (#${batch.pr})`, used => { mergeUsed = used; });
         return;
       }
+      if (pull.head.sha !== batch.head || pull.head.ref !== batch.branch || pull.head.repo !== repository
+        || pull.base.repo.full_name !== repository || pull.base.ref !== "main") { await state(batch, "closed"); return; }
       if (!await matches(api, pull.merge_commit_sha!, `science/${batch.project}/${batch.batch}`, JSON.parse(batch.files!))) {
         await state(batch, "closed"); return;
       }

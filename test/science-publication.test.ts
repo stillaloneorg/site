@@ -217,19 +217,36 @@ it.each([
   if (guard === "head moved") await archive.push(original.pr);
   if (guard === "head branch") pull.head.ref = "science/ships/other";
   if (guard === "head repository") pull.head.repo.full_name = "stillaloneorg/other-archive";
-  if (guard === "base branch") pull.base.ref = "other";
+  if (guard === "base branch" || guard === "paused") pull.base.ref = "other";
   if (guard === "base repository") pull.base.repo.full_name = "stillaloneorg/other-archive";
   if (guard === "another file") archive.compareFiles.set(original.head, [
     ...Object.entries(JSON.parse(original.files!) as Record<string, { blob: string }>).map(([filename, file]) =>
       ({ filename, status: "added", sha: file.blob })),
     { filename: "other.yaml", status: "added", sha: "e".repeat(40) },
   ]);
-  const error = guard === "failure" ? "Verify archive failed" : guard === "another file" ? "Archive head moved" : null;
+  const moved = ["head moved", "head branch", "head repository", "base branch", "base repository", "another file"].includes(guard);
+  const error = guard === "failure" ? "Verify archive failed" : moved ? "Archive head moved" : null;
   const attempt = tick(501, guard === "paused" ? { PUBLICATION_PAUSED: "on" } : {});
   if (error) await expect(attempt).rejects.toThrow(error); else await attempt;
-  expect(mergeRequests()).toHaveLength(0); expect(pull.merged).toBe(false); expect((await row()).published_at).toBeNull();
+  expect(mergeRequests()).toHaveLength(0); expect(pull.merged).toBe(false);
+  expect(await row()).toMatchObject({ pub_state: "open", published_at: null });
   expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first())
     .toEqual({ outcome: error ? "failed" : "ok", note: error });
+});
+it.each(["head moved", "base branch"])("An open pull request waits for restoration and then merges: %s", async guard => {
+  await seed(); await tick(); const original = await row(), pull = archive.pulls.get(original.pr)!;
+  if (guard === "head moved") await archive.push(original.pr);
+  else pull.base.ref = "other";
+  await expect(tick(501)).rejects.toThrow(/^Archive head moved$/);
+  expect(await row()).toMatchObject({ pub_state: "open", head: original.head, published_at: null });
+  expect(mergeRequests()).toHaveLength(0); expect(pull.state).toBe("open"); expect(pull.merged).toBe(false);
+  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first())
+    .toEqual({ outcome: "failed", note: "Archive head moved" });
+  pull.head.sha = original.head; archive.refs.set(original.branch!, original.head); pull.base.ref = "main";
+  archive.verify(original.head); await tick(502);
+  expect(mergeRequests()).toHaveLength(1); expect(pull.merged).toBe(true);
+  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first())
+    .toEqual({ outcome: "ok", note: null });
 });
 it.each(["no run", "in_progress"])("Verify archive missing only after 3,600 seconds from opened_at: %s", async guard => {
   await seed(); await tick(700); // accepted_at is 100; the timeout starts with the pull request instead.
@@ -249,10 +266,13 @@ async function verifiedBatches() {
   archive.verify(first.head); archive.verify(second.head); return [first, second];
 }
 it("No merge without every guard: at most one science merge a tick", async () => {
-  const [first, second] = await verifiedBatches(); await tick(502);
+  const [first, second] = await verifiedBatches(); const secondPull = archive.pulls.get(second.pr)!;
+  secondPull.base.ref = "other"; await tick(502);
   expect(mergeRequests().map(request => request.url.pathname)).toEqual([`/repos/stillaloneorg/archive-staging/pulls/${first.pr}/merge`]);
   expect(archive.pulls.get(second.pr)!.merged).toBe(false);
-  expect((await row()).published_at).toBeNull(); expect((await row("second")).published_at).toBeNull();
+  expect((await row()).published_at).toBeNull(); expect(await row("second")).toMatchObject({ pub_state: "open", published_at: null });
+  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first()).toEqual({ outcome: "ok", note: null });
+  secondPull.base.ref = "main";
   await tick(503); expect(mergeRequests()).toHaveLength(2); expect(archive.pulls.get(second.pr)!.merged).toBe(true);
   expect((await row()).published_at).toBe(503); expect((await row("second")).published_at).toBeNull();
   await tick(504); expect((await row("second")).published_at).toBe(504);
