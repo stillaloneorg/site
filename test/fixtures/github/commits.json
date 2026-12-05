@@ -1,0 +1,13 @@
+[
+  {
+    "sha": "95693c0ec9c5c202ab94bc6c8bfe98385b39dbbb",
+    "commit": {
+      "message": "Add the repository skeleton\n\nREADME, identical CLAUDE.md and AGENTS.md, pull request template,\nCODEOWNERS, funding file, contribution rules (sign-off on every commit,\nno contributor agreement), trademark note, licence or content notice,\nand an empty decision log. Structure follows the skeleton of decision\n219; every text is written fresh for this project.\n\nWritten by GPT-6.2 Astra (high), reviewed by Claude Opus 5.5.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nSigned-off-by: estantef <2853530+fredestante@users.noreply.github.com>",
+      "author": {
+        "name": "estantef",
+        "date": "2026-12-01T10:38:28Z"
+      }
+    },
+    "parents": []
+  }
+]

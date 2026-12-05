@@ -5,17 +5,25 @@
   "compatibility_date": "2026-08-15",
 
   // row 02: design system
+  "assets": { "directory": "./public", "binding": "ASSETS" },
   // end row 02
 
   // row 03: event log and records
+  "triggers": { "crons": ["* * * * *", "0 2 * * *"] },
   // end row 03
 
   "env": {
     "staging": {
       "name": "stillalone-site-staging",
-      "vars": { "ENVIRONMENT": "staging" },
+      "vars": { "ENVIRONMENT": "staging", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "" },
       "routes": [{ "pattern": "staging.stillalone.org", "custom_domain": true }],
       "send_email": [{ "name": "EMAIL" }],
+      // row 17: desk safeguards
+      "ratelimits": [
+        { "name": "DESK_LIMIT", "namespace_id": "1701", "simple": { "limit": 300, "period": 60 } },
+        { "name": "SIGN_IN_LIMIT", "namespace_id": "1702", "simple": { "limit": 5, "period": 10 } }
+      ],
+      // end row 17
       "d1_databases": [
         {
           "binding": "DB",
@@ -24,12 +32,19 @@
         }
       ],
       "r2_buckets": [
-        { "binding": "SCANS", "bucket_name": "stillalone-scans-staging" }
+        { "binding": "SCANS", "bucket_name": "stillalone-scans-staging" },
+        { "binding": "EXPORTS", "bucket_name": "stillalone-exports-staging" }
       ]
     },
     "production": {
       "name": "stillalone-site-production",
-      "vars": { "ENVIRONMENT": "production" },
+      "vars": { "ENVIRONMENT": "production", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "" },
+      // row 17: desk safeguards
+      "ratelimits": [
+        { "name": "DESK_LIMIT", "namespace_id": "1711", "simple": { "limit": 300, "period": 60 } },
+        { "name": "SIGN_IN_LIMIT", "namespace_id": "1712", "simple": { "limit": 5, "period": 10 } }
+      ],
+      // end row 17
       "d1_databases": [
         {
           "binding": "DB",
@@ -39,7 +54,8 @@
         }
       ],
       "r2_buckets": [
-        { "binding": "SCANS", "bucket_name": "stillalone-scans-production" }
+        { "binding": "SCANS", "bucket_name": "stillalone-scans-production" },
+        { "binding": "EXPORTS", "bucket_name": "stillalone-exports-production" }
       ]
     }
   }

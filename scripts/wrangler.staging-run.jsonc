@@ -1,0 +1,10 @@
+{
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "stillalone-staging",
+      "database_id": "14883929-76ee-4f1b-a630-149078c55652",
+      "remote": true
+    }
+  ]
+}
