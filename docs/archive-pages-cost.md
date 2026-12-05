@@ -45,25 +45,67 @@ Lighthouse 13.7.0, mobile form factor, simulated throttling, headless Chrome, on
 | --- | --- | --- | --- | --- | --- |
 | Review line, signed out, page copy | 98 | 2.3 s | 0 | 0 ms | 305,321 |
 | Review line, signed in, page copy | 98 | 2.3 s | 0 | 0 ms | 306,598 |
-| Browse `/archive` | 100 | 1.2 s | 0 | 0 ms | 169,248 |
-| Results `/archive?q=objeto` | 100 | 0.9 s | 0 | 0 ms | 141,324 |
-| Collection | 100 | 0.9 s | 0 | 0 ms | 128,697 |
+| Browse `/archive` | 100 | 1.2 s | 0 | 0 ms | 171,354 |
+| Browse "By collection" (5 runs, median 100) | 99 to 100 | 1.2 to 2.0 s | 0 | 0 to 10 ms | 164,611 |
+| Results `/archive?q=objeto` | 100 | 1.1 s | 0 | 0 ms | 143,238 |
+| Collection | 100 | 1.1 s | 0 | 0 ms | 130,609 |
 | File | 100 | 0.9 s | 0 | 0 ms | 128,418 |
-| Document, finished (3 runs) | 100 | 1.1 to 1.2 s | 0 | 0 ms | 325,721 |
+| Document, finished (3 runs) | 99 to 100 | 1.1 to 1.9 s | 0 | 0 ms | 327,559 |
 | Document, read once (2 runs) | 99 to 100 | 1.1 to 1.8 s | 0 | 0 ms | 299,699 |
-| Document, English (UK project) | 100 | 1.1 s | 0 | 0 ms | 324,216 |
+| Document, holder-link pages (UK project) | 100 | 1.1 s | 0 | 0 ms | 157,343 |
+
+The fix round (review findings 6 and 9) measured Browse, By collection, Results, Collection and the finished and holder-link Documents again on the fix round's head, with a machine load average of 16 to 58; File and read once are the earlier figures. Before the round, By collection scored 78 (median of three, 480,685 bytes of HTML); with the drawn groups it is 72,767 bytes. The fix round's first runs showed a layout shift of 0.114 on By collection (one run of five) and 0.219 on the finished Document at phone width: deferred scripts closed the filter panel and the phone scan pane after the first paint. Both now close in CSS under `@media (scripting: enabled)`, and every later run has CLS 0. Accessibility is 100 on every page above.
 
 Before the first scan got `fetchpriority="low"`, two of five Document runs missed the LCP limit: 96 with 2.7 s and 95 with 2.9 s. In those runs the largest paint was the title, and the 169 KB scan competed with the fonts in Lighthouse's simulation. On a phone with scripts on, that scan sits in a closed sheet anyway. The image stays eager, as the design asks (Performance: "the first scan eager"), only at low priority; test D28 holds it.
 
-Both Review line pages meet the budget with the page copy, so the P204 exception is removed (decision 222). Accessibility on the published Document is 93: the "Finished" chip's text and background tokens give a contrast of 3.42 against 4.5 (the drawing's colours); the reader's line-number links are 26 by 22 px and the settled dot 10 by 14 px against 24 by 24; the reader tables have no header cells. All three come from the approved drawing and are left for the integrator.
+Both Review line pages meet the budget with the page copy, so the P204 exception is removed (decision 222). Accessibility on the published Document is 93: the "Finished" chip's text and background tokens give a contrast of 3.42 against 4.5 (the drawing's colours); the reader's line-number links were 26 by 22 px and the settled dot 10 by 14 px against 24 by 24; the reader tables have no header cells. The fix round gave the chip the darker `--finished-text` (tokens `v5`, P264 "379.2a"; 4.84 to 1 on its tint) and the line numbers and dot 24 px targets; the header-cell audit has no weight in the score.
 
 ## Reads per view
 
 | View | D1 | R2 |
 | --- | --- | --- |
-| Collection | the guard, one totals row, one count and one grouped query for the eight files, the five newest copies [counted from `src/archive/collection.tsx`] | 0 |
-| File | the guard and one grouped query for the file's documents [counted] | 0 |
+| Collection | the guard, one totals row, one count and one grouped query for the eight files, the five newest copies [counted from `src/archive/collection.tsx`] | 1 (the newest copy, for the band's citation) |
+| File | the guard and one grouped query for the file's documents [counted] | 1 (the band's citation) |
 | Line address | the guard, one unit read and the document's state; one R2 read only for a published document with a ready copy [counted] | 0 or 1 |
+
+## Reads at 128,733 pages [measured]
+
+Local D1 (`wrangler` 4.169 platform proxy, no `ANALYZE`), a synthetic seed: 128,733 pages in 1,288 files of 12 open collections, 30% published (5,805 ready copies, 348,300 passages), 1% held, 263,271 events. `meta.rows_read` of each statement before the fix round and after it (`0014`'s two new indexes, `units_held` and `events_kind_id`, `copies_ready` on `(finished_at, document)`, and the query changes).
+
+| Statement | Before | After | Plan after |
+| --- | --- | --- | --- |
+| Browse, open projects (shown pages now from `collection_totals.pages_scan_shown`) | 1,560,264 | 15,468 | `SEARCH files` per project, no `SCAN units` |
+| Browse, shelf (three copies first, then their page reads) | 188 | 114 | `copies_ready`, `units_held` |
+| Browse, facets and ready count | 56,115 | 17,415 | `SCAN copies_ready`, `units_held` probe |
+| Results, a word in every passage, no filter | 19,729 | 25,998 | rowid floor over the newest 20,000 matches |
+| Results, a word in every passage, a filter that matches nothing | 3,448,170 | 59,999 | same; was every match joined and probed |
+| Results, a rare word | 11,610 | 4,644 | same |
+| Results, search coverage | 23,224 | 6 | `events_kind_id (kind=? AND id<?)`, `copies_claim` |
+| Collection, files page (eight files) | 131,412 | 1,987 | `CROSS JOIN`: `SEARCH u USING INDEX units_file (file=?)` |
+| Collection, file count and newest five | 6,157 | 6,108 | unchanged |
+| Document, state and pages | 137 | 137 | unchanged, plus the held probe on the pages read |
+| Copy job, idle minute | 5,808 | 2 | `events_kind_id (kind=? AND id>?)`, no sort |
+| Copy job, a first copy's passage delete | 348,300 | 0 | skipped: only a row copied before (`copied_at`) can have passages |
+| Totals, `documents_finished` (each minute) | 56,116 | 11,611 | `units_held` probe per finished event; `kind` already led the unique `(kind, idem_key)` index, the cost was the probes into `units` |
+| Totals, `documents_known` (every fifth minute) | 257,478 | 257,478 | unchanged: a grouped scan of `units` |
+| Home counts, per-collection documents (every fifth minute) | 276,581 | 276,581 | unchanged: a grouped scan of `units` |
+| Totals, the page counts (each minute, row 03) | 128,733 | 128,733 | unchanged |
+
+Search now applies filters and rights within the newest 20,000 matching passages. A rare filter on a very common word can miss older passages; "Showing the newest 2,000 matching passages." still marks the cap of what is shown.
+
+Month at 128,733 pages, with the review's traffic (1,000 Browse views, 500 results pages and 1,000 Collection views a day; every search taken at its worst):
+
+| Reads | Rows a month |
+| --- | --- |
+| Browse, about 33,000 a view | 1.0 billion |
+| Results, about 93,000 a view (it also runs Browse's reads) | 1.4 billion |
+| Collection, about 8,100 a view | 0.24 billion |
+| `documents_finished`, each minute | 0.50 billion |
+| `documents_known` and the per-collection documents, every fifth minute | 4.6 billion |
+| The page counts, each minute (row 03) | 5.6 billion |
+| Total | about 13.4 billion, inside the 25 billion included |
+
+Before the fix round the same traffic read about 36 billion rows a month on the Archive alone (the review's figure). The jobs not listed (registry sync, leases, publication) are unchanged by this change.
 
 ## Owed on staging (task 8.2)
 
