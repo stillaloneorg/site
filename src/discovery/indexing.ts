@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from "hono";
+import { siteOrigin } from "./site";
 
 type IndexingRule = { path: string; below?: boolean; indexing: "index" | "noindex" };
 
@@ -43,6 +44,7 @@ export const indexing: MiddlewareHandler<{ Bindings: { ENVIRONMENT: string } }> 
     c.header("X-Robots-Tag", "noindex, nofollow");
   } else if (!c.res.headers.has("X-Robots-Tag")) {
     const url = new URL(c.req.url);
-    if (robotsFor(url.pathname, url.search)) c.header("X-Robots-Tag", "noindex");
+    // Any other host, such as the workers.dev address, would be an indexable duplicate of the site.
+    if (url.origin !== siteOrigin("production") || robotsFor(url.pathname, url.search)) c.header("X-Robots-Tag", "noindex");
   }
 };

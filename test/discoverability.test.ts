@@ -58,7 +58,7 @@ describe("Site discoverability", () => {
       expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex");
     }
     for (const path of ["/", "/about", "/docs", "/work", "/rankings", "/benchmark", "/logo.svg", "/archive"]) {
-      const response = await app.request(origin + path, undefined, env);
+      const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBeNull();
     }
     const privatePaths = ["/practice", "/review", "/analytics", "/status", "/dashboard", "/agent-setup", "/account", "/sign-in",
@@ -82,6 +82,15 @@ describe("Site discoverability", () => {
     }
     expect(robotsFor("/rankings", "?find=x")).toBe("noindex");
     expect(robotsFor("/work", "?page=2")).toBe("noindex");
+  });
+
+  // Mutation: src/discovery/indexing.ts indexing leaves production pages indexable on a host other than stillalone.org.
+  it("Production marks every host but stillalone.org noindex", async () => {
+    const env = { ...testEnv(), ENVIRONMENT: "production" as const };
+    for (const host of ["https://stillalone.example-account.workers.dev", "http://stillalone.org", "https://www.stillalone.org", origin]) {
+      expect((await app.request(host + "/about", undefined, env)).headers.get("X-Robots-Tag"), host).toBe("noindex");
+    }
+    expect((await app.request("https://stillalone.org/about", undefined, env)).headers.get("X-Robots-Tag")).toBeNull();
   });
 
   // Mutation: src/discovery/indexing.ts indexing drops the staging header or replaces it with noindex alone.
@@ -712,7 +721,7 @@ describe("Sightings pages and their incoming links", () => {
     expect((await get(countryPath)).headers.get("X-Robots-Tag")).toBe("noindex");
     expect((await get(countryPath, false)).headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     await db.prepare("UPDATE browse_pages SET indexable = ? WHERE path = ?").bind(1, countryPath).run();
-    const response = await get(countryPath);
+    const response = await app.request("https://stillalone.org" + countryPath, undefined, { ...testEnv(), ENVIRONMENT: "production" as const });
     expect(response.headers.get("X-Robots-Tag")).toBeNull();
     expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
   });
