@@ -78,7 +78,7 @@ printf %s Ov23liF4wMoGKwC9x4pA | npx wrangler secret put GITHUB_CLIENT_ID --env 
 ```
 
 ```sh
-cred get stillalone/github-oauth/prod/site | npx wrangler secret put GITHUB_CLIENT_SECRET --env production
+tok="$(cred get stillalone/github-oauth/prod/site)" || exit 1; printf %s "$tok" | npx wrangler secret put GITHUB_CLIENT_SECRET --env production
 ```
 
 ```sh
