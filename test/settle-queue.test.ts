@@ -222,6 +222,8 @@ it("Try other lines retains the document after a broken reading", async () => {
   await env.SCANS.delete(submission!);
   for (const browser of [reviewer.browser, device(env)]) {
     const html = await htmlAt(browser, "/review/line?document=" + encodeURIComponent(broken.document));
+    expect(visible(html)).toContain("Some lines are waiting for repair.");
+    expect(visible(html)).not.toContain("No lines are waiting in this document.");
     const retry = new URL(link(html, "Try other lines"), origin);
     expect(retry.searchParams.get("document")).toBe(broken.document);
     expect(retry.searchParams.getAll("skip")).toEqual([broken.lines[0].id]);

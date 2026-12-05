@@ -432,10 +432,10 @@ review.get("/line", async c => {
   const own = offer.state === "own_work";
   const shelf = !document && empty && !own && !repair;
   const pages = shelf ? collection ? await unreadPages(c.env.DB, collection) : f.totals.values.pages_unread ?? null : null;
-  const heading = document ? "Nothing waiting here." : repair ? "Some lines are waiting for repair." : own || empty ? "Nothing waiting here." : "Nothing is waiting here for you now.";
+  const heading = repair ? "Some lines are waiting for repair." : document ? "Nothing waiting here." : own || empty ? "Nothing waiting here." : "Nothing is waiting here for you now.";
   return settlePage(c, f, <>{empty && !own && !repair && <Topbar f={f} />}<div class="state-card stage">
     {shelf && <Shelf pages={pages} capped={!!collection && pages === 1001} />}<h2>{heading}</h2>
-    {own ? <p>The lines waiting here are on pages your agents read. Someone else settles them.</p> : document ? <p>No lines are waiting in this document.</p> : empty && !repair && <p>
+    {own ? <p>The lines waiting here are on pages your agents read. Someone else settles them.</p> : document && !repair ? <p>No lines are waiting in this document.</p> : document ? null : empty && !repair && <p>
       {other ? <>{f.projects.find(p => p.id === collection)?.title ?? "All open collections"} has no lines for a person yet: agents are still reading them. {format(count(f, other.id))} lines wait in {other.title}.</>
         : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
           : "No collection has lines for a person yet: agents are still reading them."}</p>}
