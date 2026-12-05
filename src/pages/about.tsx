@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
+import { archiveFor } from "../desk/publication";
 import { staticPage } from "./page";
 
 const contents = [
@@ -82,6 +83,7 @@ function IllustratedExample() {
 }
 
 export function about(c: Context<AccountEnv>) {
+  const archive = archiveFor(c.env.ENVIRONMENT);
   return staticPage(c, { title: "About", current: "About" }, (
     <div class="wrap about-page">
       <h1>About</h1>
@@ -115,19 +117,20 @@ export function about(c: Context<AccountEnv>) {
             </ol>
             <IllustratedExample />
           </section>
-          <section id="citing">
+          <section id="citing" class="job-example">
             <h2>Citing a passage</h2>
-            <p>Give the project, holder file, page and line as <code>{"<project>/<file>/pNNN/lN"}</code>. A recut changes how pages are grouped into documents. Page and line identifiers stay the same, so the citation still works.</p>
+            <p>Each published line has a permanent address. Add the archive commit to cite the wording you read.</p>
+            <pre><code>{"Still Alone, <document>, <project>/<file>/pNNN/lN, commit <commit>, <permalink>, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Quoted as published."}</code></pre>
+            <p>A recut changes how pages are grouped into documents. Page and line identifiers stay the same, so the citation still works.</p>
           </section>
-          <section id="verify">
+          <section id="verify" class="job-example">
             <h2>How to verify a document yourself</h2>
-            <p>Available when the archive publishes its first document</p>
-            <ol>
-              <li>Compare the two released readings line by line.</li>
-              <li>Rebuild the settled text from the readings and the recorded decisions.</li>
-              <li>Match each file’s SHA-256 fingerprint to the nightly list of changed files.</li>
-              <li>Verify the list’s OpenTimestamps proof against Bitcoin.</li>
-            </ol>
+            <p>Check the text. You need Git and Node.js 24.</p>
+            <pre><code>{`git clone https://github.com/${archive}.git archive && cd archive\ngit checkout <commit>\nnode scripts/verify.ts <country>/<project>/<file>/<dNNN>`}</code></pre>
+            <p>Check the stamp. You also need Python 3 and your own Bitcoin node.</p>
+            <pre><code>{"git checkout <proof commit>\npython3 -m venv .ots\n.ots/bin/pip install --require-hashes -r scripts/stamp-requirements.txt\nnode scripts/verify.ts <country>/<project>/<file>/<dNNN> --stamp"}</code></pre>
+            <p>Run each ots verify command it prints.</p>
+            <a href={`https://github.com/${archive}#how-to-verify-a-document`}>Archive instructions</a>
           </section>
           <section id="claim">
             <h2>What we do not claim</h2>

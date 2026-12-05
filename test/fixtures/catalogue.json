@@ -1,0 +1,540 @@
+{
+  "meta": {
+    "made": "2026-11-29",
+    "primaries": 10,
+    "totals_rule": "Invented rollup fixture"
+  },
+  "rollup_own_only": [
+    "C0047"
+  ],
+  "collections": [
+    {
+      "id": "C0001",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0001",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 30,
+            "as_written": "about 30 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": null,
+            "as_written": "about None pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 50,
+            "as_written": "about 50 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": null,
+      "children": [
+        "C0002",
+        "C0003",
+        "C0011"
+      ],
+      "in_totals": true
+    },
+    {
+      "id": "C0002",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0002",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 20,
+            "as_written": "about 20 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 8,
+            "as_written": "about 8 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 20,
+            "as_written": "about 20 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": "C0001",
+      "children": [],
+      "in_totals": true
+    },
+    {
+      "id": "C0003",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0003",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 15,
+            "as_written": "about 15 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 3,
+            "as_written": "about 3 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 5,
+            "as_written": "about 5 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": "C0001",
+      "children": [],
+      "in_totals": true
+    },
+    {
+      "id": "C0047",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0047",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 5,
+            "as_written": "about 5 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 1,
+            "as_written": "about 1 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 0,
+            "as_written": "about 0 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": null,
+      "children": [
+        "C0005"
+      ],
+      "in_totals": true
+    },
+    {
+      "id": "C0005",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0005",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 200,
+            "as_written": "about 200 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 40,
+            "as_written": "about 40 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 600,
+            "as_written": "about 600 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": "C0047",
+      "children": [],
+      "in_totals": true
+    },
+    {
+      "id": "C0006",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0006",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "US",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 90,
+            "as_written": "about 90 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 80,
+            "as_written": "about 80 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 1,
+            "as_written": "about 1 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": null,
+      "children": [
+        "C0007"
+      ],
+      "in_totals": true
+    },
+    {
+      "id": "C0007",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0007",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "US",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 10,
+            "as_written": "about 10 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 5,
+            "as_written": "about 5 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 7,
+            "as_written": "about 7 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": "C0006",
+      "children": [],
+      "in_totals": true
+    },
+    {
+      "id": "C0008",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0008",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "other or unknown",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 999,
+            "as_written": "about 999 pages",
+            "counts_under_rule": false
+          },
+          "stated_by_holder": {
+            "value": null,
+            "as_written": "about None pages",
+            "counts_under_rule": false
+          },
+          "claimed_by_others": {
+            "value": null,
+            "as_written": "about None pages",
+            "counts_under_rule": false
+          }
+        }
+      },
+      "parent_id": null,
+      "children": [],
+      "in_totals": true
+    },
+    {
+      "id": "C0009",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0009",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "INT",
+      "holder": "Invented office",
+      "kind_of_holder": "international body",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 7,
+            "as_written": "about 7 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 9,
+            "as_written": "about 9 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 13,
+            "as_written": "about 13 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": null,
+      "children": [],
+      "in_totals": true
+    },
+    {
+      "id": "C0010",
+      "role": "primary",
+      "name": {
+        "english": "Invented papers C0010",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 555,
+            "as_written": "about 555 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 555,
+            "as_written": "about 555 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 555,
+            "as_written": "about 555 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": null,
+      "children": [],
+      "in_totals": false
+    },
+    {
+      "id": "C0011",
+      "role": "aggregator",
+      "name": {
+        "english": "Invented papers C0011",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": "C0001",
+      "children": [],
+      "in_totals": true
+    },
+    {
+      "id": "C0012",
+      "role": "official mirror",
+      "name": {
+        "english": "Invented papers C0012",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": null,
+      "children": [],
+      "in_totals": true
+    },
+    {
+      "id": "C0013",
+      "role": "unofficial mirror",
+      "name": {
+        "english": "Invented papers C0013",
+        "original": "*Invented papers*",
+        "aliases": []
+      },
+      "country": "BR",
+      "holder": "Invented office",
+      "kind_of_holder": "national archive or presidential library",
+      "access": "open",
+      "years": "1977–1978",
+      "languages": "Portuguese",
+      "addresses": {
+        "landing": "https://example.invalid/catalogue"
+      },
+      "size": {
+        "pages": {
+          "measured": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          },
+          "stated_by_holder": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          },
+          "claimed_by_others": {
+            "value": 9999,
+            "as_written": "about 9999 pages",
+            "counts_under_rule": true
+          }
+        }
+      },
+      "parent_id": null,
+      "children": [],
+      "in_totals": true
+    }
+  ]
+}

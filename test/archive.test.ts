@@ -1,0 +1,1559 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { documentState, fileDocuments } from "../src/archive/state";
+import { pointsPerUnit } from "../src/desk/accept";
+import * as awardRates from "../src/desk/accept";
+import { archiveProject } from "../src/archive/guard";
+import { copyDocuments } from "../src/archive/copies";
+import { parseEnglish, parseOriginal } from "../src/archive/text";
+import { publish } from "../src/desk/publication";
+import { decideFlag } from "../src/desk/translation";
+import { runJob } from "../src/desk/jobs";
+import { publishTotals, readTotals } from "../src/desk/totals";
+import { catalogue, kindLabels } from "../src/archive/catalogue";
+import { descriptionColumns, readDescription } from "../src/archive/descriptions";
+import projects from "../src/archive/projects.json";
+import { crashTestDummy, db, fooFighter, page, rows } from "./desk-fixtures";
+import { FakeArchive } from "./archive-github-fake";
+import { registryEnv } from "./registry-github-fake";
+import { translationFixtures } from "./translation-fixtures";
+import { device, signedInPerson, testEnv } from "./helpers/sign-in";
+import * as stamps from "../src/desk/stamps";
+
+describe("Document page", () => {
+  const collection = "br-paper", file = collection + "/slips", document = file + "/d001";
+  const at = 1_800_000_000, commit = "a".repeat(40), proofCommit = "b".repeat(40);
+  const digest = "c".repeat(64), small = "d".repeat(64), originalDigest = "e".repeat(64);
+  const rawA = "Écho\r\n=== p999 ===\r\ncafé A\r\nlast";
+  const rawB = "Écho\r\n=== p999 ===\r\ncafé B\r\nlast";
+  const byte = (text: string) => new TextEncoder().encode(text).length;
+  let environment: ReturnType<typeof testEnv>;
+  const words = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  const get = (query = "", production = true) => device(production ? Object.assign({}, environment, { ENVIRONMENT: "production" }) : environment)
+    .get("/archive/" + document + query);
+  function files() {
+    return {
+      "d001.md": "=== p001 ===\nÉcho <b>  <!-- l1 -->\n\n[illegible] [?café?] [redacted: X]  <!-- l3 -->\nA <!-- l9 --> B  <!-- l4 -->\n=== p002 ===\nSecond page  <!-- l1 -->\n",
+      "d001.en.md": "=== p001 ===\n<!-- l1-l4 -->\nKept wording.\n\n=== p002 ===\n",
+      "d001.raw-1.md": "=== p001 ===\n" + rawA + "\n=== p002 ===\n\n",
+      "d001.raw-2.md": "=== p001 ===\n" + rawB + "\n=== p002 ===\n\n",
+      "file.yaml": JSON.stringify({ pages: [{ page: "p001", sha256: originalDigest }, { page: "p002", sha256: null }, { page: "p003", sha256: "f".repeat(64) }] }),
+      "d001.audit.json": JSON.stringify({ format: 1, document, revision: 1, language: "pt",
+        readers: { r1: { owner: "reed", family: "claude", model: "invented-a" }, r2: { owner: "former volunteer", family: "gpt", model: "invented-b" },
+          r3: { owner: "moss", family: "gemini", model: "invented-c" } },
+        pages: [{ page: "p001", raw: [{ reader: "r1", bytes: byte(rawA) }, { reader: "r2", bytes: byte(rawB) }],
+          choices: [{ a: [byte(rawA.slice(0, rawA.indexOf("café"))), byte(rawA.slice(0, rawA.indexOf("last")))],
+            b: [byte(rawB.slice(0, rawB.indexOf("café"))), byte(rawB.slice(0, rawB.indexOf("last")))], answer: "text", text: "café kept\nnext", by: "linen" }] },
+        { page: "p002", raw: [{ reader: "r2", bytes: 0 }, { reader: "r1", bytes: 0 }], choices: [] }],
+        settlers: ["linen"], deciders: ["willow"], english: { translators: ["r1", "r2"], arbiter: "r3",
+          blocks: [{ id: file + "/p001/l1", lines: [1, 4], question: "Which wording?", answer: "text", text: "Kept wording.", by: "willow" }] } }),
+    };
+  }
+  async function publish(contents = files()) {
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?, ?)`)
+      .bind(at, "publication:" + document + ":1", collection, document, commit,
+        JSON.stringify({ pr: 17, files: { ["br/" + file + "/d001.md"]: digest } })).run();
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, "commit", contributors)
+      VALUES (?, 1, 1, 'ready', ?, ?, NULL)`).bind(document, at, commit).run();
+    await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
+  }
+  beforeEach(async () => {
+    environment = testEnv();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', 'open', ?, 'invented', 0)`)
+      .bind(collection, JSON.stringify({ title: "Invented slips", holder: "Invented office", language: "pt" })).run();
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)").bind(file, collection).run();
+    for (const n of [1, 2]) await db.prepare(`INSERT INTO units
+      (id, collection, file, document, holder_page, state, text_use, scan_use, holder_url, scan_sha256, scan_page_sha256, scan_small_sha256, opened_at, changed_at)
+      VALUES (?, ?, ?, ?, ?, 'not_started', 'publish', 'shown', 'https://example.org/holder', ?, ?, ?, 0, 0)`)
+      .bind(file + "/p00" + n, collection, file, document, n, originalDigest, digest, small).run();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("D01 Read once hides text, readers and proof in raw HTML", async () => {
+    await db.prepare("UPDATE units SET state = 'read_once' WHERE document = ?").bind(document).run();
+    const read = vi.spyOn(environment.SCANS, "get"), response = await get(), html = await response.text();
+    expect(response.status).toBe(200); expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+    expect(html).toContain('<span class="st st-once"><i aria-hidden="true"></i>Being read</span>');
+    expect(words(html)).toContain("Waiting for a second reading.");
+    for (const secret of ["Écho", "reed", "Proof", 'class="record"', "raw-1", commit]) expect(html).not.toContain(secret);
+    expect(html).toContain('id="findIn"'); expect(html).toContain("disabled"); expect(read).not.toHaveBeenCalled();
+  });
+  it("D02 Held after publication and invalid or unknown addresses are shared 404", async () => {
+    await publish(); await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(file + "/p002").run();
+    for (const address of [document, file + "/d000", file + "/d999", file + "/bad"]) {
+      const response = await device(environment).get("/archive/" + address);
+      expect(response.status).toBe(404); expect(await response.text()).not.toContain("Écho");
+    }
+  });
+  it("D29 A held document stays a 404 when the first state read fails", async () => {
+    await publish(); await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(file + "/p002").run();
+    const prepare = db.prepare.bind(db);
+    let failed = false;
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (!failed && sql.includes("INDEXED BY units_document JOIN files")) { failed = true; throw new Error("Invented database failure"); }
+      return prepare(sql);
+    });
+    const response = await device(environment).get("/archive/" + document);
+    expect(failed).toBe(true);
+    expect(response.status).toBe(404);
+    const html = await response.text();
+    expect(html).not.toContain("slips/p001"); expect(html).not.toContain("application/ld+json\">{");
+  });
+  it("D03 Paused wins over English pending and hides Review and the agent box", async () => {
+    await db.prepare("UPDATE units SET settled_at = 3, state = 'read_twice' WHERE document = ?").bind(document).run();
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+    const html = await (await get()).text(); expect(words(html)).toContain("The original has been settled. This collection is paused.");
+    expect(html).not.toContain("English pending"); expect(html).not.toContain("Open this document in Review");
+    expect(html).not.toContain("Connect an agent");
+    await db.prepare("UPDATE units SET settled_at = NULL WHERE document = ?").bind(document).run();
+    await db.prepare("INSERT INTO lines (id, unit, status, opened_at) VALUES ('invented-paused', ?, 'open', 1)").bind(file + "/p001").run();
+    const waiting = await (await get()).text(); expect(words(waiting)).toContain("This collection is paused.");
+    expect(waiting).not.toContain("Open this document in Review"); expect(waiting).not.toContain("Connect an agent");
+  });
+  it("D04 English pending uses the chip and notice band without the record", async () => {
+    await db.prepare("UPDATE units SET settled_at = 3, state = 'read_twice' WHERE document = ?").bind(document).run();
+    const html = await (await get()).text(); expect(words(html)).toContain("English pending");
+    expect(html).toContain('class="banner"'); expect(html).toContain("The original has been settled. English is pending.");
+    expect(html).not.toContain('class="record"'); expect(html).not.toContain("How to verify this yourself");
+  });
+  it("D05 A matching copy is read once and a failed digest keeps Finished and D1 proof", async () => {
+    await publish(); const read = vi.spyOn(environment.SCANS, "get");
+    expect(await (await get()).text()).toContain("Écho &lt;b&gt;");
+    expect(read.mock.calls.map(([key]) => key)).toEqual(["published/" + document + "/r1.json"]);
+    await db.prepare("UPDATE copies SET state = 'failed', note = 'copy digest' WHERE document = ?").bind(document).run();
+    const html = await (await get()).text(); expect(words(html)).toContain("Finished");
+    expect(words(html)).toContain("— Published text unavailable."); expect(html).toContain("/commit/" + commit);
+    expect(html).not.toContain("Écho"); expect(read).toHaveBeenCalledTimes(1);
+  });
+  it("D06 Display copies and page links never expose an original scan URL", async () => {
+    await publish(); const html = await (await get("?page=p002&view=both")).text();
+    expect(html).toContain("size=page&amp;v=" + digest); expect(html).toContain("size=small&amp;v=" + small);
+    expect(html).toContain('loading="lazy"'); expect(html).toContain('width="1000"');
+    expect(html).toContain("?page=p001"); expect(html).not.toContain("v=" + originalDigest);
+    expect(html).not.toMatch(/src="(?:https:\/\/example.org\/holder|[^\"]*scans\/br-paper)/);
+  });
+
+  it("D28 The first scan stays eager at low priority so the phone's hidden pane does not hold back the header", async () => {
+    await publish(); const html = await (await get()).text();
+    expect(html).toMatch(/<img class="scan-image"[^>]*loading="eager"[^>]*fetchpriority="low"/);
+    expect(html).not.toMatch(/<img class="scan-image"[^>]*loading="lazy"[^>]*fetchpriority/);
+  });
+  it("D07 Staging signed out has no scan URL and sign-in reveals display copies", async () => {
+    const html = await (await get("", false)).text();
+    expect(words(html)).toContain("Sign in with a test account to see this scan."); expect(html).not.toContain("/archive/_scan");
+    const person = await signedInPerson(environment);
+    const response = await device(environment, person.cookie).get("/archive/" + document);
+    expect(await response.text()).toContain("/archive/_scan"); expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+  it("D08 Holder link, none and missing display copies keep the scan controls", async () => {
+    await db.prepare("UPDATE units SET scan_use = 'holder_link' WHERE document = ?").bind(document).run();
+    let html = await (await get()).text(); expect(words(html)).toContain("This page's scan is on the holder's site.");
+    expect(words(html)).toContain("Open at the holder's site"); expect(html).not.toContain("/archive/_scan");
+    expect(html).toContain('class="scan-pane holder-only"'); expect(html).toContain('<div class="tonly">');
+    expect(words(html)).toContain("p001 · slips, page 1 See it ↗"); expect(words(html)).toContain("p002 · slips, page 2 See it ↗");
+    expect(html).toMatch(/<div class="viewer" hidden="">/);
+    await db.prepare("UPDATE units SET scan_use = 'shown' WHERE id = ?").bind(file + "/p002").run();
+    expect(await (await get()).text()).not.toContain('<div class="tonly">');
+    await db.prepare("UPDATE units SET scan_use = 'none' WHERE document = ?").bind(document).run();
+    expect(words(await (await get()).text())).toContain("No scan is available here.");
+    await db.prepare("UPDATE units SET scan_use = 'shown', scan_page_sha256 = NULL, scan_small_sha256 = NULL WHERE document = ?").bind(document).run();
+    html = await (await get()).text(); expect(words(html)).toContain("— Scan unavailable."); expect(html).toContain('id="zIn"');
+    expect(html).not.toContain("/archive/_scan");
+  });
+  it("D09 Blank lines and marks keep line numbers, escape non-ASCII text and reader-written markers", async () => {
+    await publish(); const html = await (await get()).text();
+    expect(html).toContain('id="p001-l2"'); expect(html).toContain('href="#p001-l3"');
+    expect(html).toContain("Écho &lt;b&gt;"); expect(html).toContain("A &lt;!-- l9 --&gt; B");
+    expect(html).not.toContain('id="p001-l9"'); expect(html).toContain('title="Illegible"');
+    expect(html).toContain('title="Uncertain"'); expect(html).toContain('title="Redacted: X"');
+  });
+  it("D10 Every mark kind including a nested mark is drawn and has its written form", async () => {
+    const contents = files(); contents["d001.md"] = "=== p001 ===\n[handwritten: café] [stamp: FILE [illegible] COPY] [signature] [image: oval] [folio: 12] [redacted] [?x?] [] [x] [ ] <svg>  <!-- l1 -->\n";
+    await publish(contents); const html = await (await get()).text();
+    for (const kind of ["hand", "stamp", "ill", "glyph", "folio", "red", "q"]) expect(html).toContain('class="mk-' + kind);
+    for (const label of ["Signature", "Image", "Handwritten", "Stamp"]) expect(html).toContain('title="' + label);
+    expect(html).toContain("FILE"); expect(html).toContain("COPY"); expect(html).toContain("[folio: 12]");
+    expect(html).toContain("[stamp: FILE [illegible] COPY]"); expect(html).toContain("Show marks as written");
+    expect(html).toContain("[] [x] [ ] &lt;svg&gt;");
+  });
+  it("D11 English blocks are beside their first original line with the audit flag", async () => {
+    await publish(); const html = await (await get("?view=both")).text();
+    const first = html.slice(html.indexOf('id="p001-l1"'), html.indexOf('id="p001-l2"'));
+    expect(first).toContain("Kept wording."); expect(first).toContain("Which wording?"); expect(first).toContain("willow");
+    expect(html).toContain("?view=original"); expect(html).toContain("?view=english"); expect(html).toContain("?view=both");
+  });
+  it("D12 Raw spans use audited UTF-8 byte lengths across CRLF and marker-like lines", async () => {
+    await publish(); const html = await (await get()).text();
+    const table = html.slice(html.indexOf('class="rec-settled"'));
+    expect(table).toContain("café A\r\n"); expect(table).toContain("café B\r\n"); expect(table).toContain("café kept\nnext");
+    expect(table).toContain("@linen"); expect(html).toContain('class="settled-dot"'); expect(html).toContain("former volunteer");
+    expect(html).not.toContain("@former volunteer"); expect(words(html)).not.toMatch(/\d+ contributors/);
+  });
+  it("D13 Missing audit and raw comparisons are independent gaps and hide dots", async () => {
+    const contents = files(); contents["d001.raw-1.md"] = "broken"; await publish(contents);
+    let html = await (await get()).text(); expect(words(html)).toContain("— Reading comparison unavailable.");
+    expect(html).not.toContain('class="settled-dot"'); expect(html).toContain("Écho &lt;b&gt;");
+    contents["d001.audit.json"] = "broken";
+    await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
+    html = await (await get()).text(); expect(words(html)).toContain("— Document record unavailable."); expect(html).toContain("Écho &lt;b&gt;");
+  });
+  it("D14 No English block and no person choices keep the original and English-language record", async () => {
+    const contents = files(), audit = JSON.parse(contents["d001.audit.json"]);
+    audit.pages.forEach((p: { choices: unknown[] }) => { p.choices = []; }); delete audit.english;
+    contents["d001.audit.json"] = JSON.stringify(audit); contents["d001.en.md"] = "";
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'en') WHERE id = ?").bind(collection).run();
+    await publish(contents); const html = await (await get("?view=english")).text();
+    expect(html).toContain("Écho &lt;b&gt;"); expect(words(html)).toContain("No lines needed a person.");
+    expect(words(html)).toContain("Written in English: no translation needed."); expect(words(html)).toContain("Written in English. No translation.");
+    expect(html).not.toContain("?view=both");
+  });
+  it("D15 No descriptions yet and a description filled later use the same header places", async () => {
+    await publish(); let html = await (await get()).text();
+    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>'); expect(html).not.toContain('id="tags"');
+    await db.prepare(`UPDATE copies SET title = 'Invented title', title_en = 'English title', date = '1977-10-12', issuer = 'Invented issuer', tags = ? WHERE document = ?`)
+      .bind(JSON.stringify([{ kind: "place", text: "Invented place" }, { kind: "case", text: "Invented case" }]), document).run();
+    html = await (await get()).text(); expect(words(html)).toContain("Invented title English title");
+    expect(words(html)).toContain("1977-10-12 · Invented issuer · Invented office · 2 pages · Portuguese");
+    expect(html).toContain('id="tags"'); expect(html).toContain("Invented place"); expect(html).toContain("Invented case");
+  });
+  it("D16 A published Document has a canonical head without queries and safe structured data", async () => {
+    await publish(); await db.prepare("UPDATE copies SET title = ? WHERE document = ?").bind("Invented </script> & title", document).run();
+    const html = await (await get("?view=both&page=p002")).text();
+    expect(html).toContain('<link rel="canonical" href="https://site.test/archive/' + document + '"');
+    const json = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
+    expect(json).not.toContain("</script>"); expect(JSON.parse(json)).toMatchObject({ "@type": "ArchiveComponent", identifier: document,
+      holdingArchive: "Invented office", isPartOf: "https://site.test/archive/" + collection, inLanguage: "pt", numberOfPages: 2,
+      license: "https://creativecommons.org/licenses/by/4.0/", url: "https://github.com/stillaloneorg/archive/commit/" + commit });
+    expect(html.match(/type="application\/ld\+json"/g)).toHaveLength(1);
+  });
+  it("D17 Waiting for the nightly stamp keeps text verification at E6 in both wait places", async () => {
+    await publish(); const html = await (await get("", false)).text(), text = words(html);
+    expect(text.match(/Waiting for the nightly stamp since /g)).toHaveLength(2);
+    expect(text).toContain("Waiting for the nightly stamp since " + new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC.");
+    expect(text).toContain("waiting for the nightly stamp"); expect(text).toContain("git checkout " + commit);
+    expect(text).toContain("node scripts/verify.ts br/" + document); expect(html).toContain("stillaloneorg/archive-staging");
+    expect(html).not.toContain("Proof file"); expect(html).not.toContain("--stamp"); expect(html).not.toContain("Algorand");
+  });
+  it("D18 Proof covers null, Bitcoin wait and failed reads without hiding the text", async () => {
+    await publish(); const state = vi.spyOn(stamps, "stampState").mockResolvedValue(null);
+    let html = await (await get()).text(); expect(html).not.toContain("<dt>Bitcoin</dt>");
+    state.mockResolvedValue({ state: "pending", reason: "bitcoin", since: at });
+    html = await (await get()).text(); expect(words(html).match(/Waiting for Bitcoin since /g)).toHaveLength(2);
+    state.mockRejectedValue(new Error("Private upstream error")); html = await (await get()).text();
+    expect(words(html)).toContain("— Bitcoin stamp unavailable."); expect(html).not.toContain("How to verify this yourself");
+    expect(html).not.toContain("Private upstream error"); expect(html).toContain("Écho &lt;b&gt;");
+  });
+  it("D19 Stamped proof checks text at E6 and stamp at confirmed E9 with block time", async () => {
+    await publish(); vi.spyOn(stamps, "stampState").mockResolvedValue({ state: "stamped", night: "2026-12-03", height: 978412,
+      block_time: at - 7200, block_time_source: "blockstream", files: 1 });
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, ref, detail)
+      VALUES (?, 'stamp', 'confirmed', '2026-12-03/confirmed', '2026-12-03', ?, '{}')`).bind(at, proofCommit).run();
+    const html = await (await get()).text(), text = words(html);
+    expect(text).toContain("block 978,412 · nightly stamp 2026-12-03 02:30 UTC"); expect(text).toContain("Block time from Blockstream Explorer:");
+    expect(text).toContain("Block time from Blockstream Explorer: " + new Date((at - 7200) * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC");
+    expect(html).toContain("/blob/" + proofCommit + "/proofs/2026-12-03/manifest.txt.ots");
+    expect(text).toContain("git checkout " + commit); expect(text).toContain("git checkout " + proofCommit);
+    expect(text).toContain("node scripts/verify.ts br/" + document + " --stamp"); expect(html).toContain("stillaloneorg/archive.git");
+    expect(text).toContain("#17");
+  });
+  it("D20 Scan fingerprints include only this document and unreadable files show a gap", async () => {
+    const contents = files(); await publish(contents); let html = await (await get()).text();
+    expect(html).toContain(originalDigest); expect(html).not.toContain("f".repeat(64));
+    expect(words(html)).toContain("No scan fingerprint was recorded.");
+    contents["file.yaml"] = "broken";
+    await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
+    html = await (await get()).text(); expect(words(html)).toContain("— Scan fingerprint unavailable.");
+  });
+  it("D21 Open lines link to scoped Review and show Source while credits and proof stay hidden", async () => {
+    await db.prepare(`INSERT INTO lines (id, unit, status, a_start, a_end, b_start, b_end, opened_at)
+      VALUES ('invented-open', ?, 'open', 0, 1, 0, 1, 1)`).bind(file + "/p001").run();
+    const html = await (await get()).text(); expect(html).toContain("/review/line?document=" + encodeURIComponent(document));
+    expect(words(html)).toContain("Open this document in Review"); expect(html).not.toContain("Reading A"); expect(html).not.toContain("Proof");
+    expect(html).toContain('<span class="st st-set"><i aria-hidden="true"></i>Being settled: 1 line waiting</span>');
+    expect(html).toMatch(/<a class="st-link link-arrow" href="\/review\/line\?document=[^"]+">Open this document in Review<\/a>/);
+    expect(words(html)).toContain("1 line needs a person. A scan, two readings, you decide. No setup. Settle the first");
+    expect(html).toMatch(/<a class="btn btn-primary btn-sm" href="\/review\/line\?document=[^"]+">Settle the first<\/a>/);
+    expect(words(html)).toContain("Holder's reference slips"); expect(words(html)).toContain("Our transcription and translation are open (CC BY 4.0).");
+  });
+  it("D22 Every unpublished D-5 state keeps private copy contents off the page", async () => {
+    await publish();
+    // A fake state read exercises page rendering independently of D-5's separately tested reducer.
+    const states = await import("../src/archive/state");
+    const base = await states.documentState(db, document);
+    const state = vi.spyOn(states, "documentState");
+    for (const name of ["publishing", "stopped", "queued", "settled_paused", "recut", "paused", "reading", "not_started", "unavailable"] as const) {
+      state.mockResolvedValue({ ...base, state: name, message: "Invented wait", chip: null });
+      const html = await (await get()).text(); expect(html).toContain("Invented wait");
+      for (const value of ["Écho", "agent of", "Reading A", "Proof", commit, 'class="record"']) expect(html).not.toContain(value);
+    }
+  });
+  it("D23 Chosen A and B spans and a missing English block preserve record wording", async () => {
+    const contents = files(), audit = JSON.parse(contents["d001.audit.json"]);
+    audit.pages[0].choices[0].answer = "a";
+    audit.pages[1].raw.forEach((raw: { bytes: number }) => { raw.bytes = 4; });
+    audit.pages[1].choices = [{ a: [0, 4], b: [0, 4], answer: "b", by: "moss" }];
+    contents["d001.raw-1.md"] = contents["d001.raw-1.md"].slice(0, -1) + "left\n";
+    contents["d001.raw-2.md"] = contents["d001.raw-2.md"].slice(0, -1) + "next\n";
+    audit.english.blocks = []; contents["d001.en.md"] = ""; contents["d001.audit.json"] = JSON.stringify(audit);
+    await publish(contents); const html = await (await get("?view=both")).text();
+    expect(html).toContain('class="rd won"'); expect(words(html)).toContain("chosen"); expect(html).toContain("Écho &lt;b&gt;");
+    expect(html).not.toContain("Kept wording.");
+    expect(html).toContain('class="rd won">next');
+  });
+  it("D24 Missing or mismatched copy shows independent verification and text gaps", async () => {
+    await publish(); await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit: "wrong", files: files() }));
+    const html = await (await get()).text(); expect(words(html)).toContain("— Published text unavailable.");
+    expect(words(html)).toContain("— Verification files unavailable."); expect(html).not.toContain("Écho");
+    expect(html).toContain("/commit/" + commit);
+  });
+  it("D25 Draft and non-collection projects cannot expose a Document", async () => {
+    await publish();
+    for (const [state, kind] of [["draft", "collection"], ["approved", "collection"], ["open", "contest"]]) {
+      await db.prepare("UPDATE projects SET state = ?, kind = ? WHERE id = ?").bind(state, kind, collection).run();
+      expect((await get()).status).toBe(404);
+    }
+  });
+  it("D26 Verification shell-quotes the archive folder including apostrophes", async () => {
+    const name = "slip's & notes", doc = collection + "/" + name + "/d001";
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)").bind(collection + "/" + name, collection).run();
+    await db.prepare("UPDATE units SET document = ?, file = ? WHERE document = ?").bind(doc, collection + "/" + name, document).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?)`)
+      .bind(at, "publication:" + doc + ":1", doc, commit, JSON.stringify({ pr: 17, files: { ["br/" + doc + ".md"]: digest } })).run();
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, "commit") VALUES (?, 1, 1, 'ready', 0, ?)`)
+      .bind(doc, commit).run();
+    const contents = files();
+    await environment.SCANS.put("published/" + doc + "/r1.json", JSON.stringify({ document: doc, revision: 1, commit, files: contents }));
+    const response = await device(environment).get("/archive/" + collection + "/" + encodeURIComponent(name) + "/d001");
+    expect(response.status).toBe(200);
+    expect(words(await response.text())).toContain("node scripts/verify.ts 'br/br-paper/slip'\\''s & notes/d001'");
+  });
+  it("D27 Not started offers Agent setup and the current reading rate without a reading", async () => {
+    const html = await (await get()).text();
+    expect(words(html)).toContain("No agent has read this yet"); expect(html).toContain('href="/agent-setup"');
+    expect(html).toContain('<span class="st st-none"><i aria-hidden="true"></i>Not started</span>');
+    expect(words(html)).toContain(`2 pages, ${pointsPerUnit("reading")} points a page.`);
+    expect(words(html)).toContain("Read https://stillalone.org/agents.txt and follow it.");
+    expect(html).not.toContain("Reading A");
+  });
+});
+
+describe("Archive display scans", () => {
+  const collection = "br-paper", file = collection + "/slips", document = file + "/d001", page = file + "/p001";
+  let environment: ReturnType<typeof testEnv>;
+  const fingerprints = { page: "a".repeat(64), small: "b".repeat(64), original: "c".repeat(64) };
+  const address = (size = "page", v = fingerprints.page, unit = page) =>
+    "/archive/_scan?" + new URLSearchParams({ page: unit, size, v });
+  const production = () => device(Object.assign({}, environment, { ENVIRONMENT: "production" }));
+  async function refused(response: Response) {
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("");
+  }
+  beforeEach(async () => {
+    environment = testEnv();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', 'open', '{}', 'sample', 0)`).bind(collection).run();
+    await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at,
+      text_use, scan_use, scan_sha256, scan_page_sha256, scan_small_sha256)
+      VALUES (?, ?, ?, ?, 1, 'not_started', 0, 0, 'publish', 'shown', ?, ?, ?)`)
+      .bind(page, collection, document, file, fingerprints.original, fingerprints.page, fingerprints.small).run();
+    // Only display copies exist: reading the original cannot accidentally pass.
+    for (const size of ["page", "small"] as const) await environment.SCANS.put("scans/" + page + "." + size, size, {
+      httpMetadata: { contentType: "image/webp" }, customMetadata: { sha256: fingerprints[size] },
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("Archive serves both display sizes with their own digest and private headers", async () => {
+    const get = vi.spyOn(environment.SCANS, "get");
+    expect(environment.GA4_MEASUREMENT_ID).toBe("");
+    expect(environment.CLARITY_PROJECT_ID).toBe("");
+    for (const size of ["page", "small"] as const) {
+      const response = await production().get(address(size, fingerprints[size]));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Content-Type")).toBe("image/webp");
+      expect(response.headers.get("ETag")).toBe('"' + fingerprints[size] + '"');
+      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(await response.text()).toBe(size);
+    }
+    expect(get.mock.calls.map(([key]) => key)).toEqual(["scans/" + page + ".page", "scans/" + page + ".small"]);
+  });
+
+  it("Archive staging scans require sign-in and signed-in copies cannot be stored", async () => {
+    await refused(await device(environment).get(address()));
+    const person = await signedInPerson(environment);
+    const response = await device(environment, person.cookie).get(address());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await response.text()).toBe("page");
+  });
+
+  it("Archive refuses original digests, missing copies and mismatched stored metadata", async () => {
+    await refused(await production().get(address("page", fingerprints.original)));
+    await refused(await production().get(address("small", fingerprints.original)));
+    await refused(await production().get(address("original", fingerprints.original)));
+    await refused(await production().get(address("page", fingerprints.page, "missing")));
+    await environment.SCANS.put("scans/" + page + ".page", "replaced", { customMetadata: { sha256: fingerprints.small } });
+    await refused(await production().get(address()));
+    await db.prepare("UPDATE units SET scan_small_sha256 = NULL WHERE id = ?").bind(page).run();
+    await refused(await production().get(address("small", fingerprints.small)));
+    await environment.SCANS.delete("scans/" + page + ".small");
+    await db.prepare("UPDATE units SET scan_small_sha256 = ? WHERE id = ?").bind(fingerprints.small, page).run();
+    await refused(await production().get(address("small", fingerprints.small)));
+  });
+
+  it("Archive hides an entire held document and the uncut document", async () => {
+    await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at, text_use)
+      VALUES (?, ?, ?, ?, 2, 'not_started', 0, 0, 'held')`).bind(file + "/p002", collection, document, file).run();
+    await refused(await production().get(address()));
+    await db.prepare("UPDATE units SET document = file || '/d000' WHERE id = ?").bind(page).run();
+    await refused(await production().get(address()));
+  });
+
+  it.each(["holder_link", "none"])("Archive refuses %s scan permission even with stored copies", async scanUse => {
+    await db.prepare("UPDATE units SET scan_use = ? WHERE id = ?").bind(scanUse, page).run();
+    await refused(await production().get(address()));
+  });
+
+  it("Archive project guard admits only open and paused collections", async () => {
+    for (const state of ["open", "paused", "draft", "approved"]) {
+      await db.prepare("UPDATE projects SET state = ? WHERE id = ?").bind(state, collection).run();
+      const allowed = state === "open" || state === "paused";
+      expect(Boolean(await archiveProject(db, collection))).toBe(allowed);
+      const response = await production().get(address());
+      if (allowed) { expect(response.status).toBe(200); await response.text(); }
+      else await refused(response);
+    }
+    for (const kind of ["checking", "contest"]) {
+      await db.prepare("UPDATE projects SET state = 'open', kind = ? WHERE id = ?").bind(kind, collection).run();
+      expect(await archiveProject(db, collection)).toBeNull();
+      await refused(await production().get(address()));
+    }
+    expect(await archiveProject(db, "missing")).toBeNull();
+  });
+
+  it("Archive revalidates rights and object metadata before a conditional response", async () => {
+    const headers = { "If-None-Match": '"' + fingerprints.page + '"' };
+    const cached = await production().get(address(), headers);
+    expect(cached.status).toBe(304);
+    expect(await cached.text()).toBe("");
+    expect(cached.headers.get("ETag")).toBe(headers["If-None-Match"]);
+    expect(cached.headers.get("Cache-Control")).toBe("private, no-cache");
+    await refused(await device(environment).get(address(), headers));
+    await refused(await production().get(address("page", fingerprints.original), headers));
+    await db.prepare("UPDATE projects SET state = 'draft' WHERE id = ?").bind(collection).run();
+    await refused(await production().get(address(), headers));
+    await db.prepare("UPDATE projects SET state = 'open' WHERE id = ?").bind(collection).run();
+    await db.prepare("UPDATE units SET scan_use = 'none' WHERE id = ?").bind(page).run();
+    await refused(await production().get(address(), headers));
+    await db.prepare("UPDATE units SET scan_use = 'shown', document = file || '/d000' WHERE id = ?").bind(page).run();
+    await refused(await production().get(address(), headers));
+    await db.prepare("UPDATE units SET document = ? WHERE id = ?").bind(document, page).run();
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(page).run();
+    await refused(await production().get(address(), headers));
+    await db.prepare("UPDATE units SET text_use = 'publish' WHERE id = ?").bind(page).run();
+    await environment.SCANS.put("scans/" + page + ".page", "replaced", { customMetadata: { sha256: fingerprints.small } });
+    await refused(await production().get(address(), headers));
+  });
+});
+
+describe("migration 0014", () => {
+  it("Stores a copy and finds an accented passage without accents", async () => {
+    const document = "invented-file/d001";
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at)
+      VALUES (?, 1, 1, 'copying', 20)`).bind(document).run();
+    expect(await db.prepare("SELECT * FROM copies WHERE document = ?").bind(document).first()).toEqual({
+      document, revision: 1, event: 1, state: "copying", claimed_at: 20, attempts: 1,
+      note: null, commit: null, collection: null, country: null, language: null, english: null,
+      finished_at: null, excerpt: null, contributors: null, copied_at: null,
+      title: null, title_en: null, date: null, issuer: null, tags: null,
+    });
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES (?, ?, ?, ?)")
+      .bind("Operação Prato", document, "p001/l1", "original").run();
+    expect((await db.prepare("SELECT text, document, line, lang FROM passages WHERE passages MATCH ?")
+      .bind('"operacao"').all()).results).toEqual([
+      { text: "Operação Prato", document, line: "p001/l1", lang: "original" },
+    ]);
+    await page();
+    expect(await db.prepare("SELECT scan_page_sha256, scan_small_sha256 FROM units WHERE id = 'p1'").first())
+      .toEqual({ scan_page_sha256: null, scan_small_sha256: null });
+  });
+});
+
+it("The committed catalogue totals match its 56 countries and project mappings resolve", () => {
+  expect(catalogue.meta.countries).toBe(56);
+  expect(Object.keys(catalogue.countries)).toHaveLength(56);
+  for (const tier of ["measured", "stated", "claimed"] as const) {
+    expect(catalogue.meta.totals[tier]).toBe(Object.values(catalogue.countries).reduce((sum, country) => sum + country[tier], 0));
+  }
+  const ids = catalogue.collections.map(c => c.id);
+  for (const id of Object.values(projects)) expect(ids).toContain(id);
+  expect(kindLabels).toEqual([
+    "National archives and presidential libraries", "Universities and museums", "Parliaments and courts",
+    "Armed forces and defence ministries", "Space and science agencies", "Regional governments", "Police",
+    "Civil aviation", "Intelligence services",
+  ]);
+});
+
+it("Description columns preserve the five empty places and valid values", () => {
+  expect(descriptionColumns).toEqual(["title", "title_en", "date", "issuer", "tags"]);
+  const empty = { title: null, title_en: null, date: null, issuer: null, tags: null };
+  expect(readDescription(empty)).toEqual(empty);
+  const tags = ["date", "place", "organisation", "case", "person"].map(kind => ({ kind, text: "Invented label" }));
+  for (const date of ["1977", "1977-10", "1977-10-12"]) {
+    const row = { title: "Invented record", title_en: "Invented English title", date, issuer: "Invented office" };
+    expect(readDescription({ ...row, tags: JSON.stringify(tags) })).toEqual({ ...row, tags });
+  }
+});
+
+it("Malformed description dates and tag JSON read as null", () => {
+  const empty = { title: null, title_en: null, date: null, issuer: null, tags: null };
+  for (const date of ["77", "1977-1", "1977-10-1", "1977-10-12x", "x1977", ""]) {
+    expect(readDescription({ ...empty, date }).date).toBeNull();
+  }
+  for (const tags of ["{", "null", "{}", '[{"kind":"unknown","text":"Invented"}]',
+    '[{"kind":"place","text":3}]', "[null]", '[{"kind":"place"}]']) {
+    expect(readDescription({ ...empty, tags }).tags).toBeNull();
+  }
+});
+
+it("Parses original page markers and preserves numbered blank lines", () => {
+  expect(parseOriginal("=== p001 ===\nCopper  <!-- l1 -->\n\n=== p009 ===  <!-- l3 -->\n\n=== p002 ===\n\n"))
+    .toEqual([
+      { page: "p001", lines: [{ n: 1, text: "Copper" }, { n: 2, text: "" },
+        { n: 3, text: "=== p009 ===" }, { n: 4, text: "" }] },
+      { page: "p002", lines: [{ n: 1, text: "" }] },
+    ]);
+});
+
+it("Parses English ranges and multiline blocks without swallowing empty pages", () => {
+  expect(parseEnglish("=== p001 ===\n<!-- l1-l3 -->\nCopper\npaper\n\n<!-- l5 -->\nSilver.\n\n=== p002 ===\n"))
+    .toEqual([
+      { page: "p001", blocks: [{ first: 1, last: 3, text: "Copper\npaper" }, { first: 5, last: 5, text: "Silver." }] },
+      { page: "p002", blocks: [] },
+    ]);
+});
+
+describe("checked publication copies", () => {
+  let environment: Awaited<ReturnType<typeof registryEnv>>, archive: FakeArchive;
+  const collection = "br-paper", file = collection + "/slips", document = file + "/d001";
+  const key = (id = document) => "published/" + id + "/r1.json";
+  const original = "Copper\n\nSilver\nOchre\nPearl";
+  const copy = (id = document) => db.prepare("SELECT * FROM copies WHERE document = ?").bind(id).first();
+  const indexed = (id = document) => rows("SELECT text, line, lang FROM passages WHERE document = ? ORDER BY rowid", id);
+  const tick = (at = 600, binding = environment, fetchFn = archive.fetch) =>
+    runJob(binding.DB, "copies", at, () => copyDocuments(binding, at, fetchFn));
+  afterEach(() => vi.restoreAllMocks());
+
+  beforeEach(async () => {
+    environment = await registryEnv(); archive = new FakeArchive();
+    for (const [id, handle] of [["reader-a-owner", "reed_reader"], ["reader-b-owner", "moss_reader"], ["decider", "linen_decider"]]) {
+      await crashTestDummy(id);
+      await db.prepare("UPDATE people SET handle = ? WHERE id = ?").bind(handle, id).run();
+    }
+    await fooFighter("reader-a", "reader-a-owner", "gpt", "invented-reader-a");
+    await fooFighter("reader-b", "reader-b-owner", "claude", "invented-reader-b");
+  });
+
+  async function evidence(id: string) {
+    const lease = "cut-" + id;
+    await db.prepare(`INSERT OR IGNORE INTO registry_files (path, blob, "commit") VALUES (?, ?, ?)`)
+      .bind("projects/" + file + ".yaml", "b".repeat(40), "c".repeat(40)).run();
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+      VALUES (?, 'reader-a', ?, ?, 1, 1201, 20, 'cutting')`).bind(lease, collection, file).run();
+    const units = await rows("SELECT document, min(holder_page) AS first, max(holder_page) AS last FROM units WHERE file = ? GROUP BY document", file);
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, item, n, detail)
+      VALUES (20, 'work', 'cutting', ?, ?, ?, ?, ?)`).bind("cut:" + lease, collection, file, units.length,
+      JSON.stringify({ documents: Object.fromEntries(units.map(u => [u.document, [u.first, u.last]])), retired: [] })).run();
+  }
+
+  async function source(texts = [original], number = 1) {
+    const fixture = translationFixtures(() => environment);
+    const source = number === 1 ? await fixture.project(collection, "en") : { collection, file };
+    const doc = await fixture.document(source, number, texts.length);
+    for (const [i, text] of texts.entries()) await fixture.addPage(doc.pages[i], [text, text], 0, 100 + i);
+    await evidence(doc.document);
+    return doc.document;
+  }
+
+  async function publishDocument(id = document, at = 500) {
+    async function publication(time: number) {
+      await db.prepare(`INSERT INTO job_runs (job, last_attempt, last_success) VALUES ('registry', ?, ?)
+        ON CONFLICT(job) DO UPDATE SET last_attempt = excluded.last_attempt, last_success = excluded.last_success`)
+        .bind(time, time).run();
+      await runJob(db, "publication", time, () => publish(environment, time, archive.fetch, 0));
+    }
+    await publication(at);
+    const pr = await db.prepare("SELECT pr FROM publications WHERE document = ?").bind(id).first<number>("pr");
+    expect(pr).not.toBeNull();
+    await archive.merge(pr!); await publication(at + 1);
+    const event = await db.prepare("SELECT id, ref, at, detail FROM events WHERE idem_key = ?")
+      .bind("publication:" + id + ":1").first<{ id: number; ref: string; at: number; detail: string }>();
+    expect(event).not.toBeNull();
+    archive.requests.length = 0; archive.tokenRequests.length = 0;
+    return { ...event!, files: archive.contents(pr!) };
+  }
+
+  function batchFailure(times: number) {
+    return new Proxy(db, { get(target, property) {
+      if (property === "batch") return (statements: D1PreparedStatement[]) => {
+        if (times-- > 0) return target.batch([...statements, target.prepare("SELECT * FROM missing_copy_fixture")]);
+        return target.batch(statements);
+      };
+      const value = Reflect.get(target, property);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+  }
+
+  it("Copies every checked file and publishes metadata and searchable lines together", async () => {
+    await source(); const event = await publishDocument();
+    expect(await copyDocuments(environment, 600, archive.fetch)).toBe(1);
+    const object = await environment.SCANS.get(key());
+    expect(await object!.json()).toEqual({ document, revision: 1, commit: event.ref,
+      files: Object.fromEntries(Object.entries(event.files).filter(([path]) => path.includes("/"))
+        .map(([path, text]) => [path.split("/").pop(), text])) });
+    expect(await copy()).toEqual({ document, revision: 1, event: event.id, state: "ready", claimed_at: 600, attempts: 1,
+      note: null, commit: event.ref, collection, country: "br", language: "en", english: 0, finished_at: 501,
+      excerpt: JSON.stringify({ page: "p011", lines: [{ n: 1, text: "Copper" }, { n: 3, text: "Silver" },
+        { n: 4, text: "Ochre" }, { n: 5, text: "Pearl" }], english: [] }), contributors: 2, copied_at: 600,
+      title: null, title_en: null, date: null, issuer: null, tags: null });
+    expect(await indexed()).toHaveLength(4);
+    expect(await rows("SELECT line, lang FROM passages WHERE passages MATCH 'copper'"))
+      .toEqual([{ line: "p011-l1", lang: "original" }]);
+    expect(archive.tokenRequests).toEqual([{ repositories: ["archive-staging"], permissions: { contents: "read", pull_requests: "read" } }]);
+    expect(archive.archiveCalls.every(r => r.method === "GET" && r.url.pathname.includes("/git/blobs/"))).toBe(true);
+  });
+
+  it("Decodes base64 split across GitHub response lines before hashing", async () => {
+    await source(["Cópper 銅"]); await publishDocument();
+    const split: typeof fetch = async (input, init) => {
+      const response = await archive.fetch(input, init);
+      if (!new Request(input, init).url.includes("/git/blobs/")) return response;
+      const data = await response.json<{ content: string; encoding: string }>();
+      return Response.json({ ...data, content: data.content.match(/.{1,12}/g)!.join("\n") + "\n" });
+    };
+    await tick(600, environment, split);
+    expect(await indexed()).toEqual([{ text: "Cópper 銅", line: "p011-l1", lang: "original" }]);
+  });
+
+  it.each(["wrong digest", "missing path", "extra path"])("Rejects %s and records only copy digest", async mode => {
+    await source(); await publishDocument();
+    const sibling = await source(["Later slip"], 2); await publishDocument(sibling, 502);
+    const row = await db.prepare("SELECT files FROM publications WHERE document = ?").bind(document).first<string>("files");
+    const files = JSON.parse(row!) as Record<string, { blob: string; sha256: string }>;
+    const path = Object.keys(files)[0];
+    if (mode === "wrong digest") archive.blobs.set(files[path].blob, "Private changed document text");
+    if (mode === "missing path") delete files[path];
+    if (mode === "extra path") files[path + ".extra"] = files[path];
+    await db.prepare("UPDATE publications SET files = ? WHERE document = ?").bind(JSON.stringify(files), document).run();
+    await expect(tick()).rejects.toThrow(/^copy digest$/);
+    expect(await copy()).toMatchObject({ state: "failed", note: "copy digest" });
+    expect(await environment.SCANS.get(key())).toBeNull(); expect(await indexed()).toEqual([]);
+    expect(await copy(sibling)).toMatchObject({ state: "ready" });
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'copies'").first("note")).toBe("copy digest");
+  });
+
+  it("Overlapping runs claim three documents once and index each line once", async () => {
+    const ids = [];
+    for (let n = 1; n <= 3; n++) { const id = await source(["Copper"], n); ids.push(id); await publishDocument(id, 500 + n * 2); }
+    const result = await Promise.all([copyDocuments(environment, 600, archive.fetch), copyDocuments(environment, 600, archive.fetch)]);
+    expect(result[0] + result[1]).toBe(3);
+    expect(await rows("SELECT document, state, attempts FROM copies ORDER BY document"))
+      .toEqual(ids.map(document => ({ document, state: "ready", attempts: 1 })));
+    expect(await rows("SELECT document, count(*) AS n FROM passages GROUP BY document ORDER BY document"))
+      .toEqual(ids.map(document => ({ document, n: 1 })));
+  });
+
+  it("Retakes only claims older than 600 seconds", async () => {
+    await source(); const event = await publishDocument();
+    await db.prepare("INSERT INTO copies (document, revision, event, state, claimed_at) VALUES (?, 1, ?, 'copying', 600)")
+      .bind(document, event.id).run();
+    expect(await copyDocuments(environment, 1200, archive.fetch)).toBe(0);
+    expect(archive.requests).toEqual([]);
+    expect(await copyDocuments(environment, 1201, archive.fetch)).toBe(1);
+    expect(await copy()).toMatchObject({ state: "ready", attempts: 2, claimed_at: 1201 });
+  });
+
+  it("Keeps an interrupted object invisible then retries the same bytes", async () => {
+    await source(); await publishDocument();
+    await expect(tick(600, { ...environment, DB: batchFailure(1) })).rejects.toThrow(/^copy write$/);
+    const bytes = await (await environment.SCANS.get(key()))!.text();
+    expect(await copy()).toMatchObject({ state: "copying", attempts: 1 }); expect(await indexed()).toEqual([]);
+    await tick(1201);
+    expect(await (await environment.SCANS.get(key()))!.text()).toBe(bytes);
+    expect(await copy()).toMatchObject({ state: "ready", attempts: 2 }); expect(await indexed()).toHaveLength(4);
+  });
+
+  it("Stops a third failed visibility batch with copy write", async () => {
+    await source(); await publishDocument();
+    const failing = { ...environment, DB: batchFailure(3) };
+    for (const at of [600, 1201, 1802]) await expect(tick(at, failing)).rejects.toThrow(/^copy write$/);
+    expect(await copy()).toMatchObject({ state: "failed", note: "copy write", attempts: 3 });
+    expect(await indexed()).toEqual([]);
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'copies'").first("note")).toBe("copy write");
+    archive.requests.length = 0; expect(await copyDocuments(environment, 2403, archive.fetch)).toBe(0);
+    expect(archive.requests).toEqual([]);
+  });
+
+  it("Chunks passage JSON by UTF-8 bytes and keeps all 3000 lines in order", async () => {
+    await source([Array.from({ length: 3000 }, (_, n) => "銅".repeat(16) + " " + n).join("\n")]); await publishDocument();
+    const sizes: number[] = [];
+    const watched = new Proxy(db, { get(target, property) {
+      if (property === "prepare") return (sql: string) => {
+        const statement = target.prepare(sql);
+        if (!sql.includes("json_each")) return statement;
+        return new Proxy(statement, { get(target, property) {
+          if (property === "bind") return (...values: unknown[]) => {
+            sizes.push(...values.filter((v): v is string => typeof v === "string" && v.startsWith("["))
+              .map(v => new TextEncoder().encode(v).length));
+            return target.bind(...values);
+          };
+          const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
+        } });
+      };
+      const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    await tick(600, { ...environment, DB: watched });
+    expect(sizes.length).toBeGreaterThan(1); expect(sizes.every(size => size <= 80_000)).toBe(true);
+    const passages = await indexed(); expect(passages).toHaveLength(3000);
+    expect(passages[2999]).toEqual({ text: "銅".repeat(16) + " 2999", line: "p011-l3000", lang: "original" });
+  });
+
+  it("Copies an older historical file.yaml after a sibling changes the archive head", async () => {
+    await source(); const older = await publishDocument();
+    const sibling = await source(["Later slip"], 2); const later = await publishDocument(sibling, 502);
+    const yaml = Object.keys(older.files).find(path => path.endsWith("/file.yaml"))!;
+    expect(later.files[yaml]).not.toBe(older.files[yaml]);
+    expect(await copyDocuments(environment, 600, archive.fetch)).toBe(2);
+    const object = await (await environment.SCANS.get(key()))!.json<{ files: Record<string, string> }>();
+    expect(object.files["file.yaml"]).toBe(older.files[yaml]);
+  });
+
+  it("Idle copying obtains no token and makes no GitHub request", async () => {
+    expect(await copyDocuments(environment, 600, archive.fetch)).toBe(0); expect(archive.requests).toEqual([]);
+    await source(); await publishDocument(); await tick(); archive.requests.length = 0;
+    expect(await copyDocuments(environment, 601, archive.fetch)).toBe(0); expect(archive.requests).toEqual([]);
+  });
+
+  it("Recovers an expired ready copy without duplicating passages and deletes passages only for a copy that was ready", async () => {
+    const prepare = db.prepare.bind(db), deletes: string[] = [];
+    vi.spyOn(db, "prepare").mockImplementation(sql => { if (sql.includes("DELETE FROM passages")) deletes.push(sql); return prepare(sql); });
+    await source(); await publishDocument(); const sibling = await source(["Later slip"], 2); await publishDocument(sibling, 502);
+    await tick();
+    expect(await indexed(sibling)).toHaveLength(1);
+    expect(deletes).toHaveLength(0);
+    await db.prepare(`UPDATE copies SET state = 'copying', claimed_at = 0, title = 'Invented slip', title_en = 'Invented subtitle',
+      date = '1977', issuer = 'Invented office', tags = '[]' WHERE document = ?`).bind(document).run();
+    expect(await copyDocuments(environment, 1202, archive.fetch)).toBe(1); expect(await indexed()).toHaveLength(4);
+    expect(deletes).toHaveLength(1);
+    expect(await copy()).toMatchObject({ title: "Invented slip", title_en: "Invented subtitle", date: "1977", issuer: "Invented office", tags: "[]" });
+  });
+
+  it("A tick that re-claims a slow first copy does not duplicate its passages", async () => {
+    await source(); await publishDocument();
+    const batch = db.batch.bind(db);
+    let raced = false;
+    vi.spyOn(db, "batch").mockImplementation(async statements => {
+      // The slow tick's batch is about to commit; a later tick re-claims the row and finishes first.
+      if (!raced) { raced = true; expect(await copyDocuments(environment, 1201, archive.fetch)).toBe(1); }
+      return batch(statements);
+    });
+    await tick();
+    expect(raced).toBe(true);
+    expect(await indexed()).toHaveLength(4);
+    expect(await copy()).toMatchObject({ state: "ready", copied_at: 1201 });
+  });
+
+  it("Indexes English blocks and omits an anonymous contributor count", async () => {
+    const fixture = translationFixtures(() => environment);
+    const round = await fixture.flaggedRound({ collection, text: "Papel cobre\nCor prata" });
+    await decideFlag(db, { flag: round.flags[0], decision: "fixture_english_choice", person: "decider", lang: "pt",
+      answer: "text", text: "Copper paper. Silver colour.", at: 400 });
+    await db.prepare("UPDATE people SET handle = id WHERE handle IS NULL").run();
+    await db.prepare("UPDATE people SET deleted_at = 450 WHERE id = 'decider'").run();
+    await evidence(document); await publishDocument(); await tick();
+    expect(await copy()).toMatchObject({ english: 1, contributors: null });
+    expect(await indexed()).toEqual([
+      { text: "Papel cobre", line: "p011-l1", lang: "original" }, { text: "Cor prata", line: "p011-l2", lang: "original" },
+      { text: "Copper paper. Silver colour.", line: "p011-l1-l2", lang: "en" },
+    ]);
+    expect(JSON.parse((await copy())!.excerpt as string)).toEqual({ page: "p011", lines: [{ n: 1, text: "Papel cobre" },
+      { n: 2, text: "Cor prata" }], english: ["Copper paper. Silver colour."] });
+  });
+
+  it("Indexes separate English blocks around a blank and counts distinct audit handles", async () => {
+    const fixture = translationFixtures(() => environment);
+    await fixture.flaggedRound({ collection, text: "Papel cobre\n\nCor prata",
+      owners: ["reader-a-owner", "reader-b-owner", "arbiter-owner"] });
+    const flags = await rows("SELECT id FROM flags WHERE collection = ? ORDER BY passage", collection);
+    for (const [n, flag] of flags.entries()) await decideFlag(db, { flag: String(flag.id), decision: "fixture_block_choice_" + n,
+      person: "decider", lang: "pt", answer: "text", text: ["Copper paper.", "Silver colour."][n], at: 400 });
+    await db.prepare("UPDATE people SET handle = id WHERE handle IS NULL").run();
+    await evidence(document); await publishDocument(); await tick();
+    expect(await copy()).toMatchObject({ language: "pt", english: 1, contributors: 4 });
+    expect(await indexed()).toEqual([
+      { text: "Papel cobre", line: "p011-l1", lang: "original" }, { text: "Cor prata", line: "p011-l3", lang: "original" },
+      { text: "Copper paper.", line: "p011-l1", lang: "en" }, { text: "Silver colour.", line: "p011-l3", lang: "en" },
+    ]);
+    expect(JSON.parse((await copy())!.excerpt as string).english).toEqual(["Copper paper.", "Silver colour."]);
+  });
+
+  it("Chooses the first page with four nonblank lines for the excerpt", async () => {
+    await source(["Early slip", original, "Later\nfour\nline\nslip"]); await publishDocument(); await tick();
+    expect(JSON.parse((await copy())!.excerpt as string).page).toBe("p012");
+  });
+
+  it.each(["github", "store"])("Keeps a %s failure retryable and still copies the next document", async mode => {
+    await source(); await publishDocument(); const sibling = await source(["Later slip"], 2); await publishDocument(sibling, 502);
+    let failStore = true;
+    const scans = new Proxy(environment.SCANS, { get(target, property) {
+      if (property === "put") return (...args: Parameters<R2Bucket["put"]>) => {
+        if (failStore) { failStore = false; throw new Error("Private object error"); }
+        return target.put(...args);
+      };
+      const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const files = JSON.parse((await db.prepare("SELECT files FROM publications WHERE document = ?").bind(document).first<string>("files"))!);
+    if (mode === "github") archive.status("GET", "git/blobs/" + Object.values(files as Record<string, { blob: string }>)[0].blob, 502);
+    await expect(tick(600, mode === "store" ? { ...environment, SCANS: scans } : environment))
+      .rejects.toThrow(mode === "github" ? /^Archive GitHub HTTP 502$/ : /^copy store$/);
+    expect(await copy()).toMatchObject({ state: "copying" }); expect(await copy(sibling)).toMatchObject({ state: "ready" });
+    await tick(1201); expect(await copy()).toMatchObject({ state: "ready" });
+  });
+
+  it("Claims before a refused token and records the fixed token error", async () => {
+    await source(); await publishDocument();
+    const refused: typeof fetch = async () => Response.json({ token: null, private: "Private token response" });
+    await expect(tick(600, environment, refused)).rejects.toThrow(/^Missing installation token$/);
+    expect(await copy()).toMatchObject({ state: "copying", attempts: 1 });
+    expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'copies'").first("note")).toBe("Missing installation token");
+  });
+
+  it("Excludes a published document with any later held page from documents_finished", async () => {
+    await source([original, "Second slip"]); await publishDocument(); await publishTotals(db, 600);
+    expect((await readTotals(db, ["documents_finished"])).values.documents_finished).toBe(1);
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE document = ? AND holder_page = 11").bind(document).run();
+    await publishTotals(db, 601);
+    expect((await readTotals(db, ["documents_finished"])).values.documents_finished).toBe(0);
+  });
+});
+
+// Browse and capped word search. Mutation witnesses are recorded with the delivery.
+import { searchWords, searchArchive } from "../src/archive/search";
+import cases from "../src/archive/cases.json";
+
+describe("Archive Browse and results", () => {
+  let environment: ReturnType<typeof testEnv>;
+  const at = Math.floor(Date.now() / 1000);
+  const sha = "a".repeat(40);
+  const request = async (path = "/archive") => {
+    const response = await device(environment).get(path);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+    return response.text();
+  };
+  const text = (html: string) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
+    .replace(/<[^>]+>/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+  async function project(id = "br-an", state = "open") {
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', ?, ?, 'fixture', 0)`).bind(id, state,
+      JSON.stringify({ title: "Invented paper collection " + id, holder: "Invented office", language: "pt", holder_units: "12 pages" })).run();
+  }
+  async function total(n: number, time = at) {
+    await db.prepare(`INSERT INTO totals (id, as_of, data) VALUES (1, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data`)
+      .bind(time, JSON.stringify({ documents_finished: n })).run();
+  }
+  async function copy(n = 1, options: { state?: string; held?: boolean; date?: string; country?: string; contributors?: number | null; language?: string; time?: number } = {}) {
+    const document = "br-an/paper/d" + String(n).padStart(3, "0");
+    const page = "br-an/paper/p" + String(n).padStart(3, "0");
+    const shortPage = page.split("/").at(-1)!;
+    const number = document.split("/").at(-1)!;
+    const event = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?) RETURNING id`)
+      .bind(options.time ?? at + n, `publication:${document}:1`, document, sha, JSON.stringify({ files: { [document + ".md"]: "b".repeat(64) } })).first<number>("id");
+    await db.prepare(`INSERT INTO units (id, collection, document, file, state, opened_at, changed_at, text_use, scan_use)
+      VALUES (?, 'br-an', ?, 'br-an/paper', 'finished', 0, 0, ?, 'none')`)
+      .bind(page, document, options.held ? "held" : "publish").run();
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, "commit", collection, country, language,
+      english, finished_at, excerpt, contributors, date) VALUES (?, 1, ?, ?, 0, ?, 'br-an', ?, ?, 1, ?, ?, ?, ?)`)
+      .bind(document, event, options.state ?? "ready", sha, options.country ?? "br", options.language ?? "pt", options.time ?? at + n,
+        JSON.stringify({ page: shortPage, lines: [{ n: 1, text: "Operação Prato <b>invented</b>" }], english: ["Invented English pair"] }),
+        options.contributors === undefined ? 2 : options.contributors, options.date ?? null).run();
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES (?, ?, ?, 'original')")
+      .bind("Operação Prato <b>invented</b>", document, shortPage + "-l1").run();
+    await environment.SCANS.put(`published/${document}/r1.json`, JSON.stringify({ document, revision: 1, commit: sha,
+      files: { [number + ".md"]: `=== ${shortPage} ===\nOperação Prato <b>invented</b>  <!-- l1 -->\n`,
+        [number + ".en.md"]: `=== ${shortPage} ===\n<!-- l1-l2 -->\nInvented English pair\n` } }));
+    return document;
+  }
+  async function progress(data: object, time = at) {
+    await db.prepare("CREATE TABLE IF NOT EXISTS collection_totals (collection TEXT PRIMARY KEY, as_of INTEGER NOT NULL, data TEXT NOT NULL)").run();
+    await db.prepare("INSERT OR REPLACE INTO collection_totals VALUES ('br-an', ?, ?)").bind(time, JSON.stringify(data)).run();
+  }
+  beforeEach(async () => {
+    environment = testEnv();
+    vi.spyOn(Date, "now").mockReturnValue(at * 1000);
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await project(); await total(0);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("B01 launch keeps the missing collection fields as gaps", async () => {
+    expect(environment.GA4_MEASUREMENT_ID).toBe(""); expect(environment.CLARITY_PROJECT_ID).toBe("");
+    const html = await request(); const words = text(html);
+    expect(words.match(/No documents finished yet\./g)).toHaveLength(2);
+    expect(words).toContain("Three ways in."); expect(words).not.toContain("By year");
+    expect(words).toContain("Catalogue release: 2026-11-29");
+    expect(words).toContain("— Collection status unavailable.");
+    expect(html).not.toContain("Operação Prato &lt;b&gt;");
+    await progress({ pages_known: 12, pages_settled: 0, documents_known: 1, documents_finished: 0 });
+    const measured = await request();
+    expect(text(measured)).toContain("0 finished"); expect(measured).not.toContain('class="bar"');
+    expect(measured).not.toContain("Open: 0%");
+  });
+  it("B02 open paused and draft rows respect registry eligibility", async () => {
+    await project("uk-paper", "paused"); await project("es-paper", "draft"); await project("ca-paper");
+    await db.prepare("UPDATE projects SET state = 'draft' WHERE id = 'br-an'").run();
+    const html = await request("/archive?by=collection");
+    expect(html).not.toContain('href="/archive/br-an"'); expect(html).toContain('href="/archive/uk-paper"');
+    expect(html).toContain('href="/archive/ca-paper"');
+    expect(text(html)).not.toContain("Invented paper collection br-an");
+    expect(text(html)).toContain("Open now · 2 collections");
+    expect(text(html)).toContain(`Catalogued, not open · the largest, of ${catalogue.meta.primaries} in 55 countries and international bodies`);
+    expect(text(html)).toContain(catalogue.collections.find(primary => primary.id === "C0586")!.original);
+    expect(text(html)).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.original);
+    expect(html.match(/<tr class="row">/g)).toHaveLength(2 + 6);
+    expect(html).toMatch(/data-col-sort="0"/);
+    expect(html).not.toContain('href="/archive/es-paper"'); expect(text(html)).toContain("Paused");
+    expect(text(html)).toContain("Catalogued");
+  });
+  it("B03 country and door navigation are real links", async () => {
+    const html = await request("/archive?country=fr");
+    expect(text(html)).toContain("No collection is open in France yet.");
+    expect(html).toContain('href="/archive?by=collection"'); expect(html).toContain('href="/archive?by=case"');
+    expect(html).toContain('href="/archive?country=br"');
+    expect(text(await request("/archive?by=case"))).toContain("No named cases listed yet.");
+  });
+  it("B04 stale and failed totals leave the catalogue and rows readable", async () => {
+    await total(3, at - 301);
+    expect(text(await request())).toContain("Totals last published:");
+    expect(text(await request())).toContain("These totals are more than five minutes old.");
+    await db.prepare("DROP TABLE totals").run();
+    const html = await request(); expect(text(html)).toContain("— Finished count unavailable.");
+    expect(html).toContain('href="/archive/br-an"'); expect(text(html)).toContain("The archive atlas");
+  });
+  it("B05 failed registry and finished reads show separate gaps", async () => {
+    await db.prepare("DROP TABLE projects").run();
+    expect(text(await request())).toContain("— Collection status unavailable.");
+    await db.prepare("DROP TABLE copies").run();
+    const words = text(await request());
+    expect(words).toContain("— Finished documents unavailable."); expect(words).toContain("— Citation unavailable.");
+  });
+  it("B06 collection totals enforce the 900 second boundary per field", async () => {
+    await progress({ pages_known: 10, pages_settled: 5, documents_known: 4, documents_finished: 2 }, at - 900);
+    expect(text(await request())).toContain("Open: 50% settled"); expect(text(await request())).toContain("2 of 4 finished");
+    await progress({ pages_known: 10, pages_settled: 5 }, at - 901);
+    expect(text(await request())).toContain("— Collection progress unavailable.");
+    await progress({ pages_known: 10, pages_settled: 5 });
+    expect(text(await request())).toContain("— Collection status unavailable.");
+  });
+  it("B07 shelf selects the newest three ready unheld copies", async () => {
+    for (let n = 1; n <= 4; n++) await copy(n, { contributors: n === 4 ? null : 2 });
+    await copy(5, { held: true }); await copy(6, { state: "copying" });
+    const html = await request();
+    const shelf = html.slice(html.indexOf('class="rd-list"'), html.indexOf('id="holdH"'));
+    expect(shelf.match(/class="rd-card"/g)).toHaveLength(3);
+    expect(shelf.indexOf("d004")).toBeLessThan(shelf.indexOf("d003"));
+    expect(shelf).not.toContain("d005"); expect(shelf).not.toContain("d006"); expect(shelf).not.toContain("d001");
+    expect(shelf.slice(0, shelf.indexOf("d003"))).not.toContain("contributors");
+    expect(shelf).toContain("Original"); expect(shelf).toContain("English"); expect(shelf).toContain("No scan is shown here.");
+    expect(shelf).toContain("Language of the text");
+    expect(shelf).toContain("&lt;b&gt;invented&lt;/b&gt;");
+    expect(shelf).toContain("PLAIN TEXT · BR-AN"); expect(shelf).toContain('class="thair"');
+  });
+  it("B08 one and two shelf leads count the available copies", async () => {
+    await copy(); expect(text(await request())).toContain("One document, checked");
+    await copy(2); expect(text(await request())).toContain("Two documents, newest first.");
+  });
+  it("B09 citation reads the first original line and keeps the full attribution", async () => {
+    expect(text(await request())).toContain("Each published line has a permanent address.");
+    await copy(); await copy(2, { held: true }); const html = await request();
+    expect(text(html)).toContain("br-an/paper/p001/l1 · commit aaaaaaa");
+    expect(html).toContain("Still Alone, br-an/paper/d001, br-an/paper/p001/l1, commit " + sha);
+    expect(html).toContain("https://site.test/archive/br-an/paper/d001#p001-l1, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Quoted as published.");
+    expect(html).not.toContain("stamped 2026");
+  });
+  it("B10 stamp band distinguishes absent confirmed and failed reads", async () => {
+    expect(text(await request())).toContain("No confirmed stamp yet.");
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (?, 'stamp', 'confirmed', 'proofs/2026-11-30/confirmed', 'proofs/2026-11-30', '{"height":123456}')`).bind(at).run();
+    expect(text(await request())).toContain("At 02:30 UTC, with Bitcoin block 123,456 as of 2026-11-30.");
+    await db.prepare("DROP TABLE events").run();
+    expect(text(await request())).toContain("Stamped nightly. — Latest stamp unavailable.");
+  });
+  it("B11 dates reveal years only for ready unheld descriptions", async () => {
+    await copy(1, { held: true, date: "1977-10-12" });
+    expect(text(await request())).toContain("Three ways in.");
+    await copy(2, { date: "1977-10-12" });
+    await db.prepare(`UPDATE copies SET title = 'Invented title', title_en = 'Invented subtitle', issuer = 'Invented office', tags = '[{"kind":"case","text":"Invented case"}]' WHERE document = 'br-an/paper/d002'`).run();
+    const html = await request("/archive?by=year");
+    expect(text(html)).toContain("Four ways in."); expect(html).toContain('href="/archive?by=year"');
+    expect(text(html)).toContain("1977"); expect(html).not.toContain("Undated");
+    expect(text(html)).toContain("Invented title"); expect(text(html)).toContain("Invented subtitle");
+    expect(text(html)).toContain("1977-10-12 · Invented office · Portuguese");
+  });
+  it("B12 Archive head is canonical and has compact parseable collection data", async () => {
+    const title = 'Invented </script><b> & collection';
+    await db.prepare("UPDATE projects SET data = ? WHERE id = 'br-an'").bind(JSON.stringify({ title, holder: "Invented office", language: "pt", holder_units: "12 pages" })).run();
+    const html = await request("/archive?q=x&page=2");
+    expect(html.match(/name="description"/g)).toHaveLength(1);
+    expect(html).toContain('rel="canonical" href="https://site.test/archive"');
+    const encoded = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
+    expect(encoded.length).toBeLessThan(1024);
+    expect(JSON.parse(encoded)).toMatchObject({ "@type": "CollectionPage", name: "Archive", hasPart: [expect.objectContaining({ name: title, holdingArchive: "Invented office", inLanguage: "pt", numberOfPages: "12 pages", url: "https://site.test/archive/br-an" })] });
+    expect(encoded).not.toMatch(/[<>&]/);
+    expect(html).toContain('content="Government files on unidentified things in the sky, from 55 countries and international bodies."');
+  });
+  it("S01 word syntax is inert and bounded", () => {
+    expect(searchWords('operacao OR *')).toBe('"operacao" AND "OR"');
+    expect(searchWords('a I -- ¿? *')).toBe("");
+    expect(searchWords('aa bb cc dd ee ff gg hh ii')).toBe('"aa" AND "bb" AND "cc" AND "dd" AND "ee" AND "ff" AND "gg" AND "hh"');
+    expect(searchWords('"NEAR"')).toBe('"""NEAR"""');
+  });
+  it("S02 search folds accents and case but searches OR as a word", async () => {
+    await copy();
+    expect(text(await request("/archive?q=OPERACAO"))).toContain("1 passage in 1 document");
+    expect(text(await request("/archive?q=operacao+OR+*"))).toContain("No finished passage");
+    const prepare = vi.spyOn(db, "prepare"); await request("/archive?q=a+--+%C2%BF%3F");
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes("passages MATCH"))).toHaveLength(0);
+  });
+  it("S03 held unready and unpublished text never enters results or facets", async () => {
+    await copy(1, { held: true, country: "xx" }); await copy(2, { state: "copying", country: "yy" });
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES ('Colares invented secret', 'br-an/unpublished/d001', 'p001-l1', 'original')").run();
+    const result = await searchArchive(db, new URL("https://site.test/archive?q=operacao"));
+    expect(result.hits).toEqual([]); expect(result.documents).toEqual([]);
+    expect(text(await request("/archive?q=Colares"))).toContain("No finished passage");
+  });
+  it("S04 capped hits determine facets newest order grouping and paging", async () => {
+    for (let n = 1; n <= 12; n++) await copy(n, { country: n === 1 ? "xx" : "br" });
+    await db.prepare(`INSERT INTO passages (text, document, line, lang) SELECT 'Operação invented', 'br-an/paper/d012', 'p012-l' || value, 'original'
+      FROM json_each(?)`).bind(JSON.stringify(Array.from({ length: 2050 }, (_, i) => i + 2))).run();
+    const capped = await searchArchive(db, new URL("https://site.test/archive?q=operacao"));
+    expect(capped.hits).toHaveLength(2000); expect(capped.documents).toHaveLength(1);
+    expect(capped.hits[0].line).toBe("p012-l2051");
+    expect(capped.hits.every(hit => hit.document.endsWith("d012"))).toBe(true);
+    expect([...capped.facets.country]).toEqual([["br", 1]]);
+    expect(text(await request("/archive?q=operacao"))).toContain("Showing the newest 2,000 matching passages.");
+    await db.prepare("DELETE FROM passages WHERE rowid > 12").run();
+    const get = vi.spyOn(environment.SCANS, "get");
+    const first = await request("/archive?q=operacao"); const second = await request("/archive?q=operacao&page=2");
+    expect(first.match(/class="rs-card"/g)).toHaveLength(10); expect(second.match(/class="rs-card"/g)).toHaveLength(2);
+    expect(text(first)).toContain("Show 2 more documents"); expect(second.indexOf("d002")).toBeLessThan(second.indexOf("d001"));
+    // One citation read and ten pair reads on page one; one citation and two pairs on page two.
+    expect(get.mock.calls).toHaveLength(14);
+  });
+  it("S05 snippets escape markup and pairs come from the checked copy", async () => {
+    await copy(); const html = await request("/archive?q=operacao");
+    expect(html).toContain("<mark>Operação</mark>"); expect(html).toContain("&lt;b&gt;invented&lt;/b&gt;");
+    expect(html).not.toContain("<b>invented</b>"); expect(html).toContain("Invented English pair");
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES ('Invented English pair', 'br-an/paper/d001', 'p001-l1-l2', 'en')").run();
+    expect(await request("/archive?q=English")).toContain("Operação Prato &lt;b&gt;invented&lt;/b&gt;");
+  });
+  it("S06 filters apply before the cap and keep failed reads as gaps", async () => {
+    await copy(); await copy(2, { country: "es", language: "es" });
+    await db.prepare("UPDATE copies SET english = 0 WHERE document = 'br-an/paper/d002'").run();
+    expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao&country=br&collection=br-an&language=pt&english=1"))).documents).toEqual(["br-an/paper/d001"]);
+    expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao&english=1"))).documents).toEqual(["br-an/paper/d001"]);
+    await db.prepare("DROP TABLE passages").run();
+    expect(text(await request("/archive?q=operacao"))).toContain("— Search unavailable. Try again.");
+  });
+  it("S12 filters and rights apply within the newest 20,000 matching passages", async () => {
+    await copy(); await copy(2, { country: "es", language: "es" });
+    const url = new URL("https://site.test/archive?q=operacao&country=br");
+    expect((await searchArchive(db, url)).documents).toEqual(["br-an/paper/d001"]);
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+      INSERT INTO passages (text, document, line, lang) SELECT 'operacao newer', 'br-an/paper/d002', 'p002-l1', 'original' FROM n`).run();
+    expect((await searchArchive(db, url)).documents).toEqual([]);
+    expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao"))).hits).toHaveLength(2000);
+  });
+  it("S07 coverage stops before a pending E6 and accepts a failed copy", async () => {
+    expect(text(await request("/archive?q=missing"))).toContain("Waiting for the first search update.");
+    await copy(1, { time: 1793491200 }); const pending = await copy(2, { state: "copying", time: 1793577600 }); await copy(3, { time: 1793664000 });
+    let words = text(await request("/archive?q=missing"));
+    expect(words).toContain("Search covers changes up to 2026-11-01."); expect(words).toContain("Search is being updated.");
+    await db.prepare("UPDATE copies SET state = 'failed' WHERE document = ?").bind(pending).run();
+    words = text(await request("/archive?q=missing")); expect(words).not.toContain("Search is being updated.");
+    expect(words).toContain("Search covers changes up to 2026-11-03.");
+    await db.prepare("INSERT INTO job_runs (job, last_attempt, outcome) VALUES ('copies', 1, 'failed')").run();
+    expect(text(await request("/archive?q=missing"))).toContain("— Search update failed.");
+    await db.prepare("DROP TABLE job_runs").run();
+    expect(text(await request("/archive?q=missing"))).toContain("— Search coverage unavailable.");
+  });
+  it("S08 no match stays in the card column with checked examples only", async () => {
+    expect(text(await request("/archive?q=absent"))).toContain("Nothing finished yet.");
+    await copy();
+    const checked = { name: "Invented case", year: "1977", query: "invented case", collections: ["br-an"], checked: "2026-12-04" };
+    const mutable = cases as typeof checked[];
+    const html = await request("/archive?q=absent");
+    expect(html).toMatch(/class="rs-list"[^>]*><div class="rs-none"/);
+    expect(text(html)).toContain("The search reads the 1 finished documents only"); expect(html).not.toContain('class="sx-try"');
+    mutable.push(checked, { ...checked, name: "Unchecked case", checked: "" });
+    try {
+      const examples = await request("/archive?q=absent");
+      expect(examples).toContain('href="/archive?q=invented+case"'); expect(examples).not.toContain("Unchecked case");
+      expect(text(await request("/archive?by=case"))).toContain("Each name opens a checked search.");
+    } finally { mutable.splice(-2); }
+  });
+
+  it("B13 shown thumbnails use the small digest and first shown page", async () => {
+    await copy(1, { language: "en" });
+    await db.prepare("UPDATE units SET scan_use = 'shown', scan_small_sha256 = ? WHERE document = 'br-an/paper/d001'").bind("b".repeat(64)).run();
+    const staging = await request();
+    expect(staging).not.toContain("/archive/_scan?"); expect(text(staging)).toContain("Sign in with a test account to see this scan.");
+    const html = await (await device(Object.assign({}, environment, { ENVIRONMENT: "production" })).get("/archive")).text();
+    expect(html).toContain("size=small&amp;v=" + "b".repeat(64));
+    expect(html).toMatch(/<img[^>]*width="280"[^>]*height="204"[^>]*loading="lazy"/);
+    expect(text(html)).toContain("English original");
+  });
+  it("B15 year links and the range form select dated finished copies", async () => {
+    await copy(1, { date: "1977-10-12" }); await copy(2, { date: "1980" }); await copy(3);
+    const html = await request("/archive?by=year&from=1977&to=1977");
+    const shelf = html.slice(html.indexOf('class="rd-list"'), html.indexOf('id="holdH"'));
+    expect(shelf).toContain("d001"); expect(shelf).not.toContain("d002"); expect(shelf).not.toContain("d003");
+    expect(html).toContain('name="by" value="year"');
+    expect(text(html)).toContain("Share finished");
+  });
+  it("B14 citation stamp uses the confirmed night and scheduled UTC time", async () => {
+    const document = await copy();
+    const file = document + ".md", digest = "b".repeat(64);
+    await db.prepare("INSERT INTO stamp_files (night, path, sha256) VALUES ('2026-11-30', ?, ?)").bind(file, digest).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (?, 'stamp', 'written', '2026-11-30/written', '2026-11-30', '{"submitted_at":1}')`).bind(at).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (?, 'stamp', 'confirmed', '2026-11-30/confirmed', '2026-11-30', '{"height":123456,"block_time":1,"block_time_source":"invented"}')`).bind(at).run();
+    expect(text(await request())).toContain("stamped 2026-11-30 02:30 UTC");
+  });
+  it("S10 missing pair text is a gap and a document shows at most three hits", async () => {
+    await copy();
+    await db.prepare(`INSERT INTO passages (text, document, line, lang) SELECT 'Operação invented', 'br-an/paper/d001', 'p001-l' || value, 'original' FROM json_each('[2,3,4,5]')`).run();
+    await environment.SCANS.delete("published/br-an/paper/d001/r1.json");
+    const html = await request("/archive?q=operacao");
+    expect(text(html)).toContain("— Text unavailable.");
+    expect(text(html)).toContain("2 more passages in this document");
+    expect(html.match(/class="ref"/g)).toHaveLength(3);
+  });
+
+  it("B16 search filters submit without scripts and preserve the selected year range", async () => {
+    await copy(1, { date: "1977-10-12" });
+    const html = await request("/archive?q=operacao&from=1977&to=1977&english=1");
+    expect(html).toMatch(/<form action="\/archive" method="get"[^>]*role="search"/);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*aria-label="Search the finished text"/);
+    expect(html).toContain('name="from" value="1977"'); expect(html).toContain('name="to" value="1977"');
+    expect(html).toMatch(/name="english"[^>]*checked/);
+    expect(html).not.toContain("Kind of page");
+  });
+
+  it("B17 new tags use the earliest file and the atlas and holder bar use sourced counts", async () => {
+    await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/paper', 'br-an', ?)").bind(at - 60).run();
+    const html = await request();
+    expect(html).toContain('class="chip">new</span>');
+    expect(text(html)).toContain(`${catalogue.meta.primaries} collections · ${Object.keys(catalogue.countries).filter(code => code !== "INT").length} countries · international bodies · 1 open now`);
+    expect(html.match(/class="hseg"/g)).toHaveLength(9);
+    expect(html.match(/class="ccard/g)).toHaveLength(10);
+    expect(html).toContain('<feFlood flood-color="var(--ink)"');
+    await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/older', 'br-an', ?)").bind(at - 15 * 86400).run();
+    expect(await request()).not.toContain('class="chip">new</span>');
+    expect(text(await request())).not.toContain("Text only");
+    await progress({ pages_scan_shown: 0 }); expect(text(await request())).toContain("Text only");
+    await progress({ pages_scan_shown: 4 }); expect(text(await request())).not.toContain("Text only");
+  });
+
+  it("B18 empty open rows and failed text retain their own places", async () => {
+    await db.prepare("UPDATE projects SET state = 'draft'").run();
+    expect(text(await request())).toContain("No collections are open yet.");
+    await db.prepare("UPDATE projects SET state = 'paused'").run();
+    await copy();
+    await db.prepare("UPDATE copies SET excerpt = NULL").run();
+    expect(text(await request())).toContain("— Text unavailable.");
+    await db.prepare("UPDATE copies SET excerpt = '{}'").run();
+    expect(text(await request())).toContain("— Text unavailable.");
+    await environment.SCANS.delete("published/br-an/paper/d001/r1.json");
+    expect(text(await request())).toContain("— Citation unavailable.");
+  });
+
+  it("B20 a collection moved back to draft takes its documents off the shelf, the facets and the results", async () => {
+    await copy();
+    expect(text(await request())).toContain("Read it");
+    expect(text(await request("/archive?q=prato"))).toContain("1 passage in 1 document");
+    await db.prepare("UPDATE projects SET state = 'draft' WHERE id = 'br-an'").run();
+    const browse = await request();
+    expect(text(browse)).not.toContain("Read it"); expect(text(browse)).toContain("No documents finished yet.");
+    expect(browse).not.toContain('href="/archive/br-an/paper/d001"');
+    const results = await request("/archive?q=prato");
+    expect(text(results)).toContain("No finished passage for ‘prato’."); expect(results).not.toContain('href="/archive/br-an/paper/d001"');
+  });
+  it("S11 year facets count capped passages and paired ranges retain every original line", async () => {
+    const document = await copy(1, { date: "1977-10-12" });
+    await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES ('Operacao invented pair', ?, 'p001-l1-l2', 'en')").bind(document).run();
+    const result = await searchArchive(db, new URL("https://site.test/archive?q=operacao"));
+    expect([...result.facets.year]).toEqual([["1977", 2]]);
+    await environment.SCANS.put(`published/${document}/r1.json`, JSON.stringify({ document, revision: 1, files: {
+      "d001.md": "=== p001 ===\nInvented first  <!-- l1 -->\nInvented second  <!-- l2 -->\n",
+      "d001.en.md": "=== p001 ===\n<!-- l1-l2 -->\nInvented English pair\n",
+    } }));
+    const html = await request("/archive?q=pair");
+    expect(html).toContain("Invented first\nInvented second");
+    expect(html).toContain('class="g-year"');
+    expect(text(await request("/archive?q=operacao&from=1980"))).toContain("No finished passage");
+  });
+
+  it("B19 stamp band calls the current UTC night today", async () => {
+    const night = new Date(at * 1000).toISOString().slice(0, 10);
+    await db.prepare("INSERT INTO events (at, kind, action, idem_key, item, detail) VALUES (?, 'stamp', 'confirmed', 'invented-current-stamp', ?, '{\"height\":123456}')").bind(at, night).run();
+    expect(text(await request())).toContain("At 02:30 UTC, with Bitcoin block 123,456 as of today.");
+  });
+
+});
+
+// Separate regressions for the checked-copy boundaries not exercised by display scans.
+describe("Archive search read contract", () => {
+  it("S09 an empty expression performs no match and facets stay empty", async () => {
+    const prepare = vi.spyOn(db, "prepare");
+    try {
+      const result = await searchArchive(db, new URL("https://site.test/archive?q=--+%C2%BF%3F"));
+      expect(result.facets.country.size).toBe(0);
+      expect(prepare.mock.calls).toHaveLength(0);
+    } finally { prepare.mockRestore(); }
+  });
+});
+
+// Piece 7: the conductor runs these tests in the Workers pool.
+describe("Archive collection, file and document states", () => {
+  const at = 1_800_000_000, collection = "br-paper", file = collection + "/slips", document = file + "/d001";
+  let environment: ReturnType<typeof testEnv>;
+  const plain = (value: string) => value.replace(/<[^>]*>/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/\s+/g, " ");
+  const get = (suffix = "") => device(environment).get("/archive/" + collection + suffix);
+  async function unit(n = 1, doc = document, state = "not_started") {
+    await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'publish', 'shown', 1, 2)`)
+      .bind(file + "/p" + String(n).padStart(3, "0"), collection, file, doc, n, state).run();
+  }
+  async function publication(state: string) {
+    await db.prepare(`INSERT INTO publications (document, revision, file, repository, branch, files, state, opened_at)
+      VALUES (?, 1, ?, 'invented/archive', 'publish/invented', '{}', ?, 3)`)
+      .bind(document, file, state).run();
+  }
+  async function finished(doc = document, time = at) {
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?, '{"pr":1}')`)
+      .bind(time, `publication:${doc}:1`, collection, doc, "a".repeat(40)).run();
+  }
+  async function progress(data: object, time = at) {
+    await db.prepare("CREATE TABLE IF NOT EXISTS collection_totals (collection TEXT PRIMARY KEY, as_of INTEGER NOT NULL, data TEXT NOT NULL)").run();
+    await db.prepare("INSERT OR REPLACE INTO collection_totals VALUES (?, ?, ?)").bind(collection, time, JSON.stringify(data)).run();
+  }
+  const totals = { pages_known: 10, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0, pages_to_read: 10,
+    pages_translated: 0, lines_open: 0, documents_known: 2, documents_finished: 0 };
+  beforeEach(async () => {
+    environment = testEnv();
+    vi.spyOn(Date, "now").mockReturnValue(at * 1000);
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', 'open', ?, 'fixture', 0)`).bind(collection,
+      JSON.stringify({ title: "Invented slips", holder: "Invented office", language: "pt", holder_units: "10 pages" })).run();
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)").bind(file, collection).run();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("S01 D-5 state order agrees between one document and its file", async () => {
+    vi.spyOn(awardRates, "pointsPerUnit").mockReturnValue(37);
+    await unit();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document, ref, detail)
+      VALUES (1, 'work', 'reading', 'invented-order-reading', ?, ?, ?)` )
+      .bind(document, "c".repeat(40), JSON.stringify({ text: "Private order reading", handle: "order-reader" })).run();
+    const check = async (state: string, message: string) => {
+      const individual = await documentState(db, document);
+      const grouped = await fileDocuments(db, file);
+      expect(individual.state).toBe(state); expect(individual.message).toBe(message);
+      expect(grouped?.documents[0]).toEqual(individual);
+      const html = await (await get("/slips")).text();
+      expect(html).not.toContain("Private order reading"); expect(html).not.toContain("order-reader");
+      expect(html).not.toMatch(/[a-f0-9]{40}/);
+    };
+    await check("not_started", "No agent has read this yet");
+    const fresh = await documentState(db, document);
+    expect(fresh.agent).toContain(`${pointsPerUnit("reading")} points a page.`);
+    expect(fresh.agent).toContain("The scan is here; the text is not.");
+    await db.prepare("UPDATE units SET scan_use = 'none'").run();
+    expect((await documentState(db, document)).agent).not.toContain("The scan is here");
+    await db.prepare("UPDATE units SET state = 'read_once'").run();
+    await check("read_once", "Waiting for a second reading.");
+    expect((await documentState(db, document)).chip).toBe("Being read");
+    await unit(2); await check("reading", "Reading is in progress.");
+    await db.prepare("INSERT INTO lines (id, unit, status, opened_at) VALUES ('invented-line', ?, 'open', 4)").bind(file + "/p001").run();
+    await check("settling", "Being settled: 1 line waiting");
+    expect((await documentState(db, document)).review).toBe("/review/line?document=" + encodeURIComponent(document));
+    await db.prepare("UPDATE projects SET state = 'paused'").run();
+    await check("paused", "This collection is paused.");
+    const paused = await documentState(db, document);
+    expect(paused.chip).toBe("Being settled: 1 line waiting");
+    expect(paused.review).toBeNull(); expect(paused.agent).toBeNull();
+    await db.prepare("UPDATE lines SET status = 'decided'").run();
+    await db.prepare("UPDATE units SET settled_at = 5, state = 'read_twice'").run();
+    await check("settled_paused", "The original has been settled. This collection is paused.");
+    await db.prepare("UPDATE projects SET state = 'open'").run();
+    await db.prepare("UPDATE files SET cut_at = NULL").run();
+    await check("recut", "The original has been settled. Waiting for the file to be divided again.");
+    await db.prepare("UPDATE files SET cut_at = 2").run();
+    await check("english_pending", "The original has been settled. English is pending.");
+    expect((await documentState(db, document)).chip).toBe("English pending");
+    await db.prepare(`UPDATE projects SET data = json_set(data, '$.language', 'en')`).run();
+    await check("queued", "Waiting to be published.");
+    await publication("open");
+    await db.prepare("UPDATE projects SET state = 'paused'").run();
+    await db.prepare("UPDATE files SET cut_at = NULL").run();
+    await check("publishing", "Publication in progress.");
+    await db.prepare("UPDATE publications SET state = 'failed'").run();
+    await check("stopped", "Publication stopped. The operator will check it.");
+    await finished();
+    await check("published", "— Published text unavailable.");
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE holder_page = 2").run();
+    await check("held", "Held back: rights not cleared");
+    expect((await documentState(db, document)).found).toBe(false);
+    const html = await (await get("/slips")).text();
+    expect(html).toContain("Held back: rights not cleared");
+    expect(html).not.toContain('href="/archive/' + document + '"');
+  });
+
+  it("S02 unknown, d000, failed reads and unmatched states stay distinct", async () => {
+    expect((await documentState(db, document)).state).toBe("not_found");
+    await unit(1, file + "/d000");
+    expect((await documentState(db, file + "/d000")).found).toBe(false);
+    await db.prepare("UPDATE units SET document = ?, state = 'waiting'").bind(document).run();
+    expect((await documentState(db, document)).state).toBe("unavailable");
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql.includes("FROM events")) throw new Error("Invented database failure");
+      return prepare(sql);
+    });
+    expect((await documentState(db, document)).message).toBe("— Document status unavailable.");
+  });
+
+  it("S03 file pages keep unpublished text and identities out of raw HTML", async () => {
+    await unit();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document, ref, detail)
+      VALUES (1, 'work', 'reading', 'invented-private-reading', ?, ?, ?)`)
+      .bind(document, "b".repeat(40), JSON.stringify({ text: "Private invented reading", handle: "private-reader" })).run();
+    for (const state of ["not_started", "read_once", "read_twice", "waiting"]) {
+      await db.prepare("UPDATE units SET state = ?").bind(state).run();
+      for (const response of [await get(), await get("/slips")]) {
+        expect(response.status).toBe(200);
+        const html = await response.text();
+        expect(html).not.toContain("Private invented reading"); expect(html).not.toContain("private-reader");
+        expect(html).not.toMatch(/[a-f0-9]{40}/); expect(html).not.toContain("Co-authored-by");
+      }
+    }
+    expect((await get("/slips/d000")).status).toBe(404);
+    expect((await get("/slips/missing")).status).toBe(404);
+  });
+
+  it("S04 progress uses fresh fields, preserves zero and gaps missing document counts", async () => {
+    await progress(totals);
+    let words = plain(await (await get()).text());
+    expect(words).toContain("Open: 0% settled"); expect(words).toContain("Finished 0 of 2 documents");
+    expect(words).toContain("0 lines waiting · 10 pages to read"); expect(words).toContain("Join");
+    await progress({ ...totals, documents_known: undefined, documents_finished: undefined });
+    words = plain(await (await get()).text());
+    expect(words).not.toContain("Finished 0 of"); expect(words).toContain("— Collection progress unavailable.");
+    await progress({ ...totals, pages_settled: 3 });
+    await db.prepare("UPDATE projects SET state = 'paused'").run();
+    words = plain(await (await get()).text());
+    expect(words).toContain("This collection is paused."); expect(words).toContain("30%"); expect(words).not.toContain("Join");
+  });
+
+  it("S05 missing table, missing row, missing field and stale progress are gaps", async () => {
+    await db.prepare("DROP TABLE IF EXISTS collection_totals").run();
+    expect(plain(await (await get()).text())).toContain("— Collection progress unavailable.");
+    await progress(totals, at - 901);
+    const stale = plain(await (await get()).text());
+    expect(stale).toContain("— Collection progress unavailable."); expect(stale).not.toContain("Open: 0% settled");
+    await db.prepare("DELETE FROM collection_totals").run();
+    expect(plain(await (await get()).text())).toContain("— Collection progress unavailable.");
+    await progress({ ...totals, pages_settled: undefined });
+    expect(plain(await (await get()).text())).not.toContain("Open: 0% settled");
+    await progress(totals, at - 900);
+    expect(plain(await (await get()).text())).toContain("Open: 0% settled");
+  });
+
+  it("S06 files page eight references only, with paging and local sort controls", async () => {
+    await unit();
+    for (let n = 9; n >= 1; n--) await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)")
+      .bind(collection + "/paper-" + n, collection).run();
+    const html = await (await get("?sort=pages")).text();
+    const table = html.slice(html.indexOf('id="fileTable"'), html.indexOf("</table>"));
+    expect(table).not.toContain("paper-9"); expect(table).not.toContain("/slips");
+    expect(table.indexOf("paper-1")).toBeLessThan(table.indexOf("paper-2"));
+    expect(table.match(/<tr class="row"/g)).toHaveLength(8);
+    expect(html).toContain("?page=2&amp;dir=asc"); expect(html).toContain("Sorts this page.");
+    expect(html).toContain("?page=1&amp;dir=desc"); expect(table).not.toContain(">Title<");
+    const next = await (await get("?page=2")).text();
+    expect(next).toContain("Previous"); expect(next).toContain("paper-9"); expect(next).toContain("/slips");
+    const desc = await (await get("?dir=desc")).text();
+    expect(desc.indexOf('href="/archive/' + file + '"')).toBeLessThan(desc.indexOf('href="/archive/' + collection + '/paper-9"'));
+  });
+
+  it("S07 empty, uncut, recut and held files keep their own rows and last change", async () => {
+    expect(plain(await (await get()).text())).toContain("slips");
+    await unit(1, file + "/d000");
+    expect(plain(await (await get("/slips")).text())).toContain("Waiting for the file to be divided into documents.");
+    await db.prepare("UPDATE units SET document = ?").bind(document).run();
+    await db.prepare("UPDATE files SET cut_at = NULL").run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document) VALUES (?, 'work', 'cutting', 'cut:invented-lease', ?)`)
+      .bind(at - 86400, file).run();
+    expect(plain(await (await get("/slips")).text())).toContain("Waiting for the file to be divided again.");
+    expect(await (await get()).text()).toContain("2027-01-14");
+    await db.prepare("UPDATE units SET text_use = 'held', changed_at = ?").bind(at + 86400).run();
+    const html = await (await get()).text();
+    expect(plain(html)).toContain("Held back: rights not cleared");
+    expect(html).not.toContain("2027-01-16");
+    await db.prepare("DELETE FROM files").run();
+    expect(plain(await (await get()).text())).toContain("No files listed yet.");
+  });
+
+  it("S08 collection and file heads, newest five copies and null contributors", async () => {
+    for (let n = 1; n <= 7; n++) {
+      const doc = file + "/d" + String(n).padStart(3, "0");
+      await unit(n, doc); await finished(doc, at + n);
+      await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, finished_at, title, title_en, contributors)
+        VALUES (?, 1, ?, 'ready', 0, ?, ?, ?, 'Invented English title', ?)`)
+        .bind(doc, n, collection, at + n, "Invented title " + n, n === 6 ? null : 2).run();
+    }
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE holder_page = 7").run();
+    const html = await (await get("?page=1")).text();
+    expect(html).toContain("Invented title 6"); expect(html).not.toContain("Invented title 7"); expect(html).not.toContain("Invented title 1");
+    expect(html).toContain("Invented English title");
+    expect(plain(html)).toContain("Five documents, newest first.");
+    const recent = html.slice(html.indexOf('class="recent"'), html.indexOf("</ul>", html.indexOf('class="recent"')));
+    expect(recent.match(/contributors/g)).toHaveLength(4);
+    for (const [suffix, canonical] of [["?page=1", "/archive/" + collection], ["/slips?x=1", "/archive/" + file]]) {
+      const body = await (await get(suffix)).text();
+      expect(body).toContain('rel="canonical" href="https://site.test' + canonical + '"');
+      expect(body).toContain('name="description"'); expect(body.match(/application\/ld\+json/g)).toHaveLength(1);
+    }
+  });
+
+  it("S09 all public routes guard projects and set private headers without measurement", async () => {
+    await unit();
+    expect(environment.GA4_MEASUREMENT_ID).toBe(""); expect(environment.CLARITY_PROJECT_ID).toBe("");
+    const paths = ["", "/slips", "/slips/p001/l1"];
+    for (const suffix of paths) expect((await get(suffix)).headers.get("Cache-Control")).toBe("private, no-cache");
+    for (const state of ["draft", "approved"]) {
+      await db.prepare("UPDATE projects SET state = ?").bind(state).run();
+      for (const suffix of paths) expect((await get(suffix)).status).toBe(404);
+    }
+    await db.prepare("UPDATE projects SET state = 'open', kind = 'checking'").run();
+    for (const suffix of paths) expect((await get(suffix)).status).toBe(404);
+    await db.prepare("UPDATE projects SET kind = 'collection'").run();
+    for (const suffix of ["/unknown", "/slips/p999/l1"]) {
+      const response = await get(suffix);
+      expect(response.status).toBe(404);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+      expect(await response.text()).toContain("There is no page at this address.");
+    }
+  });
+
+  it("S10 line addresses follow recuts, reject malformed and held pages, and count published blank lines", async () => {
+    await unit(1, file + "/d000");
+    let response = await get("/slips/p001/l99");
+    expect(response.status).toBe(302); expect(response.headers.get("Location")).toBe("/archive/" + file);
+    await db.prepare("UPDATE units SET document = ?").bind(document).run();
+    response = await get("/slips/p001/l99");
+    expect(response.headers.get("Location")).toBe("/archive/" + document + "#p001-l99");
+    await db.prepare("UPDATE units SET document = file || '/d002'").run();
+    expect((await get("/slips/p001/l99")).headers.get("Location")).toContain("/d002#p001-l99");
+    await db.prepare("UPDATE units SET document = ?").bind(document).run();
+    for (const suffix of ["/slips/p999/l1", "/slips/p1/l1", "/slips/p001/l0", "/slips/p001/lx"]) expect((await get(suffix)).status).toBe(404);
+    await finished();
+    await db.prepare("INSERT INTO copies (document, revision, event, state, claimed_at) VALUES (?, 1, 1, 'ready', 0)").bind(document).run();
+    await environment.SCANS.put(`published/${document}/r1.json`, JSON.stringify({ document, revision: 1,
+      files: { "d001.md": "=== p001 ===\nInvented line  <!-- l1 -->\n\n" } }));
+    expect((await get("/slips/p001/l2")).status).toBe(302);
+    expect((await get("/slips/p001/l3")).status).toBe(404);
+    await db.prepare("UPDATE units SET text_use = 'held'").run();
+    expect((await get("/slips/p001/l1")).status).toBe(404);
+  });
+
+  it("S11 failed file reads show gaps instead of empty lists", async () => {
+    await unit();
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql.includes("WITH selected") || sql.includes("WITH documents")) throw new Error("Invented query failure");
+      return prepare(sql);
+    });
+    const collectionHtml = plain(await (await get()).text());
+    expect(collectionHtml).toContain("— Files unavailable."); expect(collectionHtml).not.toContain("No files listed yet.");
+    const fileHtml = plain(await (await get("/slips")).text());
+    expect(fileHtml).toContain("— Document list unavailable.");
+  });
+
+  it("S12 matched catalogue facts, English progress and escaped collection metadata", async () => {
+    await db.prepare("UPDATE projects SET id = 'br-an', data = ?").bind(JSON.stringify({
+      title: "Invented </script> collection", holder: "Invented office", language: "en", holder_units: "10 pages",
+    })).run();
+    await db.prepare("UPDATE files SET collection = 'br-an'").run();
+    await progress(totals);
+    await db.prepare("UPDATE collection_totals SET collection = 'br-an'").run();
+    const html = await (await device(environment).get("/archive/br-an?dir=desc")).text();
+    const primary = catalogue.collections.find(row => row.id === projects["br-an"])!;
+    expect(html).toContain(primary.original);
+    expect(plain(html)).toContain("Pages here are the holder's count for this fonds: 3,300 measured.");
+    expect(html).not.toContain("<dt>Rights</dt>");
+    expect(html).toContain('Translated</span><span class="v">—</span>');
+    const structured = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
+    expect(structured.length).toBeLessThan(1024); expect(structured).not.toContain("</script>");
+    expect(JSON.parse(structured)).toMatchObject({ "@type": "Collection", identifier: "br-an", numberOfPages: 3300 });
+  });
+
+  it("S14 collection and file pages carry the shared band and the drawn held row", async () => {
+    await unit();
+    for (const suffix of ["", "/slips"]) {
+      const text = plain(await (await get(suffix)).text());
+      expect(text).toContain("How to cite a passage"); expect(text).toContain("How this text was made");
+      expect(text).toContain("Something wrong or private?");
+      expect(text).toContain("Each published line has a permanent address. Add the archive commit to cite the wording you read.");
+    }
+    await db.prepare("UPDATE units SET text_use = 'held'").run();
+    const html = await (await get("/slips")).text();
+    expect(plain(html)).toContain("Held back: rights not cleared"); expect(html).not.toContain('href="/archive/br-paper/slips/d001"');
+  });
+  it("S13 grouped states use one query and retain English readiness and ready copy parity", async () => {
+    await unit();
+    await db.prepare("UPDATE units SET settled_at = 5, state = 'read_twice'").run();
+    await db.prepare("INSERT INTO english (id, document, collection, opened_at) VALUES ('invented-round', ?, ?, 5)").bind(document, collection).run();
+    for (const ready of [false, true]) {
+      if (ready) await db.prepare("UPDATE english SET ready_at = 6").run();
+      const individual = await documentState(db, document);
+      const prepare = vi.spyOn(db, "prepare");
+      expect((await fileDocuments(db, file))?.documents[0]).toEqual(individual);
+      expect(prepare).toHaveBeenCalledTimes(1); prepare.mockRestore();
+      expect(individual.state).toBe(ready ? "queued" : "english_pending");
+    }
+    await finished();
+    await db.prepare("INSERT INTO copies (document, revision, event, state, claimed_at) VALUES (?, 1, 1, 'ready', 0)").bind(document).run();
+    const ready = await documentState(db, document);
+    expect(ready.state).toBe("published"); expect(ready.chip).toBe("Finished"); expect(ready.message).toBe("");
+    expect((await fileDocuments(db, file))?.documents[0]).toEqual(ready);
+    await db.prepare("UPDATE copies SET state = 'failed'").run();
+    expect((await documentState(db, document)).message).toBe("— Published text unavailable.");
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, "prepare").mockImplementation(sql => {
+      if (sql.startsWith("SELECT state FROM copies")) throw new Error("Invented copy failure");
+      return prepare(sql);
+    });
+    const failed = await documentState(db, document);
+    expect(failed.state).toBe("published"); expect(failed.message).toBe("— Published text unavailable.");
+  });
+
+});

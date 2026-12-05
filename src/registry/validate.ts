@@ -19,7 +19,9 @@ export type ProjectFile = {
 
 type Scan = "shown" | "holder_link" | "none";
 type TextUse = "publish" | "held";
-export type PageEntry = { page: number; sha256?: string; scan?: Scan; text?: TextUse };
+export type PageEntry = {
+  page: number; sha256?: string; page_sha256?: string; small_sha256?: string; scan?: Scan; text?: TextUse;
+};
 export type PageList = {
   file: string;
   holder_url: string;
@@ -152,7 +154,7 @@ export function validatePageList(path: string, text: string | null, previous: Pa
     if (!Array.isArray(list.pages)) throw new Error("pages must be an array");
     const seen = new Set<number>();
     for (const [index, entry] of list.pages.entries()) {
-      fields(entry, `pages[${index}]`, ["page", "sha256", "scan", "text"]);
+      fields(entry, `pages[${index}]`, ["page", "sha256", "page_sha256", "small_sha256", "scan", "text"]);
       const { page } = entry;
       if (!Number.isInteger(page)) throw new Error(`pages[${index}].page must be an integer`);
       if (page < 1 || page > list.page_count) throw new Error(`page ${page} is outside 1..${list.page_count}`);
@@ -173,6 +175,14 @@ export function validatePageList(path: string, text: string | null, previous: Pa
         if (list.file_sha256 === null) throw new Error(`file_sha256 is required when page ${page} is shown`);
       } else if (entry.sha256 !== undefined) {
         throw new Error(`page ${page} sha256 is only allowed when its scan is shown`);
+      }
+      for (const field of ["page_sha256", "small_sha256"] as const) {
+        if (entry[field] === undefined) continue;
+        if (scan !== "shown") throw new Error(`page ${page} ${field} is only allowed when its scan is shown`);
+        if (!fingerprint(entry[field])) throw new Error(`page ${page} ${field} must be 64 lowercase hex characters`);
+      }
+      if ((entry.page_sha256 !== undefined) !== (entry.small_sha256 !== undefined)) {
+        throw new Error(`page ${page} needs both page_sha256 and small_sha256`);
       }
     }
     for (const { page } of previous?.pages ?? []) {
