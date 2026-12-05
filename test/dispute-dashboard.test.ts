@@ -233,9 +233,11 @@ it("a failed notice producer preserves the pause and does not claim no notices",
   const html = await get(), panel = await section(html, "notices");
   expect(panel).toContain(deskPausedSentence);
   expect(panel).not.toContain(notice); expect(panel).not.toContain("No notices yet");
+  expect(panel).toContain("Not available right now");
   expect(await section(html, "reports")).toContain("Change accepted");
   environment.DESK_PAUSED = "";
-  expect(await section(await get(), "notices")).not.toContain("No notices yet");
+  const unpaused = await section(await get(), "notices");
+  expect(unpaused).not.toContain("No notices yet"); expect(unpaused).toContain("Not available right now");
 });
 
 it("Last six accepted labels dispute acceptance as page and review as dispute with the report number", async () => {

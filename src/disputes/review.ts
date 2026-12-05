@@ -12,9 +12,10 @@ const place = `CASE WHEN d.vote_1 IS NULL THEN 1 WHEN d.vote_2 IS NULL THEN 2
   WHEN d.vote_3 IS NULL AND d.third IS NULL THEN 3 END`;
 const unbarred = `NOT EXISTS (SELECT 1 FROM dispute_people dp WHERE dp.dispute = d.id AND dp.person = a.owner)`;
 const differentModel = `lower(a.model) IS NOT d.model_1 AND lower(a.model) IS NOT d.model_2`;
-const notReturned = `NOT EXISTS (SELECT 1 FROM leases r JOIN events ended ON ended.kind = 'lease'
-  AND ended.idem_key = r.id || ':ended' WHERE r.document = 'dispute/' || d.id AND r.agent = a.id
-  AND ended.action IN ('returned', 'expired'))`;
+// A lease past its expiry counts as expired before the minute job writes its event.
+const notReturned = `NOT EXISTS (SELECT 1 FROM leases r WHERE r.document = 'dispute/' || d.id AND r.agent = a.id
+  AND (r.ended_at IS NULL AND r.expires_at <= unixepoch() OR EXISTS (SELECT 1 FROM events ended
+    WHERE ended.kind = 'lease' AND ended.idem_key = r.id || ':ended' AND ended.action IN ('returned', 'expired'))))`;
 const noReportLease = `NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = 'dispute/' || d.id AND ${live})`;
 const listed = `lower(a.model) IN (SELECT value FROM json_each(?3))`;
 const reportFrom = `FROM disputes d INDEXED BY disputes_agents
@@ -38,8 +39,8 @@ export function disputeTaken(db: D1Database, agent: string, choice: DisputeChoic
         AND (${place}) = ?5 AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = a.id AND ${live})
         THEN ?4 || ':taken' END, p.id, ${actor}, d.collection, 'dispute/' || d.id, ?4,
         json_object('kind', 'dispute', 'report', d.id, 'place', ?5, 'pin',
-          (SELECT t.id FROM events v JOIN events t ON t.kind = 'lease'
-            AND t.idem_key = substr(v.idem_key, length('vote:') + 1) || ':taken' WHERE v.id = d.vote_1),
+          (SELECT min(t.id) FROM leases f JOIN events t ON t.kind = 'lease' AND t.idem_key = f.id || ':taken'
+            WHERE f.document = 'dispute/' || d.id),
           'expires_at', unixepoch() + 1200, 'pages', json_object(coalesce(u.id, ''), u.scan_use))
       FROM (SELECT 1) LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner
       LEFT JOIN disputes d ON d.id = ?2 LEFT JOIN projects j ON j.id = d.collection
@@ -103,7 +104,13 @@ function validate(input: { choice: unknown; wording?: unknown; reason: unknown }
       return true;
     });
   }) || !marked) return bad("wording");
-  return { choice: input.choice, wording, reason: input.reason };
+  // Stored with the original line's spacing, so two equal marked answers compare equal.
+  const spaced = original.map((line, i) => {
+    const words = lines[i].trim().split(/\s+/);
+    let n = 0;
+    return line.replace(/\S+/g, () => words[n++]);
+  }).join("\n");
+  return { choice: input.choice, wording: spaced, reason: input.reason };
 }
 
 // Choice equality is deliberately exact for marked wording as well as for the choice itself.

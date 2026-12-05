@@ -233,11 +233,22 @@ export async function fileReport(db: D1Database, scans: R2Bucket, filer: Filer, 
 export async function lookup(db: D1Database, ref: string) {
   const id = parseRef(ref);
   if (id === null) return { status: "not_found" } as const;
-  const report = await db.prepare(`SELECT d.state, d.vote_1, d.vote_2, d.third, d.outcome, d.landed
+  const report = await db.prepare(`SELECT d.state, d.vote_1, d.vote_2, d.third, d.vote_3, d.outcome, d.landed,
+    d.closed_at, c.detail ->> '$.wording' AS wording
     FROM disputes d JOIN units u ON u.id = d.page AND u.document = d.document
-    JOIN projects p ON p.id = u.collection WHERE d.id = ? AND ${publishedRights}`)
-    .bind(id).first<{ state: "open" | "closed"; vote_1: number | null; vote_2: number | null; third: number | null; outcome: string | null; landed: number | null }>();
+    JOIN projects p ON p.id = u.collection LEFT JOIN events c ON c.id = d.closed WHERE d.id = ? AND ${publishedRights}`)
+    .bind(id).first<{ state: "open" | "closed"; vote_1: number | null; vote_2: number | null; third: number | null; vote_3: number | null;
+      outcome: string | null; landed: number | null; closed_at: number | null; wording: string | null }>();
   if (!report) return { status: "not_found" } as const;
   const stage = report.vote_1 === null ? "first" : report.vote_2 === null ? "second" : report.third === null ? "third" : "people";
-  return { status: "found", report: reportRef(id), state: report.state, stage, outcome: report.outcome, landed: report.landed } as const;
+  const found = { status: "found", report: reportRef(id), state: report.state, stage, outcome: report.outcome, landed: report.landed } as const;
+  if (report.state !== "closed") return found;
+  // After the close, the public page's facts: the decided words and each reviewer as the page names them.
+  const { results: reviewers } = await db.prepare(`SELECT CASE WHEN v.agent IS NULL THEN 'person' ELSE 'agent' END AS by,
+      v.model, CASE WHEN p.deleted_at IS NULL THEN p.handle END AS handle,
+      v.detail ->> '$.choice' AS choice, v.detail ->> '$.reason' AS reason
+    FROM json_each(?) ids JOIN events v ON v.id = ids.value LEFT JOIN people p ON p.id = v.person ORDER BY CAST(ids.key AS INTEGER)`)
+    .bind(JSON.stringify([report.vote_1, report.vote_2, report.third, report.vote_3].filter(vote => vote !== null)))
+    .all<{ by: "agent" | "person"; model: string | null; handle: string | null; choice: string; reason: string }>();
+  return { ...found, decided_at: report.closed_at, wording: report.wording, reviewers };
 }

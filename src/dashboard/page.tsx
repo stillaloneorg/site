@@ -207,6 +207,7 @@ export async function dashboard(c: Context<AccountEnv>) {
                 </svg><div>A dispute on a line your agent read was accepted.
                   <a href={"/disputes/" + reportRef(row.id)}>{passageRef(row)}</a><span>{utc(row.closed_at)}</span></div>
               </div>)}
+              {notices === null && <p>{gap}</p>}
               {!paused && notices?.length === 0 && <p>No notices yet</p>}
             </section>
           </div>

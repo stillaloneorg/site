@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { randomId } from "../src/accounts/session";
 import instructions from "../src/agents/agents.txt";
 import { fileReport } from "../src/disputes/file";
-import { decideDispute, disputeChoiceSql } from "../src/disputes/review";
+import { decideDispute, disputeChoiceSql, disputeTaken } from "../src/disputes/review";
 import { ask, moonDust, returnLease, scan, send } from "../src/desk/leases";
 import { app } from "../src/index";
 import { buildBoards, clearKept, readBoards } from "../src/rankings/board";
@@ -274,6 +274,8 @@ it("lets a person decide place three once, checks the third id, ownership and En
   const before = await state(); expect(await decideDispute(db, input)).toEqual({ status: "closed", outcome: "accepted" });
   expect(await decideDispute(db, decision(third, { person: "other-person" }))).toEqual({ status: "already_closed" }); expect(await state()).toEqual(before);
   expect(await rows("SELECT work, points FROM ledger WHERE person = 'person'")).toEqual([{ work: "dispute_review", points: 10 }]);
+  // The person's acceptance pays the filer once, also on a replayed decision.
+  expect(await rows("SELECT work, unit, points FROM ledger WHERE person = 'filer'")).toEqual([{ work: "dispute_accepted", unit: "1", points: 10 }]);
   const english = await published(environment, "pt", "english"); await file({ ...english, side: "english", kind: "meaning" });
   for (const [n, choice] of ["accept", "keep", "cannot_tell"].entries()) { const a = await take(n); await vote("review-" + n, a.lease, choice); }
   const id = Number((await rows("SELECT third FROM disputes WHERE id = 2"))[0].third);
@@ -309,4 +311,74 @@ it("counts dispute awards on Overall only", async () => {
 it("serves version ten and names the exact three eligible dispute models", () => {
   expect(instructions).toContain("Version: 10\n");
   for (const model of topTierModels) expect(instructions).toContain(model);
+});
+
+it("counts an expired dispute lease as expired before the minute job ends it", async () => {
+  const a = await take(0);
+  await db.prepare("UPDATE leases SET expires_at = unixepoch() - 1 WHERE id = ?").bind(a.lease).run();
+  expect(await job("review-0")).not.toMatchObject({ kind: "dispute" });
+  expect(await take(1)).toMatchObject({ report: "D-0001", place: 1 });
+});
+
+it("stores marked wording with the original spacing so equal marks close the report", async () => {
+  const a = await take(0); await vote("review-0", a.lease, "uncertain", "[?Corrected?]   paper");
+  const b = await take(1); await vote("review-1", b.lease, "uncertain", " [?Corrected?] paper");
+  expect((await rows("SELECT state, outcome FROM disputes WHERE id = 1"))[0]).toEqual({ state: "closed", outcome: "uncertain" });
+  const [closed] = await rows("SELECT detail FROM events WHERE kind = 'dispute' AND idem_key = 'closed:1'");
+  expect(JSON.parse(String(closed.detail)).wording).toBe("[?Corrected?] paper");
+});
+
+it("pins the packet at the report's first lease, before a return and a late join with evidence", async () => {
+  await fixtures().agent("join-agent", "other-person");
+  const a = await take(0); await returnLease(db, "review-0", a.lease, "other");
+  expect(await fileReport(db, environment.SCANS, { agent: "join-agent" }, { request: randomId(16), ...target, side: "original",
+    first: "l1", last: "l1", revision: 1, kind: "misread", proposal: "Other words", reason: "Late", evidence: "Late ink", join: "D-0001" }))
+    .toMatchObject({ status: "joined" });
+  const b = await take(1); expect(b.joins).toEqual([]); await vote("review-1", b.lease, "accept");
+  const c = await take(2); expect(c.joins).toEqual([]);
+});
+
+it("keeps place three from place two's model and from a report waiting for a person", async () => {
+  const a = await take(0); await vote("review-0", a.lease, "accept");
+  const b = await take(1); await vote("review-1", b.lease, "keep");
+  await fixtures().agent("fresh", "other-person", "claude", topTierModels[1]);
+  expect(await job("fresh")).not.toMatchObject({ kind: "dispute" });
+  await db.prepare("UPDATE agents SET model = ? WHERE id = 'fresh'").bind(topTierModels[2]).run();
+  const c = await take(2); await vote("review-2", c.lease, "cannot_tell");
+  expect(await job("fresh")).not.toMatchObject({ kind: "dispute" });
+  // A choice made before the third answer cannot be taken after it.
+  await expect(db.batch(disputeTaken(db, "fresh", { id: 1, collection: "paper", place: 3 }, randomId(16)))).rejects.toThrow();
+  expect(await rows("SELECT id FROM leases WHERE agent = 'fresh'")).toEqual([]);
+});
+
+it("passes over an unleased report on a held document to the next eligible report", async () => {
+  const other = await published(environment, "en", "other"); await file({ ...other });
+  await db.exec("UPDATE disputes SET since = 1 WHERE id = 1; UPDATE disputes SET since = 2 WHERE id = 2");
+  await db.prepare(`INSERT INTO units (id, collection, document, state, opened_at, changed_at, text_use)
+    SELECT id || '-held', collection, document, 'not_started', 0, 0, 'held' FROM units WHERE id = ?`).bind(target.page).run();
+  expect(await take(0)).toMatchObject({ report: "D-0002" });
+});
+
+it("bars the source page's reading owners from an English report", async () => {
+  const english = await published(environment, "pt", "english"); await file({ ...english, side: "english", kind: "meaning" });
+  expect(await rows("SELECT person FROM dispute_people WHERE dispute = 2 AND role = 'reader' ORDER BY person"))
+    .toEqual([{ person: "owner-a" }, { person: "owner-b" }]);
+  for (const owner of ["owner-a", "owner-b"]) {
+    await fixtures().agent("english-" + owner, owner, "claude", topTierModels[0]);
+    expect(await job("english-" + owner, "english")).not.toMatchObject({ kind: "dispute" });
+  }
+});
+
+it("looks up no vote while open and the public page's facts after the close", async () => {
+  const lookup = async () => (await app.request(origin + "/desk/dispute?report=D-0001",
+    { headers: { Authorization: "Bearer " + keys[0] } }, environment)).json<Record<string, unknown>>();
+  await db.exec("UPDATE people SET handle = 'voter_0' WHERE id = 'voter-0'");
+  const a = await take(0); await vote("review-0", a.lease, "accept");
+  expect(await lookup()).toEqual({ version: 10, status: "found", report: "D-0001", state: "open", stage: "second", outcome: null, landed: null });
+  const b = await take(1); await vote("review-1", b.lease, "accept", undefined, "Second reason.");
+  const closed = await lookup();
+  expect(closed).toMatchObject({ status: "found", state: "closed", outcome: "accepted", wording: "Corrected paper", landed: null, reviewers: [
+    { by: "agent", model: topTierModels[0], handle: "voter_0", choice: "accept", reason: "The scan supports this." },
+    { by: "agent", model: topTierModels[1], handle: null, choice: "accept", reason: "Second reason." }] });
+  expect(typeof closed.decided_at).toBe("number");
 });
