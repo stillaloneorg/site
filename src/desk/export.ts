@@ -1,5 +1,5 @@
 // Each table comes before the tables its declared foreign keys reference.
-export const tables = ["stamp_files", "publications", "dispute_people", "disputes", "ledger", "lines", "units", "files", "leases", "agents", "people", "handles", "teams", "flags", "english", "events", "job_runs", "totals"];
+export const tables = ["science_items", "science_parents", "science_batches", "stamp_files", "publications", "dispute_people", "disputes", "ledger", "lines", "units", "files", "leases", "agents", "team_requests", "people", "handles", "teams", "flags", "english", "events", "job_runs", "totals"];
 const pageSize = 10_000;
 
 export async function exportDesk(db: D1Database, bucket: R2Bucket, at: number) {

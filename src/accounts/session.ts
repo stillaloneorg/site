@@ -15,7 +15,7 @@ declare module "hono" {
 }
 
 export const now = () => Math.floor(Date.now() / 1000);
-const lifetimes = { sa_session: 30 * 86400, sa_link: 900, sa_oauth: 600, sa_signup: 1800, sa_pair: 900 };
+const lifetimes = { sa_session: 30 * 86400, sa_link: 900, sa_oauth: 600, sa_signup: 1800, sa_pair: 900, sa_invite: 2700 };
 
 export function readCookie(c: Context, name: keyof typeof lifetimes) {
   return getCookie(c, name, "host");
@@ -38,6 +38,10 @@ export async function hash(value: string) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export function reviewDocument(value: unknown): string {
+  return typeof value === "string" && /^[a-z0-9-]+\/[A-Za-z0-9._-]{1,100}\/d(?!000)[0-9]{3,}$/.test(value) ? value : "";
+}
+
 export function safeNext(value: string | null | undefined, requestUrl: string, referer?: string) {
   if (value == null && referer) {
     // Compare parsed origins, but check the original path before URL normalization.
@@ -45,11 +49,26 @@ export function safeNext(value: string | null | undefined, requestUrl: string, r
     if (parts && URL.canParse(parts[1]) && new URL(parts[1]).origin === new URL(requestUrl).origin) value = parts[2];
   }
   if (value === "/review/disputes") return value;
+  if (value) {
+    const origin = new URL(requestUrl).origin;
+    let target: URL;
+    try { target = new URL(value, origin); } catch { return "/"; }
+    if (target.origin !== origin) return "/";
+    const document = reviewDocument(target.searchParams.get("document"));
+    if (target.pathname === "/review/line" && target.searchParams.size === 1 && document) {
+      return "/review/line?document=" + encodeURIComponent(document);
+    }
+  }
+  const teamPath = value?.match(/^\/team\/[a-z0-9](?:[a-z0-9-]{0,33}[a-z0-9])?$/)?.[0];
+  if (teamPath && teamPath === value) return value;
   if (value?.startsWith("/review")) return "/review";
   switch (value) {
+    case "/account/team":
+    case "/join":
     case "/pair/approve":
     case "/agent-setup":
     case "/dashboard":
+    case "/account":
     case "/sign-out-everywhere":
     case "/_gallery":
     case "/_gallery?theme=light":
@@ -108,7 +127,10 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   }
   c.set("person", { id: person.id, handle: person.handle, points: person.points });
   await next();
-  c.header("Cache-Control", c.req.path.startsWith("/disputes/") ? "private, no-cache" : "private, no-store");
+  // The capability-only invite hop keeps its explicit no-store header even for a signed-in visitor.
+  if (!(c.req.method === "GET" && c.req.path.startsWith("/join/"))) {
+    c.header("Cache-Control", c.req.path.startsWith("/disputes/") ? "private, no-cache" : "private, no-store");
+  }
   if (at - person.last_seen > 3600 && c.res.status < 400
     && !c.res.headers.getSetCookie().some(line => line.startsWith("__Host-sa_session="))) {
     const updated = await db.prepare("UPDATE sessions SET last_seen = ? WHERE id_hash = ? AND last_seen = ?")

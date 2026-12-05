@@ -1,7 +1,7 @@
 import { env as bindings } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { postGuards } from "../src/accounts/routes";
-import { hash, randomId } from "../src/accounts/session";
+import { hash, now, randomId } from "../src/accounts/session";
 import { compare, type Item } from "../src/desk/compare";
 import { ask, send } from "../src/desk/leases";
 import { deleteAccount } from "../src/desk/people";
@@ -12,6 +12,7 @@ import { topTierModels } from "../src/science/rule";
 import { crashTestDummy, fileRow, fooFighter } from "./desk-fixtures";
 import { published } from "./dispute-fixtures";
 import { readers, translationFixtures } from "./translation-fixtures";
+import { intake } from "./science-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -442,7 +443,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
   for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/analytics", "/rankings",
-    "/sign-in", "/dashboard", "/agent-setup"]) {
+    "/sign-in", "/dashboard", "/agent-setup", "/account"]) {
     const response = await app.request(origin + path, undefined, mail);
     expect(response.status, path).toBe(200);
     expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
@@ -465,6 +466,35 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
   keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
   keep("/agent-setup", await browser.get("/agent-setup"));
+  keep("/account", await browser.get("/account"));
+  // Row 20: visit each state so the scan reaches every guarded team action.
+  keep("team: no team", await browser.get("/account/team"));
+  const owner = await DB.prepare("SELECT id FROM people WHERE handle = 'walker'").first<string>("id");
+  const teamMember = await import("../src/teams/membership");
+  const at = now();
+  const created = await teamMember.createTeam(DB, { actor: owner!, at, intent: "scan-create", name: "Scan Team", description: "", open: true });
+  expect(created.ok).toBe(true);
+  if (!created.ok) throw new Error(created.reason);
+  keep("team: sole founder", await browser.get("/account/team"));
+  await DB.prepare("INSERT INTO people (id, handle, joined_at, team, team_since) VALUES ('scan-member', 'scan_member', 0, ?, ?)").bind(created.team, at).run();
+  await DB.prepare("UPDATE teams SET open = 0 WHERE id = ?").bind(created.team).run();
+  await DB.prepare("INSERT INTO people (id, handle, joined_at) VALUES ('scan-asker', 'scan_asker', 0)").run();
+  await DB.prepare("INSERT INTO team_requests (person, team, asked_at) VALUES ('scan-asker', ?, ?)").bind(created.team, at).run();
+  keep("team: founder with request", await browser.get("/account/team"));
+  await DB.prepare("UPDATE teams SET founder = 'scan-member' WHERE id = ?").bind(created.team).run();
+  keep("team: member", await browser.get("/account/team"));
+  await DB.prepare("INSERT INTO teams (id, name, founder, open, invite) VALUES ('scan-target', 'Scan Target', 'scan-member', 0, 'AAAAAAAAAAAAAAAAAAAAAA')").run();
+  keep("team: public", await browser.get("/team/scan-target"));
+  await DB.prepare("INSERT INTO team_requests (person, team, asked_at) VALUES (?, 'scan-target', ?)").bind(owner, at).run();
+  keep("team: own request", await browser.get("/account/team"));
+  await DB.prepare("UPDATE teams SET open = 1 WHERE id = 'scan-target'").run();
+  keep("team: open list", await browser.get("/account/team"));
+  await DB.prepare("UPDATE people SET team_next = 'scan-target', team_next_from = ? WHERE id = ?").bind(at + 86400, owner).run();
+  keep("team: booked", await browser.get("/account/team"));
+  redirect(await browser.get("/join/AAAAAAAAAAAAAAAAAAAAAA"), "/join");
+  keep("team: invite booked", await browser.get("/join"));
+  await DB.prepare("UPDATE people SET team_next = NULL, team_next_from = NULL WHERE id = ?").bind(owner).run();
+  keep("team: invite join", await browser.get("/join"));
   const collection = "paper-lanterns", file = collection + "/notes", page = file + "/p001", document = file + "/d001";
   await DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
     VALUES (?, 'collection', 'open', ?, 'sample', 0)`)
@@ -514,15 +544,19 @@ it("No page holding a guarded form sends no-referrer", async () => {
     const job = await ask(DB, mail.SCANS, reviewer, origin, undefined);
     if (!("lease" in job) || !job.lease) throw new Error("Missing dispute lease");
     expect(await send(DB, mail.SCANS, reviewer, job.lease, undefined, undefined, undefined,
-      ["accept", "keep", "cannot_tell"][n], undefined, "Reviewer reason " + n)).toMatchObject({ status: "received" });
+      undefined, "Reviewer reason " + n, undefined, ["accept", "keep", "cannot_tell"][n])).toMatchObject({ status: "received" });
   }
   keep("/review/disputes/D-0001", await browser.get("/review/disputes/D-0001"));
+  await intake(undefined, "ships", "open");
+  await DB.exec("UPDATE science_items SET state = 'person', person_label = 'different' WHERE project = 'ships'");
+  keep("/review/science/ships/entry-1", await browser.get("/review/science/ships/entry-1"));
   keep("/terms", await browser.get("/terms"));
+  const patterns = [...guarded].map(path => ({ path, pattern: new RegExp("^" + path.split("/")
+    .map(part => part.startsWith(":") ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/") + "$") }));
   const reached = new Set<string>();
   for (const [label, response] of pages) {
     const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])
-      .map(action => action === "/review/disputes/D-0001" ? "/review/disputes/:ref" : action)
-      .filter(action => guarded.has(action));
+      .flatMap(action => patterns.filter(({ pattern }) => pattern.test(action)).map(({ path }) => path));
     if (!actions.length) continue;
     expect(response.headers.get("Referrer-Policy"), label).not.toBe("no-referrer");
     for (const action of actions) reached.add(action);

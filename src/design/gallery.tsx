@@ -104,7 +104,7 @@ export function gallery(c: Context) {
           <ConsentNotice offer={["analytics", "recordings"]} back="/about" sample />
         </section>
         <section class="wrap">
-          <link rel="stylesheet" href="/assets/static-pages/v1/pages.css" />
+          <link rel="stylesheet" href="/assets/static-pages/v2/pages.css" />
           <script defer src="/assets/static-pages/v1/pages.js" />
           <h2>Film</h2>
           <Film {...planFilm} />

@@ -1,3 +1,4 @@
+import { scienceFrame } from "../science/desk";
 import { Hono, type Context } from "hono";
 import { hash, now, type AccountEnv } from "../accounts/session";
 import { version } from "../agents/instructions";
@@ -82,7 +83,7 @@ desk.on("POST", ["/keep", "/send", "/return"], async c => {
   const { DB, SCANS } = c.env;
   const agent = c.var.deskAgent;
   if (c.req.path === "/desk/keep") return reply(c, await keep(DB, agent, lease));
-  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages, body?.choice, body?.wording, body?.reason));
+  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages, body?.result, body?.reason, body?.evidence, body?.choice, body?.wording));
   return reply(c, await returnLease(DB, agent, lease, body?.reason));
 });
 
@@ -105,5 +106,16 @@ desk.post("/dispute", async c => {
 });
 
 desk.get("/dispute", async c => reply(c, await lookup(c.env.DB, c.req.query("report") ?? "")));
+
+desk.get("/frame", async c => {
+  const frame = await scienceFrame(c.env.DB, c.var.deskAgent, c.req.query("item") ?? "", c.req.query("n") ?? "");
+  if (!frame) return reply(c, { status: "not_your_lease" });
+  const file = await c.env.SCANS.get(frame.object);
+  if (!file || file.customMetadata?.sha256 !== frame.scan_sha256) {
+    await file?.body.cancel();
+    return reply(c, { status: "scan_missing" });
+  }
+  return c.body(file.body, 200, { "Content-Type": file.httpMetadata?.contentType ?? "application/octet-stream" });
+});
 
 desk.all("*", c => c.json({ version, status: "not_found" }, 404));

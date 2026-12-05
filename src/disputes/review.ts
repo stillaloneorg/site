@@ -56,7 +56,7 @@ type Filed = { kind: string; before: string; proposal: string | null; remove?: t
 export async function disputePacket(db: D1Database, scans: R2Bucket, lease: string, origin: string, taken?: string) {
   const row = await db.prepare(`SELECT d.id, d.side, d.document, d.page, d.first, d.last,
     j.data ->> '$.language' AS language, f.detail, t.detail ->> '$.place' AS place,
-    coalesce(t.detail ->> '$.pin', t.id) AS pin, l.expires_at, u.scan_use, u.scan_sha256, u.holder_url
+    coalesce(t.detail ->> '$.pin', t.id) AS pin, l.expires_at, u.scan_use, coalesce(u.scan_read_sha256, u.scan_sha256) AS scan_sha256, u.holder_url
     FROM leases l JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
     JOIN disputes d ON d.id = t.detail ->> '$.report' JOIN events f ON f.id = d.filed
     JOIN units u ON u.id = d.page AND u.document = d.document JOIN projects j ON j.id = d.collection

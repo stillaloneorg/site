@@ -117,7 +117,7 @@ async function render(c: Ctx, options: { draft?: Draft; error?: string; uncertai
     {lang && <p class="dispute-language">{languageName(lang)} · <a href="/review/disputes?lang=">Change language</a></p>}
     {rows.length > 0 && rows.slice(0, 20).every(row => row.lock) && <p class="dispute-all-locked">No disputes you can review right now.</p>}
     <div class="dp-grid"><List rows={rows} totals={totals} lang={lang} skip={skip} selected={selected?.id} unavailable={unavailable} /><div class="dv" data-private>{content}</div></div></div></>;
-  return reviewPage(c, body, undefined, status, totals);
+  return reviewPage(c, body, undefined, status, undefined, totals);
 }
 export function disputeReviewRoutes(review: Hono<AccountEnv>) {
   review.get("/disputes", c => render(c));

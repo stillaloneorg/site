@@ -20,7 +20,7 @@ const state = () => db.prepare(`SELECT (SELECT count(*) FROM events) AS events,
   (SELECT count(*) FROM ledger) AS ledger`).first();
 const job = (agent = "review-0", project?: string) => ask(db, environment.SCANS, agent, origin, project);
 const vote = (agent: string, lease: string, choice = "keep", wording?: string, reason: unknown = "The scan supports this.") =>
-  send(db, environment.SCANS, agent, lease, undefined, undefined, undefined, choice, wording, reason);
+  send(db, environment.SCANS, agent, lease, undefined, undefined, undefined, undefined, reason, undefined, choice, wording);
 async function take(n: number, project?: string) {
   const result = await job("review-" + n, project);
   expect(result).toMatchObject({ status: "leased", kind: "dispute" });
@@ -99,6 +99,8 @@ it("pins one blind packet and scan for every place with only joins before the fi
   await fileReport(db, environment.SCANS, { agent: "join-agent" }, { request: randomId(16), ...target,
     side: "original", first: "l1", last: "l1", revision: 1, kind: "misread", proposal: "Other words", reason: "Before pin", evidence: "First", join: "D-0001" });
   for (let n = 0; n < 3; n++) {
+    // From place 3 the page has a reading copy: the packet's digest is the copy /desk/scan serves.
+    if (n === 2) await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind("f".repeat(64), target.page).run();
     const packet = await take(n);
     expect(Object.keys(packet).sort()).toEqual(["status", "lease", "expires_at", "kind", "report", "place", "side", "language",
       "document", "page", "lines", "problem", "wording", "proposal", "reason", "evidence", "joins", "answers", "scan", "scan_sha256"].sort());
@@ -106,7 +108,8 @@ it("pins one blind packet and scan for every place with only joins before the fi
       problem: "misread", wording: "Paper copper", proposal: "Corrected paper", joins: [{ reason: "Before pin", evidence: "First" }],
       answers: n === 2 ? ["accept", "keep", "uncertain", "cannot_tell"] : ["accept", "keep", "uncertain"] });
     expect(await rows("SELECT document FROM leases WHERE id = ?", packet.lease)).toEqual([{ document: "dispute/1" }]);
-    expect(await scan(db, "review-" + n, target.page)).toMatchObject({ object: "scans/" + target.page });
+    expect(await scan(db, "review-" + n, target.page))
+      .toEqual({ object: "scans/" + target.page + (n === 2 ? ".read" : ""), scan_sha256: packet.scan_sha256 });
     if (n === 0) await fileReport(db, environment.SCANS, { agent: "join-agent" }, { request: randomId(16), ...target,
       side: "original", first: "l1", last: "l1", revision: 1, kind: "misread", proposal: "Other words", reason: "After pin", join: "D-0001" });
     const again = await job("review-" + n); expect(again).toEqual({ ...packet, status: "lease_held" });
@@ -189,7 +192,7 @@ it("forwards desk vote fields and validates reasons and marked wording before wr
   await vote("review-1", b.lease, "keep");
   const c = await take(2);
   expect(await vote("review-2", c.lease, "cannot_tell", undefined, "")).toEqual({ status: "bad_submission", field: "reason" });
-  expect(await send(db, environment.SCANS, "review-2", c.lease, undefined, undefined, undefined, "cannot_tell"))
+  expect(await send(db, environment.SCANS, "review-2", c.lease, undefined, undefined, undefined, undefined, undefined, undefined, "cannot_tell"))
     .toEqual({ status: "bad_submission", field: "reason" });
 });
 
@@ -317,7 +320,7 @@ it("counts dispute awards on Overall only", async () => {
 });
 
 it("serves version ten and names the exact three eligible dispute models", () => {
-  expect(instructions).toContain("Version: 10\n");
+  expect(instructions).toContain("Version: 12\n");
   for (const model of topTierModels) expect(instructions).toContain(model);
 });
 
@@ -382,7 +385,7 @@ it("looks up no vote while open and the public page's facts after the close", as
     { headers: { Authorization: "Bearer " + keys[0] } }, environment)).json<Record<string, unknown>>();
   await db.exec("UPDATE people SET handle = 'voter_0' WHERE id = 'voter-0'");
   const a = await take(0); await vote("review-0", a.lease, "accept");
-  expect(await lookup()).toEqual({ version: 10, status: "found", report: "D-0001", state: "open", stage: "second", outcome: null, landed: null });
+  expect(await lookup()).toEqual({ version: 12, status: "found", report: "D-0001", state: "open", stage: "second", outcome: null, landed: null });
   const b = await take(1); await vote("review-1", b.lease, "accept", undefined, "Second reason.");
   const closed = await lookup();
   expect(closed).toMatchObject({ status: "found", state: "closed", outcome: "accepted", wording: "Corrected paper", landed: null, reviewers: [

@@ -34,7 +34,7 @@ async function vote(n: number, choice: string) {
   const job = await ask(db, environment.SCANS, "review-" + n, origin, undefined);
   if (!("lease" in job) || !job.lease) throw new Error("Missing dispute lease");
   return send(db, environment.SCANS, "review-" + n, job.lease, undefined, undefined, undefined,
-    choice, undefined, "Private reviewer reason " + n);
+    undefined, "Private reviewer reason " + n, undefined, choice);
 }
 async function waiting(extra: Record<string, unknown> = {}) {
   const ref = await file(extra);
