@@ -14,6 +14,7 @@ type Pull = {
   pull: { state: string; base: { repo: { full_name: string }; ref: string };
     head: { repo: { full_name: string }; sha: string }; changed_files: number };
   pages: File[][]; heads?: string[]; moveAfterProjectRead?: { read: number; sha: string };
+  later?: Partial<Pull["pull"]>;
 };
 type State = {
   token: string; userId: number; repository: string; pulls: Record<string, Pull>;
@@ -230,6 +231,17 @@ test("A head that moved after the check or after it was shown", t => {
   const result = f.run();
   refused(f, result, "head", 6);
   assert.equal(result.stdout, "");
+});
+
+test("A pull request closed or moved off main after the checks is refused", t => {
+  for (const later of [{ state: "closed" }, { base: { repo: { full_name: "stillaloneorg/index-staging" }, ref: "other" } },
+    { base: { repo: { full_name: "another/index" }, ref: "main" } }]) {
+    const f = fixture(t);
+    f.state.pulls["11"].later = later;
+    const result = f.run();
+    refused(f, result, "head", 6);
+    assert.equal(result.stdout, "");
+  }
 });
 
 test("A head moving after it is printed cannot pass the pinned merge", t => {

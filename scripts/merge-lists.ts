@@ -58,6 +58,10 @@ export async function mergeLists(argv: string[], env: NodeJS.ProcessEnv, out: (l
   }
   function api<T>(path: string): T { return JSON.parse(gh(["api", path])); }
   const prefix = `repos/${options.repository}`;
+  function onMain(pull: PullRequest) {
+    if (pull.state !== "open" || pull.base?.repo?.full_name !== options.repository || pull.base?.ref !== "main"
+      || pull.head?.repo?.full_name !== options.repository) fail("Expected an open pull request within the repository on main");
+  }
   function checkProject() {
     guard = "project";
     const content = api<{ encoding: string; content: string }>(`${prefix}/contents/projects/${project}.yaml?ref=main`);
@@ -80,8 +84,7 @@ export async function mergeLists(argv: string[], env: NodeJS.ProcessEnv, out: (l
       guard = "repository";
       const pullPath = `${prefix}/pulls/${number}`;
       const pull = api<PullRequest>(pullPath);
-      if (pull.state !== "open" || pull.base?.repo?.full_name !== options.repository || pull.base?.ref !== "main"
-        || pull.head?.repo?.full_name !== options.repository) fail("Expected an open pull request within the repository on main");
+      onMain(pull);
       const head = pull.head.sha;
       if (typeof head !== "string" || !/^[a-f0-9]{40}$/i.test(head)) fail("Invalid head SHA");
 
@@ -112,7 +115,9 @@ export async function mergeLists(argv: string[], env: NodeJS.ProcessEnv, out: (l
         fail("Expected a successful pull_request check.yml run on the checked head");
       }
       guard = "head";
-      if (api<PullRequest>(pullPath).head?.sha !== head) fail("Pull request head moved after the checks");
+      const final = api<PullRequest>(pullPath);
+      onMain(final);
+      if (final.head?.sha !== head) fail("Pull request head moved after the checks");
       out(`merge #${number} head ${head} lists ${files.length} check run ${run.id}`);
       checkProject();
       guard = "head";

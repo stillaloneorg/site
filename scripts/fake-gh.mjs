@@ -35,6 +35,7 @@ if (state.raw?.[path] !== undefined) {
     if (!value) reject();
     const heads = value.heads ?? [value.pull.head.sha];
     value.pull.head.sha = heads[Math.min(state.reads[path] - 1, heads.length - 1)];
+    if (value.later && state.reads[path] > 1) Object.assign(value.pull, value.later);
     answer(value.pull);
   } else if (files) {
     const pages = state.pulls[files[1]].pages;

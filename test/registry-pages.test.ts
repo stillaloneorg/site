@@ -110,6 +110,23 @@ it("Changing only a reading digest updates the unit and its timestamp", async ()
   ]);
 });
 
+it("Dropping a reading digest or a shown scan clears the unit's reading digest", async () => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const list = blueBookList();
+  gh.commit({ "us-bluebook.yaml": project("draft", "us-bluebook"), "us-bluebook/28921348.yaml": JSON.stringify(list) });
+  await syncRegistry(env, 100, gh.fetch);
+  delete (list.pages[0] as { read_sha256?: string }).read_sha256;
+  list.pages[1] = { page: 2, scan: "none", holder_url: list.pages[1].holder_url } as typeof list.pages[1];
+  gh.commit({ "us-bluebook/28921348.yaml": JSON.stringify(list) });
+  expect(await syncRegistry(env, 160, gh.fetch)).toBe(1);
+  expect(await rows("SELECT holder_page, scan_sha256, scan_read_sha256 FROM units WHERE holder_page < 3 ORDER BY holder_page"))
+    .toEqual([
+      { holder_page: 1, scan_sha256: "b".repeat(64), scan_read_sha256: null },
+      { holder_page: 2, scan_sha256: null, scan_read_sha256: null },
+    ]);
+});
+
 it("Changing only page holder fields leaves units unchanged", async () => {
   const env = await registryEnv();
   const gh = new FakeGitHub();
