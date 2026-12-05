@@ -67,7 +67,7 @@ export async function disputePacket(db: D1Database, scans: R2Bucket, lease: stri
   if (!row) return { status: "not_found" } as const;
   const filed: Filed = JSON.parse(row.detail);
   const { results: joins } = await db.prepare(`SELECT detail ->> '$.reason' AS reason, detail ->> '$.evidence' AS evidence
-    FROM events WHERE kind = 'dispute' AND action = 'joined' AND item = ? AND id < ? ORDER BY id`)
+    FROM events INDEXED BY events_dispute_joins WHERE kind = 'dispute' AND action = 'joined' AND item = ? AND id < ? ORDER BY id`)
     .bind(String(row.id), row.pin).all<{ reason: string; evidence: string | null }>();
   const source = row.side === "english" ? await publishedPassage(db, scans, row) : null;
   if (source && "status" in source) return { status: "not_found" } as const;

@@ -44,7 +44,7 @@ it("creates the dispute schema and uses the three lookup indexes", async () => {
     expect(await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table)).toEqual([{ name: table }]);
   }
   for (const [table, index] of [["disputes", "disputes_open"], ["disputes", "disputes_agents"], ["disputes", "disputes_closed"], ["disputes", "disputes_page"],
-    ["dispute_people", "dispute_people_person"], ["events", "events_dispute_agent"]]) {
+    ["dispute_people", "dispute_people_person"], ["events", "events_dispute_agent"], ["events", "events_dispute_joins"]]) {
     expect((await rows("SELECT name FROM pragma_index_list(?)", table)).map(r => r.name)).toContain(index);
   }
   expect((await rows("SELECT name FROM pragma_table_info('english')")).map(r => r.name)).toContain("correction");
@@ -52,6 +52,9 @@ it("creates the dispute schema and uses the three lookup indexes", async () => {
     ["SELECT count(*) FROM events WHERE kind = 'dispute' AND agent = 'filer-agent' AND action IN ('filed', 'joined') AND at >= unixepoch() - unixepoch() % 86400", "events_dispute_agent"],
     ["SELECT * FROM disputes WHERE document = 'paper/slips/d001' AND page = 'paper/slips/p011' AND side = 'original' AND state = 'open'", "disputes_page"],
     ["SELECT * FROM dispute_people WHERE person = 'filer' ORDER BY at", "dispute_people_person"],
+    // The joins of one report, read by the packet and the public page, never walk every dispute event.
+    ["SELECT at, agent, detail FROM events WHERE kind = 'dispute' AND item = '42' AND action = 'joined' ORDER BY id", "events_dispute_joins (item=?)"],
+    ["SELECT detail FROM events WHERE kind = 'dispute' AND action = 'joined' AND item = '42' AND id < 900 ORDER BY id", "events_dispute_joins (item=?"],
   ]) expect(JSON.stringify(await rows("EXPLAIN QUERY PLAN " + sql))).toContain(index);
   // The agents' choice never reads a report that waits for a person.
   expect(JSON.stringify(await db.prepare("EXPLAIN QUERY PLAN " + disputeChoiceSql).bind(null, "filer-agent").all())).toContain("disputes_agents");

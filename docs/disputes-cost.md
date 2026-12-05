@@ -32,6 +32,7 @@ The filing reads the settled page twice through R2 (both raw readings of revisio
 - My reports and the Dashboard notice each make one read through `dispute_people_person` (`INDEXED BY`). They are newest first, with seven rows and three rows.
 - The agents' choice (`disputeChoiceSql`, on every `/desk/ask` of a top-tier agent) reads through `disputes_agents` (`INDEXED BY`), which holds only open reports an agent can take; a report waiting for a person is never read. Measured in the fix round with a throwaway test (`meta.rows_read`): 3 rows with 1, 201 or 1,001 reports waiting for a person, 7 with one takeable report among them [measured]. The build's version, through `disputes_open`, read 3, 203 and 1,003 rows (build review, section 3); at 1,000 top-tier agents asking once a minute with 100 reports waiting for people that was about 4.3 billion rows a month [estimated].
 - The minute totals read the last 50 closures once, through `disputes_closed` (`INDEXED BY`), for all five outcome figures. The whole totals snapshot read 223 rows at 1,000 closed reports and 223 at 10,000 [measured], about 9.6 million rows a month at any number of closures [estimated]. The build's version had no index and five copies of the sample: about 15,000 rows a minute at 1,000 closed reports, or 21.6 million a day [measured by the build review], not the 1.4 million this file first estimated.
+- A report's joins (the review packet on every take and `lease_held` ask, and every view of `/disputes/D-…`) are read through `events_dispute_joins` (`INDEXED BY`), keyed by report number: `SEARCH events USING INDEX events_dispute_joins (item=?)`, and `(item=? AND id<?)` for the packet's pin, with no sort [local plan, SQLite 3.54]. Before this index both reads planned as `SEARCH events USING INDEX sqlite_autoindex_events_1 (kind=?)` with a temporary B-tree, reading every dispute event on each call (recheck of 2026-12-05, Astra #9). The request table above was measured before the index, so its packet and public page rows include that walk over the fixture's few dispute events; they were not measured again.
 - `disputes_open` and `disputes_waiting` still count every open report each minute, with a primary-key read of its collection (open or paused only) and one index probe for a held page: about 6 rows per open report per minute [measured: 60,072 rows with 10,001 open reports]. At 100 open reports that is about 26 million rows a month [estimated]. Reports close once reviewed, so the open count stays small.
 
 ## Bytes and Lighthouse
@@ -53,13 +54,13 @@ The filing reads the settled page twice through R2 (both raw readings of revisio
 | --- | ---: | ---: | --- |
 | as built (`fetchpriority="high"` on the scan) | 94 | 3.0 s | the scan |
 | no `fetchpriority` | 95 | 2.9 s | the scan |
-| `fetchpriority="low"` (this round) | 99 | 1.9 s | the scan |
+| `fetchpriority="low"` (first fix round, reverted) | 99 | 1.9 s | the scan |
 
-The scan is the full-size page, as on `/review/line` (whose exception P204 covers that page only). Lowering its priority lets the four stylesheets load first. Part of the gain comes from how Lighthouse's simulation schedules a low-priority request, so staging must confirm it with a real scan behind sign-in. A display-size reading copy (`add-blue-book-images`) is the lasting fix.
+The `low` figure is not a gain. Lighthouse's simulated LCP leaves out images fetched at Low priority, so the scan's download simply dropped out of the estimate (recheck of 2026-12-05). The scan is back at `fetchpriority="high"`, as on `/review/line`, and 3.0 s is the honest local figure. The scan here is still the full-size page. The fix is the 1000 px page copy that `/review/line` already uses on `main` (decision 240): the base → main merge routes the dispute scan through it, and Lighthouse mobile on staging is owed then.
 
 The decided page loses accessibility points on the drawn accepted chip's contrast. The report page loses them on the drawn heading level (`differences.md` of the build).
 
 ## Owed
 
-- Staging: the same requests on remote D1, and Lighthouse mobile on `/review/disputes/D-…` behind sign-in with a real scan, before merge (LCP must stay under 2.5 s).
-- Corrections, the Document form and marks, verifiers and `reread`: these come with row 16 (decision 228).
+- Staging: the same requests on remote D1, and Lighthouse mobile on `/review/disputes/D-…` behind sign-in with a real scan on its page copy, at the base → main merge (three runs, median; LCP at most 2.5 s and score at least 95 with the scan at High).
+- Corrections, the Document form and marks, verifiers and `reread`: these come with row 16 (decision 262).

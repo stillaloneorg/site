@@ -37,3 +37,5 @@ CREATE TABLE dispute_people (
 );
 CREATE INDEX dispute_people_person ON dispute_people(person, at);
 CREATE INDEX events_dispute_agent ON events(agent, at) WHERE kind = 'dispute';
+-- The joins of one report, read by the review packet and the public page.
+CREATE INDEX events_dispute_joins ON events(item, id) WHERE kind = 'dispute' AND action = 'joined';

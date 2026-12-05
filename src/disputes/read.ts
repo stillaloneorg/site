@@ -76,7 +76,7 @@ export async function answers(db: D1Database, r: Report, identities: boolean) {
     .map(({ detail, ...identity }) => ({ ...JSON.parse(detail) as Answer, ...identity }));
 }
 export async function additions(db: D1Database, r: Report) {
-  return (await db.prepare(`SELECT at, agent, detail FROM events
+  return (await db.prepare(`SELECT at, agent, detail FROM events INDEXED BY events_dispute_joins
     WHERE kind = 'dispute' AND item = ? AND action = 'joined' ORDER BY id`)
     .bind(String(r.id)).all<{ at: number; agent: string | null; detail: string }>()).results;
 }

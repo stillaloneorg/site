@@ -58,7 +58,7 @@ async function Evidence(c: Ctx, r: Report, lang: string) {
   const scan = "/review/scan?" + new URLSearchParams({ dispute: reportRef(r.id), page: r.page, v: r.scan_sha256 ?? "", lang });
   return <div class="dv-evid" data-private><div class="scan">
     {r.scan_use !== "shown" ? <div class="dv-hold"><p>This page's scan is on the holder's site.</p>{r.holder_url && <a href={r.holder_url} rel="noopener noreferrer" target="_blank">Open page {r.holder_page} there</a>}</div>
-      : <><input type="checkbox" id="dispute-zoom" class="sr-only dispute-zoom" aria-label="Zoom" /><span class="scan-tag">Scan crop</span><div class="scan-vp" style={"--f:" + ((Number(r.first.slice(1)) - .5) / source.count).toFixed(3)}><img src={scan} alt="Page scan" fetchpriority="low" /></div>
+      : <><input type="checkbox" id="dispute-zoom" class="sr-only dispute-zoom" aria-label="Zoom" /><span class="scan-tag">Scan crop</span><div class="scan-vp" style={"--f:" + ((Number(r.first.slice(1)) - .5) / source.count).toFixed(3)}><img src={scan} alt="Page scan" fetchpriority="high" /></div>
         <div class="scan-tools"><label class="tool" for="dispute-zoom"><ZoomIcon /><span class="tl">Zoom</span></label><button type="button" class="tool" popovertarget="dispute-whole" aria-label="Whole page"><PageIcon /><span class="tl">Whole page</span></button></div>
         <div popover="auto" id="dispute-whole" class="overlay" role="dialog" aria-label="Whole page"><div class="ovl-h"><div><h2>Whole page</h2><p>{passageRef(r)}</p></div>
           <button type="button" class="ib" popovertarget="dispute-whole" popovertargetaction="hide" aria-label="Close">×</button></div>
