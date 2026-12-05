@@ -119,7 +119,7 @@ function equalVote(left: string, right: string) {
     AND (${left}.detail ->> '$.choice' <> 'uncertain' OR ${left}.detail ->> '$.wording' IS ${right}.detail ->> '$.wording')`;
 }
 
-function award(db: D1Database, key: string, work: Work, action: "vote" | "closed") {
+function award(db: D1Database, key: string, work: Work, action: "closed") {
   const verdict = work === "dispute_accepted" ? "accept" : undefined;
   if (acceptance(work, { kind: "dispute", action, verdict }) !== "now") return [];
   return [db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
@@ -151,7 +151,6 @@ function voteEffects(db: D1Database, key: string, report: number, personVote: bo
       WHERE d.id = previous.id AND v.kind = 'dispute' AND v.idem_key = ?1`).bind(key, report),
     db.prepare(`INSERT OR IGNORE INTO dispute_people (dispute, person, role, agent, at)
       SELECT CAST(item AS INTEGER), person, 'voter', agent, at FROM events WHERE kind = 'dispute' AND idem_key = ?`).bind(key),
-    ...award(db, key, "dispute_review", "vote"),
     db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, team, collection, document, item, ref, detail)
       SELECT v.at, 'dispute', 'closed', ?2, v.person, v.agent, v.family, v.model, v.team, d.collection, d.document,
         CAST(d.id AS TEXT), CAST(v.id AS TEXT), json_patch(json_object('report', d.id,
@@ -168,7 +167,19 @@ function voteEffects(db: D1Database, key: string, report: number, personVote: bo
       closed = e.id, closed_at = e.at FROM events e WHERE disputes.id = ?1 AND e.kind = 'dispute' AND e.idem_key = ?2`)
       .bind(report, closeKey),
     ...award(db, closeKey, "dispute_accepted", "closed"),
+    ...reviewAwards(db, closeKey),
   ];
+}
+
+// P290: every vote of the report is paid by its close, so no award names a reviewer while the report is open.
+function reviewAwards(db: D1Database, closeKey: string) {
+  if (acceptance("dispute_review", { kind: "dispute", action: "vote" }) !== "on_settlement") return [];
+  return [db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
+    SELECT c.id, v.id, p.id, ${effectiveTeam("c.at")}, 'dispute_review', c.collection, c.item, ?2,
+      strftime('%Y-%m', c.at, 'unixepoch'), c.at, 'counted'
+    FROM events c JOIN disputes d ON d.id = CAST(c.item AS INTEGER)
+    JOIN events v ON v.id IN (d.vote_1, d.vote_2, d.third, d.vote_3) JOIN people p ON p.id = v.person
+    WHERE c.kind = 'dispute' AND c.idem_key = ?1 AND p.project = 0`).bind(closeKey, pointsPerUnit("dispute_review"))];
 }
 
 const sendFrom = `${leaseFrom}

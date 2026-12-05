@@ -218,7 +218,10 @@ it("closes equal votes and matching third answers, compares uncertain wording ex
     row = (await rows("SELECT * FROM disputes WHERE id = ?", index + 1))[0];
     expect(row).toMatchObject({ state: outcome ? "closed" : "open", outcome, changes: outcome ? Number(outcome !== "kept") : null, landed: null });
     if (outcome) {
-      const [closed] = await rows("SELECT detail FROM events WHERE kind = 'dispute' AND action = 'closed' AND item = ?", String(index + 1));
+      const [closed] = await rows("SELECT id, at, detail FROM events WHERE kind = 'dispute' AND action = 'closed' AND item = ?", String(index + 1));
+      // P290: each review is paid by the close, at the close's time, once per vote.
+      expect(await rows("SELECT event, person, at FROM ledger WHERE work = 'dispute_review' AND unit = ? ORDER BY person", String(index + 1)))
+        .toEqual(["voter-0", "voter-1", ...(cChoice ? ["voter-2"] : [])].map(person => ({ event: closed.id, person, at: closed.at })));
       expect(JSON.parse(String(closed.detail))).toMatchObject({ report: index + 1, outcome,
         wording: outcome === "accepted" ? "Corrected paper" : outcome === "uncertain" ? bWords : null,
         changes: Number(outcome !== "kept") });
@@ -228,7 +231,8 @@ it("closes equal votes and matching third answers, compares uncertain wording ex
     if (!outcome) {
       expect(row.third).not.toBeNull(); expect(row.vote_3).toBeNull();
       expect(await job("review-2", collection)).not.toMatchObject({ kind: "dispute" });
-      expect(await rows("SELECT points FROM ledger WHERE work = 'dispute_review' AND unit = ? AND person = 'voter-2'", String(index + 1))).toEqual([{ points: 10 }]);
+      // P290: no review is paid while the report waits for a person, so Rankings name no reviewer before the close.
+      expect(await rows("SELECT person FROM ledger WHERE work = 'dispute_review' AND unit = ?", String(index + 1))).toEqual([]);
     }
   }
 });
@@ -270,7 +274,11 @@ it("lets a person decide place three once, checks the third id, ownership and En
   expect(await state()).toEqual(deletedState);
   await db.exec("UPDATE people SET deleted_at = NULL WHERE id = 'person'");
   const input = decision(third, { choice: "accept" });
+  expect(await rows("SELECT id FROM ledger WHERE work = 'dispute_review' AND unit = '1'")).toEqual([]);
   expect(await decideDispute(db, input)).toEqual({ status: "closed", outcome: "accepted" });
+  // P290: the close pays the three agents' owners and the person, each once.
+  expect(await rows("SELECT person, points FROM ledger WHERE work = 'dispute_review' AND unit = '1' ORDER BY person"))
+    .toEqual(["person", "voter-0", "voter-1", "voter-2"].map(person => ({ person, points: 10 })));
   const before = await state(); expect(await decideDispute(db, input)).toEqual({ status: "closed", outcome: "accepted" });
   expect(await decideDispute(db, decision(third, { person: "other-person" }))).toEqual({ status: "already_closed" }); expect(await state()).toEqual(before);
   expect(await rows("SELECT work, points FROM ledger WHERE person = 'person'")).toEqual([{ work: "dispute_review", points: 10 }]);
