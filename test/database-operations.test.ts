@@ -107,7 +107,7 @@ it("The export can be read back into an empty database", async () => {
     for (const line of ndjson.trimEnd().split("\n")) {
       const row = JSON.parse(line);
       const columns = Object.keys(row);
-      await db.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?")})`)
+      await db.prepare(`INSERT INTO ${table} (${columns.map(column => `"${column}"`).join(",")}) VALUES (${columns.map(() => "?")})`)
         .bind(...Object.values(row)).run();
     }
     expect(await rows(`SELECT * FROM ${table} ORDER BY 1`)).toEqual(original[table]);
@@ -212,7 +212,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
       for (const line of ndjson.trimEnd().split("\n")) {
         const row = JSON.parse(line);
         const columns = Object.keys(row);
-        await db.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?")})`)
+        await db.prepare(`INSERT INTO ${table} (${columns.map(column => `"${column}"`).join(",")}) VALUES (${columns.map(() => "?")})`)
           .bind(...Object.values(row)).run();
       }
       expect(await rows(`SELECT * FROM ${table}`)).toHaveLength(saved.tables[table]);

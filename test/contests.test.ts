@@ -595,6 +595,36 @@ describe("3.2 Import", () => {
     await refusedRound(setup, { ...roundFile(setup, "empty") });
   });
 
+  // mutation: let paused go to scored
+  it("A paused round resumes to preparing or scoring and nothing else", async () => {
+    const setup = await frozenContest();
+    await putRound(setup, "paused");
+    await putRound(setup, "preparing");
+    expect(await mirroredRound()).toMatchObject({ phase: "preparing", refused: null });
+    await putRound(setup, "paused");
+    await putRound(setup, "scoring");
+    expect(await mirroredRound()).toMatchObject({ phase: "scoring", refused: null });
+
+    const project = projectId + "-other", path = `rounds/${project}/round-001.json`;
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      SELECT ?, kind, state, json_set(data, '$.id', ?), "commit", changed_at FROM projects WHERE id = ?`)
+      .bind(project, project, projectId).run();
+    await db.prepare(`INSERT INTO contest_entries (project, pr, data, "commit")
+      SELECT ?, pr, data, "commit" FROM contest_entries WHERE project = ?`).bind(project, projectId).run();
+    await db.prepare(`INSERT INTO contest_heads (pr, head, base, state, closed_at, project, kit, author_id, observed_at)
+      SELECT pr, head, base, state, closed_at, ?, kit, author_id, observed_at FROM contest_heads WHERE project = ?`)
+      .bind(project, projectId).run();
+    await setup.gh.commit({ [path]: JSON.stringify({ ...roundFile(setup, "paused"), project }) });
+    await sync(setup, close + 120);
+    const previous = await db.prepare('SELECT data, "commit" FROM contest_rounds WHERE project = ? AND round = 1')
+      .bind(project).first();
+    expect(previous).toBeTruthy();
+    await setup.gh.commit({ [path]: JSON.stringify({ ...roundFile(setup, "scored"), project }) });
+    await expect(sync(setup, close + 180)).rejects.toThrow(/^contest_invalid$/);
+    expect(await db.prepare('SELECT data, "commit", refused FROM contest_rounds WHERE project = ? AND round = 1')
+      .bind(project).first()).toEqual({ ...previous, refused: "contest_invalid" });
+  });
+
   // mutation: replace the saved data and commit with a refused version.
   it("A refusal preserves the last valid copy and stores only a fixed refusal code", async () => {
     const setup = await createContest(), previous = await mirroredRound();
@@ -757,6 +787,19 @@ describe("3.3 Events", () => {
     expect(await rows("SELECT count(*) AS n FROM events WHERE kind = 'work' AND action = 'contest'")).toEqual([{ n: 3 }]);
     expect((await milestones()).filter(row => row.action === "frozen")).toHaveLength(1);
     expect(await rows("SELECT * FROM ledger")).toEqual([]);
+  });
+
+  // mutation: revisit every saved round for events
+  it("A round imported before the last successful run is not revisited for events", async () => {
+    const setup = await observedContest(), before = await eventsSnapshot();
+    const value = { ...roundFile(setup, "scored"), round: 2 };
+    value.standings.champion.round = 2;
+    const observed = (await db.prepare("SELECT observed_at FROM contest_cursor WHERE id = 1").first<number>("observed_at"))!;
+    await db.prepare(`INSERT INTO contest_rounds (project, round, phase, close, kit_sha256, data, "commit", imported_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(projectId, value.round, value.phase, close, value.kit_sha256, JSON.stringify(value), setup.gh.head, observed - 1).run();
+    await sync(setup, close + 180);
+    expect(await eventsSnapshot()).toEqual(before);
   });
 
   // mutation: emit milestones only when a round file changed in the current run.

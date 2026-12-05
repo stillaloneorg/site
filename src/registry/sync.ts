@@ -1,5 +1,5 @@
 import { parse } from "yaml";
-import { registryClient } from "./github";
+import { registryClient, repositoryFor } from "./github";
 import { effectivePage, validatePageList, validateProject, type PageList, type ProjectFile } from "./validate";
 
 type Client = Awaited<ReturnType<typeof registryClient>>;
@@ -13,7 +13,7 @@ export async function projectOpen(db: D1Database, id: string): Promise<boolean> 
   return await db.prepare("SELECT state FROM projects WHERE id = ?").bind(id).first("state") === "open";
 }
 
-async function firstParents(client: Client, base: string | null, head: string) {
+export async function firstParents(client: Client, base: string | null, head: string) {
   const history = await client.history(base, head);
   const parents = new Map(history.map(c => [c.sha, c.parents[0]?.sha ?? null]));
   const chain: string[] = [];
@@ -136,7 +136,7 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
 }
 
 export async function syncRegistry(env: SyncEnv, at: number, fetchFn = fetch): Promise<number> {
-  const client = await registryClient(env, fetchFn);
+  const client = await registryClient(env, { repository: repositoryFor(env.ENVIRONMENT), folder: "projects" }, fetchFn);
   const head = await client.head();
   let parent = await env.DB.prepare('SELECT "commit" FROM registry_cursor WHERE id = 1').first<string>("commit");
   if (parent === head) return 0;
