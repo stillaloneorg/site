@@ -167,7 +167,8 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 
 | Area | Files |
 | --- | --- |
-| Page, health route and indexing header | `src/index.tsx` |
+| Page and health route | `src/index.tsx` |
+| Indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
 | Design tokens | `public/assets/v3/tokens.css` (`v1` and `v2` stay for cached pages) |
 | Site stylesheet and font faces | `public/assets/v3/site.css` (`public/assets/v2/site.css` stays for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
@@ -220,6 +221,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Description column contract, public-copy predicate and place codes | `src/discovery/fields.ts`, `src/discovery/places.ts` |
 | Browse summary schema and tests | `migrations/0019_discoverability.sql`, `test/discoverability.test.ts` |
 | Temporary description columns in test databases | `test/helpers/description-columns.ts`, `test/apply-migrations.ts` |
+| Sightings hub, browse and case pages | `src/discovery/pages.tsx`, the `// add-discoverability` block of `src/index.tsx` |
+| Sightings stylesheet | `public/assets/sightings/v1/sightings.css` |
+| Approved Sightings drawing | `docs/mockups/sightings.html` |
+| Discoverability reads, writes and cost | `docs/discoverability-cost.md` |
 | Local commands and dependencies | `package.json`, `package-lock.json` |
 | CI and the commit sign-off check | `.github/workflows/ci.yml`, `scripts/check-signoff.sh` |
 | Staging deployment | `.github/workflows/deploy-staging.yml` |
