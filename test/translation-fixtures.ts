@@ -48,7 +48,8 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
   }
 
   async function addPage(page: Page, [a, b]: readonly [string, string | null], openCount = 0, at = 100,
-    described?: { leases: [string, string]; pages: { page: Page; texts: [string, string] }[]; description: Record<string, string> }) {
+    described?: { leases: [string, string]; pages: { page: Page; texts: [string, string] }[];
+      description: Record<string, unknown> | [Record<string, unknown>, Record<string, unknown>] }) {
     async function read(text: string, agent: string, time: number, comparison?: { reading: number; items: Item[] }) {
       const side = comparison ? 1 : 0, lease = described?.leases[side] ?? randomId(16);
       if (!described || page.page === described.pages[0].page.page) {
@@ -71,7 +72,8 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
           SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, ?, ?, ? FROM agents WHERE id = ?`)
           .bind(time, lease + ":ended", lease, page.collection, page.document,
             JSON.stringify({ texts: object, pages: Object.fromEntries(texts.map(p => [p.page, p.sha256])),
-              ...(described ? { description: described.description } : {}) }), agent).run();
+              ...(described ? { description: Array.isArray(described.description)
+                ? described.description[side] : described.description } : {}) }), agent).run();
       }
       return recordReading(db, { page: page.page, agent, attempt: lease + ":" + page.page,
         at: time, result: "passed_checks", comparison });

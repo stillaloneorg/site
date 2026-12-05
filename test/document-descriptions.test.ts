@@ -7,6 +7,7 @@ import {
   textCheck, titleFor, validDescription, type Description, type SettledDescription,
 } from "../src/desk/describe";
 import { topTier, topTierModels } from "../src/science/rule";
+import { moonDust } from "../src/desk/leases";
 import { copyDocuments } from "../src/archive/copies";
 import { readDescription } from "../src/archive/descriptions";
 import { hash, randomId } from "../src/accounts/session";
@@ -815,6 +816,256 @@ describe("document descriptions: pages", () => {
   });
 });
 
+
+describe("document descriptions: check job", () => {
+  const collection = "us-check-slips", file = collection + "/slips", document = file + "/d001";
+  const agreed = description({ doc_type: "report", sightings: "one", conclusion: "astronomical" });
+  const a = { ...agreed, printed_title: "Amber heading", issuer: "Amber office", summary: "Amber summary." };
+  const b = { ...agreed, printed_title: "Violet heading", issuer: "Violet office", summary: "Violet summary.", conclusion: "not_stated" };
+  let environment: Awaited<ReturnType<typeof registryEnv>>, archive: FakeArchive, checker: string;
+  const f = () => translationFixtures(() => environment);
+  const checkRow = () => db.prepare("SELECT * FROM description_checks WHERE document = ?").bind(document)
+    .first<{ pins: string; a_event: number; b_event: number; check: number | null; ready_at: number | null }>();
+  const awards = () => rows("SELECT person, unit, points, status FROM ledger WHERE work = 'description_check'");
+  const snapshot = async () => ({
+    events: await rows("SELECT * FROM events ORDER BY id"), ledger: await rows("SELECT * FROM ledger ORDER BY id"),
+    leases: await rows("SELECT * FROM leases ORDER BY id"), check: await checkRow(),
+  });
+  async function tick(at = 2_000_000_000) {
+    await db.prepare(`INSERT INTO job_runs (job, last_attempt, last_success, outcome) VALUES ('registry', ?, ?, 'ok')
+      ON CONFLICT(job) DO UPDATE SET last_attempt = excluded.last_attempt, last_success = excluded.last_success`)
+      .bind(at, at).run();
+    await publish(environment, at, archive.fetch, 0);
+  }
+  async function source() {
+    const project = await f().project(collection, "en"), doc = await f().document(project, 1, 2);
+    const pages = doc.pages.map((page, i) => ({ page, texts: ["Report of lights. Sheet " + (i + 1),
+      "Report of lights. Sheet " + (i + 1)] as [string, string] }));
+    for (const page of pages) await f().addPage(page.page, page.texts, 0, 100, {
+      leases: ["check-reader-a", "check-reader-b"], pages, description: [a, b],
+    });
+    await db.prepare('INSERT INTO registry_files (path, blob, "commit") VALUES (?, ?, ?)')
+      .bind("projects/" + file + ".yaml", "b".repeat(40), "c".repeat(40)).run();
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+      VALUES ('check-cut', 'reader-a', ?, ?, 1, 1201, 2, 'cutting')`).bind(collection, file).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, item, n, detail)
+      VALUES (2, 'work', 'cutting', 'cut:check-cut', ?, ?, 1, ?)`)
+      .bind(collection, file, JSON.stringify({ documents: { [document]: [11, 12] }, retired: [] })).run();
+    await tick();
+    expect(await checkRow()).toMatchObject({ check: null, ready_at: null });
+    return { project, doc, pages };
+  }
+  beforeEach(async () => {
+    environment = await registryEnv();
+    environment.DESK_LIMIT = testEnv().DESK_LIMIT;
+    archive = new FakeArchive();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    for (const [i, model] of ["claude-opus-5-5", "gpt-6.2-sol"].entries()) {
+      await crashTestDummy("check-owner-" + i);
+      await db.prepare("UPDATE people SET handle = ? WHERE id = ?").bind("invented_reader_" + i, "check-owner-" + i).run();
+      await fooFighter("reader-" + (i ? "b" : "a"), "check-owner-" + i, i ? "gpt" : "claude", model);
+    }
+    await crashTestDummy("check-owner");
+    await db.prepare("UPDATE people SET handle = 'invented_checker' WHERE id = 'check-owner'").run();
+    checker = await f().agent("check-agent", "check-owner", "claude", "claude-fable-5-2");
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("Ineligible agents are not offered the check", async () => {
+    await source();
+    for (const [i, owner, model] of [
+      ["owner-a", "check-owner-0", "claude-fable-5-2"], ["owner-b", "check-owner-1", "claude-fable-5-2"],
+      ["model-a", "check-owner", "CLAUDE-OPUS-5-5"], ["model-b", "check-owner", "GPT-6.2-SOL"],
+      ["tier", "check-owner", "claude-sonnet-5-5"],
+    ]) {
+      const key = await f().agent("ineligible-" + i, owner, "claude", model);
+      await f().deskReply(key, "ask", { project: collection }, 200, "no_work");
+    }
+    expect(await f().deskReply(checker)).toMatchObject({ kind: "description_check", document });
+  });
+  it("A model changed during the lease is refused at the send", async () => {
+    await source(); const job = await f().deskReply(checker);
+    for (const model of ["CLAUDE-OPUS-5-5", "gpt-6.2-sol", "claude-sonnet-5-5"]) {
+      await db.prepare("UPDATE agents SET model = ? WHERE id = 'check-agent'").bind(model).run();
+      const before = await snapshot();
+      await f().deskReply(checker, "send", { lease: job.lease, description: agreed }, 409, "model_not_eligible");
+      expect(await snapshot()).toEqual(before);
+    }
+  });
+  it("The packet carries no reader's work", async () => {
+    const { pages } = await source();
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.famous_cases', json(?)) WHERE id = ?")
+      .bind('["Later Lake (1960)"]', collection).run();
+    const job = await f().deskReply(checker);
+    expect(job).toMatchObject({ kind: "description_check", document, project: collection, language: "en", named_cases: [] });
+    expect(job.pages).toEqual(pages.map(p => ({ page: p.page.page, text: p.texts[0] })));
+    expect(Object.keys(job).sort()).toEqual(["document", "expires_at", "kind", "language", "lease", "named_cases", "pages",
+      "project", "status", "version"].sort());
+    const json = JSON.stringify(job);
+    for (const value of [a.printed_title, a.issuer, a.summary, b.printed_title, b.issuer, b.summary,
+      "invented_reader_0", "invented_reader_1", "check-owner-0", "check-owner-1", "reader-a", "reader-b",
+      "claude-opus-5-5", "gpt-6.2-sol", "claude", "gpt"]) expect(json).not.toContain(value);
+    for (const key of ["evidence", "raw", "choices", "settlers", "revision", "rule", "scan", "a", "b",
+      "owner", "model", "family", "description"]) expect(job).not.toHaveProperty(key);
+    for (const page of job.pages!) expect(Object.keys(page).sort()).toEqual(["page", "text"]);
+  });
+  it("The check settles a split with one reader", async () => {
+    await source(); const job = await f().deskReply(checker);
+    const sent = await f().deskReply(checker, "send", { lease: job.lease, description: agreed }, 200, "received");
+    expect(await awards()).toEqual([{ person: "check-owner", unit: document, points: 3, status: "counted" }]);
+    const row = (await checkRow())!;
+    const event = await db.prepare("SELECT kind, action, person, model, detail FROM events WHERE id = ?")
+      .bind(row.check).first<{ kind: string; action: string; person: string; model: string; detail: string }>();
+    expect(event).toMatchObject({ kind: "lease", action: "submitted", person: "check-owner", model: "claude-fable-5-2" });
+    expect(JSON.parse(event!.detail)).toEqual({ description: agreed });
+    expect(row.ready_at).not.toBeNull(); expect(sent.receipt).toBeTypeOf("number");
+    expect(await rows("SELECT item, n, detail FROM events WHERE kind = 'work' AND action = 'description_check'"))
+      .toEqual([{ item: document, n: 1, detail: '{"result":"passed_checks"}' }]);
+    await tick(2_000_000_060);
+    expect(await rows("SELECT state FROM publications WHERE document = ?", document)).toEqual([{ state: "open" }]);
+    const tree = archive.writes.find(r => r.url.pathname.endsWith("/git/trees"))!.body as { tree: { path: string; content: string }[] };
+    const text = tree.tree.find(p => p.path.endsWith(".description.md"))!.content;
+    const line = text.split("\n").find(l => l.startsWith("x-stillalone-facts: "))!;
+    expect(JSON.parse(line.slice("x-stillalone-facts: ".length)).conclusion).toBe("astronomical");
+  });
+  it("ask orders second reads, English, checks and first reads", async () => {
+    const { project } = await source();
+    const second = await f().document(project, 2, 1);
+    await f().addPage(second.pages[0], ["Waiting second read", null], 0, 10);
+    const englishProject = await f().project("pt-check-order", "pt"), english = await f().settled(englishProject);
+    const first = await f().document(project, 3, 1);
+    for (const [i, kind, document] of [
+      ["second", "second_reading", second.document], ["english", "translation", english.document],
+      ["check", "description_check", file + "/d001"], ["first", "reading", first.document],
+    ]) {
+      const key = await f().agent("order-" + i, "check-owner", "gpt", "gpt-6.2-astra");
+      const job = await f().deskReply(key);
+      expect(job).toMatchObject({ kind, document });
+    }
+  });
+  it("a project-account check agent earns no ledger row", async () => {
+    await source(); await db.prepare("UPDATE people SET project = 1 WHERE id = 'check-owner'").run();
+    const job = await f().deskReply(checker);
+    await f().deskReply(checker, "send", { lease: job.lease, description: agreed }, 200, "received");
+    expect(await awards()).toEqual([]); expect((await checkRow())!.ready_at).not.toBeNull();
+  });
+  it("a retried send pays once and returns the same receipt", async () => {
+    await source(); const job = await f().deskReply(checker), body = { lease: job.lease, description: agreed };
+    const first = await f().deskReply(checker, "send", body, 200, "received"), before = await snapshot();
+    for (let i = 0; i < 2; i++) expect(await f().deskReply(checker, "send", body, 200, "received")).toEqual(first);
+    expect(await snapshot()).toEqual(before); expect(await awards()).toHaveLength(1);
+  });
+  it("return refuses boundary and does not end the check", async () => {
+    await source(); const job = await f().deskReply(checker), before = await snapshot();
+    expect(await f().deskReply(checker, "return", { lease: job.lease, reason: "boundary" }, 400, "bad_submission"))
+      .toHaveProperty("field", "reason");
+    expect(await snapshot()).toEqual(before);
+  });
+  it.each(["unreadable", "out_of_time", "other"])("a returned agent is not offered the check again (%s)", async reason => {
+    await source(); const job = await f().deskReply(checker);
+    await f().deskReply(checker, "return", { lease: job.lease, reason }, 200, "returned");
+    await f().deskReply(checker, "ask", {}, 200, "no_work");
+    const other = await f().agent("next-check-agent", "check-owner", "claude", "claude-fable-5-2");
+    expect(await f().deskReply(other)).toMatchObject({ kind: "description_check", document });
+  });
+  it("an expired lease is swept and the check offered again", async () => {
+    await source(); const job = await f().deskReply(checker);
+    await db.prepare("UPDATE leases SET expires_at = unixepoch() - 1 WHERE id = ?").bind(job.lease).run();
+    expect(await moonDust(db, Math.floor(Date.now() / 1000))).toBe(1);
+    const next = await f().deskReply(checker);
+    expect(next.kind).toBe("description_check"); expect(next.lease).not.toBe(job.lease);
+    expect(await rows("SELECT action FROM events WHERE kind = 'lease' AND idem_key = ?", job.lease + ":ended"))
+      .toEqual([{ action: "expired" }]);
+  });
+  it("keep extends a check as a translation lease", async () => {
+    await source(); const job = await f().deskReply(checker);
+    const now = Math.floor(Date.now() / 1000);
+    await db.prepare("UPDATE leases SET expires_at = ? WHERE id = ?").bind(now + 600, job.lease).run();
+    const kept = await f().deskReply(checker, "keep", { lease: job.lease }, 200, "kept");
+    expect(kept.expires_at).toBeGreaterThanOrEqual(now + 1200);
+    expect((await f().deskReply(checker, "ask", {}, 409, "lease_held")).lease).toBe(job.lease);
+  });
+  it("a stale pin is not offered and a resumed ask reports source_changed", async () => {
+    const { doc } = await source(), page = doc.pages[0].page;
+    await db.prepare("UPDATE units SET settled_at = settled_at + 1 WHERE id = ?").bind(page).run();
+    await f().deskReply(checker, "ask", {}, 200, "no_work");
+    await db.prepare("UPDATE units SET settled_at = settled_at - 1 WHERE id = ?").bind(page).run();
+    const job = await f().deskReply(checker);
+    await db.prepare("UPDATE units SET settled_at = settled_at + 1 WHERE id = ?").bind(page).run();
+    expect(await f().deskReply(checker, "ask", {}, 409, "source_changed")).toHaveProperty("lease", job.lease);
+  });
+  it("a closed collection is not offered and invalidates a held check", async () => {
+    await source();
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+    await f().deskReply(checker, "ask", {}, 200, "no_work");
+    await db.prepare("UPDATE projects SET state = 'open' WHERE id = ?").bind(collection).run();
+    const job = await f().deskReply(checker);
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+    expect(await f().deskReply(checker, "ask", {}, 409, "source_changed")).toHaveProperty("lease", job.lease);
+    const before = await snapshot();
+    await f().deskReply(checker, "send", { lease: job.lease, description: agreed }, 409, "project_paused");
+    expect(await snapshot()).toEqual(before);
+  });
+  it.each(["pin", "use", "removed-page", "added-page", "reopened-pins", "reopened-a", "reopened-b"])(
+    "a changed source refuses the send without writes (%s)", async change => {
+      const { doc } = await source(), job = await f().deskReply(checker);
+      const page = doc.pages[0].page;
+      if (change === "pin") await db.prepare("UPDATE units SET settled_at = settled_at + 1 WHERE id = ?").bind(page).run();
+      if (change === "use") await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(page).run();
+      if (change === "removed-page") await db.prepare("UPDATE units SET document = ? WHERE id = ?").bind(file + "/d009", page).run();
+      if (change === "added-page") await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state,
+        opened_at, changed_at, text_use, settled_at) VALUES ('added-check-page', ?, ?, ?, 99, 'read_twice', 0, 0, 'publish', 100)`)
+        .bind(collection, document, file).run();
+      if (change === "reopened-pins") await db.prepare("UPDATE description_checks SET pins = '{}' WHERE document = ?").bind(document).run();
+      if (change === "reopened-a" || change === "reopened-b")
+        await db.prepare("UPDATE description_checks SET " + (change === "reopened-a" ? "a_event" : "b_event") + " = 0 WHERE document = ?")
+          .bind(document).run();
+      const before = await snapshot();
+      await f().deskReply(checker, "send", { lease: job.lease, description: agreed }, 409, "source_changed");
+      expect(await snapshot()).toEqual(before);
+    });
+  it("a current owner of either reader is refused at send", async () => {
+    await source(); const job = await f().deskReply(checker);
+    for (const owner of ["check-owner-0", "check-owner-1"]) {
+      await db.prepare("UPDATE agents SET owner = ? WHERE id = 'check-agent'").bind(owner).run();
+      const before = await snapshot();
+      await f().deskReply(checker, "send", { lease: job.lease, description: agreed }, 409, "same_owner");
+      expect(await snapshot()).toEqual(before);
+    }
+  });
+  it("a paused agent can send the check it holds", async () => {
+    await source(); const job = await f().deskReply(checker);
+    await db.prepare("UPDATE agents SET state = 'paused' WHERE id = 'check-agent'").run();
+    await f().deskReply(checker, "send", { lease: job.lease, description: agreed }, 200, "received");
+    expect(await awards()).toHaveLength(1);
+  });
+  it("a malformed check description writes nothing", async () => {
+    await source(); const job = await f().deskReply(checker), before = await snapshot();
+    expect(await f().deskReply(checker, "send", { lease: job.lease, description: { doc_type: 3 } }, 400, "bad_submission"))
+      .toHaveProperty("field", "description");
+    expect(await snapshot()).toEqual(before);
+  });
+  it("waiting checks use the oldest row, then document, and exclude live leases", async () => {
+    const { project } = await source();
+    for (const n of [2, 3]) {
+      const extra = await f().document(project, n, 1);
+      await f().addPage(extra.pages[0], ["Extra settled sheet", "Extra settled sheet"]);
+      await db.prepare(`INSERT INTO description_checks (document, collection, opened_at, pins, a_event, b_event)
+        SELECT ?, collection, ?, (SELECT json_group_object(id, settled_at) FROM units WHERE document = ?),
+          a_event, b_event FROM description_checks WHERE document = ?`)
+        .bind(extra.document, n === 3 ? 5 : 10, extra.document, document).run();
+    }
+    await db.prepare("UPDATE description_checks SET opened_at = 10 WHERE document = ?").bind(document).run();
+    const first = await f().deskReply(checker);
+    expect(first.document).toBe(file + "/d003");
+    expect(await rows("SELECT kind, document FROM leases WHERE id = ?", first.lease))
+      .toEqual([{ kind: "description_check", document: "description/" + first.document }]);
+    const second = await f().agent("ordered-check", "check-owner", "gpt", "gpt-6.2-astra");
+    expect((await f().deskReply(second)).document).toBe(document);
+    const third = await f().agent("ordered-check-last", "check-owner", "claude", "claude-fable-5-2");
+    expect((await f().deskReply(third)).document).toBe(file + "/d002");
+  });
+});
 
 describe("document descriptions: publication", () => {
   const collection = "us-description", file = collection + "/slips", document = file + "/d001";
