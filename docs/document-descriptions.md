@@ -64,6 +64,17 @@ Counted from the code [measured: read from `src/desk/leases.ts`, `src/desk/descr
 
 **Money:** none expected (design D-11). The one path that may cost is a top-tier `ask` walking waiting checks it may not take at a large backlog: cents to about $1.40 a month [estimated by analogy with `docs/translation-pipeline-cost.md`].
 
+## Document page against the budget (task 7.1) [measured, local]
+
+Lighthouse 13.7.0, mobile form factor, simulated throttling, headless Chrome, on Fred's Mac (2026-12-05, machine load average 40 to 70). The pages are the Worker's rendered HTML for the test fixture's published Portuguese document (one page, no scan), with and without `d001.description.md`, served with the repository's `public/assets`, three runs each, as `docs/archive-pages-cost.md` measured Review. Staging figures stay owed (task 6.1).
+
+| Page | HTML raw / gzip | Performance | LCP | CLS | TBT | Accessibility | Bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Described (opens on English) | 18,369 / 5,031 B | 99 to 100 | 1.5 to 1.7 s | 0 | 0 ms | 100 | 218,033 |
+| Not described (opens on the original) | 17,509 / 4,739 B | 98 to 99 | 1.7 to 2.3 s | 0 | 0 ms | 100 | 228,554 |
+
+A description adds 860 bytes of HTML (292 gzip), no request and no script; `archive/v2/archive.css` adds 20 bytes gzip over `v1`.
+
 ## Rollout of migration 0022
 
 `0022_document_descriptions.sql` renames `copies.title_en` to `printed_title`. The Worker before this change reads `title_en`, and this change's Worker reads `printed_title` and `description_checks`, so neither works on the other's schema. Order, in each environment:
