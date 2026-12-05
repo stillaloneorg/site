@@ -15,11 +15,11 @@ Steps marked **(Fred)** need his own sign-in; each is written in `docs/launch.md
 
 - [ ] 3.1 **(Fred)** Reviewed Terms with the company's legal name merged (P78, P36 "51"): row 25's launch check passes, the version is raised, `/terms` and a pending `/sign-up` match, a person reads the text.
 - [ ] 3.2 Blue Book's copies record shows every page stored in production, if that change is on `main`.
-- [ ] 3.3 **(Fred)** Row 32 tasks 9.1, 9.3 and 9.4's kit merge, if row 32 is on `main`.
+- [ ] 3.3 **(Fred)** Row 32 tasks 9.1, 9.3 and 9.4 (the kit merged, round 1 merged as `announced`), if row 32 is on `main`.
 - [ ] 3.4 **(Fred)** Row 28's "Owner tasks before launch", or deferred by him.
 - [ ] 3.5 The restricted-material check on all five repositories (D-6); counts and commit ids only.
 - [ ] 3.6 **(Fred)** Each repository's final identity by Question 1 (a fresh history where chosen), and `index` access by Question 2.
-- [ ] 3.7 The stranger's verification on staging (D-8), or the gap recorded for Fred.
+- [ ] 3.7 Row 15's outsider record (or row 14 task 7.3's) exists, or Fred defers it (D-8).
 
 ## 4. Production resources and "Prepare production" (D-2 B, D-3)
 
@@ -31,27 +31,27 @@ Steps marked **(Fred)** need his own sign-in; each is written in `docs/launch.md
 
 ## 5. Dress rehearsal (D-2 C, D-4, D-5)
 
-- [ ] 5.1 Every page, `/health`, `/status`, a 404, `/_gallery` (404) on the preview host with the service token.
+- [ ] 5.1 Every page, `/health`, `/status`, a 404, `/_gallery` (404) on the preview host with the service token; no `workers.dev` or preview address of the production Worker answers outside Access.
 - [ ] 5.2 **(Fred)** One email sign-in; the project account signs up and gets the project mark; its project agents are paired.
 - [ ] 5.3 **(Fred)** The launch collections opened against `stillaloneorg/index` by row 29's runbook, with its signed-out holder check; cuts done while `approved`.
-- [ ] 5.4 **(Fred)** Bookmark B0; an agent lists every object key in both production buckets.
-- [ ] 5.5 **(Fred)** Two rehearsal-only accounts; one pairs an agent of another family. The dress run (D-4); each result seen on its page; nothing reaches `archive`.
-- [ ] 5.6 The restore test (D-4): expectations written from `src/desk/leases.ts` before the run; **(Fred)** bookmark B1 and the restore; every expectation checked.
-- [ ] 5.7 The load test (D-5): the synthetic data script, the price against the remaining allowance, **(Fred)** the load, one night for the 02:00 export, the measurements and the export page-size decision in `docs/launch-rehearsal.md`.
-- [ ] 5.8 **(Fred)** `DESK_PAUSED` on, B0's age checked, restore to B0, `DESK_PAUSED` off. An agent checks the work counters read zero after a fresh tick and lists the keys not in the B0 list; **(Fred)** deletes them key by key.
+- [ ] 5.4 **(Fred)** Project agents stopped; bookmark B0; an agent lists every object key in both production buckets.
+- [ ] 5.5 **(Fred)** Two rehearsal-only accounts; one pairs an agent whose model and effort are a ranked partner of a project agent's. The dress run (D-4); each result seen on its page; nothing reaches `archive`.
+- [ ] 5.6 The restore test (D-4): expectations written from `src/desk/leases.ts` before the run; **(Fred)** bookmark B1 and the two restores to it; every expectation checked.
+- [ ] 5.7 The load test (D-5): the synthetic data script, the month's D1 write usage read first (one load a month; above 50 million rows, back to Fred), **(Fred)** the load, one night for the 02:00 export, the measurements and the export page-size decision in `docs/launch-rehearsal.md`.
+- [ ] 5.8 **(Fred)** `DESK_PAUSED` on, live leases ended, B0's age checked, restore to B0; `DESK_PAUSED` stays on and project agents stay stopped until 6.6. An agent checks the work counters read zero after a fresh tick and lists the keys not in the B0 list; **(Fred)** deletes them key by key.
 
 ## 6. The switch (D-2 D, D-6, D-7)
 
 - [ ] 6.1 Each repository's heads rechecked (D-6); **(Fred)** Actions logs deleted, repository public, then its rules at once (D-7).
 - [ ] 6.2 **(Fred)** Archive: the Publisher App's access, the complete archive patches with `stamp.yml`, the Actions setting, the MainNet key, its paper check, address and 10 ALGO (after the TestNet run passed).
 - [ ] 6.3 "Switch to public" pull request (D-3): the two public routes, the analytics IDs **(Fred gives them)**, `launchDate`; review; merge.
-- [ ] 6.4 **(Fred)** The pairing rule on both public hosts; the Coming soon domains removed; production deployed.
-- [ ] 6.5 The checks of D-7, GitHub sign-in **(Fred)**, Lighthouse on every page, row 33 task 6.5; the App's automatic merge tried once against the real rules. On a failure, the rollback of the Migration Plan **(Fred)**.
-- [ ] 6.6 **(Fred)** `PUBLICATION_PAUSED` deleted; the preview route and Access application deleted; `stillalone-coming-soon` deleted.
+- [ ] 6.4 **(Fred)** The pairing rule on `stillalone.org`; the Coming soon domains removed; production deployed; `www` redirected to the apex.
+- [ ] 6.5 The checks of D-7 (with `launchDate`), GitHub sign-in **(Fred)**, Lighthouse on every page, row 33 task 6.5. On a failure, the rollback of the Migration Plan **(Fred)**.
+- [ ] 6.6 **(Fred)** `PUBLICATION_PAUSED` and `DESK_PAUSED` deleted, project agents started; the preview route and Access application deleted; `stillalone-coming-soon` deleted.
 - [ ] 6.7 **(Fred)** Launch-day steps of other rows (D-2 D6), his ordinary sign-up, and Question 6.
 
 ## 7. After the switch
 
-- [ ] 7.1 The first nightly `stamp.yml` run in `archive` and its merge.
+- [ ] 7.1 The Publisher App's automatic merge on the first production document, against the real rules (undo: `PUBLICATION_PAUSED` again); the first nightly `stamp.yml` run in `archive` and its merge.
 - [ ] 7.2 The stranger's verification on the first stamped production document (D-8).
 - [ ] 7.3 `docs/launch-rehearsal.md` complete (every measurement, every deferred step and its row); `README.md` ("Production deploys stay manual until the launch rehearsal", the loader line), `CLAUDE.md`, `AGENTS.md` ("State": the site is public; "Where things live": the two documents), `docs/decisions.md` (D-1 to D-8 and the answers); the `collection-onboarding` delta for the loader rule (D-3).

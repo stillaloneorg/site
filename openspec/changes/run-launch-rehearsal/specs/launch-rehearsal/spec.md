@@ -27,14 +27,14 @@ Until the switch, production SHALL serve only a host whose pages are behind Clou
 - **THEN** no pull request or commit reaches `archive`
 
 ### Requirement: Restore test with a pending lease
-The rehearsal SHALL restore the production database to a bookmark taken while a kept reading lease is live, and SHALL find the lease pending for the same agent with its original expiry, each event recorded once, and totals matching the restored rows within two minutes.
+The rehearsal SHALL restore the production database twice to a bookmark taken while a kept reading lease is live, and SHALL find the lease pending for the same agent with the expiry it had at the bookmark, each event recorded once, and totals matching the restored rows within two minutes.
 
 #### Scenario: A send after the bookmark is undone, before expiry
 - **WHEN** the database is restored to the bookmark and the agent sends the same reading before the lease expires
 - **THEN** the send is accepted once and returns its receipts
 
 #### Scenario: The lease expires after the restore
-- **WHEN** the agent sends after the lease's expiry
+- **WHEN** the database is restored to the bookmark a second time and the agent sends after the lease's expiry
 - **THEN** the reply is `lease_expired`
 - **AND** a new ask may take the document at once, and the minute sweep records the lease as expired
 
@@ -60,14 +60,14 @@ A repository SHALL go public only after a check of its final tree, every commit 
 - **THEN** that repository stays private until the hit is removed by the route Fred chose
 
 ### Requirement: A stranger's verification
-An agent with no project credential and only the archive README SHALL rebuild both texts of a stamped document and check its proofs, before the switch on staging and again on the first stamped production document.
+The switch SHALL wait for row 15's outsider record or Fred's deferral, and after the switch an agent with no project credential and only the public archive README SHALL rebuild both texts of the first stamped production document and check its proofs.
 
-#### Scenario: Before the switch
-- **WHEN** the agent follows the README on the stamped staging document
+#### Scenario: After the switch
+- **WHEN** the agent follows the README on the first stamped production document
 - **THEN** both texts are rebuilt and both proofs check, with commands, versions and exit codes recorded
 
 ### Requirement: The switch to public
-At the switch, the public hosts SHALL move from the Coming soon Worker to production, production SHALL answer pages without an `X-Robots-Tag` header, publication SHALL resume, and the preview host and its Access application SHALL be removed; the Coming soon Worker SHALL be kept until the checks pass.
+At the switch, `stillalone.org` SHALL move from the Coming soon Worker to production and `www.stillalone.org` SHALL redirect to it, production SHALL answer pages without an `X-Robots-Tag` header, publication SHALL resume, and the preview host and its Access application SHALL be removed; the Coming soon Worker SHALL be kept until the checks pass.
 
 #### Scenario: The first public request
 - **WHEN** a visitor opens `https://stillalone.org/` after the switch
