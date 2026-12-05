@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
+import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -274,4 +275,82 @@ test("report refuses bad periods before Wrangler and prints empty periods with b
   assert.equal(empty.stdout.trimEnd().split("\n").at(-1),
     "Comparisons in the period: 0 = counted 0 + superseded 0 + not counted 0");
   assert.equal(readFileSync(fixture.calls, "utf8").trimEnd().split("\n").length, 1);
+});
+
+
+async function seedFixture(t: TestContext) {
+  const desk = new URL("../src/desk/", import.meta.url).href;
+  const hook = registerHooks({ resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(desk) && /^\.\/\w+$/.test(specifier)) specifier += ".ts";
+    return next(specifier, context);
+  } });
+  t.after(() => hook.deregister());
+  const { seedSet } = await import("../src/desk/pool.ts");
+  const { compare } = await import("../src/desk/compare.ts");
+  const database = new DatabaseSync(":memory:");
+  t.after(() => database.close());
+  for (const name of readdirSync(join(root, "migrations")).filter(n => n.endsWith(".sql")).sort()) {
+    database.exec(readFileSync(join(root, "migrations", name), "utf8"));
+  }
+  database.exec(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('sample', 'collection', 'open', '{"language":"pt"}', 'sample', 0);
+    INSERT INTO units (id, file, document, collection, state, opened_at, changed_at, settled_at, scan_use, text_use)
+    VALUES ('sample/f1/p001', 'sample/f1', 'sample/f1/d001', 'sample', 'read_twice', 0, 50, 50, 'shown', 'publish');`);
+  const page = "sample/f1/p001", objects = new Map<string, string>();
+  for (const [i, text] of ["Pin copper\nFlap amber", "Pin silver\nFlap teal"].entries()) {
+    const id = i + 1, object = "attempts/" + id + ".json";
+    objects.set(object, JSON.stringify([{ page, text, sha256: sha256(text) }]));
+    database.prepare(`INSERT INTO events (id, at, kind, action, idem_key, item, agent, person, family, model)
+      VALUES (?, 10, 'work', 'reading', ?, ?, ?, ?, ?, ?)`)
+      .run(id, "attempt:lease-" + id + ":" + page, page, "agent-" + id, "owner-" + id, "other", "model-" + id);
+    database.prepare(`INSERT INTO events (id, at, kind, action, idem_key, detail)
+      VALUES (?, 11, 'lease', 'submitted', ?, ?)`)
+      .run(id + 2, "lease-" + id + ":ended", JSON.stringify({ texts: object, pages: { [page]: sha256(text) } }));
+  }
+  database.exec(`INSERT INTO events (id, at, kind, action, idem_key, item, detail) VALUES
+    (5, 20, 'items', 'compared', 'comparison', 'sample/f1/p001', '{"rule":"layout-2","a":1,"b":2}'),
+    (6, 30, 'items', 'third_compared', 'third', 'sample/f1/p001', '{"settled":{"line-one":"b"},"c":1}'),
+    (7, 40, 'decision', 'line_settled', 'person-final', 'line-two', '{"answer":"a"}');
+    UPDATE units SET reading_a = 1, reading_b = 2;
+    INSERT INTO lines (id, unit, status, opened_at, comparison, third, a_start, a_end, b_start, b_end) VALUES
+    ('line-one', 'sample/f1/p001', 'decided', 20, 5, 6, 3, 10, 3, 10),
+    ('line-two', 'sample/f1/p001', 'decided', 20, 5, 6, 15, 21, 15, 20);`);
+  for (const [i, span] of compare("Pin copper\nFlap amber", "Pin silver\nFlap teal").open.entries()) {
+    database.prepare("UPDATE lines SET a_start = ?, a_end = ?, b_start = ?, b_end = ? WHERE id = ?")
+      .run(span.a_start, span.a_end, span.b_start, span.b_end, i === 0 ? "line-one" : "line-two");
+  }
+  const query = { async all<T>(sql: string, ...args: unknown[]): Promise<T[]> {
+    return database.prepare(sql).all(...args as (string | number | null)[]) as T[];
+  } };
+  const output = new Map<string, string>();
+  const store = (map: Map<string, string>) => ({
+    async get(key: string) { return map.get(key) ?? null; },
+    async head(key: string) { return map.has(key); },
+    async put(key: string, body: string) { map.set(key, body); },
+  });
+  return { database, output, async seed() { return seedSet(query, store(objects), store(output), "sample", ["sample/f1"]); } };
+}
+
+test("seed exports a mixed third-settled and person-settled page", async (t: TestContext) => {
+  const fixture = await seedFixture(t);
+  const result = await fixture.seed();
+  assert.equal(result.pages, 1);
+  const record = JSON.parse([...fixture.output.entries()].find(([key]) => key.includes("/pages/"))![1]);
+  assert.equal(record.text, "Pin silver\nFlap amber");
+  assert.deepEqual(record.lines.map((line: { answer: string }) => line.answer), ["b", "a"]);
+});
+
+test("seed refuses a decided line with neither final choice before exporting", async (t: TestContext) => {
+  const fixture = await seedFixture(t);
+  fixture.database.exec("UPDATE lines SET third = NULL WHERE id = 'line-one'");
+  await assert.rejects(fixture.seed(), /line decision missing/);
+  assert.equal(fixture.output.size, 0);
+});
+
+test("seed refuses a decided line with both final choices before exporting", async (t: TestContext) => {
+  const fixture = await seedFixture(t);
+  fixture.database.exec(`INSERT INTO events (at, kind, action, idem_key, item, detail)
+    VALUES (45, 'decision', 'line_settled', 'duplicate-final', 'line-one', '{"answer":"a"}')`);
+  await assert.rejects(fixture.seed(), /line decision missing/);
+  assert.equal(fixture.output.size, 0);
 });

@@ -2,10 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { compare, script, tokens, type Item } from "../src/desk/compare";
 import { topTier, topTierModels, topTierSql } from "../src/science/rule";
 import { counts, crashTestDummy, db, fooFighter, rows } from "./desk-fixtures";
-import { now, randomId } from "../src/accounts/session";
+import { hash, now, randomId } from "../src/accounts/session";
 import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases";
 import { decideLine, eligible } from "../src/desk/reading";
-import { nextLine } from "../src/desk/settle";
+import { nextLine, settledPage, settledText } from "../src/desk/settle";
+import { bundle } from "../src/desk/publication";
+import { readSource } from "../src/desk/translation";
+import { repositoryFor } from "../src/registry/github";
 import { thirdChoiceSql, thirdTaken, thirdOutcome } from "../src/desk/third";
 import { write } from "../src/desk/write";
 import { app } from "../src/index";
@@ -579,5 +582,219 @@ describe("third reading", () => {
     expect(await keep(db, "reader-c", job.lease)).toMatchObject({ status: "kept" });
     expect(await moonDust(db, job.expires_at + 1)).toBe(1);
     expect(await send(db, env.SCANS, "reader-c", job.lease, submission(job))).toEqual({ status: "lease_expired" });
+  });
+});
+
+
+const mixedA = "Pin copper\nFlap amber", mixedB = "Pin silver\nFlap teal", mixedC = "Pin silver\nFlap gold";
+
+async function mixedDocument(language = "en", count = 1, neither = false) {
+  const s = await setup(language), doc = await fixtures.document(s.source, 1, count);
+  for (const [key, text] of [[s.a, mixedA], [s.b, mixedB]]) {
+    const job = await fixtures.deskReply(key, "ask", { project: s.source.collection });
+    await fixtures.deskReply(key, "send", { lease: job.lease,
+      pages: job.pages!.map((p, i) => ({ ...p, text: i === 0 ? text : "Same paper" })) }, 200, "received");
+  }
+  const job = await fixtures.deskReply(s.c);
+  expect(job.kind).toBe("third_reading");
+  expect(job.pages!.map(p => p.page)).toEqual([doc.pages[0].page]);
+  await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: submission(job, mixedC) }, 200, "received");
+  const lines = await rows("SELECT id, a_start, a_end, b_start, b_end, status, third FROM lines WHERE unit = ? ORDER BY a_start, id", doc.pages[0].page);
+  expect(lines.map(l => l.status)).toEqual(["decided", "open"]);
+  let remaining = String(lines[1].id);
+  if (neither) {
+    await crashTestDummy("returner");
+    await decideLine(db, { line: remaining, decision: "mixed-neither", person: "returner", answer: "neither" });
+    remaining = String((await rows("SELECT id FROM lines WHERE unit = ? AND status = 'open'", doc.pages[0].page))[0].id);
+  }
+  const decision = await decideLine(db, { line: remaining, decision: "mixed-final", person: "person", answer: "a" });
+  return { s, doc, lines, decision };
+}
+
+async function publicationMetadata(s: Awaited<ReturnType<typeof setup>>, doc: { document: string; pages: { page: string }[] }) {
+  for (const id of ["owner-a", "owner-b", "owner-c", "person"]) {
+    await db.prepare("UPDATE people SET handle = ? WHERE id = ?").bind(id.replaceAll("-", "_") + "_handle", id).run();
+  }
+  await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+    VALUES ('evidence-cut', 'reader-a', ?, ?, 1, 1201, 10, 'cutting')`).bind(s.source.collection, s.source.file).run();
+  const positions = await rows("SELECT holder_page FROM units WHERE document = ? ORDER BY holder_page", doc.document);
+  await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, item, detail)
+    VALUES (10, 'work', 'cutting', 'cut:evidence-cut', ?, ?, ?)`)
+    .bind(s.source.collection, s.source.file, JSON.stringify({ documents: {
+      [doc.document]: [positions[0].holder_page, positions.at(-1)!.holder_page],
+    }, retired: [] })).run();
+  await db.prepare('INSERT INTO registry_files (path, blob, "commit") VALUES (?, ?, ?)')
+    .bind("projects/" + s.source.file + ".yaml", "b".repeat(40), "c".repeat(40)).run();
+}
+
+async function published(document: string) {
+  const result = await bundle(env, document);
+  expect(result).not.toHaveProperty("refused");
+  if ("refused" in result) throw new Error("Fixture publication refused");
+  const files = Object.fromEntries(result.files.map(f => [f.path.slice(f.path.lastIndexOf("/") + 1), new TextDecoder().decode(f.bytes)]));
+  return { result, files, audit: JSON.parse(files["d001.audit.json"]) };
+}
+
+async function legacyDocument() {
+  const s = await setup(), doc = await fixtures.document(s.source, 1, 1);
+  await fixtures.addPage(doc.pages[0], ["red", "blue"], 1, 100);
+  const [line] = await rows("SELECT id FROM lines WHERE unit = ?", doc.pages[0].page);
+  const decision = await decideLine(db, { line: String(line.id), decision: "legacy-final", person: "person", answer: "b", at: 110 });
+  return { s, doc, decision };
+}
+
+describe("settled text and publication", () => {
+  it("A mixed page keeps its final text, revision, three raw readings and reader or person choices", async () => {
+    const { doc, lines, decision } = await mixedDocument();
+    const page = doc.pages[0].page, result = await settledPage(db, env.SCANS, page);
+    const expected = settledText(mixedA, mixedB, "layout-2", compare(mixedA, mixedB).open.map((span, i) => ({
+      ...span, status: "decided", answer: i === 0 ? "b" : "a", text: null,
+    })));
+    expect(result).toMatchObject({ text: expected.text, revision: Math.max(Number(lines[0].third), decision.id),
+      passages: expected.passages.map(p => ({ id: page + "/l" + p.line, text: p.text })) });
+    const [unit] = await rows("SELECT reading_a, reading_b, reading_c FROM units WHERE id = ?", page);
+    expect(result!.evidence.raw).toEqual(await Promise.all([mixedA, mixedB, mixedC].map(async (text, i) => ({
+      side: ["a", "b", "c"][i], event: unit[["reading_a", "reading_b", "reading_c"][i]],
+      object: expect.stringMatching(/^attempts\//), sha256: await hash(text), text,
+    }))));
+    expect(result!.evidence.choices).toEqual(compare(mixedA, mixedB).open.map((span, i) => ({
+      a: [span.a_start, span.a_end], b: [span.b_start, span.b_end], answer: i === 0 ? "b" : "a", text: null,
+      ...(i === 0 ? { reader: unit.reading_c } : { person: "person" }),
+    })));
+    expect(result!.evidence.settlers).toEqual(["person"]);
+  });
+
+  it("A wholly third-settled page uses third_compared as its revision", async () => {
+    const { doc, job } = await take();
+    await send(db, env.SCANS, "reader-c", job.lease, submission(job));
+    const [line] = await rows("SELECT third FROM lines WHERE id = ?", doc.lines[0]);
+    expect((await settledPage(db, env.SCANS, doc.page.page))!.revision).toBe(line.third);
+  });
+
+  it("A third-settled choice with its third_compared entry missing throws", async () => {
+    const { doc, lines } = await mixedDocument();
+    const replacement = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, item, detail)
+      SELECT at, kind, action, 'missing-settled-entry', item, json_set(detail, '$.settled', json('{}'))
+      FROM events WHERE id = ? RETURNING id`).bind(Number(lines[0].third)).first<number>("id");
+    await db.prepare("UPDATE lines SET third = ? WHERE id = ?").bind(replacement, String(lines[0].id)).run();
+    await expect(settledPage(db, env.SCANS, doc.pages[0].page)).rejects.toThrow("line decision missing");
+  });
+
+  it("A decided line with both third and person choices throws", async () => {
+    const { doc, lines } = await mixedDocument();
+    await db.batch([
+      db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, item, detail)
+        SELECT 100, 'decision', 'line_settled', 'duplicate-final', 'person', collection, id, '{"answer":"a"}'
+        FROM lines WHERE id = ?`).bind(String(lines[0].id)),
+      db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+        SELECT id, id, person, 'settling', collection, item, 10, strftime('%Y-%m', at, 'unixepoch'), at, 'counted'
+        FROM events WHERE kind = 'decision' AND idem_key = 'duplicate-final'`),
+    ]);
+    await expect(settledPage(db, env.SCANS, doc.pages[0].page)).rejects.toThrow("line decision missing");
+  });
+
+  it("A missing C text refuses settled evidence", async () => {
+    const { doc } = await mixedDocument(), page = doc.pages[0].page;
+    const result = await settledPage(db, env.SCANS, page);
+    await env.SCANS.delete(result!.evidence.raw[2].object);
+    await expect(settledPage(db, env.SCANS, page)).rejects.toThrow("reading text missing or hash differs");
+  });
+
+  it("A mismatched C text refuses settled evidence", async () => {
+    const { doc } = await mixedDocument(), page = doc.pages[0].page;
+    const result = await settledPage(db, env.SCANS, page), raw = result!.evidence.raw[2];
+    await env.SCANS.put(raw.object, JSON.stringify([{ page, text: "Changed text", sha256: raw.sha256 }]));
+    await expect(settledPage(db, env.SCANS, page)).rejects.toThrow("reading text missing or hash differs");
+  });
+
+  it("A Neither copy keeps the third check and only persons enter settlers", async () => {
+    const { doc } = await mixedDocument("en", 1, true);
+    const result = await settledPage(db, env.SCANS, doc.pages[0].page);
+    expect(result!.text).toBe("Pin silver\nFlap amber");
+    expect(result!.evidence.choices).toHaveLength(2);
+    expect(result!.evidence.settlers).toEqual(["person", "returner"]);
+  });
+
+  it("English preparation through ask accepts a third-settled page", async () => {
+    const { s, doc } = await mixedDocument("pt");
+    const key = await fixtures.translator("english-reader", "gpt");
+    const job = await fixtures.deskReply(key, "ask", { project: s.source.collection });
+    expect(job.kind).toBe("translation");
+    expect(job.passages).toEqual([expect.objectContaining({ text: "Pin silver\nFlap amber" })]);
+    const [round] = await rows("SELECT source FROM english WHERE document = ?", doc.document);
+    const source = await readSource(env.SCANS, String(round.source));
+    expect(source!.pages[0].revision).toBe((await settledPage(db, env.SCANS, doc.pages[0].page))!.revision);
+  });
+
+  it("Publication includes raw-3 only for checked pages and names the reader or person", async () => {
+    const { s, doc } = await mixedDocument("en", 2);
+    await publicationMetadata(s, doc);
+    const { result, files, audit } = await published(doc.document);
+    expect(files["d001.raw-3.md"]).toBe("=== p011 ===\n" + mixedC + "\n");
+    const thirdFile = result.files.find(f => f.path.endsWith(".raw-3.md"))!;
+    expect(thirdFile.bytes).toEqual(new TextEncoder().encode(files["d001.raw-3.md"]));
+    expect(thirdFile.sha256).toBe(await hash(files["d001.raw-3.md"]));
+    expect(audit.format).toBe(1);
+    expect(audit.pages.map((p: { raw: unknown[] }) => p.raw.length)).toEqual([3, 2]);
+    expect(audit.pages[0].raw[2]).toEqual({ reader: "r3", bytes: new TextEncoder().encode(mixedC).length, sha256: await hash(mixedC) });
+    expect(audit.pages[0].choices).toEqual(compare(mixedA, mixedB).open.map((span, i) => ({
+      a: [span.a_start, span.a_end], b: [span.b_start, span.b_end], answer: i === 0 ? "b" : "a",
+      ...(i === 0 ? { reader: "r3" } : { by: "person_handle" }),
+    })));
+    expect(audit.settlers).toEqual(["person_handle"]);
+    expect(audit.deciders).toEqual([]);
+    expect(audit.readers.r3).toMatchObject({ owner: "owner_c_handle", model: "claude-opus-5-5" });
+    for (const text of Object.values(files)) {
+      expect(text).not.toMatch(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+      expect(text).not.toContain("/" + "Users/");
+    }
+  });
+
+  it("One agent working under two models in one document gets two reader ids", async () => {
+    const s = await setup(), doc = await fixtures.document(s.source, 1, 2);
+    // Independent pages let the same first reader declare a new model between work events.
+    await fixtures.addPage(doc.pages[0], ["First paper", "First paper"]);
+    await changeModel(s.a, "invented-new-model");
+    await fixtures.addPage(doc.pages[1], ["Second paper", "Second paper"]);
+    await publicationMetadata(s, doc);
+    const { audit } = await published(doc.document);
+    expect(Object.keys(audit.readers)).toEqual(["r1", "r2", "r3"]);
+    expect(audit.pages[0].raw.map((r: { reader: string }) => r.reader)).toEqual(["r1", "r2"]);
+    expect(audit.pages[1].raw.map((r: { reader: string }) => r.reader)).toEqual(["r3", "r2"]);
+    expect(audit.readers.r1.model).toBe("gpt-6.2-astra");
+    expect(audit.readers.r3.model).toBe("invented-new-model");
+  });
+
+  it("A page with no third reading and its published files are byte-identical to the old format", async () => {
+    const { s, doc, decision } = await legacyDocument(), page = doc.pages[0].page;
+    const [unit] = await rows("SELECT reading_a, reading_b FROM units WHERE id = ?", page);
+    const raw = await Promise.all(["red", "blue"].map(async (text, i) => {
+      const event = Number(i === 0 ? unit.reading_a : unit.reading_b);
+      const [submission] = await rows(`SELECT e.detail FROM events w JOIN events e ON e.kind = 'lease' AND e.idem_key =
+        substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || w.item)) || ':ended'
+        WHERE w.id = ?`, event);
+      return { side: ["a", "b"][i], event, object: JSON.parse(String(submission.detail)).texts, sha256: await hash(text), text };
+    }));
+    const expected = { page, document: doc.document, revision: decision.id, rule: "layout-2", text: "blue",
+      passages: [{ id: page + "/l1", text: "blue" }], evidence: { settled_at: 110, raw,
+        choices: [{ a: [0, 3], b: [0, 4], answer: "b", text: null, person: "person" }], settlers: ["person"] } };
+    expect(await settledPage(db, env.SCANS, page)).toEqual(expected);
+    await publicationMetadata(s, doc);
+    const { files } = await published(doc.document);
+    const json = (value: unknown) => JSON.stringify(value, null, 1) + "\n";
+    expect(files).toEqual({
+      "file.yaml": json({ file: s.source.file, registry: { repository: repositoryFor(env.ENVIRONMENT),
+        path: "projects/" + s.source.file + ".yaml", commit: "c".repeat(40), blob: "b".repeat(40) },
+        pages: [{ page: "p011", position: 11, scan: "shown", address: "scans/" + page, sha256: doc.pages[0].sha, text: "publish" }],
+        cut: [{ document: "d001", first: 11, last: 11 }], retired: [] }),
+      "d001.md": "=== p011 ===\nblue  <!-- l1 -->\n",
+      "d001.raw-1.md": "=== p011 ===\nred\n", "d001.raw-2.md": "=== p011 ===\nblue\n",
+      "d001.audit.json": json({ format: 1, document: doc.document, revision: 1, language: "en", readers: {
+        r1: { owner: "owner_a_handle", family: "gpt", model: "gpt-6.2-astra", effort: null, project: false },
+        r2: { owner: "owner_b_handle", family: "claude", model: "claude-fable-5-2", effort: null, project: false },
+      }, pages: [{ page: "p011", settled_at: 110, rule: "layout-2", raw: [
+        { reader: "r1", bytes: 3, sha256: await hash("red") }, { reader: "r2", bytes: 4, sha256: await hash("blue") },
+      ], choices: [{ a: [0, 3], b: [0, 4], answer: "b", by: "person_handle" }] }], settlers: ["person_handle"], deciders: [] }),
+    });
   });
 });

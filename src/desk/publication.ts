@@ -158,33 +158,40 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
     async function reader(row: Reader) {
       if (!row.agent || !row.person || !row.family || !row.model) evidence();
       const owner = await person(row.person);
-      if (!readerIds.has(row.agent)) {
+      const key = row.agent + "\u0000" + row.model;
+      if (!readerIds.has(key)) {
         const id = "r" + (readerIds.size + 1);
-        readerIds.set(row.agent, id);
+        readerIds.set(key, id);
         readers[id] = { owner: await handle(row.person), family: row.family, model: row.model,
           effort: row.effort, project: owner.project === 1 };
       }
-      return readerIds.get(row.agent)!;
+      return readerIds.get(key)!;
     }
     const settlers: string[] = [], deciders: string[] = [];
     const pages = [];
-    let markdown = "", rawA = "", rawB = "", englishMarkdown = "";
+    let markdown = "", rawA = "", rawB = "", rawC = "", englishMarkdown = "";
     for (const page of original) {
       const marker = "=== " + last(page.page) + " ===\n";
       markdown += marker + page.text.split("\n").map((line, n) => line === "" ? "\n" : line + `  <!-- l${n + 1} -->\n`).join("");
       rawA += marker + page.evidence.raw[0].text + "\n";
       rawB += marker + page.evidence.raw[1].text + "\n";
+      const third = page.evidence.raw.find(entry => entry.side === "c");
+      if (third) rawC += marker + third.text + "\n";
       const raw = [];
+      const readingIds = new Map<number, string>();
       for (const entry of page.evidence.raw) {
         const row = await db.prepare(`SELECT agent, person, family, model, detail ->> '$.effort' AS effort FROM events
           WHERE id = ? AND kind = 'work' AND action = 'reading' AND item = ?`)
           .bind(entry.event, page.page).first<Reader>();
         if (!row) evidence();
-        raw.push({ reader: await reader(row), bytes: encoder.encode(entry.text).length, sha256: entry.sha256 });
+        const id = await reader(row);
+        readingIds.set(entry.event, id);
+        raw.push({ reader: id, bytes: encoder.encode(entry.text).length, sha256: entry.sha256 });
       }
       const choices = [];
       for (const choice of page.evidence.choices) choices.push({ a: choice.a, b: choice.b, answer: choice.answer,
-        ...(choice.answer === "text" ? { text: choice.text } : {}), by: await handle(choice.person) });
+        ...(choice.answer === "text" ? { text: choice.text } : {}),
+        ...("reader" in choice ? { reader: readingIds.get(choice.reader!) ?? evidence() } : { by: await handle(choice.person!) }) });
       for (const id of page.evidence.settlers) settlers.push(await handle(id));
       pages.push({ page: last(page.page), settled_at: page.evidence.settled_at, rule: page.rule, raw, choices });
       englishMarkdown += marker;
@@ -267,7 +274,7 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
     const number = last(document);
     const contents: Record<string, string> = { "file.yaml": json(fileYaml),
       [number + ".md"]: markdown, [number + ".raw-1.md"]: rawA, [number + ".raw-2.md"]: rawB,
-      [number + ".audit.json"]: json(audit), ...(englishAudit ? { [number + ".en.md"]: englishMarkdown } : {}) };
+      [number + ".audit.json"]: json(audit), ...(rawC ? { [number + ".raw-3.md"]: rawC } : {}), ...(englishAudit ? { [number + ".en.md"]: englishMarkdown } : {}) };
     const files = [];
     for (const path of Object.keys(contents).sort()) {
       const bytes = encoder.encode(contents[path]);

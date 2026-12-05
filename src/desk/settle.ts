@@ -214,10 +214,10 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
 }
 
 export async function settledPage(db: D1Database, scans: R2Bucket, page: string) {
-  const unit = await db.prepare(`SELECT document, reading_b, settled_at FROM units
+  const unit = await db.prepare(`SELECT document, reading_b, reading_c, settled_at FROM units
     WHERE id = ? AND settled_at IS NOT NULL AND text_use = 'publish'
       AND NOT EXISTS (SELECT 1 FROM lines WHERE unit = units.id AND status = 'open')`)
-    .bind(page).first<{ document: string; reading_b: number; settled_at: number }>();
+    .bind(page).first<{ document: string; reading_b: number; reading_c: number | null; settled_at: number }>();
   if (!unit) return null;
 
   const { results: pair } = await db.prepare(`SELECT u.id AS page, c.id AS comparison, c.detail ->> '$.rule' AS rule,
@@ -237,27 +237,53 @@ export async function settledPage(db: D1Database, scans: R2Bucket, page: string)
   const b = await rawText(scans, objects, pair[1]);
   if (a === null || b === null) throw new Error(page + ": reading text missing or hash differs");
 
-  const { results: lines } = await db.prepare(`SELECT l.a_start, l.a_end, l.b_start, l.b_end, l.status,
-      e.id AS event, e.person, e.detail ->> '$.answer' AS answer, e.detail ->> '$.text' AS text
+  const raw = (["a", "b"] as const).map((side, i) => ({ side: side as "a" | "b" | "c", event: pair[i].event,
+    object: pair[i].object!, sha256: pair[i].digest!, text: i === 0 ? a : b }));
+  if (unit.reading_c !== null) {
+    const third = await db.prepare(`SELECT w.item AS page, w.id AS event,
+        e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> w.item AS digest
+      FROM events w JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
+        substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || w.item)) || ':ended'
+      WHERE w.id = ? AND w.item = ? AND w.kind = 'work' AND w.action = 'reading' AND w.detail ->> '$.slot' = 'c'`)
+      .bind(unit.reading_c, page).first<Pick<Source, "page" | "object" | "digest"> & { event: number }>();
+    const c = third && await rawText(scans, objects, third);
+    if (c == null) throw new Error(page + ": reading text missing or hash differs");
+    raw.push({ side: "c", event: third!.event, object: third!.object!, sha256: third!.digest!, text: c });
+  }
+
+  const { results: decisions } = await db.prepare(`SELECT l.a_start, l.a_end, l.b_start, l.b_end, l.status,
+      d.event AS event, e.id AS person_decision, e.person, e.detail ->> '$.answer' AS answer, e.detail ->> '$.text' AS text,
+      t.id AS third_event, t.detail ->> '$.c' AS reader,
+      (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer
     FROM lines l INDEXED BY lines_unit_status
     LEFT JOIN ledger d ON d.unit = l.id AND d.work = 'settling'
     LEFT JOIN events e ON e.id = d.event AND e.kind = 'decision' AND e.action = 'line_settled' AND e.item = l.id
+    LEFT JOIN events t ON t.id = l.third AND t.kind = 'items' AND t.action = 'third_compared' AND t.item = l.unit
     WHERE l.unit = ? AND l.status IN ('decided', 'returned') AND l.comparison = ? ORDER BY l.a_start, l.id`)
-    .bind(page, pair[0].comparison).all<Closed & { event: number | null; person: string | null }>();
-  if (lines.some(line => line.event === null || line.person === null)) throw new Error(page + ": line decision missing");
+    .bind(page, pair[0].comparison).all<Closed & { event: number | null; person_decision: number | null; person: string | null;
+      third_event: number | null; reader: number | null; third_answer: string | null }>();
+  const lines = decisions.map(line => {
+    if (line.third_answer !== null) {
+      if (line.person_decision !== null || line.status !== "decided" || !["a", "b"].includes(line.third_answer)
+        || line.reader === null || line.reader !== unit.reading_c) throw new Error(page + ": line decision missing");
+      return { ...line, answer: line.third_answer as "a" | "b", text: null, event: line.third_event! };
+    }
+    if (line.event === null || line.person === null) throw new Error(page + ": line decision missing");
+    return line;
+  });
   const { text, passages } = settledText(a, b, pair[0].rule, lines);
   const revision = lines.reduce((latest, line) => Math.max(latest, line.event!), lines.length ? 0 : unit.reading_b);
   return { page, document: unit.document, revision, rule: pair[0].rule, text,
     passages: passages.map(p => ({ id: page + "/l" + p.line, text: p.text })),
     evidence: {
       settled_at: unit.settled_at,
-      raw: (["a", "b"] as const).map((side, i) => ({ side, event: pair[i].event,
-        object: pair[i].object!, sha256: pair[i].digest!, text: i === 0 ? a : b })),
+      raw,
       choices: lines.filter(line => line.status === "decided").map(line => ({
         a: [line.a_start, line.a_end] as [number, number], b: [line.b_start, line.b_end] as [number, number],
-        answer: line.answer as "a" | "b" | "text", text: line.text, person: line.person!,
+        answer: line.answer as "a" | "b" | "text", text: line.text,
+        ...(line.third_answer !== null ? { reader: line.reader! } : { person: line.person! }),
       })),
-      settlers: [...new Set(lines.map(line => line.person!))].sort(),
+      settlers: [...new Set(lines.flatMap(line => line.person === null ? [] : [line.person]))].sort(),
     } };
 }
 
