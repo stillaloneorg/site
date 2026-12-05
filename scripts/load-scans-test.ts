@@ -987,3 +987,16 @@ test("Dry-run list counts distinguish new changed and unchanged files", async t 
   line(result, `write ${f.path("new")}`);
   assert.equal(result.stdout.split("\n").includes(`write ${f.path("unchanged")}`), false);
 });
+
+// Mutations: remove delete entry.read_sha256 from applyHolds; omit read_sha256 from finishList's key loop.
+test("Holding a shown page removes its reading and display digests and preserves a valid list", async t => {
+  const f = await fixture(t);
+  const list = pageList("read-copy", "shown");
+  Object.assign(list.pages[0], { read_sha256: sha256("read"), page_sha256: sha256("page"), small_sha256: sha256("small") });
+  f.write(f.path(list.file), stringify(list)); f.commit();
+  ok(await f.batch([{ file: list.file, pages: 1, held: "1" }], ["--apply"]));
+  const held = validList(f, list.file);
+  assert.deepEqual(held.pages, [{ page: 1, scan: "none", text: "held" }]);
+  assert.deepEqual(f.requests, []);
+  assert.equal(existsSync(f.marker), false);
+});

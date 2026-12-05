@@ -73,6 +73,7 @@ export async function storageFixture(t: TestContext, environment = "staging") {
   const objects = new Map<string, Stored>();
   const originals = new Map<string, Buffer>();
   const originalRequests: string[] = [];
+  const listing = { pageSize: 2 };
   const probes = { staging: 403, production: 200 };
   const wrongEtags = new Set<string>();
   const holds = new Map<string, () => Promise<void>>();
@@ -90,6 +91,15 @@ export async function storageFixture(t: TestContext, environment = "staging") {
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
         success: true, result: { id: "invented-id", status: "active" },
       }));
+    } else if (req.method === "GET" && path.startsWith("/stillalone-bluebook-originals?")) {
+      originalRequests.push(`${req.method} ${path}`);
+      const query = new URL(path, "http://fixture.invalid").searchParams;
+      const token = query.get("continuation-token");
+      if (token !== null && !/^\d+&next$/.test(token)) { res.writeHead(400).end(); return; }
+      const keys = [...originals.keys()], offset = Number(token?.split("&")[0] ?? 0);
+      const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const next = offset + listing.pageSize < keys.length ? `${offset + listing.pageSize}&next` : null;
+      res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult><IsTruncated>${next !== null}</IsTruncated>${keys.slice(offset, offset + listing.pageSize).map(key => `<Contents><Key>${escape(key)}</Key></Contents>`).join("")}${next ? `<NextContinuationToken>${escape(next)}</NextContinuationToken>` : ""}</ListBucketResult>`);
     } else if (path.startsWith("/stillalone-bluebook-originals/")) {
       originalRequests.push(`${req.method} ${path}`);
       const body = originals.get(decodeURIComponent(path.slice("/stillalone-bluebook-originals/".length)));
@@ -103,7 +113,7 @@ export async function storageFixture(t: TestContext, environment = "staging") {
       res.writeHead(503).end();
     } else if (req.method === "HEAD") {
       const stored = objects.get(path);
-      res.writeHead(stored ? 200 : 404, stored ? { "x-amz-meta-sha256": stored.hash } : {}).end();
+      res.writeHead(stored ? 200 : 404, stored ? { "x-amz-meta-sha256": stored.hash, ...(stored.holderHash ? { "x-amz-meta-holder_sha256": stored.holderHash } : {}) } : {}).end();
     } else if (req.method === "PUT") {
       conditionals.push(String(req.headers["if-none-match"]));
       const chunks: Buffer[] = [];
@@ -201,7 +211,7 @@ export async function fixture(t: TestContext, environment = "staging", project =
     assert.equal(git(checkout, "status", "--porcelain"), before);
     assert.deepEqual(readdirSync(dir).filter(n => n.startsWith("load-scans-")), [], "temporary extraction folders must be removed");
   }
-  return { dir, env, git, checkout, bare, base, project, environment, run, invoke, batch, write, source, inventory, commit,
+  return { ...storage, dir, env, git, checkout, bare, base, project, environment, run, invoke, batch, write, source, inventory, commit,
     path, key, list, cleanDryRun, conditionals, races, failures, objects, requests, pdf, url, holder, marker,
     listFile: join(checkout, path()), publishList: commit };
 }

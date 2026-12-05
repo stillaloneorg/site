@@ -3,8 +3,10 @@ import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { test } from "node:test";
-import { blueBookFixture, grayJp2, jpeg, originalsKey, productionToken, rgbJp2, sha256, token } from "./load-scans-fixtures.ts";
+import { test, type TestContext } from "node:test";
+import { stringify } from "yaml";
+import { validatePageList, type PageList } from "../src/registry/validate.ts";
+import { blueBookFixture, fixture, readyDatabase, grayJp2, jpeg, originalsKey, productionToken, rgbJp2, sha256, token } from "./load-scans-fixtures.ts";
 
 const require = createRequire(import.meta.url);
 const sharp = createRequire(require.resolve("wrangler"))("sharp");
@@ -160,7 +162,7 @@ test("Exactly two workers keep pages in catalogue order while the writer waits",
   const running = f.invoke();
   await Promise.race([two, running.then(result => assert.fail(result.stderr))]);
   await new Promise(resolve => setTimeout(resolve, 50));
-  assert.deepEqual(f.originalRequests, keys.slice(0, 2).map(key => "GET /stillalone-bluebook-originals/" + key));
+  assert.deepEqual([...f.originalRequests].sort(), keys.slice(0, 2).map(key => "GET /stillalone-bluebook-originals/" + key).sort());
   assert.equal(f.recordText(), "");
   release(); success(await running);
   assert.equal(f.saved().length, 3);
@@ -310,4 +312,221 @@ test("Filters and missing pages retain catalogue positions and not-fetched pages
   assert.deepEqual(f.originalRequests, ["GET /stillalone-bluebook-originals/" + firstKey]);
   assert.equal(f.saved()[0].position, 1);
   assert.equal(f.saved().length, 1);
+});
+
+// These records are independent of the loader's list builder and need no image conversion.
+async function recordFixture(t: TestContext, environment = "production", keys = [firstKey, "597821/100/9-last.jpg"], missingKeys: string[] = []) {
+  const f = await fixture(t, environment, "us-bluebook");
+  const records = (path: string, rows: object[]) => { writeFileSync(path, rows.map(row => JSON.stringify(row) + "\n").join("")); return path; };
+  const pages = keys.map(key => ({ key, url: "https://catalog.archives.gov/medialive/" + key, catalog_size: null }));
+  const positions = new Map<string, number>();
+  const copies = pages.filter(page => !missingKeys.includes(page.key)).map(page => {
+    const record = page.key.split("/")[1];
+    const position = pages.filter(p => p.key.split("/")[1] === record).findIndex(p => p.key === page.key) + 1;
+    return { key: page.key, record, position, holder_sha256: sha256("holder " + page.key), sha256: sha256("full " + page.key),
+      read_sha256: sha256("read " + page.key), page_sha256: sha256("page " + page.key), small_sha256: sha256("small " + page.key),
+      width: 8, height: 8, bytes: { full: 1, read: 1, page: 1, small: 1 } };
+  });
+  const manifest = copies.map(copy => ({ key: copy.key, sha256: copy.holder_sha256, size: 1,
+    url: pages.find(page => page.key === copy.key)!.url, fetched_at: "2026-12-05T00:00:00Z" }));
+  const pagesPath = records(join(f.dir, "pages.jsonl"), pages);
+  const manifestPath = records(join(f.dir, "manifest.jsonl"), manifest);
+  const copiesPath = records(join(f.dir, "copies.jsonl"), [...copies].reverse());
+  const missingPath = records(join(f.dir, "missing.jsonl"), missingKeys.map(key => ({ key, url: pages.find(p => p.key === key)!.url, at: "2026-12-05T00:00:00Z" })));
+  const lists = new Map<string, PageList>();
+  for (const page of pages) {
+    const record = page.key.split("/")[1], position = (positions.get(record) ?? 0) + 1;
+    positions.set(record, position);
+    if (!lists.has(record)) lists.set(record, { file: record, holder_url: "https://catalog.archives.gov/id/" + record,
+      file_sha256: null, page_count: 0, scan: "shown", text: "publish", pages: [] });
+    const list = lists.get(record)!, copy = copies.find(copy => copy.key === page.key);
+    list.pages.push(copy ? { page: position, holder_url: page.url, holder_sha256: copy.holder_sha256, sha256: copy.sha256,
+      read_sha256: copy.read_sha256, page_sha256: copy.page_sha256, small_sha256: copy.small_sha256 }
+      : { page: position, holder_url: page.url, scan: "none", text: "held" });
+    if (copy) {
+      f.originals.set(page.key, Buffer.from("original"));
+      for (const [suffix, field] of [["", "sha256"], [".read", "read_sha256"], [".page", "page_sha256"], [".small", "small_sha256"]] as const) {
+        f.objects.set(f.key(record, position) + suffix, { body: jpeg, hash: copy[field], holderHash: copy.holder_sha256, contentType: "image/webp" });
+      }
+    }
+  }
+  for (const list of lists.values()) {
+    list.page_count = list.pages.length;
+    list.file_sha256 = sha256(list.pages.map(page => (page.holder_sha256 ?? "-") + "\n").join(""));
+  }
+  const inputs = ["--pages", pagesPath, "--originals", manifestPath, "--missing", missingPath];
+  const batchArgs = [...f.base, ...inputs, "--copies-record", copiesPath, "--batch", "1"];
+  const check = [...f.base, "--originals-check", ...inputs];
+  const publish = () => { for (const list of lists.values()) f.write(f.path(list.file), stringify(list)); return f.commit(); };
+  return { ...f, pages, copies, manifest, lists, pagesPath, manifestPath, copiesPath, missingPath, records, batchArgs, check, publish };
+}
+
+// Mutations: `const records = [...groups.keys()]` -> `const records = [...groups.keys()].sort()`;
+// in readCatalogue insert `.sort((a, b) => a.value.key.localeCompare(b.value.key))` before `.map`;
+// in recordLists replace `page.holder_sha256 ?? "-"` with `page.sha256 ?? "-"`.
+test("Record batches keep first-appearance groups of 199 and catalogue positions, holder evidence and 404s", async t => {
+  const keys = Array.from({ length: 200 }, (_, i) => `597821/${300 - i}/9-first.jpg`);
+  keys.push("597821/101/5-missing.jpg", "597821/101/1-last.jpg");
+  const f = await recordFixture(t, "staging", keys, [keys[200]]);
+  const args = f.batchArgs.map((value, i, all) => all[i - 1] === "--batch" ? "2" : value);
+  const dry = await f.invoke(args); success(dry);
+  assert.match(dry.stdout, /lists new=1 changed=0 unchanged=0/);
+  assert.match(dry.stdout, /write projects\/us-bluebook\/101.yaml/);
+  assert.match(dry.stdout, /first=9-first.jpg last=1-last.jpg/);
+  assert.match(dry.stdout, /404 597821\/101\/5-missing.jpg/);
+  assert.equal(existsSync(f.marker), false);
+  assert.deepEqual(f.requests, []);
+  assert.equal(existsSync(join(f.checkout, f.path("101"))), false);
+  success(await f.invoke([...args, "--apply"]));
+  assert.deepEqual(readdirSync(join(f.checkout, "projects/us-bluebook")), ["101.yaml"]);
+  const yaml = readFileSync(join(f.checkout, f.path("101")), "utf8");
+  assert.match(yaml, /^file: "101"$/m);
+  const checked = validatePageList(f.path("101"), yaml, null, true, { repository: "stillaloneorg/index-staging" });
+  assert.ok(checked.ok, JSON.stringify(checked));
+  assert.deepEqual(checked.value, f.lists.get("101"));
+  assert.equal(checked.value.file_sha256, sha256(f.copies.find(c => c.key === keys[199])!.holder_sha256 + "\n-\n" + f.copies.at(-1)!.holder_sha256 + "\n"));
+  assert.equal(f.requests.filter(r => r.startsWith("HEAD ")).length, 8);
+  assert.equal(f.requests.some(r => /^(PUT|DELETE) /.test(r)), false);
+});
+
+// Mutation: continue instead of failing when neither saved nor missing has the page.
+test("An unfinished record refuses the whole list batch by record name before any access", async t => {
+  const f = await recordFixture(t, "staging", [firstKey, "597821/200/1-unfinished.jpg"]);
+  f.records(f.copiesPath, f.copies.slice(0, 1));
+  const result = await f.invoke([...f.batchArgs, "--apply"]);
+  assert.equal(result.code, 1); assert.match(result.stderr, /200/);
+  assert.equal(existsSync(join(f.checkout, "projects/us-bluebook")), false);
+  assert.equal(existsSync(f.marker), false); assert.deepEqual(f.requests, []);
+});
+
+// Mutation: in recordLists replace `if (!stored.exists || stored.fingerprint !== page[field])` with `if (!stored.exists)`.
+test("List apply checks all four stored digests before writing any record", async t => {
+  const f = await recordFixture(t, "staging", [firstKey, "597821/200/1-next.jpg"]);
+  for (const suffix of ["", ".read", ".page", ".small"]) {
+    const stored = f.objects.get(f.key("200") + suffix)!, hash = stored.hash;
+    stored.hash = "0".repeat(64);
+    const result = await f.invoke([...f.batchArgs, "--apply"]);
+    assert.equal(result.code, 1); assert.match(result.stderr, /200.*p001|597821\/200/);
+    assert.equal(existsSync(join(f.checkout, "projects/us-bluebook")), false);
+    assert.equal(f.requests.some(r => /^(PUT|DELETE) /.test(r)), false);
+    stored.hash = hash;
+  }
+  f.requests.length = 0;
+  success(await f.invoke([...f.batchArgs, "--apply"]));
+  for (const record of ["100", "200"]) for (const suffix of ["", ".read", ".page", ".small"]) assert.ok(f.requests.includes("HEAD " + f.key(record) + suffix));
+});
+
+// Mutation: delete `if (options.env === "production") await productionProbes(client, endpoint);` from bucketClient.
+test("Production list batches check the origin before the token and refuse a key that reaches staging", async t => {
+  const f = await recordFixture(t);
+  f.git(f.checkout, "remote", "set-url", "origin", "git@github.com:stillaloneorg/index-staging.git");
+  const wrong = await f.invoke([...f.batchArgs, "--apply"]);
+  assert.equal(wrong.code, 1); assert.match(wrong.stderr, /origin/);
+  assert.equal(existsSync(f.marker), false); assert.deepEqual(f.requests, []);
+  f.git(f.checkout, "remote", "set-url", "origin", "git@github.com:stillaloneorg/index.git");
+  success(await f.invoke(f.batchArgs));
+  assert.equal(existsSync(f.marker), false); assert.deepEqual(f.requests, []);
+  f.probes.staging = 200;
+  const unsafe = await f.invoke([...f.batchArgs, "--apply"]);
+  assert.equal(unsafe.code, 1); assert.match(unsafe.stderr, /The production key reaches another bucket\./);
+  assert.equal(existsSync(join(f.checkout, "projects/us-bluebook")), false);
+  assert.match(readFileSync(f.marker, "utf8"), /get stillalone\/cloudflare-r2\/prod\/site/);
+});
+
+// Mutations: delete `if (token !== undefined) query.set("continuation-token", token);`;
+// delete `if (key.startsWith("_manifest/")) continue;`;
+// replace originalsCheck's `git(options.checkout, "cat-file", "blob", blob)` with `readFileSync(join(folder, record + ".yaml"), "utf8")`.
+test("Originals check reconciles paged keys, prints its commit and 404s, and only reads Git and buckets", async t => {
+  const missing = "597821/100/5-missing.jpg";
+  const f = await recordFixture(t, "production", [firstKey, missing, "597821/100/9-last.jpg"], [missing]);
+  f.originals.set("_manifest/backup.jsonl", Buffer.from("backup"));
+  const commit = f.publish(), before = f.git(f.checkout, "status", "--porcelain"), objects = [...f.objects].map(([key, value]) => [key, { ...value, body: Buffer.from(value.body) }]);
+  // Even a working-tree edit hidden from status cannot replace the committed evidence.
+  f.git(f.checkout, "update-index", "--assume-unchanged", f.path("100"));
+  f.write(f.path("100"), "invalid working-tree list\n");
+  const result = await f.invoke(f.check); success(result);
+  assert.match(result.stdout, new RegExp(commit));
+  assert.match(result.stdout, /^404 597821\/100\/5-missing.jpg$/m);
+  assert.match(result.stdout, /^originals check: PASS$/m);
+  assert.equal(f.requests.filter(r => r.startsWith("HEAD ") && r.includes("/scans/")).length, 8);
+  assert.equal(f.originalRequests.filter(r => r.includes("list-type=2")).length, 2);
+  assert.ok(f.originalRequests.some(r => r.includes("continuation-token=")));
+  assert.ok(f.originalRequests.every(r => r.startsWith("GET ") && r.includes("list-type=2")));
+  assert.equal(f.requests.some(r => /^(PUT|DELETE) /.test(r)), false);
+  assert.deepEqual([...f.objects].map(([key, value]) => [key, { ...value, body: Buffer.from(value.body) }]), objects);
+  assert.equal(f.git(f.checkout, "status", "--porcelain"), before);
+  assert.equal(readFileSync(join(f.checkout, f.path("100")), "utf8"), "invalid working-tree list\n");
+  assert.equal(existsSync(f.env.FAKE_D1_CALLS!), false);
+});
+
+// Mutations: compare only set sizes; allow scan !== shown; skip suffix .read; omit holder metadata comparison.
+for (const defect of ["no-list", "holder-link", "holder-digest", "missing-read", "copy-digest", "copy-holder", "extra-key", "missing-key", "same-count-keys", "overlap", "duplicate-manifest", "duplicate-pages", "duplicate-missing", "unrecorded", "missing-404-list"] as const) {
+  test(`Originals check names ${defect} evidence and fails without writes`, async t => {
+    const missing = "597821/200/2-missing.jpg";
+    const f = await recordFixture(t, "production", [firstKey, missing], [missing]);
+    const list = f.lists.get("100")!;
+    let named = "100/p001";
+    if (defect === "no-list") f.lists.delete("100");
+    if (defect === "holder-link") { list.scan = "holder_link"; list.pages = [{ page: 1, holder_url: f.pages[0].url, holder_sha256: f.copies[0].holder_sha256 }]; }
+    if (defect === "holder-digest") list.pages[0].holder_sha256 = "0".repeat(64);
+    if (defect === "missing-read") f.objects.delete(f.key("100") + ".read");
+    if (defect === "copy-digest") f.objects.get(f.key("100") + ".small")!.hash = "0".repeat(64);
+    if (defect === "copy-holder") f.objects.get(f.key("100") + ".read")!.holderHash = "0".repeat(64);
+    if (defect === "extra-key" || defect === "same-count-keys") { named = "597821/100/extra.jpg"; f.originals.set(named, jpeg); }
+    if (defect === "missing-key" || defect === "same-count-keys") { f.originals.delete(firstKey); if (defect === "missing-key") named = firstKey; }
+    if (defect === "overlap") { named = firstKey; f.records(f.missingPath, [{ key: firstKey }]); }
+    if (defect === "duplicate-manifest") { named = firstKey; f.records(f.manifestPath, [...f.manifest, f.manifest[0]]); }
+    if (defect === "duplicate-pages") { named = firstKey; f.records(f.pagesPath, [...f.pages, f.pages[0]]); }
+    if (defect === "duplicate-missing") { named = missing; f.records(f.missingPath, [{ key: missing }, { key: missing }]); }
+    if (defect === "unrecorded") { named = missing; f.records(f.missingPath, []); }
+    if (defect === "missing-404-list") { named = "200/p001"; f.lists.delete("200"); }
+    f.publish();
+    const result = await f.invoke(f.check);
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    assert.ok(result.stdout.split("\n").some(line => line.startsWith("fail ") && line.includes(named)), result.stdout + result.stderr);
+    if (defect === "holder-link") assert.match(result.stdout, /^fail shown 100\/p001$/m);
+    if (defect.startsWith("duplicate-")) assert.match(result.stdout, /fail .*duplicate/i);
+    if (defect === "same-count-keys") assert.match(result.stdout, /fail .*597821\/100\/1-small.jpg/);
+    assert.match(result.stdout, /^originals check: FAIL$/m);
+    assert.equal(f.requests.some(r => /^(PUT|DELETE) /.test(r)), false);
+    assert.equal(existsSync(f.env.FAKE_D1_CALLS!), false);
+  });
+}
+
+// Mutation: replace `if (failures.size || partial)` with `if (failures.size)` in originalsCheck.
+test("Originals checks with only or staging remain partial even when every selected page passes", async t => {
+  for (const environment of ["production", "staging"]) {
+    const f = await recordFixture(t, environment, [firstKey, "597821/200/1-other.jpg"]);
+    f.publish();
+    if (environment === "production") f.objects.delete(f.key("200") + ".read");
+    const result = await f.invoke([...f.check, ...(environment === "production" ? ["--only", "100"] : [])]);
+    assert.equal(result.code, 1); assert.match(result.stdout, /partial, not a deletion check/);
+    assert.match(result.stdout, /^originals check: PASS$/m); assert.doesNotMatch(result.stdout, /^fail /m);
+    if (environment === "production") assert.equal(f.requests.some(r => r.includes("/scans/us-bluebook/200/")), false);
+    assert.equal(f.requests.some(r => /^(PUT|DELETE) /.test(r)), false);
+  }
+});
+
+// Mutation: replace `if (page.readFingerprint)` with `if (false)` in readyStatus.
+test("Ready takes expected records from pages and requires each listed read copy", async t => {
+  for (const environment of ["staging", "production"]) {
+    const f = await recordFixture(t, environment, [firstKey]);
+    readyDatabase(f, [...f.lists.values()]);
+    const args = [...f.base, "--ready", "--pages", f.pagesPath];
+    success(await f.invoke(args));
+    for (const absent of [true, false]) {
+      const copy = f.objects.get(f.key("100") + ".read")!;
+      if (absent) f.objects.delete(f.key("100") + ".read");
+      else f.objects.set(f.key("100") + ".read", { ...copy, hash: "0".repeat(64) });
+      const result = await f.invoke(args);
+      assert.equal(result.code, 1); assert.match(result.stdout, /^fail read 100\/p001$/m);
+      f.objects.set(f.key("100") + ".read", { body: jpeg, hash: f.copies[0].read_sha256, contentType: "image/webp" });
+    }
+    f.records(f.pagesPath, [...f.pages, { key: "597821/200/1-absent.jpg", url: "https://catalog.archives.gov/absent", catalog_size: null }]);
+    const missing = await f.invoke(args);
+    assert.equal(missing.code, 1); assert.match(missing.stdout, /^fail missing-list 200$/m);
+    f.records(f.pagesPath, [{ key: "597821/200/1-absent.jpg", url: "https://catalog.archives.gov/absent", catalog_size: null }]);
+    assert.match((await f.invoke(args)).stdout, /^fail missing-row 100$/m);
+    assert.equal(f.requests.some(r => /^(PUT|DELETE) /.test(r)), false);
+  }
 });

@@ -51,7 +51,7 @@ const kinds = ["full", "read", "page", "small"] as const;
 type Kind = typeof kinds[number];
 export type CopyBytes = Record<Kind, number>;
 export type CopyBodies = Record<Kind, Buffer>;
-export type Page = { key: string; record: string; position: number; format: Format };
+export type Page = { key: string; record: string; position: number; format: Format; url: string };
 type Original = { key: string; sha256: string; size: number };
 export type CopiesRecord = { key: string; record: string; position: number; holder_sha256: string; sha256: string;
   read_sha256: string; page_sha256: string; small_sha256: string; width: number; height: number; bytes: CopyBytes };
@@ -125,10 +125,10 @@ export function readCatalogue(path: string): Page[] {
     if (!format) fail(`pages.jsonl line ${line}: unsupported format ${key}`);
     const record = key.split("/")[1], position = (positions.get(record) ?? 0) + 1;
     positions.set(record, position);
-    return { key, record, position, format };
+    return { key, record, position, format, url: value.url };
   });
 }
-function readInputs(options: ReturnType<typeof copiesArguments>) {
+export function readFetchRecords(options: { pages: string; originals: string; missing?: string; only: string[] }) {
   const pages = readCatalogue(options.pages), catalogue = new Map(pages.map(page => [page.key, page]));
   const originals = new Map<string, Original>(), missing = new Set<string>();
   for (const { value, line } of inputLines(options.originals, "manifest.jsonl")) {
@@ -147,10 +147,15 @@ function readInputs(options: ReturnType<typeof copiesArguments>) {
   }
   const records = new Set(pages.map(page => page.record));
   for (const record of options.only) if (!records.has(record)) fail(`--only record ${record} is absent from pages.jsonl`);
+  return { pages, originals, missing };
+}
+function readInputs(options: ReturnType<typeof copiesArguments>) {
+  const input = readFetchRecords(options);
+  const catalogue = new Map(input.pages.map(page => [page.key, page]));
   const folder = join(homedir(), "bluebook-copies", options.env), recordPath = join(folder, "copies.jsonl");
   const copies = readCopiesRecord(recordPath, catalogue);
   try { mkdirSync(folder, { recursive: true }); } catch { fail("Could not create the copies record folder"); }
-  return { pages, originals, missing, recordPath, ...copies };
+  return { ...input, recordPath, ...copies };
 }
 
 // Keep the original byte offset: a torn UTF-8 tail must be truncated by bytes, not characters.
@@ -185,7 +190,7 @@ export function getOnlyClient(client: Client): Client {
     return client.fetch(url, { ...init, method: "GET" });
   } };
 }
-async function originalsClient(): Promise<Client> {
+export async function originalsClient(): Promise<Client> {
   let value: string;
   try { value = execFileSync("cred", ["get", "stillalone/cloudflare-r2/prod/bluebook-originals"], { encoding: "utf8", stdio: "pipe" }).trim(); }
   catch { fail("Could not read the originals R2 credential"); }
