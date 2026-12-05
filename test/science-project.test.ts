@@ -80,9 +80,15 @@ it.each(["text", "signal"] as const)("P4 P5 working items show only their curren
     expect(row(await page())).toContain(label);
   }
 });
-it.each(["text", "signal"] as const)("Waiting for a third check stays on an item at C for %s", async path => {
-  await seed(path); await db.exec("UPDATE science_items SET state = 'c'");
-  expect(row(await page())).toContain("Waiting for a third check");
+it.each(["text", "signal"] as const)("C and D share a blind top-tier status for %s", async path => {
+  await seed(path); await checks();
+  for (const state of ["c", "d"]) {
+    await db.prepare("UPDATE science_items SET state = ?").bind(state).run();
+    const html = await page();
+    expect(row(html)).toContain("Waiting for a top-tier check");
+    expect(row(html)).toContain('class="lst s-ind"');
+    for (const secret of ["PRIVATE_REASON_", "PRIVATE_QUOTE_", "None fits", "Weather", "Instrument"]) expect(row(html)).not.toContain(secret);
+  }
 });
 it.each(["text", "signal"] as const)("Before publication a closed row shows Waiting for publication and no check answer or record link for %s", async path => {
   await seed(path); await checks();
@@ -350,4 +356,15 @@ it("P21 reads one bounded indexed parent window and shares the totals publicatio
   const plan = await db.prepare("EXPLAIN QUERY PLAN " + window).bind("ships", "", "").all<{ detail: string }>();
   expect(plan.results.map(row => row.detail).join("\n")).not.toMatch(/SCAN (?:p|i)\b/);
   expect(queries.filter(sql => sql.includes("FROM totals WHERE id = 1"))).toHaveLength(1);
+});
+
+it("A published D check supplies the selected evidence and fourth check count", async () => {
+  await seed(); await checks();
+  const event = await db.prepare(`INSERT INTO events(at,kind,action,idem_key,detail)
+    VALUES(101,'work','check','project-d',?) RETURNING id`)
+    .bind(JSON.stringify({ class: "weather", reason: "D selected reason", evidence: { quotes: ["D selected quote"] } })).first<number>("id");
+  await db.prepare("UPDATE science_items SET d_event = ?, d_class = 'weather'").bind(event).run();
+  expect(await page()).not.toContain("D selected quote");
+  await published(); const item = row(await page());
+  expect(item).toContain("4 checks"); expect(item).toContain("D selected quote"); expect(item).not.toContain("PRIVATE_QUOTE_c");
 });

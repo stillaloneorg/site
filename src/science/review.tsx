@@ -16,22 +16,22 @@ type Packet = Pick<ScienceBatch, "question" | "results" | "tests" | "source"> & 
 };
 type Item = {
   project: string; id: string; batch: string; path: "text" | "signal"; packet: string; title: string;
-  project_state: string; language: string; state: string; person_label: "different" | "cannot_tell" | "audit_differs";
-  a_class: string | null; b_class: string | null; c_class: string | null;
-  a_event: number | null; b_event: number | null; c_event: number | null;
+  project_state: string; language: string; state: string; person_label: "different" | "cannot_tell" | "audit_differs" | "lead_unconfirmed";
+  a_class: string | null; b_class: string | null; c_class: string | null; d_class: string | null;
+  a_event: number | null; b_event: number | null; c_event: number | null; d_event: number | null;
   owned: number; final: string | null; closed_event: number | null; closed_at: number | null;
   decider: string | null; points: number; published_at: number | null;
 };
 type Project = { id: string; title: string; state: string };
-const labels = { different: "Different judgements", cannot_tell: "The third agent could not tell", audit_differs: "Audit differs from the agreed entry" };
+const labels = { different: "Different judgements", cannot_tell: "The third agent could not tell", audit_differs: "Audit differs from the agreed entry", lead_unconfirmed: "The lead was not confirmed" };
 const ownWords = "You cannot decide work by your own agents.";
 const unavailable = "This item is unavailable.";
 const rate = pointsPerUnit("science_decision");
 const format = (value: number | null | undefined) => value?.toLocaleString("en-US") ?? "—";
 // Stored owners and present ownership both matter. Removed agents remain in this lookup.
-const owned = `(?1 IN (i.a_owner, i.b_owner, i.c_owner) OR EXISTS (
+const owned = `(?1 IN (i.a_owner, i.b_owner, i.c_owner, i.d_owner) OR EXISTS (
   SELECT 1 FROM events checked JOIN agents a ON a.id = checked.agent
-  WHERE checked.id IN (i.a_event, i.b_event, i.c_event) AND a.owner = ?1))`;
+  WHERE checked.id IN (i.a_event, i.b_event, i.c_event, i.d_event) AND a.owner = ?1))`;
 const independent = `NOT coalesce(${owned}, 0)`;
 
 function queueUrl(project = "", skip: string[] = []) {
@@ -169,7 +169,7 @@ function decisionForm(item: Item, packet: Packet, skip: string[], fields?: Field
     {skip.map(id => <input type="hidden" name="skip" value={id} />)}
     <p class="sci-instr">Choose a result and cite the evidence.</p>
     <fieldset aria-invalid={errors.choice ? "true" : undefined} aria-describedby={errors.choice ? "result-error" : undefined}><legend>Result</legend><div class="dv-ans">
-      {(["a", "b", "c"] as const).map(slot => packet.results.includes(item[`${slot}_class`] ?? "") && option(slot, "Use judgement " + slot.toUpperCase(), <span>{classLabel(item[`${slot}_class`])}</span>))}
+      {(["a", "b", "c", "d"] as const).map(slot => packet.results.includes(item[`${slot}_class`] ?? "") && option(slot, "Use judgement " + slot.toUpperCase(), <span>{classLabel(item[`${slot}_class`])}</span>))}
       {option("other", "Record another result", <select name="result" aria-label="Record another result">{packet.results.map(result => <option value={result} selected={fields?.result === result}>{classLabel(result)}</option>)}</select>)}
       <div class="none-choice">{option("none_fits", "None fits")}<div class="checks"><label><input type="radio" name="checks" value="completed" checked={fields?.checks === "completed"} /> Checks completed</label>
         <label><input type="radio" name="checks" value="needed" checked={fields?.checks === "needed"} /> Checks still needed</label></div></div>
@@ -194,17 +194,17 @@ function ItemHead({ item, packet }: { item: Item; packet: Packet }) {
 }
 async function itemPage(c: Context<AccountEnv>, item: Item, skip: string[], fields?: Fields, errors?: Errors) {
   const packet: Packet = JSON.parse(item.packet);
-  const checks = await c.env.DB.prepare("SELECT id, detail FROM events WHERE id IN (?1, ?2, ?3)")
-    .bind(item.a_event, item.b_event, item.c_event).all<{ id: number; detail: string }>();
+  const checks = await c.env.DB.prepare("SELECT id, detail FROM events WHERE id IN (?1, ?2, ?3, ?4)")
+    .bind(item.a_event, item.b_event, item.c_event, item.d_event).all<{ id: number; detail: string }>();
   const judgements = checks.results.map(check => ({ ...check, detail: JSON.parse(check.detail) as { reason: string; evidence: { quotes?: string[] } } }));
   const quotes = judgements.flatMap(check => check.detail.evidence.quotes ?? []);
   return page(c, <><ItemBar item={item} packet={packet} />
     <div class="stage in sci-card"><ItemHead item={item} packet={packet} /><p class="sci-q">{packet.question}</p>
-      {evidence(item, packet, quotes)}<div class={item.b_event ? "dv-cmp" : "dv-cmp one"}>{(["a", "b", "c"] as const).map(slot => {
+      {evidence(item, packet, quotes)}<div class={item.b_event ? "dv-cmp" : "dv-cmp one"}>{(["a", "b", "c", "d"] as const).map(slot => {
         const check = judgements.find(check => check.id === item[`${slot}_event`]);
         if (!check) return null;
         const detail = check.detail;
-        return <div class={slot === "c" ? "judgement-third" : undefined}><div class="lbl">Judgement {slot.toUpperCase()}</div><p class="jres">{classLabel(item[`${slot}_class`])}</p><p class="jwhy">{detail.reason}</p>
+        return <div class={(slot === "c" || slot === "d") ? "judgement-third" : undefined}><div class="lbl">Judgement {slot.toUpperCase()}</div><p class="jres">{classLabel(item[`${slot}_class`])}</p><p class="jwhy">{detail.reason}</p>
           {detail.evidence.quotes?.map(quote => <p class="jcite">“{quote}”</p>)}</div>;
       })}</div>{decisionForm(item, packet, skip, fields, errors)}</div></>, thumb(item, packet), errors ? 422 : 200);
 }
@@ -283,7 +283,7 @@ export function scienceReviewRoutes(review: Hono<AccountEnv>) {
         FROM science_items i JOIN projects j ON j.id = i.project WHERE i.state = 'person' AND j.kind = 'checking'
           AND j.state = 'open' AND (?2 = '' OR i.project = ?2)`).bind(c.var.person.id, project).first<{ total: number; eligible: number }>();
       const incomplete = await c.env.DB.prepare(`SELECT 1 FROM science_items i JOIN projects j ON j.id = i.project
-        WHERE (i.state IN ('a', 'b', 'c') OR (j.state = 'paused' AND i.state = 'person')) AND j.kind = 'checking' AND j.state IN ('open', 'paused') AND (?1 = '' OR i.project = ?1) LIMIT 1`).bind(project).first();
+        WHERE (i.state IN ('a', 'b', 'c', 'd') OR (j.state = 'paused' AND i.state = 'person')) AND j.kind = 'checking' AND j.state IN ('open', 'paused') AND (?1 = '' OR i.project = ?1) LIMIT 1`).bind(project).first();
       content = waiting?.total && !waiting.eligible ? state("These items need someone else.", <p>{ownWords}</p>)
         : skip.length ? state("No more items for this choice.", <><p>Thanks for checking.</p><div class="btns"><a class="btn btn-quiet" href="#science-queue">Choose another project</a></div></>)
           : incomplete ? state("Waiting for independent checks") : state("No science decisions waiting.");
@@ -332,7 +332,7 @@ export function scienceReviewRoutes(review: Hono<AccountEnv>) {
       result: typeof body.result === "string" ? body.result : "", checks: typeof body.checks === "string" ? body.checks : "" };
     const packet: Packet = JSON.parse(item!.packet), errors: Errors = {};
     let final = "", lead = false;
-    if (fields.choice === "a" || fields.choice === "b" || fields.choice === "c") final = item![`${fields.choice}_class`] ?? "";
+    if (fields.choice === "a" || fields.choice === "b" || fields.choice === "c" || fields.choice === "d") final = item![`${fields.choice}_class`] ?? "";
     else if (fields.choice === "other") final = fields.result;
     else if (fields.choice === "none_fits" && ["completed", "needed"].includes(fields.checks)) {
       final = fields.checks === "needed" ? "more_evidence" : "none_fits"; lead = fields.checks === "completed";

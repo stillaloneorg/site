@@ -16,14 +16,14 @@ type Packet = Pick<ScienceBatch, "question" | "results" | "tests" | "source"> & 
 };
 type Check = { class?: string; reason?: string; evidence?: { quotes?: string[]; tests?: Record<string, string> } };
 type Item = { id: string; state: string; packet: string; final: string | null; lead: number; audit: number;
-  a: string | null; b: string | null; c: string | null; decision: string | null };
+  a: string | null; b: string | null; c: string | null; d: string | null; decision: string | null };
 type Parent = { batch: string; parent: string; ref: string; status: string; usable: number | null; total: number | null;
   unit: string; domain: string; method: string; published_at: number | null; head: string | null; pr: number | null; items: string; older: number };
 type Latest = { batch: string; path: "text" | "signal"; method: string; packet: string | null; published_at: number | null };
 const format = (value: number) => value.toLocaleString("en-US");
 const resultName = (value: string) => value === "none_fits" ? "None fits" : value === "more_evidence" ? "More evidence needed" : value === "cannot_tell" ? "Could not tell" : value.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
-const statusClasses: Record<string, string> = { a: "s-todo", b: "s-ind", c: "s-ind", person: "s-person", closed: "s-pub" };
-const statuses: Record<string, string> = { a: "To be checked", b: "Waiting for an independent check", c: "Waiting for a third check", person: "Waiting for a person", closed: "Waiting for publication" };
+const statusClasses: Record<string, string> = { a: "s-todo", b: "s-ind", c: "s-ind", d: "s-ind", person: "s-person", closed: "s-pub" };
+const statuses: Record<string, string> = { a: "To be checked", b: "Waiting for an independent check", c: "Waiting for a top-tier check", d: "Waiting for a top-tier check", person: "Waiting for a person", closed: "Waiting for publication" };
 const images = (packet: Packet): ScienceImage[] => packet.frames ?? (packet.image ? [packet.image] : []);
 function permitted(source: Method["source"]) {
   try {
@@ -67,7 +67,7 @@ function ItemRow({ project, parent, item, root }: { project: string; parent: Par
     <div class="lc lsrc"><b>{packet.ref}</b></div>
     <div class="lc"><span class="cl">Status</span><span class={"lst " + statusClasses[item.state]}><i aria-hidden="true" />{statuses[item.state]}</span></div>
   </div></li>;
-  const checks: Check[] = [item.a, item.b, item.c].filter((detail): detail is string => detail !== null).map(detail => JSON.parse(detail));
+  const checks: Check[] = [item.a, item.b, item.c, item.d].filter((detail): detail is string => detail !== null).map(detail => JSON.parse(detail));
   const decision: Check | null = item.decision ? JSON.parse(item.decision) : null;
   const selected = [...checks].reverse().find(check => check.class === item.final);
   const namedClasses = [...new Set(checks.map(check => check.class ?? ""))].map(resultName);
@@ -166,11 +166,12 @@ SELECT p.*, b.method, b.published_at, b.head, b.pr,
     'final', CASE WHEN b.published_at IS NOT NULL THEN i.final END,
     'lead', CASE WHEN b.published_at IS NOT NULL THEN i.lead ELSE 0 END,
     'audit', i.audit,
-    'a', a.detail, 'b', second.detail, 'c', third.detail, 'decision', decision.detail))
+    'a', a.detail, 'b', second.detail, 'c', third.detail, 'd', fourth.detail, 'decision', decision.detail))
     FROM science_items i INDEXED BY science_items_parent
     LEFT JOIN events a ON b.published_at IS NOT NULL AND a.id = i.a_event
     LEFT JOIN events second ON b.published_at IS NOT NULL AND second.id = i.b_event
     LEFT JOIN events third ON b.published_at IS NOT NULL AND third.id = i.c_event
+    LEFT JOIN events fourth ON b.published_at IS NOT NULL AND fourth.id = i.d_event
     LEFT JOIN events decision ON b.published_at IS NOT NULL AND decision.id = i.closed_event
     WHERE i.project = p.project AND i.parent = p.parent AND i.batch = p.batch) AS items
 FROM walk w JOIN ordered ordered_batch ON ordered_batch.position = w.position

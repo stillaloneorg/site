@@ -1,7 +1,7 @@
 import { archiveClient, archiveFor, signOff, type ArchiveFile } from "../desk/publication";
 import { registryClient } from "../registry/github";
 import type { ScienceBatch, ScienceFrame } from "./batch";
-import { afterThird, afterTwo } from "./rule";
+import { afterFourth, afterThird, afterTwo } from "./rule";
 
 type Environment = {
   DB: D1Database; SCANS: R2Bucket; ENVIRONMENT: string; GITHUB_APP_KEY: string; PUBLICATION_PAUSED?: string;
@@ -11,7 +11,7 @@ type Batch = {
   branch: string | null; files: string | null; pr: number | null; head: string | null; pub_state: string | null;
 };
 type Item = {
-  id: string; audit: number; a_event: number | null; b_event: number | null; c_event: number | null;
+  id: string; audit: number; a_event: number | null; b_event: number | null; c_event: number | null; d_event: number | null;
   final: string; lead: number; closed_event: number;
 };
 type Evidence = { quotes: string[] } | { tests: Record<string, string> };
@@ -34,12 +34,12 @@ async function fileIds(bytes: Uint8Array) {
 
 async function results(db: D1Database, batch: Batch): Promise<Uint8Array> {
   // rowid preserves intake order for local references; the exported item list is sorted by id.
-  const { results: items } = await db.prepare(`SELECT id, audit, a_event, b_event, c_event,
+  const { results: items } = await db.prepare(`SELECT id, audit, a_event, b_event, c_event, d_event,
     final, lead, closed_event FROM science_items WHERE project = ? AND batch = ? ORDER BY rowid`)
     .bind(batch.project, batch.batch).all<Item>();
   const { results: events } = await db.prepare(`SELECT e.id, e.kind, e.action, e.person, e.family, e.model, e.detail,
     p.handle, p.deleted_at, p.project AS project_account FROM science_items i
-    JOIN events e ON e.id IN (i.a_event, i.b_event, i.c_event, i.closed_event)
+    JOIN events e ON e.id IN (i.a_event, i.b_event, i.c_event, i.d_event, i.closed_event)
     LEFT JOIN people p ON p.id = e.person WHERE i.project = ? AND i.batch = ?`)
     .bind(batch.project, batch.batch).all<Event>();
   const byId = new Map(events.map(event => [event.id, event]));
@@ -65,7 +65,9 @@ async function results(db: D1Database, batch: Batch): Promise<Uint8Array> {
     const A = check(item.a_event), B = check(item.b_event);
     const needsThird = afterTwo(A.class, B.class, item.audit === 1) === "third";
     const C = needsThird ? check(item.c_event) : undefined;
-    const outcome = C ? afterThird(A.class, B.class, C.class, item.audit === 1).outcome : "closed";
+    const compared = C ? afterThird(A.class, B.class, C.class, item.audit === 1).outcome : "closed";
+    const D = compared === "fourth" ? check(item.d_event) : undefined;
+    const outcome = D ? afterFourth(D.class).outcome : compared;
     const event = byId.get(item.closed_event);
     let decision;
     if (outcome === "person") {
@@ -75,7 +77,7 @@ async function results(db: D1Database, batch: Batch): Promise<Uint8Array> {
       decision = { person: reference(event, people, "person-"), choice: detail.choice, reason: detail.reason,
         final: detail.final, lead: detail.lead };
     }
-    return { id: item.id, A, B, ...(C ? { C } : {}), outcome, audit: item.audit === 1,
+    return { id: item.id, A, B, ...(C ? { C } : {}), ...(D ? { D } : {}), outcome, audit: item.audit === 1,
       ...(decision ? { decision } : {}), final: item.final, lead: item.lead === 1 };
   });
   exported.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

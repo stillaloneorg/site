@@ -5,6 +5,8 @@ import worker, { app } from "../src/index";
 import { runJob } from "../src/desk/jobs";
 import { syncRegistry } from "../src/registry/sync";
 import type { ScienceBatch } from "../src/science/batch";
+import { scienceTaken, sendScience } from "../src/science/desk";
+import { write } from "../src/desk/write";
 import { publishScience } from "../src/science/publication";
 import { FakeArchive } from "./archive-github-fake";
 import { crashTestDummy, db, fooFighter } from "./desk-fixtures";
@@ -33,22 +35,22 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-async function seed(value = batch(), text = "# Accepted input\r\n" + JSON.stringify(value, null, 2) + "\r\n") {
+async function seed(value = batch(), text = "# Accepted input\r\n" + JSON.stringify(value, null, 2) + "\r\n", closed = true) {
   accepted = text;
   registry.commit({ "ships.yaml": checking("draft"), [`ships/${value.batch}.yaml`]: text });
   registry.commit({ "ships.yaml": checking("approved") });
   registry.commit({ "ships.yaml": checking("open") });
   await syncRegistry(bindings, 100, registry.fetch);
-  for (const [n, family, model] of [["a", "claude", "claude-opus-5-5"], ["b", "gpt", "gpt-6.2-astra"], ["c", "claude", "claude-fable-5-2"]]) {
+  for (const [n, family, model] of [["a", "claude", "claude-opus-5-5"], ["b", "gpt", "gpt-6.2-astra"], ["c", "claude", "claude-fable-5-2"], ["d", "gpt", "gpt-6.2-astra"]]) {
     await crashTestDummy("private-account-" + n);
     await db.prepare("UPDATE people SET handle = ? WHERE id = ?").bind("checker_" + n, "private-account-" + n).run();
     await fooFighter("private-agent-" + n, "private-account-" + n, family, model, "high");
   }
   await crashTestDummy("private-decider");
   await db.prepare("UPDATE people SET handle = 'decider_one' WHERE id = 'private-decider'").run();
-  for (const item of value.items) await closeItem(item.id, value.batch);
+  if (closed) for (const item of value.items) await closeItem(item.id, value.batch);
 }
-async function check(id: string, slot: "a" | "b" | "c", result: string, name = "first") {
+async function check(id: string, slot: "a" | "b" | "c" | "d", result: string, name = "first") {
   const path = await db.prepare("SELECT path FROM science_items WHERE project = 'ships' AND id = ?").bind(id).first("path");
   const event = await db.prepare(`INSERT INTO events (at,kind,action,idem_key,person,agent,family,model,collection,item,detail)
     SELECT 200,'work','check',?,owner,id,family,model,'ships',?,? FROM agents WHERE id = ? RETURNING id`)
@@ -285,4 +287,38 @@ it("a science failure note never exposes GitHub replies or private evidence", as
   };
   await expect(tick()).rejects.toThrow(/^science publication failed$/);
   expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'science'").first("note")).toBe("science publication failed");
+});
+
+it.each([["The second top-tier agent explains", "person", "weather"], ["A lead waits for its confirmation", "d", null]])("%s", async (_name, state, result) => {
+  await seed(batch(), undefined, false);
+  const checks = [["a", "none_fits"], ["b", "weather"], ["c", "none_fits"], ...(result ? [["d", result]] : [])];
+  for (const [slot, answer] of checks) {
+    const lease = "live-lead-" + slot, agent = "private-agent-" + slot;
+    await write(db, "lease", lease + ":taken", scienceTaken(db, agent,
+      { collection: "ships", item: "entry-1", slot: slot as "a" | "b" | "c" | "d" }, lease));
+    expect(await sendScience(db, agent, lease, answer, "Observed light", { quotes: ["Light"] }, false))
+      .toMatchObject({ status: "received" });
+  }
+  expect(await db.prepare("SELECT state, final, person_label FROM science_items").first())
+    .toEqual({ state, final: null, person_label: state === "person" ? "lead_unconfirmed" : null });
+  const requests = vi.fn(fetchFake);
+  expect(await publishScience(bindings, 500, requests)).toBe(0);
+  expect(requests).not.toHaveBeenCalled(); expect(pullPosts()).toEqual([]); expect((await row()).published_at).toBeNull();
+});
+it("Confirmed leads export D with an independent local owner reference", async () => {
+  await seed(); await closeItem("entry-1", "lead", "none_fits", "weather", "none_fits");
+  const d = await check("entry-1", "d", "none_fits", "lead");
+  await db.prepare("UPDATE science_items SET closed_event = ?, lead = 1").bind(d).run();
+  await tick(); const item = results().items[0];
+  expect(item).toMatchObject({ outcome: "closed", final: "none_fits", lead: true,
+    D: { owner: "owner-4", family: "gpt", model: "gpt-6.2-astra", effort: "high", class: "none_fits", reason: "Observed light", evidence: { quotes: ["Light above the sea"] } } });
+  expect(new Set([item.A.owner, item.B.owner, item.C.owner, item.D.owner]).size).toBe(4);
+  expect(item).not.toHaveProperty("decision"); expect(results().contributors).toContain("checker_d");
+  for (const secret of ["private-account", "private-agent", "private_field", "private-email"]) expect(archive.contents(1)[folder + "results.yaml"]).not.toContain(secret);
+});
+it("A person decision after D exports both the fourth check and decision", async () => {
+  await seed(); await closeItem("entry-1", "lead-person", "none_fits", "weather", "none_fits", "weather");
+  await check("entry-1", "d", "cannot_tell", "lead-person"); await tick();
+  expect(results().items[0]).toMatchObject({ outcome: "person", final: "weather", lead: false,
+    D: { owner: "owner-4", class: "cannot_tell" }, decision: { person: "person-1", final: "weather", reason: "A person checked" } });
 });

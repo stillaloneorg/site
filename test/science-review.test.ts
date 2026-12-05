@@ -324,3 +324,57 @@ it("Decision write rejects a person deleted between read and batch", async () =>
   const response = await app.request(origin + path, { method: "POST", headers: { Cookie: p.cookie, Origin: origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(answer) }, { ...p.bindings, DB: racing });
   expect(await response.text()).toContain("This item is unavailable."); await noWrites();
 });
+
+async function unconfirmedLead(signal = false) {
+  await seed(signal);
+  await fixtures.crashTestDummy("owner-d"); await fixtures.fooFighter("agent-d", "owner-d", "gpt", "gpt-6.2-astra");
+  const event = await db.prepare(`INSERT INTO events(at,kind,action,idem_key,person,agent,collection,item,detail)
+    VALUES(101,'work','check','check-d','owner-d','agent-d','ships','entry-1',?) RETURNING id`)
+    .bind(JSON.stringify({ class: "weather", reason: "Reason d", evidence: signal ? { tests: { "Compare neighbouring frames": "done" } } : { quotes: ["Light"] } })).first<number>("id");
+  await db.prepare(`UPDATE science_items SET a_class = 'none_fits', c_class = 'none_fits',
+    d_event = ?, d_owner = 'owner-d', d_class = 'weather', person_label = 'lead_unconfirmed'`).bind(event).run();
+}
+it("An unconfirmed lead shows D and its decision pays once", async () => {
+  await unconfirmedLead(); const p = await person(), html = await text(p.browser.get(path));
+  for (const words of ["The lead was not confirmed", "Judgement D", "Reason d", "Use judgement D"]) expect(html).toContain(words);
+  expect(html.indexOf("Judgement D")).toBeGreaterThan(html.indexOf("Judgement C"));
+  for (const result of ["none_fits", "cannot_tell"]) {
+    await db.prepare("UPDATE science_items SET d_class = ?").bind(result).run();
+    expect(await text(p.browser.get(path))).not.toContain("Use judgement D");
+    expect((await p.browser.post(path, { ...answer, choice: "d" })).status).toBe(422); await noWrites();
+  }
+  await db.exec("UPDATE science_items SET d_class = 'weather'");
+  redirect(await p.browser.post(path, { ...answer, choice: "d" }), path);
+  redirect(await p.browser.post(path, { ...answer, choice: "d" }), path);
+  expect(await fixtures.rows("SELECT state, final, lead FROM science_items")).toEqual([{ state: "closed", final: "weather", lead: 0 }]);
+  expect(await fixtures.rows("SELECT work, points FROM ledger")).toEqual([{ work: "science_decision", points: 10 }]);
+  expect(await fixtures.rows("SELECT action FROM events WHERE kind = 'decision'")).toEqual([{ action: "science_decided" }]);
+});
+it("D owners cannot view evidence frames or decide even after removal", async () => {
+  await unconfirmedLead(true); const p = await person();
+  for (const ownership of ["stored", "current", "removed"]) {
+    await db.prepare("UPDATE science_items SET d_owner = ?").bind(ownership === "stored" ? p.person : "owner-d").run();
+    await db.prepare("UPDATE agents SET owner = ?, state = ? WHERE id = 'agent-d'")
+      .bind(ownership === "stored" ? "owner-d" : p.person, ownership === "removed" ? "removed" : "active").run();
+    for (const response of [await p.browser.get(path), await p.browser.post(path, answer), await p.browser.get("/review/science/frame?item=ships/entry-1&n=0")]) {
+      const html = await response.text(); expect(html).toContain("You cannot decide work by your own agents."); noEvidence(html); expect(html).not.toContain("Reason d");
+    }
+    await noWrites();
+  }
+});
+it("D ownership is checked inside the decision write", async () => {
+  await unconfirmedLead(); const p = await person();
+  const racing = new Proxy(db, { get(target, key) {
+    if (key === "batch") return async (statements: D1PreparedStatement[]) => {
+      await db.prepare("UPDATE agents SET owner = ? WHERE id = 'agent-d'").bind(p.person).run(); return target.batch(statements);
+    };
+    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  const response = await app.request(origin + path, { method: "POST", headers: { Cookie: p.cookie, Origin: origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ ...answer, choice: "d" }) }, { ...p.bindings, DB: racing });
+  expect(await response.text()).toContain("You cannot decide work by your own agents."); await noWrites();
+});
+it("D waits for independent checks without a person form", async () => {
+  await seed(); await db.exec("UPDATE science_items SET state = 'd', person_label = NULL"); await publishTotals(db, now());
+  const p = await person(); expect(await text(p.browser.get("/review/science"))).toContain("Waiting for independent checks");
+  expect(await text(p.browser.get(path))).not.toContain('class="sci-form"'); await noWrites();
+});

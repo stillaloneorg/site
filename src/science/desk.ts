@@ -4,9 +4,9 @@ import { actor, agentFailure, askFailure, endLease, eventColumns, jobFailure, le
 import { effectiveTeam } from "../desk/people";
 import { write } from "../desk/write";
 import type { ScienceBatch, ScienceFrame, ScienceImage } from "./batch";
-import { afterThird, afterTwo, topTierSql } from "./rule";
+import { afterFourth, afterThird, afterTwo, topTierSql } from "./rule";
 
-export type ScienceChoice = { collection: string; item: string; slot: "a" | "b" | "c" };
+export type ScienceChoice = { collection: string; item: string; slot: "a" | "b" | "c" | "d" };
 type Packet = Pick<ScienceBatch, "question" | "results" | "tests" | "source"> & {
   ref: string; date: string; limitations?: string; text?: string; context?: string;
   frames?: ScienceFrame[]; known_objects?: string[]; image?: ScienceImage;
@@ -20,6 +20,8 @@ function slotAllowed(slot: string) {
     WHEN 'c' THEN a.owner <> i.a_owner AND a.owner <> i.b_owner
       AND ${topTierSql("a.model")}
       AND lower(a.model) IS NOT lower(i.a_model) AND lower(a.model) IS NOT lower(i.b_model)
+    WHEN 'd' THEN a.owner <> i.a_owner AND a.owner <> i.b_owner AND a.owner <> i.c_owner
+      AND a.family IS NOT i.c_family AND ${topTierSql("a.model")}
     ELSE 0 END`;
 }
 function notReturned(document: string, agent: string) {
@@ -37,7 +39,7 @@ export function scienceChoiceSql(slot: ScienceChoice["slot"]) {
       AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = 'science/' || i.project || '/' || i.id
         AND l.ended_at IS NULL AND l.expires_at > ?1)
       AND ${notReturned("'science/' || i.project || '/' || i.id", "?3")}
-    ORDER BY ${slot === "c" ? "i.b_event" : "i.opened_at"}, i.id LIMIT 1`;
+    ORDER BY ${slot === "d" ? "i.c_event" : slot === "c" ? "i.b_event" : "i.opened_at"}, i.id LIMIT 1`;
 }
 
 export function scienceTaken(db: D1Database, agent: string, choice: ScienceChoice, lease: string) {
@@ -66,7 +68,7 @@ export async function sciencePacket(db: D1Database, project: string, item: strin
     .bind(project, item).first<string>("packet");
   if (!stored) throw new Error("Missing science packet");
   const packet: Packet = JSON.parse(stored);
-  return { ...packet, results: [...packet.results, "none_fits", ...(slot === "c" ? ["cannot_tell"] : [])],
+  return { ...packet, results: [...packet.results, "none_fits", ...(slot === "c" || slot === "d" ? ["cannot_tell"] : [])],
     ...(packet.frames ? { frames: packet.frames.map((frame, n) => ({ ...frame,
       url: origin + "/desk/frame?item=" + encodeURIComponent(item) + "&n=" + n })) } : {}) };
 }
@@ -81,10 +83,14 @@ function sendFailure() {
   return `coalesce(${jobFailure}, CASE
     WHEN j.kind IS NOT 'checking' THEN 'project_paused'
     WHEN i.state IS NOT (${sendSlot}) OR NOT (CASE ${sendSlot}
-      WHEN 'a' THEN i.a_event IS NULL WHEN 'b' THEN i.b_event IS NULL WHEN 'c' THEN i.c_event IS NULL ELSE 0 END) THEN 'slot_taken'
-    WHEN ${sendSlot} IN ('b','c') AND (a.owner <> i.a_owner) IS NOT TRUE THEN 'same_owner'
+      WHEN 'a' THEN i.a_event IS NULL WHEN 'b' THEN i.b_event IS NULL
+      WHEN 'c' THEN i.c_event IS NULL WHEN 'd' THEN i.d_event IS NULL ELSE 0 END) THEN 'slot_taken'
+    WHEN ${sendSlot} IN ('b','c','d') AND (a.owner <> i.a_owner) IS NOT TRUE THEN 'same_owner'
     WHEN ${sendSlot} = 'b' AND (a.family <> i.a_family) IS NOT TRUE THEN 'same_family'
-    WHEN ${sendSlot} = 'c' AND (a.owner <> i.b_owner) IS NOT TRUE THEN 'same_owner'
+    WHEN ${sendSlot} IN ('c','d') AND (a.owner <> i.b_owner) IS NOT TRUE THEN 'same_owner'
+    WHEN ${sendSlot} = 'd' AND (a.owner <> i.c_owner) IS NOT TRUE THEN 'same_owner'
+    WHEN ${sendSlot} = 'd' AND (a.family IS NOT i.c_family) IS NOT TRUE THEN 'same_family'
+    WHEN ${sendSlot} = 'd' AND (${topTierSql("a.model")}) IS NOT TRUE THEN 'model_not_eligible'
     WHEN ${sendSlot} = 'c' AND (${topTierSql("a.model")}
       AND lower(a.model) IS NOT lower(i.a_model) AND lower(a.model) IS NOT lower(i.b_model)) IS NOT TRUE THEN 'model_not_eligible'
     WHEN ${sendSlot} = 'a' AND p.project <> 0 THEN 'slot_taken' END)`;
@@ -123,15 +129,15 @@ function canonical(value: unknown): unknown {
 
 export async function sendScience(db: D1Database, agent: string, lease: string,
   result: unknown, reason: unknown, evidence: unknown, submitted: boolean) {
-  const row = await db.prepare(`SELECT i.packet, i.path, i.audit, i.a_class, i.b_class, ${sendSlot} AS slot ${sendFrom()}`)
-    .bind(lease, agent).first<{ packet: string; path: string; audit: number; a_class: string; b_class: string; slot: ScienceChoice["slot"] }>();
+  const row = await db.prepare(`SELECT i.packet, i.path, i.audit, i.a_class, i.b_class, i.c_class, ${sendSlot} AS slot ${sendFrom()}`)
+    .bind(lease, agent).first<{ packet: string; path: string; audit: number; a_class: string; b_class: string; c_class: string; slot: ScienceChoice["slot"] }>();
   const digest = await hash(JSON.stringify(canonical([result, reason, evidence])));
   if (submitted) return (await sendOutcome(db, agent, lease, digest))!;
   if (!row?.packet) return { status: "slot_taken" } as const;
   const packet: Packet = JSON.parse(row.packet);
   const invalid = (field: string) => ({ status: "bad_submission", field } as const);
   if (typeof result !== "string" || !(packet.results.includes(result) || result === "none_fits"
-    || (row.slot === "c" && result === "cannot_tell"))) return invalid("result");
+    || ((row.slot === "c" || row.slot === "d") && result === "cannot_tell"))) return invalid("result");
   if (typeof reason !== "string" || bytes(reason) < 1 || bytes(reason) > 4096) return invalid("reason");
   if (!record(evidence)) return invalid("evidence");
   if (row.path === "text") {
@@ -145,15 +151,18 @@ export async function sendScience(db: D1Database, agent: string, lease: string,
       || packet.tests.some(test => !Object.hasOwn(tests, test) || (tests[test] !== "done" && tests[test] !== "not_done")
         || (result === "none_fits" && tests[test] !== "done"))) return invalid("evidence");
   }
-  let state: "b" | "c" | "closed" | "person" = "b";
+  let state: "b" | "c" | "d" | "closed" | "person" = "b";
   let outcome: { outcome: "closed"; final: string; lead: boolean } |
-    { outcome: "third" } | { outcome: "person"; label: string } | null = null;
+    { outcome: "third" } | { outcome: "fourth" } | { outcome: "person"; label: string } | null = null;
   if (row.slot === "b") {
     const compared = afterTwo(row.a_class, result, row.audit === 1);
     state = compared === "closed" ? "closed" : "c";
     outcome = compared === "closed" ? { outcome: "closed", final: result, lead: false } : { outcome: "third" };
   } else if (row.slot === "c") {
     outcome = afterThird(row.a_class, row.b_class, result, row.audit === 1);
+    state = outcome.outcome === "fourth" ? "d" : outcome.outcome;
+  } else if (row.slot === "d") {
+    outcome = afterFourth(result);
     state = outcome.outcome;
   }
   const final = outcome?.outcome === "closed" ? outcome.final : null;
@@ -182,7 +191,7 @@ export async function sendScience(db: D1Database, agent: string, lease: string,
     SELECT at, 'items', 'science_compared', ?1, person, agent, family, model, team, collection, document, item, ?2
     FROM events WHERE kind = 'work' AND idem_key = 'attempt:' || ?1`)
     .bind(lease, JSON.stringify({ a: row.a_class, b: slot === "b" ? result : row.b_class,
-      ...(slot === "c" ? { c: result } : {}), ...outcome })));
+      ...(slot === "c" ? { c: result } : slot === "d" ? { c: row.c_class, d: result } : {}), ...outcome })));
   statements.push(
     db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
       SELECT w.id, w.id, p.id, ${effectiveTeam("w.at")}, w.action, w.collection, w.document, ?2,

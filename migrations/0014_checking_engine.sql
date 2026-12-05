@@ -54,8 +54,13 @@ CREATE TABLE science_items (
   c_family TEXT,
   c_model TEXT,
   c_class TEXT,
-  state TEXT NOT NULL DEFAULT 'a' CHECK (state IN ('a', 'b', 'c', 'person', 'closed')),
-  person_label TEXT CHECK (person_label IN ('different', 'cannot_tell', 'audit_differs')),
+  d_event INTEGER REFERENCES events(id),
+  d_owner TEXT,
+  d_family TEXT,
+  d_model TEXT,
+  d_class TEXT,
+  state TEXT NOT NULL DEFAULT 'a' CHECK (state IN ('a', 'b', 'c', 'd', 'person', 'closed')),
+  person_label TEXT CHECK (person_label IN ('different', 'cannot_tell', 'audit_differs', 'lead_unconfirmed')),
   final TEXT,
   lead INTEGER NOT NULL DEFAULT 0 CHECK (lead IN (0, 1)),
   closed_event INTEGER REFERENCES events(id),
@@ -68,5 +73,6 @@ CREATE TABLE science_items (
 CREATE INDEX science_items_a ON science_items(opened_at, id) WHERE state = 'a';
 CREATE INDEX science_items_b ON science_items(opened_at, id) WHERE state = 'b';
 CREATE INDEX science_items_c ON science_items(b_event, id) WHERE state = 'c';
+CREATE INDEX science_items_d ON science_items(c_event, id) WHERE state = 'd';
 CREATE INDEX science_items_person ON science_items(opened_at, id) WHERE state = 'person';
 CREATE INDEX science_items_parent ON science_items(project, parent, batch);
