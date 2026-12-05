@@ -283,10 +283,12 @@ test("W2 first and last page offsets preserve exact bytes", () => {
 });
 
 // mutation: omit the every-page selection promotion to document scope.
+// mutation: leave .en.md out of a whole-document deletion.
 test("W3 whole document and every-page selection delete every document file", () => {
   for (const scope of ["document", "pages"] as const) {
     const result = buildWithdrawal(archiveFiles(), scope, ["p001", "p002", "p003"], 2, date);
     assert.equal(result.scope, "document");
+    assert.deepEqual(Object.keys(result.files).sort(), ["d001.audit.json", "d001.en.md", "d001.md", "d001.raw-1.md", "d001.raw-2.md", "file.yaml"]);
     for (const [name, bytes] of Object.entries(result.files)) if (name !== "file.yaml") assert.equal(bytes, null);
     const yaml = JSON.parse(result.files["file.yaml"]!.toString());
     assert.ok(yaml.pages.slice(0, 3).every((p: any) => p.text === "withdrawn"));
@@ -317,11 +319,15 @@ test("W5 changed markdown fails before any push", async t => {
 });
 
 // mutation: drop the open sibling publication check.
+// mutation: drop r.scan_use !== "shown" from held().
 test("W6 prepare refuses missing hold, stale revision and open sibling without writes", async t => {
   const f = await fixture(t);
   f.db.exec("UPDATE units SET text_use='publish'");
   assert.match((await f.prepare()).stderr, /Hold the pages first\./);
-  f.db.exec("UPDATE units SET text_use='held'");
+  // Text held but the scan still shown: the hold is not finished.
+  f.db.exec("UPDATE units SET text_use='held', scan_use='shown' WHERE holder_page=2");
+  assert.match((await f.prepare()).stderr, /Hold the pages first\./);
+  f.db.exec("UPDATE units SET text_use='held', scan_use='none'");
   assert.match((await f.run("prepare", ["--pages", "p002", "--expect", "0".repeat(64)])).stderr, /Revision changed\. Preview again\./);
   f.db.prepare("INSERT INTO publications VALUES (?, ?, 'open', 1)").run(document.replace("d001", "d002"), document.slice(0, -5));
   assert.match((await f.prepare()).stderr, /A publication of this file is open\. Close it first\./);
@@ -356,7 +362,27 @@ test("W8 finish refuses unmerged, wrong approver, wrong branch and changed curre
   assert.equal(f.db.prepare("SELECT * FROM withdrawals").all().length, 0);
 });
 
+// mutation: allow paths outside the document's folder in the head commit (finish's changedPaths check).
+test("W17 finish refuses a head commit that also changes another archive path", async t => {
+  const f = await fixture(t), prepared = await f.prepare(); assert.equal(prepared.code, 0, prepared.stderr);
+  git(f.work, "fetch", "origin", branch); git(f.work, "checkout", "--quiet", "-b", "tampered", "FETCH_HEAD");
+  writeFileSync(join(f.work, "README.md"), "Invented unrelated edit\n"); git(f.work, "add", "README.md");
+  // Same subject, sign-off and single parent: only the extra path differs.
+  git(f.work, "commit", "--quiet", "--amend", "--no-edit");
+  const head = git(f.work, "rev-parse", "HEAD");
+  git(f.work, "push", "--quiet", "--force", "origin", "HEAD:refs/heads/" + branch);
+  git(f.work, "checkout", "--quiet", "main"); git(f.work, "merge", "--quiet", "--no-ff", "--signoff", head, "-m", "Approve withdrawal");
+  git(f.work, "push", "--quiet", "origin", "main");
+  f.setPR({ state: "MERGED", mergedBy: { id: 2853530, login: "fixture-approver" }, mergeCommit: { oid: git(f.work, "rev-parse", "HEAD") },
+    mergedAt: f.mergedAt, headRefOid: head });
+  const result = await f.run("finish", ["--pr", "1"]);
+  assert.equal(result.code, 1);
+  assert.match(result.stdout, /Withdrawal incomplete\. Material remains withheld\./);
+  assert.equal(f.db.prepare("SELECT * FROM withdrawals").all().length, 0);
+});
+
 // mutation: remove ON CONFLICT DO NOTHING from the withdrawal insert.
+// mutation: finish stores the merge's UTC day as the row's date.
 // mutation: download each page record again
 // mutation: report unrelated sets or duplicate a record shared by sets.
 test("W9 finish records exact evidence, deletes scans, lists seed records and repeats safely", async t => {
@@ -382,7 +408,6 @@ test("W9 finish records exact evidence, deletes scans, lists seed records and re
     ].sort());
   }
   const gets = f.calls().filter(a => a[0] === "wrangler" && a[1] === "r2" && a[2] === "object" && a[3] === "get");
-// mutation: finish stores the merge's UTC day as the row's date.
   assert.equal(gets.some(a => a[4].startsWith("stillalone-exports-staging/pool/br-test/pages/")), false);
   for (const manifest of [seedSet, keptSet, sharedSet]) {
     assert.equal(gets.filter(a => a[4] === `stillalone-exports-staging/pool/br-test/sets/${hash(manifest)}.json`).length, 2);
@@ -438,6 +463,7 @@ test("W11 preview prints headings, digest, reversible edits and siblings without
 });
 
 // mutation: accept any response except 200 as protection.
+// mutation: count an unreachable address as 404.
 test("W12 hold-check requires 404 at each route and names the first failed address", async t => {
   const f = await fixture(t);
   f.db.exec("UPDATE units SET text_use='publish' WHERE holder_page=2");
@@ -449,6 +475,14 @@ test("W12 hold-check requires 404 at each route and names the first failed addre
     f.siteStatus.set(path, status); const result = await f.run("hold-check", ["--pages", "p002"]);
     assert.ok(result.stdout.includes(f.endpoint + path)); assert.doesNotMatch(result.stdout, /Material withheld/);
   }
+  // A site that refuses the connection proves nothing: its first address is printed.
+  const closed = createServer(); closed.listen(0, "127.0.0.1"); await once(closed, "listening");
+  const site = `http://127.0.0.1:${(closed.address() as AddressInfo).port}`;
+  await new Promise<void>(resolve => closed.close(() => resolve()));
+  const refused = await f.run("hold-check", ["--pages", "p002"], { WITHDRAW_SITE: site });
+  assert.equal(refused.code, 1);
+  assert.ok(refused.stdout.startsWith(site + "/review/scan?page="), refused.stdout);
+  assert.doesNotMatch(refused.stdout, /Material withheld/);
 });
 
 // mutation: report a match without checking the holder file.
