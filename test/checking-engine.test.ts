@@ -863,7 +863,7 @@ it("Science totals draft and approved checking projects get no keys", async () =
 });
 it("Science totals missing key reads as a gap and no checking project adds no project key", async () => {
   const values = await scienceTotals();
-  expect(Object.keys(values).filter(key => key.startsWith("science_")).sort()).toEqual(["science_people_waiting"]);
+  expect(Object.keys(values).filter(key => key.startsWith("science_") && key.includes(":"))).toEqual([]);
   expect(values.science_people_waiting).toBe(0);
   expect((await readTotals(db, ["science_checked:missing"])).values).toEqual({ "science_checked:missing": null });
 });

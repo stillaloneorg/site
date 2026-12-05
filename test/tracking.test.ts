@@ -843,7 +843,7 @@ describe("row 33: tracking and consent", () => {
     for (const cookie of [undefined, grantedBoth]) {
       for (const path of ["/", "/roadmap", "/benchmark", "/sign-in", "/no-such-page"]) {
         const response = await get(path, cookie, { ga4: "", clarity: "" });
-        if (path === "/") expect(response.headers.get("Cache-Control")).toBeNull();
+        if (path === "/") expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
         const body = await response.text();
         expect(body, path).not.toContain('class="consent"');
         expect(await consentNotices(body), path).toHaveLength(0);

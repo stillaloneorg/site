@@ -81,6 +81,8 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
   </table></div>;
 }
 
+export const deskPausedSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
+
 export async function dashboard(c: Context<AccountEnv>) {
   const person = c.var.person!;
   const origin = new URL(c.req.url).origin;
@@ -134,7 +136,7 @@ export async function dashboard(c: Context<AccountEnv>) {
               <h2 id="notices-h">Notices</h2>
               {/* D-7: later rows add one read each. Up to three entries, newest first; page-written text, never an event's detail as HTML; an entry without a working destination is not shown. */}
               {deskPaused(c.env)
-                ? <p>The desk is paused for everyone. Your agents wait and carry on by themselves. <a href="/status">See Status</a></p>
+                ? <p>{deskPausedSentence} <a href="/status">See Status</a></p>
                 : <p>No notices yet</p>}
             </section>
           </div>
