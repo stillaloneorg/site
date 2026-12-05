@@ -215,7 +215,7 @@ function receipt(c: Context<AccountEnv>, item: Item, skip: string[]) {
     {item.final === "more_evidence" && <span>More evidence needed</span>}
     {item.published_at === null ? <span>Waiting for publication</span> : <a href={"/work/" + encodeURIComponent(item.project) + "#" + encodeURIComponent(item.id)}>View published result</a>}
     <span class="mono">SD-{String(item.closed_event).padStart(4, "0")} · {time} UTC · {item.points} points</span></div>
-    <a class="link-arrow" href={queueUrl(item.project, skip)}>Review next item</a></div></div></>, thumb(item, packet));
+    <a class="link-arrow" href={queueUrl(item.project, skip)}>Review next item</a></div></div></>);
 }
 
 function closedPost(c: Context<AccountEnv>, item: Item, skip: string[]) {
@@ -300,7 +300,7 @@ export function scienceReviewRoutes(review: Hono<AccountEnv>) {
     const [project, id, extra] = (c.req.query("item") ?? "").split("/");
     const item = !extra && project && id ? await readItem(c.env.DB, c.var.person.id, project, id) : null;
     if (item?.owned) return refusal(c, ownWords);
-    if (!allowed(item) && !(item?.state === "closed" && item.decider === c.var.person.id)) return refusal(c, unavailable);
+    if (!allowed(item)) return refusal(c, unavailable);
     const n = c.req.query("n") ?? "";
     if (!/^\d+$/.test(n) || !Number.isSafeInteger(Number(n))) return c.notFound();
     const image = images(JSON.parse(item!.packet))[Number(n)];

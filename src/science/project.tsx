@@ -123,10 +123,11 @@ function Coverage({ project, path, totals }: { project: ProjectFile; path: strin
 function MethodSection({ project, latest }: { project: ProjectFile; latest: Latest | null }) {
   const method: Method | null = latest ? JSON.parse(latest.method) : null;
   const packet: Packet | null = latest?.packet ? JSON.parse(latest.packet) : null;
-  const showFigure = latest?.published_at != null && packet !== null && permitted(packet.source) && images(packet).length > 0;
+  // 400.2a: captions and key always; frames from the batch's acceptance (every science_batches row is accepted), when the rights allow copying.
+  const showFigure = packet !== null && images(packet).length > 0, showFrames = showFigure && permitted(packet!.source);
   return <section class="meth" aria-labelledby="method-heading"><div class="meth-grid"><div>
     <h2 id="method-heading">How this project works</h2>{method && <div class="how-b"><p class="how-q">{method.question}</p><div class="how-cols">
-      {showFigure && <figure class="evfig"><div class="evbox method-strip">{images(packet!).map((image, n) => <img src={frameUrl(project.id, packet!.id!, n)} alt={image.caption} width="640" height="480" loading="lazy" />)}</div>
+      {showFigure && <figure class="evfig">{showFrames && <div class="evbox method-strip">{images(packet!).map((image, n) => <img src={frameUrl(project.id, packet!.id!, n)} alt={image.caption} width="640" height="480" loading="lazy" />)}</div>}
         <figcaption class="evcap">{images(packet!).map(image => <b>{image.caption}</b>)}
           {latest?.path === "signal" && <p class="evkey"><span><MarkedCandidateIcon />Marked candidate</span><span><KnownObjectsIcon />Known objects</span></p>}
         </figcaption>
@@ -231,10 +232,18 @@ export async function scienceProject(c: Context<AccountEnv>): Promise<Response> 
 export async function scienceProjectFrame(c: Context<AccountEnv>): Promise<Response> {
   const n = c.req.query("n") ?? "";
   if (!/^\d+$/.test(n) || !Number.isSafeInteger(Number(n))) return c.notFound();
+  // A published item's frames on an open or paused project; from its acceptance, in any state, the method item of the latest batch,
+  // the one "How this project works" draws on every project page (400.2a).
   const item = await c.env.DB.prepare(`SELECT i.packet FROM science_items i
-    JOIN projects p ON p.id = i.project AND p.kind = 'checking' AND p.state IN ('open', 'paused')
-    JOIN science_batches b ON b.project = i.project AND b.batch = i.batch AND b.published_at IS NOT NULL
-    WHERE i.project = ? AND i.id = ?`).bind(c.req.param("id"), c.req.query("item") ?? "").first<{ packet: string }>();
+    JOIN projects pj ON pj.id = i.project AND pj.kind = 'checking'
+    JOIN science_batches sb ON sb.project = i.project AND sb.batch = i.batch
+    WHERE i.project = ?1 AND i.id = ?2 AND (sb.published_at IS NOT NULL AND pj.state IN ('open', 'paused')
+      OR i.id = (SELECT mi.id
+        FROM (SELECT project, batch FROM science_batches WHERE project = ?1 ORDER BY accepted_at DESC, batch DESC LIMIT 1) lb
+        JOIN science_parents mp ON mp.project = lb.project AND mp.batch = lb.batch
+        JOIN science_items mi INDEXED BY science_items_parent ON mi.project = mp.project AND mi.parent = mp.parent AND mi.batch = mp.batch
+        ORDER BY mi.rowid LIMIT 1))`)
+    .bind(c.req.param("id"), c.req.query("item") ?? "").first<{ packet: string }>();
   if (!item) return c.notFound();
   const packet: Packet = JSON.parse(item.packet);
   if (!permitted(packet.source)) return c.notFound();

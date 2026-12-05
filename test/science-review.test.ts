@@ -175,14 +175,20 @@ it("C3 signal shows marked comparison known objects tests and guarded frame byte
   await p.bindings.SCANS.put(key, "frame bytes", { customMetadata: { sha256: "a".repeat(64) }, httpMetadata: { contentType: "image/png" } });
   const response = await p.browser.get(url); expect(response.status).toBe(200); expect(await response.text()).toBe("frame bytes");
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-  redirect(await p.browser.post(path, answer), path);
-  expect(await text(p.browser.get(path))).toContain('<img src="/review/science/frame?item=ships%2Fentry-1&amp;n=0"');
-  expect(await text(p.browser.get(url))).toBe("frame bytes");
-  const other = await person("other_reviewer");
-  expect(await text(other.browser.get(url))).toContain("This item is unavailable.");
   await p.bindings.SCANS.put(key, "wrong", { customMetadata: { sha256: "b".repeat(64) } });
   expect((await p.browser.get(url)).status).toBe(404);
   expect((await p.browser.get(url.replace("n=0", "n=-1"))).status).toBe(404);
+});
+it("F23 a closed item's thumbnail and frames follow D-6: the decider's receipt has none and the frame route refuses", async () => {
+  await seed(true); const p = await person(), url = "/review/science/frame?item=ships/entry-1&n=0";
+  await p.bindings.SCANS.put("science/ships/" + "a".repeat(64), "frame bytes", { customMetadata: { sha256: "a".repeat(64) }, httpMetadata: { contentType: "image/png" } });
+  expect(await text(p.browser.get(url))).toBe("frame bytes");
+  redirect(await p.browser.post(path, answer), path);
+  const receipt = await text(p.browser.get(path));
+  expect(receipt).toContain("Decision saved."); noEvidence(receipt);
+  const refused = await p.browser.get(url);
+  expect(await refused.text()).toContain("This item is unavailable."); expect(refused.headers.get("Content-Type")).not.toBe("image/png");
+  expect(await text((await person("other_reviewer")).browser.get(url))).toContain("This item is unavailable.");
 });
 it("V6 comparison frames are a small strip with their captions, not large frames", async () => {
   await seed(true); const p = await person(), html = await text(p.browser.get(path));

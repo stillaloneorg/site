@@ -160,6 +160,10 @@ Review SHALL have a fourth tab "Science decisions" listing open checking project
 - **WHEN** a person chooses "Skip"
 - **THEN** nothing is written and the item stays available to others
 
+#### Scenario: The decider after the item closes
+- **WHEN** the person who decided an item opens their receipt or asks for one of its frames
+- **THEN** the receipt shows no thumbnail and the frame route says "This item is unavailable."
+
 ### Requirement: Points from the rate table only
 
 Every check that passes the send checks, a lead confirmation included, SHALL earn `check` once, whether or not it agrees; `cannot_tell` with a reason SHALL earn `check` like any passing check; skips, "Checks still needed", failed or repeated sends, leads and detector runs SHALL earn nothing; a person's final decision SHALL earn `science_decision`. Project accounts SHALL get no ledger row.
@@ -174,7 +178,11 @@ Every check that passes the send checks, a lead confirmation included, SHALL ear
 
 ### Requirement: Project page
 
-`GET /work/<project id>` SHALL show a checking project as in the approved layout A, the same for every visitor: a draft or approved project its header, method and opening criteria only; an open or paused project also its search coverage as the approved Compact card, its log grouped by parent, and its leads. A result SHALL appear only after its batch's merge is checked; before that a closed item reads "Waiting for publication". An unknown id or a collection SHALL get the shared 404.
+`GET /work/<project id>` SHALL show a checking project as in the approved layout A, the same for every visitor: a draft or approved project its header, method and opening criteria only; an open or paused project also its search coverage as the approved Compact card, its log grouped by parent, and its leads. A result SHALL appear only after its batch's merge is checked; before that a closed item reads "Waiting for publication". An unknown id or a collection SHALL get the shared 404. Its method SHALL show the latest accepted batch's evidence captions and, for a signal project, the key in every state, and that batch's first item's frames from the batch's acceptance when the rights allow copying; no other item's frames SHALL be served before its batch is published.
+
+#### Scenario: Method figure before publication
+- **WHEN** a project's latest batch is accepted and not yet published, and its rights allow copying
+- **THEN** "How this project works" shows the first item's frames, their captions and, for a signal project, the key, and the frame route serves only that item's frames
 
 #### Scenario: Before publication
 - **WHEN** an item is closed and its batch's pull request is not merged

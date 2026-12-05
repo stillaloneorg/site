@@ -221,16 +221,30 @@ it("Text method uses the approved agent first steps and latest stored question",
   await seed(); const html = await page();
   for (const word of ["What explains this observation?", "For text, two independent agents judge the entry.", "A top-tier third agent decides disagreements and checks one agreed entry in ten. A person decides only what the agents cannot settle.", "Text entries have no hidden known answers."]) expect(html).toContain(word);
 });
-it("Public frames require published batches and permitted copying", async () => {
+it("V3 public frames: the latest batch's method item from acceptance, other items once published, only with permitted copying", async () => {
   await seed("signal");
-  const url = "/work/ships/frame?item=candidate-1&n=0";
+  await db.prepare(`INSERT INTO science_items(project,id,batch,parent,path,packet,audit,opened_at)
+    SELECT project,'candidate-2',batch,parent,path,packet,audit,opened_at FROM science_items`).run();
+  const url = "/work/ships/frame?item=candidate-1&n=0", other = url.replace("candidate-1", "candidate-2");
   await testEnv().SCANS.put("science/ships/" + "a".repeat(64), "frame bytes", { customMetadata: { sha256: "a".repeat(64) }, httpMetadata: { contentType: "image/png" } });
-  expect((await get(url)).status).toBe(404); expect(await page()).not.toContain('src="/work/ships/frame');
-  await published(); expect(await page()).toContain('src="/work/ships/frame');
   const response = await get(url); expect(response.status).toBe(200); expect(await response.text()).toBe("frame bytes");
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(await page()).toContain('src="/work/ships/frame?item=candidate-1&amp;n=0"');
+  expect((await get(other)).status).toBe(404);
+  await published(); expect((await get(other)).status).toBe(200);
   await db.exec(`UPDATE science_items SET packet = json_set(packet, '$.source.copy', json('false'))`);
-  expect((await get(url)).status).toBe(404); expect(await page()).not.toContain('src="/work/ships/frame');
+  expect((await get(url)).status).toBe(404); expect((await get(other)).status).toBe(404);
+  expect(await page()).not.toContain('src="/work/ships/frame');
+});
+it.each(["draft", "approved", "open"])("V3 before publication the method figure shows its captions, key and frames (%s project)", async state => {
+  await seed("signal", state);
+  await testEnv().SCANS.put("science/ships/" + "a".repeat(64), "frame bytes", { customMetadata: { sha256: "a".repeat(64) }, httpMetadata: { contentType: "image/png" } });
+  const html = await page(), method = html.slice(html.indexOf('<section class="meth"'));
+  expect(method).toContain('<figcaption class="evcap"><b>Marked frame</b>');
+  expect(method).toMatch(/<p class="evkey"><span><svg[\s\S]*?<\/svg>Marked candidate<\/span><span><svg[\s\S]*?<\/svg>Known objects<\/span><\/p>/);
+  expect(method).toContain('class="evbox method-strip"'); expect(method).toContain('src="/work/ships/frame?item=candidate-1&amp;n=0"');
+  expect(await (await get("/work/ships/frame?item=candidate-1&n=0")).text()).toBe("frame bytes");
+  expect(method).not.toContain("2026-01-01"); expect(method).not.toContain("Sun");
 });
 it("Public frames refuse wrong SHA metadata missing images and invalid indices", async () => {
   await seed("signal"); await published();
@@ -327,7 +341,7 @@ it("Signal row evidence shows marked frames above a comparison strip and the sha
   expect(item).toMatch(/<p class="evkey"><span><svg[\s\S]*?<\/svg>Marked candidate<\/span><span><svg[\s\S]*?<\/svg>Known objects<\/span><\/p>/);
   expect(item).toContain('<p class="known-objects">Sun</p>');
 });
-it("The method section never contains an item remark and shows only published permitted captioned images", async () => {
+it("The method section never contains an item remark: captions always, frames only with permitted copying", async () => {
   await seed();
   const method = (html: string) => html.slice(html.indexOf('<section class="meth"'));
   let section = method(await page());
@@ -335,14 +349,17 @@ it("The method section never contains an item remark and shows only published pe
   expect(section).not.toContain("Before dawn"); expect(section).not.toContain('<figure');
   await db.prepare("UPDATE science_items SET packet = json_set(packet, '$.image', json(?))")
     .bind(JSON.stringify({ sha256: "a".repeat(64), caption: "Stored crop" })).run();
-  expect(method(await page())).not.toContain('<figure');
-  await published(); section = method(await page());
-  expect(section).not.toContain("Light above the sea"); expect(section).not.toContain("Before dawn");
-  expect(section).not.toContain("Remark 1"); expect(section).not.toContain("1800-01-01");
-  expect(section).toContain('class="evbox method-strip"'); expect(section).toContain('<figcaption class="evcap"><b>Stored crop</b></figcaption>');
-  expect(section).toContain('<img');
+  for (const publish of [false, true]) {
+    if (publish) await published();
+    section = method(await page());
+    expect(section).not.toContain("Light above the sea"); expect(section).not.toContain("Before dawn");
+    expect(section).not.toContain("Remark 1"); expect(section).not.toContain("1800-01-01");
+    expect(section).toContain('class="evbox method-strip"'); expect(section).toContain('<figcaption class="evcap"><b>Stored crop</b></figcaption>');
+    expect(section).toContain('<img');
+  }
   await db.exec(`UPDATE science_items SET packet = json_set(packet, '$.source.copy', json('false'))`);
-  expect(method(await page())).not.toContain('<figure');
+  section = method(await page());
+  expect(section).toContain('<figcaption class="evcap"><b>Stored crop</b></figcaption>'); expect(section).not.toContain('<img');
 });
 it("The signal method uses the first accepted item images in one captioned strip with the shared legend", async () => {
   await seed("signal");
