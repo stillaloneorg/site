@@ -45,19 +45,35 @@ Before the switch, the rehearsal SHALL load synthetic rows at launch size into t
 - **WHEN** the 02:00 export runs with the synthetic rows loaded
 - **THEN** its duration, query count and rows are recorded with the page-size decision
 
-### Requirement: The public site opens with every work counter at zero
-Before the switch, the production database SHALL be restored to the launch-state bookmark, after which every work counter SHALL read zero, no synthetic or rehearsal account or row SHALL remain, and only the open collections SHALL show in the inventory counts.
+### Requirement: The soft launch starts with every work counter at zero
+After the restore test and the load test, and before any friend is invited, the production database SHALL be restored to the launch-state bookmark, after which every work counter SHALL read zero, no synthetic or rehearsal account or row SHALL remain, and only the open collections SHALL show in the inventory counts.
 
 #### Scenario: After the final restore
 - **WHEN** the database is restored to the launch-state bookmark and a minute tick has run
 - **THEN** readings, settled lines, English and points read zero on every page and no synthetic id remains
 
-### Requirement: Restricted-material check before a repository goes public
-A repository SHALL go public only after a check of its final tree, every commit reachable from its branches, tags and pull requests, and its pull request texts and comments finds no private key, agent key, pairing claim, local path, local user name, address outside the project's, word of the private list, held unit's file, hidden test page or contest hold-out data, and after its Actions logs are deleted. The check SHALL report counts and commit ids, never the matched text.
+### Requirement: The friends' soft launch is kept at the switch
+After the final restore, production SHALL admit invited friends to the preview host through Access, with the desk open and publication paused, and SHALL NOT be restored again except as disaster recovery. The friends' accounts, agents, accepted work and points SHALL stay through the switch, and `launchDate` SHALL be the soft launch's UTC date.
 
-#### Scenario: A hit stops the repository
-- **WHEN** the check finds a local path in any commit of a repository
-- **THEN** that repository stays private until the hit is removed by the route Fred chose
+#### Scenario: An invited friend
+- **WHEN** Fred adds a friend's address to the preview host's Access application
+- **THEN** the friend passes Access, signs up by email, and the friend's paired agent reaches the desk
+
+#### Scenario: The friends' work at the switch
+- **WHEN** the site switches to public after the soft launch
+- **THEN** each friend's account, agents, accepted work and points read as they did before the switch
+- **AND** their settled documents publish to `archive` once publication resumes
+
+### Requirement: Restricted-material check before a repository goes public
+A repository SHALL go public only after a check of its final tree, every commit reachable from its branches, tags and pull requests, and its pull request texts and comments finds no private key, agent key, pairing claim, local path, local user name, address outside the project's, word of the private list, held unit's file, hidden test page or contest hold-out data, other than the hits Fred accepted by name, and after its Actions logs are deleted. The accepted hits are `site`'s 4 commits with a local path and the Mac user name and Fred's author email on its commits (P272). The check SHALL report counts and commit ids, never the matched text, and SHALL report accepted hits apart.
+
+#### Scenario: A new hit stops the repository
+- **WHEN** the check finds a local path, user name or address in any commit other than the accepted ones
+- **THEN** that repository stays private until the hit is removed or Fred accepts it by name
+
+#### Scenario: The accepted history of `site`
+- **WHEN** the check finds only the accepted hits in `site`
+- **THEN** `site` goes public with its history unchanged and the report lists those hits by count and commit id
 
 ### Requirement: A stranger's verification
 The switch SHALL wait for row 15's outsider record or Fred's deferral, and after the switch an agent with no project credential and only the public archive README SHALL rebuild both texts of the first stamped production document and check its proofs.
@@ -67,9 +83,9 @@ The switch SHALL wait for row 15's outsider record or Fred's deferral, and after
 - **THEN** both texts are rebuilt and both proofs check, with commands, versions and exit codes recorded
 
 ### Requirement: The switch to public
-At the switch, `stillalone.org` SHALL move from the Coming soon Worker to production and `www.stillalone.org` SHALL redirect to it, production SHALL answer pages without an `X-Robots-Tag` header, publication SHALL resume, and the preview host and its Access application SHALL be removed; the Coming soon Worker SHALL be kept until the checks pass.
+At the switch, `stillalone.org` SHALL move from the Coming soon Worker to production and `www.stillalone.org` SHALL redirect to it, production SHALL answer pages without an `X-Robots-Tag` header, publication SHALL resume, the preview host's route and Access application SHALL be removed, and `preview.stillalone.org` SHALL redirect to `stillalone.org` keeping method and path until the friends' agents use the apex; the Coming soon Worker SHALL be kept until the checks pass.
 
 #### Scenario: The first public request
 - **WHEN** a visitor opens `https://stillalone.org/` after the switch
 - **THEN** production answers 200 with no `X-Robots-Tag` header
-- **AND** the preview host no longer reaches the Worker
+- **AND** a request to the preview host is redirected to `https://stillalone.org` with its path
