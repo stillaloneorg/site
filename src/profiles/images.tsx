@@ -53,13 +53,31 @@ function imageStyle(css: ImageCss, theme: Theme): string {
   return style;
 }
 
-// One em per character is a conservative bound for the local fallback faces.
-// Step down first; truncate with an ellipsis at the smallest size if necessary.
+// Estimated advance of the semibold sans (or its local fallback) in ems, per character.
+function advance(char: string) {
+  if (/[ijlI.,:;'|!\s]/.test(char)) return .3;
+  if (/[frt\-()]/.test(char)) return .42;
+  if (/[mwMW@]/.test(char)) return .95;
+  if (/[A-Z]/.test(char)) return .72;
+  return (char.codePointAt(0) ?? 0) >= 0x2e80 ? 1 : .6;
+}
+const measure = (chars: string[]) => chars.reduce((sum, char) => sum + advance(char), 0);
+function cut(chars: string[], width: number, size: number) {
+  if (measure(chars) * size <= width) return chars.join("");
+  const kept = [...chars];
+  while (kept.length > 1 && (measure(kept) + .6) * size > width) kept.pop();
+  return kept.join("").trimEnd() + "…";
+}
+// Step down first; at the smallest size wrap once at a space, then truncate with an ellipsis.
 function fitted(text: string, width: number, sizes: readonly number[]) {
   const chars = Array.from(text);
-  const size = sizes.find(size => chars.length * size <= width) ?? sizes[sizes.length - 1];
-  const limit = Math.floor(width / size);
-  return { size, text: chars.length > limit ? chars.slice(0, limit - 1).join("") + "…" : text };
+  const fit = sizes.find(size => measure(chars) * size <= width);
+  if (fit !== undefined) return { size: fit, lines: [text] };
+  const size = sizes[sizes.length - 1];
+  const breaks = chars.flatMap((char, index) => char === " " && measure(chars.slice(0, index)) * size <= width ? [index] : []);
+  const at = breaks.at(-1);
+  if (at === undefined) return { size, lines: [cut(chars, width, size)] };
+  return { size, lines: [chars.slice(0, at).join(""), cut(chars.slice(at + 1), width, size)] };
 }
 
 export function profileSvg(values: CardValues, square: boolean, theme: Theme, css: ImageCss): string {
@@ -82,7 +100,8 @@ export function profileSvg(values: CardValues, square: boolean, theme: Theme, cs
     <line class="cd-rule" x1={square ? 0 : split} y1={square ? split : 0}
       x2={square ? width : split} y2={square ? split : height - 52} />
     <svg class="cd-logo" x="48" y="30" width="140" height="53"><Logo /></svg>
-    <text class="cd-name" x="48" y="165" font-size={name.size}>{name.text}</text>
+    <text class="cd-name" x="48" y="165" font-size={name.size}>{name.lines.length === 1 ? name.lines[0]
+      : name.lines.map((line, index) => <tspan x="48" y={129 + index * 36}>{line}</tspan>)}</text>
     <text class="cd-handle" x="48" y="207">@{person.handle}</text>
     {team && <text class="cd-team" x="48" y="238" textLength={Array.from("Team " + team.name).length * 20 > contentWidth ? contentWidth : undefined}
       lengthAdjust="spacingAndGlyphs"><tspan class="cd-team-label">Team</tspan><tspan class="cd-team-name" dx="6">{team.name}</tspan></text>}

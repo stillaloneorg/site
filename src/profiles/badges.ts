@@ -18,6 +18,10 @@ type Badge = { id: string; name: string; top: string; bottom: string; rule: stri
 export type Badges = {
   earned: (Badge & { at: number })[];
   toEarn: Pick<Badge, "id" | "name" | "rule">[];
+  // UTC booking months with accepted work, the months Three seasons counts (the strip marks them).
+  months: string[];
+  // Set when the collection-title read failed: the page shows the gap, downloads and notices do not.
+  gap?: true;
 };
 
 type Group = { work: string; collection: string; month: string; count: number; at: number; id: number };
@@ -100,7 +104,8 @@ export async function readBadges(db: D1Database, person: string,
   }
 
   const titles = await readCollectionTitles(db, [...collections.keys()]);
-  const result: Badges = { earned: [], toEarn: [] };
+  const result: Badges = { earned: [], toEarn: [], months: [...months].sort() };
+  if (titles === null) result.gap = true;
   for (const badge of catalogue) {
     if (badge.id === "founding_volunteer" && launch === null) continue;
     if (badge.id === "collection" && collections.size > 0) {

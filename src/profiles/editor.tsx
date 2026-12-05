@@ -3,7 +3,7 @@ import type { Child } from "hono/jsx";
 import { now, page, writeCookie, type AccountEnv } from "../accounts/session";
 import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
-import { profileLinks } from "./card";
+import { profileLinks, siteHost, sitePrivatePath } from "./card";
 import { ProfilePage, type ProfileEditor } from "./page";
 import type { ProfilePerson } from "./reads";
 import { readProfileValues } from "./routes";
@@ -20,6 +20,9 @@ const switches = {
 } as const;
 type Switch = keyof typeof switches;
 const linkError = "Use an https:// address of another site, up to 2,048 characters.";
+const privateError = "Leave out sign-in and pairing links.";
+// Control, format (bidi overrides; ZWNJ and ZWJ stay for scripts and emoji), line breaks and XML-invalid U+FFFE/U+FFFF.
+const refusedText = /[\p{Cc}\p{Zl}\p{Zp}\uFFFE\uFFFF]|(?![\u200C\u200D])\p{Cf}/u;
 
 function signedOut(c: Context<AccountEnv>) {
   c.set("person", undefined);
@@ -146,12 +149,13 @@ export async function saveProfile(c: Context<AccountEnv>) {
     const raw = fields.get("value");
     const value = typeof raw === "string" ? raw.trim() : "";
     const limit = field === "display_name" ? 40 : 140;
-    if (typeof raw !== "string" || fields.getAll("value").length !== 1 || Array.from(value).length > limit || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(raw)) {
+    if (typeof raw !== "string" || fields.getAll("value").length !== 1 || Array.from(value).length > limit || refusedText.test(raw)) {
       return editor(c, { field, value: typeof raw === "string" ? raw : "", message: `Use up to ${limit} characters on one line.` });
     }
+    if (sitePrivatePath(value, new URL(c.req.url).hostname)) return editor(c, { field, value: raw, message: privateError });
     return save(c, field, value || null);
   }
-  if (field !== "links") return editor(c, { message: "Use up to 40 characters on one line." });
+  if (field !== "links") return editor(c, { message: "That field cannot be changed here." });
   const rows: Link[] = [];
   let invalid = false;
   const indexes = new Set<string>();
@@ -169,9 +173,7 @@ export async function saveProfile(c: Context<AccountEnv>) {
     if (fields.getAll("kind_" + index).length !== 1 || fields.getAll("url_" + index).length !== 1 || typeof address !== "string") { invalid = true; continue; }
     try {
       const url = new URL(address);
-      const host = url.hostname.toLowerCase().replace(/\.$/, "");
-      const own = new URL(c.req.url).hostname.toLowerCase().replace(/\.$/, "");
-      if (!kinds.includes(row.kind) || address.length > 2048 || url.protocol !== "https:" || url.username || url.password || host === own || host === "stillalone.org") invalid = true;
+      if (!kinds.includes(row.kind) || address.length > 2048 || url.protocol !== "https:" || url.username || url.password || siteHost(url.hostname, new URL(c.req.url).hostname)) invalid = true;
       else rows.push({ kind: row.kind, url: url.href });
     } catch { invalid = true; }
   }

@@ -820,6 +820,23 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
+  it("The signed-in header's points and account menu are masked from recordings", async () => {
+    const env = trackingEnv();
+    const { cookie } = await signedInPerson(env, { handle: "masked_one" });
+    for (const path of ["/roadmap", "/rankings", "/dashboard"]) {
+      const html = await (await app.request(origin + path, { headers: { Cookie: cookie + "; " + grantedBoth } }, env)).text();
+      const marked: string[] = [];
+      await new HTMLRewriter().on("header .pts, header details.me, header .me-line", { element(el) {
+        marked.push(el.tagName + ":" + el.hasAttribute("data-private"));
+      } }).transform(new Response(html)).text();
+      expect(marked, path).toEqual(["span:true", "details:true", "div:true"]);
+      const header = (html.match(/<header[\s\S]*?<\/header>/) ?? [""])[0];
+      const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
+        .transform(new Response(header)).text();
+      expect(masked, path).not.toMatch(/masked_one| pts</);
+    }
+  });
+
   it("Signed-out /agent-setup with test IDs is private and keeps no-store", async () => {
     const response = await get("/agent-setup");
     expect(response.status).toBe(200);

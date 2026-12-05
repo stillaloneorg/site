@@ -13,12 +13,12 @@ async function badgeNotices(db: D1Database, person: { id: string; handle: string
       .bind(person.id).first<{ project: number }>();
     if (!owner || owner.project) return [];
     const badges = await readBadges(db, person.id);
-    return badges && badges.earned.map(badge => ({
+    return badges && !badges.gap ? badges.earned.map(badge => ({
       at: badge.at, producer: "badge", id: badge.name,
       text: "You earned " + badge.name + " on " + new Date(badge.at * 1000).toLocaleString("en-GB", {
         day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
       }) + ".", href: "/@" + person.handle + "#badges",
-    }));
+    })) : null;
   } catch { return null; }
 }
 

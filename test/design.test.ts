@@ -14,6 +14,7 @@ const css = /^\.\.\/public\/assets\/.*\.css$/, design = /^\.\.\/src\/design\//, 
 const status = /^\.\.\/src\/pages\/status\.tsx$/, analytics = /^\.\.\/src\/analytics\/page\.tsx$/;
 const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-tests\.test\.ts$/;
 const translationTests = /^\.\.\/test\/translation-pipeline\.test\.ts$/;
+const stamps = /^\.\.\/src\/design\/stamps\.tsx$/;
 const eggs: Record<string, RegExp[]> = {
   "mcminnville-flyby": [/^\.\.\/public\/assets\/home\/.*\.css$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
   "missing-time": [/^\.\.\/src\/desk\/stamps\.ts$/],
@@ -33,6 +34,7 @@ const eggs: Record<string, RegExp[]> = {
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
   "sky-lantern": [/^\.\.\/public\/assets\/review\/v2\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
+  "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
 // Registry data, written by whoever maintains the registry, shown as written on /work (P175).
 const workRegistryData = async (html: string) => { const cases = (await elements(html, ".case-chip")).map(el => el.text.trim()); return new HTMLRewriter().on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } }).on('input[name="q"]', { element(el) { if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value"); } }).transform(new Response(html)).text(); };

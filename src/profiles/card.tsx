@@ -13,6 +13,15 @@ export type CardValues = {
   team: { name: string } | undefined | null;
 };
 const linkKinds = new Set(["Website", "X", "GitHub", "Other"]);
+// Invariant 6: no profile shows an address of this site or its staging host (sign-in or pairing links included).
+export const siteHost = (host: string, own = "") => {
+  const name = host.toLowerCase().replace(/\.$/, "");
+  return name === own.toLowerCase().replace(/\.$/, "") || /(?:^|\.)stillalone\.org$/.test(name);
+};
+// The same rule for free text: a sign-in or pairing path on this site or the request's own host.
+export function sitePrivatePath(text: string, own = "") {
+  return Array.from(text.matchAll(/([a-z0-9.-]+)\/+(?:l\/|pair)/gi)).some(match => siteHost(match[1], own));
+}
 export function profileLinks(raw: string | null): { kind: string; url: string; host: string }[] {
   try {
     const parsed: unknown = JSON.parse(raw ?? "[]");
@@ -21,7 +30,7 @@ export function profileLinks(raw: string | null): { kind: string; url: string; h
       if (!entry || typeof entry.url !== "string" || !linkKinds.has(entry.kind)) return [];
       try {
         const url = new URL(entry.url);
-        return url.protocol === "https:" && !url.username && !url.password
+        return url.protocol === "https:" && !url.username && !url.password && !siteHost(url.hostname)
           ? [{ kind: entry.kind as string, url: url.href, host: url.host }] : [];
       } catch { return []; }
     });

@@ -249,7 +249,7 @@ describe("UTC booking and release preserve the season; no test scores enter eith
     await readers();
     await accepted("paid", at);
     const badges = (await readBadges(db, "reader-a"))!;
-    expect(Object.keys(badges).sort()).toEqual(["earned", "toEarn"]);
+    expect(Object.keys(badges).sort()).toEqual(["earned", "months", "toEarn"]);
     for (const badge of badges.earned) expect(Object.keys(badge).sort()).toEqual(["at", "bottom", "id", "name", "rule", "top"]);
     for (const badge of badges.toEarn) expect(Object.keys(badge).sort()).toEqual(["id", "name", "rule"]);
     const record = (await documents(db, "reader-a", 8))!;
@@ -612,7 +612,7 @@ describe("Public profile rendering and download failures", () => {
       const light = await (await profileGet("/@alice/" + file, profileEnv(), "theme=light")).text();
       const dark = await (await profileGet("/@alice/" + file, profileEnv(), "theme=dark")).text();
       expect(light).toContain('font-size="32"');
-      expect(light).toContain("W".repeat(file.includes("wide") ? 11 : 29) + "…</text>");
+      expect(light).toContain("W".repeat(file.includes("wide") ? 12 : 31) + "…</text>");
       expect(light).not.toContain("W".repeat(100));
       expect(light).not.toMatch(/foreignObject|xhtml|--/i);
       expect(dark).not.toMatch(/foreignObject|xhtml|--/i);
@@ -688,6 +688,7 @@ describe("Public profile rendering and download failures", () => {
   it("Draws fixed stamp inks, rotations, motifs and the catalogue's faint codes", async () => {
     const rust = ["reader_10000", "settler_1000", "founding_volunteer", "three_seasons"];
     const codes = ["R·10K", "S·1K", "F·V", "3 S", "R·1K", "S·100", "COLL", "1ST"];
+    const motifs: Record<string, string> = {};
     for (const [index, badge] of catalogue.entries()) {
       const props = { badge, prefix: "test-" + index };
       const earned = await jsx(Stamp, { ...props, at }).toString();
@@ -697,11 +698,18 @@ describe("Public profile rendering and download failures", () => {
       expect(native).not.toContain("textPath");
       expect(native).toContain('aria-label="' + badge.name + ". Earned 2026-12-01\"");
       expect(earned.includes("stamp-rust")).toBe(rust.includes(badge.id));
-      expect(earned).toContain(badge.id.startsWith("reader") ? "motif-teletype" : badge.id.startsWith("settler") ? "motif-radar" : "motif-balloon");
+      const group = badge.id.startsWith("reader") ? "reader" : badge.id.startsWith("settler") ? "settler" : "other";
+      for (const drawn of [earned, native]) {
+        expect(drawn).not.toContain("motif-");
+        const motif = drawn.match(/class="stamp-motif" transform="translate\(13 46\.5\)" d="([^"]+)"/)![1];
+        expect(motifs[group] ?? motif).toBe(motif);
+        motifs[group] = motif;
+      }
       const rotation = Number(earned.match(/rotate\(([-.0-9]+)/)![1]);
       expect(Math.abs(rotation)).toBeLessThanOrEqual(3);
       expect(await jsx(Stamp, props).toString()).toContain(codes[index]);
     }
+    expect(new Set(Object.values(motifs)).size).toBe(3);
   });
 
   it("Renders all visible record sections, zero and failed reads, and bounded earlier work", async () => {
@@ -710,10 +718,11 @@ describe("Public profile rendering and download failures", () => {
     await db.prepare("UPDATE agents SET name = 'Visible agent' WHERE id = 'agent-a'").run();
     const html = await (await profileGet()).text();
     expect(html).toContain("Visible agent");
-    expect(html).toContain("Model family");
+    expect(html).toContain(">Claude family</td>");
+    expect(html).not.toContain("Model family");
     expect(html).toContain("Activity, last 52 weeks");
     expect(html).toContain("Week starting");
-    expect((html.match(/class="wk w[0-4]"/g) ?? []).length).toBe(52);
+    expect((html.match(/class="wk w[0-4]/g) ?? []).length).toBe(52);
     expect(html).toContain("All time: 10 points");
     const points = html.split("Points by kind of work")[1].split("</section>")[0];
     expect(points).toContain('class="pf-l pf-k-reading"');
@@ -841,7 +850,7 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
     const { browser } = await editorOwner();
     for (const [path, fields, message] of [
       ["/account/switch", { name: "not_a_switch", value: "1" }, "That switch does not exist."],
-      ["/account/profile", { field: "not_a_field", value: "Text" }, "Use up to 40 characters on one line."],
+      ["/account/profile", { field: "not_a_field", value: "Text" }, "That field cannot be changed here."],
     ] as const) {
       const html = await refused(await browser.post(path, fields), message);
       expect(html).toContain('<p class="note field-error" role="alert">' + message + '</p><div class="pf-editor-grid">');
@@ -1087,4 +1096,154 @@ it("Connects each point segment to its own equal-width label column", async () =
   const leaders = html.split('class="pf-leaders"')[1].split("</svg>")[0];
   expect(leaders).toContain("H0V36");
   expect(leaders).toContain("H500V36");
+});
+
+
+describe("Review fixes: drawn parts, site addresses, safe text and closed downloads", () => {
+  const rgb = (hex: string) => [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16));
+  const distance = (a: string, b: string) => Math.hypot(...rgb(a).map((value, index) => value - rgb(b)[index]));
+
+  it("Keeps the drawn rust and blue stamp inks in the dark theme, on pages and in downloads", async () => {
+    await addPerson("volunteer", "alice");
+    const svg = await (await profileGet("/@alice/card-wide.svg", profileEnv(), "theme=dark")).text();
+    const style = svg.match(/<style>([\s\S]*?)<\/style>/)![1];
+    const last = (selector: string) => [...style.matchAll(new RegExp("(?:^|\\})" + selector + "\\{color:(#[0-9a-f]{6})", "gi"))].at(-1)![1];
+    expect(distance(last("\\.stamp"), "#A9B6E0")).toBeLessThan(12);
+    expect(distance(last("\\.stamp-rust"), "#DDA290")).toBeLessThan(12);
+    const dark = (css: string) => css.match(/:root\[data-theme="dark"\] \.stamp\{[^}]*\}:root\[data-theme="dark"\] \.stamp-rust\{[^}]*\}/)?.[0];
+    expect(dark(profileSheets["../public/assets/profiles/v1/profiles.css"])).toBe(dark(profileSheets["../public/assets/profiles/v1/card.css"]));
+  });
+
+  it("Names agent families as drawn: no header on the public page, small headers and bare names in the editor", async () => {
+    await readers();
+    const html = await (await profileGet()).text();
+    const agents = html.split("<h3>Agents</h3>")[1].split("</section>")[0];
+    expect(agents).toContain(">Claude family</td>");
+    expect(agents).not.toContain("<thead>");
+    const { browser, person } = await editorOwner();
+    await fooFighter("editor-agent", person, "gpt", "gpt-6.2-astra", "high");
+    const editor = (await (await browser.get("/account")).text()).split("<h3>Agents</h3>")[1].split("</section>")[0];
+    expect(editor).toContain('<thead><tr><th scope="col">Name</th><th scope="col">Model family</th></tr></thead>');
+    expect(editor).toContain("<td>GPT</td>");
+    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    expect(css).toContain(".pf-agents tbody th{font-size:18px");
+    expect(css).not.toContain(".pf-agents th{font-size:18px");
+  });
+
+  it("Draws the tools row's icons, the editor's outline buttons and size note, and the record's table card", async () => {
+    await readers();
+    await accepted("credited", at);
+    const html = await (await profileGet()).text();
+    const tools = html.split('class="pf-tools"')[1].split("</div>")[0];
+    expect(tools).toMatch(/<svg class="pf-ic"[^>]*>[\s\S]*?<\/svg>Download image<\/a>/);
+    expect(tools).toMatch(/<svg class="pf-ic"[^>]*>[\s\S]*?<\/svg>Square<\/a>/);
+    expect(tools).not.toContain("1200 × 630");
+    const work = html.split("<h3>Documents and projects</h3>")[1];
+    expect(work.indexOf("Every collection and project this profile touched.")).toBeGreaterThanOrEqual(0);
+    expect(work.indexOf("Every collection and project this profile touched.")).toBeLessThan(work.indexOf('class="pf-tw"'));
+    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    expect(css).toContain(".pf-tw{background:var(--surface);border:1px solid var(--hair);border-radius:12px;overflow:hidden}");
+    const { browser } = await editorOwner();
+    const editor = (await (await browser.get("/account")).text()).split('class="pf-tools"')[1].split("</div>")[0];
+    expect(editor.match(/class="btn btn-outline btn-sm"/g)).toHaveLength(2);
+    expect(editor).toContain('<span class="pf-size">1200 × 630 · also 1080 × 1080</span>');
+    expect(editor).not.toContain("pf-ic");
+  });
+
+  it("Marks the joining week, the weeks before it, the counted months and the legend", async () => {
+    await addPerson("volunteer", "alice");
+    await db.prepare("UPDATE people SET joined_at = ? WHERE id = 'volunteer'").bind(at - 3 * week).run();
+    await awards("volunteer", "reading", 1, { start: at - 2 * week });
+    const html = await (await profileGet()).text();
+    expect((html.match(/class="wk w[0-4] pre"/g) ?? [])).toHaveLength(48);
+    expect(html).toMatch(/<p class="pf-join" style="left:calc\(48 \/ 52 \* 100% - 1.5px\)">Joined November 2026<\/p>/);
+    expect(html.match(/class="pf-m c"/g)).toHaveLength(1);
+    expect(html).toMatch(/class="pf-m c"[^>]*>N<span class="pf-long">ov/);
+    expect(html).toContain("A month with points booked counts toward Three seasons");
+    const { browser, person } = await editorOwner();
+    await awards(person, "reading", 1, { start: at - 2 * week });
+    const editor = await (await browser.get("/account")).text();
+    expect(editor).toContain("<span>fewer</span>");
+    expect(editor).toContain("<span>more points</span>");
+    expect(editor).toContain("month counted for Three seasons");
+    expect(editor).not.toContain("A month with points booked");
+  });
+
+  it("Prints a newcomer's whole handle and wraps a long name once in the downloads", async () => {
+    await addPerson("volunteer", "new_volunteer");
+    for (const file of cardFiles) {
+      expect(await (await profileGet("/@new_volunteer/" + file)).text()).toMatch(/class="cd-name"[^>]*>new_volunteer<\/text>/);
+    }
+    await db.prepare("UPDATE people SET display_name = 'Maximiliana Wolkenstein-Oberhausen' WHERE id = 'volunteer'").run();
+    const wide = await (await profileGet("/@new_volunteer/card-wide.svg")).text();
+    expect(wide).toContain('<tspan x="48" y="129">Maximiliana</tspan><tspan x="48" y="165">Wolkenstein-Oberhausen</tspan>');
+    expect(wide).not.toContain("…");
+    expect(await (await profileGet("/@new_volunteer/card-square.svg")).text()).toMatch(/>Maximiliana Wolkenstein-Oberhausen<\/text>/);
+  });
+
+  it("Never saves or shows a sign-in or pairing address of the site or its staging host", async () => {
+    const { browser, person } = await editorOwner();
+    const linkMessage = "Use an https:// address of another site, up to 2,048 characters.";
+    for (const url of ["https://staging.stillalone.org/l/private", "https://staging.stillalone.org/pair/private",
+      "https://www.stillalone.org/", "https://STAGING.stillalone.org./x"]) {
+      await refused(await browser.post("/account/profile", linkFields([url])), linkMessage);
+    }
+    for (const [field, value] of [["line", "Mine: https://staging.stillalone.org/l/private"], ["line", "stillalone.org/pair?code=private"],
+      ["line", "https://site.test/l/private"], ["display_name", "staging.stillalone.org/l/x"]] as const) {
+      await refused(await browser.post("/account/profile", { field, value }), "Leave out sign-in and pairing links.");
+    }
+    for (const value of ["I repair radios.", "See https://example.org/l/x and https://stillalone.org/@alice"]) {
+      redirect(await browser.post("/account/profile", { field: "line", value }), "/account?saved=1");
+    }
+    await db.prepare("UPDATE people SET line = ?, links = ? WHERE id = ?")
+      .bind("Old https://staging.stillalone.org/l/private", JSON.stringify([{ kind: "Website", url: "https://staging.stillalone.org/pair/private" }, { kind: "X", url: "https://x.com/alice" }]), person).run();
+    for (const path of ["/@alice", ...cardFiles.map(file => "/@alice/" + file)]) {
+      const text = await (await profileGet(path)).text();
+      expect(text, path).not.toContain("staging.stillalone.org");
+      expect(text, path).toContain("x.com");
+    }
+  });
+
+  it("Refuses bidi controls and XML-invalid characters in the name and line, keeping joined emoji", async () => {
+    const { browser, person } = await editorOwner();
+    for (const [field, length] of [["display_name", 40], ["line", 140]] as const) {
+      for (const value of ["a‮b", "a⁦b", "a‏b", "a￿b", "a￾b", "a﻿b"]) {
+        await refused(await browser.post("/account/profile", { field, value }), `Use up to ${length} characters on one line.`);
+      }
+    }
+    redirect(await browser.post("/account/profile", { field: "display_name", value: "Ana \u{1F469}‍\u{1F52C}" }), "/account?saved=1");
+    expect(await db.prepare("SELECT display_name FROM people WHERE id = ?").bind(person).first<string>("display_name")).toBe("Ana \u{1F469}‍\u{1F52C}");
+  });
+
+  it("Names the kinds not open yet in plain words and says when no badge is earned yet", async () => {
+    await addPerson("volunteer", "alice");
+    const html = await (await profileGet()).text();
+    expect(html).toContain("Not open yet: sky checks, science decisions, dispute reviews, accepted disputes.");
+    expect(html.split('id="badges"')[1].split("Still to earn")[0]).toContain("<p>None yet.</p>");
+  });
+
+  it("Answers 503 for a failed team or collection-title read, and the badge notice shows the gap", async () => {
+    await addPerson("volunteer", "alice");
+    await awards("volunteer", "reading", 1);
+    await db.prepare("INSERT INTO teams (id, name) VALUES ('alice-team', 'Southern Cross')").run();
+    await db.prepare("UPDATE people SET team = 'alice-team' WHERE id = 'volunteer'").run();
+    for (const file of cardFiles) expect((await profileGet("/@alice/" + file)).status).toBe(200);
+    for (const pattern of [/FROM teams AS t/, /WHERE kind = 'collection' AND id IN/]) {
+      for (const file of cardFiles) {
+        clearKept();
+        const response = await profileGet("/@alice/" + file, profileEnv(failingDb(pattern)));
+        expect(response.status, String(pattern)).toBe(503);
+        expect(await response.text()).toBe("Not available right now. Try again in a minute.");
+      }
+    }
+    const page = await (await profileGet("/@alice", profileEnv(failingDb(/WHERE kind = 'collection' AND id IN/)))).text();
+    expect(page.split('id="badges"')[1]).toContain("Collection: Not available right now");
+    const environment = profileEnv(failingDb(/WHERE kind = 'collection' AND id IN/));
+    const browser = device(environment);
+    const { person } = await signedInPerson(environment, { handle: "noticed", email: "noticed@example.org" }, browser);
+    await awards(person, "reading", 1);
+    const notices = (await (await browser.get("/dashboard")).text()).split('id="notices-h"')[1].split("</section>")[0];
+    expect(notices).toContain("<p>Not available right now</p>");
+    expect(notices).not.toContain("You earned");
+  });
 });

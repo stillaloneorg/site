@@ -9,6 +9,10 @@ const codes: Record<string, string> = {
   reader_1000: "R·1K", settler_100: "S·100", collection: "COLL", first_contribution: "1ST",
 };
 const rust = new Set(["reader_10000", "settler_1000", "founding_volunteer", "three_seasons"]);
+// The motif names are easter eggs (D-5): internal names only, never in a class, a page or a download.
+const motifTeletype = "M0 2h7v5H0zM1 2V0h5v2M2 4h3M2 5.5h3";
+const motifRadar = "M3.5 7a3.5 3.5 0 1 1 3.5-3.5H3.5V0M3.5 3.5L6 1";
+const motifBalloon = "M3.5 0C-.5 0 0 5 3.5 5S7.5 0 3.5 0ZM3.5 5v1M2.5 6h2v1h-2z";
 
 // Native downloads position each letter on the same arcs. This also works in
 // offline SVG renderers that omit textPath; the page keeps its original paths.
@@ -29,7 +33,7 @@ export function Stamp({ badge, at, prefix, native = false }: { badge: StampBadge
     ? badge.top + " " + badge.bottom : badge.bottom || badge.top).toUpperCase();
   const date = at === undefined ? null : new Date(at * 1000);
   const code = codes[kind];
-  const motif = kind.startsWith("reader") ? "teletype" : kind.startsWith("settler") ? "radar" : "balloon";
+  const motif = kind.startsWith("reader") ? motifTeletype : kind.startsWith("settler") ? motifRadar : motifBalloon;
   const arc = "stamp-" + prefix;
   const className = "stamp " + (rust.has(kind) ? "stamp-rust" : "stamp-blue") + (date ? "" : " faint");
   const label = date ? badge.name + ". Earned " + date.toISOString().slice(0, 10) : undefined;
@@ -53,10 +57,7 @@ export function Stamp({ badge, at, prefix, native = false }: { badge: StampBadge
             <textPath href={"#" + arc + "-bottom"} startOffset="50%" text-anchor="middle">STILL ALONE</textPath>
           </text>
         </>}
-        <path class={"stamp-motif motif-" + motif} transform="translate(13 46.5)"
-          d={motif === "teletype" ? "M0 2h7v5H0zM1 2V0h5v2M2 4h3M2 5.5h3"
-            : motif === "radar" ? "M3.5 7a3.5 3.5 0 1 1 3.5-3.5H3.5V0M3.5 3.5L6 1"
-            : "M3.5 0C-.5 0 0 5 3.5 5S7.5 0 3.5 0ZM3.5 5v1M2.5 6h2v1h-2z"} />
+        <path class="stamp-motif" transform="translate(13 46.5)" d={motif} />
         {date ? <>
           <text class="stamp-text" x="50" y="40.2" font-size="8.4" text-anchor="middle" letter-spacing="1.4">{date.toLocaleString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase()}</text>
           <text class="stamp-text" x="50" y="58.4" font-size="23" text-anchor="middle" letter-spacing="-.5">{String(date.getUTCDate()).padStart(2, "0")}</text>

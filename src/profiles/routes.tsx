@@ -3,7 +3,7 @@ import { now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { errorHandler } from "../pages/routes";
 import { readBadges } from "./badges";
-import { profileName, type CardValues } from "./card";
+import { profileName, sitePrivatePath, type CardValues } from "./card";
 import { profileSvg } from "./images";
 import { ProfilePage, type ProfileValues } from "./page";
 import { documents, placings, profilePerson, publicAgents, teamName, weeks, type ProfilePerson } from "./reads";
@@ -32,7 +32,7 @@ export async function readProfileValues(c: Context<AccountEnv>, person: ProfileP
   ]);
   return {
     person, month: places.month, all: places.all, badges, activity, agents, team,
-    line: person.line, documents: work && { ...work, rows: more ? work.rows : work.rows.slice(0, 8) },
+    line: person.line && !sitePrivatePath(person.line, new URL(c.req.url).hostname) ? person.line : null, documents: work && { ...work, rows: more ? work.rows : work.rows.slice(0, 8) },
     more, earlier: !more && (work?.rows.length ?? 0) > 8, origin: new URL(c.req.url).origin,
   };
 }
@@ -59,7 +59,9 @@ export async function profileCard(c: Context<AccountEnv, "/:handle">) {
   const values = await cardValues(c, c.req.param("handle").slice(1), now());
   if (values === undefined) return c.notFound();
   c.header("Cache-Control", "private, no-cache");
-  if (values === null || values.badges === null || values.month.status === "unavailable") return c.text(unavailable, 503);
+  // D-6: a failed team or collection-title read answers 503, never an image with a gap.
+  if (values === null || values.badges === null || values.badges.gap || values.team === null
+    || values.month.status === "unavailable") return c.text(unavailable, 503);
   const square = c.req.path.endsWith("/card-square.svg");
   try {
     async function sheet(path: string) {
