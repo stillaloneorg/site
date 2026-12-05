@@ -5,6 +5,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { createRequire } from "node:module";
 import { parseDocument } from "yaml";
 import { effectivePage, validatePageList, type PageList } from "../src/registry/validate.ts";
 
@@ -13,7 +14,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const productionRefusal = "Production scan uploads outside Blue Book wait for the launch rehearsal.";
 type Environment = "staging" | "production";
 type Row = { number: number; file: string; url: string; source: string; pages: string; held: string; checked: string };
-type Image = { page: number; body: Buffer; fingerprint: string; contentType: string };
+type Image = { page: number; body: Buffer; fingerprint: string; contentType: string; copy?: "page" | "small" };
 type Client = { fetch(url: string, init?: RequestInit): Promise<Response> };
 // Only messages composed here may reach stderr: subprocess and HTTP errors can contain secrets or signed URLs.
 class LoaderError extends Error {}
@@ -207,14 +208,18 @@ function prepareLists(options: Options, rows: Row[]) {
         // A held page's scan is never uploaded, whether the held column, an exception or the default holds it.
         const use = effectivePage(list, entry);
         if (use.text === "held" && use.scan === "shown") entry.scan = "none";
-        if (effectivePage(list, entry).scan !== "shown") delete entry.sha256;
+        if (effectivePage(list, entry).scan !== "shown") {
+          delete entry.sha256;
+          delete entry.page_sha256;
+          delete entry.small_sha256;
+        }
       }
     };
     if (count) applyHolds(count);
     const shown = count ? list.pages.some(entry => effectivePage(list, entry).scan === "shown") : list.scan === "shown";
     if (!shown && !row.pages) fail("Link-only files require a pages count");
     if (shown && options.inventory && !row.source) fail("Shown inventory pages require a local source");
-    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], flagged: [] as number[], yaml: "", pdf: undefined as string | undefined };
+    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], yaml: "", pdf: undefined as string | undefined };
   }));
 }
 type Plan = ReturnType<typeof prepareLists>[number];
@@ -332,7 +337,7 @@ function finishList(plan: Plan, options: Options) {
     else for (const entry of list.pages) {
       const oldIndex = previous.pages.findIndex(old => old.page === entry.page);
       if (oldIndex === -1) doc.addIn(["pages"], entry);
-      else for (const key of ["sha256", "scan", "text"] as const) {
+      else for (const key of ["sha256", "scan", "text", "page_sha256", "small_sha256"] as const) {
         if (entry[key] === undefined) doc.deleteIn(["pages", oldIndex, key]);
         else if (doc.getIn(["pages", oldIndex, key]) !== entry[key]) doc.setIn(["pages", oldIndex, key], entry[key]);
       }
@@ -357,19 +362,82 @@ function renderChecks(plans: Plan[], options: Options) {
     }
   });
 }
+
+function adoptCopy(stored: Awaited<ReturnType<typeof head>>, plan: Plan, image: Image) {
+  const size = image.copy!, field = size === "page" ? "page_sha256" : "small_sha256";
+  const fingerprint = stored.fingerprint;
+  if (!fingerprint || !/^[0-9a-f]{64}$/.test(fingerprint)) fail(`page ${image.page}: stored ${size} copy has no sha256 metadata`);
+  const expected = plan.previous?.pages.find(entry => entry.page === image.page)?.[field];
+  if (expected !== undefined && fingerprint !== expected) fail(`page ${image.page}: stored ${size} copy ${fingerprint}, list ${expected}`);
+  plan.list.pages.find(entry => entry.page === image.page)![field] = fingerprint;
+}
+async function displayCopies(plans: Plan[], options: Options, dir: string, client: Client | null, endpoint: string) {
+  // Every stored copy is checked before applyPlans can upload anything or write any list.
+  const sizes = [["page", 1000, "page_sha256"], ["small", 240, "small_sha256"]] as const;
+  for (const plan of plans) {
+    const needed: { copy: Image; width: number; field: "page_sha256" | "small_sha256" }[] = [];
+    for (const image of plan.images) {
+      for (const [size, width, field] of sizes) {
+        const copy: Image = { ...image, copy: size };
+        if (client) {
+          const stored = await head(client, objectUrl(options, endpoint, plan.row.file, image.page) + "." + size);
+          if (stored.exists) { adoptCopy(stored, plan, copy); continue; }
+        }
+        needed.push({ copy, width, field });
+      }
+    }
+    const folder = join(dir, String(plan.row.number));
+    try {
+      // One pdftoppm call per size over the pages that need it; its file names carry the page number.
+      const rendered = new Map<string, Buffer>();
+      if (plan.pdf) for (const [size, width] of sizes) {
+        const pages = needed.filter(item => item.copy.copy === size).map(item => item.copy.page);
+        if (pages.length === 0) continue;
+        poppler("pdftoppm", ["-f", String(Math.min(...pages)), "-l", String(Math.max(...pages)), "-jpeg", "-jpegopt", "quality=80,optimize=y",
+          "-scale-to-x", String(width), "-scale-to-y", "-1", plan.pdf, join(folder, `copy-${size}`)]);
+        for (const name of readdirSync(folder)) {
+          const match = new RegExp(`^copy-${size}-(\\d+)\\.jpg$`).exec(name);
+          if (match) rendered.set(`${size}:${Number(match[1])}`, readFileSync(join(folder, name)));
+        }
+      }
+      for (const item of needed) {
+        if (plan.pdf) {
+          const body = rendered.get(`${item.copy.copy}:${item.copy.page}`);
+          if (!body) throw new Error("missing copy");
+          item.copy.body = body;
+        } else {
+          // Reuse Wrangler's installed image decoder; no package is added to the loader or Worker.
+          const require = createRequire(import.meta.url);
+          const sharp = createRequire(require.resolve("wrangler"))("sharp");
+          item.copy.body = await sharp(item.copy.body).flatten({ background: "#ffffff" }).resize({ width: item.width }).jpeg({ quality: 80 }).toBuffer();
+        }
+      }
+    } catch (error) {
+      if (error instanceof LoaderError) rowFail(plan.row, error.message);
+      rowFail(plan.row, "Could not render display copy");
+    }
+    for (const { copy, field } of needed) {
+      copy.fingerprint = sha256(copy.body);
+      copy.contentType = "image/jpeg";
+      plan.list.pages.find(entry => entry.page === copy.page)![field] = copy.fingerprint;
+      plan.copies.push(copy);
+    }
+  }
+}
 function printPlan(plans: Plan[]) {
   const lists = { new: 0, changed: 0, unchanged: 0 };
   const pages = { shown: 0, holder_link: 0, none: 0, publish: 0, held: 0 };
-  let bytes = 0, uploads = 0;
+  let bytes = 0, uploads = 0, copies = 0, copyBytes = 0;
   for (const plan of plans) {
     lists[plan.original === null ? "new" : plan.yaml === plan.original ? "unchanged" : "changed"]++;
     for (const entry of plan.list.pages) { const use = effectivePage(plan.list, entry); pages[use.scan]++; pages[use.text]++; }
     for (const image of plan.images) { bytes += image.body.length; uploads++; }
+    for (const image of plan.copies) { copyBytes += image.body.length; copies++; }
   }
   console.log(`lists new=${lists.new} changed=${lists.changed} unchanged=${lists.unchanged}`);
   console.log(`pages shown=${pages.shown} holder_link=${pages.holder_link} none=${pages.none} publish=${pages.publish} held=${pages.held}`);
-  console.log(`upload pages=${uploads} bytes=${bytes}`);
-  console.log(`requests head=${2 * uploads} put=${uploads}`);
+  console.log(`upload pages=${uploads} bytes=${bytes} copies=${copies} copy_bytes=${copyBytes}`);
+  console.log(`requests head=${2 * (uploads + copies)} put=${uploads + copies}`);
   const seen = new Map<string, string>();
   for (const plan of plans) {
     if (!plan.images.length) console.log(`link-only ${plan.row.file} pages=${plan.list.page_count}`);
@@ -419,29 +487,33 @@ function atomicList(plan: Plan) {
     renameSync(pending, plan.destination);
   } finally { rmSync(pending, { force: true }); }
 }
-async function applyPlans(plans: Plan[], options: Options, api: string, endpoint: string, start: number) {
-  const hasShown = plans.some(plan => plan.images.length > 0);
-  const client = hasShown ? await stagingClient(api) : null;
-  let uploaded = 0, skipped = 0, bytes = 0;
+async function applyPlans(plans: Plan[], options: Options, client: Client | null, endpoint: string, start: number) {
+  let uploaded = 0, skipped = 0, bytes = 0, copies = 0, copyBytes = 0;
   for (const plan of plans) {
-    for (const image of plan.images) {
-      const url = objectUrl(options, endpoint, plan.row.file, image.page);
-      const stored = await head(client!, url);
-      if (stored.exists) { compareStored(stored, plan, image); skipped++; continue; }
+    for (const image of [...plan.images, ...plan.copies]) {
+      const url = objectUrl(options, endpoint, plan.row.file, image.page) + (image.copy ? "." + image.copy : "");
+      if (!image.copy) {
+        const stored = await head(client!, url);
+        if (stored.exists) { compareStored(stored, plan, image); skipped++; continue; }
+      }
       const response = await safeFetch(client!.fetch.bind(client), url, { method: "PUT", redirect: "error", body: new Uint8Array(image.body).buffer,
         headers: { "If-None-Match": "*", "Content-Type": image.contentType, "x-amz-meta-sha256": image.fingerprint } });
       await response.body?.cancel();
       if (response.status === 412) {
         const raced = await head(client!, url);
         if (!raced.exists) fail("Conditional PUT lost a race but no stored scan was found");
-        compareStored(raced, plan, image); skipped++; continue;
+        if (image.copy) adoptCopy(raced, plan, image);
+        else { compareStored(raced, plan, image); skipped++; }
+        continue;
       }
       if (!response.ok) fail(`page ${image.page}: PUT returned HTTP ${response.status}`);
-      uploaded++; bytes += image.body.length;
+      if (image.copy) { copies++; copyBytes += image.body.length; }
+      else { uploaded++; bytes += image.body.length; }
     }
+    finishList(plan, options);
     if (plan.yaml !== plan.original) atomicList(plan);
   }
-  console.log(`pages=${plans.reduce((n, plan) => n + plan.list.page_count, 0)} bytes=${bytes} uploaded=${uploaded} skipped=${skipped} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
+  console.log(`pages=${plans.reduce((n, plan) => n + plan.list.page_count, 0)} bytes=${bytes} uploaded=${uploaded} skipped=${skipped} copies=${copies} copy_bytes=${copyBytes} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
 }
 
 // Like scripts/pool.ts: inline values safely, then pass one read-only statement to wrangler.
@@ -564,9 +636,12 @@ async function run() {
     }
     for (const plan of plans) finishList(plan, options);
     renderChecks(plans, options);
+    const client = options.apply && plans.some(plan => plan.images.length > 0) ? await stagingClient(api) : null;
+    await displayCopies(plans, options, dir, client, endpoint);
+    for (const plan of plans) finishList(plan, options);
     printPlan(plans);
     if (!options.apply) return;
-    await applyPlans(plans, options, api, endpoint, start);
+    await applyPlans(plans, options, client, endpoint, start);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 try { await run(); }

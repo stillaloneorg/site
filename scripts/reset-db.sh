@@ -8,7 +8,7 @@ fi
 
 execute=(npx wrangler d1 execute DB --env staging --remote)
 tables=$("${execute[@]}" --json --command \
-  "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'")
+  "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND NOT EXISTS (SELECT 1 FROM sqlite_schema v WHERE v.type = 'table' AND v.sql LIKE 'CREATE VIRTUAL TABLE%' AND sqlite_schema.name GLOB v.name || '_*')")
 drops=$(node -e '
   const fs = require("node:fs");
   const [{ results }] = JSON.parse(fs.readFileSync(0, "utf8"));
