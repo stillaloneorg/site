@@ -47,9 +47,19 @@ The filing reads the settled page twice through R2 (both raw readings of revisio
 | Review › Disputes, report | 100 | 98 | 1.2 s | 0 | 0 ms | 194 KiB |
 | Dashboard with My reports | 100 | 100 | 1.1 s | 0 | 0 ms | 143 KiB |
 
+- The build review measured Review › Disputes, report, again with Lighthouse 12.6.1, a 206 KB scan and a gzip server: 95 and LCP 2.9 s. The fix round repeated that set-up (static HTML from the real routes, a 205 KB JPEG scan, gzip, three runs each, median) [measured]:
+
+| Review › Disputes, report | Performance | LCP | LCP element |
+| --- | ---: | ---: | --- |
+| as built (`fetchpriority="high"` on the scan) | 94 | 3.0 s | the scan |
+| no `fetchpriority` | 95 | 2.9 s | the scan |
+| `fetchpriority="low"` (this round) | 99 | 1.9 s | the scan |
+
+The scan is the full-size page, as on `/review/line` (whose exception P204 covers that page only). Lowering its priority lets the four stylesheets load first. Part of the gain comes from how Lighthouse's simulation schedules a low-priority request, so staging must confirm it with a real scan behind sign-in. A display-size reading copy (`add-blue-book-images`) is the lasting fix.
+
 The decided page loses accessibility points on the drawn accepted chip's contrast. The report page loses them on the drawn heading level (`differences.md` of the build).
 
 ## Owed
 
-- Staging: the same requests on remote D1, and Lighthouse behind sign-in with a real scan.
+- Staging: the same requests on remote D1, and Lighthouse mobile on `/review/disputes/D-…` behind sign-in with a real scan, before merge (LCP must stay under 2.5 s).
 - Corrections, the Document form and marks, verifiers and `reread`: these come with row 16 (decision 228).

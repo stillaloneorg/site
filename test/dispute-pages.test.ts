@@ -164,6 +164,9 @@ it("Review shows three anonymous answers only at the eligible third place", asyn
   expect(html).toContain("data-private"); expect(html).toContain('name="third"');
   // Only a marked answer carries a wording line; the scan tools carry their drawn icons.
   expect(html).not.toContain('class="mk"');
+  // The full-size scan yields to the stylesheets (LCP, fix round).
+  expect(html).toContain('<img src="/review/scan?');
+  expect(html).toMatch(/<img src="\/review\/scan\?[^"]*" alt="Page scan" fetchpriority="low"/);
   expect(html).toMatch(/<label class="tool" for="dispute-zoom"><svg[^]*?<\/svg><span class="tl">Zoom<\/span><\/label>/);
   expect(html).toMatch(/popovertarget="dispute-whole" aria-label="Whole page"><svg[^]*?<\/svg><span class="tl">Whole page<\/span>/);
 });
