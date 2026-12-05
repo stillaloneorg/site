@@ -10,6 +10,7 @@ CREATE TABLE science_batches (
   pr INTEGER,
   head TEXT,
   pub_state TEXT,
+  opened_at INTEGER,
   published_at INTEGER,
   PRIMARY KEY (project, batch)
 );

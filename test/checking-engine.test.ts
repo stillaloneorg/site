@@ -193,7 +193,7 @@ it("A new batch uses the stored checking project kind", async () => {
 it("Science tables preserve working and publication fields and enforce their invariants", async () => {
   await intake();
   const batchColumns = (await rows("PRAGMA table_info(science_batches)")).map(row => row.name);
-  expect(batchColumns).toEqual(["project", "batch", "path", "blob", "method", "accepted_at", "branch", "files", "pr", "head", "pub_state", "published_at"]);
+  expect(batchColumns).toEqual(["project", "batch", "path", "blob", "method", "accepted_at", "branch", "files", "pr", "head", "pub_state", "opened_at", "published_at"]);
   const itemColumns = (await rows("PRAGMA table_info(science_items)")).map(row => row.name);
   for (const slot of ["a", "b", "c", "d"]) {
     for (const field of ["event", "owner", "family", "model", "class"]) expect(itemColumns).toContain(`${slot}_${field}`);

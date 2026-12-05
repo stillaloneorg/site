@@ -1,4 +1,4 @@
-import { archiveClient, archiveFor, signOff, type ArchiveFile } from "../desk/publication";
+import { archiveClient, archiveFor, mergeVerified, signOff, type ArchiveFile } from "../desk/publication";
 import { registryClient } from "../registry/github";
 import type { ScienceBatch, ScienceFrame } from "./batch";
 import { afterFourth, afterThird, afterTwo } from "./rule";
@@ -8,7 +8,7 @@ type Environment = {
 };
 type Batch = {
   project: string; batch: string; path: "text" | "signal"; blob: string; method: string; accepted_at: number;
-  branch: string | null; files: string | null; pr: number | null; head: string | null; pub_state: string | null;
+  branch: string | null; files: string | null; pr: number | null; head: string | null; pub_state: string | null; opened_at: number | null;
 };
 type Item = {
   id: string; audit: number; a_event: number | null; b_event: number | null; c_event: number | null; d_event: number | null;
@@ -104,12 +104,14 @@ async function matches(github: Awaited<ReturnType<typeof archiveClient>>, commit
 // one archive token, shared by up to 10 live batches and one creation. Each live
 // batch costs one PR read; a merged one adds a commit and four tree levels (5),
 // plus another commit and five tree levels (6) when it has frames. Thus one waiting
-// batch costs 2 total, one merged text batch 7, one merged signal batch 13.
+// batch costs 3 total with its verifier read, one merged text batch 7, and one
+// merged signal batch 13.
 // Uploading adds a registry token + input blob read (2), <=20 binary blob writes,
 // then main ref, main commit, tree, commit, ref, PR (6 calls, 4 writes) when complete.
 // Recovery adds a PR lookup and, without a stored head, a branch lookup; a recovered
 // ref is checked with the same 5/11 landed-file reads before opening its PR.
-// No verifier query or merge is made by science.
+// Each waiting batch adds one workflow-runs read per tick; once verified, compare
+// and merge add two calls. The pause and the one-merge budget skip those reads.
 export async function publishScience(env: Environment, at: number, fetchFn = fetch): Promise<number> {
   try {
     const db = env.DB, repository = archiveFor(env.ENVIRONMENT), paused = !!env.PUBLICATION_PAUSED;
@@ -123,7 +125,7 @@ export async function publishScience(env: Environment, at: number, fetchFn = fet
     if (!live.length && !next) return 0;
     let client: ReturnType<typeof archiveClient> | undefined;
     const github = () => client ??= archiveClient(env, fetchFn);
-    let changed = 0;
+    let changed = 0, mergeUsed = false;
     async function state(batch: Batch, value: "closed" | "published", head = batch.head) {
       const updated = await db.prepare(`UPDATE science_batches SET pub_state = ?, published_at = ?, head = ?
         WHERE project = ? AND batch = ? AND pub_state = 'open' AND head = ?`)
@@ -136,6 +138,10 @@ export async function publishScience(env: Environment, at: number, fetchFn = fet
         || pull.base.repo.full_name !== repository || pull.base.ref !== "main") { await state(batch, "closed"); return; }
       if (!pull.merged) {
         if (pull.state === "closed") await state(batch, "closed");
+        else if (!paused && !mergeUsed) await mergeVerified(api, repository, pull, {
+          pr: batch.pr!, head: batch.head, branch: batch.branch, opened_at: batch.opened_at!,
+          get files() { return JSON.parse(batch.files!) as Files; },
+        }, at, `Publish science/${batch.project}/${batch.batch} (#${batch.pr})`, used => { mergeUsed = used; });
         return;
       }
       if (!await matches(api, pull.merge_commit_sha!, `science/${batch.project}/${batch.batch}`, JSON.parse(batch.files!))) {
@@ -167,9 +173,10 @@ export async function publishScience(env: Environment, at: number, fetchFn = fet
               .bind(next!.project, next!.batch).run();
             changed++; return;
           }
-          await db.prepare(`UPDATE science_batches SET pr = ?, head = ?, pub_state = 'open'
+          await db.prepare(`UPDATE science_batches SET pr = ?, head = ?, pub_state = 'open', opened_at = ?
             WHERE project = ? AND batch = ? AND pub_state = 'uploading'`)
-            .bind(pull.pr, pull.head, next!.project, next!.batch).run();
+            .bind(pull.pr, pull.head, at, next!.project, next!.batch).run();
+          next!.opened_at = at;
           changed++;
         }
         // A stored branch may have reached GitHub before a response or D1 write was lost.
@@ -236,7 +243,7 @@ export async function publishScience(env: Environment, at: number, fetchFn = fet
   } catch (error) {
     // runJob persists this message; no database, R2 or GitHub body may reach it.
     const message = error instanceof Error ? error.message : "";
-    throw new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Archive GitHub reply|Registry GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Invalid GitHub blob|rate limited|unknown environment|science (evidence missing|frame missing|frame hash differs|frame type unsupported))$/.test(message)
+    throw new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Archive GitHub reply|Verify archive failed|Verify archive missing|Archive head moved|Registry GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Invalid GitHub blob|rate limited|unknown environment|science (evidence missing|frame missing|frame hash differs|frame type unsupported))$/.test(message)
       ? message : "science publication failed");
   }
 }

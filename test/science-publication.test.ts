@@ -85,11 +85,12 @@ async function minute() {
 }
 async function row(name = "first") {
   return (await db.prepare("SELECT * FROM science_batches WHERE project = 'ships' AND batch = ?").bind(name)
-    .first<{ branch: string | null; files: string | null; pr: number; head: string; pub_state: string | null; published_at: number | null }>())!;
+    .first<{ branch: string | null; files: string | null; pr: number; head: string; pub_state: string | null; opened_at: number | null; published_at: number | null }>())!;
 }
 async function page() { return (await app.request(origin + "/work/ships", {}, testEnv())).text(); }
 function results(pr = 1) { return parse(archive.contents(pr)[folder + "results.yaml"]); }
 function pullPosts() { return archive.writes.filter(r => r.method === "POST" && r.url.pathname.endsWith("/pulls")); }
+function mergeRequests() { return archive.archiveCalls.filter(r => r.method === "PUT" && /\/pulls\/\d+\/merge$/.test(r.url.pathname)); }
 function framePosts() { return archive.writes.filter(r => r.url.pathname.endsWith("/git/blobs")); }
 async function document() {
   for (const [agent, owner, family] of [["reader-a", "document-owner-a", "claude"], ["reader-b", "document-owner-b", "gpt"]]) {
@@ -178,11 +179,93 @@ it("a changed head is not published even when its landed bytes match", async () 
   await seed(); await tick(); await archive.push(1); await archive.merge(1); await tick(501);
   expect(await row()).toMatchObject({ published_at: null, pub_state: "closed" });
 });
-it("a restart with an open pull request resumes without a second pull request or automatic merge", async () => {
-  await seed(); await tick(); archive.verify((await row()).head); const before = archive.writes.length;
-  await tick(501); expect((await row()).pub_state).toBe("open"); expect(archive.writes).toHaveLength(before);
-  expect(archive.mergeBodies).toHaveLength(0); await archive.merge(1); await tick(502);
-  expect((await row()).published_at).toBe(502); expect(pullPosts()).toHaveLength(1);
+it("A batch merges itself", async () => {
+  await seed(); await tick(); const original = await row(); archive.verify(original.head);
+  await tick(501);
+  expect(mergeRequests().map(request => ({ path: request.url.pathname, body: request.body }))).toEqual([{
+    path: `/repos/stillaloneorg/archive-staging/pulls/${original.pr}/merge`,
+    body: { merge_method: "merge", sha: original.head, commit_title: `Publish science/ships/first (#${original.pr})`,
+      commit_message: "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>" },
+  }]);
+  expect(await row()).toMatchObject({ pub_state: "open", head: original.head, published_at: null });
+  expect(archive.pulls.get(original.pr)!.merged).toBe(true);
+  const landed = archive.pulls.get(original.pr)!.merge_commit_sha!;
+  await tick(502); expect(await row()).toMatchObject({ pub_state: "published", head: landed, published_at: 502 });
+  await tick(503); expect(mergeRequests()).toHaveLength(1); expect(pullPosts()).toHaveLength(1);
+});
+it("opened_at is set when the pull request is recorded", async () => {
+  await seed(); await tick(700); expect((await row()).opened_at).toBe(700);
+  await tick(701); expect((await row()).opened_at).toBe(700);
+});
+it("A verified signal batch merges with its added frames", async () => {
+  await signal(1); await tick(); const original = await row();
+  expect(Object.keys(JSON.parse(original.files!)).some(path => path.startsWith(folder + "frames/"))).toBe(true);
+  archive.verify(original.head); await tick(501);
+  expect(mergeRequests()).toHaveLength(1); expect((await row()).published_at).toBeNull();
+  await tick(502); expect((await row()).published_at).toBe(502);
+});
+it.each([
+  "no run", "in_progress", "failure", "another head", "push event", "head moved", "head branch",
+  "head repository", "base branch", "base repository", "another file", "paused",
+])("No merge without every guard: %s", async guard => {
+  await seed(); await tick(); const original = await row(), pull = archive.pulls.get(original.pr)!;
+  if (guard === "in_progress") archive.verify(original.head, null, "in_progress");
+  else if (guard === "failure") archive.verify(original.head, "failure");
+  else if (guard === "another head") { archive.ignoreRunFilter = true; archive.verify("f".repeat(40)); }
+  else if (guard === "push event") { archive.ignoreRunFilter = true; archive.verify(original.head, "success", "completed", "push"); }
+  else if (guard !== "no run") archive.verify(original.head);
+  if (guard === "head moved") await archive.push(original.pr);
+  if (guard === "head branch") pull.head.ref = "science/ships/other";
+  if (guard === "head repository") pull.head.repo.full_name = "stillaloneorg/other-archive";
+  if (guard === "base branch") pull.base.ref = "other";
+  if (guard === "base repository") pull.base.repo.full_name = "stillaloneorg/other-archive";
+  if (guard === "another file") archive.compareFiles.set(original.head, [
+    ...Object.entries(JSON.parse(original.files!) as Record<string, { blob: string }>).map(([filename, file]) =>
+      ({ filename, status: "added", sha: file.blob })),
+    { filename: "other.yaml", status: "added", sha: "e".repeat(40) },
+  ]);
+  const error = guard === "failure" ? "Verify archive failed" : guard === "another file" ? "Archive head moved" : null;
+  const attempt = tick(501, guard === "paused" ? { PUBLICATION_PAUSED: "on" } : {});
+  if (error) await expect(attempt).rejects.toThrow(error); else await attempt;
+  expect(mergeRequests()).toHaveLength(0); expect(pull.merged).toBe(false); expect((await row()).published_at).toBeNull();
+  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first())
+    .toEqual({ outcome: error ? "failed" : "ok", note: error });
+});
+it.each(["no run", "in_progress"])("Verify archive missing only after 3,600 seconds from opened_at: %s", async guard => {
+  await seed(); await tick(700); // accepted_at is 100; the timeout starts with the pull request instead.
+  if (guard === "in_progress") archive.verify((await row()).head, null, "in_progress");
+  await tick(701); await tick(4300);
+  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first()).toEqual({ outcome: "ok", note: null });
+  await expect(tick(4301)).rejects.toThrow(/^Verify archive missing$/);
+  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first())
+    .toEqual({ outcome: "failed", note: "Verify archive missing" });
+  expect(mergeRequests()).toHaveLength(0); expect(await row()).toMatchObject({ pub_state: "open", published_at: null });
+});
+async function verifiedBatches() {
+  await seed(); const value = batch("text", "second"); value.items[0].id = "entry-2";
+  registry.commit({ "ships/second.yaml": JSON.stringify(value) }); await syncRegistry(bindings, 101, registry.fetch);
+  await closeItem("entry-2", "second"); await tick(500); await tick(501);
+  const first = await row(), second = await row("second");
+  archive.verify(first.head); archive.verify(second.head); return [first, second];
+}
+it("No merge without every guard: at most one science merge a tick", async () => {
+  const [first, second] = await verifiedBatches(); await tick(502);
+  expect(mergeRequests().map(request => request.url.pathname)).toEqual([`/repos/stillaloneorg/archive-staging/pulls/${first.pr}/merge`]);
+  expect(archive.pulls.get(second.pr)!.merged).toBe(false);
+  expect((await row()).published_at).toBeNull(); expect((await row("second")).published_at).toBeNull();
+  await tick(503); expect(mergeRequests()).toHaveLength(2); expect(archive.pulls.get(second.pr)!.merged).toBe(true);
+  expect((await row()).published_at).toBe(503); expect((await row("second")).published_at).toBeNull();
+  await tick(504); expect((await row("second")).published_at).toBe(504);
+});
+it("a 405 merge reply frees the science merge budget and records the fixed note", async () => {
+  const [first, second] = await verifiedBatches(); archive.status("PUT", `pulls/${first.pr}/merge`, 405);
+  await expect(tick(502)).rejects.toThrow(/^Archive GitHub HTTP 405$/);
+  expect(mergeRequests().map(request => request.url.pathname))
+    .toEqual([first, second].map(batch => `/repos/stillaloneorg/archive-staging/pulls/${batch.pr}/merge`));
+  expect(archive.pulls.get(first.pr)!.merged).toBe(false); expect(archive.pulls.get(second.pr)!.merged).toBe(true);
+  expect(await row()).toMatchObject({ pub_state: "open", published_at: null }); expect((await row("second")).published_at).toBeNull();
+  expect(await db.prepare("SELECT outcome, note FROM job_runs WHERE job = 'science'").first())
+    .toEqual({ outcome: "failed", note: "Archive GitHub HTTP 405" });
 });
 it("an empty accepted batch publishes searched parents with no items", async () => {
   const value = batch(); value.items = []; await seed(value); await tick();

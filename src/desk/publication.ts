@@ -505,6 +505,30 @@ export async function archiveClient(env: PublisherEnvironment, fetchFn: typeof f
   return { find, ref, getPull, verifierRun, brings, merge, close, landedFiles, open, create, blob, createCommit, openPull };
 }
 
+// Callers own the tick's merge budget. Reserve it only at the merge call; an
+// uncertain reply keeps it reserved, while 405/409 explicitly release it.
+export async function mergeVerified(
+  github: Awaited<ReturnType<typeof archiveClient>>, repository: string, pull: Pull,
+  row: { pr: number; head: string | null; branch: string | null; opened_at: number; files: StoredFiles },
+  at: number, title: string, useMerge: (used: boolean) => void,
+): Promise<"merged" | "waiting"> {
+  if (pull.head.sha !== row.head || pull.head.ref !== row.branch || pull.head.repo !== repository
+    || pull.base.repo.full_name !== repository || pull.base.ref !== "main") throw new Error("Archive head moved");
+  const run = await github.verifierRun(row.head);
+  if (run === null || run.status !== "completed") {
+    if (at - row.opened_at > 3600) throw new Error("Verify archive missing");
+    return "waiting";
+  }
+  if (run.conclusion !== "success") throw new Error("Verify archive failed");
+  if (!await github.brings(row.head, row.files)) throw new Error("Archive head moved");
+  useMerge(true);
+  const result = await github.merge(row.pr, row.head, title);
+  if (result === 405 || result === 409) {
+    useMerge(false); throw new Error(`Archive GitHub HTTP ${result}`);
+  }
+  return "merged";
+}
+
 // Existing publications survive a cleared cut and a paused project.
 const publishableSql = `EXISTS (SELECT 1 FROM units WHERE document = ?1)
   AND (SELECT p.kind FROM units u JOIN projects p ON p.id = u.collection WHERE u.document = ?1 LIMIT 1) = 'collection'
@@ -598,20 +622,11 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
       if (pull.state === "open" && !pull.merged) {
         if (await stillPublishable(db, row.document)) {
           if (paused || mergeUsed) return;
-          if (pull.head.sha !== row.head || pull.head.ref !== row.branch || pull.head.repo !== repository
-            || pull.base.repo.full_name !== repository || pull.base.ref !== "main") throw new Error("Archive head moved");
-          const run = await github.verifierRun(row.head);
-          if (run === null || run.status !== "completed") {
-            if (at - row.opened_at > 3600) throw new Error("Verify archive missing");
-            return;
-          }
-          if (run.conclusion !== "success") throw new Error("Verify archive failed");
-          if (!await github.brings(row.head, readFiles(row))) throw new Error("Archive head moved");
-          mergeUsed = true;
-          const result = await github.merge(row.pr, row.head, `Publish ${row.document} (revision 1) (#${row.pr})`);
-          if (result === 405 || result === 409) {
-            mergeUsed = false; throw new Error(`Archive GitHub HTTP ${result}`);
-          }
+          await mergeVerified(github, repository, pull, {
+            ...row, pr: row.pr,
+            // Validate stored files only after the head and verifier guards, as before.
+            get files() { return readFiles(row); },
+          }, at, `Publish ${row.document} (revision 1) (#${row.pr})`, used => { mergeUsed = used; });
           return;
         }
         pull = await github.close(row.pr);
