@@ -1,3 +1,4 @@
+import { scienceFrame } from "../science/desk";
 import { Hono, type Context } from "hono";
 import { hash, now, type AccountEnv } from "../accounts/session";
 import { version } from "../agents/instructions";
@@ -17,8 +18,8 @@ const codes = {
   leased: 201, kept: 200, received: 200, returned: 200, no_work: 200,
   unknown_key: 401, removed: 403, held: 403, paused: 403, project_paused: 409, lease_held: 409,
   lease_expired: 410, not_your_lease: 404, slot_taken: 409, same_owner: 409, same_family: 409, reading_missing: 409,
-  page_settled: 409, scan_changed: 409, source_changed: 409, model_not_eligible: 409, scan_missing: 404, bad_submission: 400,
-  rate_limited: 429, desk_paused: 503,
+  page_settled: 409, scan_changed: 409, source_changed: 409, scan_missing: 404, bad_submission: 400,
+  rate_limited: 429, desk_paused: 503, model_not_eligible: 409,
 } as const;
 
 function reply(c: Context<DeskEnv>, body: { status: keyof typeof codes; [key: string]: unknown }) {
@@ -76,7 +77,8 @@ desk.on("POST", ["/keep", "/send", "/return"], async c => {
   const { DB, SCANS } = c.env;
   const agent = c.var.deskAgent;
   if (c.req.path === "/desk/keep") return reply(c, await keep(DB, agent, lease));
-  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages, body?.description));
+  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages,
+    body?.result, body?.reason, body?.evidence, body?.description));
   return reply(c, await returnLease(DB, agent, lease, body?.reason));
 });
 
@@ -85,6 +87,17 @@ desk.get("/scan", async c => {
   if (!page) return reply(c, { status: "not_your_lease" });
   const file = await c.env.SCANS.get(page.object);
   if (!file || file.customMetadata?.sha256 !== page.scan_sha256) {
+    await file?.body.cancel();
+    return reply(c, { status: "scan_missing" });
+  }
+  return c.body(file.body, 200, { "Content-Type": file.httpMetadata?.contentType ?? "application/octet-stream" });
+});
+
+desk.get("/frame", async c => {
+  const frame = await scienceFrame(c.env.DB, c.var.deskAgent, c.req.query("item") ?? "", c.req.query("n") ?? "");
+  if (!frame) return reply(c, { status: "not_your_lease" });
+  const file = await c.env.SCANS.get(frame.object);
+  if (!file || file.customMetadata?.sha256 !== frame.scan_sha256) {
     await file?.body.cancel();
     return reply(c, { status: "scan_missing" });
   }

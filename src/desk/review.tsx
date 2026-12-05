@@ -6,6 +6,7 @@ import { now, randomId, requirePerson, reviewDocument, type AccountEnv } from ".
 import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { placing } from "../rankings/board";
+import { ReportDialog } from "../removals/report";
 import { pointsPerUnit } from "./accept";
 import { decideLine } from "./reading";
 import { finishedDocuments, nextLine, openProjects, ownLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
@@ -16,7 +17,8 @@ export const review = new Hono<AccountEnv>();
 // The application's session middleware has loaded the optional person before Review.
 review.use("*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
-  if (c.req.method === "GET" && ["/review", "/review/line", "/review/scan"].includes(c.req.path)) {
+  if (c.req.method === "GET" && (["/review", "/review/line", "/review/scan"].includes(c.req.path)
+    || c.req.path === "/review/science" || c.req.path.startsWith("/review/science/"))) {
     await next();
     if (!c.var.person && c.req.path !== "/review") {
       c.header("X-Robots-Tag", "noindex, nofollow");
@@ -29,8 +31,9 @@ review.use("*", async (c, next) => {
 });
 
 // Flags share the Review frame and figures, with immediate, script-free decisions.
-export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 422 = 200) {
-  return renderReview(c, await figures(c, now()), content, undefined, undefined, toast, status);
+export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 422 = 200,
+  science?: { rail: Child; right?: Child; totals: Awaited<ReturnType<typeof readTotals>> }) {
+  return renderReview(c, await figures(c, now(), science?.totals), content, undefined, undefined, toast, status, science);
 }
 
 function integer(value: unknown): number | null {
@@ -81,9 +84,9 @@ function ordinal(place: number) {
 
 type Figures = Pick<Frame, "totals" | "rank">;
 
-async function figures(c: Context<AccountEnv>, at: number): Promise<Figures> {
+async function figures(c: Context<AccountEnv>, at: number, publication?: Awaited<ReturnType<typeof readTotals>>): Promise<Figures> {
   const [totals, rank] = await Promise.all([
-    readTotals(c.env.DB),
+    publication ? Promise.resolve(publication) : readTotals(c.env.DB),
     c.var.person ? placing(c.env.DB, { person: c.var.person.id, period: "month", collection: null, at }).then(result =>
       result.status === "no_place" || result.status === "placed" && !result.boards.settling ? "No place yet"
         : result.status === "placed" ? ordinal(result.boards.settling!.place) : "–").catch(() => "–") : Promise.resolve(""),
@@ -192,13 +195,14 @@ function settlePage(c: Context<AccountEnv>, f: Frame, content: Child, right?: Ch
 }
 
 function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?: Child,
-  settle?: Frame, toast?: Child, status: 200 | 422 = 200) {
+  settle?: Frame, toast?: Child, status: 200 | 422 = 200, science?: { rail: Child; right?: Child }) {
   const person = c.var.person, flags = !settle;
   return c.html(html`<!DOCTYPE html>${
     <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
       <link rel="stylesheet" href="/assets/review/v2/review.css" />
-      {!flags && <script defer src="/assets/review/v2/review.js" />}
-      <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? "flags"} data-held={settle?.held || undefined}
+      {science && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
+      {!flags && <script defer src="/assets/review/v3/review.js" />}
+      <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? (science ? "science" : "flags")} data-held={settle?.held || undefined}
         data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip, settle.document) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
           <p class="rv-sub">Where a person decides what two readings could not agree on. Lines from your own agents' pages are never offered to you.</p></div>
@@ -206,12 +210,16 @@ function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?
             <div><span>Lines waiting</span><b id="f-wait" data-f="w">{format(f.totals.values.lines_waiting)}</b></div>
             <div><span>Settled today, everyone</span><b data-f="today">{format(f.totals.values.lines_settled_today)}</b></div>
             {person && <div><span>Your rank in settling</span><b data-f="rank">{f.rank}</b></div>}
+            <div><span>Science decisions waiting</span><b>{f.totals.values.science_people_waiting?.toLocaleString("en-US") ?? "—"}</b>
+              {f.totals.values.science_people_waiting == null && <small>Not available right now</small>}</div>
           </div></div>
           <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current={flags ? undefined : "page"}>Settle <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span></a>
-            <a class="tab" href="/review/flags" aria-current={flags ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
-            <a class="tab" href="#disputes">Disputes</a></nav>
+            <a class="tab" href="/review/flags" aria-current={flags && !science ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
+            <a class="tab" href="#disputes">Disputes</a>
+            <a class="tab" href="/review/science" aria-current={science ? "page" : undefined}>Science decisions <span class="n">{f.totals.values.science_people_waiting?.toLocaleString("en-US") ?? "—"}</span></a></nav>
+          <script>{html`if(matchMedia("(max-width:820px)").matches)document.querySelector('.tabs [aria-current="page"]')?.scrollIntoView({block:"nearest",inline:"nearest"});`}</script>
         </div>
-        {flags ? <section class="wrap panel" id="flags">{content}</section>
+        {flags ? <section class="wrap panel" id="flags">{science ? <div class="st">{science.rail}<div class="st-main">{content}</div><aside class="st-right">{science.right}</aside></div> : content}</section>
           : <section class="wrap panel" id="settle"><div class="st"><Rail f={settle!} /><div class="st-main">{content}</div><aside class="st-right">{right}</aside></div></section>}
         <section class="wrap panel" id="disputes">{person ? <p>Not available yet.</p>
           : <Card title="Sign in to continue" text="This page needs an account." action="Sign in" href="/sign-in?next=/review" />}</section>
@@ -289,18 +297,29 @@ function reference(line: OfferedLine) {
   return { short: `${line.file} · ${page} · ${number}`, full: `${line.file} · ${line.document.split("/").at(-1)} · ${page} · ${number}` };
 }
 
+function scanReference(line: OfferedLine) {
+  const file = line.file.startsWith(line.collection + "/") ? line.file : line.collection + "/" + line.file;
+  return `${file} · ${line.document.split("/").at(-1)} · p${String(line.holder_page).padStart(3, "0")}`;
+}
+
 function Topbar({ f, line }: { f: Frame; line?: OfferedLine }) {
   const emptyRef = `${f.collection || "All open collections"} · 0 lines waiting`;
   const ref = line ? reference(line) : { short: emptyRef, full: emptyRef };
-  return <div class="tbar"><a class="ib" href={f.signedOut ? "/review" : "/dashboard"} aria-label={f.signedOut ? "Back to Review" : "Back to the dashboard"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
+  const report = !f.signedOut && line?.scan_ok && line.scan_use === "shown";
+  return <><div class="tbar"><a class="ib" href={f.signedOut ? "/review" : "/dashboard"} aria-label={f.signedOut ? "Back to Review" : "Back to the dashboard"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
     <div class="tb-ref"><span class="mono" title={ref.full}><span class="ref-wide">{ref.short}</span><span class="ref-small">{ref.short.length > 26 ? ref.short.slice(0, 7) + "…" + ref.short.slice(-17) : ref.short}</span></span>
       <span class="coll">{line?.title ?? f.projects.find(p => p.id === f.collection)?.title}</span></div>
     {!f.signedOut && <><span class="counter" aria-live="polite"><b id="c-n" data-f="cn">{format(f.timing.count)}</b> settled · <b id="c-p" data-f="cp">{format(f.timing.points)}</b> pts
       {f.held > 0 && <span class="plus" aria-hidden="true">+{rate}</span>}</span>
     <button class="ib" type="button" popovertarget="more" aria-label="More">⋯</button>
     <div class="dd" popover="auto" id="more"><a id="pause" href={"/review/done?" + new URLSearchParams({ collection: f.collection, ...(f.document ? { document: f.document } : {}), sitting: String(f.sitting) })} autofocus aria-keyshortcuts="P">Pause <kbd>P</kbd></a>
-      <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button></div></>}
-  </div>;
+      <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button>
+      {report && <button type="button" popovertarget="scan-report">Report a problem with this scan</button>}</div></>}
+  </div>
+    {report && <><link rel="stylesheet" href="/assets/removals/v2/removals.css" />
+      <script defer src="/assets/removals/v1/report.js" />
+      <ReportDialog id="scan-report" reference={scanReference(line)} /></>}
+  </>;
 }
 
 function ZoomIcon() {

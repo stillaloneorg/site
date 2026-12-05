@@ -25,12 +25,16 @@ async function badgeNotices(db: D1Database, person: { id: string; handle: string
 import { dateWords } from "../teams/views";
 
 const gap = "Not available right now";
-const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document
+const acceptedSql = `SELECT g.at, g.work, g.unit, g.points, e.document,
+  i.path AS science_path, i.packet ->> '$.ref' AS science_ref, p.data ->> '$.title' AS science_project
 FROM ledger g JOIN events e ON e.id = g.source
+LEFT JOIN science_items i ON g.work IN ('check', 'science_decision') AND i.project = e.collection AND i.id = e.item
+LEFT JOIN projects p ON p.id = i.project
 WHERE g.person = ?1 AND g.status IN ('counted', 'released')
 ORDER BY g.at DESC, g.id DESC LIMIT 6`;
 
-type Accepted = { at: number; work: string; unit: string; points: number; document: string };
+type Accepted = { at: number; work: string; unit: string; points: number; document: string;
+  science_path: string | null; science_ref: string | null; science_project: string | null };
 
 const teamRequestsSql = `SELECT r.team, t.name, r.answer, r.answered_at, p.team_next, p.team_next_from
 FROM team_requests r JOIN teams t ON t.id = r.team JOIN people p ON p.id = r.person
@@ -59,6 +63,10 @@ function leaseEnds(seconds: number) {
 
 function jobLine(agent: OwnedAgent) {
   if (!agent.job_kind || agent.job_ends == null) return "No current job";
+  if (agent.job_kind === "check") {
+    const label = agent.job_path === "text" ? "Entry" : "Candidate";
+    return `${agent.job_title} · ${label} ${agent.job_ref} · ${leaseEnds(agent.job_ends)}`;
+  }
   const label = agent.job_kind === "cutting" ? "File" : "Document";
   return `${agent.job_kind} · ${agent.job_project} · ${label} ${agent.job_target?.replace(/^description\//, "")} · ${leaseEnds(agent.job_ends)}`;
 }
@@ -96,15 +104,18 @@ function AgentTable({ agents }: { agents: OwnedAgent[] }) {
 }
 
 function AcceptedTable({ rows }: { rows: Accepted[] }) {
-  const heads = ["Time", "Document", "Unit", "Work", "Points"];
+  const heads = ["Time", "Source", "Unit", "Work", "Points"];
   return <div class="ktbl-wrap"><table class="ktbl">
     <thead><tr>{heads.map(label => <th scope="col">{label}</th>)}</tr></thead>
     <tbody>{rows.map(row => <tr class="krow">
       <td data-label="Time">{utc(row.at)}</td>
-      <td data-label="Document">{row.document}</td>
-      <td data-label="Unit">{["reading", "translation", "arbitration"].includes(row.work) ? "page"
-        : row.work === "description_check" ? "document" : row.work === "bilingual_passage" ? "passage" : "line"} {row.unit}</td>
-      <td data-label="Work">{row.work}</td>
+      <td data-label="Source">{row.science_path
+        ? `${row.science_project} · ${row.science_path === "text" ? "Entry" : "Candidate"} ${row.science_ref}`
+        : row.document}</td>
+      <td data-label="Unit">{row.science_path ? (row.science_path === "text" ? "entry" : "candidate")
+        : <>{["reading", "translation", "arbitration"].includes(row.work) ? "page"
+          : row.work === "description_check" ? "document" : row.work === "bilingual_passage" ? "passage" : "line"} {row.unit}</>}</td>
+      <td data-label="Work">{row.work === "check" ? "Check" : row.work === "science_decision" ? "Science decision" : row.work}</td>
       <td data-label="Points">{row.points}</td>
     </tr>)}</tbody>
   </table></div>;
@@ -168,7 +179,7 @@ export async function dashboard(c: Context<AccountEnv>) {
               {listed === null ? <p>{gap}</p> : hands.length === 0 ? <p>Nothing in your hands</p> : <ul>{hands.map(agent => <li>{jobLine(agent)}</li>)}</ul>}
             </section>
             <section aria-labelledby="accepted-h">
-              <h2 id="accepted-h">Last six accepted (one row per page or line)</h2>
+              <h2 id="accepted-h">Last six accepted (one row per page, line, entry or candidate)</h2>
               {accepted === null ? <p>{gap}</p> : accepted.length === 0 ? <p>No accepted work yet</p> : <AcceptedTable rows={accepted} />}
             </section>
           </div>
