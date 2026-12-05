@@ -651,6 +651,27 @@ describe("row 28: Support page", () => {
     }
   });
 
+  it("The gift return keeps the session as it was", async () => {
+    const env = testEnv();
+    const { person, cookie } = await signedInPerson(env);
+    const old = Math.floor(Date.now() / 1000) - 3601;
+    await env.DB.prepare("UPDATE sessions SET last_seen = ? WHERE person = ?").bind(old, person).run();
+    const lastSeen = () => env.DB.prepare("SELECT last_seen FROM sessions WHERE person = ?").bind(person).first<number>("last_seen");
+    const renewed = (response: Response) => response.headers.getSetCookie().some(line => line.startsWith("__Host-sa_session="));
+    const back = await supportPage(env, "/support?gift=thanks", cookie);
+    expect(back.response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(renewed(back.response)).toBe(false);
+    expect(await lastSeen()).toBe(old);
+    // Hono answers HEAD with the GET handler, so a HEAD return stores nothing either.
+    const head = await app.request(origin + "/support?gift=thanks", { method: "HEAD", headers: { Cookie: cookie } }, env);
+    expect(head.status).toBe(200);
+    expect(renewed(head)).toBe(false);
+    expect(await lastSeen()).toBe(old);
+    const plain = await supportPage(env, "/support", cookie);
+    expect(renewed(plain.response)).toBe(true);
+    expect(await lastSeen()).toBeGreaterThan(old);
+  });
+
   it("Zero and a gap differ", async () => {
     const env = testEnv();
     const asOf = 1796385600;
