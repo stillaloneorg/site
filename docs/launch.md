@@ -202,7 +202,7 @@ gh run list --repo stillaloneorg/site --limit 1000 --json databaseId --jq '.[].d
 **D3. Hosts** (Fred, 10 minutes).
 
 1. WAF → Rate limiting rules → `production agents pair`: add `stillalone.org` to the hostnames.
-2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` becomes `[{ "pattern": "stillalone.org", "custom_domain": true }]`; `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds.
+2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` becomes `[{ "pattern": "stillalone.org", "custom_domain": true }, { "pattern": "preview.stillalone.org", "custom_domain": true }]` (both: a deploy detaches every custom domain its routes do not list, so the friends keep the preview host until D5); `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds.
 3. Workers & Pages → `stillalone-coming-soon` → Settings → Domains & Routes → remove `stillalone.org` and `www.stillalone.org`.
 4. At once:
 
@@ -222,7 +222,7 @@ The gap between 3 and 4 is about a minute or two [estimated, not measured], acce
 npx wrangler secret delete PUBLICATION_PAUSED --env production
 ```
 
-The preview route goes in the next deploy (a pull request removing nothing else), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to `https://stillalone.org` with method and path kept (308) until the friends' agents use the apex; then the record is deleted. His note to the friends. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
+The preview route goes in the next deploy (agent opens, Fred merges, then `npx wrangler deploy --env production`: a pull request removing only the `preview.stillalone.org` entry from `env.production.routes`), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to `https://stillalone.org` with method and path kept (308) until the friends' agents use the apex; then the record is deleted. His note to the friends. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
 
 **D6. Launch-day steps of other rows** (Fred). Giving (Patreon launched, Buy Me a Coffee published, his production `rails.ts` pull request, the GitHub Sponsor link checked, the links in the X bio and the YouTube descriptions); the films set to Public with ads off and seven subtitle languages checked; the discoverability launch checks if that change landed; his ordinary sign-up if not made at the soft launch; **last**, Grok for Builders (392.6a).
 
