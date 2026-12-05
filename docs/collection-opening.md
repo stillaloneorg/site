@@ -1,0 +1,96 @@
+# Opening a collection
+
+This runbook takes one collection from its rights record to open work, and through pause and resume. Every step has one command or one check, its expected result, and its undo before the merge. The index pull requests and every merge are Fred's. The loader never pushes, opens a pull request or touches `main` of any repository.
+
+## Before you start
+
+- **Tools on Fred's Mac:** Git, Node.js and npm (`npm ci` in a checkout of this repository), Poppler (`pdfinfo`, `pdfimages`, `pdftocairo`, `pdftoppm`), `cred`, a signed-in `wrangler` (for `--ready`, which reads the environment's database), his GitHub account with merge rights on the index, and the Cloudflare dashboard.
+- **A clean checkout of the environment's index**, on `main`, with `origin` naming it for both fetch and push:
+
+  | `--env` | Index repository | Bucket | Database | Scan credential (`cred` name) |
+  | --- | --- | --- | --- | --- |
+  | `staging` | `stillaloneorg/index-staging` | `stillalone-scans-staging` | `stillalone-staging` | `stillalone/cloudflare-r2/staging/site` |
+  | `production` | `stillaloneorg/index` | `stillalone-scans-production` | `stillalone-production` | none before the launch rehearsal |
+
+  After every index merge: `git -C <checkout> switch main` and `git -C <checkout> pull --ff-only`.
+- **Production** has no database yet (its id is all zeros in `wrangler.jsonc`) and no scan credential. Production scan uploads stay refused in code ("No production scan token exists before the launch rehearsal."). The launch rehearsal (row 34) creates the database and a bucket-only key and lifts the refusal in one small reviewed change. Until then production takes link-only lists only.
+- **The inventory** is a tab-separated file kept outside the index checkout (it holds private paths; the loader refuses one inside the checkout). Header, exactly:
+
+  ```
+  file	url	source	pages	held	checked
+  ```
+
+  `file` is the list name; `url` the holder's address for the file; `source` a local copy (needed when any page is shown); `pages` the page count (needed when no page is shown, from the holder's record); `held` page ranges such as `1-10;25`; `checked` page ranges compared by eye after the render check. A dry run or `--apply` takes at most 199 rows; `--ready` takes any number.
+
+## The commands
+
+```sh
+# a batch: dry run (the default), then the same command with --apply
+npm run load-scans -- --env staging --project <id> --inventory <file.tsv> --index <checkout> [--scan shown|holder_link|none] [--text publish|held] [--apply]
+# one file, as before (the default is now a dry run)
+npm run load-scans -- --env staging --project br-an --file ARX.0.0.197 --url <holder address> --index <checkout> [--source <local copy>] [--apply]
+# status after each merge, and the opening check (with --inventory, on an approved collection)
+npm run load-scans -- --ready --env staging --project <id> --index <checkout> [--inventory <file.tsv>]
+```
+
+A project id needs a hyphen after its first character (`br-an`): publication refuses any other, so the loader stops on it first.
+
+`--ready` always prints `state <state>`, `cursor <commit> main <commit> equal|behind`, one `differs <path>` per project or list file whose accepted blob differs from Git's, `last-state-change <state> <time>` and one `refused <path> <reason> <time>` per registry refusal of the collection, oldest first. It writes nothing, and a status run sends no bucket request.
+
+The dry run reads no credential, sends nothing to the bucket or Cloudflare's API and changes nothing in the checkout. It fetches the index from GitHub, and in one-file mode without `--source` it downloads the holder's file. It prints, one fact per line: `lists new= changed= unchanged=`, `pages shown= holder_link= none= publish= held=`, `upload pages= bytes=` (the most bytes `--apply` could send), `requests head= put=` (the most requests), `flagged <file> p<N>` (pages the render check flags), `link-only <file> pages=<N>`, `repeated <file> p<N> = <file> p<M>` (byte-identical images) and `write <path>` per list.
+
+## Steps
+
+1. **Rights record.** Privately, per collection: the whole inventory built from the holder's own file or roll list (the opening check compares the inventory with the accepted lists, not with the holder): file or range, dated source, terms, permitted route, credit, redactions, reviewer, and separate verdicts for scans, original text and English. Public-safe findings go into `projects/<id>.yaml` comments and `gate.criteria`. Correspondence and inventories stay private.
+   *Expected:* every file of the collection has a row and a verdict. *Undo:* nothing is sent.
+
+2. **Draft.** A pull request adding `projects/<id>.yaml` in state `draft`; Fred merges; then `--ready` without `--inventory`.
+   *Expected:* `state draft`, `cursor … equal`, no `differs` line. Nothing about the collection appears on any page or in any total. *Undo before the merge:* close the pull request.
+
+3. **Price.** The dry run of each batch. Fred compares `upload bytes=` and `requests head= put=` with the remaining allowance on his Cloudflare dashboard (the free tier is account-wide: staging scans and exports use it too) and with the storage he approved: **up to about $0.59 a month for stored scans, storage and requests together** (P201, 308.1a) [estimated]. Planning rates, to check on the account at the rehearsal [documented on https://developers.cloudflare.com/r2/pricing/ on 2026-12-04]: Standard storage 10 GB-month, 1 million Class A and 10 million Class B operations free each month, then $0.015 per GB-month, $4.50 per million Class A (PUT) and $0.36 per million Class B (HEAD, GET). The approval also weighs the project agents' cutting time: about 27 pages a minute [measured: `docs/document-cutting-cost.md`], so about 8 agent-hours for PURSUE's 13,278 pages [estimated], plus image tokens.
+   *Expected:* the figures fit the approval. **A batch whose estimate would take the stored scans above the approval, or whose real counts later exceed its dry run, stops here and goes to Fred with the measured number (P155).** *Undo:* nothing is sent.
+
+4. **Apply and lists.** `--apply` runs on the same inventory and local copies as the priced dry run; if a source, a hold or a count changed, repeat the dry run and step 3 first. Before it:
+   - resolve every `flagged` page: hold it, or compare it by eye with `pdftoppm -f <N> -l <N> -png <source> <out>` and add it to `checked`;
+   - check each `link-only … pages=` count against the holder's record (positions are permanent: a wrong count cannot be corrected later).
+
+   Then `--apply`; commit the printed `write` paths signed off on a branch of the index checkout; one pull request with the batch's lists (at most 199); the index check passes; Fred merges **one list pull request at a time** and runs `--ready` until no `differs` line remains before the next.
+   *Expected:* `pages= bytes= uploaded= skipped=` with `uploaded` at most the dry run's `upload pages=`; after the merge, no `differs` line and no `refused` line timed after the merge. A stopped apply ("The saved scan differs. Nothing was replaced." or "The holder file changed. Check the new copy before loading it.") leaves earlier files' objects and lists in place; the same command repeated uploads nothing already stored. A `base_changed` refusal: restore the last accepted blob and open a fresh pull request (index README). A failed sync retries from the committed cursor by itself.
+   *Undo before the merge:* close the pull request, or `git -C <checkout> checkout -- <printed paths>` and `git -C <checkout> clean -f -- <printed paths>`. Uploaded objects stay private and cost storage only.
+
+5. **Approve.** A pull request changing only the state to `approved`; Fred merges; `--ready` shows `state approved` and `last-state-change`. Project agents start cutting by themselves while at least one of them is running and asking with no project or naming this one; Fred sees its cutting lease on his Dashboard. No volunteer is offered anything, and no page or total shows the collection.
+   *Undo before the merge:* close the pull request.
+
+6. **Holder check** (collections with `holder_link` pages). In a private browser window with no Still Alone or holder sign-in, Fred opens, for a sample of files of each viewer pattern, the file's `holder_url` (the one address a desk job gives for every page of that file, beside the page's number) and checks that it shows the file and reaches a non-first page by that number.
+   *Expected:* every sample passes and every address is `https://`. **A failure, or a holder that serves only plain HTTP, keeps the collection closed until its link passes (308.2a).** A retest takes about 10 minutes [estimated].
+
+7. **Brazil only** (`br-an`). Dated evidence, without any address or link, that row 27's removal route, withdrawal and search and cache suppression work in production, and that Fred enabled production `send_email` named `EMAIL`, deployed by hand, received the deletion mail and completed the final confirmation on a controlled production account. Row 27 is not built yet (2026-12-04), and the staging list's Arquivo Nacional address is plain HTTP, which publication refuses. **Missing proof, or a holder address that is not credential-free HTTPS, keeps Brazil closed: step 8 is not reached for `br-an`.**
+
+8. **Open.**
+   - `--ready --inventory <whole collection>` passes after the cut: `opening check: PASS`. It fails, naming the cause, for a state other than `approved` (`fail state`), a cursor behind `main` (`fail cursor`), a project or list file not accepted (`fail differs`), an inventory row without a list (`fail missing-list`) or a list without a row (`fail missing-row`), a file with readable pages not cut (`fail uncut`) or with a page left in its `d000` document (`fail d000`), a shown page whose object is missing or differs (`fail scan`), a holder link or file name publication refuses (`fail url`, `fail path`), and a collection with no readable page (`fail unreadable`). It prints `pages physical= held= readable= documents=` and notes, without failing, files with no readable page (never cut, never read) and documents holding both held and readable pages (readable, but they publish only if the hold is lifted).
+   - A pull request changing only the state to `open`; `--ready --inventory …` again immediately before the merge; Fred merges one opening at a time.
+   - *Expected after the merge:* `state open` and `last-state-change` naming the opening; Analytics shows "Open"; the next minute's totals count the collection's pages. If the collection has a Roadmap entry, a small site pull request binds its project id, as `br-an` is bound today.
+
+9. **Pause and resume.** `open` → `paused` and back, each a pull request changing only the state; Fred merges and checks `--ready` after each. New jobs stop on pause and restart on resume; published text stays; paused collections keep counting in the totals. A pending recut is offered again once the collection is open, and its file is not read until the recut lands. **A collection paused for a holder failure resumes only after a passing step-6 retest.**
+
+10. **Undo.** Before a merge: close the pull request or discard the batch's lists (step 4). After opening: pause, and check that the status shows `paused` before any code is reverted. Lists are corrected only by a forward pull request; ids, receipts, events and Git history stay. If a list commit stops the registry (it retries every minute from the committed cursor and a later pause merge waits behind it), the emergency stop is the `DESK_PAUSED` secret (README), then a code fix.
+
+## Collections at launch
+
+| Collection | Evidence before opening |
+| --- | --- |
+| Blue Book | GO, loaded through its own change `add-blue-book-images` (308.3): every roll reconciled to file units before its single whole-collection opening (D94). Nothing here loads folders of page images or JPEG 2000. |
+| PURSUE | GO for rights, with the D140 holds (the privately authored report listed `text: held`; the privately filmed video gets no list). Lists are named `r<NN>-<holder id>`, so a holder id reused across releases keeps one permanent id per release. **Holder links at launch** (329c, P225): only 4 of the fact sheet's 13 sample files pass the loader's page rule (one image per page); the others are Acrobat Paper Capture pages (a photo layer plus text masks) and similar layered files [measured 2026-12-04]. Agents fetch each PDF from the Internet Archive's per-file copies; the holder check (step 6) still decides whether it may open. A follow-up change right after launch stores a rendered image of every page on our own storage; nothing here builds it. |
+| Denmark | GO for Forsvaret, holding uncleared clippings, private letters and third-party photos. Part 4 pages 1–10 repeat part 3 pages 81–90; the repeats stay ordinary pages, read in both parts, with a list comment naming the pages they repeat (the loader keeps comments). |
+| Spain | FIX: official list, missing mirror files, per-file licence, attribution and redactions; Fred handles third-party legal review. |
+| UK | FIX: holder links only at launch, if the signed-out check passes (step 6); no shared login. |
+| Brazil | FIX: production `br-an` is `holder_link` on the file and every page, held pages included; step 7 keeps it closed until proven. |
+
+## Measured costs
+
+The staging run (tasks 7.1–7.3) records here, per phase: requests by type, bytes, D1 statements and rows, the cutting choice's query plan and rows read, GitHub calls, the mirror delay, and operator and agent minutes. Not run yet.
+
+Known before it:
+- A dry run sends no bucket or Cloudflare request. `--apply` sends at most two HEADs and one PUT per new shown page; a repeat sends one HEAD per stored page. The opening check sends one HEAD per shown page; a status run none.
+- A D1 batch counts as one query against the 1,000 queries a Worker invocation may make (https://developers.cloudflare.com/d1/platform/limits/, "Batch limits"), so the mirror's write of one statement per page does not meet that limit; a batch must still finish within 30 seconds, which the staging run measures with a 2,000-page list.
+- The loader's load time: 38.76 s for a 20-page dossier [measured: `docs/scans-and-sync-cost.md`].

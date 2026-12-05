@@ -365,14 +365,14 @@ it("The finder and You distinguish no place, unknown identity and a failed read"
 it("Only opened kinds contribute to Overall and open their boards", async () => {
   await denmarkExample();
   const kept = await read(at);
-  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage"]);
+  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage", "check", "science_decision"]);
   const launch = buildBoards(kept, people);
   expect(launch.map(b => [b.id, b.title, b.open])).toEqual([
     ["overall", "Overall", true], ["reading", "Reading", true], ["settling", "Settling", true],
-    ["translating", "Translating", true], ["side_track", "Side track", false],
+    ["translating", "Translating", true], ["side_track", "Side track", true],
   ]);
-  expect(scores(launch, "overall")).toEqual([["@alice", 10], ["@blair", 10]]);
-  expect(board(launch, "side_track").ranking).toEqual([]);
+  expect(scores(launch, "overall")).toEqual([["@alice", 15], ["@blair", 10]]);
+  expect(scores(launch, "side_track")).toEqual([["@alice", 5]]);
   const opened = buildBoards(kept, people, everyKind);
   expect(opened.every(b => b.open)).toBe(true);
   expect(scores(opened, "overall")).toEqual([["@alice", 25], ["@blair", 10]]);
@@ -391,8 +391,8 @@ it("The lookup returns status, UTC season, observation time and scope URL", asyn
   const defaultUrl = "/rankings";
   expect(await placing(db, { ...query, person: "reader-a" })).toEqual({
     ...observed, status: "placed", url: defaultUrl,
-    boards: { overall: { place: 1, points: 10 }, reading: { place: 1, points: 10 } },
-    kinds: { reading: { points: 10, units: 1 } },
+    boards: { overall: { place: 1, points: 15 }, reading: { place: 1, points: 10 }, side_track: { place: 1, points: 5 } },
+    kinds: { reading: { points: 10, units: 1 }, check: { points: 5, units: 1 } },
   });
   const teamQuery = { ...query, period: "all", collection: "denmark", opened: everyKind } as const;
   const url = "/rankings?view=teams&period=all&collection=denmark";
@@ -559,8 +559,8 @@ function anchor(html: string, text: string) {
   return tag?.[1].match(/\bhref="([^"]*)"/)?.[1].replaceAll("&amp;", "&");
 }
 
-const openBoards = ["overall", "reading", "settling", "translating"] as const;
-const allBoards = [...openBoards, "side_track"] as const;
+const openBoards = ["overall", "reading", "settling", "translating", "side_track"] as const;
+const allBoards = openBoards;
 
 it("Empty, unopened, failed and as-of have distinct output", async () => {
   pinClock();
@@ -569,11 +569,6 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
     const block = section(html, id);
     expect(block).toContain('data-state="empty"');
     expect(block).toContain("Nothing accepted here yet for this choice.");
-  }
-  for (const id of ["side_track"] as const) {
-    const block = section(html, id);
-    expect(block).toContain('data-state="not-open"');
-    expect(block).toContain("Not open yet");
   }
   expect(html).toMatch(/[A-Z][a-z]+ \d{4} · day \d+ of \d+ · closes 00:00 UTC/);
   expect(html).toContain("December 2026 · day 15 of 31 · closes 00:00 UTC");
@@ -586,7 +581,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
   expect(how).toMatch(/Reading\b.{0,80}\b10\b.{0,80}\bpage\b/);
   expect(how).toMatch(/Settling\b.{0,80}\b10\b.{0,80}\bline\b/);
   expect(how).toMatch(/Translation\s+5\s+page\s+Translating\s+Arbitration\s+3\s+page\s+Translating\s+Bilingual passage\s+20\s+passage\s+Translating/);
-  expect(how).not.toMatch(/side track/i);
+  expect(how).toMatch(/Check\s+5\s+entry or candidate\s+Side track/);
 
   clearKept();
   const failed = await body(await app.request("https://site.test/rankings", undefined, {
@@ -646,9 +641,9 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
 
   const chosen = await body(await app.request("https://site.test/rankings?collection=denmark", undefined, testEnv()));
   const side = section(chosen, "side_track");
-  expect(side).toContain('data-state="not-open"');
-  expect(side).toContain("Not open yet");
-  expect(side).not.toContain("Side track counts every project");
+  expect(side).toContain('data-state="empty"');
+  expect(side).toContain("Nothing accepted here yet for this choice.");
+  expect(side).toContain("Side track counts every project");
 
   clearKept();
   const filtered = await body(await app.request("https://site.test/rankings?collection=denmark", undefined, {
@@ -991,4 +986,42 @@ it("A failed board read is not retried for the finder or You", async () => {
   expect(you![0]).toContain("Not available right now");
   expect(you![0]).not.toContain("points");
   expect(grouped).toBe(1);
+});
+
+it("Science check and science decision counted rows contribute to Side track and Overall", async () => {
+  await addTeam("science-team", "Science team");
+  await addPerson("checker", "checker", "science-team");
+  await unopenedAward("check", "checker", "ships", "entry");
+  const ships = buildBoards(await read(at), { ...people, collection: "ships" });
+  expect(board(ships, "side_track").entries).toMatchObject([{ points: 5, units: { check: 1 } }]);
+  expect(board(ships, "side_track").entries).toHaveLength(1);
+  // A collection's Overall excludes science work; Side track stays site-wide.
+  expect(board(ships, "overall").entries).toEqual([]);
+  await unopenedAward("science_decision", "checker", "solar", "candidate");
+  clearKept();
+  const kept = await read(at);
+  for (const scope of [people, teams, { ...teams, period: "all" as const }]) {
+    const built = buildBoards(kept, scope);
+    for (const id of ["side_track", "overall"] as const) {
+      expect(board(built, id).entries).toMatchObject([{ points: 15, units: { check: 1, science_decision: 1 } }]);
+      expect(board(built, id).entries).toHaveLength(1);
+    }
+  }
+});
+it("Science project account counted check row is excluded from people teams and Overall", async () => {
+  await addTeam("science-team", "Science team");
+  await addPerson("project-checker", "project_checker", "science-team");
+  await unopenedAward("check", "project-checker", "solar", "project-check");
+  expect(board(buildBoards(await read(at), people), "side_track").entries).toHaveLength(1);
+  await markProject("project-checker"); clearKept();
+  expect(await db.prepare("SELECT count(*) AS n FROM ledger WHERE status = 'counted'").first("n")).toBe(1);
+  const kept = await read(at);
+  for (const scope of [people, teams]) for (const id of ["side_track", "overall"] as const)
+    expect(board(buildBoards(kept, scope), id).entries).toEqual([]);
+});
+it("Rankings check unit is entry or candidate", async () => {
+  pinClock();
+  const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const how = html.slice(html.indexOf("How points work"), html.indexOf("</main>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(how).toMatch(/Check\s+5\s+entry or candidate\s+Side track/);
 });

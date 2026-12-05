@@ -92,8 +92,7 @@ it("The document wait starts before the first ask and failed totals show a gap",
   const response = await reviewer.browser.get("/review");
   expect(response.status).toBe(200);
   const html = await response.text();
-  expect(html).toContain('Translation flags waiting: – <a href="/review/flags">Decide translation flags</a>');
-  expect(html).not.toContain("Translation flags waiting: 0");
+  expect(html).toContain('<a class="tab" href="/review/flags">Translation flags <span class="n">–</span></a>');
 });
 
 it("opens one round per settled document when the migration's backfill runs again", async () => {
@@ -479,7 +478,7 @@ it("checks private draft ids and hashes and preserves object order", async () =>
   await settled(await project("checked-drafts", "pt"), 1, "Papel um\n\nPapel dois");
   const key = await translator(), job = await deskReply(key);
   const sent = await sendJob(key, job, "English ", true);
-  expect(await readTranslation(db, bindings.SCANS, sent.event)).toEqual(sent.entries);
+  expect(await readTranslation(db, bindings.SCANS, sent.event, job.round, "translation")).toEqual(sent.entries);
   const invalid: unknown[] = [null, {}, [sent.entries[0]], [...sent.entries, sent.entries[0]],
     [sent.entries[0], sent.entries[0]],
     sent.entries.map((entry, n) => n ? { ...entry, id: "unknown" } : entry),
@@ -500,13 +499,13 @@ it("checks private draft ids and hashes and preserves object order", async () =>
       (at, kind, action, idem_key, person, agent, family, model, collection, document, ref, n, detail)
       SELECT at, kind, action, ?, person, agent, family, model, collection, document, ref, n, detail
       FROM events WHERE id = ? RETURNING id`).bind("attempt:" + lease, sent.event).first<number>("id");
-    expect(await readTranslation(db, bindings.SCANS, work!)).toEqual(entries === sent.entries ? sent.entries : null);
+    expect(await readTranslation(db, bindings.SCANS, work!, job.round, "translation")).toEqual(entries === sent.entries ? sent.entries : null);
   }
   await bindings.SCANS.put(sent.object, "invalid JSON");
-  expect(await readTranslation(db, bindings.SCANS, sent.event)).toBeNull();
+  expect(await readTranslation(db, bindings.SCANS, sent.event, job.round, "translation")).toBeNull();
   await bindings.SCANS.delete(sent.object);
-  expect(await readTranslation(db, bindings.SCANS, sent.event)).toBeNull();
-  expect(await readTranslation(db, bindings.SCANS, -1)).toBeNull();
+  expect(await readTranslation(db, bindings.SCANS, sent.event, job.round, "translation")).toBeNull();
+  expect(await readTranslation(db, bindings.SCANS, -1, job.round, "translation")).toBeNull();
 });
 
 it("fails a resumed English lease when its pinned object disappears or changes", async () => {
@@ -560,10 +559,10 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   const response = await app.request(origin + "/agents.txt", {}, testBindings);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 8$/m);
+  expect(file).toMatch(/^Version: 11$/m);
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(15);
-  for (const match of versions) expect(match[1]).toBe("8");
+  for (const match of versions) expect(match[1]).toBe("11");
   expect(file).toMatch(/^13\. A translation$/m);
   expect(file).toMatch(/^14\. An arbitration$/m);
   const translation = file.split("13. A translation\n")[1].split("14. An arbitration\n")[0].replace(/\s+/g, " ");
@@ -588,8 +587,8 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   }, 200, "received");
   const work = await rows("SELECT id FROM events WHERE kind = 'work' AND idem_key = ?", "attempt:" + job.lease);
   expect(work).toHaveLength(1);
-  expect(sent).toEqual({ version: 8, status: "received", lease: job.lease, receipt: work[0].id });
-  expect(await readTranslation(db, bindings.SCANS, sent.receipt)).toEqual([{ id, text: "4 May 1977 [illegible]" }]);
+  expect(sent).toEqual({ version: 11, status: "received", lease: job.lease, receipt: work[0].id });
+  expect(await readTranslation(db, bindings.SCANS, sent.receipt, job.round, "translation")).toEqual([{ id, text: "4 May 1977 [illegible]" }]);
 
   const secondKey = await translator("second-translator", "claude"), second = await deskReply(secondKey);
   expect(second.passages).toEqual(job.passages);
@@ -598,7 +597,7 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   const round = await rows("SELECT * FROM english WHERE id = ?", second.round);
   expect(await deskReply(secondKey, "send", {
     lease: second.lease, passages: [{ id, text: "4 May 1977" }],
-  }, 400, "bad_submission")).toEqual({ version: 8, status: "bad_submission", field: "text", passage: id });
+  }, 400, "bad_submission")).toEqual({ version: 11, status: "bad_submission", field: "text", passage: id });
   expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
   expect(await rows("SELECT * FROM ledger ORDER BY id")).toEqual(ledger);
   expect(await rows("SELECT * FROM english WHERE id = ?", second.round)).toEqual(round);
@@ -908,11 +907,11 @@ it("Two answers produce one bilingual decision and award", async () => {
   const answers = ["a", "b"];
   const results = await Promise.all(people.map((p, n) => p.browser.post("/review/flag", { ...offers[n].fields, answer: answers[n] })));
   const urls = results.map(flagResult);
-  const winner = urls.findIndex(url => url.searchParams.get("done") === "decided");
+  const winner = urls.findIndex((url, index) => url.searchParams.get("done") === answers[index]);
   expect(winner).toBeGreaterThanOrEqual(0);
   expect(urls[1 - winner].searchParams.get("refused")).toBe("already_decided");
   expect(await (await people[1 - winner].browser.get(urls[1 - winner].href)).text()).toContain("Someone decided this flag first.");
-  expect(await (await people[winner].browser.get(urls[winner].href)).text()).toContain("Recorded. +20");
+  expect(await (await people[winner].browser.get(urls[winner].href)).text()).toContain("Recorded: translation " + answers[winner].toUpperCase() + " · <b>+20</b>");
   const events = await rows("SELECT id, at, person, item, ref, detail FROM events WHERE action = 'passage_decided'");
   expect(events).toEqual([{ id: expect.any(Number), at: expect.any(Number), person: people[winner].person,
     item: flags[0], ref: job.round, detail: JSON.stringify({ answer: answers[winner], lang: "pt" }) }]);
@@ -927,7 +926,7 @@ it("Two answers produce one bilingual decision and award", async () => {
   expect(retry.searchParams.get("refused")).toBe("decision_reused");
   expect(await flagSnapshot()).toEqual(before);
   const identical = flagResult(await people[winner].browser.post("/review/flag", { ...offers[winner].fields, answer: answers[winner] }));
-  expect(identical.searchParams.get("done")).toBe("decided");
+  expect(identical.searchParams.get("done")).toBe(answers[winner]);
   expect(await flagSnapshot()).toEqual(before);
 });
 
@@ -959,14 +958,15 @@ it("checks written flag answers against the pinned marks and normalises line end
   const reviewer = await flagReviewer("paper_writer"), { fields } = await flagOffer(reviewer.browser);
   const before = await flagSnapshot();
   for (const text of [" \t\r\n", "Seal", "Seal [mark]\u0000", "é".repeat(32_769) + "[mark]"]) {
-    const url = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: "text", text }));
-    expect(url.searchParams.get("refused")).toBe("bad_answer");
-    expect(await (await reviewer.browser.get(url.href)).text()).toContain("That answer was not recorded. A written answer keeps the original&#39;s number of marks.");
+    const response = await reviewer.browser.post("/review/flag", { ...fields, answer: "text", text });
+    expect(response.status).toBe(422);
+    expect(response.headers.get("Location")).toBeNull();
+    expect(await response.text()).toContain("That answer was not recorded. A written answer keeps the original&#39;s number of marks.");
     expect(await flagSnapshot()).toEqual(before);
   }
   const text = "Seal [outer [inner] tail]\r\nEnd\r\tKept";
   const url = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: "text", text }));
-  expect(url.searchParams.get("done")).toBe("decided");
+  expect(url.searchParams.get("done")).toBe("text");
   expect(await rows("SELECT detail FROM events WHERE action = 'passage_decided' AND item = ?", flags[0]))
     .toEqual([{ detail: JSON.stringify({ answer: "text", text: "Seal [outer [inner] tail]\nEnd\n\tKept", lang: "pt" }) }]);
 });
@@ -996,20 +996,19 @@ it("shows the shared flag total and a gap on Review when the snapshot is missing
   const read = vi.spyOn(totals, "readTotals");
   try {
     let html = await (await reviewer.browser.get("/review")).text();
-    expect(html).toMatch(/Lines waiting<\/div>\s*<div class="ro-v">3<\/div>/);
-    expect(html).toContain('<p>Translation flags waiting: 27 <a href="/review/flags">Decide translation flags</a></p>');
-    expect(html.match(/Across all collections\./g)).toHaveLength(1);
+    expect(html).toContain('<span>Lines waiting</span><b id="f-wait" data-f="w">3</b>');
+    expect(html).toContain('<a class="tab" href="/review/flags">Translation flags <span class="n">27</span></a>');
+    expect(html.match(/<b>All open collections<\/b>/g)).toHaveLength(1);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledWith(testBindings.DB, ["lines_waiting", "flags_waiting"]);
+    expect(read).toHaveBeenCalledWith(testBindings.DB);
     await db.prepare("DELETE FROM totals WHERE id = 1").run();
     read.mockClear();
     html = await (await reviewer.browser.get("/review")).text();
-    expect(html).toMatch(/Lines waiting<\/div>\s*<div class="ro-v">–<\/div>/);
-    expect(html).toContain('<p>Translation flags waiting: – <a href="/review/flags">Decide translation flags</a></p>');
-    expect(html).not.toContain("Translation flags waiting: 0");
-    expect(html.match(/Across all collections\./g)).toHaveLength(1);
+    expect(html).toContain('<span>Lines waiting</span><b id="f-wait" data-f="w">–</b>');
+    expect(html).toContain('<a class="tab" href="/review/flags">Translation flags <span class="n">–</span></a>');
+    expect(html.match(/<b>All open collections<\/b>/g)).toHaveLength(1);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(read).toHaveBeenCalledWith(testBindings.DB, ["lines_waiting", "flags_waiting"]);
+    expect(read).toHaveBeenCalledWith(testBindings.DB);
   } finally { read.mockRestore(); }
 });
 
@@ -1030,7 +1029,7 @@ it("declares distinct enabled languages and protects the flag routes", async () 
   const html = await response.text();
   expect(html).toContain("Which language do you read well, besides English?");
   expect(html).toContain('<form method="get" action="/review/flag"');
-  expect(html).toContain('<select name="lang" id="lang">');
+  expect(html).toContain('<select name="lang" id="lang"');
   expect([...html.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)].map(m => [m[1], m[2]]))
     .toEqual([["de", "German"], ["es", "Spanish"], ["fr", "French"], ["it", "Italian"],
       ["ja", "Japanese"], ["nl", "nl"], ["pt", "Portuguese"], ["ru", "Russian"], ["zz", "zz"]]);
@@ -1057,21 +1056,21 @@ it("shows the source, three anonymous texts, age and script-free flag controls",
   const { html, fields } = await flagOffer(reviewer.browser, "/review/flag?" + query);
   expect(fields.flag).toBe(flags[0]);
   for (const text of ["Which paper colour is written?", "Waiting 3 h 12 min", "Settled original", "Papel cobre",
-    "Translation A", "Papel cobre A", "Translation B", "Papel cobre B", "The arbiter&#39;s English", "Papel cobre English"]) {
+    "Translation A", "<u>A</u>", "Translation B", "<u>B</u>", "The arbiter&#39;s English", "<u>English</u>"]) {
     expect(html).toContain(text);
   }
-  expect(html).toContain('<div class="review-reference"><span>Settled original</span><div class="reading-text">Papel cobre</div></div>');
+  expect(html).toContain('<div class="lbl">Settled original · <span>Portuguese</span></div><p class="otext">Papel cobre</p>');
   let readings = 0, buttons = 0;
   const readingTexts: string[] = [];
-  await new HTMLRewriter().on(".reading", { element(el) {
+  await new HTMLRewriter().on(".tcard", { element(el) {
     readings++;
     if (el.tagName === "button") buttons++;
   }, text(chunk) { readingTexts.push(chunk.text); } }).transform(new Response(html)).text();
   expect(readings).toBe(3);
-  expect(buttons).toBe(3);
+  expect(buttons).toBe(0);
   expect(readingTexts.join("")).not.toContain("Settled original");
-  expect(html).toContain('<details class="neither"><summary>Write it</summary>');
-  expect(html).toContain('<textarea name="text" id="text">Papel cobre English</textarea>');
+  expect(html).toContain('<label class="qb" for="write-english">Write it</label>');
+  expect(html).toContain('id="text" rows="3">Papel cobre English</textarea>');
   expect(html).toContain('name="answer" value="text">Record English</button>');
   expect(html).not.toContain("/assets/review/v1/review.js");
   expect(html).not.toMatch(/\sstyle=/);
@@ -1091,7 +1090,7 @@ it("shows the source, three anonymous texts, age and script-free flag controls",
   const response = await reviewer.browser.post("/review/flag", { ...fields, answer: "arbiter", text: "Unused textarea",
     skip: "kept-skip" });
   const url = flagResult(response);
-  expect(url.searchParams.get("done")).toBe("decided");
+  expect(url.searchParams.get("done")).toBe("arbiter");
   expect(url.searchParams.get("lang")).toBe("pt");
   expect(url.searchParams.getAll("skip")).toEqual(["kept-skip"]);
   expect(await rows("SELECT detail FROM events WHERE action = 'passage_decided' AND ref = ?", job.round))
@@ -1103,16 +1102,11 @@ it("records the rendered translation b answer and returns its shown english", as
   const { html, fields } = await flagOffer(reviewer.browser);
   const answers: { label: string; text: string; value: string | null }[] = [];
   await new HTMLRewriter()
-    .on('button.reading[type="submit"][name="answer"]', { element(el) {
-      answers.push({ label: "", text: "", value: el.getAttribute("value") });
-    } })
-    .on('button.reading[name="answer"] small', { text(chunk) { answers.at(-1)!.label += chunk.text; } })
-    .on('button.reading[name="answer"] .reading-text', { text(chunk) { answers.at(-1)!.text += chunk.text; } })
+    .on('.tcard', { element(el) { answers.push({ label: "", text: "", value: el.getAttribute("data-c") }); } })
+    .on('.tcard .lbl', { text(chunk) { answers.at(-1)!.label += chunk.text; } })
+    .on('.tcard .t', { text(chunk) { answers.at(-1)!.text += chunk.text; } })
     .transform(new Response(html)).text();
-  for (const answer of answers) {
-    answer.text = answer.text.slice(answer.label.length);
-    answer.label = answer.label.replaceAll("&#39;", "'");
-  }
+  for (const answer of answers) answer.label = answer.label.replaceAll("&#39;", "'");
   expect(answers.map(({ label, text }) => ({ label, text }))).toEqual([
     { label: "Translation A", text: "Papel cobre A" },
     { label: "Translation B", text: "Papel cobre B" },
@@ -1120,7 +1114,7 @@ it("records the rendered translation b answer and returns its shown english", as
   ]);
   const chosen = answers.find(answer => answer.label === "Translation B")!;
   const result = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer: chosen.value! }));
-  expect(result.searchParams.get("done")).toBe("decided");
+  expect(result.searchParams.get("done")).toBe("b");
   expect(await rows(`SELECT detail ->> '$.answer' AS answer FROM events
     WHERE kind = 'decision' AND action = 'passage_decided' AND item = ?`, flags[0]))
     .toEqual([{ answer: "b" }]);
@@ -1157,7 +1151,7 @@ it("checks every flag object hash and serves a healthy flag after three broken o
       expect(fields.flag).toBe(healthy.flags[0]);
       expect(html).toContain("Which paper colour is written?");
       expect(html).toContain("Papel quatro");
-      expect(warn.mock.calls).toEqual(flags.map(id => [id]));
+      expect(warn.mock.calls).toEqual([[flags[0]]]);
       await bindings.SCANS.put(object, original);
     }
     expect((await flagOffer(reviewer.browser)).fields.flag).toBe(flags[0]);
@@ -1318,12 +1312,12 @@ it("The last flag makes English ready without E6 or a finished count", async () 
   const first = await flagOffer(reviewer.browser);
   expect(first.fields.flag).toBe(job.round + ":" + job.passages[0].id);
   expect(flagResult(await reviewer.browser.post("/review/flag", { ...first.fields, answer: "b" })).searchParams.get("done"))
-    .toBe("decided");
+    .toBe("b");
   expect(await englishDocument(db, bindings.SCANS, doc.document)).toBeNull();
   const second = await flagOffer(reviewer.browser);
   expect(second.fields.flag).toBe(job.round + ":" + job.passages[1].id);
   expect(flagResult(await reviewer.browser.post("/review/flag", { ...second.fields, answer: "text", text: "Silver paper written" }))
-    .searchParams.get("done")).toBe("decided");
+    .searchParams.get("done")).toBe("text");
   const ready = await rows("SELECT ready_at FROM english WHERE id = ?", job.round);
   expect(ready).toEqual([{ ready_at: expect.any(Number) }]);
   const before = await flagSnapshot();
@@ -1453,4 +1447,204 @@ it("uses the latest ready round's source revision and waits for any unfinished r
   expect(await englishDocument(db, bindings.SCANS, doc.document)).toEqual(pair);
   await db.prepare("UPDATE english SET passages = '[]' WHERE document = ?").bind(doc.document).run();
   expect(await englishDocument(db, bindings.SCANS, doc.document)).toBeNull();
+});
+
+
+it("Broken rounds cost one pass each", async () => {
+  const broken = await flaggedRound({ collection: "broken-round-flags", text: "Papel um\n\nPapel dois" });
+  const healthy = await flaggedRound({ collection: "healthy-round-flag" });
+  expect(broken.flags).toHaveLength(2);
+  await db.prepare("UPDATE flags SET opened_at = 1 WHERE round = ?").bind(broken.job.round).run();
+  await db.prepare("UPDATE flags SET opened_at = 2 WHERE round = ?").bind(healthy.job.round).run();
+  const object = await db.prepare(`SELECT s.detail ->> '$.texts' AS object
+    FROM english e JOIN events w ON w.id = e.translation_a
+    JOIN events s ON s.kind = 'lease' AND s.idem_key = substr(w.idem_key, length('attempt:') + 1) || ':ended'
+    WHERE e.id = ?`).bind(broken.job.round).first<string>("object");
+  expect(object).not.toBeNull();
+  await bindings.SCANS.delete(object!);
+  const reviewer = await flagReviewer("round_skipper");
+  const get = vi.spyOn(testBindings.SCANS, "get"), warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const { fields } = await flagOffer(reviewer.browser);
+    expect(fields.flag).toBe(healthy.flags[0]);
+    expect(get.mock.calls.filter(([key]) => key === object)).toHaveLength(1);
+    expect(warn.mock.calls).toEqual([[broken.flags[0]]]);
+    get.mockClear();
+    warn.mockClear();
+    const skipped = await reviewer.browser.get("/review/flag?lang=pt&skip=" + encodeURIComponent(healthy.flags[0]));
+    expect(await skipped.text()).toContain("No more flags for you in this language now.");
+    expect(get.mock.calls.filter(([key]) => key === object)).toHaveLength(1);
+    expect(warn.mock.calls).toEqual([[broken.flags[0]]]);
+    expect(await rows("SELECT status FROM flags ORDER BY id")).toEqual(Array(3).fill({ status: "open" }));
+  } finally { get.mockRestore(); warn.mockRestore(); }
+});
+
+it("refuses a round whose translation slots name the same event", async () => {
+  const { key, job } = await arbitrationJob();
+  await db.prepare("UPDATE english SET translation_b = translation_a WHERE id = ?").bind(job.round).run();
+  const before = await flagSnapshot();
+  await deskReply(key, "send", { lease: job.lease,
+    passages: job.passages.map(({ id }) => ({ id, text: "English paper" })) }, 409, "slot_taken");
+  expect(await flagSnapshot()).toEqual(before);
+  await deskReply(key, "return", { lease: job.lease, reason: "other" }, 200, "returned");
+  await translator("fresh-arbiter", "gemini");
+  expect(await db.prepare(englishChoiceSql).bind(now(), job.project, "fresh-arbiter", "[]").first()).toBeNull();
+});
+
+it("reads translation evidence only for its round and action", async () => {
+  const { job } = await flaggedRound();
+  const slots = (await db.prepare("SELECT translation_a, arbitration FROM english WHERE id = ?")
+    .bind(job.round).first<{ translation_a: number; arbitration: number }>())!;
+  expect(await readTranslation(db, bindings.SCANS, slots.translation_a, job.round, "translation")).not.toBeNull();
+  expect(await readTranslation(db, bindings.SCANS, slots.arbitration, job.round, "arbitration")).not.toBeNull();
+  const get = vi.spyOn(bindings.SCANS, "get");
+  try {
+    expect(await readTranslation(db, bindings.SCANS, slots.translation_a, "another-round", "translation")).toBeNull();
+    expect(await readTranslation(db, bindings.SCANS, slots.translation_a, job.round, "arbitration")).toBeNull();
+    expect(await readTranslation(db, bindings.SCANS, slots.arbitration, job.round, "translation")).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  } finally { get.mockRestore(); }
+});
+
+it("A flag in the Review frame", async () => {
+  const first = await flaggedRound({ collection: "local-name-flags", question: "translate it or keep the local name?",
+    translations: ["the sucker", "chupa-chupa", "chupa-chupa"] });
+  const second = await flaggedRound({ collection: "next-name-flags" });
+  await db.prepare("UPDATE flags SET opened_at = ? WHERE round = ?").bind(now() - 180, first.job.round).run();
+  await publishTotals(db, now());
+  const reviewer = await flagReviewer("local_names"), offer = await flagOffer(reviewer.browser);
+  expect(offer.fields.flag).toBe(first.flags[0]);
+  expect(offer.html).toContain('href="/review/flags" aria-current="page">Translation flags <span class="n">2</span>');
+  expect(offer.html).toContain(`Portuguese → English · ${first.job.passages[0].id} · Waiting 3 min`);
+  expect(offer.html).toContain('<h3>translate it or keep the local name?</h3>');
+  expect(offer.html).toContain('<span class="ptsb">20 pts</span>');
+  expect(offer.html.replace(/<[^>]*>/g, '')).toContain('Settled original · Portuguese');
+  expect(offer.html).toContain('<u>sucker</u>');
+  expect(offer.html).not.toMatch(/\/assets\/review\/v[12]\/review\.js/);
+  const flagMarkup = offer.html.match(/<section\b[^>]*\bid="flags"[^>]*>[\s\S]*?<\/section>/)![0];
+  expect(flagMarkup).not.toMatch(/<(?:script|details)\b/);
+  const skip = offer.html.match(/href="([^"]*)">Skip<\/a>/)![1].replaceAll("&amp;", "&");
+  const skipped = await flagOffer(reviewer.browser, skip);
+  expect(skipped.fields.flag).toBe(second.flags[0]);
+  expect(skipped.html).toContain('Skipped. The flag goes to someone else.');
+  const url = flagResult(await reviewer.browser.post("/review/flag", { ...skipped.fields, answer: "a" }));
+  expect(url.searchParams.get("done")).toBe("a");
+  expect(await (await reviewer.browser.get(url.href)).text()).toContain('Recorded: translation A · <b>+20</b>');
+});
+
+it("A refused written answer keeps the typed text", async () => {
+  const { flags } = await flaggedRound({ text: "Papel [illegible]" });
+  const reviewer = await flagReviewer("kept_english"), { fields } = await flagOffer(reviewer.browser);
+  const before = await flagSnapshot(), typed = 'Paper <unmarked> & "mine"';
+  const response = await reviewer.browser.post("/review/flag", { ...fields, answer: "text", text: typed });
+  expect(response.status).toBe(422);
+  expect(response.headers.get("Location")).toBeNull();
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  const html = await response.text();
+  expect(hidden(html, "flag")).toBe(flags[0]);
+  expect(html).toMatch(/<input[^>]*id="write-english"[^>]*checked/);
+  let value = "";
+  await new HTMLRewriter().on('textarea', { text(chunk) { value += chunk.text; } }).transform(new Response(html)).text();
+  expect(value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&")).toBe(typed);
+  expect(html).toContain('<div class="toast" data-refused="bad_answer" role="status">That answer was not recorded. A written answer keeps the original&#39;s number of marks.</div>');
+  expect(await flagSnapshot()).toEqual(before);
+});
+
+it("selects the flag tab on both pages and leaves a gap after a failed totals read", async () => {
+  await flaggedRound();
+  const reviewer = await flagReviewer("flag_tabs");
+  await publishTotals(db, now());
+  for (const path of ["/review/flags", "/review/flag?lang=pt"]) {
+    const html = await (await reviewer.browser.get(path)).text();
+    expect(html).toContain('href="/review/flags" aria-current="page">Translation flags <span class="n">1</span>');
+    expect(html).toContain('<div class="rv-head"><h1>Review</h1>');
+    expect(html).toContain('class="rv-fig"');
+    expect(html).toContain('/assets/review/v2/review.css');
+    expect(html).not.toContain('/assets/review/v1/');
+    expect(html).not.toMatch(/\/assets\/review\/v[12]\/review\.js/);
+    const flagMarkup = html.match(/<section\b[^>]*\bid="flags"[^>]*>[\s\S]*?<\/section>/)![0];
+    expect(flagMarkup).not.toMatch(/<(?:script|details)\b/);
+    expect(html).not.toContain('Translation flags waiting');
+  }
+  const prepare = testBindings.DB.prepare.bind(testBindings.DB);
+  const failure = vi.spyOn(testBindings.DB, "prepare").mockImplementation(sql => {
+    if (sql === "SELECT as_of, data FROM totals WHERE id = 1") throw new Error("Totals unavailable");
+    return prepare(sql);
+  });
+  try {
+    for (const path of ["/review/flags", "/review/flag?lang=pt"]) {
+      expect(await (await reviewer.browser.get(path)).text()).toContain('href="/review/flags" aria-current="page">Translation flags <span class="n">–</span>');
+    }
+  } finally { failure.mockRestore(); }
+});
+
+it("underlines only words absent from both pairwise word subsequences", async () => {
+  await flaggedRound({ translations: ["shared alpha together", "shared beta together", "shared gamma"] });
+  const { html } = await flagOffer((await flagReviewer("word_comparison")).browser);
+  const cards: { text: string; underlined: string[] }[] = [];
+  await new HTMLRewriter()
+    .on('.tcard', { element() { cards.push({ text: "", underlined: [] }); } })
+    .on('.tcard .t', { text(chunk) { cards.at(-1)!.text += chunk.text; } })
+    .on('.tcard u', { element() { cards.at(-1)!.underlined.push(""); }, text(chunk) {
+      const underlined = cards.at(-1)!.underlined;
+      underlined[underlined.length - 1] += chunk.text;
+    } }).transform(new Response(html)).text();
+  expect(cards).toEqual([
+    { text: "shared alpha together", underlined: ["alpha"] },
+    { text: "shared beta together", underlined: ["beta"] },
+    { text: "shared gamma", underlined: ["gamma"] },
+  ]);
+  expect(html).toContain('<div class="tf-bar"><span>The original is settled; only the English is in question.</span></div>');
+  expect(html).not.toContain('<mark>');
+});
+
+it("uses ordered word matches rather than word membership and preserves whitespace", async () => {
+  await flaggedRound({ translations: ["one\t two\nthree", "two one three", "two one three"] });
+  const { html } = await flagOffer((await flagReviewer("word_order")).browser);
+  // The deterministic LCS keeps 'one three'; 'two' occurs in all cards but is out of order in A.
+  expect(html).toContain('<p class="t">one\t <u>two</u>\nthree</p>');
+});
+
+it("renders read-only cards, outline answers and a checkbox editor with reset Cancel", async () => {
+  await flaggedRound();
+  const { html } = await flagOffer((await flagReviewer("flag_controls")).browser);
+  for (const [value, label] of [["a", "Translation A"], ["b", "Translation B"], ["arbiter", "The arbiter&#39;s English"]]) {
+    expect(html).toContain(`<button class="btn btn-outline" type="submit" name="answer" value="${value}">${label}</button>`);
+  }
+  expect(html).toContain('<input type="checkbox" class="sr-only" id="write-english"');
+  expect(html).toContain('<label class="qb" for="write-english">Write it</label>');
+  expect(html).toContain('<div class="edit write"><label for="text">Write English</label>');
+  expect(html).toContain('<textarea name="text" id="text" rows="3">Papel cobre English</textarea>');
+  expect(html).toContain('<button class="btn btn-quiet btn-sm" type="reset">Cancel</button>');
+  expect(html).toContain('name="answer" value="text">Record English</button>');
+  const skip = new URL(html.match(/href="([^"]*)">Skip<\/a>/)![1].replaceAll("&amp;", "&"), origin);
+  expect(skip.searchParams.get("skipped")).toBe("1");
+  const flagMarkup = html.match(/<section\b[^>]*\bid="flags"[^>]*>[\s\S]*?<\/section>/)![0];
+  expect(flagMarkup).not.toContain('<details');
+});
+
+it.each([["a", "translation A"], ["b", "translation B"], ["arbiter", "the arbiter&#39;s English"], ["text", "your English"]])(
+  "shows the recorded toast for done=%s", async (answer, label) => {
+    await flaggedRound();
+    const reviewer = await flagReviewer("toast_" + answer), { fields } = await flagOffer(reviewer.browser);
+    const url = flagResult(await reviewer.browser.post("/review/flag", { ...fields, answer, text: "Written English" }));
+    expect(url.searchParams.get("done")).toBe(answer);
+    expect(await (await reviewer.browser.get(url.href)).text()).toContain(`<div class="toast" role="status">Recorded: ${label} · <b>+20</b></div>`);
+  });
+
+it("puts declaration and undrawn empty states in the drawn card", async () => {
+  const reviewer = await flagReviewer("flag_states");
+  let html = await (await reviewer.browser.get("/review/flags")).text();
+  expect(html).toContain('<div class="state-card"><h2>No collection needs English now.</h2></div>');
+  const own = await flaggedRound({ owners: [reviewer.person] });
+  html = await (await reviewer.browser.get("/review/flags")).text();
+  expect(html).toContain('<div class="state-card"><h2>Which language do you read well, besides English?</h2>');
+  expect(html).toContain('<option value="pt">Portuguese</option>');
+  expect(html).toContain('type="submit">Start</button>');
+  html = await (await reviewer.browser.get("/review/flag?lang=pt")).text();
+  expect(html).toContain('<div class="state-card"><h2>These flags are on work your agents did. Someone else decides them.</h2></div>');
+  await db.prepare("UPDATE flags SET status = 'decided' WHERE id = ?").bind(own.flags[0]).run();
+  html = await (await reviewer.browser.get("/review/flag?lang=pt&skipped=1")).text();
+  expect(html).toContain('<div class="state-card"><h2>No more flags for you in this language now.</h2></div>');
+  expect(html).toContain('<div id="toast"><div class="toast" role="status">Skipped. The flag goes to someone else.</div></div>');
 });

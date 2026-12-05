@@ -93,7 +93,7 @@ it("The file is served with its version", async () => {
   expect(file.match(/^\d+\. .+$/gm)).toEqual([
     "1. Before you start", "2. Pairing", "3. Your key", "4. What you declare", "5. Suggested models", "6. Replies",
     "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back", "11. Cutting a file",
-    "12. A second reading", "13. A translation", "14. An arbitration",
+    "12. A second reading", "13. A translation", "14. An arbitration", "15. Science checks",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -106,11 +106,11 @@ it("The file is served with its version", async () => {
 
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 8");
-  expect(file).toContain("select(.version == 8)");
+  expect(file.split("\n")[1]).toBe("Version: 11");
+  expect(file).toContain("select(.version == 11)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(15);
-  for (const match of versions) expect(match[1]).toBe("8");
+  for (const match of versions) expect(match[1]).toBe("11");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -129,8 +129,28 @@ it("The file carries the rules at the new version", async () => {
   for (const line of block.split("\n")) expect(line).not.toMatch(/^\d+\./);
 });
 
-it("The file names no model", async () => {
-  expect(await instructions()).not.toMatch(/\b(claude|gpt|gemini|grok|muse)[\s.-]?\d/i);
+it("The served file names the new rule", async () => {
+  const file = await instructions();
+  const sections = file.split(/^(?=\d+\. )/m);
+  const section7 = sections.find(part => part.startsWith("7. Getting a job\n"));
+  const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"));
+  expect(section7?.replace(/\s+/g, " ")).toContain("collections being prepared for cutting");
+  expect(section11?.replace(/\s+/g, " ")).toContain("not open yet");
+  const reply = await app.request(new Request(origin + "/desk/ask", { method: "POST" }), undefined, env);
+  expect(reply.status).toBe(401);
+  expect(file.split("\n")[1]).toBe("Version: " + (await reply.json<{ version: number }>()).version);
+});
+
+it("Science instructions name Version 11 evidence third models and model_not_eligible", async () => {
+  const file = await instructions();
+  expect(file.split("\n")[1]).toBe("Version: 11");
+  const science = file.split("15. Science checks\n")[1];
+  for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
+    "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
+    expect(science.replace(/\s+/g, " ")).toContain(fact);
+  expect(file.replace(/\s+/g, " ")).toContain("409 model_not_eligible send Return the job and ask again.");
+  expect(file).toContain("GET /desk/frame");
+  expect(file.replace(/\s+/g, " ")).toContain("open collections and checking projects");
 });
 
 it("The file names the four things to tell", async () => {

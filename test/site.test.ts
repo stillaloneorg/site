@@ -8,8 +8,10 @@ it("serves the placeholder page as HTML", async () => {
   expect(response.status).toBe(200);
   expect(response.headers.get("Content-Type")).toContain("text/html");
   const html = await response.text();
-  expect(html).toContain("<title>Still Alone</title>");
-  expect(html).toContain("Still Alone is being built.");
+  expect(html).toContain("<title>Open science on UAP · Still Alone</title>");
+  expect(html).toMatch(/<h1\b[^>]*>Are we still alone\?<\/h1>/);
+  expect(html).toContain('class="site-header');
+  expect(html).toContain("<footer");
 });
 
 it("reports the environment as JSON", async () => {

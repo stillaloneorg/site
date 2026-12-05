@@ -28,19 +28,15 @@ app.use("*", session);
 app.route("/", accounts);
 // end row 04
 
-app.get("/", jsxRenderer(), (c) =>
-  c.render(
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <title>Still Alone</title>
-      </head>
-      <body>
-        <p>Still Alone is being built.</p>
-      </body>
-    </html>,
-  ),
-);
+// row 23: home and work
+import { home } from "./home/page";
+import { work } from "./home/work";
+import { practice } from "./home/practice";
+
+app.get("/", home);
+app.get("/work", work);
+app.get("/practice", practice);
+// end row 23
 
 app.get("/health", (c) => {
   c.header("X-Twining", "real-and-not-visionary");
@@ -60,18 +56,37 @@ import { exportDesk } from "./desk/export";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
+import { publishScience } from "./science/publication";
 import { mirrorStamps } from "./desk/stamps";
+// row 23: home counts
+import { isCollectionMinute, recordHours, writeCollectionTotals } from "./home/counts";
+// end row 23
 
 function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv | Cloudflare.ProductionEnv, ctx: ExecutionContext) {
   const at = Math.floor(controller.scheduledTime / 1000);
   switch (controller.cron) {
     case "* * * * *":
-      ctx.waitUntil(runJob(env.DB, "totals", at, () => publishTotals(env.DB, at)));
+      // row 23: home counts
+      ctx.waitUntil(runJob(env.DB, "totals", at, () => publishTotals(env.DB, at)).finally(async () => {
+        const hours = runJob(env.DB, "hours", at, () => recordHours(env.DB, at)).catch(() => {
+          console.error("Hourly record failed");
+        });
+        const collections = isCollectionMinute(at)
+          ? runJob(env.DB, "collections", at, () => writeCollectionTotals(env.DB, at)).catch(() => {
+            console.error("Collection totals failed");
+          }) : Promise.resolve();
+        await Promise.all([hours, collections]);
+      }));
+      // end row 23
       // row 05: registry sync
       // R8 records the failure, and the registry must not fail the minute tick.
       ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch((error: unknown) => {
         console.error(error instanceof Error ? error.message : "Registry sync failed");
-      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
+      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).finally(() =>
+        runJob(env.DB, "science", at, () => publishScience(env, at)).catch(() => {
+          console.error("Science publication job failed");
+        })
+      ).catch(() => {
         console.error("Publication job failed");
       })));
       // end row 05
@@ -147,9 +162,18 @@ app.get("/rankings", jsxRenderer(), rankingsPage);
 // row 11: settle queue
 import { review } from "./desk/review";
 import { flagRoutes } from "./desk/flags";
+import { scienceReviewRoutes } from "./science/review";
 flagRoutes(review);
+scienceReviewRoutes(review);
 app.route("/review", review);
 // end row 11
+
+// row 30: checking project pages
+import { scienceProject, scienceProjectFrame } from "./science/project";
+
+app.get("/work/:id/frame", scienceProjectFrame);
+app.get("/work/:id", scienceProject);
+// end row 30
 
 export { app };
 export default { fetch: app.fetch, scheduled };
