@@ -10,7 +10,7 @@ import { effectivePage, validatePageList, type PageList } from "../src/registry/
 
 const ACCOUNT_ID = "bce2723632624f142068cc982049c38c";
 const root = fileURLToPath(new URL("../", import.meta.url));
-const productionRefusal = "No production scan token exists before the launch rehearsal.";
+const productionRefusal = "Production scan uploads outside Blue Book wait for the launch rehearsal.";
 type Environment = "staging" | "production";
 type Row = { number: number; file: string; url: string; source: string; pages: string; held: string; checked: string };
 type Image = { page: number; body: Buffer; fingerprint: string; contentType: string };
