@@ -363,6 +363,14 @@ const scenarios: Record<string, string> = {
     q('#pause').click(); await T.tick(10);
     T.ok('B9 a link posts every held answer first', left && T.posts.length === 2 && T.posts[0].body.line === 'L1' && T.posts[1].body.line === 'L2');
     await T.tick(6000); T.ok('B9 not twice', T.posts.length === 2);`,
+  // mutation: flush held answers on a mailto: link again (review/v3/review.js's click handler).
+  mailto: `T.next.push(P.next);
+    const m = document.createElement('a'); m.href = 'mailto:firstcontact@stillalone.org?subject=Scan%20problem'; m.textContent = 'Email';
+    m.addEventListener('click', e => e.preventDefault()); document.body.append(m);
+    key('1'); await T.tick(1000); m.click(); await T.tick(10);
+    T.ok('B10 a mail link sends no held answer', T.posts.length === 0);
+    key('u'); await T.tick(6000);
+    T.ok('B10 Undo after the mail link still reverts', T.posts.length === 0 && q('#decide [name=line]').value === 'L1');`,
   pagehide: `T.next.push(P.next);
     key('1'); await T.tick(1500);
     window.dispatchEvent(new PageTransitionEvent('pagehide'));
@@ -664,6 +672,10 @@ test("A refused held post shows its refusal and corrects the counts", () => {
 });
 
 test("A lost post is sent once more, then reported", () => browserScenario("Lost post", scenarios.lost));
+
+test("The v3 script stays within 4,750 bytes", () => {
+  assert.ok(readFileSync(new URL("../public/assets/review/v3/review.js", import.meta.url)).byteLength <= 4750, "The shipped v3 script exceeds 4,750 bytes");
+});
 
 test("The v4 script stays within 4,850 bytes", () => {
   assert.ok(readFileSync(v4Script).byteLength <= 4850, "The shipped v4 script exceeds 4,850 bytes");

@@ -68,7 +68,7 @@ export type Row = { file: string; url?: string; source?: string; pages?: number 
 export const header = "file\turl\tsource\tpages\theld\tchecked";
 export type Result = { code: number; stdout: string; stderr: string };
 
-export async function storageFixture(t: TestContext, environment = "staging") {
+export async function storageFixture(t: TestContext, environment = "staging", objectDirectory = "scans") {
   const holder = { bytes: fixturePdf() };
   const objects = new Map<string, Stored>();
   const originals = new Map<string, Buffer>();
@@ -107,7 +107,7 @@ export async function storageFixture(t: TestContext, environment = "staging") {
       res.writeHead(req.method !== "GET" ? 405 : body ? 200 : 404).end(req.method === "GET" ? body : undefined);
     } else if (req.method === "HEAD" && ["/stillalone-scans-staging", "/stillalone-scans-production"].includes(path)) {
       res.writeHead(probes[path.endsWith("staging") ? "staging" : "production"]).end();
-    } else if (!path.startsWith(`/stillalone-scans-${environment}/scans/`) || !req.headers.authorization?.startsWith("AWS4-HMAC-SHA256 ")) {
+    } else if (!path.startsWith(`/stillalone-scans-${environment}/${objectDirectory}/`) || !req.headers.authorization?.startsWith("AWS4-HMAC-SHA256 ")) {
       res.writeHead(403).end();
     } else if (failures.has(path)) {
       res.writeHead(503).end();
@@ -136,11 +136,11 @@ export async function storageFixture(t: TestContext, environment = "staging") {
   return { endpoint, holder, originals, originalRequests, probes, wrongEtags, holds, objects, requests, conditionals, races, failures };
 }
 
-export async function fixture(t: TestContext, environment = "staging", project = "br-an") {
+export async function fixture(t: TestContext, environment = "staging", project = "br-an", objectDirectory = "scans") {
   const dir = mkdtempSync(join(root, ".load-scans-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const pdf = fixturePdf();
-  const storage = await storageFixture(t, environment);
+  const storage = await storageFixture(t, environment, objectDirectory);
   const { endpoint, holder, objects, requests, conditionals, races, failures } = storage;
   const url = endpoint + "/holder.pdf";
   const marker = join(dir, "cred-ran");
@@ -190,9 +190,9 @@ export async function fixture(t: TestContext, environment = "staging", project =
       row.pages ?? "", row.held ?? "", row.checked ?? ""].join("\t")).join("\n") + "\n");
     return path;
   }
-  async function invoke(args: string[], overrides: NodeJS.ProcessEnv = {}): Promise<Result> {
+  async function invoke(args: string[], overrides: NodeJS.ProcessEnv = {}, script = "load-scans.ts"): Promise<Result> {
     return new Promise((resolve, reject) => {
-      execFile(process.execPath, [join(root, "scripts/load-scans.ts"), ...args],
+      execFile(process.execPath, [join(root, "scripts", script), ...args],
         { cwd: root, env: { ...env, ...overrides }, timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
           if (error && typeof error.code !== "number") return reject(error);
           resolve({ code: typeof error?.code === "number" ? error.code : 0, stdout, stderr });

@@ -1980,12 +1980,12 @@ it("The line page carries every hook of the supplied script's markup contract", 
 });
 
 const reviewAssets = import.meta.glob<string>([
-  "../public/assets/review/v{1,2,4}/*", "../public/assets/v{2,3}/tokens.css",
+  "../public/assets/review/v{1,2,3,4}/*", "../public/assets/v{2,3}/tokens.css",
 ], { query: "?raw", import: "default", eager: true });
 
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
-  expect(bytes("review/v2/review.js")).toBeLessThanOrEqual(4750);
+  expect(bytes("review/v3/review.js")).toBeLessThanOrEqual(4750);
   expect(bytes("review/v4/review.js")).toBeLessThanOrEqual(4850);
   expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(23763);
   for (const [path, digest] of [

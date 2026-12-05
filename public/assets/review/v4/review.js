@@ -74,7 +74,7 @@ const r=rv();
 try{const old=await n(page(url(a.href)));toast(a.dataset.t,()=>back(r,old));}catch(x){location=a.href;}
 return B=0;
 }
-if(a.getAttribute('href')[0]!='#')f();
+if(!/^(#|mailto:)/.test(a.getAttribute('href')))f();
 });
 d.addEventListener('dblclick',e=>e.target.closest?.('#scan')&&zoom(e.clientX,e.clientY));
 d.addEventListener('change',e=>e.target.id=='neither'&&e.target.checked&&$('#text').focus());
