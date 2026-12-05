@@ -275,7 +275,7 @@ it("A visitor sees counts, rules and practice, and no reading, on the start page
   for (const text of ["Your rank in settling", "This session", "<h3>Keys", 'class="tbar"', 'class="subnav"', "copper", "silver"])
     expect(html).not.toContain(text);
   expect(html).toMatch(/Translation flags\s*<\/a>/);
-  expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+  expect(html).toContain('defer="" src="/assets/review/v3/review.js"');
   expect(await snapshot()).toEqual(before);
 });
 
@@ -324,7 +324,7 @@ it("A visitor looks at a waiting line read only", async () => {
       "Hidden saffron", "Hidden violet", "/l/", "/pair", "/dashboard", ...readers.flatMap(r => Object.values(r)), ...owners.map(o => o.person)])
       expect(html).not.toContain(text);
     expect(html).toContain('href="/assets/review/v2/review.css"');
-    expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+    expect(html).toContain('defer="" src="/assets/review/v3/review.js"');
   }
   for (const [url, status] of [[shown.scanUrl, 200], [holder.scanUrl, 404], [held.scanUrl, 404],
     [shown.scanUrl.replace(shown.sha, "0".repeat(64)), 404]] as const) {
@@ -613,7 +613,7 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   expect(html).toMatch(/<span class="tg">A<\/span>/);
   expect(html).toMatch(/<span class="tg">B<\/span>/);
   expect(visible(html)).toContain("Write the highlighted part as the page shows it · pre-filled with reading A");
-  expect(html).toContain('src="/assets/review/v2/review.js"');
+  expect(html).toContain('src="/assets/review/v3/review.js"');
   expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*spellcheck="false"[^>]*>copper<\/textarea>/);
   expect(visible(html)).toContain("Gap marks: [illegible] [?word?]");
   for (const [id, label] of [["ins-i", "[illegible]"], ["ins-q", "[?word?]"]]) {
@@ -1506,7 +1506,7 @@ it("Start, empty and end states use the drawn cards", async () => {
   for (const text of ["Session paused", "Lines settled", "Points", "Median per line", sheet.document,
     "Come back tomorrow: 5 are still waiting.", "Resume"]) expect(visible(end)).toContain(text);
   expect(end).toContain('<li><span class="mono">' + sheet.document + "</span></li>");
-  for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+  for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v3/review.js"');
   expect(end).not.toContain('class="tbar"');
   // A chosen collection keeps its name when there is no alternative with waiting lines.
   await totals({ lines_waiting: 0, pages_unread: 13 });
@@ -1747,7 +1747,7 @@ const reviewAssets = import.meta.glob<string>([
 
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
-  expect(bytes("review/v2/review.js")).toBeLessThanOrEqual(4750);
+  expect(bytes("review/v3/review.js")).toBeLessThanOrEqual(4750);
   expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(23763);
   for (const [path, digest] of [
     ["review/v1/review.css", "e2d4ce0c642922d4952761a3106349153ebaf1aef305d38ccb4d0744d0737970"],
@@ -1777,6 +1777,6 @@ it("Versioned Review assets fit their budgets and preserve the cached assets", a
   const { reviewer } = await desk();
   for (const path of ["/about", "/review", linePath, "/review/done", "/review/flags", "/missing"]) {
     const response = await reviewer.browser.get(path);
-    expect(await response.text()).toContain('href="/assets/v3/tokens.css"');
+    expect(await response.text()).toContain('href="/assets/v4/tokens.css"');
   }
 });

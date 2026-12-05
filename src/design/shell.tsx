@@ -58,8 +58,8 @@ export function Header({ theme, current, user }: HeaderProps) {
             </button>
             {user ? (
               <>
-                <span class="pts" id="hp" data-f="hp" title="Points this month"><b>{points}</b> pts</span>
-                <details class="me">
+                <span class="pts" data-private="" id="hp" data-f="hp" title="Points this month"><b>{points}</b> pts</span>
+                <details class="me" data-private="">
                   <summary class="me-btn" aria-label="Account menu">
                     <span class="av" aria-hidden="true">{initials}</span>
                     <span class="hd">{user.handle}</span>
@@ -69,7 +69,8 @@ export function Header({ theme, current, user }: HeaderProps) {
                   </summary>
                   <div class="me-menu">
                     <div class="me-id"><b>{user.handle}</b>{points} pts</div>
-                    {account.map(label => navLink(label, current, label === "Profile and team" ? "Profile" : label))}
+                    {account.map(label => <>{navLink(label, current)}{label === "Profile and team" &&
+                      <a href={"/" + user.handle}>My public page</a>}</>)}
                     <hr />
                     <form method="post" action={paths.get("Sign out")}><button type="submit">Sign out</button></form>
                   </div>
@@ -79,7 +80,7 @@ export function Header({ theme, current, user }: HeaderProps) {
             <details class="compact-menu">
               <summary class="btn btn-quiet menu-btn"><span class="menu-label">Menu</span><span class="close-label">Close</span></summary>
               <nav class="menu-panel" aria-label="Main (compact)">
-                {user && <div class="me-line" id="mp" data-f="mp"><b>{user.handle}</b> · <span class="mono">{points} pts</span></div>}
+                {user && <div class="me-line" data-private="" id="mp" data-f="mp"><b>{user.handle}</b> · <span class="mono">{points} pts</span></div>}
                 {mainLinks}
                 {!user && <a class="signin-m" href={paths.get("Sign in")}>Sign in</a>}
               </nav>
@@ -148,7 +149,7 @@ export function Shell({ title, theme, current, user, children }: HeaderProps & {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title} · Still Alone</title>
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <link rel="stylesheet" href="/assets/v3/tokens.css" />
+        <link rel="stylesheet" href="/assets/v4/tokens.css" />
         <link rel="stylesheet" href="/assets/v3/site.css" />
       </head>
       <body>

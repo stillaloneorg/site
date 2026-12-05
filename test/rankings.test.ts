@@ -477,7 +477,7 @@ it("The lookup matches the page over HTTP", async () => {
   const settled = result.boards.settling;
   expect(settled).toBeDefined();
   if (!settled || result.asOf === null) throw new Error("lookup");
-  const row = `<td>${settled.place}</td><td>@settler</td><td>${settled.points}</td>`;
+  const row = `<td>${settled.place}</td><td><ahref="/@settler">@settler</a></td><td>${settled.points}</td>`;
   expect(section(html, "settling").replace(/\s+/g, "")).toContain(row);
   expect(html).toContain("as of " + new Date(result.asOf * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC");
 
@@ -729,7 +729,8 @@ it("Teams with no team awards and tied leaders", async () => {
   for (const id of openBoards) {
     const block = section(teamsHtml, id);
     expect(block).toContain('data-state="teams-empty"');
-    expect(block).toContain("No team has accepted work yet. Teams open with the team pages.");
+    expect(block).toContain("No team has accepted work yet.");
+    expect(block).toContain('<a href="/account/team">Create or join a team</a>');
   }
   const peopleHtml = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
   expect(peopleHtml).toContain("First in Settling · @" + [...handles].sort()[0] + " and 1 more tied");
@@ -747,10 +748,31 @@ it("Teams with no team awards and tied leaders", async () => {
   clearKept();
   const tiedTeams = await body(await app.request("https://site.test/rankings?view=teams", undefined, testEnv()));
   const overall = section(tiedTeams, "overall").replace(/\s+/g, "");
-  for (const name of teamNames) expect(overall).toContain(`<td>1</td><td>${name}</td>`);
+  for (const name of teamNames) expect(overall).toContain(`<td>1</td><td><ahref="/team/${name === "Bravo" ? "ta" : "tb"}">${name}</a></td>`);
   const leader = [...tiedTeams.matchAll(/<p class="rk-leader">([\s\S]*?)<\/p>/g)].map(match => match[1])
     .find(line => line.startsWith("First in Overall"));
   expect(leader).toContain("First in Overall · " + [...teamNames].sort()[0] + " and 1 more tied");
+});
+
+it("Team names link to their team page and the empty Teams view links to the Team tab", async () => {
+  pinClock();
+  const t = Math.floor(Date.now() / 1000);
+  const env = testEnv();
+  const empty = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  expect(empty).toContain("No team has accepted work yet.");
+  expect(anchor(empty, "Create or join a team")).toBe("/account/team");
+  expect(empty).not.toContain("Teams open with the team pages.");
+  await addTeam("ta", "Alpha");
+  await addTeam("tb", "Bravo");
+  await readers("ta", "tb");
+  const reading = await first(t);
+  await second(reading.id, [], t);
+  clearKept();
+  const html = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  expect(anchor(section(html, "overall"), "Alpha")).toBe("/team/ta");
+  expect(anchor(section(html, "overall"), "Bravo")).toBe("/team/tb");
+  const personal = await body(await app.request("https://site.test/rankings", undefined, env));
+  expect(personal).not.toContain('href="/team/');
 });
 
 it("Filters work without script and sessions never share personal results", async () => {
@@ -875,8 +897,8 @@ it("Team names and collection titles are escaped", async () => {
     expect(html).not.toContain("D<i>");
   }
   for (const id of ["overall", "reading"] as const) {
-    expect(section(teamsHtml, id).replace(/\s+/g, "")).toContain("<td>A&lt;b&gt;</td>");
-    expect(section(bothHtml, id).replace(/\s+/g, "")).toContain("<td>A&lt;b&gt;</td>");
+    expect(section(teamsHtml, id).replace(/\s+/g, "")).toContain('<td><ahref="/team/tb">A&lt;b&gt;</a></td>');
+    expect(section(bothHtml, id).replace(/\s+/g, "")).toContain('<td><ahref="/team/tb">A&lt;b&gt;</a></td>');
   }
   expect(teamsHtml).toContain('<option value="dk">D&lt;i&gt;</option>');
   expect(collectionHtml).toMatch(/<option value="dk"(?: selected="")?>D&lt;i&gt;<\/option>/);
@@ -991,4 +1013,28 @@ it("A failed board read is not retried for the finder or You", async () => {
   expect(you![0]).toContain("Not available right now");
   expect(you![0]).not.toContain("points");
   expect(grouped).toBe(1);
+});
+
+
+it("People board handles, both finder states and You link to profiles while team rows stay plain", async () => {
+  pinClock();
+  const env = testEnv();
+  const { person, cookie } = await signedInPerson(env);
+  await addTeam("profile-team", "Profile team");
+  await readers("profile-team", "profile-team");
+  const reading = await first(at);
+  await second(reading.id, ["line"], at);
+  await settle("a2:1", person, at);
+  const peopleHtml = await body(await app.request("https://site.test/rankings?find=alice", { headers: { Cookie: cookie } }, env));
+  for (const id of ["overall", "reading"] as const) expect(section(peopleHtml, id)).toContain('<a href="/@alice">@alice</a>');
+  expect(peopleHtml.match(/<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@alice">@alice</a>');
+  expect(peopleHtml.match(/<p[^>]*class="rk-you-line"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@marta_r">You</a>');
+  await addPerson("quiet-profile", "quiet_profile");
+  const quiet = await body(await app.request("https://site.test/rankings?find=quiet_profile", undefined, env));
+  expect(quiet.match(/<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@quiet_profile">@quiet_profile</a> · No place in this choice yet');
+  const teamHtml = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  for (const id of ["overall", "reading"] as const) {
+    expect(section(teamHtml, id)).toContain("Profile team");
+    expect(section(teamHtml, id)).not.toContain('href="/@');
+  }
 });

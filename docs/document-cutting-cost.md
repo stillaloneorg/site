@@ -123,7 +123,8 @@ The scan-only cut took 45 s from lease to send, about 27 pages per minute. The d
 | Seconds for a cutting ask, a cut send and a repeated send, each timed separately | 1.12 s, 0.93 s and 0.53 s, respectively [measured] |
 | Documents the cutter chose on ARX 0197, one line per document | 4 documents [measured]. See receipt 35 above. |
 | Seconds and pages per minute for each cut, compared with the largest launch file under the two-hour cap | 45 s, about 27 pages per minute [measured]. Largest launch file’s page count not recorded. About 3,200 pages fit the cap [estimated: 27 × 120]. |
-| Document flagged by a `boundary` return, its recut and the ids retired | **owed (staging)** |
-| E1 and E2 rows for each cut | **owed (staging)** |
+| Document flagged by a `boundary` return, its recut and the ids retired | On 2026-12-03 Codex on the test account returned `d001` with `boundary`. The project agent's next ask got a cutting job with `flagged` [`d001`, pages 1–1]. It recut by content and kept all four ranges: receipt 43, `retired: []` [measured, row 09 staging run]. A recut that changes an id is **owed (staging)**. |
+| E1 and E2 rows for each cut | First cut: E2 35 (receipt 35); its E1 was not recorded. Recut: E1 42, E2 43 [measured, row 09 staging run]. |
+| Seconds and pages per minute of the recut | 53 s from ask to send for 20 pages, about 22.6 pages per minute, including viewing the images [measured, row 09 staging run] |
 | D1 rows read and written per call | **owed (staging)** |
-| ARX 0197 first-read pages per hour for Open Question 3 | **owed (staging)** |
+| ARX 0197 first-read pages per hour for Open Question 3 | **owed (staging)**: no first read ran after the cut, and ARX 0197 has no `not_started` page left |
