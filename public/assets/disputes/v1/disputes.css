@@ -135,7 +135,6 @@
 .dv .reason{display:block;margin:0;padding:0;background:none;border-radius:0}
 .dv-ev{margin-top:0;font-size:14px;overflow-wrap:anywhere}
 .dv-prev{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:20px}
-.dv-prev>div:last-child{grid-column:1/-1}
 .dv-prev .ch{font-size:15px;font-weight:600}
 .dv-prev .mk{font:400 16px/1.4 var(--type-font);margin-top:6px;overflow-wrap:anywhere;white-space:pre-wrap}
 .dv-prev .rs{font-size:12px;color:var(--text-2);margin-top:10px}

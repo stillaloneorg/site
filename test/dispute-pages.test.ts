@@ -157,9 +157,11 @@ it("Review names every independence lock and never offers the evidence to its ow
   await db.prepare("INSERT INTO dispute_people (dispute, person, role, at) VALUES (1, 'person', 'voter', 0)").run();
   expect(await (await (await browser()).get("/review/disputes")).text()).toContain("You already reviewed this report.");
 });
-it("Review shows three anonymous answers only at the eligible third place", async () => {
+it("Review shows the first two anonymous answers only at the eligible third place, never the third agent's", async () => {
   await waiting(); const html = await (await (await browser()).get("/review/disputes/D-0001")).text();
-  for (const label of ["First answer", "Second answer", "Third answer", "Could not tell", "Private reviewer reason 2"]) expect(html).toContain(label);
+  for (const label of ["First answer", "Second answer", "Private reviewer reason 0", "Private reviewer reason 1"]) expect(html).toContain(label);
+  // P289 (P259): the third agent's answer is never shown to the person who settles.
+  for (const third of ["Third answer", "Could not tell", "Private reviewer reason 2"]) expect(html).not.toContain(third);
   for (const secret of [...topTierModels, "@voter_0", "@voter_1", "@voter_2", "@filer"]) expect(html).not.toContain(secret);
   expect(html).toContain("data-private"); expect(html).toContain('name="third"');
   // Only a marked answer carries a wording line; the scan tools carry their drawn icons.
@@ -185,10 +187,10 @@ it("Review English asks a source language and filters the queue to matching repo
   await db.prepare("UPDATE projects SET state = 'paused' WHERE id = 'spanish'").run();
   const who = await browser(); let html = await (await who.get("/review/disputes/D-0001")).text();
   expect(html).toContain("This report needs a reviewer who reads Portuguese."); expect(html).toContain("Which source language do you read?"); expect(html).toContain('value="pt"'); expect(html).toContain('value="es"'); expect(html).not.toContain('value="de"'); expect(html).not.toContain('value="en"'); expect(html).not.toContain("Private reviewer reason");
-  html = await (await who.get("/review/disputes?lang=pt")).text(); expect(html).toContain("Source text"); expect(html).toContain("Third answer");
+  html = await (await who.get("/review/disputes?lang=pt")).text(); expect(html).toContain("Source text"); expect(html).toContain("Second answer");
   const scan = html.match(/<img[^>]*src="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&"); expect(scan).toContain("lang=pt");
   expect((await who.get(scan!.replace("lang=pt", "lang=es"))).status).toBe(404);
-  html = await (await who.get("/review/disputes?lang=es")).text(); expect(html).toContain("Nothing waiting in your language."); expect(html).not.toContain("Third answer");
+  html = await (await who.get("/review/disputes?lang=es")).text(); expect(html).toContain("Nothing waiting in your language."); expect(html).not.toContain("Second answer");
 });
 it("Review decisions close and display the outcome with public and next links", async () => {
   await waiting(); const { who, fields } = await form(); const reply = await who.post("/review/disputes/D-0001", fields);

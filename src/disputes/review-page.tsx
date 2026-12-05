@@ -68,7 +68,7 @@ async function Evidence(c: Ctx, r: Report, lang: string) {
     <div class="dv-cmp"><div class="now"><h4 class="lbl">What it says now</h4><p class="tx"><ComparedWording text={claim.before} other={claim.proposal ?? ""} /></p></div><div><h4 class="lbl">{claim.remove ? "Remove this text" : "What the report says it should say"}</h4><p class="tx">{claim.remove ? <s>{claim.before}</s> : <ComparedWording text={claim.proposal ?? ""} other={claim.before} />}</p></div></div>
     <h4 class="dv-h4">Reason for the report</h4><div class="reason"><q>{claim.reason}</q></div><h4 class="dv-h4">Evidence</h4><p class="dv-ev">{claim.evidence ?? "—"}</p>
     {joined.map(entry => { const added = JSON.parse(entry.detail) as { reason: string; evidence: string | null }; return <div class="dv-ev"><q>{added.reason}</q>{added.evidence && <p>{added.evidence}</p>}</div>; })}
-    <div class="dv-prev">{previous.slice(0, 3).map((answer, n) => <AnonymousAnswer label={["First answer", "Second answer", "Third answer"][n]} answer={answer} before={claim.before} proposal={claim.proposal} />)}</div>
+    <div class="dv-prev">{previous.slice(0, 2).map((answer, n) => <AnonymousAnswer label={["First answer", "Second answer"][n]} answer={answer} before={claim.before} proposal={claim.proposal} />)}</div>
   </div>;
 }
 async function render(c: Ctx, options: { draft?: Draft; error?: string; uncertain?: boolean; outcome?: string; status?: 200 | 404 | 422 } = {}) {
