@@ -17,7 +17,9 @@ export const root = fileURLToPath(new URL("../", import.meta.url));
 export const file = "ARX.0.0.197";
 export const listPath = `projects/br-an/${file}.yaml`;
 export const objectPrefix = `/stillalone-scans-staging/scans/br-an/${file}/p`;
-const token = "invented-staging-token";
+export const token = "invented-staging-token";
+export const productionToken = "invented-production-token";
+export const originalsKey = "invented-originals-id:invented-originals-secret";
 export const jpeg = Buffer.from(
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIs" +
   "IxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAIAAgBAREA/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL" +
@@ -61,17 +63,19 @@ export function fixturePdf(images: (number | "jpeg")[] = ["jpeg", 127], drawing 
   return Buffer.concat(parts);
 }
 
-export type Stored = { body: Buffer; hash: string; contentType: string };
+export type Stored = { body: Buffer; hash: string; contentType: string; holderHash?: string };
 export type Row = { file: string; url?: string; source?: string; pages?: number | string; held?: string; checked?: string };
 export const header = "file\turl\tsource\tpages\theld\tchecked";
 export type Result = { code: number; stdout: string; stderr: string };
 
-export async function fixture(t: TestContext, environment = "staging", project = "br-an") {
-  const dir = mkdtempSync(join(root, ".load-scans-test-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const pdf = fixturePdf();
-  const holder = { bytes: pdf };
+export async function storageFixture(t: TestContext, environment = "staging") {
+  const holder = { bytes: fixturePdf() };
   const objects = new Map<string, Stored>();
+  const originals = new Map<string, Buffer>();
+  const originalRequests: string[] = [];
+  const probes = { staging: 403, production: 200 };
+  const wrongEtags = new Set<string>();
+  const holds = new Map<string, () => Promise<void>>();
   const requests: string[] = [];
   const conditionals: string[] = [];
   const races = new Set<string>();
@@ -82,10 +86,17 @@ export async function fixture(t: TestContext, environment = "staging", project =
     if (req.method === "GET" && path === "/holder.pdf") {
       res.writeHead(200, { "Content-Type": "application/pdf" }).end(holder.bytes);
     } else if (req.method === "GET" && path === "/accounts/bce2723632624f142068cc982049c38c/tokens/verify" &&
-        req.headers.authorization === `Bearer ${token}`) {
+        [token, productionToken].some(value => req.headers.authorization === `Bearer ${value}`)) {
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
         success: true, result: { id: "invented-id", status: "active" },
       }));
+    } else if (path.startsWith("/stillalone-bluebook-originals/")) {
+      originalRequests.push(`${req.method} ${path}`);
+      const body = originals.get(decodeURIComponent(path.slice("/stillalone-bluebook-originals/".length)));
+      await holds.get(path)?.();
+      res.writeHead(req.method !== "GET" ? 405 : body ? 200 : 404).end(req.method === "GET" ? body : undefined);
+    } else if (req.method === "HEAD" && ["/stillalone-scans-staging", "/stillalone-scans-production"].includes(path)) {
+      res.writeHead(probes[path.endsWith("staging") ? "staging" : "production"]).end();
     } else if (!path.startsWith(`/stillalone-scans-${environment}/scans/`) || !req.headers.authorization?.startsWith("AWS4-HMAC-SHA256 ")) {
       res.writeHead(403).end();
     } else if (failures.has(path)) {
@@ -98,9 +109,12 @@ export async function fixture(t: TestContext, environment = "staging", project =
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
       const body = Buffer.concat(chunks);
-      if (objects.has(path)) { res.writeHead(412).end(); return; }
-      objects.set(path, { body, hash: String(req.headers["x-amz-meta-sha256"]), contentType: String(req.headers["content-type"]) });
-      res.writeHead(races.delete(path) ? 412 : 200).end();
+      if (path.startsWith("/scans/us-bluebook/") && req.headers["x-amz-content-sha256"] !== sha256(body)) { res.writeHead(400).end(); return; }
+      if (objects.has(path) && req.headers["if-none-match"] === "*") { res.writeHead(412).end(); return; }
+      objects.set(path, { body, hash: String(req.headers["x-amz-meta-sha256"]), contentType: String(req.headers["content-type"]),
+        ...(req.headers["x-amz-meta-holder_sha256"] ? { holderHash: String(req.headers["x-amz-meta-holder_sha256"]) } : {}) });
+      await holds.get(path)?.();
+      res.writeHead(races.delete(path) ? 412 : 200, { ETag: '"' + (wrongEtags.has(path) ? "wrong" : createHash("md5").update(body).digest("hex")) + '"' }).end();
     } else {
       res.writeHead(405).end();
     }
@@ -109,6 +123,15 @@ export async function fixture(t: TestContext, environment = "staging", project =
   await once(server, "listening");
   t.after(() => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }));
   const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { endpoint, holder, originals, originalRequests, probes, wrongEtags, holds, objects, requests, conditionals, races, failures };
+}
+
+export async function fixture(t: TestContext, environment = "staging", project = "br-an") {
+  const dir = mkdtempSync(join(root, ".load-scans-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const pdf = fixturePdf();
+  const storage = await storageFixture(t, environment);
+  const { endpoint, holder, objects, requests, conditionals, races, failures } = storage;
   const url = endpoint + "/holder.pdf";
   const marker = join(dir, "cred-ran");
   const ssh = join(dir, "fixture-ssh");
@@ -121,13 +144,12 @@ export async function fixture(t: TestContext, environment = "staging", project =
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_SSH_COMMAND: undefined, GIT_SSH: ssh, GIT_SSH_VARIANT: "simple",
     GIT_CONFIG_COUNT: "0", GIT_CONFIG_SYSTEM: global, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: global,
     GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined, GIT_OBJECT_DIRECTORY: undefined,
-    GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined, TMPDIR: dir, XDG_CONFIG_HOME: dir,
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined, TMPDIR: dir, HOME: dir, XDG_CONFIG_HOME: dir,
     npm_config_cache: join(dir, "npm-cache"), PATH: dir + ":" + process.env.PATH,
     LOAD_SCANS_CLOUDFLARE_API: endpoint, LOAD_SCANS_R2_ENDPOINT: endpoint,
     LOAD_SCANS_WRANGLER: join(root, "scripts/fake-wrangler.mjs"), FAKE_D1: join(dir, "ready.sqlite"),
     FAKE_D1_CALLS: join(dir, "wrangler-calls") };
-  // A production credential deliberately exists: production must never ask for it.
-  writeFileSync(join(dir, "cred"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$TMPDIR/cred-ran"\ncase "$*" in 'get stillalone/cloudflare-r2/staging/site'|'get stillalone/cloudflare-r2/production/site') echo ${token};; *) exit 1;; esac\n`, { mode: 0o755 });
+  fakeCredentials(dir);
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "user.name=Fixture",
     "-c", "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { env, stdio: "pipe" }).toString().trim();
   const seed = join(dir, "seed"), bare = join(dir, "index.git"), checkout = join(dir, "checkout");
@@ -258,4 +280,53 @@ export async function ready(f: Fixture, inventory?: string) {
     }
   }
   return result;
+}
+
+// Generated once with opj_compress -n 3 from 16 x 12 PGM/PPM gradients (lossless).
+export const grayJp2 = Buffer.from("AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAADAAAABAAAQcHAAAAAAAPY29scgEAAAAAABEAAACyanAyY/9P/1EAKQAAAAAAEAAAAAwAAAAAAAAAAAAAABAAAAAMAAAAAAAAAAAAAQcBAf9SAAwAAAABAAIEBAAB/1wACkBASEhQSEhQ/2QAJQABQ3JlYXRlZCBieSBPcGVuSlBFRyB2ZXJzaW9uIDIuNS40/5AACgAAAAAAOgAB/5PfgGgGpdNhWHGOflsXLEVSwfOEgPhDABv1/38MvX/A+QLAOhg2nSV+P0CNv//Z", "base64");
+export const rgbJp2 = Buffer.from("AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAADAAAABAAAwcHAAAAAAAPY29scgEAAAAAABAAAADIanAyY/9P/1EALwAAAAAAEAAAAAwAAAAAAAAAAAAAABAAAAAMAAAAAAAAAAAAAwcBAQcBAQcBAf9SAAwAAAABAQIEBAAB/1wACkBASEhQSEhQ/2QAJQABQ3JlYXRlZCBieSBPcGVuSlBFRyB2ZXJzaW9uIDIuNS40/5AACgAAAAAASgAB/5PPtDQI4ia4Cc0OfBRpCyqnwfIDAjSGwfIDCOyawfOEgPhDABv1/38MvX+AgMD5AsA6GDadJX4/QI2/gID/2Q==", "base64");
+
+function fakeCredentials(dir: string) {
+  writeFileSync(join(dir, "cred"), `#!/bin/sh
+printf '%s\\n' "$*" >> "$HOME/cred-ran"
+case "$*" in
+'get stillalone/cloudflare-r2/staging/site') echo ${token};;
+'get stillalone/cloudflare-r2/prod/site'|'get stillalone/cloudflare-r2/production/site') echo ${productionToken};;
+'get stillalone/cloudflare-r2/prod/bluebook-originals') echo ${originalsKey};;
+*) exit 1;; esac
+`, { mode: 0o755 });
+}
+
+export async function blueBookFixture(t: TestContext, environment = "staging") {
+  const dir = mkdtempSync(join(root, ".blue-book-test-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const storage = await storageFixture(t, environment);
+  fakeCredentials(dir);
+  const env = { ...process.env, HOME: dir, TMPDIR: dir, PATH: dir + ":" + process.env.PATH,
+    LOAD_SCANS_CLOUDFLARE_API: storage.endpoint, LOAD_SCANS_R2_ENDPOINT: storage.endpoint };
+  const pagesPath = join(dir, "pages.jsonl"), manifestPath = join(dir, "manifest.jsonl");
+  const recordPath = join(dir, "bluebook-copies", environment, "copies.jsonl");
+  function records(path: string, rows: object[]) { writeFileSync(path, rows.map(row => JSON.stringify(row) + "\n").join("")); return path; }
+  function inputs(images: { key: string; body: Buffer }[] = [{ key: "597821/100/1-small.jpg", body: jpeg }]) {
+    records(pagesPath, images.map(({ key }) => ({ key, url: "https://holder.invalid/" + key, catalog_size: null })));
+    records(manifestPath, images.map(({ key, body }) => ({ key, sha256: sha256(body), size: body.length,
+      url: "https://holder.invalid/" + key, fetched_at: "2026-12-04T14:42:03Z" })));
+    storage.originals.clear();
+    for (const image of images) storage.originals.set(image.key, image.body);
+  }
+  inputs();
+  const args = ["--copies", "--apply", "--env", environment, "--project", "us-bluebook", "--pages", pagesPath,
+    "--originals", manifestPath, ...(environment === "staging" ? ["--only", "100"] : [])];
+  function invoke(flags = args, overrides: NodeJS.ProcessEnv = {}): Promise<Result> {
+    return new Promise((resolve, reject) => execFile(process.execPath, [join(root, "scripts/load-scans.ts"), ...flags],
+      { cwd: root, env: { ...env, ...overrides }, timeout: 60000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+        if (error && typeof error.code !== "number") return reject(error);
+        resolve({ code: typeof error?.code === "number" ? error.code : 0, stdout, stderr });
+      }));
+  }
+  function recordText() { return existsSync(recordPath) ? readFileSync(recordPath, "utf8") : ""; }
+  function saved() { return recordText().trim().split("\n").filter(Boolean).map(line => JSON.parse(line)); }
+  function writeRecord(text: string) { mkdirSync(dirname(recordPath), { recursive: true }); writeFileSync(recordPath, text); }
+  return { ...storage, dir, env, args, invoke, records, inputs, pagesPath, manifestPath, recordPath, recordText, saved,
+    writeRecord, marker: join(dir, "cred-ran"), key: (position = 1) => `/stillalone-scans-${environment}/scans/us-bluebook/100/p${String(position).padStart(3, "0")}` };
 }

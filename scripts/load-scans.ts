@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,22 +8,16 @@ import { parseArgs } from "node:util";
 import { createRequire } from "node:module";
 import { parseDocument } from "yaml";
 import { effectivePage, validatePageList, type PageList } from "../src/registry/validate.ts";
+import { ACCOUNT_ID, LoaderError, endpointOverride, fail, pageId, runCopies, safeFetch, sha256, stagingClient, type Client } from "./blue-book.ts";
 
-const ACCOUNT_ID = "bce2723632624f142068cc982049c38c";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const productionRefusal = "Production scan uploads outside Blue Book wait for the launch rehearsal.";
 type Environment = "staging" | "production";
 type Row = { number: number; file: string; url: string; source: string; pages: string; held: string; checked: string };
 type Image = { page: number; body: Buffer; fingerprint: string; contentType: string; copy?: "page" | "small" };
-type Client = { fetch(url: string, init?: RequestInit): Promise<Response> };
-// Only messages composed here may reach stderr: subprocess and HTTP errors can contain secrets or signed URLs.
-class LoaderError extends Error {}
-function fail(message: string): never { throw new LoaderError(message); }
 function rowFail(row: Row, message: string): never { fail(`row ${row.number} (${row.file}): ${message}`); }
-function sha256(bytes: Buffer | string) { return createHash("sha256").update(bytes).digest("hex"); }
 function repository(env: Environment) { return `stillaloneorg/${env === "staging" ? "index-staging" : "index"}`; }
 function listPath(project: string, file: string) { return `projects/${project}/${file}.yaml`; }
-function pageId(page: number) { return `p${String(page).padStart(3, "0")}`; }
 
 function argumentsForRun() {
   let values;
@@ -61,16 +55,6 @@ function argumentsForRun() {
 }
 type Options = ReturnType<typeof argumentsForRun>;
 
-function endpointOverride(name: string, fallback: string) {
-  const value = process.env[name];
-  if (value === undefined) return fallback;
-  try {
-    const url = new URL(value);
-    if (["http:", "https:"].includes(url.protocol) && ["localhost", "127.0.0.1"].includes(url.hostname)
-      && !url.username && !url.password && !url.search && !url.hash) return value.replace(/\/$/, "");
-  } catch {}
-  fail(`${name} must use localhost or 127.0.0.1 over HTTP(S)`);
-}
 function git(checkout: string, ...args: string[]) {
   try {
     return execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
@@ -450,22 +434,6 @@ function printPlan(plans: Plan[]) {
     if (plan.yaml !== plan.original) console.log(`write ${plan.path}`);
   }
 }
-async function stagingClient(api: string): Promise<Client> {
-  let token: string;
-  try { token = execFileSync("cred", ["get", "stillalone/cloudflare-r2/staging/site"], { encoding: "utf8", stdio: "pipe" }).trim(); }
-  catch { fail("Could not read the staging R2 credential"); }
-  if (!token || /[\x00-\x1f\x7f]/.test(token)) fail("Empty or invalid staging R2 credential");
-  const response = await safeFetch(fetch, `${api}/accounts/${ACCOUNT_ID}/tokens/verify`, { headers: { Authorization: `Bearer ${token}` }, redirect: "error" });
-  if (!response.ok) { await response.body?.cancel(); fail(`Staging token verification returned HTTP ${response.status}`); }
-  let verified;
-  try { verified = await response.json(); } catch { fail("Staging token verification did not return an active token id"); }
-  if (verified?.success !== true || typeof verified.result?.id !== "string" || !verified.result.id || verified.result.status !== "active") fail("Staging token verification did not return an active token id");
-  const { AwsClient } = await import("aws4fetch");
-  return new AwsClient({ accessKeyId: verified.result.id, secretAccessKey: sha256(token), service: "s3", region: "auto", retries: 0 });
-}
-async function safeFetch(fetcher: Client["fetch"], url: string, init: RequestInit) {
-  try { return await fetcher(url, init); } catch { fail("Scan service request failed"); }
-}
 function objectUrl(options: Options, endpoint: string, file: string, page: number) {
   return `${endpoint.replace(/\/$/, "")}/stillalone-scans-${options.env}/scans/${options.project}/${encodeURIComponent(file)}/${pageId(page)}`;
 }
@@ -619,6 +587,7 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
 }
 
 async function run() {
+  if (process.argv.slice(2).some(arg => arg === "--copies" || arg.startsWith("--copies="))) { await runCopies(process.argv.slice(2)); return; }
   const start = performance.now(), options = argumentsForRun();
   const { api, endpoint } = checkTarget(options);
   const main = checkCheckout(options.checkout);
