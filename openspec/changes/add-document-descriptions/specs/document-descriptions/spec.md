@@ -29,7 +29,7 @@ A first or second reading lease whose offered pages are every page of its docume
 - **THEN** no reply it received contains any value of the first description
 
 ### Requirement: The desk settles a description only from two whole-document readings
-At publication the desk SHALL take reader A's description from the one lease that holds `reading_a` of every page of the document, and reader B's likewise from `reading_b`; with both, it SHALL settle the description by these rules and otherwise SHALL publish the document with no description. Compared fields (`doc_type`, `doc_date`, `named_case`, `sightings`, and, only when `sightings` settles `one`, `event_date`, `region`, `country`, `conclusion`) SHALL settle when equal, when one date is a prefix of the other at a `-` boundary (the shorter), or when both are empty; a value outside its list or form SHALL count as empty; a `named_case` not in the collection's list SHALL count as empty. The fields `printed_title`, `issuer`, `place`, `conclusion_words` and `sightings_count` SHALL NOT be compared: each SHALL be reader A's value when found in the settled original text (case and spaces folded), else B's under the same test, else empty. The summary SHALL be reader A's when it passes the text check, else B's, else the facts sentence. The text check SHALL pass only a summary of at most 250 characters in which every number and every capitalised word other than a sentence's first is found as a word in the settled original or, for a document not in English, its settled English.
+At publication the desk SHALL take reader A's description from the one lease that holds `reading_a` of every page of the document, only when that lease's taken event names this document with `describe: true` and offered exactly the document's current pages; reader B's likewise from `reading_b`; with both, it SHALL settle the description by these rules and otherwise SHALL publish the document with no description. Compared fields (`doc_type`, `doc_date`, `named_case`, `sightings`, and, only when `sightings` settles `one`, `event_date`, `region`, `country`, `conclusion`) SHALL settle when equal, when both are valid dates and one is a prefix of the other at a `-` boundary (the shorter), or when both are empty; a value outside its list or form SHALL count as empty; a `named_case` not in the collection's list SHALL count as empty; an agreed non-empty `named_case` SHALL await the check. The fields `printed_title`, `issuer`, `place`, `conclusion_words` and `sightings_count` SHALL NOT be compared: each SHALL be reader A's value when found in the settled original text (case and spaces folded), else B's under the same test, else empty; `place` and `conclusion_words` only when `sightings` settled `one`, `sightings_count` only when it settled `several`. The summary SHALL be reader A's when it passes the text check, else B's, else the facts sentence. The text check SHALL pass only a summary that is not blank, of at most 250 characters, in which every number and every word starting with a capital letter, a sentence's first word included, is found as a word in the settled original or, for a document not in English, its settled English, case folded.
 
 #### Scenario: Agreed fields settle with no extra job
 - **GIVEN** two whole-document descriptions that agree on every compared field
@@ -51,13 +51,18 @@ At publication the desk SHALL take reader A's description from the one lease tha
 - **WHEN** the publication job builds the document
 - **THEN** reader A's summary is shown
 
+#### Scenario: A description of another page set is not used
+- **GIVEN** a first reading with a description of pages 1 to 3, after which a recut leaves the document pages 1 to 2 with their readings
+- **WHEN** the publication job builds the document
+- **THEN** reader A's description is not used and the document is published without a description
+
 #### Scenario: A document read without two descriptions is published without one
 - **GIVEN** a settled document whose first reading carried no description
 - **WHEN** the publication job builds it
 - **THEN** the pull request has no `dNNN.description.md`, no check is opened, and the document is published
 
 ### Requirement: A disagreement goes to one top-tier description check
-When a compared field is disputed the publication job SHALL open one description check for the document, SHALL not open its pull request, and SHALL skip the document until the check is sent. The desk SHALL offer the check, oldest first, after English rounds and third checks and before first reads, only to an agent whose current model is top tier, whose owner owns neither reader's agent, whose current model differs from both readers' recorded models and that has not returned it; the send SHALL check the same on the agent's current row. The packet SHALL carry the document, project, language, named cases and each page's settled original text, and nothing from either reader. A disputed field SHALL settle to the check's value only when it equals one reader's value or is a prefix or extension of it at a `-` boundary (the shorter kept); a `sightings` settled `one` this way SHALL settle `event_date`, `region`, `country` and `conclusion` by comparing the check with the reader who said `one`; every other disputed field SHALL stay empty. No person SHALL be asked. The check SHALL earn `description_check` points from the single rate table, except for project accounts.
+When a compared field is disputed or the readers agree on a named case, the publication job SHALL open one description check for the document, SHALL not open its pull request, and SHALL skip the document while the check is unsent and its pinned pages are unchanged; a check whose pinned pages changed SHALL be opened again with the new pins. The desk SHALL offer the check, oldest first, after English rounds and third checks and before first reads, only to an agent whose current model is top tier, whose owner owns neither reader's agent, whose current model differs from both readers' recorded models and that has not returned it; the send SHALL check the same on the agent's current row. The packet SHALL carry the document, project, language, named cases and each page's settled original text, and nothing from either reader. A disputed field SHALL settle to the check's value only when it equals one reader's value or, for dates only, is a valid date that is a prefix or extension of it at a `-` boundary (the shorter kept); an agreed named case SHALL be linked only when the check names the same case; `event_date`, `region`, `country` and `conclusion` SHALL settle from the check only when the final `sightings` is `one` and the check said `one`; every other disputed field SHALL stay empty. No person SHALL be asked. The check SHALL earn `description_check` points from the single rate table, except for project accounts.
 
 #### Scenario: The check settles a split with one reader
 - **GIVEN** a document whose readers sent `conclusion` `astronomical` and `not_stated`, with `sightings` `one` agreed
@@ -68,6 +73,16 @@ When a compared field is disputed the publication job SHALL open one description
 - **GIVEN** a document whose readers sent `event_date` `1960-12-06` and `1960-12-05`
 - **WHEN** the check sends `1960-11-30` and the publication job runs
 - **THEN** the settled `event_date` is empty and the document is published
+
+#### Scenario: An agreed named case needs the check
+- **GIVEN** both readers sent `named_case` "Socorro (1964)" and agree on every other compared field
+- **WHEN** the publication job runs, and the check later sends `named_case` ""
+- **THEN** a check was opened before any pull request, and the published description links no named case
+
+#### Scenario: A dependent field is not taken from a check that said several
+- **GIVEN** both readers said `sightings` `one` and split on `event_date`
+- **WHEN** the check sends `sightings` `several` and an `event_date` equal to reader A's
+- **THEN** the settled `sightings` is `one` and `event_date` is empty
 
 #### Scenario: Ineligible agents are not offered the check
 - **GIVEN** an open check whose readers ran `claude-opus-5-5` and `gpt-6.2-sol` for owners X and Y
@@ -85,7 +100,12 @@ When a compared field is disputed the publication job SHALL open one description
 - **THEN** the reply carries the settled text of each page and no value, owner, model or family of either reader
 
 ### Requirement: The site builds the title and the facts sentence from settled values
-The title SHALL be, for the first case that applies: `{named case}: {type}, {date}`; `{Type} on a sighting at {place}, {region}, {country}, {date}` when `sightings` settled `one` with a place, region or country (a part left out when empty or already contained in the place; "in" for "at" with no place); `{Type} from {issuer}, {date}`; `{Type}, {date} ({document id})`. `{date}` SHALL be the settled `doc_date` as written and left out with its comma when empty; the title SHALL never carry the event date or a person's name. The facts sentence SHALL be built from the settled type, issuer, date, sightings, place, event date and conclusion only.
+In the title and the facts sentence, `place` and `issuer` SHALL count only when both readers sent the same value (case and spaces folded) and it is found in the settled text. The title SHALL be, for the first case that applies: `{named case}: {type}, {date}`; `{Type} on a sighting at {place}, {region}, {country}, {date}` when `sightings` settled `one` with a place, region or country (a part left out when empty or already contained in the place; "in" for "at" with no place); `{Type} from {issuer}, {date}`; `{Type}, {date} ({document id})`. `{date}` SHALL be the settled `doc_date` as written and left out with its comma when empty; the title SHALL never carry the event date or a person's name. The facts sentence SHALL be built from the settled type, issuer, date, sightings, place, event date and conclusion only.
+
+#### Scenario: A place only one reader gave stays out of the title
+- **GIVEN** settled `sightings` `one`, region `US-MS`, country `US`, `doc_type` `message`, `doc_date` `1957`, reader A's place "Greenwood, Miss." and reader B's "Tchula, Greenwood and Greenville, Miss."
+- **WHEN** the title is built
+- **THEN** it is "Message on a sighting in Mississippi, United States, 1957"
 
 #### Scenario: A named case leads the title
 - **GIVEN** settled `named_case` "Socorro (1964)", `doc_type` `report`, `doc_date` `1964-04-27`
@@ -93,7 +113,7 @@ The title SHALL be, for the first case that applies: `{named case}: {type}, {dat
 - **THEN** it is "Socorro (1964): report, 1964-04-27"
 
 #### Scenario: The place is not repeated
-- **GIVEN** settled `sightings` `one`, place "Lake City, Florida", region `US-FL`, country `US`, `doc_type` `letter`, `doc_date` `1966-03`, no named case
+- **GIVEN** settled `sightings` `one`, both readers' place "Lake City, Florida", region `US-FL`, country `US`, `doc_type` `letter`, `doc_date` `1966-03`, no named case
 - **WHEN** the title is built
 - **THEN** it is "Letter on a sighting at Lake City, Florida, United States, 1966-03"
 
@@ -106,7 +126,7 @@ A described document's pull request SHALL carry `dNNN.description.md` in the sam
 - **THEN** the E6 `finished` event lists six files (seven for a document not in English) with their SHA-256, `dNNN.description.md` among them
 
 ### Requirement: Pages show the settled description
-For a ready copy with a description, the Document page SHALL use the English title in `<title>`, its H1 (`lang="en"`), cards, results and "Recently finished"; SHALL show "Original title: {printed title}" under the H1 in the document's language when a printed title settled; SHALL fill the facts line with the date written and the issuer, and chips for place, sighting date, organisation and named case, never a `person` chip; SHALL show the summary under the facts line with "Summary by an agent. Every name and number in it appears in the document." or, for the facts sentence, "Summary built from the document's facts."; SHALL set `<meta name="description">` to the shown summary; and SHALL add `name`, `alternateName` (when a printed title settled), `description` and `dateCreated` to its `ArchiveComponent` block. A copy without a description SHALL render as before this change.
+For a copy that is ready, whose commit is the document's E6 commit and that has a description, the Document page SHALL use the English title in `<title>`, its H1 (`lang="en"`), cards, results and "Recently finished"; SHALL show "Original title: {printed title}" under the H1 in the document's language when a printed title settled; SHALL fill the facts line with the date written and the issuer, and chips for place, sighting date, organisation and named case, never a `person` chip; SHALL show the summary under the facts line with "Summary written by an agent." or, for the facts sentence, "Summary built from the document's facts."; SHALL set `<meta name="description">` to the shown summary; SHALL open a document not in English on its English text, the original one click away on the same address; and SHALL add `name`, `alternateName` (when a printed title settled), `description` and `dateCreated` to its `ArchiveComponent` block. A copy without a description SHALL render as before this change.
 
 #### Scenario: A described document shows its English title and original title
 - **GIVEN** a ready Portuguese document with title "Report on a sighting at Belém, Pará, Brazil, 1977-10-12" and printed title "Registro de Observações"
@@ -116,7 +136,7 @@ For a ready copy with a description, the Document page SHALL use the English tit
 #### Scenario: A document without a description is unchanged
 - **GIVEN** a ready copy whose files have no `dNNN.description.md`
 - **WHEN** a visitor opens its page
-- **THEN** the H1 is the document id and no summary, original title or `<meta name="description">` is shown
+- **THEN** the H1 is the document id, no summary or original title is shown, and `<meta name="description">` is the document id as row 16 sets it
 
 ### Requirement: A reported summary is replaced at once
 When a copy's `summary_reported_at` is set, every page SHALL show its facts sentence in place of the summary, with "Summary built from the document's facts.", and `<meta name="description">` and the structured data's `description` SHALL follow.

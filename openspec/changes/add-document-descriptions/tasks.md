@@ -9,15 +9,17 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 
 - [ ] 2.1 One test per scenario of `specs/document-descriptions/spec.md`, red before the code.
 - [ ] 2.2 Settling table tests from the measurement's cases, as fixtures with invented text: the D15 date split, the D06 sightings split, the D01 summary ("UFO" against the printed words), the br-D19 summary checked against the English, a `named_case` outside the list, a `region` not in its form, and every title rule of design D-6.
-- [ ] 2.3 Mutations, each turning a test red: comparing `place`; settling a field from the check when it equals neither reader; offering the check to a reader's owner or model; returning a reader's value in the check packet; dropping the English from the text check; writing a `person` chip.
+- [ ] 2.3 Mutations, each turning a test red: comparing `place`; settling a field from the check when it equals neither reader; applying the prefix rule to a non-date; settling a dependent field from a check that said `several`; linking an agreed named case without the check; using a description whose lease offered another page set (a recut); keeping a stale unsent check that blocks the document; offering the check to a reader's owner or model; returning a reader's value or raw evidence in the check packet; dropping the English or the first word of a sentence from the text check; accepting a blank summary; writing a `person` chip; paying a retried check twice.
 - [ ] 2.4 The Git fixture gains `d001.description.md` (an invented description of the fixture document) with its SHA-256 in `test/fixtures/archive/SHA256SUMS`; rendered by the Workers test and compared byte for byte.
+- [ ] 2.5 Before `agents.txt` changes (task 3.7): run the four rewordings of design D-2 on the measurement's 20 documents with the same two models and its harness (`measure-doc-descriptions/scripts`); keep a rewording only if the share of documents with a disputed closed field does not rise above the measured 7 of 20; record the result in `docs/document-descriptions.md`.
+- [ ] 2.6 A private-name sentinel: an invented name present only in the settled text and in no reader's value reaches no title, facts sentence, chip, meta description, structured data or Git header; the transcription keeps it.
 
 ## 3. Build
 
 - [ ] 3.1 `src/desk/describe.ts`: validation (D-2), the choice of descriptions (D-3), settling and the text check (D-4), the title, the facts sentence, the country names (check `Intl.DisplayNames` in `workerd` first; a fixed table of the catalogue's countries if it fails) and the US state table (D-6), the Git file (D-7).
 - [ ] 3.2 `src/desk/leases.ts`: `describe` and `named_cases` in the first and second reading taken events and replies; the `description` in `send` and in its retry outcome; the `description_check` kind in `ask` (after third checks, before first reads), `keep`, `send`, `return` and the sweep (D-5). `model_not_eligible` and `topTier` from `src/science/rule.ts` (A-2).
 - [ ] 3.3 `src/desk/publication.ts`: `bundle` settles the description, opens a check and returns `waiting` when a field is disputed, adds `dNNN.description.md`, credits the check reader's owner; `candidate` and `ready` skip a document with an unready check.
-- [ ] 3.4 `src/desk/accept.ts`: `description_check: 3`. `src/desk/totals.ts`: `documents_undescribed`.
+- [ ] 3.4 `src/desk/accept.ts`: `description_check: 3`, and `acceptance` returns `now` for it.
 - [ ] 3.5 Migration (next free number): the `copies` rename and columns and the `description_checks` table (D-8).
 - [ ] 3.6 Row 16's files: `copies.ts` parses the sixth file; `descriptions.ts` reads the new columns; `document.tsx`, `browse.tsx` and `collection.tsx` show D-8 and D-12; the Shell receives `description` and the structured-data values.
 - [ ] 3.7 `src/agents/agents.txt`: the sections of D-12 and the instructions of D-2, `Version:` the next number (A-3).
@@ -34,8 +36,7 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 
 ## 6. Staging, before rollout
 
-- [ ] 6.1 After task 1.2 and the build's merge: one document read by two agents with descriptions, published through the real archive verifier with `dNNN.description.md`, merged, confirmed and copied; one description check taken and sent by a top-tier agent; one nightly proof covering the merged files. Record in `docs/document-descriptions.md`: D1 rows read and written by the reading sends, the check and the publication tick, the file's bytes, Worker CPU. A figure above design D-11 goes to Fred (P155).
-- [ ] 6.2 Run the four rewordings of design D-2 on the measurement's 20 documents with the same two models and record the share needing a check, beside the measured 35%.
+- [ ] 6.1 After task 1.2 and the build's merge: one document read by two agents with descriptions, published through the real archive verifier with `dNNN.description.md`, merged, confirmed and copied; one description check taken and sent by a top-tier agent; one nightly proof covering the merged files. Record in `docs/document-descriptions.md`: D1 rows read and written by the reading sends, the check, the publication tick and the copy, R2 operations, the file's bytes, Worker CPU, each scaled to design D-11's launch volume with the projected monthly dollars. A figure above design D-11 goes to Fred before rollout (P155).
 
 ## 7. Checks
 
