@@ -771,7 +771,7 @@ describe("art", () => {
   const placements = ["card", "ticket", "tile", "opened", "mini"] as const;
   const module = import("../src/home/art");
   const sources = import.meta.glob<string>([
-    "../src/home/art.tsx", "../public/assets/home/v1/art.css", "../public/assets/v4/tokens.css",
+    "../src/home/art.tsx", "../public/assets/home/v1/art.css", "../public/assets/v5/tokens.css",
   ], { query: "?raw", import: "default", eager: true });
   const attributes = (html: string, name: string) =>
     Array.from(html.matchAll(new RegExp(`\\b${name}="([^"]*)"`, "g")), m => m[1]);
@@ -897,7 +897,7 @@ describe("art", () => {
   });
 
   it("defines every drawing variable in the light and dark token palettes", () => {
-    const tokens = sources["../public/assets/v4/tokens.css"];
+    const tokens = sources["../public/assets/v5/tokens.css"];
     const declarations = (body: string) => Object.fromEntries(
       Array.from(body.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+)/g), m => [m[1], m[2].trim()]),
     );
@@ -2310,7 +2310,7 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v4/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v1/home.css",
+        "/assets/v5/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v1/home.css",
       ]));
       expect((await homeElements(html, "script[src]")).map(el => el.attrs.src)).toEqual([
         "/assets/static-pages/v2/pages.js", "/assets/home/v1/shelf.js",

@@ -18,7 +18,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Change | File |
 | --- | --- |
 | Health response and indexing header | `src/index.tsx` |
-| Design tokens | `public/assets/v4/tokens.css` (`v1` to `v3` stay for cached pages; `v4` adds the row 23 drawing colours) |
+| Design tokens | `public/assets/v5/tokens.css` (`v1` to `v4` stay for cached pages; `v4` adds the row 23 drawing colours, `v5` the Document's "Finished" chip text, `--finished-text`) |
 | Site stylesheet and font faces | `public/assets/v3/site.css` (`public/assets/v2/site.css` stays for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |

@@ -118,7 +118,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v4/tokens.css", "/assets/v3/site.css",
+    "/assets/v5/tokens.css", "/assets/v3/site.css",
   ]));
   expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
@@ -196,7 +196,7 @@ describe("shell render", () => {
         '<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>' +
         `<title>${title} · Still Alone</title>` +
         '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
-        '<link rel="stylesheet" href="/assets/v4/tokens.css"/><link rel="stylesheet" href="/assets/v3/site.css"/></head>',
+        '<link rel="stylesheet" href="/assets/v5/tokens.css"/><link rel="stylesheet" href="/assets/v3/site.css"/></head>',
       );
     }
   });
@@ -430,11 +430,11 @@ it("Eggs live only in the files the table lists", async () => {
 const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
-const tokensPath = "../public/assets/v4/tokens.css";
+const tokensPath = "../public/assets/v5/tokens.css";
 const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/archive/v1/archive.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/archive/v1/archive.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -499,6 +499,7 @@ function checkContrast(tokens: Record<string, string>, theme: string) {
     for (const bg of ["--page", "--surface", "--band", "--tint"]) check(fg, bg);
   }
   for (const bg of ["--action", "--action-hover", "--action-press"]) check("--on-action", bg);
+  for (const bg of ["--page", "--surface"]) check("--finished-text", bg);
 }
 
 function checkFonts(site: string) {
@@ -605,7 +606,7 @@ describe("raw colour", () => {
     }
     checkFiles();
     for (const [file, css] of Object.entries(cssFiles)) {
-      if (!/\/v[1-4]\/tokens\.css$/.test(file)) expect(rawColours(file, css), file).toEqual([]);
+      if (!/\/v[1-5]\/tokens\.css$/.test(file)) expect(rawColours(file, css), file).toEqual([]);
     }
   });
 });
