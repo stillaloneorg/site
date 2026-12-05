@@ -196,6 +196,15 @@ it("forwards desk vote fields and validates reasons and marked wording before wr
     .toEqual({ status: "bad_submission", field: "reason" });
 });
 
+it("closes an uncertain answer equal to the published words with no pending change", async () => {
+  const doc = await published(environment, "en", "marked", true, "Paper [illegible]");
+  expect(await file({ ...doc, proposal: "Paper copper" })).toMatchObject({ status: "filed", report: "D-0002" });
+  for (const n of [0, 1]) { const job = await take(n, "marked"); await vote("review-" + n, job.lease, "uncertain", "Paper [illegible]"); }
+  expect((await rows("SELECT state, outcome, changes FROM disputes WHERE id = 2"))[0]).toEqual({ state: "closed", outcome: "uncertain", changes: 0 });
+  expect(JSON.parse(String((await rows("SELECT detail FROM events WHERE kind = 'dispute' AND action = 'closed' AND item = '2'"))[0].detail)))
+    .toMatchObject({ outcome: "uncertain", wording: "Paper [illegible]", changes: 0 });
+});
+
 it("closes equal votes and matching third answers, compares uncertain wording exactly, and sends unmatched thirds to people", async () => {
   const cases = [
     ["keep", null, "keep", null, null, "kept"],

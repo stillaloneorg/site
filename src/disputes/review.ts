@@ -133,7 +133,13 @@ function award(db: D1Database, key: string, work: Work, action: "closed") {
 }
 
 // Both callers insert the vote first. Everything derived from it stays in that same batch.
-function voteEffects(db: D1Database, key: string, report: number, personVote: boolean) {
+// An uncertain answer that marks the words back to the published ones changes nothing (spacing within a line ignored).
+function unchanged(answer: Answer, filed: Filed) {
+  const lines = (text: string) => text.split("\n").map(line => line.trim().split(/\s+/).join(" ")).join("\n");
+  return answer.choice === "uncertain" && lines(answer.wording!) === lines(filed.before);
+}
+
+function voteEffects(db: D1Database, key: string, report: number, personVote: boolean, same: boolean) {
   const closes = personVote ? "1" : `(v.detail ->> '$.place' = 2 AND ${equalVote("v", "one")})
     OR (v.detail ->> '$.place' = 3 AND (${equalVote("v", "one")} OR ${equalVote("v", "two")}))`;
   const closeKey = "closed:" + report;
@@ -157,12 +163,12 @@ function voteEffects(db: D1Database, key: string, report: number, personVote: bo
           'outcome', CASE v.detail ->> '$.choice' WHEN 'accept' THEN 'accepted' WHEN 'keep' THEN 'kept' ELSE 'uncertain' END,
           'wording', CASE v.detail ->> '$.choice' WHEN 'accept' THEN f.detail ->> '$.proposal'
             WHEN 'uncertain' THEN v.detail ->> '$.wording' END,
-          'changes', CASE WHEN v.detail ->> '$.choice' = 'keep' THEN 0 ELSE 1 END),
+          'changes', CASE WHEN v.detail ->> '$.choice' = 'keep' OR ?4 THEN 0 ELSE 1 END),
           CASE WHEN v.detail ->> '$.choice' = 'accept' THEN
             CASE WHEN f.detail ->> '$.remove' = 1 THEN '{"verdict":"accept","remove":true}' ELSE '{"verdict":"accept"}' END ELSE '{}' END)
       FROM disputes d JOIN events f ON f.id = d.filed JOIN events v ON v.kind = 'dispute' AND v.idem_key = ?1
       JOIN events one ON one.id = d.vote_1 LEFT JOIN events two ON two.id = d.vote_2
-      WHERE d.id = ?3 AND (${closes})`).bind(key, closeKey, report),
+      WHERE d.id = ?3 AND (${closes})`).bind(key, closeKey, report, same ? 1 : 0),
     db.prepare(`UPDATE disputes SET state = 'closed', outcome = e.detail ->> '$.outcome', changes = e.detail ->> '$.changes',
       closed = e.id, closed_at = e.at FROM events e WHERE disputes.id = ?1 AND e.kind = 'dispute' AND e.idem_key = ?2`)
       .bind(report, closeKey),
@@ -228,7 +234,7 @@ export async function sendDispute(db: D1Database, agent: string, lease: string, 
           l.collection, l.document, l.id, '{}' FROM events v JOIN leases l ON l.id = ?1
         WHERE v.kind = 'dispute' AND v.idem_key = 'vote:' || ?1`).bind(lease),
       db.prepare(endLease).bind(lease),
-      ...voteEffects(db, key, row.id, false),
+      ...voteEffects(db, key, row.id, false, unchanged(answer, filed)),
     ]);
   } catch (error) {
     if (!refusedGuard(error)) throw error;
@@ -291,7 +297,7 @@ export async function decideDispute(db: D1Database, input: PersonDecision) {
           json_object('report', d.id, 'place', 3, 'choice', ?7, 'wording', ?8, 'reason', ?9, 'third', ?3, 'lang', ?4)
         ${from} RETURNING id, at`)
         .bind(report, input.person, input.third, lang, key, input.decision, answer.choice, answer.wording, answer.reason),
-      ...voteEffects(db, key, report, true),
+      ...voteEffects(db, key, report, true, unchanged(answer, base)),
     ]);
   } catch (error) {
     if (!refusedGuard(error)) throw error;

@@ -10,12 +10,12 @@ export function person(id: string) {
   return db.prepare("INSERT INTO people (id, joined_at) VALUES (?, 0)").bind(id).run();
 }
 
-export async function published(environment: ReturnType<typeof testEnv>, language = "en", collection = "paper", finished = true) {
+export async function published(environment: ReturnType<typeof testEnv>, language = "en", collection = "paper", finished = true, first = "Paper copper") {
   const fixtures = translationFixtures(() => environment);
   const source = await fixtures.project(collection, language);
   const doc = await fixtures.document(source, 1, 1);
   const page = doc.pages[0];
-  const added = await fixtures.addPage(page, ["Paper copper\nColour blue\n\nLast line", "Paper copper\nColour green\n\nLast line"], 1);
+  const added = await fixtures.addPage(page, [first + "\nColour blue\n\nLast line", first + "\nColour green\n\nLast line"], 1);
   await decideLine(db, { line: String(added.lines[0].id), decision: collection + "-settled", person: "settler",
     answer: "a", at: 110 });
   if (language !== "en") {
