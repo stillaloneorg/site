@@ -253,9 +253,12 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     ? "/sightings/place/us/" + row.region!.slice(3).toLowerCase() : "";
   const casePath = row.named_case ? "/cases/" + caseSlug(row.named_case) : "";
   // The third path chooses the state when it exists, otherwise its country.
-  const browsePaths = new Set((await c.env.DB.prepare(`SELECT path FROM browse_pages WHERE path IN
-    (?, ?, coalesce((SELECT path FROM browse_pages WHERE path = ?), ?))`)
-    .bind(yearPath, casePath, statePath, countryPath).all<{ path: string }>()).results.map(row => row.path));
+  let browsePaths = new Set<string>();
+  try {
+    browsePaths = new Set((await c.env.DB.prepare(`SELECT path FROM browse_pages WHERE path IN
+      (?, ?, coalesce((SELECT path FROM browse_pages WHERE path = ?), ?))`)
+      .bind(yearPath, casePath, statePath, countryPath).all<{ path: string }>()).results.map(row => row.path));
+  } catch { /* A failed read leaves the chips unlinked. */ }
   const tagLink = (kind: string, text: string) => {
     if (kind === "organisation" || kind === "person") return "/archive?" + new URLSearchParams({ q: text });
     const target = kind === "date" ? yearPath : kind === "case" ? casePath : browsePaths.has(statePath) ? statePath : countryPath;

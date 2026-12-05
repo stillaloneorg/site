@@ -457,8 +457,11 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
         ORDER BY finished_at DESC, document DESC LIMIT 1`).first<Pick<CopyRow, "document" | "commit">>() ?? undefined;
     } catch { copies = null; }
   }
-  const browsePaths = new Set((await db.prepare("SELECT path FROM browse_pages WHERE path = ? OR kind = ?")
-    .bind("/sightings", "case").all<{ path: string }>()).results.map(row => row.path));
+  let browsePaths = new Set<string>();
+  try {
+    browsePaths = new Set((await db.prepare("SELECT path FROM browse_pages WHERE path = ? OR kind = ?")
+      .bind("/sightings", "case").all<{ path: string }>()).results.map(row => row.path));
+  } catch { /* A failed read shows no Sightings links. */ }
   const band = await Band({ c, newest, failed: copies === null });
   const result = search ? await searchArchive(db, url) : null;
   const results = result && await Results({ c, url, finished: readyCount, zero: finished === 0, years: facets.years, projects, result });

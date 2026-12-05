@@ -981,6 +981,26 @@ describe("Sightings pages and their incoming links", () => {
     expect((await elements(html, "span.tg")).map(el => el.text)).toEqual(["dateLabel date", "placeLabel place", "caseLabel case"]);
   });
 
+  // Mutation: archiveBrowse or archiveDocument lets a failed browse_pages read answer 500.
+  it("A failed browse read leaves Archive and Document pages up without Sightings links", async () => {
+    await page("/sightings", { kind: "hub", value: "" });
+    await page("/sightings/year/1952", { kind: "year", value: "1952" });
+    const prepare = db.prepare.bind(db);
+    const failing = () => vi.spyOn(db, "prepare").mockImplementation(sql => !sql.includes("FROM browse_pages") ? prepare(sql)
+      : { bind: () => ({ all: async () => { throw new Error("Invented read failure"); } }) } as unknown as D1PreparedStatement);
+    // Archive first: this suite's copies carry no holder country, which the Archive shelf needs.
+    let spy = failing();
+    try { expect(await links(await body("/archive?by=case"), 'a.door[href="/sightings"]')).toEqual([]); } finally { spy.mockRestore(); }
+    const document = await copy(1);
+    await db.prepare("UPDATE copies SET tags = ? WHERE document = ?").bind(JSON.stringify([{ kind: "date", text: "Label date" }]), document).run();
+    spy = failing();
+    try {
+      const html = await body("/archive/" + document);
+      expect(await links(html, "a.tg")).toEqual([]);
+      expect((await elements(html, "span.tg")).map(el => el.text)).toEqual(["dateLabel date"]);
+    } finally { spy.mockRestore(); }
+  });
+
   // Mutation: browsePage orders cards itself, reads documents outside the stored list, or reads cards or collection titles per document.
   it("A browse view reads one summary row and one stored list then only its documents in the stored order", async () => {
     await page(countryPath, { documents: 3 });
