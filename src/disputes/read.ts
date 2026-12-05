@@ -2,10 +2,10 @@ import { settledPage } from "../desk/settle";
 import { publishedRights } from "./passage";
 import { parseRef, reportRef } from "./ref";
 
-// TODO(row 18 copy): mark and other have no labels in the two drawings or the requested design sections; show a gap.
+// The labels of design.md's kinds table, as document-report.html draws them.
 export const kinds: Record<string, string> = {
   misread: "A word or passage was read wrongly", missing: "Text is missing", extra: "There is text that is not on the page",
-  meaning: "The translation changes the meaning",
+  mark: "A mark is wrong", other: "Something else about this passage", meaning: "The translation changes the meaning",
 };
 export const choices: Record<string, string> = { accept: "Accept the change", keep: "Keep the text", uncertain: "Mark as uncertain", cannot_tell: "Could not tell" };
 export const outcomes: Record<string, string> = { accepted: "Change accepted", kept: "Text kept", uncertain: "Marked uncertain", overtaken: "Overtaken" };

@@ -3,7 +3,7 @@ import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
 import { randomId, type AccountEnv } from "../accounts/session";
 import { languages } from "../desk/flags";
-import { reviewPage } from "../desk/review";
+import { PageIcon, reviewPage, ZoomIcon } from "../desk/review";
 import { readTotals } from "../desk/totals";
 import { AnonymousAnswer, ComparedWording, DecisionCard, DisputeChip, DisputeError, DisputeIcon, type Draft } from "./components";
 import { additions, answers, kinds, outcomes, passageRef, queue, queueUrl, report, sourceLanguages, sourcePage, utc, type Claim, type Report } from "./read";
@@ -21,7 +21,7 @@ function Ends({ totals }: { totals: Totals }) {
   const count = totals.values.disputes_last;
   const ending = ["accepted", "kept", "uncertain", "overtaken"];
   const complete = ending.every(outcome => totals.values["disputes_last_" + outcome] !== null);
-  return <div class="ends"><div class="lbl">How the last {count === 1 ? "one" : format(count)} ended</div>
+  return <div class="ends"><div class="lbl">How the last {count === 1 ? "one" : format(count === 0 ? 50 : count)} ended</div>
     {count === 0 ? <p class="ends-none">No decisions yet</p> : <>
       {count !== null && count > 0 && complete && <div class="ends-bar" aria-hidden="true">{ending.map(outcome => <i class={"e-" + outcome} style={"width:" + (totals.values["disputes_last_" + outcome]! / count * 100).toFixed(2) + "%"} />)}</div>}
       <div class="ends-key">{ending.map(outcome => <span><i class={"e-" + outcome} />{outcomes[outcome]} <b>{format(totals.values["disputes_last_" + outcome])}</b></span>)}</div>
@@ -58,8 +58,8 @@ async function Evidence(c: Ctx, r: Report, lang: string) {
   const scan = "/review/scan?" + new URLSearchParams({ dispute: reportRef(r.id), page: r.page, v: r.scan_sha256 ?? "", lang });
   return <div class="dv-evid" data-private><div class="scan">
     {r.scan_use !== "shown" ? <div class="dv-hold"><p>This page's scan is on the holder's site.</p>{r.holder_url && <a href={r.holder_url} rel="noopener noreferrer" target="_blank">Open page {r.holder_page} there</a>}</div>
-      : <><input type="checkbox" id="dispute-zoom" class="sr-only dispute-zoom" /><span class="scan-tag">Scan crop</span><div class="scan-vp" style={"--f:" + ((Number(r.first.slice(1)) - .5) / source.count).toFixed(3)}><img src={scan} alt="Page scan" fetchpriority="high" /></div>
-        <div class="scan-tools"><label class="tool" for="dispute-zoom">Zoom</label><button type="button" class="tool" popovertarget="dispute-whole">Whole page</button></div>
+      : <><input type="checkbox" id="dispute-zoom" class="sr-only dispute-zoom" aria-label="Zoom" /><span class="scan-tag">Scan crop</span><div class="scan-vp" style={"--f:" + ((Number(r.first.slice(1)) - .5) / source.count).toFixed(3)}><img src={scan} alt="Page scan" fetchpriority="high" /></div>
+        <div class="scan-tools"><label class="tool" for="dispute-zoom"><ZoomIcon /><span class="tl">Zoom</span></label><button type="button" class="tool" popovertarget="dispute-whole" aria-label="Whole page"><PageIcon /><span class="tl">Whole page</span></button></div>
         <div popover="auto" id="dispute-whole" class="overlay" role="dialog" aria-label="Whole page"><div class="ovl-h"><div><h2>Whole page</h2><p>{passageRef(r)}</p></div>
           <button type="button" class="ib" popovertarget="dispute-whole" popovertargetaction="hide" aria-label="Close">×</button></div>
           <div class="ovl-b"><img class="dispute-whole-image" src={scan} alt="Page scan" loading="lazy" /></div></div></>}

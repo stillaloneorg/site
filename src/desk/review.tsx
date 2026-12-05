@@ -305,11 +305,11 @@ function Topbar({ f, line }: { f: Frame; line?: OfferedLine }) {
   </div>;
 }
 
-function ZoomIcon() {
+export function ZoomIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5M11 8.5v5M8.5 11h5" /></svg>;
 }
 
-function PageIcon() {
+export function PageIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M8.5 13h7" stroke-width="2.6" opacity=".5" /><path d="M8.5 9h5M8.5 17h7" stroke-linecap="round" /></svg>;
 }
 

@@ -128,6 +128,7 @@ it("Review signed out shows its sign-in card and hides tab counts", async () => 
 it("Review empty queue has the drawn empty state and no outcomes bar", async () => {
   await publishTotals(db, now()); const html = await (await (await browser()).get("/review/disputes")).text();
   expect(html).toContain("No disputes waiting"); expect(html).toContain("No decisions yet"); expect(html).not.toContain('class="ends-bar"');
+  expect(html).toContain("How the last 50 ended");
 });
 it("Review lists one waiting report and paginates 21 reports by since and number", async () => {
   await waiting(); await publishTotals(db, now()); const who = await browser();
@@ -161,6 +162,19 @@ it("Review shows three anonymous answers only at the eligible third place", asyn
   for (const label of ["First answer", "Second answer", "Third answer", "Could not tell", "Private reviewer reason 2"]) expect(html).toContain(label);
   for (const secret of [...topTierModels, "@voter_0", "@voter_1", "@voter_2", "@filer"]) expect(html).not.toContain(secret);
   expect(html).toContain("data-private"); expect(html).toContain('name="third"');
+  // Only a marked answer carries a wording line; the scan tools carry their drawn icons.
+  expect(html).not.toContain('class="mk"');
+  expect(html).toMatch(/<label class="tool" for="dispute-zoom"><svg[^]*?<\/svg><span class="tl">Zoom<\/span><\/label>/);
+  expect(html).toMatch(/popovertarget="dispute-whole" aria-label="Whole page"><svg[^]*?<\/svg><span class="tl">Whole page<\/span>/);
+});
+it("Review strikes the removed words under an accepted removal", async () => {
+  await waiting({ first: "l4", last: "l4", kind: "extra", remove: true });
+  expect(await (await (await browser()).get("/review/disputes/D-0001")).text()).toContain('<p class="mk"><s>Last line</s></p>');
+});
+it("public and Review pages name the mark and other kinds in the design's words", async () => {
+  await file({ kind: "mark" }); await file({ first: "l2", last: "l2", kind: "other" });
+  expect(text(await (await app.request(origin + "/disputes/D-0001", {}, environment)).text())).toContain("Kind A mark is wrong");
+  expect(text(await (await app.request(origin + "/disputes/D-0002", {}, environment)).text())).toContain("Kind Something else about this passage");
 });
 it("Review English asks a source language and filters the queue to matching reports", async () => {
   const english = await published(environment, "pt", "portuguese"); await waiting({ ...english, side: "english", kind: "meaning" });
