@@ -114,14 +114,17 @@ export async function copyDocuments(env: Environment, at: number, fetchFn = fetc
           .bind(event.document).first<{ collection: string; language: string | null }>();
         const collection = metadata?.collection ?? event.collection;
         const country = collection?.split("-")[0] ?? null;
-        const attempts = await db.prepare("SELECT attempts FROM copies WHERE document = ? AND revision = 1")
-          .bind(event.document).first<number>("attempts");
+        const claim = await db.prepare("SELECT attempts, copied_at FROM copies WHERE document = ? AND revision = 1")
+          .bind(event.document).first<{ attempts: number; copied_at: number | null }>();
+        const attempts = claim?.attempts ?? null;
         try {
           await env.SCANS.put(`published/${event.document}/r1.json`, JSON.stringify({ document: event.document,
             revision: 1, commit: event.ref, files }));
         } catch { throw new Error("copy store"); }
 
-        const statements = [db.prepare("DELETE FROM passages WHERE document = ?").bind(event.document)];
+        // `document` is UNINDEXED, so this delete scans every passage. A first copy has none to remove: its batch below
+        // is atomic, so only a row that was ready before (copied_at set) can have passages.
+        const statements = claim?.copied_at != null ? [db.prepare("DELETE FROM passages WHERE document = ?").bind(event.document)] : [];
         let chunk: string[] = [], size = 2;
         function insert() {
           if (!chunk.length) return;

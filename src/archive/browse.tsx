@@ -14,13 +14,14 @@ import { parseOriginal } from "./text";
 
 type Primary = typeof catalogue.collections[number];
 type Project = { id: string; state: string; title: string; holder: string; language: string; holder_units?: string;
-  opened: number | null; shown: number };
+  opened: number | null; shown: number | null };
 type NamedCase = { name: string; year: string | number; query: string; collections: string[]; checked: string };
 type ShelfCopy = CopyRow & { pages: number; shown: number; scan: string | null; digest: string | null };
 type Progress = Record<string, number>;
 const projectMappings: Record<string, string> = mappings;
 const number = (n: number) => n.toLocaleString("en-US");
 const count = (n: number, noun: string) => `${number(n)} ${noun}${n === 1 ? "" : "s"}`;
+const countryCount = Object.keys(catalogue.countries).filter(code => code !== "INT").length;
 const countryName = (code: string) => catalogue.countries[code.toUpperCase()]?.name ?? code;
 const languageName = (code: string) => new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
 const path = (document: string) => "/archive/" + document.split("/").map(encodeURIComponent).join("/");
@@ -67,7 +68,7 @@ function State({ project, primary, progress }: { project?: Project; primary?: Pr
 
 function Tags({ project }: { project: Project }) {
   return <>{project.opened !== null && project.opened <= now() && now() - project.opened < 14 * 86400 && <span class="chip">new</span>}
-    {!project.shown && <span class="chip">Text only</span>}</>;
+    {project.shown === 0 && <span class="chip">Text only</span>}</>;
 }
 
 function OpenRows({ projects, selected, progress, failed }: { projects: Project[]; selected: string; progress: Map<string, Progress>; failed: boolean }) {
@@ -139,7 +140,7 @@ function Atlas({ projects, selected, failed }: { projects: Project[]; selected: 
       <p class="cd-k">{country.name}</p><p class="cd-n">{count(country.collections, "collection")} catalogued</p>
       <p class="cd-p">Largest: {largest(code)}</p><p class="cd-s">{failed ? "— Collection status unavailable." : `Open now · ${open(code)} of ${country.collections}`}</p></div>)}
     <p class="ph-only">Tap a circle to see its collections.</p>
-    <figcaption class="ap-strip"><span class="mono">{number(catalogue.meta.primaries)} collections · 55 countries · international bodies · {failed ? "— Collection status unavailable." : `${projects.filter(project => project.state === "open").length} open now`}</span>
+    <figcaption class="ap-strip"><span class="mono">{number(catalogue.meta.primaries)} collections · {countryCount} countries · international bodies · {failed ? "— Collection status unavailable." : `${projects.filter(project => project.state === "open").length} open now`}</span>
       <a class="link-arrow" href="/archive">Show all open</a></figcaption></figure>;
 }
 
@@ -366,11 +367,10 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   let projects: Project[] = [], registryFailed = false;
   try {
     const rows = await db.prepare(`SELECT p.id, p.state, p.data,
-      (SELECT min(opened_at) FROM files WHERE collection = p.id) AS opened,
-      (SELECT count(*) FROM units WHERE collection = p.id AND scan_use = 'shown') AS shown
+      (SELECT min(opened_at) FROM files WHERE collection = p.id) AS opened
       FROM projects p WHERE p.kind = 'collection' AND p.state IN ('open', 'paused') ORDER BY p.id`)
-      .all<{ id: string; state: string; data: string; opened: number | null; shown: number }>();
-    projects = rows.results.map(row => ({ ...JSON.parse(row.data), id: row.id, state: row.state, opened: row.opened, shown: row.shown }));
+      .all<{ id: string; state: string; data: string; opened: number | null }>();
+    projects = rows.results.map(row => ({ ...JSON.parse(row.data), id: row.id, state: row.state, opened: row.opened, shown: null }));
   } catch { registryFailed = true; }
   const progress = new Map<string, Progress>();
   if (projects.length) {
@@ -387,6 +387,8 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
         } catch { /* An unreadable collection publication leaves a gap. */ }
       }
     } catch { /* Row 23 has not supplied this table yet. */ }
+    // Shown pages come from the per-collection figures (one source, no count over units); a gap leaves the tag off.
+    for (const project of projects) project.shown = progress.get(project.id)?.pages_scan_shown ?? null;
   }
   const publication = await readPublication(db, ["documents_finished"]), finished = publication.values.documents_finished;
   let copies: ShelfCopy[] | null = null, readyCount: number | null = null;
@@ -399,19 +401,22 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
     }
   }
   try {
-    const shelf = await db.prepare(`SELECT c.*,
+    // The three copies first, then the page reads for those three only.
+    const shelf = await db.prepare(`WITH picked AS (SELECT c.* FROM copies c WHERE c.revision = 1 AND c.state = 'ready'
+      AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = c.document AND h.text_use = 'held')
+      AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused'))
+      ${dateFilters.length ? "AND " + dateFilters.join(" AND ") : ""}
+      ORDER BY c.finished_at DESC, c.document DESC LIMIT 3) SELECT c.*,
       (SELECT count(*) FROM units WHERE document = c.document) AS pages,
       (SELECT count(*) FROM units WHERE document = c.document AND scan_use = 'shown') AS shown,
       (SELECT id FROM units WHERE document = c.document AND scan_use = 'shown' ORDER BY holder_page, id LIMIT 1) AS scan,
       (SELECT scan_small_sha256 FROM units WHERE document = c.document AND scan_use = 'shown' ORDER BY holder_page, id LIMIT 1) AS digest
-      FROM copies c WHERE c.revision = 1 AND c.state = 'ready'
-      AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = c.document AND h.text_use = 'held')
-      ${dateFilters.length ? "AND " + dateFilters.join(" AND ") : ""}
-      ORDER BY c.finished_at DESC, c.document DESC LIMIT 3`).bind(...dateBindings).all<ShelfCopy>();
+      FROM picked c ORDER BY c.finished_at DESC, c.document DESC`).bind(...dateBindings).all<ShelfCopy>();
     copies = shelf.results;
     const rows = await db.prepare(`SELECT country, collection, language, date, count(*) AS n FROM copies c
       WHERE revision = 1 AND state = 'ready'
       AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = c.document AND h.text_use = 'held')
+      AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused'))
       GROUP BY country, collection, language, date`).all<{ country: string; collection: string; language: string; date: string | null; n: number }>();
     readyCount = 0;
     for (const row of rows.results) {
@@ -434,6 +439,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
     try {
       newest = await db.prepare(`SELECT document, "commit" FROM copies c WHERE revision = 1 AND state = 'ready'
         AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = c.document AND h.text_use = 'held')
+        AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused'))
         ORDER BY finished_at DESC, document DESC LIMIT 1`).first<Pick<CopyRow, "document" | "commit">>() ?? undefined;
     } catch { copies = null; }
   }
@@ -447,12 +453,12 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   })) };
   return c.html(html`<!DOCTYPE html>${<Shell title="Archive" current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
-    description="Government files on unidentified things in the sky, from 55 countries and international bodies."
+    description={`Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`}
     canonical={url.origin + "/archive"} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v1/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><svg class="drawing-defs" aria-hidden="true">{raw(illustrationDefs)}</svg>
       <section class="pg wrap" aria-labelledby="pgH"><div class="pg-band"><div class="pg-title"><h1 id="pgH">Archive</h1>
-        <p class="lead">Government files on unidentified things in the sky, from 55 countries and international bodies.{" "}
+        <p class="lead">Government files on unidentified things in the sky, from {countryCount} countries and international bodies.{" "}
           {finished === null ? "— Finished count unavailable." : finished === 0 ? "No documents finished yet." : `${count(finished, "document")} ${finished === 1 ? "is" : "are"} finished and checked; the rest are being read.`}<br />
           Catalogue release: <span class="mono">{catalogue.meta.made}</span></p>
         {publication.fataMorgana && <><p>Totals last published: {utc(publication.as_of!)}</p><p>These totals are more than five minutes old.</p></>}

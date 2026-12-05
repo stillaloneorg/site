@@ -536,6 +536,7 @@ describe("checked publication copies", () => {
   const indexed = (id = document) => rows("SELECT text, line, lang FROM passages WHERE document = ? ORDER BY rowid", id);
   const tick = (at = 600, binding = environment, fetchFn = archive.fetch) =>
     runJob(binding.DB, "copies", at, () => copyDocuments(binding, at, fetchFn));
+  afterEach(() => vi.restoreAllMocks());
 
   beforeEach(async () => {
     environment = await registryEnv(); archive = new FakeArchive();
@@ -727,15 +728,17 @@ describe("checked publication copies", () => {
     expect(await copyDocuments(environment, 601, archive.fetch)).toBe(0); expect(archive.requests).toEqual([]);
   });
 
-  it("Recovers a deleted copy and an expired ready copy without duplicating passages", async () => {
+  it("Recovers an expired ready copy without duplicating passages and deletes passages only for a copy that was ready", async () => {
+    const prepare = db.prepare.bind(db), deletes: string[] = [];
+    vi.spyOn(db, "prepare").mockImplementation(sql => { if (sql.includes("DELETE FROM passages")) deletes.push(sql); return prepare(sql); });
     await source(); await publishDocument(); const sibling = await source(["Later slip"], 2); await publishDocument(sibling, 502);
-    await tick(); await db.prepare("DELETE FROM copies WHERE document = ?").bind(sibling).run();
-    expect(await copyDocuments(environment, 1201, archive.fetch)).toBe(1);
+    await tick();
     expect(await indexed(sibling)).toHaveLength(1);
-    expect(await copy(sibling)).toMatchObject({ state: "ready" });
+    expect(deletes).toHaveLength(0);
     await db.prepare(`UPDATE copies SET state = 'copying', claimed_at = 0, title = 'Invented slip', title_en = 'Invented subtitle',
       date = '1977', issuer = 'Invented office', tags = '[]' WHERE document = ?`).bind(document).run();
     expect(await copyDocuments(environment, 1202, archive.fetch)).toBe(1); expect(await indexed()).toHaveLength(4);
+    expect(deletes).toHaveLength(1);
     expect(await copy()).toMatchObject({ title: "Invented slip", title_en: "Invented subtitle", date: "1977", issuer: "Invented office", tags: "[]" });
   });
 
@@ -1037,6 +1040,15 @@ describe("Archive Browse and results", () => {
     await db.prepare("DROP TABLE passages").run();
     expect(text(await request("/archive?q=operacao"))).toContain("— Search unavailable. Try again.");
   });
+  it("S12 filters and rights apply within the newest 20,000 matching passages", async () => {
+    await copy(); await copy(2, { country: "es", language: "es" });
+    const url = new URL("https://site.test/archive?q=operacao&country=br");
+    expect((await searchArchive(db, url)).documents).toEqual(["br-an/paper/d001"]);
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+      INSERT INTO passages (text, document, line, lang) SELECT 'operacao newer', 'br-an/paper/d002', 'p002-l1', 'original' FROM n`).run();
+    expect((await searchArchive(db, url)).documents).toEqual([]);
+    expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao"))).hits).toHaveLength(2000);
+  });
   it("S07 coverage stops before a pending E6 and accepts a failed copy", async () => {
     expect(text(await request("/archive?q=missing"))).toContain("Waiting for the first search update.");
     await copy(1, { time: 1793491200 }); const pending = await copy(2, { state: "copying", time: 1793577600 }); await copy(3, { time: 1793664000 });
@@ -1114,17 +1126,21 @@ describe("Archive Browse and results", () => {
     await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/paper', 'br-an', ?)").bind(at - 60).run();
     const html = await request();
     expect(html).toContain('class="chip">new</span>');
-    expect(text(html)).toContain(`${catalogue.meta.primaries} collections · 55 countries · international bodies · 1 open now`);
+    expect(text(html)).toContain(`${catalogue.meta.primaries} collections · ${Object.keys(catalogue.countries).filter(code => code !== "INT").length} countries · international bodies · 1 open now`);
     expect(html.match(/class="hseg"/g)).toHaveLength(9);
     expect(html.match(/class="ccard/g)).toHaveLength(10);
     expect(html).toContain('<feFlood flood-color="var(--ink)"');
     await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/older', 'br-an', ?)").bind(at - 15 * 86400).run();
     expect(await request()).not.toContain('class="chip">new</span>');
+    expect(text(await request())).not.toContain("Text only");
+    await progress({ pages_scan_shown: 0 }); expect(text(await request())).toContain("Text only");
+    await progress({ pages_scan_shown: 4 }); expect(text(await request())).not.toContain("Text only");
   });
 
   it("B18 empty open rows and failed text retain their own places", async () => {
     await db.prepare("UPDATE projects SET state = 'draft'").run();
     expect(text(await request())).toContain("No collections are open yet.");
+    await db.prepare("UPDATE projects SET state = 'paused'").run();
     await copy();
     await db.prepare("UPDATE copies SET excerpt = NULL").run();
     expect(text(await request())).toContain("— Text unavailable.");
@@ -1134,6 +1150,17 @@ describe("Archive Browse and results", () => {
     expect(text(await request())).toContain("— Citation unavailable.");
   });
 
+  it("B20 a collection moved back to draft takes its documents off the shelf, the facets and the results", async () => {
+    await copy();
+    expect(text(await request())).toContain("Read it");
+    expect(text(await request("/archive?q=prato"))).toContain("1 passage in 1 document");
+    await db.prepare("UPDATE projects SET state = 'draft' WHERE id = 'br-an'").run();
+    const browse = await request();
+    expect(text(browse)).not.toContain("Read it"); expect(text(browse)).toContain("No documents finished yet.");
+    expect(browse).not.toContain('href="/archive/br-an/paper/d001"');
+    const results = await request("/archive?q=prato");
+    expect(text(results)).toContain("No finished passage for ‘prato’."); expect(results).not.toContain('href="/archive/br-an/paper/d001"');
+  });
   it("S11 year facets count capped passages and paired ranges retain every original line", async () => {
     const document = await copy(1, { date: "1977-10-12" });
     await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES ('Operacao invented pair', ?, 'p001-l1-l2', 'en')").bind(document).run();

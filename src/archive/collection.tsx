@@ -67,7 +67,7 @@ async function filesPage(db: D1Database, collection: string, page: number, dir: 
       ), documents AS (
         SELECT u.file, u.document, count(*) AS pages, max(u.text_use = 'held') AS held,
           sum(u.state <> 'not_started') AS started, sum(u.settled_at IS NOT NULL) AS settled, max(u.changed_at) AS changed
-        FROM selected f JOIN units u ON u.file = f.id GROUP BY u.file, u.document
+        FROM selected f CROSS JOIN units u ON u.file = f.id GROUP BY u.file, u.document
       ) SELECT f.id,
         sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN 1 ELSE 0 END) AS documents,
         sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN d.pages ELSE 0 END) AS pages,

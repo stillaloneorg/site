@@ -12,28 +12,36 @@ export function searchWords(words: string): string {
     .slice(0, 8).map(word => '"' + word.replaceAll('"', '""') + '"').join(" AND ");
 }
 
+// Filters and rights apply within the newest 20,000 matching passages (a rowid floor), so a word found everywhere
+// with a filter that matches nothing reads about 60,000 rows at 128,733 pages, not millions (docs/archive-pages-cost.md).
+export const searchWindow = 20_000;
+
 export async function searchArchive(db: D1Database, url: URL) {
   const expression = searchWords(url.searchParams.get("q") ?? "");
   let hits: Hit[] = [], failed = false;
   const metadata = new Map<string, CopyRow>();
   if (expression) {
     const filters: string[] = [], bindings: (string | number)[] = [expression];
+    const next = () => "?" + (bindings.length + 1);
     for (const field of ["country", "collection", "language"] as const) {
       const value = url.searchParams.get(field);
-      if (value) { filters.push(`c.${field} = ?`); bindings.push(value); }
+      if (value) { filters.push(`c.${field} = ${next()}`); bindings.push(value); }
     }
     if (url.searchParams.get("english") === "1") filters.push("c.english = 1");
     for (const [parameter, comparison] of [["from", ">="], ["to", "<="]] as const) {
       const year = url.searchParams.get(parameter);
       if (year && /^\d{4}$/.test(year)) {
-        filters.push(`substr(c.date, 1, 4) ${comparison} ?`); bindings.push(year);
+        filters.push(`substr(c.date, 1, 4) ${comparison} ${next()}`); bindings.push(year);
       }
     }
     try {
       const result = await db.prepare(`SELECT p.rowid, p.document, p.line, p.lang,
         snippet(passages, 0, char(57344), char(57345), '…', 12) AS s
         FROM passages p JOIN copies c ON c.document = p.document AND c.revision = 1 AND c.state = 'ready'
-        WHERE passages MATCH ? AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = p.document AND h.text_use = 'held')
+        WHERE passages MATCH ?1 AND p.rowid >= coalesce((SELECT min(rowid) FROM (SELECT rowid FROM passages WHERE passages MATCH ?1
+          ORDER BY rowid DESC LIMIT ${searchWindow})), 0)
+        AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = p.document AND h.text_use = 'held')
+        AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused'))
         ${filters.length ? "AND " + filters.join(" AND ") : ""} ORDER BY p.rowid DESC LIMIT 2000`)
         .bind(...bindings).all<Hit>();
       hits = result.results;
@@ -68,14 +76,16 @@ export async function searchArchive(db: D1Database, url: URL) {
 
 export async function searchCoverage(db: D1Database): Promise<string[]> {
   try {
-    const row = await db.prepare(`WITH publications AS (
-        SELECT id, at FROM events WHERE kind = 'finished' AND idem_key LIKE 'publication:%:1'
-      ), waiting AS (
-        SELECT min(e.id) AS id FROM publications e WHERE NOT EXISTS
-          (SELECT 1 FROM copies c WHERE c.event = e.id AND c.revision = 1 AND c.state IN ('ready', 'failed'))
-      ) SELECT (SELECT outcome FROM job_runs WHERE job = 'copies') AS outcome,
-        (SELECT at FROM publications WHERE id < coalesce((SELECT id FROM waiting), 9223372036854775807)
-          ORDER BY id DESC LIMIT 1) AS through, (SELECT id FROM waiting) AS waiting`)
+    // An E6 waits while its copy is being made or until the claim reaches it (ids above the highest in copies);
+    // both reads use an index, so they stay small however many documents are published.
+    const row = await db.prepare(`WITH waiting AS (SELECT min(id) AS id FROM (
+        SELECT min(event) AS id FROM copies INDEXED BY copies_claim WHERE state = 'copying'
+        UNION ALL SELECT min(id) FROM events INDEXED BY events_kind_id WHERE kind = 'finished'
+          AND id > coalesce((SELECT max(event) FROM copies), 0) AND idem_key LIKE 'publication:%:1'))
+      SELECT (SELECT outcome FROM job_runs WHERE job = 'copies') AS outcome,
+        (SELECT at FROM events INDEXED BY events_kind_id WHERE kind = 'finished' AND idem_key LIKE 'publication:%:1'
+          AND id < coalesce((SELECT id FROM waiting), 9223372036854775807) ORDER BY id DESC LIMIT 1) AS through,
+        (SELECT id FROM waiting) AS waiting`)
       .first<{ outcome: string | null; through: number | null; waiting: number | null }>();
     if (!row) return ["— Search coverage unavailable."];
     if (row.outcome === "failed") return ["— Search update failed."];

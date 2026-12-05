@@ -26,7 +26,7 @@ const counts = {
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   documents_finished: `(SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
     AND EXISTS (SELECT 1 FROM units WHERE document = e.document)
-    AND NOT EXISTS (SELECT 1 FROM units h INDEXED BY units_document WHERE h.document = e.document AND h.text_use = 'held'))`,
+    AND NOT EXISTS (SELECT 1 FROM units h INDEXED BY units_held WHERE h.document = e.document AND h.text_use = 'held'))`,
   volunteers: `(SELECT count(*) FROM people AS p WHERE EXISTS
     (SELECT 1 FROM ledger WHERE person = p.id AND status IN ('counted', 'released')))`,
   project_readers_last_seen: `(SELECT max(a.last_call) FROM people AS p
