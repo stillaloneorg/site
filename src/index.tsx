@@ -150,6 +150,12 @@ app.notFound(notFoundHandler);
 app.onError(errorHandler);
 // end row 25
 
+// row 28: support
+import { support } from "./support/page";
+
+app.get("/support", support);
+// end row 28
+
 // row 26: benchmark page
 import { benchmarkChart, benchmarkPage } from "./benchmark/page";
 
