@@ -51,7 +51,7 @@ Expected: `verdict … clean` or `clean except accepted` for each repository; `s
 npx wrangler d1 create stillalone-production
 ```
 
-Expected: "Successfully created DB 'stillalone-production'" and a `database_id`. Undo: `npx wrangler d1 delete stillalone-production` (only before B6).
+Expected: "Successfully created DB 'stillalone-production'" and a `database_id`. If Wrangler asks "Would you like Wrangler to add it on your behalf?", answer no: the id goes in through B2's reviewed pull request. Undo: `npx wrangler d1 delete stillalone-production` (only before B6).
 
 **B2. "Prepare production"** (agent opens, Fred merges, 5 minutes). One pull request replacing the zeros of `env.production.d1_databases[0].database_id` in `wrangler.jsonc` with B1's id. The rest of "Prepare production" is already on `main` (the loader reads the production credential; the preview route `preview.stillalone.org`; the production `EMAIL` binding). Expected: CI green; the staging deploy that follows is unchanged. Undo: revert.
 
@@ -108,7 +108,17 @@ cred set stillalone/cloudflare-access/prod/site
 
 Expected (agent): without the token `https://preview.stillalone.org/` answers 302 to the Access login; with it, 200 after B6; the sixth `POST /agents/pair` in a burst gets 429. Undo: delete the application and the rule.
 
-**B6. Migrations and the first deploy** (Fred, 5 minutes).
+**B6. Migrations and the first deploy** (Fred, 5 minutes). First the agent checks, on the merged `main`, that the configured id is B1's and that the database is empty:
+
+```sh
+npx wrangler d1 list --json | jq -r '.[] | select(.name == "stillalone-production") | .uuid'
+```
+
+```sh
+npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf_%'"
+```
+
+Expected: the first prints B1's id, the same as `env.production.d1_databases[0].database_id` in `wrangler.jsonc`; the second lists no table. Otherwise stop and tell Fred. Then Fred:
 
 ```sh
 npx wrangler d1 migrations apply stillalone-production --env production --remote
