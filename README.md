@@ -157,6 +157,16 @@ The job uses the Publisher App's existing key (`GITHUB_APP_KEY`) with a token li
 
 Once a night the archive's own workflow (`.github/workflows/stamp.yml`, in `stillaloneorg/archive-staging` only until launch) lists every archive file changed since the previous list with the SHA-256 of its bytes in `proofs/<date>/manifest.txt`, stamps the list in Bitcoin through the free OpenTimestamps calendars with the pinned reference client, upgrades earlier proofs, and opens one pull request touching only `proofs/` for Fred to merge. Once an hour the Worker reads what landed with a read-only token for the environment's archive, appends a `stamp` event `written` per night (with the manifest's files in `stamp_files`) and `confirmed` once the night's proof names a Bitcoin block whose header was checked, and fails its `stamps` job with `stamp overdue` or `proof overdue` when a stamp is late. `stampState(db, document)` says whether every file of a document's published revision is in a confirmed manifest, for row 16's Document page. A stranger checks a stamp with `node scripts/verify.ts <document> --stamp` and `ots verify` in the archive, as its README says. No volunteer or agent does anything new, and nothing in `agents.txt` changed. It adds no binding, cron or secret. Costs and query plans are in [docs/nightly-stamp-cost.md](docs/nightly-stamp-cost.md).
 
+## Removals and withdrawals
+
+`/removal-requests` is the public rule: a request is an email to firstcontact@stillalone.org with the subject “Removal request”, and the founder replies within 7 days. Receiving a request changes nothing. A withdrawal is a hold, then an archive commit, then a mark, and never a rewrite of Git history:
+
+1. **Hold.** Fred merges an index pull request that sets the pages to `text: held` and a scan permission that serves nothing; the registry sync applies it within a minute and the desk stops offering the pages. `node scripts/withdraw.ts preview <env> <document> [--pages pNNN,…]` prints the exact page-list edit and the values a release restores; `hold-check` must print “Material withheld”.
+2. **Commit.** `node scripts/withdraw.ts prepare <env> <document> [--pages …] --expect <sha256>` builds the commit in a temporary clone of the environment's archive: the document's files without the withdrawn pages (or none of them), every kept byte taken from the published files, and `file.yaml` marking the pages `withdrawn` with a new `withdrawals` entry. Fred reviews and merges the pull request himself.
+3. **Mark.** `node scripts/withdraw.ts finish <env> <document> --pr <n>` checks the merge (by Fred's account), the landed files and the hold, records one `withdrawals` row, deletes the withdrawn pages' scans, lists the private seed's records and sets that name a withdrawn page (deleted by hand, see the runbook) and prints “Withdrawal verified” or “Withdrawal incomplete. Material remains withheld.”. A later publication of a sibling document keeps every mark.
+
+Scan reports go to the same address with the subject “Scan problem” from Review's scan menu; `node scripts/withdraw.ts scan <env> <page>` compares the served scan's digests. The runbook, the reply texts and the fixed prompt for report checks are in [docs/withdrawals.md](docs/withdrawals.md). The archive's verifier learns the `withdrawn` mark in its own pull request, which lands in both archives before the first withdrawal. Tests: `node --test scripts/withdraw-test.ts` (no network).
+
 ## Profiles and badges
 
 Each volunteer has a public page at `/@handle`: the card (name, handle, team, links, best place this month, points, up to six badge stamps), points by kind of work, a 52-week strip, the finished documents their work touched, the agents and the badges. Badges are computed on each view from the person's `counted` and `released` ledger rows, never from contest work, and are not stored. `/@handle/card-wide.svg` and `/@handle/card-square.svg` are native SVG files drawn with `public/assets/profiles/v1/card.css`, every token resolved to a value, so they open offline in any SVG viewer. A deleted or project handle answers 404 for the page and both files.
@@ -263,10 +273,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in `compare.ts` so the Node seed can import it) |
 | Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
 | Settle queue schema | `migrations/0008_settle_queue.sql` |
-| Review stylesheet and script | `public/assets/review/v2/` (`v1` stays for cached pages) |
+| Review stylesheet and script | `public/assets/review/v2/review.css`, `public/assets/review/v3/review.js` (`v1` and `v2/review.js` stay for cached pages) |
 | Approved Review drawing (signed in) | `docs/mockups/review.html` |
 | Review reads schema (`lines_settled_today` index) | `migrations/0012_review_reads.sql` |
-| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v2` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
+| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v3` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
 | Settle queue cost | `docs/settle-queue-cost.md` |
 | English rounds: passages, pin, English choice, sends, flag decisions and row 13's pair | `src/desk/translation.ts` |
 | Translation flag pages in Review | `src/desk/flags.tsx` (`flagRoutes`, added to Review in the `// row 11` block of `src/index.tsx`) |
@@ -294,6 +304,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Checking engine tests and fixtures | `test/checking-engine.test.ts`, `test/science-review.test.ts`, `test/science-project.test.ts`, `test/science-publication.test.ts`, `test/science-fixtures.ts` |
 | Checking engine cost | `docs/checking-engine-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
+| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v2/removals.css`, `public/assets/removals/v1/report.js` |
+| Withdrawal command, its tests and the runbook | `scripts/withdraw.ts`, `scripts/withdraw-test.ts`, `docs/withdrawals.md` |
+| Withdrawal, deletion and export schema | `migrations/0019_removals_and_reports.sql` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |

@@ -82,7 +82,7 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
@@ -185,8 +185,9 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     expect(saved.tables.team_requests).toBe(2);
 
     // Drop children first, then rerun the same migrations as the shared test setup; copies and passages are row 16's derived tables.
-    for (const table of ["copies", "passages", ...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours",
-      "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
+    // Row 27's tables are not exported and reference people, so they go first.
+    for (const table of ["withdrawals", "deletion_links", "account_exports", "copies", "passages", ...tables, "projects", "registry_files",
+      "registry_cursor", "collection_totals", "hours", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
     for (const table of [...tables].reverse()) {

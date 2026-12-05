@@ -141,6 +141,12 @@ import { analytics } from "./analytics/page";
 app.get("/analytics", analytics);
 // end row 24
 
+// row 27: removal rule
+import { removalRequests } from "./removals/rule";
+
+app.get("/removal-requests", removalRequests);
+// end row 27
+
 // row 25: static pages
 import { pages, notFoundHandler, errorHandler } from "./pages/routes";
 

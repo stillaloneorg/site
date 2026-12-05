@@ -130,10 +130,15 @@ it("A key not collected within 15 minutes of approval expires", async () => {
   await expectExpired(claim, id);
 });
 
+// mutation: drop the pairings DELETE from deleteAccount in src/desk/people.ts
 it("An owner deleted before collection leaves the agent keyless", async () => {
   const { id, owner, claim } = await approvedPairing();
   await deleteAccount(DB, { person: owner });
-  await expectExpired(claim, id);
+  const response = await poll(claim);
+  expect(response.status).toBe(410);
+  expect(await response.json()).toEqual({ version: expect.any(Number), status: "expired" });
+  expect(await DB.prepare("SELECT key_hash FROM agents WHERE id = ?").bind(id).first()).toEqual({ key_hash: null });
+  expect(await DB.prepare("SELECT count(*) AS n FROM pairings WHERE agent = ?").bind(id).first("n")).toBe(0);
 });
 
 it("A removed agent's pairing gives no key", async () => {
@@ -438,8 +443,10 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
   const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
+  // Row 27 (task 4.15) leaves /account and everything under it out of measurement, so it carries no consent
+  // form; its own guarded forms are still checked below through keep("/account").
   for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/analytics", "/rankings",
-    "/sign-in", "/dashboard", "/agent-setup", "/account"]) {
+    "/sign-in", "/dashboard", "/agent-setup"]) {
     const response = await app.request(origin + path, undefined, mail);
     expect(response.status, path).toBe(200);
     expect(await response.text(), path).toMatch(/<form\b(?=[^>]*\smethod="post")(?=[^>]*\saction="\/terms")[^>]*>/);
