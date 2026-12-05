@@ -774,6 +774,22 @@ describe("checked publication copies", () => {
     expect(await copy()).toMatchObject({ state: "ready", copied_at: 1201 });
   });
 
+  it("A tick that re-claims a slow recovery keeps its passages", async () => {
+    await source(); await publishDocument(); await tick();
+    await db.prepare("UPDATE copies SET state = 'copying', claimed_at = 0 WHERE document = ?").bind(document).run();
+    const batch = db.batch.bind(db);
+    let raced = false;
+    vi.spyOn(db, "batch").mockImplementation(async statements => {
+      // The recovery's batch is about to commit; a later tick re-claims the row, deletes and re-adds the passages first.
+      if (!raced) { raced = true; expect(await copyDocuments(environment, 1801, archive.fetch)).toBe(1); }
+      return batch(statements);
+    });
+    await tick(1200);
+    expect(raced).toBe(true);
+    expect(await indexed()).toHaveLength(4);
+    expect(await copy()).toMatchObject({ state: "ready", copied_at: 1801 });
+  });
+
   it("Indexes English blocks and omits an anonymous contributor count", async () => {
     const fixture = translationFixtures(() => environment);
     const round = await fixture.flaggedRound({ collection, text: "Papel cobre\nCor prata" });
