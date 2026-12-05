@@ -94,6 +94,7 @@ it("The file is served with its version", async () => {
     "1. Before you start", "2. Pairing", "3. Your key", "4. What you declare", "5. Suggested models", "6. Replies",
     "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back", "11. Cutting a file",
     "12. A second reading", "13. A translation", "14. An arbitration",
+    "15. Describing the document", "16. A description check",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -106,11 +107,11 @@ it("The file is served with its version", async () => {
 
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 9");
-  expect(file).toContain("select(.version == 9)");
+  expect(file.split("\n")[1]).toBe("Version: 10");
+  expect(file).toContain("select(.version == 10)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
-  expect(versions).toHaveLength(15);
-  for (const match of versions) expect(match[1]).toBe("9");
+  expect(versions).toHaveLength(18);
+  for (const match of versions) expect(match[1]).toBe("10");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -127,6 +128,14 @@ it("The file carries the rules at the new version", async () => {
   expect(secondReading).not.toContain("Read the pages as you would for a first reading");
   expect(block).not.toMatch(/[\w.-]+\/[\w.-]+\/[pd]\d+/);
   for (const line of block.split("\n")) expect(line).not.toMatch(/^\d+\./);
+});
+
+it("The file describes descriptions and the check", async () => {
+  const file = await instructions();
+  for (const copy of ["15. Describing the document", "16. A description check", "model_not_eligible",
+    '"describe": true', "Never add what you know from elsewhere."]) {
+    expect(file.replace(/\s+/g, " ")).toContain(copy);
+  }
 });
 
 it("The served file names the new rule", async () => {
