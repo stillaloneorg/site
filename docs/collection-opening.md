@@ -13,7 +13,7 @@ This runbook takes one collection from its rights record to open work, and throu
   | `production` | `stillaloneorg/index` | `stillalone-scans-production` | `stillalone-production` | none before the launch rehearsal |
 
   After every index merge: `git -C <checkout> switch main` and `git -C <checkout> pull --ff-only`.
-- **Production** has no database yet (its id is all zeros in `wrangler.jsonc`) and no scan credential. Production scan uploads stay refused in code ("No production scan token exists before the launch rehearsal."). The launch rehearsal (row 34) creates the database and a bucket-only key and lifts the refusal in one small reviewed change. Until then production takes link-only lists only.
+- **Production** has no database yet (its id is all zeros in `wrangler.jsonc`). Production scan uploads stay refused in code ("Production scan uploads outside Blue Book wait for the launch rehearsal."). Fred creates the production scans token for Blue Book's own runs (`add-blue-book-images`, P254 "359.3a"); those runs are not built yet, so today every production scan upload is refused. The launch rehearsal (row 34) creates the database and a bucket-only key and lifts the refusal in one small reviewed change. Until then production takes link-only lists only.
 - **The inventory** is a tab-separated file kept outside the index checkout (it holds private paths; the loader refuses one inside the checkout). Header, exactly:
 
   ```
