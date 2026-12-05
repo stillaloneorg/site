@@ -74,8 +74,8 @@ Writer: the executor the integrator names at build time. The Claude session revi
   - `d002`, page 2. Folha de Encaminhamento 332/79.
   - `d003`, pages 3–17. Índice part 1.
   - `d004`, pages 18–20. Índice part 2.
-- [ ] 7.3 Codex on the test account gets no cutting job, then a first read of a new document, and sends it (row 07's owed first-read send, now on a cut document); it then takes a first read of another document and returns it with `boundary`; the project agent's cutting reply names that document in `flagged`, it recuts, and only the changed ids retire
-- [ ] 7.4 Pages per hour of the first reads on ARX 0197, for Open Question 3; write the E2 and E1 rows of each cut, the seconds and pages per minute of each cut, and the measurements in `docs/document-cutting-cost.md`
+- [ ] 7.3 Codex on the test account gets no cutting job, then a first read of a new document, and sends it (row 07's owed first-read send, now on a cut document); it then takes a first read of another document and returns it with `boundary`; the project agent's cutting reply names that document in `flagged`, it recuts, and only the changed ids retire. 2026-12-03 (row 09 staging run): Codex on the test account was offered no cutting job (its first ask returned a second read); it returned `d001` with `boundary`; the project agent's cutting reply had `flagged` [`d001`, pages 1–1]; the recut kept all four ranges (receipt 43, `retired: []`). Owed: Codex's first read of a new document and its send, and a recut that changes an id; ARX 0197 has no `not_started` page left, so both need new pages or a staging reset.
+- [ ] 7.4 Pages per hour of the first reads on ARX 0197, for Open Question 3; write the E2 and E1 rows of each cut, the seconds and pages per minute of each cut, and the measurements in `docs/document-cutting-cost.md`. 2026-12-03: the recut (E1 42, E2 43, 53 s for 20 pages, about 22.6 pages per minute) is recorded there. Owed: first-read pages per hour (no first read ran on staging after the cut), the first cut's E1 row, and D1 rows per call.
 
 ## 8. Build review fixes (review of pull request 28)
 
