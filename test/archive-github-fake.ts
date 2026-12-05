@@ -21,6 +21,7 @@ export class FakeArchive {
   commits = new Map<string, Commit>();
   trees = new Map<string, Tree>();
   blobs = new Map<string, string>();
+  private binaryBlobs = new Map<string, Uint8Array>();
   pulls = new Map<number, Pull>();
   mergeBodies: unknown[] = [];
   compareFiles = new Map<string, unknown[]>();
@@ -192,7 +193,14 @@ export class FakeArchive {
     if (method === "GET" && route.startsWith("git/blobs/")) {
       const sha = route.slice(10), text = this.blobs.get(sha);
       if (text === undefined) return new Response(null, { status: 404 });
-      return Response.json({ sha, encoding: "base64", content: btoa(String.fromCharCode(...encoder.encode(text))) });
+      const bytes = this.binaryBlobs.get(sha) ?? encoder.encode(text);
+      return Response.json({ sha, encoding: "base64", content: btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")) });
+    }
+    if (method === "POST" && route === "git/blobs") {
+      if (body.encoding !== "base64") throw new Error("Expected binary blob");
+      const bytes = Uint8Array.from(atob(body.content), c => c.charCodeAt(0)), sha = await objectId("blob", bytes);
+      this.binaryBlobs.set(sha, bytes); this.blobs.set(sha, new TextDecoder().decode(bytes));
+      return Response.json({ sha });
     }
     if (method === "GET" && route.startsWith("git/trees/")) {
       if (url.search) throw new Error("Expected level by level tree");
@@ -202,8 +210,10 @@ export class FakeArchive {
     if (method === "POST" && route === "git/trees") {
       const files = { ...this.files.get(body.base_tree)! };
       for (const entry of body.tree) {
-        if (entry.mode !== "100644" || entry.type !== "blob" || typeof entry.content !== "string") throw new Error("Expected inline blob");
-        files[entry.path] = await this.blob(entry.content);
+        if (entry.mode !== "100644" || entry.type !== "blob") throw new Error("Expected file blob");
+        if (typeof entry.content === "string") files[entry.path] = await this.blob(entry.content);
+        else if (typeof entry.sha === "string" && this.blobs.has(entry.sha)) files[entry.path] = entry.sha;
+        else throw new Error("Expected inline or uploaded blob");
       }
       return Response.json({ sha: await this.tree(files) });
     }

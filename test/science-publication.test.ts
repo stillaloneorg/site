@@ -1,0 +1,288 @@
+import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { parse } from "yaml";
+import worker, { app } from "../src/index";
+import { runJob } from "../src/desk/jobs";
+import { syncRegistry } from "../src/registry/sync";
+import type { ScienceBatch } from "../src/science/batch";
+import { publishScience } from "../src/science/publication";
+import { FakeArchive } from "./archive-github-fake";
+import { crashTestDummy, db, fooFighter } from "./desk-fixtures";
+import { origin, testEnv } from "./helpers/sign-in";
+import { FakeGitHub, registryEnv } from "./registry-github-fake";
+import { batch, checking } from "./science-fixtures";
+import { translationFixtures } from "./translation-fixtures";
+
+const folder = "science/ships/first/";
+let bindings: Awaited<ReturnType<typeof registryEnv>>, registry: FakeGitHub, archive: FakeArchive;
+let accepted: string;
+let fetchFake: typeof fetch;
+beforeEach(async () => {
+  bindings = await registryEnv(); registry = new FakeGitHub(); archive = new FakeArchive();
+  // The production client paces writes. Advance only its wall clock, without real timers.
+  let clock = Date.parse("2026-12-04T12:01:00Z");
+  vi.spyOn(Date, "now").mockImplementation(() => clock += 2000);
+  fetchFake = async (input, init) => {
+    const request = new Request(input, init), url = new URL(request.url);
+    if (url.pathname.endsWith("/access_tokens")) {
+      const body = await request.clone().json() as { repositories: string[] };
+      return body.repositories[0] === "index-staging" ? registry.fetch(request) : archive.fetch(request);
+    }
+    return url.pathname.startsWith("/repos/stillaloneorg/index-staging/") ? registry.fetch(request) : archive.fetch(request);
+  };
+});
+afterEach(() => vi.restoreAllMocks());
+
+async function seed(value = batch(), text = "# Accepted input\r\n" + JSON.stringify(value, null, 2) + "\r\n") {
+  accepted = text;
+  registry.commit({ "ships.yaml": checking("draft"), [`ships/${value.batch}.yaml`]: text });
+  registry.commit({ "ships.yaml": checking("approved") });
+  registry.commit({ "ships.yaml": checking("open") });
+  await syncRegistry(bindings, 100, registry.fetch);
+  for (const [n, family, model] of [["a", "claude", "claude-opus-5-5"], ["b", "gpt", "gpt-6.2-astra"], ["c", "claude", "claude-fable-5-2"]]) {
+    await crashTestDummy("private-account-" + n);
+    await db.prepare("UPDATE people SET handle = ? WHERE id = ?").bind("checker_" + n, "private-account-" + n).run();
+    await fooFighter("private-agent-" + n, "private-account-" + n, family, model, "high");
+  }
+  await crashTestDummy("private-decider");
+  await db.prepare("UPDATE people SET handle = 'decider_one' WHERE id = 'private-decider'").run();
+  for (const item of value.items) await closeItem(item.id, value.batch);
+}
+async function check(id: string, slot: "a" | "b" | "c", result: string, name = "first") {
+  const path = await db.prepare("SELECT path FROM science_items WHERE project = 'ships' AND id = ?").bind(id).first("path");
+  const event = await db.prepare(`INSERT INTO events (at,kind,action,idem_key,person,agent,family,model,collection,item,detail)
+    SELECT 200,'work','check',?,owner,id,family,model,'ships',?,? FROM agents WHERE id = ? RETURNING id`)
+    .bind(name + ":" + id + ":" + slot, id, JSON.stringify({ slot, class: result, reason: "Observed light",
+      evidence: path === "signal" ? { tests: { "Compare neighbouring frames": "done" } } : { quotes: ["Light above the sea"] },
+      effort: "high", private_field: "private-email@example.org" }), "private-agent-" + slot).first<number>("id");
+  await db.prepare(`UPDATE science_items SET ${slot}_event = ?, ${slot}_owner = ?,
+    ${slot}_family = (SELECT family FROM agents WHERE id = ?), ${slot}_model = (SELECT model FROM agents WHERE id = ?), ${slot}_class = ?
+    WHERE project = 'ships' AND id = ?`).bind(event, "private-account-" + slot, "private-agent-" + slot, "private-agent-" + slot, result, id).run();
+  return event!;
+}
+async function closeItem(id: string, name = "first", a = "weather", b = "weather", c?: string, decision?: string) {
+  await check(id, "a", a, name);
+  let last = await check(id, "b", b, name);
+  if (c) last = await check(id, "c", c, name);
+  if (decision) last = (await db.prepare(`INSERT INTO events (at,kind,action,idem_key,person,collection,item,detail)
+    VALUES (201,?,?,?,'private-decider','ships',?,?) RETURNING id`)
+    .bind(decision === "more_evidence" ? "items" : "decision", decision === "more_evidence" ? "science_more_evidence" : "science_decided", "decision:" + id, id,
+      JSON.stringify({ choice: "other", final: decision, lead: false, reason: "A person checked" })).first<number>("id"))!;
+  await db.prepare(`UPDATE science_items SET audit = 0, state = 'closed', final = ?, closed_event = ?, closed_at = 201 WHERE id = ?`)
+    .bind(decision ?? c ?? b, last, id).run();
+}
+async function tick(at = 500, extra = {}) {
+  return runJob(db, "science", at, () => publishScience({ ...bindings, ...extra }, at, fetchFake));
+}
+async function minute() {
+  vi.spyOn(globalThis, "fetch").mockImplementation(fetchFake);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const ctx = createExecutionContext();
+  worker.scheduled(createScheduledController({ cron: "* * * * *", scheduledTime: 500_000 }), bindings, ctx);
+  await waitOnExecutionContext(ctx);
+}
+async function row(name = "first") {
+  return (await db.prepare("SELECT * FROM science_batches WHERE project = 'ships' AND batch = ?").bind(name)
+    .first<{ branch: string | null; files: string | null; pr: number; head: string; pub_state: string | null; published_at: number | null }>())!;
+}
+async function page() { return (await app.request(origin + "/work/ships", {}, testEnv())).text(); }
+function results(pr = 1) { return parse(archive.contents(pr)[folder + "results.yaml"]); }
+function pullPosts() { return archive.writes.filter(r => r.method === "POST" && r.url.pathname.endsWith("/pulls")); }
+function framePosts() { return archive.writes.filter(r => r.url.pathname.endsWith("/git/blobs")); }
+async function document() {
+  for (const [agent, owner, family] of [["reader-a", "document-owner-a", "claude"], ["reader-b", "document-owner-b", "gpt"]]) {
+    await crashTestDummy(owner); await db.prepare("UPDATE people SET handle = ? WHERE id = ?").bind(owner.replaceAll("-", "_"), owner).run();
+    await fooFighter(agent, owner, family);
+  }
+  const fixture = translationFixtures(() => bindings), source = await fixture.project("us-science-test", "en");
+  const doc = await fixture.settled(source, 1, "Invented document", 210);
+  await db.prepare(`INSERT INTO registry_files (path,blob,"commit") VALUES (?,'blob','commit')`).bind("projects/" + source.file + ".yaml").run();
+  await db.prepare(`INSERT INTO leases (id,agent,collection,document,taken_at,expires_at,ended_at,kind)
+    VALUES ('science-test-cut','reader-a',?,?,1,1201,20,'cutting')`).bind(source.collection, source.file).run();
+  await db.prepare(`INSERT INTO events (at,kind,action,idem_key,collection,detail) VALUES (20,'work','cutting','cut:science-test-cut',?,?)`)
+    .bind(source.collection, JSON.stringify({ documents: { [doc.document]: [11, 11] }, retired: [] })).run();
+  return doc;
+}
+async function signal(count: number, type = "image/png") {
+  const value = batch("signal"), frames = [];
+  for (let n = 0; n < count; n++) {
+    const bytes = new Uint8Array([0, 255, 128, n]), sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("");
+    await bindings.SCANS.put("science/ships/" + sha256, bytes, { httpMetadata: { contentType: type }, customMetadata: { sha256 } });
+    frames.push({ sha256, caption: "Sample frame " + n, role: "marked" as const });
+  }
+  const item = value.items[0];
+  if ("frames" in item) item.frames = frames;
+  await seed(value);
+  return frames;
+}
+
+it("a closed batch opens one pull request after the document job", async () => {
+  await seed(); const doc = await document(); await minute();
+  expect(pullPosts().map(r => (r.body as { title: string }).title)).toEqual([`Publish ${doc.document} (revision 1)`, "Science: ships first"]);
+  expect(archive.pulls.get(2)!.body).toContain("scripts/verify-science.ts");
+  expect(await row()).toMatchObject({ pub_state: "open", pr: 2, head: archive.pulls.get(2)!.head.sha });
+  expect(await db.prepare("SELECT job, outcome FROM job_runs WHERE job IN ('science','publication') ORDER BY job").all()).toMatchObject({ results: [{ job: "publication", outcome: "ok" }, { job: "science", outcome: "ok" }] });
+});
+it("at most one science creation a tick", async () => {
+  await seed(); const value = batch("text", "second"); value.items[0].id = "entry-2";
+  registry.commit({ "ships/second.yaml": JSON.stringify(value) }); await syncRegistry(bindings, 101, registry.fetch);
+  await closeItem("entry-2", "second");
+  await tick(); expect(pullPosts()).toHaveLength(1); expect((await row("second")).pr).toBeNull();
+  await tick(501); expect(pullPosts()).toHaveLength(2); expect((await row("second")).pub_state).toBe("open");
+});
+it("a science-only tick works without document work", async () => {
+  await seed(); await minute();
+  expect(pullPosts()).toHaveLength(1); expect((await row()).branch).toBe("science/ships/first");
+  expect(await db.prepare("SELECT count(*) AS n FROM publications").first("n")).toBe(0);
+});
+it("an idle tick makes no request including no token request", async () => {
+  expect(await publishScience(bindings, 500, fetchFake)).toBe(0); expect(archive.requests).toEqual([]); expect(registry.requests).toEqual([]);
+});
+it("frames uploaded at most 20 a tick and 25 frames take two ticks before the pull request", async () => {
+  const frames = await signal(25); await tick();
+  expect(framePosts()).toHaveLength(20); expect(pullPosts()).toHaveLength(0);
+  expect(await row()).toMatchObject({ pub_state: "uploading", pr: null });
+  expect(Object.keys(JSON.parse((await row()).files!)).filter(p => p.includes("/frames/"))).toHaveLength(20);
+  await tick(501); expect(framePosts()).toHaveLength(25); expect(pullPosts()).toHaveLength(1);
+  expect((await row()).pub_state).toBe("open");
+  const uploaded = framePosts().map(r => r.body as { content: string; encoding: string });
+  expect(uploaded.every(body => body.encoding === "base64")).toBe(true);
+  expect(uploaded.map(body => atob(body.content))).toContain(String.fromCharCode(0, 255, 128, 0));
+  for (const frame of frames) expect(JSON.parse((await row()).files!)).toHaveProperty([folder + "frames/" + frame.sha256 + ".png"]);
+  await archive.merge(1); await tick(502); expect((await row()).published_at).toBe(502);
+});
+it("a signal batch without source.copy true is not published", async () => {
+  await signal(1); await db.prepare(`UPDATE science_batches SET method = json_set(method, '$.source.copy', json('false'))`).run();
+  await tick(); expect(pullPosts()).toHaveLength(0); expect(archive.requests).toHaveLength(0); expect((await row()).published_at).toBeNull();
+});
+it("Merge checked sets published_at and the project log shows the results", async () => {
+  await seed(); await tick(); expect(await page()).toContain("Waiting for publication");
+  const head = await archive.merge(1); await tick(501);
+  expect(await row()).toMatchObject({ published_at: 501, pub_state: "published", head, pr: 1 });
+  const html = await page(); expect(html).toContain("Weather"); expect(html).not.toContain("Waiting for publication");
+  expect(html).toContain(`/blob/${head}/science/ships/first/results.yaml`); expect(html).toContain("/pull/1");
+  const before = archive.requests.length; await tick(502); expect(archive.requests).toHaveLength(before);
+});
+it("a merge whose landed blob differs is not published", async () => {
+  await seed(); await tick(); await archive.merge(1, { changes: { [folder + "results.yaml"]: "Changed\n" } }); await tick(501);
+  expect(await row()).toMatchObject({ published_at: null, pub_state: "closed" }); expect(await page()).toContain("Waiting for publication");
+});
+it("Pull request closed unmerged leaves items Waiting for publication without reopening", async () => {
+  await seed(); await tick(); archive.close(1); await tick(501); await tick(502);
+  expect(await row()).toMatchObject({ published_at: null, pub_state: "closed" }); expect(pullPosts()).toHaveLength(1);
+  expect(await page()).toContain("Waiting for publication");
+});
+it("a changed head is not published even when its landed bytes match", async () => {
+  await seed(); await tick(); await archive.push(1); await archive.merge(1); await tick(501);
+  expect(await row()).toMatchObject({ published_at: null, pub_state: "closed" });
+});
+it("a restart with an open pull request resumes without a second pull request or automatic merge", async () => {
+  await seed(); await tick(); archive.verify((await row()).head); const before = archive.writes.length;
+  await tick(501); expect((await row()).pub_state).toBe("open"); expect(archive.writes).toHaveLength(before);
+  expect(archive.mergeBodies).toHaveLength(0); await archive.merge(1); await tick(502);
+  expect((await row()).published_at).toBe(502); expect(pullPosts()).toHaveLength(1);
+});
+it("an empty accepted batch publishes searched parents with no items", async () => {
+  const value = batch(); value.items = []; await seed(value); await tick();
+  expect(results().items).toEqual([]); await archive.merge(1); await tick(501);
+  expect((await row()).published_at).toBe(501);
+});
+it("PUBLICATION_PAUSED opens nothing and still checks landed merges", async () => {
+  await seed(); await tick(500, { PUBLICATION_PAUSED: "on" }); expect(archive.requests).toHaveLength(0);
+  await tick(501); await archive.merge(1); await tick(502, { PUBLICATION_PAUSED: "on" });
+  expect((await row()).published_at).toBe(502);
+});
+it("results.yaml carries private batch-local references C only when used and deterministic bytes", async () => {
+  const value = batch(); value.items = ["z-first", "a-second", "m-third"].map(id => ({ ...value.items[0], id }));
+  await seed(value);
+  // Replace the fixture's answers, retaining unrelated event fields that must never be exported.
+  await check("z-first", "c", "weather", "extra");
+  await closeItem("a-second", "different", "weather", "instrument", "instrument");
+  await closeItem("m-third", "person", "weather", "instrument", "cannot_tell", "weather");
+  archive.status("POST", "git/trees", 502); await expect(tick()).rejects.toThrow();
+  const tree = archive.writes.find(r => r.url.pathname.endsWith("/git/trees"))!.body as { tree: { path: string; content: string }[] };
+  const first = tree.tree.find(f => f.path === folder + "results.yaml")!.content;
+  await tick(501); expect(archive.contents(1)[folder + "results.yaml"]).toBe(first);
+  const data = results(), [second, third, initial] = data.items;
+  expect(data.items.map((i: { id: string }) => i.id)).toEqual(["a-second", "m-third", "z-first"]);
+  expect(initial.A).toMatchObject({ owner: "owner-1", family: "claude", model: "claude-opus-5-5", effort: "high", class: "weather", reason: "Observed light", evidence: { quotes: ["Light above the sea"] } });
+  expect(initial.B.owner).toBe("owner-2"); expect(initial).not.toHaveProperty("C");
+  expect(second.C).toMatchObject({ owner: "owner-3", class: "instrument" });
+  expect(third.C.class).toBe("cannot_tell"); expect(third.decision).toMatchObject({ person: "person-1", final: "weather", reason: "A person checked" });
+  expect(third.decision.person).not.toMatch(/^owner-/); expect(third.outcome).toBe("person");
+  expect(data.contributors).toEqual(["checker_a", "checker_b", "checker_c", "decider_one"]);
+  expect(first.endsWith("\n")).toBe(true); expect(first).not.toContain("\r");
+  const all = Object.values(archive.contents(1)).join("");
+  for (const privateValue of ["private-account", "private-agent", "private-decider", "private-email", "private_field"]) expect(all).not.toContain(privateValue);
+});
+it("batch.yaml equals the accepted input byte for byte including comments and CRLF", async () => {
+  await seed(); await tick(); expect(archive.contents(1)[folder + "batch.yaml"]).toBe(accepted);
+  expect(registry.requests.filter(r => r.url.pathname.includes("/git/blobs/")).at(-1)!.url.pathname).toContain(await db.prepare("SELECT blob FROM science_batches").first("blob"));
+});
+it("a failure of the science step does not stop the document step and both runJob rows are written", async () => {
+  await seed(); await document();
+  const normal = fetchFake;
+  fetchFake = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === "POST" && new URL(request.url).pathname.endsWith("/pulls") && (await request.clone().json() as { title: string }).title.startsWith("Science:")) return new Response(null, { status: 502 });
+    return normal(request);
+  };
+  await minute();
+  expect(await db.prepare("SELECT job, outcome FROM job_runs WHERE job IN ('science','publication') ORDER BY job").all()).toMatchObject({ results: [{ job: "publication", outcome: "ok" }, { job: "science", outcome: "failed" }] });
+  expect(archive.pulls.get(1)!.title).toMatch(/^Publish /);
+});
+it("a failure of the document step does not stop the science step and both runJob rows are written", async () => {
+  await seed(); await document(); archive.status("POST", "pulls", 502); await minute();
+  expect(await db.prepare("SELECT job, outcome FROM job_runs WHERE job IN ('science','publication') ORDER BY job").all()).toMatchObject({ results: [{ job: "publication", outcome: "failed" }, { job: "science", outcome: "ok" }] });
+  expect(archive.pulls.get(1)!.title).toBe("Science: ships first"); expect((await row()).pub_state).toBe("open");
+});
+it("an unclosed item or a missing final blocks the whole batch", async () => {
+  await seed(); await db.prepare("UPDATE science_items SET final = NULL").run(); await tick(); expect(archive.requests).toHaveLength(0);
+  await db.prepare("UPDATE science_items SET final = 'weather', state = 'c'").run(); await tick(501); expect(archive.requests).toHaveLength(0);
+  await db.prepare("UPDATE science_items SET state = 'closed'").run(); await tick(502); expect(pullPosts()).toHaveLength(1);
+});
+it("more_evidence is a closed publishable outcome with the person's reference", async () => {
+  await seed(); await closeItem("entry-1", "more", "weather", "instrument", "cannot_tell", "more_evidence"); await tick();
+  expect(results().items[0]).toMatchObject({ final: "more_evidence", lead: false, decision: { person: "person-1", final: "more_evidence" } });
+  await archive.merge(1); await tick(501); expect((await row()).published_at).toBe(501);
+});
+it("a lost pull request reply recovers the stored head without creating a second pull request", async () => {
+  await seed(); archive.lose("POST", "pulls"); await expect(tick()).rejects.toThrow();
+  const head = (await row()).head; expect(head).toBe(archive.pulls.get(1)!.head.sha);
+  await tick(501); expect(await row()).toMatchObject({ pub_state: "open", head, pr: 1 }); expect(pullPosts()).toHaveLength(1);
+});
+it("a frame with bytes different from its SHA-256 is refused before upload", async () => {
+  const frames = await signal(1); await bindings.SCANS.put("science/ships/" + frames[0].sha256, "changed", { httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: frames[0].sha256 } });
+  await expect(tick()).rejects.toThrow(); expect(framePosts()).toHaveLength(0); expect(pullPosts()).toHaveLength(0);
+});
+it("frame extensions come from the object content type and unknown types are refused", async () => {
+  const frames = await signal(1, "image/jpeg"); await tick();
+  expect(archive.contents(1)).toHaveProperty([folder + "frames/" + frames[0].sha256 + ".jpg"]);
+  // A fresh batch can share the frame bytes and select the WebP extension.
+  const value = batch("signal", "webp"); value.items[0] = { ...value.items[0], id: "webp-item", frames } as ScienceBatch["items"][number];
+  registry.commit({ "ships/webp.yaml": JSON.stringify(value) }); await syncRegistry(bindings, 101, registry.fetch);
+  await closeItem("webp-item", "webp");
+  await bindings.SCANS.put("science/ships/" + frames[0].sha256, new Uint8Array([0, 255, 128, 0]), { httpMetadata: { contentType: "image/webp" } });
+  await tick(501); expect(archive.contents(2)).toHaveProperty(["science/ships/webp/frames/" + frames[0].sha256 + ".webp"]);
+  const invalid = { ...value, batch: "invalid", items: [{ ...value.items[0], id: "invalid-item" }] };
+  registry.commit({ "ships/invalid.yaml": JSON.stringify(invalid) }); await syncRegistry(bindings, 102, registry.fetch);
+  await closeItem("invalid-item", "invalid");
+  await bindings.SCANS.put("science/ships/" + frames[0].sha256, new Uint8Array([0, 255, 128, 0]), { httpMetadata: { contentType: "text/plain" } });
+  await expect(tick(502)).rejects.toThrow();
+});
+it("contributors exclude project accounts and anonymise deleted accounts", async () => {
+  await seed(); await db.prepare("UPDATE people SET project = 1 WHERE id = 'private-account-b'").run();
+  await db.prepare("UPDATE people SET deleted_at = 300, handle = NULL WHERE id = 'private-account-a'").run(); await tick();
+  expect(results().contributors).toEqual(["former volunteer"]);
+  expect(archive.contents(1)[folder + "results.yaml"]).not.toContain("checker_a");
+});
+it("a science failure note never exposes GitHub replies or private evidence", async () => {
+  await seed(); const normal = fetchFake;
+  fetchFake = async (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname.includes("/git/commits/")) throw new Error("private-email@example.org Observed light");
+    return normal(request);
+  };
+  await expect(tick()).rejects.toThrow(/^science publication failed$/);
+  expect(await db.prepare("SELECT note FROM job_runs WHERE job = 'science'").first("note")).toBe("science publication failed");
+});

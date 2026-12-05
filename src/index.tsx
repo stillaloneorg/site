@@ -60,6 +60,7 @@ import { exportDesk } from "./desk/export";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
+import { publishScience } from "./science/publication";
 import { mirrorStamps } from "./desk/stamps";
 
 function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv | Cloudflare.ProductionEnv, ctx: ExecutionContext) {
@@ -71,7 +72,11 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       // R8 records the failure, and the registry must not fail the minute tick.
       ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch((error: unknown) => {
         console.error(error instanceof Error ? error.message : "Registry sync failed");
-      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
+      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).finally(() =>
+        runJob(env.DB, "science", at, () => publishScience(env, at)).catch(() => {
+          console.error("Science publication job failed");
+        })
+      ).catch(() => {
         console.error("Publication job failed");
       })));
       // end row 05
