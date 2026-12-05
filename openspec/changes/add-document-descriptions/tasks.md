@@ -20,7 +20,7 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 - [x] 3.2 `src/desk/leases.ts`: `describe` and `named_cases` in the first and second reading taken events and replies; the `description` in `send` and in its retry outcome; the `description_check` kind in `ask` (after third checks, before first reads), `keep`, `send`, `return` and the sweep (D-5). `model_not_eligible` and `topTier` from `src/science/rule.ts` (A-2).
 - [x] 3.3 `src/desk/publication.ts`: `bundle` settles the description, opens a check and returns `waiting` when a field is disputed, adds `dNNN.description.md`, credits the check reader's owner; `candidate` and `ready` skip a document with an unready check.
 - [x] 3.4 `src/desk/accept.ts`: `description_check: 3`, and `acceptance` returns `now` for it.
-- [x] 3.5 Migration (next free number, `0021`): the `copies` rename and columns and the `description_checks` table (D-8).
+- [x] 3.5 Migration (number `0022`, allotted by P298): the `copies` rename and columns and the `description_checks` table (D-8).
 - [x] 3.6 Row 16's files: `copies.ts` parses the sixth file; `descriptions.ts` reads the new columns; `document.tsx`, `browse.tsx` and `collection.tsx` show D-8 and D-12; the Shell receives `description` and the structured-data values.
 - [x] 3.7 `src/agents/agents.txt`: the sections of D-12 and the instructions of D-2, `Version:` the next number (A-3).
 - [x] 3.8 Names for new classes, functions and fixtures come from the easter-egg list where the meaning fits; the build brief has the rule. None fitted: every new name is plain. Visible text, agent replies, Git files and anything GitHub sees stay plain (invariants 8 and 11).

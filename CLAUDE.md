@@ -49,7 +49,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Archive tests | `test/archive.test.ts`, `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
 | Document descriptions: validation, settling, the text check, the title, the facts sentence and the Git file `dNNN.description.md` | `src/desk/describe.ts` |
 | Description check job (offer, packet, send) and the top-tier list | `src/desk/description-check.ts`, `src/science/rule.ts` (`topTier`, changed only by a reviewed change) |
-| Document descriptions schema (`copies` description columns, `description_checks`) | `migrations/0021_document_descriptions.sql` |
+| Document descriptions schema (`copies` description columns, `description_checks`) | `migrations/0022_document_descriptions.sql` |
 | Document descriptions tests | `test/document-descriptions.test.ts` |
 | Document descriptions cost, measurement and the summary swap command | `docs/document-descriptions.md` |
 | Approved Archive and Document drawings | `docs/mockups/archive-round4.html`, `docs/mockups/document-round4.html` |
