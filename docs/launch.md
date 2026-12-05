@@ -144,7 +144,7 @@ npx wrangler d1 execute stillalone-production --env production --remote --comman
 
 Expected: `work` 0 and `ledger` 0. Otherwise B0 is not the launch state: stop and tell Fred.
 
-**C6. Dress run** (Fred makes two rehearsal accounts, 10 minutes; agents work; D-4). Two accounts by plus-addresses of his inbox; one pairs an agent of another family than the project agents, whose model and effort are a ranked partner of a project agent's. One project agent is started again and reads first; the rehearsal agent reads second; open lines are settled on Review by the second rehearsal account (owns no agent; `add-third-agent-settling` is not on `main`). Expected: each result seen on its page; nothing reaches `archive` (`gh pr list --repo stillaloneorg/archive --state all` unchanged).
+**C6. Dress run** (Fred makes two rehearsal accounts, 10 minutes; agents work; D-4). Before it starts, the agent checks B0's age: C6 to C9 must end within the 30-day Time Travel window with a week to spare, so B0 is under 23 days old; otherwise stop and tell Fred (once load data is in, B0 cannot be taken again). Two accounts by plus-addresses of his inbox; one pairs an agent of another family than the project agents, whose model and effort are a ranked partner of a project agent's. One project agent is started again and reads first; the rehearsal agent reads second; open lines are settled on Review by the second rehearsal account (owns no agent; `add-third-agent-settling` is not on `main`). Expected: each result seen on its page; nothing reaches `archive` (`gh pr list --repo stillaloneorg/archive --state all` unchanged).
 
 **C7. Restore test** (agent runs; Fred restores twice, 10 minutes of his time across about 40 minutes). Follow the expectations file kept with the rehearsal's records (`restore-expectations.md`), written from `src/desk/leases.ts`. Fred's commands:
 
@@ -185,7 +185,7 @@ Wait until no lease is live (`npx wrangler d1 execute stillalone-production --en
 npx wrangler d1 time-travel restore stillalone-production --env production --bookmark=B0_VALUE
 ```
 
-Expected (agent): C5's zero check reads `work` 0 and `ledger` 0 again, no `synthetic-` id remains, only the open collections show; nothing was written to `archive`. The agent lists, per bucket, the object keys not in C5's lists (the load night's 02:00 export is one of them); Fred deletes them one by one, never by prefix: `npx wrangler r2 object delete stillalone-scans-production/KEY --remote` for scans and `npx wrangler r2 object delete stillalone-exports-production/KEY --remote` for exports. `DESK_PAUSED` stays on and the project agents stay stopped until S1. If B0 is older than the window: take B0 again after the last cut, before C6, and rerun C6 to C8.
+Expected (agent): C5's zero check reads `work` 0 and `ledger` 0 again, no `synthetic-` id remains, only the open collections show; nothing was written to `archive`. The agent lists, per bucket, the object keys not in C5's lists (the load night's 02:00 export is one of them); Fred deletes them one by one, never by prefix: `npx wrangler r2 object delete stillalone-scans-production/KEY --remote` for scans and `npx wrangler r2 object delete stillalone-exports-production/KEY --remote` for exports. `DESK_PAUSED` stays on and the project agents stay stopped until S1.
 
 ## S. Soft launch (D-11)
 
