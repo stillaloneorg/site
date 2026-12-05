@@ -109,7 +109,7 @@ export async function storageFixture(t: TestContext, environment = "staging") {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
       const body = Buffer.concat(chunks);
-      if (path.startsWith("/scans/us-bluebook/") && req.headers["x-amz-content-sha256"] !== sha256(body)) { res.writeHead(400).end(); return; }
+      if (path.includes("/scans/us-bluebook/") && req.headers["x-amz-content-sha256"] !== sha256(body)) { res.writeHead(400).end(); return; }
       if (objects.has(path) && req.headers["if-none-match"] === "*") { res.writeHead(412).end(); return; }
       objects.set(path, { body, hash: String(req.headers["x-amz-meta-sha256"]), contentType: String(req.headers["content-type"]),
         ...(req.headers["x-amz-meta-holder_sha256"] ? { holderHash: String(req.headers["x-amz-meta-holder_sha256"]) } : {}) });
