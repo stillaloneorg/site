@@ -71,6 +71,6 @@ Measured on 2026-12-04 against `wrangler dev --local --env staging` on an Apple 
 | `/review/science/solar-images/track-2`, signed in | 99 | 1.9 s | 0.001 | 0 ms | 144 KiB | 15,953 B |
 | `/review/science/ships-logbooks/e-1782-03-16`, signed in | 99 | 1.8 s | 0 | 0 ms | 138 KiB | — |
 
-`/assets/science/v1/science.css`: 27,062 B, 5,243 B gzipped (the Review tab's 8.6 KB and the project page's 18.4 KB of rules; one file, never deployed before this change). The project page adds no script; the Review pages carry only the shared inline tab script of `src/desk/review.tsx`.
+`/assets/science/v1/science.css`: 27,062 B, 5,243 B gzipped (the Review tab's 8.6 KB and the project page's 18.4 KB of rules; one file, never deployed before this change). The fix round's drawing fixes (review V1 to V6) bring it to 27,447 B, 5,291 B with `gzip -c`; the pages were not measured again. The project page adds no script; the Review pages carry only the shared inline tab script of `src/desk/review.tsx`.
 
 Owed on staging (task 8.4): the same pages with real CLIWOC remarks and LASCO frames on phone and desktop in both themes, rows read and written per request, the 1,000-item intake on real D1, and the publication ticks against `archive-staging`.
