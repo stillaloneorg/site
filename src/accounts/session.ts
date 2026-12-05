@@ -15,7 +15,7 @@ declare module "hono" {
 }
 
 export const now = () => Math.floor(Date.now() / 1000);
-const lifetimes = { sa_session: 30 * 86400, sa_link: 900, sa_oauth: 600, sa_signup: 1800, sa_pair: 900 };
+const lifetimes = { sa_session: 30 * 86400, sa_link: 900, sa_oauth: 600, sa_signup: 1800, sa_pair: 900, sa_invite: 2700 };
 
 export function readCookie(c: Context, name: keyof typeof lifetimes) {
   return getCookie(c, name, "host");
@@ -44,8 +44,12 @@ export function safeNext(value: string | null | undefined, requestUrl: string, r
     const parts = /^(https?:\/\/[^/@?#\\\s]+)(\/.*)$/i.exec(referer);
     if (parts && URL.canParse(parts[1]) && new URL(parts[1]).origin === new URL(requestUrl).origin) value = parts[2];
   }
+  const teamPath = value?.match(/^\/team\/[a-z0-9](?:[a-z0-9-]{0,33}[a-z0-9])?$/)?.[0];
+  if (teamPath && teamPath === value) return value;
   if (value?.startsWith("/review")) return "/review";
   switch (value) {
+    case "/account/team":
+    case "/join":
     case "/pair/approve":
     case "/agent-setup":
     case "/dashboard":
@@ -107,7 +111,8 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   }
   c.set("person", { id: person.id, handle: person.handle, points: person.points });
   await next();
-  c.header("Cache-Control", "private, no-store");
+  // The capability-only invite hop keeps its explicit no-store header even for a signed-in visitor.
+  if (!(c.req.method === "GET" && c.req.path.startsWith("/join/"))) c.header("Cache-Control", "private, no-store");
   if (at - person.last_seen > 3600 && c.res.status < 400
     && !c.res.headers.getSetCookie().some(line => line.startsWith("__Host-sa_session="))) {
     const updated = await db.prepare("UPDATE sessions SET last_seen = ? WHERE id_hash = ? AND last_seen = ?")
