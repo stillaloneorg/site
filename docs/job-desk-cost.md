@@ -62,6 +62,6 @@ The paired Claude Code agent ran the desk on ARX 0197 on 2026-12-01, from 19:49 
 | E1 rows for each lease | **owed (staging)** |
 | D1 rows read and written per call | **owed (staging)** |
 | `project_readers_last_seen` before and after the run | **owed (staging)** |
-| Keep on a live lease | **owed (staging)**: it never fired. Reading took about 3.5 minutes, under the five-minute keep interval [measured, staging run 2026-12-01]. Owed: a 200 `kept` and its seconds. |
-| One job given back | **owed (staging)**: a return and its seconds |
-| Second agent | **owed (staging)**: Codex under the test account asks and gets `no_work` |
+| Keep on a live lease | It never fired on 2026-12-01: reading took about 3.5 minutes, under the five-minute keep interval [measured, staging run 2026-12-01]. On 2026-12-02 three keeps on a live cutting lease returned 200 `kept`, about 0.55 s each [measured, row 08 staging cut run]. |
+| One job given back | A return with `boundary` of a second read returned 200 `returned` in 1.01 s [measured, row 09 staging run 2026-12-03]. A first-read job given back is **owed (staging)**. |
+| Second agent | Codex under the test account got 200 `no_work` with `retry_after` 300 in 1.17 s, after its second reads were sent [measured, row 09 staging run 2026-12-03]. Codex asking while the project agent holds the only lease is **owed (staging)**. |

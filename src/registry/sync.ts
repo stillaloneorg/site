@@ -110,15 +110,24 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
       const file = id + "/" + result.value.file;
       for (const entry of result.value.pages) {
         const { scan, text } = effectivePage(result.value, entry);
-        fields.push(db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, scan_sha256,
-          scan_use, text_use, holder_url, state, opened_at, changed_at)
-          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_started', ?, ? WHERE ${cursorGuard}
+        fields.push(db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, scan_sha256, scan_read_sha256,
+          scan_page_sha256, scan_small_sha256, scan_use, text_use, holder_url, state, opened_at, changed_at)
+          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_started', ?, ? WHERE ${cursorGuard}
           ON CONFLICT(id) DO UPDATE SET scan_use = excluded.scan_use, text_use = excluded.text_use,
-            scan_sha256 = excluded.scan_sha256, holder_url = excluded.holder_url, changed_at = excluded.changed_at
+            scan_sha256 = excluded.scan_sha256, scan_read_sha256 = excluded.scan_read_sha256,
+            scan_page_sha256 = excluded.scan_page_sha256, scan_small_sha256 = excluded.scan_small_sha256,
+            holder_url = excluded.holder_url, changed_at = excluded.changed_at
           WHERE units.scan_use IS NOT excluded.scan_use OR units.text_use IS NOT excluded.text_use
-            OR units.scan_sha256 IS NOT excluded.scan_sha256 OR units.holder_url IS NOT excluded.holder_url`)
+            OR units.scan_page_sha256 IS NOT excluded.scan_page_sha256
+            OR units.scan_small_sha256 IS NOT excluded.scan_small_sha256
+            OR units.scan_sha256 IS NOT excluded.scan_sha256 OR units.holder_url IS NOT excluded.holder_url
+            OR units.scan_read_sha256 IS NOT excluded.scan_read_sha256`)
           .bind(file + "/p" + String(entry.page).padStart(3, "0"), id, file + "/d000", file, entry.page,
-            scan === "shown" ? entry.sha256! : null, scan, text, scan === "holder_link" ? result.value.holder_url : null, at, at, parent));
+            scan === "shown" ? entry.sha256! : null,
+            scan === "shown" ? entry.read_sha256 ?? null : null,
+            scan === "shown" ? entry.page_sha256 ?? null : null,
+            scan === "shown" ? entry.small_sha256 ?? null : null,
+            scan, text, scan === "holder_link" ? result.value.holder_url : null, at, at, parent));
       }
       fields.push(db.prepare(`INSERT INTO files (id, collection, opened_at) SELECT ?, ?, ? WHERE ${cursorGuard}
         ON CONFLICT(id) DO UPDATE SET cut_at = NULL WHERE files.cut_at IS NOT NULL

@@ -57,6 +57,7 @@ import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
 import { mirrorStamps } from "./desk/stamps";
+import { copyDocuments } from "./archive/copies";
 // row 23: home counts
 import { isCollectionMinute, recordHours, writeCollectionTotals } from "./home/counts";
 // end row 23
@@ -83,7 +84,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
         console.error(error instanceof Error ? error.message : "Registry sync failed");
       }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
         console.error("Publication job failed");
-      })));
+      }).finally(() => runJob(env.DB, "copies", at, () => copyDocuments(env, at)).catch(() => {
+        console.error("Copy job failed");
+      }))));
       // end row 05
       // row 07: lease sweep
       ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
@@ -160,12 +163,45 @@ import { rankingsPage } from "./rankings/page";
 app.get("/rankings", jsxRenderer(), rankingsPage);
 // end row 19
 
+// row 20: teams
+import { teams } from "./teams/routes";
+
+app.route("/", teams);
+// end row 20
+
+// row 21: profiles
+import { publicProfile, profileCard } from "./profiles/routes";
+import { editor, saveProfile, saveSwitch } from "./profiles/editor";
+
+app.get("/account", requirePerson, c => editor(c));
+app.post("/account/profile", ...postGuards, requirePerson, saveProfile);
+app.post("/account/switch", ...postGuards, requirePerson, saveSwitch);
+
+app.get("/:handle{@[A-Za-z0-9_]+}", publicProfile);
+app.get("/:handle{@[A-Za-z0-9_]+}/card-wide.svg", profileCard);
+app.get("/:handle{@[A-Za-z0-9_]+}/card-square.svg", profileCard);
+// end row 21
+
 // row 11: settle queue
 import { review } from "./desk/review";
 import { flagRoutes } from "./desk/flags";
 flagRoutes(review);
 app.route("/review", review);
 // end row 11
+
+// row 16: archive and document pages
+import { archiveScan } from "./archive/scan";
+import { archiveBrowse } from "./archive/browse";
+import { archiveCollection, archiveFile, archiveLine } from "./archive/collection";
+import { archiveDocument } from "./archive/document";
+
+app.get("/archive/_scan", archiveScan);
+app.get("/archive", archiveBrowse);
+app.get("/archive/:project", archiveCollection);
+app.get("/archive/:project/:file", archiveFile);
+app.get("/archive/:project/:file/:document", archiveDocument);
+app.get("/archive/:project/:file/:page/:line", archiveLine);
+// end row 16
 
 export { app };
 export default { fetch: app.fetch, scheduled };
