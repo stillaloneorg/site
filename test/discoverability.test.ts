@@ -662,6 +662,19 @@ describe("Sightings pages and their incoming links", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
   });
 
+  // Mutation: the rail renders facets in their stored count order.
+  it("The rail lists decades chronologically and conclusions in the hub's fixed order", async () => {
+    await page(statePath, { kind: "state", value: "nm", documents: 28, first: 1947, last: 1964, unidentified: 2, facets: {
+      decade: { "1950s": 15, "1960s": 10, "1940s": 3 },
+      conclusion: { open: 7, balloon: 6, aircraft: 5, insufficient_data: 4, astronomical: 3, unidentified: 2, other_explained: 1 },
+    } });
+    const labels = await elements(await body(statePath), ".rk .t");
+    expect(labels.map(el => el.text)).toEqual([
+      "1940s", "1950s", "1960s", "Left unidentified", "Explained as astronomical objects", "Explained as aircraft",
+      "Explained as balloons", "With other explanations", "Closed for insufficient data", "Still open",
+    ]);
+  });
+
   // Mutation: browsePage uses the row count for filtered paging, canonicalizes to the filter, or removes nofollow from rail links.
   it("One filter narrows cards and paging while the canonical stays on unfiltered page one", async () => {
     await page(countryPath, { documents: 100, facets: { decade: { "1950s": 51, "1960s": 49 }, conclusion: { unidentified: 51 } } });

@@ -58,6 +58,15 @@ function filterLabel(field: string, value: string) {
   return field === "conclusion" ? conclusions[value] : field === "place"
     ? value.startsWith("us-") ? usStates[value.slice(3)] : countryName(value)! : value;
 }
+function railEntries(field: string, values: Record<string, number>) {
+  const entries = Object.entries(values);
+  if (field === "decade") return entries.sort(([a], [b]) => a.localeCompare(b, "en"));
+  if (field === "conclusion") {
+    const order = Object.keys(conclusions);
+    return entries.sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+  }
+  return entries;
+}
 function membership(row: BrowseRow): [string, string] {
   switch (row.kind) {
     case "country": return ["c.sightings = 'one' AND c.sighting_country = ?", row.value.toUpperCase()];
@@ -145,7 +154,7 @@ export async function browsePage(c: Context<AccountEnv>) {
     <section class="pg" aria-labelledby="pgH"><div class="pg-title"><h1 id="pgH">{title}</h1><p class="lead sg-head">{headerLine(row, header)}</p></div></section>
     <section class="rs" aria-label="Documents"><div class={"rs-grid" + (row.kind === "case" ? " sg-full" : "")}>
       {row.kind !== "case" && <aside class="rail" aria-label="Narrow the list">{Object.entries(header.facets).map(([field, values]) => <div>
-        <h3>{field[0].toUpperCase() + field.slice(1)}</h3>{Object.entries(values).map(([value, n]) => <a class="rk" rel="nofollow"
+        <h3>{field[0].toUpperCase() + field.slice(1)}</h3>{railEntries(field, values).map(([value, n]) => <a class="rk" rel="nofollow"
           href={filter?.[0] === field && filter[1] === value ? path : path + "?" + new URLSearchParams({ [field]: value })}
           aria-current={filter?.[0] === field && filter[1] === value ? "true" : undefined}>
           <span class="bx" aria-hidden="true" /><span class="t">{filterLabel(field, value)}</span><span class="n">{number(n)}</span></a>)}</div>)}</aside>}
