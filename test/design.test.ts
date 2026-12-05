@@ -111,7 +111,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v4/tokens.css", "/assets/v3/site.css",
+    "/assets/v5/tokens.css", "/assets/v3/site.css",
   ]));
   expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
@@ -382,11 +382,11 @@ it("Eggs live only in the files the table lists", async () => {
 const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
-const tokensPath = "../public/assets/v4/tokens.css";
+const tokensPath = "../public/assets/v5/tokens.css";
 const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -451,6 +451,7 @@ function checkContrast(tokens: Record<string, string>, theme: string) {
     for (const bg of ["--page", "--surface", "--band", "--tint"]) check(fg, bg);
   }
   for (const bg of ["--action", "--action-hover", "--action-press"]) check("--on-action", bg);
+  for (const bg of ["--page", "--surface"]) check("--finished-text", bg);
 }
 
 function checkFonts(site: string) {
@@ -511,6 +512,25 @@ describe("tokens and contrast", () => {
   });
 });
 
+it("keeps the Accepted dispute chip's 13 px text at 4.5:1 on its tint in both themes (P291)", () => {
+  const css = stripComments(cssFiles[tokensPath]);
+  const light = declarations(css.match(/:root\s*\{([^{}]*)\}/)?.[1] ?? "");
+  const dark = { ...light, ...declarations(css.match(/:root\[data-theme\s*=\s*["']?dark["']?\]\s*\{([^{}]*)\}/)?.[1] ?? "") };
+  const chip = declarations(stripComments(cssFiles["../public/assets/disputes/v1/disputes.css"]).match(/\.dispute-chip\.accepted\{([^{}]*)\}/)?.[1] ?? "");
+  expect(stripComments(cssFiles["../public/assets/disputes/v1/disputes.css"])).toMatch(/\.dispute-chip\{[^}]*font-size:13px/);
+  const text = /^var\((--[\w-]+)\)$/.exec(chip.color ?? "")?.[1];
+  const tint = /^color-mix\(in srgb,var\((--[\w-]+)\) (\d+)%,transparent\)$/.exec(chip.background ?? "");
+  expect(text).toBeDefined(); expect(tint).not.toBeNull();
+  for (const [theme, tokens] of [["light", light], ["dark", dark]] as const) {
+    for (const under of ["--page", "--surface"]) {
+      const base = colour(tokens[under]), share = Number(tint![2]) / 100;
+      const bg = colour(tokens[tint![1]]).slice(0, 3).map((channel, i) => channel * share + base[i] * (1 - share));
+      const [a, b] = [luminance(colour(tokens[text!])), luminance(bg)];
+      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${theme}: ${text} on the chip over ${under}`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
+
 it("underlines links inside paragraphs of the main content", () => {
   expect(cssFiles[sitePath]).toContain("main p a,.film figcaption a{text-decoration:underline;text-underline-offset:3px}");
 });
@@ -557,7 +577,7 @@ describe("raw colour", () => {
     }
     checkFiles();
     for (const [file, css] of Object.entries(cssFiles)) {
-      if (!/\/v[1-4]\/tokens\.css$/.test(file)) expect(rawColours(file, css), file).toEqual([]);
+      if (!/\/v[1-5]\/tokens\.css$/.test(file)) expect(rawColours(file, css), file).toEqual([]);
     }
   });
 });

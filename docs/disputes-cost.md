@@ -58,7 +58,7 @@ The filing reads the settled page twice through R2 (both raw readings of revisio
 
 The `low` figure is not a gain. Lighthouse's simulated LCP leaves out images fetched at Low priority, so the scan's download simply dropped out of the estimate (recheck of 2026-12-05). The scan is back at `fetchpriority="high"`, as on `/review/line`, and 3.0 s is the honest local figure. The scan here is still the full-size page. The fix is the 1000 px page copy that `/review/line` already uses on `main` (decision 240): the base → main merge routes the dispute scan through it, and Lighthouse mobile on staging is owed then.
 
-The decided page loses accessibility points on the drawn accepted chip's contrast. The report page loses them on the drawn heading level (`differences.md` of the build).
+The drawn accepted chip's text was 3.42:1 over the page and 3.71:1 over a card in light mode (13 px, below 4.5:1). P291 gives it `--finished-text` from tokens `v5` (#17734A light, #3FCF8E dark): 4.84:1 and 5.25:1 light, 8.24:1 and 7.37:1 dark, on the chip's 9 % tint (`test/design.test.ts`). The report page loses them on the drawn heading level (`differences.md` of the build).
 
 ## Owed
 
