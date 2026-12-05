@@ -902,7 +902,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/work.js",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -3592,11 +3592,11 @@ describe("Work HTTP and asset contracts", () => {
     expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v1/work.css", "/assets/home/v1/art.css"]));
     const scripts = await homeElements(html, "script[src]");
     expect(scripts.map(el => el.attrs.src).sort()).toEqual([
-      "/assets/home/v1/work.js", "/assets/static-pages/v2/pages.js",
+      "/assets/home/v2/work.js", "/assets/static-pages/v2/pages.js",
     ]);
     for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
     expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
-    for (const path of ["../public/assets/home/v1/work.css", "../public/assets/home/v1/work.js",
+    for (const path of ["../public/assets/home/v1/work.css", "../public/assets/home/v2/work.js",
       "../public/assets/static-pages/v2/pages.js", "../public/assets/home/v1/art.css"]) {
       expect(homeSources[path], path).toBeTypeOf("string");
       expect(homeSources[path].length, path).toBeGreaterThan(0);

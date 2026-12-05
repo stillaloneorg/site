@@ -3,7 +3,8 @@ import { html } from "hono/html";
 import { now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
 import benchmark from "../benchmark/data.json";
-import { models, name, ranked, type Row } from "../benchmark/page";
+import { models, ranked, type Row } from "../benchmark/page";
+import { recommend, type Provider } from "../benchmark/recommend";
 import { deskPausedSentence } from "../dashboard/page";
 import { GreenFireball, Notice } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
@@ -30,7 +31,7 @@ export function secondReadWords(barred: string[], rows: Row[] = benchmark.rows) 
     const family = families[providers.indexOf(provider)] ?? "other";
     if (seen.has(family)) continue;
     seen.add(family);
-    recommendations.push(name(row.model));
+    recommendations.push(recommend(provider as Provider, "reading", rows).split(" (")[0]);
     if (recommendations.length === 2) break;
   }
   const already = join(families.filter(family => barred.includes(family)).map(family => providers[families.indexOf(family)]));
@@ -164,6 +165,15 @@ export async function work(c: Context<AccountEnv>) {
   const openCount = publication?.values.collections_open ?? null;
   const languages = [...new Set(all.map(project => languageName(project.data.language ?? "")))];
   const command = agentLine(c.req.url);
+  const recommendations: Record<string, string> = {};
+  for (const [index, value] of families.entries()) {
+    if (value === "other") continue;
+    const reading = recommend(providers[index] as Provider, "reading");
+    if (reading === "Not measured yet") continue;
+    const [model, score] = reading.split(" · ");
+    recommendations[value] = `For ${familyNames[value]}, we recommend ${model} for reading: ${score} on the benchmark. Other work: `;
+  }
+  const recommendation = recommendations[family.toLowerCase()];
   // Tile and opened-row art are the same drawings in the approved placement map: define each once.
   const placements: Record<string, ArtPlacement[]> = Object.create(null);
   for (const project of all) placements[project.id] = ["tile", ...(counts(project.id)?.oldest?.length ? ["mini" as const] : [])];
@@ -192,6 +202,7 @@ export async function work(c: Context<AccountEnv>) {
           {["any", "Claude", "GPT", "Gemini", "Grok", "Muse", "other"].map(value => <option value={value} selected={value === family}>{value}</option>)}
         </select></span></div><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
           <input id="q" name="q" value={q} type="search" placeholder="Find a collection or a case" aria-label="Find a collection or a case" autocomplete="off" /></div></div></form>
+      <p id="modelRecommendation" hidden={!recommendation} data-recommendations={JSON.stringify(recommendations)}><span>{recommendation}</span><a href="/agent-setup#models">Agent setup</a>.</p>
       <p class="fcount mono" id="fcount" aria-live="polite">{projects === null ? gap : `Showing ${n(selected.length)} of ${words(all.length, "open collection")}${family !== "any" ? ` · rows that need ${family} first` : ""}`}</p>
       <div class="seg" role="group" aria-label="Show a track"><button type="button" id="segDocs" aria-pressed="true">Documents <span class="cnt">{openCount === null ? gap : `${n(openCount)} open`}</span></button><button type="button" id="segSci" aria-pressed="false">Science</button></div>
       <div class="cols" id="cols"><section class="col" id="colDocs" aria-labelledby="docsH"><header class="th"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="documents" /></span>
@@ -211,6 +222,6 @@ export async function work(c: Context<AccountEnv>) {
         <div class="sband" id="bandSci"><p class="na">Not available yet</p></div><div class="tplank" aria-hidden="true" /></section></div>
       <p class="under">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works. <a class="link-arrow" href="/docs#points">How points work</a></p>
       <template id="filteredRows">{all.filter(project => !shown.has(project.id)).map(project => renderRow(project, false))}</template>
-    </section><script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v1/work.js" />
+    </section><script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v2/work.js" />
   </Shell>}`, 200, { "Cache-Control": person ? "private, no-store" : "private, no-cache" });
 }
