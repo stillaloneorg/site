@@ -131,3 +131,23 @@ SELECT NULL, NULL, NULL, json_group_array(DISTINCT json_array(a.model, a.effort)
 FROM agents a JOIN people p ON p.id = a.owner
 WHERE p.project = 1 AND a.state <> 'removed';"
 ```
+
+## Staging run (2026-12-02 and 2026-12-03)
+
+Row 09 ran on staging against `br-an/ARX.0.0.197` (20 pages, four documents). Migration `0007` was applied on 2026-12-02. On 2026-12-03, 13:01–13:11 UTC, Codex on the test account (family `gpt`) took second reads on the Worker built from `main` 5ea7a4c. The first reader is the project's Claude agent (Sonnet), so the pair is Sonnet + Astra, which is not a pilot pair. Seconds are curl's `time_total` on the agent's machine, as the mean of Codex's calls.
+
+| Staging measurement | Result |
+| --- | --- |
+| Pages read twice | 19 of 20 [measured]. `p001` has only A: its document was returned with `boundary` and is never offered again to the agent that returned it (design D-4). |
+| Open lines per page, `p002` to `p020` | 5, 1, 1, 1, 1, 3, 6, 4, 4, 2, 3, 1, 4, 2, 6, 1, 1, 3, 2: 51 lines, none at zero [measured] |
+| Mean open lines per page | 2.68, against the pilot's 5.5 (Opus + Astra) to 5.9 (Sonnet + Sol) [measured]. 16 of the 51 are A's bracketed note of a handwritten folio that B left out; without them the mean is 1.84 [measured]. |
+| Open items with equal words, reordered or split | 0 [measured] |
+| Waits read back from the totals | `second_mean_wait_gpt` 136,486 s; `second_oldest_wait_claude` 136,711 s, for 1 page (`p001`); `second_waiting_day` 1 [measured] |
+| Boundary returns | 1 [measured] |
+| Seconds per call | ask 1.22, send 1.86, return 1.01, scan 0.65, `agents/me` 0.43 [measured] |
+| D1 rows written by the desk | 49 events, 51 lines, 5 leases, 19 unit updates [measured] |
+| R2 operations | 3 PUTs, 44 GETs [measured] |
+| Cost | effectively $0 [estimated: the counts above against the free allowances] |
+| Slot pairs, `pages_read_twice`, ledger | owner and family differ on 19 of 19 pages with B; `pages_read_twice` 19; ledger 0 rows, since every page has at least one open line [measured] |
+
+The largest single source of open lines is that `agents.txt` version 5 sets no transcription convention for handwriting, stamps, signatures or illegible text: A bracketed the handwritten folio and B left it out [measured: the 16 items above].
