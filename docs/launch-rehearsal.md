@@ -88,6 +88,18 @@ Synthetic data generator and its manifest are kept with the rehearsal's records,
 
 Counts and commit ids only, never the matched text. Accepted hits (P272) apart. Results: *(at A6 and again at D1)*.
 
+A first run on 2026-12-05, before A6 [measured: the check on mirrors of all five repositories with their pull refs, and their GitHub texts; no digest list yet]:
+
+| Repository | Commits | New hits | Accepted (proposed reading of P272) | Actions runs to delete |
+| --- | ---: | --- | ---: | ---: |
+| `site` | 868 | a private-list word in 1 commit (`c2044c5`, 2 hits); the personal author address on 1 merge after the list was made (`c5060bc`); a local path in the texts of pull requests 41, 84 and 121 | 216 (local path 23, user name 22, the path's folder name 22, author address 149) | 415 |
+| `archive` | 10 | the personal author address on 6 commits | 0 | 3 |
+| `index` | 5 | the personal author address on 3 commits | 0 | 2 |
+| `contests` | 30 | a local path and the user name in 1 commit (`c1da038`); the personal author address on 6 commits; the personal address in the text of 1 merge (`e233829`) | 0 | 0 |
+| `benchmark` | 1 | none | 0 | 0 |
+
+Each new hit goes to Fred (D-6).
+
 ## Deferred steps
 
 *(Each step Fred defers, with its row, at the cutoff.)*

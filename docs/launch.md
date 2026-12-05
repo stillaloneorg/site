@@ -34,7 +34,7 @@ Also: `gh pr list --repo stillaloneorg/contests --state merged --json headRefNam
 **A6. Restricted-material check** (agent, about 20 minutes; D-6). Run on all five repositories with the tool kept with the rehearsal's records (`restricted-check.ts`), the private word list, the private digests of held, hidden and hold-out material, and the accepted-hits file:
 
 ```sh
-node restricted-check.ts --work ../restricted-mirrors --words private-words.txt --digests private-digests.txt --accepted accepted-hits.txt
+node restricted-check.ts --work ../restricted-mirrors --words private-words.txt --digests private-digests.txt --allow-emails allowed-emails.txt --accepted accepted-hits.txt
 ```
 
 Expected: `verdict … clean` or `clean except accepted` for each repository; `site`'s accepted hits (the 4 commits with a local path and the user name, and Fred's author email on its commits up to his answer, P272) are counted apart. Any other hit goes to Fred by kind, count and commit id; that repository stays private until the hit is gone or he accepts it by name. The output never holds the matched text. Undo: none (read only).
