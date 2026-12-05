@@ -76,6 +76,7 @@ export async function fixture(t: TestContext, environment = "staging", project =
   const conditionals: string[] = [];
   const races = new Set<string>();
   const failures = new Set<string>();
+  const verification = { status: "active" };
   const server = createServer(async (req, res) => {
     const path = req.url!;
     requests.push(`${req.method} ${path}`);
@@ -84,7 +85,7 @@ export async function fixture(t: TestContext, environment = "staging", project =
     } else if (req.method === "GET" && path === "/accounts/bce2723632624f142068cc982049c38c/tokens/verify" &&
         req.headers.authorization === `Bearer ${token}`) {
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
-        success: true, result: { id: "invented-id", status: "active" },
+        success: true, result: { id: "invented-id", status: verification.status },
       }));
     } else if (!path.startsWith(`/stillalone-scans-${environment}/scans/`) || !req.headers.authorization?.startsWith("AWS4-HMAC-SHA256 ")) {
       res.writeHead(403).end();
@@ -126,8 +127,8 @@ export async function fixture(t: TestContext, environment = "staging", project =
     LOAD_SCANS_CLOUDFLARE_API: endpoint, LOAD_SCANS_R2_ENDPOINT: endpoint,
     LOAD_SCANS_WRANGLER: join(root, "scripts/fake-wrangler.mjs"), FAKE_D1: join(dir, "ready.sqlite"),
     FAKE_D1_CALLS: join(dir, "wrangler-calls") };
-  // A production credential deliberately exists: production must never ask for it.
-  writeFileSync(join(dir, "cred"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$TMPDIR/cred-ran"\ncase "$*" in 'get stillalone/cloudflare-r2/staging/site'|'get stillalone/cloudflare-r2/production/site') echo ${token};; *) exit 1;; esac\n`, { mode: 0o755 });
+  // Each environment has a credential; record which one the loader asks for.
+  writeFileSync(join(dir, "cred"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "$TMPDIR/cred-ran"\ncase "$*" in 'get stillalone/cloudflare-r2/staging/site'|'get stillalone/cloudflare-r2/prod/site') echo ${token};; *) exit 1;; esac\n`, { mode: 0o755 });
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, "-c", "user.name=Fixture",
     "-c", "user.email=fixture@example.invalid", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { env, stdio: "pipe" }).toString().trim();
   const seed = join(dir, "seed"), bare = join(dir, "index.git"), checkout = join(dir, "checkout");
@@ -180,7 +181,7 @@ export async function fixture(t: TestContext, environment = "staging", project =
     assert.deepEqual(readdirSync(dir).filter(n => n.startsWith("load-scans-")), [], "temporary extraction folders must be removed");
   }
   return { dir, env, git, checkout, bare, base, project, environment, run, invoke, batch, write, source, inventory, commit,
-    path, key, list, cleanDryRun, conditionals, races, failures, objects, requests, pdf, url, holder, marker,
+    path, key, list, cleanDryRun, conditionals, races, failures, verification, objects, requests, pdf, url, holder, marker,
     listFile: join(checkout, path()), publishList: commit };
 }
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
