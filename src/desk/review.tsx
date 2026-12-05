@@ -196,7 +196,7 @@ function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?
   return c.html(html`<!DOCTYPE html>${
     <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
       <link rel="stylesheet" href="/assets/review/v2/review.css" />
-      {!flags && <script defer src="/assets/review/v2/review.js" />}
+      {!flags && <script defer src="/assets/review/v3/review.js" />}
       <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? "flags"} data-held={settle?.held || undefined}
         data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
