@@ -4,7 +4,7 @@ This file records what the launch rehearsal (row 34, `openspec/changes/run-launc
 
 ## Landed state
 
-Read on 2026-12-05 against `main` at `88a843d` [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
+Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the same evening [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
 
 | Row or change | On `main` | Merge commit | What it means for the launch |
 | --- | --- | --- | --- |
@@ -19,10 +19,10 @@ Read on 2026-12-05 against `main` at `88a843d` [read: `gh pr list --repo stillal
 | 24 `add-analytics-page` | yes | `f6b4c20` (PR 64) | Checked at C1. |
 | 25 `add-static-pages` | yes | `93487ac` (PR 37) | The Terms launch check (gate A2) and the films (D6). |
 | 26 `add-benchmark-page` | yes | `0a7a5d6` (PR 39) | Checked at C1. |
-| 27 `add-removals-and-reports` | no | — | Brazil stays closed (308.2a); deferred by Fred or merged. |
-| 28 `add-support-and-giving` | no (PR 148 open to `main`) | — | Gate A5 and D6's giving steps wait for it or Fred defers them. |
+| 27 `add-removals-and-reports` | no (PR 149 open to `main`) | — | Brazil stays closed (308.2a); deferred by Fred or merged. |
+| 28 `add-support-and-giving` | yes | `2099e0b` (PR 148) | Gate A5: its owner tasks before launch, done or deferred by Fred; D6's giving steps. |
 | 29 `add-collection-onboarding` | yes | `79381d7` (PR 120) | The runbook of C4. |
-| 30 `add-checking-engine` | no | — | Deferred by Fred or merged. |
+| 30 `add-checking-engine` | no (PR 151 open to `main`) | — | Deferred by Fred or merged. |
 | 31 `add-contest-scorer` | built in `contests` (PRs 3, 5) | — | Its site side is row 32. |
 | 32 `add-contest-rounds` | no | — | Gate A4 skipped unless it lands. |
 | 33 `add-tracking-and-consent` | yes | `73a36c2` (PR 72) | The analytics IDs in "Switch to public"; task 6.5 at D4. |
