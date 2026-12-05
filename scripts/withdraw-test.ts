@@ -133,7 +133,7 @@ async function fixture(t: TestContext, environment = "staging") {
     CREATE TABLE publications (document TEXT, file TEXT, state TEXT, revision INTEGER);
     CREATE TABLE registry_files (path TEXT, blob TEXT, "commit" TEXT);
     CREATE TABLE people (email TEXT); INSERT INTO people VALUES ('private-person@example.invalid');`);
-  db.exec(readFileSync(join(root, "migrations/0017_removals_and_reports.sql"), "utf8").split("CREATE TABLE deletion_links")[0]);
+  db.exec(readFileSync(join(root, "migrations/0019_removals_and_reports.sql"), "utf8").split("CREATE TABLE deletion_links")[0]);
   for (let n = 1; n <= 3; n++) db.prepare("INSERT INTO units VALUES (?, ?, ?, 'br-test', ?, 'held', 'none', ?, NULL)")
     .run(document.replace("d001", `p00${n}`), document, document.slice(0, -5), n, hash("scan"));
   db.prepare("INSERT INTO publications VALUES (?, ?, 'merged', 1)").run(document, document.slice(0, -5));
