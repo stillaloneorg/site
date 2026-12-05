@@ -178,6 +178,11 @@ Put to Fred on 2026-12-03 (chat S-038) as Questions 1 and 2; recorded in `14-pan
 1. **What the "Download image" button gives: (a)**, within "222a": the share card downloads as SVG only for now (P141). The volunteer downloads an SVG file; where a site refuses SVG, they take a screenshot; the page stays script-free; a PNG can follow if volunteers ask (D-6, Risks).
 2. **Season top ten: (a)**, within "222a": the badge is frozen once when each month closes, by the existing minute job, with ties at tenth qualifying and a month closing 48 hours after it ends (R058); as he was told, the answer also accepts those two R058 rules (P141). Built in a small follow-up before the first month closes, not in this change (D-13).
 
+Put to Fred on 2026-12-04 (chat S-049) after the build, as the pull request's Questions 1 and 2; recorded in `14-panel/decisoes.md` P267.
+
+3. **Bilingual and Collection finished: (a)** ("384.1a"): both badges come in a small follow-up change later, not in this one; this change keeps the eight badges of D-7 (decision 219).
+4. **Contest work earns no badge: confirmed** ("384.2a"), as D-7 and D-12 decided and decision 223 listed.
+
 ## Open Questions
 
 None. Questions 1 and 2 are answered above.

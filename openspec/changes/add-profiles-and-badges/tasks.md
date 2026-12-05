@@ -32,3 +32,4 @@
 - [x] 3.1 `npm run typecheck`, `npm test`; local Lighthouse (mobile, throttled) on `/@handle` and `/account`: score, LCP, CLS, requests, bytes, page JavaScript (expected 0); bytes of each download.
 - [ ] 3.2 (Owed: no staging deploy from this build.) Staging: new, active, deleted and unavailable profiles as visitor and owner at 1440, 1024 and 390 px in both themes; keyboard, no JavaScript, sign-in return, switch changes, both downloads opened offline; rows read per view for a busy owner. Captures outside Git.
 - [x] 3.3 Knowledge layer: `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/decisions.md`; tell the integrator to add the stamp motifs to the easter-egg list and to open the Season top ten follow-up (D-13), due before 00:00 UTC on the 3rd of the month after the launch month.
+- [ ] 3.4 (Follow-up, P267 "384.1a"; not this change.) A small change adds the Bilingual and Collection finished badges. Contest work earns no badge (P267 "384.2a", confirmed; D-7).
