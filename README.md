@@ -255,7 +255,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
-| Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
+| Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |
 | Static page tests | `test/static-pages.test.ts` |
 | Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
