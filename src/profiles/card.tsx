@@ -20,7 +20,7 @@ export const siteHost = (host: string, own = "") => {
 };
 // The same rule for free text: a sign-in or pairing path on this site or the request's own host.
 export function sitePrivatePath(text: string, own = "") {
-  return Array.from(text.matchAll(/([a-z0-9.-]+)\/+(?:l\/|pair)/gi)).some(match => siteHost(match[1], own));
+  return Array.from(text.matchAll(/([a-z0-9.-]+)(?::\d*)?[\/\\]+(?:l[\/\\]|pair)/gi)).some(match => siteHost(match[1], own));
 }
 export function profileLinks(raw: string | null): { kind: string; url: string; host: string }[] {
   try {

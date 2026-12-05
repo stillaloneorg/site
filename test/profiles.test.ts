@@ -1189,7 +1189,8 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
       await refused(await browser.post("/account/profile", linkFields([url])), linkMessage);
     }
     for (const [field, value] of [["line", "Mine: https://staging.stillalone.org/l/private"], ["line", "stillalone.org/pair?code=private"],
-      ["line", "https://site.test/l/private"], ["display_name", "staging.stillalone.org/l/x"]] as const) {
+      ["line", "https://site.test/l/private"], ["display_name", "staging.stillalone.org/l/x"],
+      ["line", "https://staging.stillalone.org:443/l/private"], ["line", "STILLALONE.ORG.\\PAIR\\private"]] as const) {
       await refused(await browser.post("/account/profile", { field, value }), "Leave out sign-in and pairing links.");
     }
     for (const value of ["I repair radios.", "See https://example.org/l/x and https://stillalone.org/@alice"]) {
