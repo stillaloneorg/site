@@ -327,7 +327,7 @@ it("Science item is private with native keyboard form and no decision script", a
   expect(response.headers.get("Cache-Control")).toBe("private, no-store"); expect(html).toContain("data-private");
   expect(html).toMatch(/<form[^>]+method="post"[^>]+action="\/review\/science\/ships\/entry-1/);
   expect(html).toMatch(/<input[^>]+type="radio"[^>]+name="choice"/); expect(html).toMatch(/<textarea[^>]+required/);
-  expect(html).not.toContain('src="/assets/review/v2/review.js"');
+  expect(html).not.toContain('src="/assets/review/v3/review.js"');
 });
 it("Decision write rejects a person deleted between read and batch", async () => {
   await seed(); const p = await person();

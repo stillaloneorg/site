@@ -54,6 +54,11 @@ export async function deleteAccount(db: D1Database, { person, at = Math.floor(Da
       db.prepare("DELETE FROM sessions WHERE person = ?").bind(person),
       db.prepare(`UPDATE people SET handle = NULL, email = NULL, github_id = NULL, display_name = NULL, line = NULL, links = NULL, deleted_at = ?
         WHERE id = ?`).bind(at, person),
+      db.prepare("DELETE FROM pairings WHERE person = ?1 OR agent IN (SELECT id FROM agents WHERE owner = ?1)").bind(person),
+      db.prepare("UPDATE agents SET name = NULL, state = 'removed' WHERE owner = ?").bind(person),
+      db.prepare("DELETE FROM deletion_links WHERE person = ? AND used_at IS NULL").bind(person),
+      db.prepare("UPDATE deletion_links SET email = NULL WHERE person = ?").bind(person),
+      db.prepare("UPDATE account_exports SET state = 'expired' WHERE person = ?").bind(person),
     ]);
   } catch (error) {
     if (await foundedTeamWithMembers(db, person, at)) throw new Error("founder_with_members");
