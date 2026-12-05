@@ -103,6 +103,11 @@ const reviewedRoutes = [
   ["GET /:handle{@[A-Za-z0-9_]+}", "Public profile; no secret link or email."],
   ["GET /:handle{@[A-Za-z0-9_]+}/card-square.svg", "Public profile card download; no secret link or email."],
   ["GET /:handle{@[A-Za-z0-9_]+}/card-wide.svg", "Public profile card download; no secret link or email."],
+  ["GET /archive/:project", "Public archive collection page; no secret link or email."],
+  ["GET /archive/:project/:file", "Public archive file page; no secret link or email."],
+  ["GET /archive/:project/:file/:document", "Public document metadata and published text only; no reading, reader or proof before publication and no secret link or email."],
+  ["GET /archive/:project/:file/:page/:line", "Public archive line address; no secret link or email."],
+  ["GET /archive/_scan", "Page and small display copies of scans the registry lets the site show; signed-in only on staging, with no secret link or email."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
   ["GET /join/:token", "Only sets the invite cookie and redirects to /join; it renders no page, so no measurement loader runs on it."],
   ["GET /team/:id", "Public team page: team name, description, member handles and published points; no secret link, key or email."],
@@ -110,7 +115,7 @@ const reviewedRoutes = [
 
 function routesForReview(routes: { method: string; path: string }[]): string[] {
   return routes.filter(route =>
-    (route.method === "GET" || route.method === "ALL") && /[:*]/.test(route.path)
+    (route.method === "GET" || route.method === "ALL") && (/[:*]/.test(route.path) || route.path === "/archive/_scan")
     && eligiblePath(route.path),
   ).map(route => route.method + " " + route.path).sort();
 }
@@ -874,6 +879,8 @@ describe("row 33: tracking and consent", () => {
   it("A route with a parameter must be left out or reviewed", () => {
     expect(app.routes.some(route => route.method === "GET" && route.path === "/l/:token")).toBe(true);
     expect(eligiblePath("/l/:token")).toBe(false);
+    expect(eligiblePath("/archive")).toBe(true);
+    expect(routesForReview([{ method: "GET", path: "/archive" }])).toEqual([]);
     expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
     const reviewed = reviewedRoutes.map(([registration]) => registration);
     expect(routesForReview(app.routes)).toEqual(reviewed);

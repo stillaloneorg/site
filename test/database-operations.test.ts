@@ -70,7 +70,8 @@ it("The export can be read back into an empty database", async () => {
     outcome: "ok", items_changed: Object.values(tableCounts).reduce((sum, n) => sum + n, 0),
   }]);
 
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
@@ -172,8 +173,8 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     const saved = await manifest!.json<{ tables: Record<string, number> }>();
     expect(saved.tables.team_requests).toBe(2);
 
-    // Drop children first, then rerun the same migrations as the shared test setup.
-    for (const table of [...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours",
+    // Drop children first, then rerun the same migrations as the shared test setup; copies and passages are row 16's derived tables.
+    for (const table of ["copies", "passages", ...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours",
       "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
@@ -202,7 +203,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 6, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 7, totals: 1,
   });
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'publication'")).toEqual([{
@@ -212,6 +213,9 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
     outcome: "ok", items_changed: 0, note: null,
   }]);
   expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'collections'")).toEqual([{
+    outcome: "ok", items_changed: 0, note: null,
+  }]);
+  expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'copies'")).toEqual([{
     outcome: "ok", items_changed: 0, note: null,
   }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
