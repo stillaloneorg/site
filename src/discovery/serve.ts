@@ -4,9 +4,12 @@ import { notFoundHandler } from "../pages/routes";
 import { validIndexNowKey } from "./indexnow";
 
 const headers = (type: string) => ({ "Content-Type": type + "; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+export function exportIsFresh(object: Pick<R2Object, "uploaded">): boolean {
+  return object.uploaded.getTime() >= Date.now() - 48 * 3600 * 1000;
+}
 async function serve(c: Context<AccountEnv>, key: string, type: string) {
   const object = await c.env.EXPORTS.get(key);
-  if (!object || object.uploaded.getTime() < Date.now() - 48 * 3600 * 1000) return notFoundHandler(c);
+  if (!object || !exportIsFresh(object)) return notFoundHandler(c);
   return new Response(object.body, { headers: headers(type) });
 }
 export function sitemap(c: Context<AccountEnv>) {

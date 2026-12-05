@@ -459,15 +459,15 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const result = search ? await searchArchive(db, url) : null;
   const results = result && await Results({ c, url, finished: readyCount, zero: finished === 0, years: facets.years, projects, result });
   const formFacets = result ? { country: result.facets.country.keys(), collection: result.facets.collection.keys(), language: result.facets.language.keys() } : facets;
-  const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Archive", hasPart: projects.filter(project => project.state === "open").map(project => ({
-    name: project.title, holdingArchive: project.holder, url: new URL(path(project.id), url).href,
-    inLanguage: project.language, numberOfPages: project.holder_units || pagesOf(primaryOf(project.id))?.as_written,
-  })) };
+  const description = `Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`;
+  const structured = { "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
+    url: url.origin + "/archive", description, inLanguage: "en",
+    dataset: projects.filter(project => facets.collection.has(project.id)).map(project => ({ "@id": url.origin + path(project.id) + "#dataset" })) };
   return c.html(html`<!DOCTYPE html>${<Shell title="Archive" current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
-    description={`Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`}
+    description={description}
     canonical={url.origin + "/archive"} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v1/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><svg class="drawing-defs" aria-hidden="true">{raw(illustrationDefs)}</svg>
       <section class="pg wrap" aria-labelledby="pgH"><div class="pg-band"><div class="pg-title"><h1 id="pgH">Archive</h1>
         <p class="lead">Government files on unidentified things in the sky, from {countryCount} countries and international bodies.{" "}

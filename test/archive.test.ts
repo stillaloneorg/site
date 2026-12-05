@@ -226,9 +226,9 @@ describe("Document page", () => {
     const html = await (await get("?view=both&page=p002")).text();
     expect(html).toContain('<link rel="canonical" href="https://site.test/archive/' + document + '"');
     const json = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
-    expect(json).not.toContain("</script>"); expect(JSON.parse(json)).toMatchObject({ "@type": "ArchiveComponent", identifier: document,
-      holdingArchive: "Invented office", isPartOf: "https://site.test/archive/" + collection, inLanguage: "pt", numberOfPages: 2,
-      license: "https://creativecommons.org/licenses/by/4.0/", url: "https://github.com/stillaloneorg/archive/commit/" + commit });
+    expect(json).not.toContain("</script>"); expect(JSON.parse(json)).toMatchObject({ "@type": "WebPage", mainEntity: { "@type": "ArchiveComponent", identifier: document,
+      holdingArchive: { "@type": "ArchiveOrganization", name: "Invented office" }, isPartOf: "https://site.test/archive/" + collection, inLanguage: "pt", materialExtent: "2 pages",
+      license: "https://creativecommons.org/licenses/by/4.0/", url: "https://github.com/stillaloneorg/archive/commit/" + commit } });
     expect(html.match(/type="application\/ld\+json"/g)).toHaveLength(1);
   });
   it("D17 Waiting for the nightly stamp keeps text verification at E6 in both wait places", async () => {
@@ -1020,7 +1020,7 @@ describe("Archive Browse and results", () => {
     expect(html).toContain('rel="canonical" href="https://site.test/archive"');
     const encoded = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
     expect(encoded.length).toBeLessThan(1024);
-    expect(JSON.parse(encoded)).toMatchObject({ "@type": "CollectionPage", name: "Archive", hasPart: [expect.objectContaining({ name: title, holdingArchive: "Invented office", inLanguage: "pt", numberOfPages: "12 pages", url: "https://site.test/archive/br-an" })] });
+    expect(JSON.parse(encoded)).toMatchObject({ "@type": ["CollectionPage", "DataCatalog"], name: "Archive", dataset: [] });
     expect(encoded).not.toMatch(/[<>&]/);
     expect(html).toContain('content="Government files on unidentified things in the sky, from 55 countries and international bodies."');
   });
@@ -1519,7 +1519,7 @@ describe("Archive collection, file and document states", () => {
     expect(html).toContain('Translated</span><span class="v">—</span>');
     const structured = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
     expect(structured.length).toBeLessThan(1024); expect(structured).not.toContain("</script>");
-    expect(JSON.parse(structured)).toMatchObject({ "@type": "Collection", identifier: "br-an", numberOfPages: 3300 });
+    expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": "Collection", identifier: "br-an", numberOfPages: 3300 } });
   });
 
   it("S14 collection and file pages carry the shared band and the drawn held row", async () => {

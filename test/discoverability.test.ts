@@ -3,6 +3,8 @@ import { createExecutionContext, createScheduledController, waitOnExecutionConte
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import data from "../src/benchmark/data.json";
 import archiveCases from "../src/archive/cases.json";
+import { catalogue } from "../src/archive/catalogue";
+import archiveProjects from "../src/archive/projects.json";
 import { csvField, type Row } from "../src/benchmark/page";
 import { indexing, indexingRules, robotsFor } from "../src/discovery/indexing";
 import { descriptions } from "../src/discovery/site";
@@ -893,6 +895,284 @@ describe("Sightings pages and their incoming links", () => {
     } finally { spy.mockRestore(); }
   });
 
+});
+
+describe("Archive page structured data", () => {
+  const project = "us-records", file = project + "/reports";
+  const license = "https://creativecommons.org/licenses/by/4.0/";
+  const environment = () => ({ ...testEnv(), ENVIRONMENT: "production" as const });
+  const seconds = () => Math.floor(Date.now() / 1000);
+  const document = (n: number, collection = project) => collection + "/reports/d" + String(n).padStart(3, "0");
+  async function collection(id = project, language = "en", state = "open") {
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(id, "collection", state, JSON.stringify({ title: "Public records", holder: "Public office", language }), "fixture", 0).run();
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, ?, ?)")
+      .bind(id + "/reports", id, 0, 1).run();
+  }
+  async function copy(n: number, options: Partial<DescriptionRow> & {
+    collection?: string; revision?: number; state?: string; held?: boolean; published?: boolean; finished_at?: number;
+  } = {}) {
+    const row = { collection: project, revision: 1, state: "ready", held: false, published: true,
+      finished_at: seconds() - 1, title: "Report " + n, title_en: null, date: "1952-07-01", summary: "Stored but not shown.",
+      event_date: "1952-07-01", sighting_country: "US", region: "US-NM", sightings: "one", ...options };
+    const id = document(n, row.collection);
+    const language = await db.prepare("SELECT data ->> '$.language' AS language FROM projects WHERE id = ?")
+      .bind(row.collection).first<string>("language");
+    if (row.revision === 1) {
+      await db.prepare(`INSERT INTO units
+        (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id + "/page", row.collection, row.collection + "/reports", id, n, "not_started", row.held ? "held" : "publish", "none", 0, 0).run();
+      if (row.published) await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(seconds() - 1, "finished", "published", "publication:" + id + ":1", row.collection, id, "a".repeat(40), "{}").run();
+    }
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, country, language, finished_at, "commit",
+      title, title_en, date, summary, event_date, sighting_country, region, sightings)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, row.revision, n, row.state, seconds(), row.collection, row.collection.split("-")[0], language, row.finished_at, "a".repeat(40),
+        row.title, row.title_en, row.date, row.summary, row.event_date, row.sighting_country, row.region, row.sightings).run();
+    return id;
+  }
+  async function progress(documents: number | undefined, collection = project, age = 0) {
+    await db.prepare("INSERT OR REPLACE INTO collection_totals (collection, as_of, data) VALUES (?, ?, ?)")
+      .bind(collection, seconds() - age, JSON.stringify({ documents_finished: documents, documents_known: documents ?? 4 })).run();
+  }
+  async function body(path: string, requestOrigin = origin, exports = testEnv().EXPORTS) {
+    const response = await app.request(requestOrigin + path, undefined, { ...environment(), EXPORTS: exports });
+    expect(response.status, path).toBe(200);
+    return response.text();
+  }
+  async function checkCrumbs(html: string, block: ReturnType<typeof structured>, requestOrigin = origin) {
+    const shown = await elements(html, '.crumbs a, .crumbs [aria-current="page"]');
+    expect(block.breadcrumb).toEqual({ "@type": "BreadcrumbList", itemListElement: shown.map((crumb, i) => ({
+      "@type": "ListItem", position: i + 1, name: crumb.text,
+      ...(crumb.attrs.href ? { item: requestOrigin + crumb.attrs.href } : {}),
+    })) });
+  }
+  beforeEach(async () => { await collection(); });
+
+  // Mutation: archiveBrowse lists every open project, drops paused collections, or changes its canonical on a search.
+  it("Archive datasets name exactly the open and paused collections with ready public documents", async () => {
+    await copy(1);
+    await collection("br-records", "pt", "paused"); await copy(2, { collection: "br-records" });
+    await collection("us-empty");
+    await collection("us-held"); await copy(3, { collection: "us-held", held: true });
+    await collection("us-unready"); await copy(4, { collection: "us-unready", state: "failed" });
+    await collection("us-draft", "en", "draft"); await copy(5, { collection: "us-draft" });
+    for (const requestOrigin of [origin, "https://another.test"]) {
+      for (const query of ["", "?q=Report"]) {
+        const html = await body("/archive" + query, requestOrigin), block = structured(html);
+        const description = (await elements(html, 'meta[name="description"]'))[0].attrs.content;
+        expect(block).toEqual({ "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
+          url: requestOrigin + "/archive", description, inLanguage: "en",
+          dataset: ["br-records", project].map(id => ({ "@id": requestOrigin + "/archive/" + id + "#dataset" })),
+        });
+        expect(description).toBe("Government files on unidentified things in the sky, from 55 countries and international bodies.");
+        expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(requestOrigin + "/archive");
+      }
+    }
+  });
+
+  // Mutation: collectionPage recounts copies, changes or misplaces the approved paragraph, omits singular grammar, or translates English collections.
+  it("Collection Dataset descriptions match the approved visible paragraph for singular plural and original languages", async () => {
+    await copy(1);
+    for (const language of ["en", "en-US", "pt"]) {
+      await db.prepare("UPDATE projects SET data = json_set(data, '$.language', ?) WHERE id = ?").bind(language, project).run();
+      for (const n of [1, 2345]) {
+        await progress(n);
+        const html = await body("/archive/" + project), block = structured(html);
+        const expected = `Still Alone's transcriptions of the ${n === 1 ? "one published document" : "2,345 published documents"} from this collection${language === "pt" ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; people settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.`;
+        expect((await elements(html, ".cp-head > div > p.cp-data")).map(el => el.text)).toEqual([expected]);
+        expect(await elements(html, ".cp-head > div > dl.cp-facts")).toHaveLength(1);
+        expect(html.indexOf('class="cp-data"')).toBeGreaterThan(html.indexOf('class="cp-facts"'));
+        expect(block["@type"]).toBe("CollectionPage"); expect(block.inLanguage).toBe("en");
+        expect(block.name).toBe((await elements(html, "h1"))[0].text);
+        expect(block.mainEntity).toMatchObject({ "@type": "Dataset", "@id": origin + "/archive/" + project + "#dataset",
+          name: block.name, description: expected, license, creator: { "@id": origin + "/#project" },
+          url: "https://github.com/stillaloneorg/archive/tree/main/us/us-records" });
+        expect(block.mainEntity.description.length).toBeGreaterThanOrEqual(50);
+        expect(block.mainEntity.description.length).toBeLessThanOrEqual(5000);
+        expect(block.about).toMatchObject({ "@type": "Collection", holdingArchive: "Public office", inLanguage: language });
+        expect(block.about).not.toHaveProperty("license");
+        expect(block.mainEntity).not.toHaveProperty("isBasedOn");
+        await checkCrumbs(html, block);
+      }
+    }
+  });
+
+  // Mutation: collectionPage uses all revisions, held or failed copies, future publications, or sighting dates in its year range.
+  it("Collection coverage uses one grouped query over current public document dates", async () => {
+    await progress(2);
+    await copy(1, { date: "1800" }); await copy(1, { revision: 2, date: "1955-01" });
+    await copy(2, { date: "1977-10-12" }); await copy(3, { date: "1900", held: true });
+    await copy(4, { date: "2010", state: "failed" }); await copy(5, { date: "2099", finished_at: seconds() + 86400 });
+    await copy(6, { date: "not a date" });
+    await collection("br-other", "pt"); await copy(7, { collection: "br-other", date: "1700" });
+    const spy = vi.spyOn(db, "prepare");
+    try {
+      expect(structured(await body("/archive/" + project)).mainEntity.temporalCoverage).toBe("1955/1977");
+      const grouped = spy.mock.calls.map(([sql]) => sql).filter(sql => sql.includes("min(substr(c.date"));
+      expect(grouped).toHaveLength(1); expect(grouped[0]).toContain("GROUP BY c.collection");
+    } finally { spy.mockRestore(); }
+    await db.prepare("UPDATE copies SET date = ? WHERE collection = ?").bind("1952", project).run();
+    expect(structured(await body("/archive/" + project)).mainEntity.temporalCoverage).toBe("1952");
+    await db.prepare("UPDATE copies SET date = ? WHERE collection = ?").bind(null, project).run();
+    expect(structured(await body("/archive/" + project)).mainEntity).not.toHaveProperty("temporalCoverage");
+  });
+
+  // Mutation: collectionPage guesses the holder landing address, omits a known landing, or uses the production Git archive on staging.
+  it("Collection Dataset provenance uses the catalogue landing and the environment archive folder", async () => {
+    await collection("br-an", "pt"); await progress(1, "br-an"); await copy(1, { collection: "br-an" });
+    const primary = catalogue.collections.find(item => item.id === archiveProjects["br-an"])!;
+    for (const ENVIRONMENT of ["staging", "production"] as const) {
+      const response = await app.request("https://another.test/archive/br-an?dir=desc", undefined, { ...testEnv(), ENVIRONMENT });
+      expect(response.status).toBe(200);
+      const html = await response.text(), block = structured(html);
+      expect(block.url).toBe("https://another.test/archive/br-an");
+      expect(block.mainEntity["@id"]).toBe("https://another.test/archive/br-an#dataset");
+      expect(block.mainEntity.creator).toEqual({ "@id": "https://another.test/#project" });
+      expect(block.mainEntity.isBasedOn).toBe(primary.landing);
+      expect(block.mainEntity.url).toBe(`https://github.com/stillaloneorg/archive${ENVIRONMENT === "staging" ? "-staging" : ""}/tree/main/br/br-an`);
+      await checkCrumbs(html, block, "https://another.test");
+    }
+  });
+
+  // Mutation: collectionPage links a missing or stale CSV, puts it before the paragraph, omits a fresh distribution, or fetches the body instead of one head.
+  it("Collection CSV links and distributions share one head lookup and the public route freshness boundary", async () => {
+    await progress(1); await copy(1);
+    const bucket = testEnv().EXPORTS;
+    const object = await bucket.put("site/data/us-records.csv", "id\r\n");
+    const clock = Date.now(), spy = vi.spyOn(Date, "now").mockReturnValue(clock);
+    try {
+      for (const age of [null, 47 * 3600 * 1000, 48 * 3600 * 1000, 48 * 3600 * 1000 + 1]) {
+        const head = vi.fn(async (_key: string) => age === null ? null : { ...object, uploaded: new Date(clock - age) });
+        const get = vi.fn(async (key: string) => {
+          const stored = await bucket.get(key);
+          return age === null || !stored ? null : { ...stored, body: stored.body, uploaded: new Date(clock - age) };
+        });
+        const wrapped = new Proxy(bucket, { get(target, key) {
+          if (key === "head") return head;
+          if (key === "get") return get;
+          const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+        } });
+        const html = await body("/archive/" + project, "https://another.test", wrapped), block = structured(html);
+        const fresh = age !== null && age <= 48 * 3600 * 1000;
+        expect(head.mock.calls).toEqual([["site/data/us-records.csv"]]); expect(get).not.toHaveBeenCalled();
+        expect(await elements(html, ".cp-data")).toHaveLength(1);
+        const links = await elements(html, ".cp-csv a");
+        expect(links).toEqual(fresh ? [{ attrs: { href: "/data/us-records.csv" }, text: "Download the document list (CSV)" }] : []);
+        if (fresh) {
+          expect(html.indexOf('class="cp-csv"')).toBeGreaterThan(html.indexOf('class="cp-data"'));
+          expect(block.mainEntity.distribution).toEqual([{ "@type": "DataDownload", encodingFormat: "text/csv",
+            contentUrl: "https://another.test/data/us-records.csv" }]);
+        }
+        else expect(block.mainEntity).not.toHaveProperty("distribution");
+        const download = await app.request(origin + "/data/us-records.csv", undefined, { ...environment(), EXPORTS: wrapped });
+        expect(download.status).toBe(fresh ? 200 : 404);
+      }
+    } finally { spy.mockRestore(); }
+  });
+
+  // Mutation: collectionPage falls back to a copy count or emits Dataset and CSV markup for missing stale zero or invalid totals.
+  it("Missing stale zero and invalid collection totals leave the Dataset paragraph and CSV absent", async () => {
+    await copy(1); await testEnv().EXPORTS.put("site/data/us-records.csv", "id\r\n");
+    const head = vi.spyOn(testEnv().EXPORTS, "head");
+    try {
+      for (const value of ["missing", "zero", "gap", "stale", "invalid"]) {
+        if (value !== "missing") await progress(value === "zero" ? 0 : value === "gap" ? undefined : 1, project, value === "stale" ? 901 : 0);
+        if (value === "invalid") await db.prepare("UPDATE collection_totals SET data = ? WHERE collection = ?").bind("not json", project).run();
+        const html = await body("/archive/" + project), block = structured(html);
+        expect(await elements(html, ".cp-data, .cp-csv")).toEqual([]);
+        expect(block).not.toHaveProperty("mainEntity");
+        expect(block["@type"]).toBe("CollectionPage");
+      }
+      expect(head).not.toHaveBeenCalled();
+    } finally { head.mockRestore(); }
+  });
+
+  // Mutation: archiveFile lists held documents, reorders or invents document URLs, or makes breadcrumbs differ from their visible trail.
+  it("File ItemList addresses and breadcrumb names match the documents and crumbs shown", async () => {
+    await copy(1); await copy(2); await copy(3, { held: true });
+    const html = await body("/archive/" + file, "https://another.test"), block = structured(html);
+    const links = await elements(html, ".ft tbody a");
+    expect(links.map(el => el.attrs.href)).toEqual([1, 2].map(n => "/archive/" + document(n)));
+    expect(block).toMatchObject({ "@type": "CollectionPage", name: (await elements(html, "h1"))[0].text,
+      url: "https://another.test/archive/" + file, inLanguage: "en",
+      mainEntity: { "@type": "ArchiveComponent", name: (await elements(html, "h1"))[0].text, identifier: file,
+        holdingArchive: { "@type": "ArchiveOrganization", name: "Public office" }, isPartOf: "https://another.test/archive/" + project } });
+    expect(block.hasPart).toEqual({ "@type": "ItemList", numberOfItems: 2, itemListElement: links.map((el, i) => ({
+      "@type": "ListItem", position: i + 1, url: "https://another.test" + el.attrs.href,
+    })) });
+    await checkCrumbs(html, block, "https://another.test");
+    expect(block).not.toHaveProperty("about");
+  });
+
+  // Mutation: archiveDocument keeps ArchiveComponent at the root, uses the page language for the original, or publishes an unseen summary.
+  it("Document WebPage and archive component match the visible title facts printed title and breadcrumbs", async () => {
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', ?) WHERE id = ?").bind("pt", project).run();
+    const id = await copy(1, { title_en: "Printed title" });
+    const html = await body("/archive/" + id + "?view=both&page=p001", "https://another.test"), block = structured(html);
+    expect(block).toMatchObject({ "@context": "https://schema.org", "@type": "WebPage", name: (await elements(html, "h1"))[0].text,
+      url: "https://another.test/archive/" + id, inLanguage: "en",
+      mainEntity: { "@type": "ArchiveComponent", name: (await elements(html, "h1"))[0].text, alternateName: "Printed title",
+        identifier: id, inLanguage: "pt", dateCreated: "1952-07-01", materialExtent: "1 page", license,
+        holdingArchive: { "@type": "ArchiveOrganization", name: "Public office" }, isPartOf: "https://another.test/archive/" + project,
+        url: "https://github.com/stillaloneorg/archive/commit/" + "a".repeat(40),
+        spatialCoverage: { "@type": "Place", name: "New Mexico, United States" }, temporalCoverage: "1952-07-01" } });
+    expect(block).not.toHaveProperty("description");
+    expect(await elements(html, ".summary")).toEqual([]); expect(html).not.toContain("Stored but not shown.");
+    expect((await elements(html, ".h1-en"))[0].text).toBe(block.mainEntity.alternateName);
+    expect((await elements(html, 'meta[name="description"]'))[0].attrs.content).toBe("Report 1");
+    expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(block.url);
+    await checkCrumbs(html, block, "https://another.test");
+  });
+
+  // Mutation: archiveDocument uses free text or unknown place codes, or keeps spatial and temporal coverage for multiple or unspecified sightings.
+  it("Document sighting coverage uses known codes only and requires exactly one sighting", async () => {
+    const fixtures = [
+      { sightings: "one", sighting_country: "US", region: "US-XX", name: "United States", event_date: "1952" },
+      { sightings: "one", sighting_country: "BR", region: "US-NM", name: "Brazil", event_date: "1952" },
+      { sightings: "one", sighting_country: "XX", region: "US-NM", name: null, event_date: "1952" },
+      { sightings: "one", sighting_country: null, region: null, name: null, event_date: null },
+      { sightings: "multiple", sighting_country: "US", region: "US-NM", name: null, event_date: "1952" },
+      { sightings: null, sighting_country: "US", region: "US-NM", name: null, event_date: "1952" },
+    ];
+    for (const [i, fixture] of fixtures.entries()) {
+      const { name, ...fields } = fixture;
+      const id = await copy(i + 1, fields), entity = structured(await body("/archive/" + id)).mainEntity;
+      if (name) expect(entity.spatialCoverage).toEqual({ "@type": "Place", name });
+      else expect(entity).not.toHaveProperty("spatialCoverage");
+      if (fields.sightings === "one" && fields.event_date) expect(entity.temporalCoverage).toBe(fields.event_date);
+      else expect(entity).not.toHaveProperty("temporalCoverage");
+    }
+  });
+
+  // Mutation: archiveDocument emits alternateName dateCreated or a commit URL when the corresponding visible value is absent or unpublished.
+  it("Documents omit an absent printed title invalid date and unpublished commit", async () => {
+    const id = await copy(1, { title_en: null, date: "invalid date", published: false });
+    const block = structured(await body("/archive/" + id));
+    for (const field of ["alternateName", "dateCreated", "url"]) expect(block.mainEntity).not.toHaveProperty(field);
+  });
+
+  // Mutation: a row 16 structured block bypasses Shell JSON escaping or a page keeps the old stylesheet URL.
+  it("All four Archive page blocks escape closing script titles and use the new stylesheet with Sightings", async () => {
+    const title = "Report </script><b> & title";
+    await db.prepare("UPDATE projects SET data = json_set(data, '$.title', ?) WHERE id = ?").bind(title, project).run();
+    const id = await copy(1, { title, title_en: title }); await progress(1);
+    await rebuildBrowsePages(db, seconds());
+    for (const path of ["/archive", "/archive/" + project, "/archive/" + file, "/archive/" + id, "/sightings"]) {
+      const html = await body(path), block = structured(html);
+      const encoded = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1];
+      expect(encoded).not.toMatch(/<\/script/i); expect(encoded).not.toMatch(/[<>&]/);
+      expect(html).not.toContain("</script><b>");
+      if (path.startsWith("/archive/")) {
+        expect(block.name).toBe(title);
+        expect(encoded).toContain("\\u003c/script");
+      }
+      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/archive/v2/archive.css");
+    }
+  });
 });
 
 // Nightly public objects use only EXPORTS/site; every IndexNow request below is injected.

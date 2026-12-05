@@ -1,5 +1,5 @@
 import { descriptionColumns, type DescriptionRow } from "../discovery/fields";
-import { caseSlug } from "../discovery/places";
+import { caseSlug, countryName, usStates } from "../discovery/places";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { parse as yaml } from "yaml";
@@ -303,15 +303,35 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const readers = new Set(audit?.pages.flatMap(page => page.raw.map(raw => raw.reader)) ?? []);
   const recordLine = audit ? [`Read by ${count(readers.size)} ${readers.size === 1 ? "agent" : "agents"}`, choices.length ? `${count(choices.length)} ${choices.length === 1 ? "line" : "lines"} settled by ${count(audit.settlers.length)} ${audit.settlers.length === 1 ? "person" : "people"}` : null,
     inEnglish ? "written in English" : "translated and checked", stampFragment].filter(Boolean).join(" · ") : ["— Document record unavailable.", stampFragment].filter(Boolean).join(" · ");
-  const structured = { "@context": "https://schema.org", "@type": "ArchiveComponent", name: title, identifier: document,
-    holdingArchive: metadata.holder, isPartOf: new URL(path(project.id), c.req.url).href, inLanguage: language, numberOfPages: pages.length,
-    license: "https://creativecommons.org/licenses/by/4.0/", ...(event ? { url: `https://github.com/${repository}/commit/${event.ref}` } : {}) };
+  const origin = new URL(c.req.url).origin;
+  const country = project.id.split("-")[0];
+  const crumbs = [{ name: "Archive", path: "/archive" },
+    { name: catalogue.countries[country.toUpperCase()]?.name ?? country, path: "/archive?" + new URLSearchParams({ country }) },
+    { name: metadata.title, path: path(project.id) }, { name: last(file), path: path(file) }, { name: number }];
+  // add-document-descriptions shows the summary; the WebPage description must then use that same visible text.
+  const stateName = row.sighting_country === "US" && /^US-[A-Z]{2}$/.test(row.region ?? "")
+    ? usStates[row.region!.slice(3).toLowerCase()] : null;
+  const placeName = stateName ? stateName + ", United States" : row.sighting_country ? countryName(row.sighting_country) : null;
+  const structured = { "@context": "https://schema.org", "@type": "WebPage", name: title, url: canonical, inLanguage: "en",
+    breadcrumb: { "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, i) => ({
+      "@type": "ListItem", position: i + 1, name: crumb.name, ...("path" in crumb ? { item: origin + crumb.path } : {}),
+    })) },
+    mainEntity: { "@type": "ArchiveComponent", name: title, ...(description.title_en ? { alternateName: description.title_en } : {}),
+      identifier: document, inLanguage: language, ...(description.date ? { dateCreated: description.date } : {}),
+      holdingArchive: { "@type": "ArchiveOrganization", name: metadata.holder }, isPartOf: origin + path(project.id),
+      materialExtent: `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`, license: "https://creativecommons.org/licenses/by/4.0/",
+      ...(event ? { url: `https://github.com/${repository}/commit/${event.ref}` } : {}),
+      ...(row.sightings === "one" ? {
+        ...(placeName ? { spatialCoverage: { "@type": "Place", name: placeName } } : {}),
+        ...(row.event_date ? { temporalCoverage: row.event_date } : {}),
+      } : {}),
+    } };
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }} description={title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v1/archive.css" /><script defer src="/assets/archive/v1/document.js" />
-    <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/archive">Archive</a><span aria-hidden="true">›</span>
-      <a href={"/archive?" + new URLSearchParams({ country: project.id.split("-")[0] })}>{catalogue.countries[project.id.split("-")[0].toUpperCase()]?.name ?? project.id.split("-")[0]}</a><span aria-hidden="true">›</span>
-      <a href={path(project.id)}>{metadata.title}</a><span aria-hidden="true">›</span><a href={path(file)}>{last(file)}</a><span aria-hidden="true">›</span><span aria-current="page">{number}</span></nav>
+    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/document.js" />
+    <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
+      {i > 0 && <span aria-hidden="true">›</span>}{"path" in crumb
+        ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
       <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={language}>{title}</h1>{description.title_en && <p class="h1-en">{description.title_en}</p>}
         <div class="facts"><span class="mono">{[description.date, description.issuer, metadata.holder, `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`,
           new Intl.DisplayNames(["en"], { type: "language" }).of(language) ?? language, state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>

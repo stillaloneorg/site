@@ -50,7 +50,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Archive project guard and scan route (page and small copies only) | `src/archive/guard.ts` (`archiveProject`), `src/archive/scan.ts` |
 | Checked copies and the word index (`copies` job, minute chain after publication) | `src/archive/copies.ts`, `src/archive/text.ts` |
 | Catalogue of holdings, its import and the open projects' catalogue ids | `src/archive/catalogue.json`, `src/archive/catalogue.ts`, `scripts/import-catalogue.ts` (`node scripts/import-catalogue.ts <collections.json>`), `src/archive/projects.json`, `src/archive/cases.json` |
-| Archive stylesheet and scripts | `public/assets/archive/v1/` (`archive.css`, `archive.js`, `document.js`) |
+| Archive stylesheet and scripts | `public/assets/archive/v2/archive.css` (v1 stays for cached pages); scripts in `public/assets/archive/v1/` (`archive.js`, `document.js`) |
 | Archive schema (`copies`, `passages`, the display-copy digests on `units`) | `migrations/0014_archive_pages.sql` |
 | Archive tests | `test/archive.test.ts`, `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
 | Approved Archive and Document drawings | `docs/mockups/archive-round4.html`, `docs/mockups/document-round4.html` |
