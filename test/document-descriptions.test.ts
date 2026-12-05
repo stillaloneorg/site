@@ -1,10 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import {
   descriptionFile, descriptionKeys, factsSentence, settleDescription, siteOrigin,
   textCheck, titleFor, validDescription, type Description, type SettledDescription,
 } from "../src/desk/describe";
 import { topTier, topTierModels } from "../src/science/rule";
+import { copyDocuments } from "../src/archive/copies";
+import { readDescription } from "../src/archive/descriptions";
+import { db } from "./desk-fixtures";
+import { FakeArchive } from "./archive-github-fake";
+import { registryEnv } from "./registry-github-fake";
+import { device } from "./helpers/sign-in";
 
 const document = "invented/notes/d001";
 const namedCases = ["Socorro (1964)", "Socorro (1964) bis", "Invented Lake (1960)"];
@@ -89,6 +95,10 @@ describe("document descriptions: pure rules", () => {
     const result = settled(settleDescription(input({ named_case: namedCases[0] }, { named_case: "" },
       { named_case: namedCases[1] })));
     expect(result.facts.named_case).toBe("");
+  });
+
+  it("a sightings split without a check waits", () => {
+    expect(settleDescription(input({ sightings: "one" }, { sightings: "several" }))).toEqual({ waiting: true });
   });
 
   it("a sightings split takes dependent fields only from the reader who said one", () => {
@@ -378,5 +388,211 @@ describe("document descriptions: pure rules", () => {
     for (const model of [null, undefined, "", "gpt-6.2-sol", "claude-sonnet-5-5", "gpt-6.2-astra "]) {
       expect(topTier(model)).toBe(false);
     }
+  });
+});
+
+
+describe("document descriptions: pages", () => {
+  const collection = "br-paper", file = collection + "/slips", document = file + "/d001";
+  const title = "Report on a sighting at Belém, Pará, Brazil, 1977-10-12";
+  const printed = "Registro de Observações", summary = "A report of lights over the lake.";
+  const factsSentence = "A report, written 1977-10-12, about one sighting.";
+  const sentinel = "Invented Neral Voss", at = 1_800_000_000;
+  const facts = { doc_type: "report", doc_date: "1977-10-12", named_case: "Invented Lake (1977)", sightings: "one",
+    event_date: "1977-10-11", region: "BR-PA", country: "BR", conclusion: "open" };
+  const asPrinted = { printed_title: printed, issuer: "Invented Office", place: "Belém", conclusion_words: "lights", sightings_count: null };
+  const header = { title, description: summary, "x-stillalone-facts": facts, "x-stillalone-printed": asPrinted,
+    "x-stillalone-summary": "r1", "x-stillalone-facts-sentence": factsSentence };
+  let environment: Awaited<ReturnType<typeof registryEnv>>, archive: FakeArchive;
+  const frontMatter = (values: Record<string, unknown> = header) => ["---",
+    ...Object.entries(values).map(([key, value]) => key + ": " + JSON.stringify(value)), "---", summary, ""].join("\n");
+  const copy = () => db.prepare("SELECT * FROM copies WHERE document = ?").bind(document).first<Record<string, unknown>>();
+  const get = async (path = "/archive/" + document) => {
+    const response = await device(Object.assign({}, environment, { ENVIRONMENT: "production" })).get(path);
+    expect(response.status).toBe(200);
+    return response.text();
+  };
+  const structured = (html: string) => JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]);
+  const plain = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&#39;|&#x27;/g, "'").replace(/\s+/g, " ");
+
+  beforeEach(async () => {
+    environment = await registryEnv(); archive = new FakeArchive();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => { throw new Error("Unexpected outbound request"); });
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', 'open', ?, 'invented', 0)`).bind(collection,
+      JSON.stringify({ title: "Invented slips", holder: "Invented office", language: "pt" })).run();
+    await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)").bind(file, collection).run();
+    await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
+      VALUES (?, ?, ?, ?, 1, 'finished', 'publish', 'none', 0, 0)`).bind(file + "/p001", collection, file, document).run();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  async function published(description: string | null = frontMatter()) {
+    const files: Record<string, string> = {
+      "file.yaml": JSON.stringify({ pages: [{ page: "p001", sha256: null }] }),
+      "d001.md": "=== p001 ===\nTexto original.  <!-- l1 -->\nLinha dois.  <!-- l2 -->\nLinha três.  <!-- l3 -->\nLinha quatro.  <!-- l4 -->\n" + sentinel + "  <!-- l5 -->\n",
+      "d001.en.md": "=== p001 ===\n<!-- l1 -->\nEnglish lake text.\n",
+      "d001.raw-1.md": "=== p001 ===\nTexto original.\n",
+      "d001.raw-2.md": "=== p001 ===\nTexto original.\n",
+      "d001.audit.json": JSON.stringify({ readers: {}, settlers: [], deciders: [] }),
+    };
+    if (description !== null) files["d001.description.md"] = description;
+    const commit = await archive.advance(Object.fromEntries(Object.entries(files).map(([name, text]) => ["br/" + file + "/" + name, text])));
+    const stored: Record<string, { blob: string; sha256: string }> = {};
+    for (const [name, text] of Object.entries(files)) {
+      const blob = [...archive.blobs].find(([, value]) => value === text)![0];
+      const sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+        .map(value => value.toString(16).padStart(2, "0")).join("");
+      stored["br/" + file + "/" + name] = { blob, sha256 };
+    }
+    await db.prepare(`INSERT INTO publications (document, revision, file, repository, state, files, opened_at)
+      VALUES (?, 1, ?, 'stillaloneorg/archive-staging', 'failed', ?, 1)`).bind(document, file, JSON.stringify(stored)).run();
+    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail)
+      VALUES (?, 'finished', 'published', ?, ?, ?, ?, ?)`).bind(at, "publication:" + document + ":1", collection, document,
+      commit, JSON.stringify({ files: Object.fromEntries(Object.entries(stored).map(([path, value]) => [path, value.sha256])) })).run();
+    expect(await copyDocuments(environment, at + 1, archive.fetch)).toBe(1);
+    return { commit, files };
+  }
+
+  it("A described document shows its English title and original title", async () => {
+    await published(); const html = await get();
+    expect(html).toContain("<title>" + title + " · Still Alone</title>");
+    expect(html).toContain('<h1 id="docTitle" lang="en">' + title + '</h1>');
+    expect(html).toContain('<p class="h1-en">Original title: <span lang="pt">' + printed + '</span></p>');
+    expect(plain(html)).toContain("1977-10-12 · Invented Office · Invented office · 1 page · Portuguese");
+    expect(html).toContain('<meta name="description" content="' + summary + '"');
+    expect(html).toContain('<p class="document-summary">' + summary + '</p>');
+    expect(html).toContain('<p class="addr-note">Summary written by an agent.</p>');
+    expect(html).toContain('href="/assets/archive/v2/archive.css"');
+    expect(plain(html)).toContain("Summary written by an agent.");
+    expect(structured(html)).toMatchObject({ name: title, alternateName: printed, description: summary, dateCreated: facts.doc_date });
+  });
+
+  it("A document without a description is unchanged", async () => {
+    await published(null); const html = await get();
+    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>');
+    expect(html).toContain('<meta name="description" content="' + document + '"');
+    expect(html).not.toContain("Original title:"); expect(html).not.toContain("Summary written");
+    expect(html).not.toContain("Summary built"); expect(structured(html)).not.toHaveProperty("alternateName");
+    expect(html).toContain('class="doc m-original"');
+  });
+
+  it("The swap reaches the page", async () => {
+    await published();
+    await db.prepare("UPDATE copies SET summary_reported_at = ? WHERE document = ?").bind(at + 2, document).run();
+    const html = await get();
+    expect(html).not.toContain(summary);
+    expect(html).toContain('<p class="document-summary">' + factsSentence + '</p>');
+    expect(html).toContain('<meta name="description" content="' + factsSentence + '"');
+    expect(plain(html)).toContain("Summary built from the document's facts.");
+    expect(structured(html).description).toBe(factsSentence);
+  });
+
+  it("the copy fills description columns from the sixth checked file without another request", async () => {
+    const { commit, files } = await published();
+    expect(await copy()).toMatchObject({ state: "ready", commit, title, printed_title: printed, date: facts.doc_date,
+      issuer: asPrinted.issuer, summary, summary_source: "r1", facts_sentence: factsSentence, summary_reported_at: null,
+      doc_type: "report", event_date: facts.event_date, place: "Belém", region: "BR-PA", sighting_country: "BR",
+      country: "br", named_case: facts.named_case, sightings: "one", sightings_count: null, conclusion: "open", conclusion_words: "lights" });
+    expect(JSON.parse((await copy())!.tags as string)).toEqual([{ kind: "place", text: "Belém" }, { kind: "date", text: facts.event_date },
+      { kind: "organisation", text: asPrinted.issuer }, { kind: "case", text: facts.named_case }]);
+    expect(archive.archiveCalls).toHaveLength(Object.keys(files).length);
+    expect(archive.archiveCalls.every(call => call.method === "GET" && call.url.pathname.includes("/git/blobs/"))).toBe(true);
+    const object = await environment.SCANS.get("published/" + document + "/r1.json");
+    expect((await object!.json<{ files: Record<string, string> }>()).files["d001.description.md"]).toBe(frontMatter());
+  });
+
+  it("empty description fields become null and a printed count is kept", async () => {
+    await published(frontMatter({ ...header, "x-stillalone-facts": { ...facts, doc_date: "", event_date: "", named_case: "", region: "", country: "",
+      conclusion: "", sightings: "several" }, "x-stillalone-printed": { printed_title: "", issuer: "", place: "", conclusion_words: "", sightings_count: 3 } }));
+    expect(await copy()).toMatchObject({ printed_title: null, date: null, issuer: null, tags: "[]", event_date: null,
+      named_case: null, region: null, sighting_country: null, conclusion: null, place: null, conclusion_words: null, sightings_count: 3 });
+    const html = await get(); expect(html).not.toContain("Original title:"); expect(structured(html)).not.toHaveProperty("alternateName");
+    expect(structured(html)).not.toHaveProperty("dateCreated");
+  });
+
+  it.each([
+    ["invalid JSON", frontMatter().replace('title: "', 'title: invalid "')],
+    ["non-JSON line", frontMatter().replace("---\n", "---\ninvalid\n")],
+    ["missing title", frontMatter(Object.fromEntries(Object.entries(header).filter(([key]) => key !== "title")))],
+    ["non-object facts", frontMatter({ ...header, "x-stillalone-facts": "invalid" })],
+    ["array printed fields", frontMatter({ ...header, "x-stillalone-printed": [] })],
+    ["missing opening delimiter", frontMatter().replace("---", "invalid")],
+  ])("a malformed description (%s) leaves every description column null and the copy ready", async (_reason, text) => {
+    await published(text);
+    const row = (await copy())!;
+    for (const key of ["title", "printed_title", "date", "issuer", "tags", "summary", "summary_source", "facts_sentence", "summary_reported_at",
+      "doc_type", "event_date", "place", "region", "sighting_country", "named_case", "sightings", "sightings_count", "conclusion", "conclusion_words"])
+      expect(row[key], key).toBeNull();
+    expect(row.state).toBe("ready");
+  });
+
+  it("a copy whose commit is not the E6 commit shows no description", async () => {
+    await published();
+    await db.prepare('UPDATE copies SET "commit" = ? WHERE document = ?').bind("b".repeat(40), document).run();
+    const html = await get();
+    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>');
+    expect(html).toContain('<meta name="description" content="' + document + '"');
+    for (const value of [title, printed, summary, factsSentence, asPrinted.issuer, asPrinted.place, facts.named_case]) expect(html).not.toContain(value);
+    expect(structured(html)).not.toHaveProperty("alternateName");
+  });
+
+  it("a person tag in copies is never rendered", async () => {
+    await published();
+    await db.prepare("UPDATE copies SET tags = ? WHERE document = ?").bind(JSON.stringify([
+      { kind: "person", text: "Invented Maren Qest" }, { kind: "place", text: "Belém" }]), document).run();
+    const html = await get();
+    expect(html).not.toContain("Invented Maren Qest"); expect(html).not.toContain("<small>person</small>");
+    expect(html).toContain("<small>place</small>Belém");
+  });
+
+  it("a described non-English document opens English and keeps explicit views", async () => {
+    await published();
+    const html = await get();
+    expect(html).toContain('class="doc m-english"');
+    expect(html).toContain('aria-current="true" data-reader-mode="english"');
+    expect(html).toMatch(/class="ln-t e" lang="en"[^>]*><span class="marks-drawn">English lake text\./);
+    for (const view of ["original", "both"]) {
+      const body = await get("/archive/" + document + "?view=" + view);
+      expect(body).toContain('class="doc m-' + view + '"');
+      expect(body).toContain('aria-current="true" data-reader-mode="' + view + '"');
+      expect(body).toMatch(/class="ln-t o" lang="pt"><span class="marks-drawn">Texto original\./);
+    }
+  });
+
+  it("cards, results and Recently finished show the English and printed titles", async () => {
+    await published();
+    for (const path of ["/archive", "/archive?q=Texto", "/archive/" + collection, "/archive/" + file]) {
+      const html = await get(path);
+      expect(html).toContain(title); expect(html).toContain('lang="pt">' + printed + '</');
+      expect(html).not.toContain("Original title:");
+      if (path === "/archive?q=Texto") expect(html).toContain('lang="en">' + title + '</a>');
+    }
+  });
+
+  it("a private-name sentinel stays in the transcription and out of description surfaces", async () => {
+    await published(); const html = await get("/archive/" + document + "?view=original");
+    expect(html).toContain(sentinel);
+    for (const pattern of [/<title>.*?<\/title>/s, /<h1\b.*?<\/h1>/s, /<meta name="description"[^>]*>/,
+      /<script type="application\/ld\+json">.*?<\/script>/s, /<div class="tags".*?<\/div>/s]) {
+      const surface = html.match(pattern)?.[0]; expect(surface).toBeDefined(); expect(surface).not.toContain(sentinel);
+    }
+    for (const path of ["/archive", "/archive?q=Texto", "/archive/" + collection]) {
+      const page = await get(path);
+      expect(page).not.toContain(sentinel);
+      const headings = page.match(/<(?:h3|p|span)\b[^>]*class="(?:rd-title|rd-en|en)"[^>]*>.*?<\/(?:h3|p|span)>/gs) ?? [];
+      expect(headings.join("")).toContain(printed); expect(headings.join("")).not.toContain(sentinel);
+      for (const heading of page.match(/<h3\b.*?<\/h3>/gs) ?? []) expect(heading).not.toContain(sentinel);
+    }
+  });
+
+  it("summary provenance selects facts, agent text or an empty place", () => {
+    const row = { title, printed_title: printed, date: null, issuer: null, tags: null, summary, summary_source: "r2",
+      facts_sentence: factsSentence, summary_reported_at: null as number | null };
+    expect(readDescription(row)).toMatchObject({ summary, summaryLine: "Summary written by an agent." });
+    for (const values of [{ summary_source: "facts" }, { summary_reported_at: 0 }])
+      expect(readDescription({ ...row, ...values })).toMatchObject({ summary: factsSentence, summaryLine: "Summary built from the document's facts." });
+    for (const values of [{ summary_source: null }, { summary_source: "unknown" }, { summary: "" }, { summary: "   " }])
+      expect(readDescription({ ...row, ...values })).toMatchObject({ summary: null, summaryLine: null });
   });
 });

@@ -1,8 +1,7 @@
-import { readDescription, type Description } from "./descriptions";
+import { readDescription, type DescriptionRow } from "./descriptions";
 import { parseEnglish, parseOriginal } from "./text";
 
-export type CopyRow = Omit<Description, "tags"> & {
-  tags: string | null; document: string; collection: string; country: string; language: string;
+export type CopyRow = DescriptionRow & { document: string; collection: string; country: string; language: string;
   english: number; commit: string; finished_at: number; excerpt: string | null; contributors: number | null;
 };
 export type Hit = { rowid: number; document: string; line: string; lang: string; s: string };

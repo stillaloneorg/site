@@ -200,7 +200,7 @@ function Shelf({ copies, projects, signedOut }: { copies: ShelfCopy[] | null; pr
             <path class="thair" d="M46 186H234" /><text class="tm" x="46" y="198" font-size="5.2">{count(copy.pages, "page")} · text as released</text></svg>}
         <span class="chip">{copy.shown ? "Finished" : "Text only"}</span></div><div class="rd-body">
         <div class="rd-kick"><b>{countryName(copy.country)}</b> · <span>{projects.find(project => project.id === copy.collection)?.title ?? primaryOf(copy.collection)?.english ?? copy.collection}</span></div>
-        <div class="rd-top"><div><h3 class="rd-title">{description.title || copy.document}</h3>{description.title_en && <p class="rd-en">{description.title_en}</p>}</div>
+        <div class="rd-top"><div><h3 class="rd-title" lang={description.title ? "en" : copy.language}>{description.title || copy.document}</h3>{description.printed_title && <p class="rd-en" lang={copy.language}>{description.printed_title}</p>}</div>
           <LanguageSwitch language={copy.language} name={"shelf-" + index} /></div>
         {!copy.shown && <p class="rd-en">No scan is shown here.</p>}
         <p class="rd-facts">{[description.date, description.issuer, languageName(copy.language), copy.document].filter(Boolean).join(" · ")}</p>
@@ -355,8 +355,8 @@ async function Results({ c, url, finished, zero, years, projects, result }: { c:
       <div class="rs-list">{result.failed ? <p>— Search unavailable. Try again.</p> : !result.hits.length ? <GreatSilence finished={finished} /> : result.shown.map((document, index) => {
         const row = result.metadata.get(document)!; const description = readDescription(row);
         const hits = result.hits.filter(hit => hit.document === document), pair = pairs.get(document);
-        return <article class="rs-card"><div class="rs-ctop"><div><h3><a href={path(document)} lang={row.language}>{description.title || document}</a></h3>
-          {description.title_en && <p class="en">{description.title_en}</p>}</div><LanguageSwitch language={row.language} name={"result-" + index} /></div>
+        return <article class="rs-card"><div class="rs-ctop"><div><h3><a href={path(document)} lang={description.title ? "en" : row.language}>{description.title || document}</a></h3>
+          {description.printed_title && <p class="en" lang={row.language}>{description.printed_title}</p>}</div><LanguageSwitch language={row.language} name={"result-" + index} /></div>
           <p class="rs-facts">{[description.date, description.issuer, languageName(row.language), document].filter(Boolean).join(" · ")}</p>
           <ul class="ps">{hits.slice(0, 3).map(hit => {
             const texts = pair?.get(hit.rowid), fragment = hit.line.replace("/", "-").replace(/(-l\d+)-l\d+$/, "$1");
@@ -433,7 +433,8 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
       if (row.country) facets.country.add(row.country);
       if (row.collection) facets.collection.add(row.collection);
       if (row.language) facets.language.add(row.language);
-      const date = readDescription({ title: null, title_en: null, date: row.date, issuer: null, tags: null }).date;
+      const date = readDescription({ title: null, printed_title: null, date: row.date, issuer: null, tags: null,
+        summary: null, summary_source: null, facts_sentence: null, summary_reported_at: null }).date;
       if (date) facets.years.set(date.slice(0, 4), (facets.years.get(date.slice(0, 4)) ?? 0) + row.n);
     }
   } catch { copies = null; }
@@ -464,7 +465,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
     description={`Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`}
     canonical={url.origin + "/archive"} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v1/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><svg class="drawing-defs" aria-hidden="true">{raw(illustrationDefs)}</svg>
       <section class="pg wrap" aria-labelledby="pgH"><div class="pg-band"><div class="pg-title"><h1 id="pgH">Archive</h1>
         <p class="lead">Government files on unidentified things in the sky, from {countryCount} countries and international bodies.{" "}
