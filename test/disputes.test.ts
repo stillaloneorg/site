@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { fileReport, lookup } from "../src/disputes/file";
 import { publishedPassage } from "../src/disputes/passage";
+import { disputeChoiceSql } from "../src/disputes/review";
 import { parseRef, reportRef } from "../src/disputes/ref";
 import { topTier, topTierModels } from "../src/science/rule";
 import { app } from "../src/index";
@@ -42,7 +43,7 @@ it("creates the dispute schema and uses the three lookup indexes", async () => {
   for (const table of ["disputes", "dispute_people"]) {
     expect(await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table)).toEqual([{ name: table }]);
   }
-  for (const [table, index] of [["disputes", "disputes_open"], ["disputes", "disputes_page"],
+  for (const [table, index] of [["disputes", "disputes_open"], ["disputes", "disputes_agents"], ["disputes", "disputes_closed"], ["disputes", "disputes_page"],
     ["dispute_people", "dispute_people_person"], ["events", "events_dispute_agent"]]) {
     expect((await rows("SELECT name FROM pragma_index_list(?)", table)).map(r => r.name)).toContain(index);
   }
@@ -52,6 +53,8 @@ it("creates the dispute schema and uses the three lookup indexes", async () => {
     ["SELECT * FROM disputes WHERE document = 'paper/slips/d001' AND page = 'paper/slips/p011' AND side = 'original' AND state = 'open'", "disputes_page"],
     ["SELECT * FROM dispute_people WHERE person = 'filer' ORDER BY at", "dispute_people_person"],
   ]) expect(JSON.stringify(await rows("EXPLAIN QUERY PLAN " + sql))).toContain(index);
+  // The agents' choice never reads a report that waits for a person.
+  expect(JSON.stringify(await db.prepare("EXPLAIN QUERY PLAN " + disputeChoiceSql).bind(null, "filer-agent").all())).toContain("disputes_agents");
   expect(reportRef(42)).toBe("D-0042");
   expect(reportRef(12345)).toBe("D-12345");
   for (const bad of ["D-42", "D-00042", "D-012345", "D-0000", "D-1e4"]) expect(parseRef(bad)).toBeNull();

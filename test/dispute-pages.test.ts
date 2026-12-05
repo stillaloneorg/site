@@ -305,6 +305,9 @@ it("totals publish seven dispute figures from the last 50 excluding held documen
   await db.exec("UPDATE disputes SET state = 'closed', closed_at = id, outcome = CASE id % 4 WHEN 0 THEN 'accepted' WHEN 1 THEN 'kept' WHEN 2 THEN 'uncertain' ELSE 'overtaken' END WHERE id > 2");
   await file({ first: "l2", last: "l2" });
   const held = await published(environment, "en", "held"); await file({ ...held }); await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(held.page).run();
+  // A collection moved back to approved counts nowhere, open or closed.
+  const approved = await published(environment, "en", "approved"); await file({ ...approved }); await file({ ...approved, first: "l2", last: "l2" });
+  await db.exec("UPDATE projects SET state = 'approved' WHERE id = 'approved'; UPDATE disputes SET state = 'closed', closed_at = 1000, outcome = 'accepted' WHERE id = (SELECT max(id) FROM disputes)");
   await publishTotals(db, now()); const { values } = await readTotals(db);
   expect(Object.fromEntries(Object.entries(values).filter(([key]) => key.startsWith("disputes_")))).toEqual({ disputes_open: 3, disputes_waiting: 2, disputes_last: 50, disputes_last_accepted: 12, disputes_last_kept: 13, disputes_last_uncertain: 13, disputes_last_overtaken: 12 });
 });

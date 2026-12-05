@@ -1,17 +1,18 @@
-// The bounded closure sample is shared by all five outcome figures.
-const disputeVisible = `NOT EXISTS (SELECT 1 FROM units held INDEXED BY units_document
-  WHERE held.document = d.document AND held.text_use = 'held')`;
-const lastDisputes = `SELECT d.outcome FROM disputes d
-  WHERE d.state = 'closed' AND ${disputeVisible} ORDER BY d.closed_at DESC, d.id DESC LIMIT 50`;
+// Reports count only in open and paused collections and never on a held document.
+const disputeVisible = `EXISTS (SELECT 1 FROM projects j WHERE j.id = d.collection AND j.state IN ('open', 'paused'))
+  AND NOT EXISTS (SELECT 1 FROM units held INDEXED BY units_document WHERE held.document = d.document AND held.text_use = 'held')`;
+// One read of the last 50 closures gives all five outcome figures.
+const outcomes = ["accepted", "kept", "uncertain", "overtaken"];
+const closures = `(SELECT json_object('disputes_last', count(*), ${outcomes.map(outcome =>
+  `'disputes_last_${outcome}', count(*) FILTER (WHERE outcome = '${outcome}')`).join(", ")})
+  FROM (SELECT d.outcome FROM disputes d INDEXED BY disputes_closed
+    WHERE d.state = 'closed' AND ${disputeVisible} ORDER BY d.closed_at DESC, d.id DESC LIMIT 50))`;
 
 // The page counts share one scan of units filtered by text permission. Each scalar subquery runs once.
 const counts = {
   disputes_open: `(SELECT count(*) FROM disputes d INDEXED BY disputes_open WHERE d.state = 'open' AND ${disputeVisible})`,
   disputes_waiting: `(SELECT count(*) FROM disputes d INDEXED BY disputes_open WHERE d.state = 'open'
     AND d.third IS NOT NULL AND d.vote_3 IS NULL AND ${disputeVisible})`,
-  disputes_last: `(SELECT count(*) FROM (${lastDisputes}))`,
-  ...Object.fromEntries(["accepted", "kept", "uncertain", "overtaken"].map(outcome =>
-    ["disputes_last_" + outcome, `(SELECT count(*) FROM (${lastDisputes}) WHERE outcome = '${outcome}')`])),
   agents_24h: "(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)",
   // Recounted every fifth minute (P242 "345.2a"); in between the stored count is kept, and none is a gap.
   documents_known: `CASE WHEN CAST(?1 / 60 AS INTEGER) % 5 = 0 THEN (SELECT count(DISTINCT document) FROM units
@@ -52,7 +53,7 @@ const counts = {
   second_waiting_day: "count(*) FILTER (WHERE state = 'read_once' AND a_at <= ?1 - 86400)",
 };
 
-const names = Object.keys(counts);
+const names = [...Object.keys(counts), "disputes_last", ...outcomes.map(outcome => "disputes_last_" + outcome)];
 const fields = Object.entries(counts).map(([name, sql]) => `'${name}', ${sql}`).join(", ");
 type Values = Record<string, number | null>;
 
@@ -60,7 +61,7 @@ export async function publishTotals(db: D1Database, at: number) {
   const [previous, published] = await db.batch<{ data: string }>([
     db.prepare("SELECT data FROM totals WHERE id = 1"),
     db.prepare(`INSERT INTO totals (id, as_of, data)
-      SELECT 1, ?1, json_patch(json_object(${fields}), (SELECT json_group_object('lines_waiting:' || collection, n)
+      SELECT 1, ?1, json_patch(json_patch(json_object(${fields}), ${closures}), (SELECT json_group_object('lines_waiting:' || collection, n)
         FROM (SELECT lines.collection, count(*) AS n FROM lines JOIN units ON units.id = lines.unit
           WHERE lines.status = 'open' AND units.text_use <> 'held' AND lines.collection IS NOT NULL GROUP BY lines.collection))) FROM units WHERE text_use <> 'held' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data

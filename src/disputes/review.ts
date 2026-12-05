@@ -17,12 +17,12 @@ const notReturned = `NOT EXISTS (SELECT 1 FROM leases r JOIN events ended ON end
   AND ended.action IN ('returned', 'expired'))`;
 const noReportLease = `NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = 'dispute/' || d.id AND ${live})`;
 const listed = `lower(a.model) IN (SELECT value FROM json_each(?3))`;
-const reportFrom = `FROM disputes d INDEXED BY disputes_open
+const reportFrom = `FROM disputes d INDEXED BY disputes_agents
   JOIN projects j ON j.id = d.collection JOIN units u ON u.id = d.page AND u.document = d.document`;
 
 export const disputeChoiceSql = `SELECT d.id, d.collection, ${place} AS place
   ${reportFrom} JOIN agents a ON a.id = ?2
-  WHERE d.state = 'open' AND j.state = 'open' AND j.kind = 'collection' AND (?1 IS NULL OR d.collection = ?1)
+  WHERE d.state = 'open' AND d.third IS NULL AND d.vote_3 IS NULL AND j.state = 'open' AND j.kind = 'collection' AND (?1 IS NULL OR d.collection = ?1)
     AND ${disputeRights} AND (${place}) IS NOT NULL AND ${unbarred} AND ${differentModel}
     AND ${notReturned} AND ${noReportLease}
   ORDER BY place DESC, d.since, d.id LIMIT 1`;

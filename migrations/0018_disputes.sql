@@ -20,6 +20,10 @@ CREATE TABLE disputes (
   set_aside INTEGER REFERENCES events(id) -- the operator's E7 that took a stuck change out of the queue (D-14)
 );
 CREATE INDEX disputes_open ON disputes(since) WHERE state = 'open';
+-- The agents' choice reads only reports an agent can take; a report waiting for a person is never read by it.
+CREATE INDEX disputes_agents ON disputes(since) WHERE state = 'open' AND third IS NULL AND vote_3 IS NULL;
+-- The last 50 closures of the minute totals.
+CREATE INDEX disputes_closed ON disputes(closed_at DESC, id DESC) WHERE state = 'closed';
 CREATE INDEX disputes_page ON disputes(document, page, side);
 ALTER TABLE english ADD COLUMN correction INTEGER REFERENCES events(id); -- the close a correction round is pinned to (D-14)
 
