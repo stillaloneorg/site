@@ -102,8 +102,8 @@ fieldset[aria-invalid="true"] .dv-ans{box-shadow:0 0 0 3px var(--tint);border-ra
   #rv[data-state=science] .state-card{padding:24px}
   #rv[data-state=science] .dv-cmp{grid-template-columns:minmax(0,1fr)}
 }
-#rv[data-state=science] .comparison-frames{display:flex;gap:6px;align-items:center;min-width:0}
-#rv[data-state=science] .comparison-frames figure{flex:1}
+#rv[data-state=science] .comparison-frames{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;min-width:0}
+#rv[data-state=science] .comparison-frames figure{flex:0 0 calc(25% - 5px)}
 #rv[data-state=science] .comparison-frames figcaption{font-size:10px;padding-inline:0}
 @media(max-width:820px){#rv[data-state=science] .sci-card .dv-top h3{font-size:19px}}
 
@@ -206,7 +206,11 @@ fieldset[aria-invalid="true"] .dv-ans{box-shadow:0 0 0 3px var(--tint);border-ra
 .science-project .marked-frames{display:grid;gap:10px}
 .science-project .comparison-frames,.science-project .method-strip{display:flex;min-width:0;overflow:hidden;gap:4px;border-radius:8px}
 .science-project .comparison-frames:empty{display:none}
-.science-project .comparison-frames img,.science-project .evbox.method-strip img{display:block;flex:1;width:0;min-width:0;height:auto;aspect-ratio:4 / 3;object-fit:contain;background:var(--pic-bg)}
+.science-project .evbox.method-strip img{display:block;flex:1;width:0;min-width:0;height:auto;aspect-ratio:4 / 3;object-fit:contain;background:var(--pic-bg)}
+.science-project .comparison-frames{flex-wrap:wrap;overflow:visible}
+.science-project .comparison-frames figure{margin:0;flex:0 0 calc(25% - 3px);min-width:0}
+.science-project .comparison-frames img{display:block;width:100%;height:auto;aspect-ratio:4 / 3;object-fit:contain;background:var(--pic-bg);border-radius:4px}
+.science-project .comparison-frames figcaption{font:400 10px/1.4 var(--mono);color:var(--text-2);padding-top:2px;overflow-wrap:anywhere}
 .science-project .remark{margin:0;padding:12px 14px;border-left:3px solid var(--angel-hair);background:var(--page);border-radius:0 8px 8px 0;font:400 16px/1.55 var(--font-blue-book);color:var(--text)}
 .science-project .remark mark{background:color-mix(in srgb,var(--venus) 35%,transparent);color:inherit;border-radius:2px;padding:0 1px;box-shadow:none}
 .science-project .ctxl{font:400 12.5px/1.5 var(--mono);color:var(--text-2)}
@@ -243,7 +247,6 @@ fieldset[aria-invalid="true"] .dv-ans{box-shadow:0 0 0 3px var(--tint);border-ra
 .science-project .cv-bar{display:block;background:var(--angel-hair)}
 .science-project .cv-bar i{display:block;height:100%;background:var(--action)}
 .science-project .evbox img{display:block;width:100%;height:auto;aspect-ratio:4 / 3;object-fit:contain}
-.science-project .row-evidence{max-width:480px;margin:0 16px 18px}
 .science-project .how-b{margin-top:20px}
 .science-project .cases{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:12px}
 .science-project .cases>span:first-child{font:500 10.5px/16px var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--text-2)}

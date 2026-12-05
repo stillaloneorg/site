@@ -45,7 +45,7 @@ function Evidence({ project, id, packet, published, quotes }: { project: string;
     {showImages && packet.image && <div class="evbox">{frame(packet.image, 0)}</div>}
     {showImages && packet.frames && <>
       <div class="marked-frames">{packet.frames.map((image, n) => image.role === "marked" && <div class="evbox">{frame(image, n)}</div>)}</div>
-      <div class="comparison-frames">{packet.frames.map((image, n) => image.role === "comparison" && frame(image, n))}</div>
+      <div class="comparison-frames">{packet.frames.map((image, n) => image.role === "comparison" && <figure>{frame(image, n)}<figcaption>{image.caption}</figcaption></figure>)}</div>
       <p class="evkey"><span><MarkedCandidateIcon />Marked candidate</span><span><KnownObjectsIcon />Known objects</span></p>
       {packet.known_objects?.length ? <p class="known-objects">{packet.known_objects.join(", ")}</p> : null}
     </>}
@@ -63,8 +63,9 @@ function Records({ project, parent, source, root }: { project: string; parent: P
 function ItemRow({ project, parent, item, root }: { project: string; parent: Parent; item: Item; root: string }) {
   const packet: Packet = JSON.parse(item.packet), published = parent.published_at !== null;
   // Even a closed working item has no public answer until its whole batch has landed.
+  const sub = packet.text !== undefined && packet.context ? <span>{packet.context}</span> : null;
   if (!published) return <li class="lr" id={item.id}><div class="lr-g">
-    <div class="lc lsrc"><b>{packet.ref}</b></div>
+    <div class="lc lsrc"><b>{packet.ref}</b>{sub}</div>
     <div class="lc"><span class="cl">Status</span><span class={"lst " + statusClasses[item.state]}><i aria-hidden="true" />{statuses[item.state]}</span></div>
   </div></li>;
   const checks: Check[] = [item.a, item.b, item.c, item.d].filter((detail): detail is string => detail !== null).map(detail => JSON.parse(detail));
@@ -76,7 +77,7 @@ function ItemRow({ project, parent, item, root }: { project: string; parent: Par
   const count = item.lead ? made.length : checks.length;
   const leadTitle = "Unexplained so far after checks: " + packet.results.map(resultName).join(", ");
   return <li class={"lr" + (item.lead ? " is-open" : "")} id={item.id}><div class="lr-g">
-    <div class="lc lsrc"><span class="cl">Source</span><b>{packet.ref}</b></div>
+    <div class="lc lsrc"><span class="cl">Source</span><b>{packet.ref}</b>{sub}</div>
     <div class="lc"><span class="cl">Status</span><span class="lst s-done"><i aria-hidden="true" />Checked</span></div>
     <div class="lc lres"><span class="cl">Result</span>{item.lead ? <a class="lead-btn" href={"#lead-" + item.id} id={"lead-" + item.id + "-label"}>{leadTitle}</a> : <><b>{item.final && resultName(item.final)}</b>
       {packet.text !== undefined ? selected?.evidence?.quotes?.map(quote => <span class="why q">“{quote}”</span>)
@@ -96,8 +97,7 @@ function ItemRow({ project, parent, item, root }: { project: string; parent: Par
           <dt>Limitations</dt><dd>{packet.limitations}{packet.limitations && " · "}{coverage(parent)}</dd>
           <dt>Checks made</dt><dd>{count} checks: {checksMade}</dd></dl>
           <Records project={project} parent={parent} source={packet.source} root={root} /><p class="soon">Discussions coming soon!</p>
-        </div></div></article></details>
-      : images(packet).length > 0 && <div class="row-evidence"><Evidence project={project} id={item.id} packet={packet} published={published} quotes={checks.flatMap(check => check.evidence?.quotes ?? [])} /></div>}
+        </div></div></article></details> : null}
   </li>;
 }
 function Coverage({ project, path, totals }: { project: ProjectFile; path: string; totals: Awaited<ReturnType<typeof readPublication>> }) {
@@ -105,15 +105,16 @@ function Coverage({ project, path, totals }: { project: ProjectFile; path: strin
   const figures = [["searched", "Searched"], ...(path === "signal" ? [["raised", "Raised"], ["checked", "Checked"]] : [["checked", "Entries judged"]]), ["people", "Waiting for a person"], ["unexplained", "Unexplained so far"]];
   const searched = values["science_searched:" + project.id], total = project.unit_total;
   const units = project.unit === "entry" ? "entries" : project.unit + "s";
+  const missing = figures.some(([key]) => values["science_" + key + ":" + project.id] === null);
   return <section class="cov compact" aria-labelledby="coverage-heading"><div class="cv-top">
-    <h2 class="cv-h" id="coverage-heading">Search coverage</h2><p class="cv-asof mono">{as_of !== null && (stale
+    <h2 class="cv-h" id="coverage-heading">Search coverage</h2><p class="cv-asof mono">{missing ? <span>Not available right now</span> : as_of !== null && (stale
       ? <><span>Last published {utc(as_of)}</span><span class="old">These totals are more than five minutes old.</span></>
       : <span>as of {utc(as_of).slice(11)}</span>)}</p></div>
     <div class="cv-figs" style={"--n:" + (figures.length - 1)}>{figures.map(([key, label]) => {
       const value = values["science_" + key + ":" + project.id];
       return <div class="cv-c"><span class="cv-l">{label}</span><span class="cv-v">{value === null
         ? <span class="gap" aria-label="Not available">—</span> : format(value)}</span>
-        {value === null ? <small>Not available right now</small> : key === "searched" && <span class="cv-u">{total != null ? "of " + format(total) + " " + units : value === 1 ? project.unit : units} searched</span>}
+        {value !== null && key === "searched" && <span class="cv-u">{total != null ? "of " + format(total) + " " + units : value === 1 ? project.unit : units} searched</span>}
       </div>;
     })}</div>
     {total != null && searched !== null && <span class="hair cv-bar" aria-hidden="true"><i style={"width:" + (total > 0 ? Math.min(100, searched / total * 100) : 0) + "%"} /></span>}

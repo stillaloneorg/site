@@ -84,7 +84,7 @@ function state(words: string, extra?: Child) {
   return <div class="stage"><div class="state-card"><h2>{words}</h2>{extra}</div></div>;
 }
 function signIn() {
-  return state("Science decisions", <><p>Pick a project or take the next item.</p><div class="btns"><a class="btn btn-primary" href="/sign-in?next=/review">Sign in to decide</a></div></>);
+  return state("Science decisions", <><p>Pick a project or take the next item.</p><div class="btns"><a class="btn btn-primary" href="/sign-in?next=/review/science">Sign in to decide</a></div></>);
 }
 function refusal(c: Context<AccountEnv>, words: string) {
   return page(c, state(words, <div class="btns"><a class="btn btn-primary" href="/review/science">Back to Review</a></div>));
@@ -219,8 +219,11 @@ function receipt(c: Context<AccountEnv>, item: Item, skip: string[]) {
 }
 
 function closedPost(c: Context<AccountEnv>, item: Item, skip: string[]) {
-  return item.decider === c.var.person!.id ? c.redirect(itemUrl(item.project, item.id, skip), 303)
-    : refusal(c, "Someone else has already decided this item.");
+  if (item.decider === c.var.person!.id) return c.redirect(itemUrl(item.project, item.id, skip), 303);
+  // The drawing keeps the item's header and label above the notice; evidence is no longer served.
+  const packet: Packet = JSON.parse(item.packet);
+  return page(c, <><ItemBar item={item} packet={packet} /><div class="stage in sci-card"><ItemHead item={item} packet={packet} />
+    <div class="state-card"><h2>Someone else has already decided this item.</h2><div class="btns"><a class="btn btn-primary" href="/review/science">Back to Review</a></div></div></div></>);
 }
 
 // CASE forces a failed guard to abort the whole D1 batch, including the ledger and close.

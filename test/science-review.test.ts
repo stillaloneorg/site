@@ -7,6 +7,7 @@ import * as fixtures from "./desk-fixtures";
 import { syncRegistry } from "../src/registry/sync";
 import { batch, checking, intake } from "./science-fixtures";
 import { device, origin, redirect, signedInPerson, testEnv } from "./helpers/sign-in";
+import scienceCss from "../public/assets/science/v1/science.css?raw";
 
 const db = fixtures.db, path = "/review/science/ships/entry-1";
 async function person(handle = "reviewer") {
@@ -48,6 +49,7 @@ it("R1 signed out science queue and item say Sign in to decide without evidence 
   for (const url of ["/review/science", path]) {
     const html = await text(device(testEnv()).get(url));
     expect(html).toContain("Science decisions"); expect(html).toContain("Sign in to decide");
+    expect(html).toContain('href="/sign-in?next=/review/science"');
     expect(html).not.toContain("<form"); noEvidence(html);
     expect(html).not.toMatch(/<a[^>]+class="wbar"/);
   }
@@ -182,6 +184,12 @@ it("C3 signal shows marked comparison known objects tests and guarded frame byte
   expect((await p.browser.get(url)).status).toBe(404);
   expect((await p.browser.get(url.replace("n=0", "n=-1"))).status).toBe(404);
 });
+it("V6 comparison frames are a small strip with their captions, not large frames", async () => {
+  await seed(true); const p = await person(), html = await text(p.browser.get(path));
+  expect(html).toMatch(/<div class="comparison-frames"><figure><img [^>]*n=1"[^>]*><figcaption>Comparison frame<\/figcaption><\/figure><\/div>/);
+  for (const rule of ["#rv[data-state=science] .comparison-frames figure{flex:0 0 calc(25% - 5px)}",
+    ".science-project .comparison-frames figure{margin:0;flex:0 0 calc(25% - 3px);min-width:0}"]) expect(scienceCss).toContain(rule);
+});
 it("C4 None fits and Could not tell retain their reasons without Use judgement options", async () => {
   await seed(); await db.exec("UPDATE science_items SET a_class = 'none_fits', b_class = 'none_fits'");
   const p = await person(), html = await text(p.browser.get(path));
@@ -220,6 +228,8 @@ it("Two people decide at once C8 pays one and hides receipt and evidence from th
   expect(html.filter(h => h.includes("Decision saved."))).toHaveLength(1);
   const loser = html.find(h => h.includes("Someone else has already decided this item."));
   expect(loser).toBeDefined(); noEvidence(loser!); expect(loser).not.toMatch(/SD-\d/);
+  // V5: the item's header and label stay above the notice, as drawn.
+  expect(loser).toMatch(/class="tbar"[\s\S]*?Remark 1[\s\S]*?<h3>Entry decision<\/h3>[\s\S]*?class="rcat"><i aria-hidden="true"><\/i>The third agent could not tell<\/span>[\s\S]*?<div class="state-card"><h2>Someone else has already decided this item\.<\/h2>/);
   expect(await fixtures.rows("SELECT work,points FROM ledger")).toEqual([{ work: "science_decision", points: 10 }]);
 });
 it("C9 unknown and closed stranger items are unavailable without evidence", async () => {

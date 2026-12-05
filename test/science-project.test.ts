@@ -163,6 +163,9 @@ it.each(["text", "signal"] as const)("A failed figure shows a gap and Not availa
   const html = await page();
   expect(html).toContain('aria-label="Not available">—'); expect(html).toContain("Not available right now");
   expect(html).toContain(path === "text" ? "Remark 1" : "Frame 1"); expect(html).toContain('class="cv-v">0</span>');
+  // V4: the words appear once, in the card header, in place of the time.
+  expect(html.match(/Not available right now/g)).toHaveLength(1);
+  expect(html).toContain('<p class="cv-asof mono"><span>Not available right now</span></p>');
 });
 it.each(["text", "signal"] as const)("P12 old publication keeps its values with the five minute warning for %s", async path => {
   await seed(path); await db.prepare("UPDATE totals SET as_of = ?").bind(now() - 301).run();
@@ -210,7 +213,8 @@ it("Newest accepted batches lead the log and latest method uses stored evidence 
   await published();
   const html = await page();
   expect(html.indexOf("Newest domain")).toBeLessThan(html.indexOf("Domain 1"));
-  for (const word of ["Latest question?", "Marked frame", "Known objects", "Sun", "Compare neighbouring frames", "Public evidence with credit.", "A top-tier third agent checks it."]) expect(html).toContain(word);
+  // Known objects ("Sun") belong to a lead block only (V1); an ordinary published row stays compact.
+  for (const word of ["Latest question?", "Marked frame", "Known objects", "Compare neighbouring frames", "Public evidence with credit.", "A top-tier third agent checks it."]) expect(html).toContain(word);
   expect(html).not.toContain("A person reviews it.");
 });
 it("Text method uses the approved agent first steps and latest stored question", async () => {
@@ -292,8 +296,22 @@ it("A text lead block marks cited published quotes and keeps its dated context w
   expect(item).toContain('<p class="ctxl">1800-01-01 · Before dawn</p>');
   expect(item).not.toContain('<img');
 });
+it("V1 a published ordinary row stays compact: frames only in a lead block", async () => {
+  await seed("signal"); await checks(); await published();
+  const plain = row(await page());
+  expect(plain).not.toContain("<img"); expect(plain).not.toContain("row-evidence"); expect(plain).toContain("Weather");
+  await db.exec("UPDATE science_items SET final = 'none_fits', lead = 1");
+  expect(row(await page())).toContain("<img");
+});
+it.each(["text", "signal"] as const)("V2 a text row prints its stored context under the reference in every state for %s", async path => {
+  await seed(path);
+  const sub = path === "text" ? "<b>Remark 1</b><span>Before dawn</span></div>" : "<b>Frame 1</b></div>";
+  expect(row(await page())).toContain(sub);
+  await checks(); await published();
+  expect(row(await page())).toContain(sub);
+});
 it("Signal row evidence shows marked frames above a comparison strip and the shared icon legend", async () => {
-  await seed("signal"); await checks();
+  await seed("signal"); await checks(); await db.exec("UPDATE science_items SET final = 'none_fits', lead = 1");
   const frames = [{ sha256: "b".repeat(64), caption: "Comparison 1", role: "comparison" },
     { sha256: "a".repeat(64), caption: "Marked frame", role: "marked" },
     ...[2, 3, 4].map(n => ({ sha256: "b".repeat(64), caption: "Comparison " + n, role: "comparison" }))];
@@ -304,6 +322,8 @@ it("Signal row evidence shows marked frames above a comparison strip and the sha
   const comparisons = item.match(/<div class="comparison-frames">([\s\S]*?)<\/div>/)![1];
   expect(marked).toContain('n=1"'); expect(marked).not.toContain("Comparison");
   expect(comparisons.match(/<img /g)).toHaveLength(4); expect(comparisons).not.toContain('alt="Marked frame"');
+  // V6: a small strip with each frame's caption (its time) under it.
+  expect(comparisons).toMatch(/<figure><img [^>]*n=0"[^>]*><figcaption>Comparison 1<\/figcaption><\/figure>/);
   expect(item).toMatch(/<p class="evkey"><span><svg[\s\S]*?<\/svg>Marked candidate<\/span><span><svg[\s\S]*?<\/svg>Known objects<\/span><\/p>/);
   expect(item).toContain('<p class="known-objects">Sun</p>');
 });
