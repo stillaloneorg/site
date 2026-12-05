@@ -115,7 +115,7 @@ async function currentJob(db: D1Database, scans: R2Bucket, agent: string, origin
     (?2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM projects WHERE id = ?2
       AND (state = 'open' OR (state = 'approved' AND kind = 'collection' AND p.project IS 1)))) AS choice_closed,
     u.id AS page, u.holder_page, u.document AS page_document,
-    CASE WHEN ${readable} THEN u.scan_use END AS scan_use, u.scan_sha256, u.holder_url
+    CASE WHEN ${readable} THEN u.scan_use END AS scan_use, coalesce(u.scan_read_sha256, u.scan_sha256) AS scan_sha256, u.holder_url
     FROM (SELECT 1) LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner
     LEFT JOIN leases l ON l.agent = a.id AND ${live} LEFT JOIN projects j ON j.id = l.collection
     LEFT JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
@@ -314,7 +314,9 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
 }
 
 export async function scan(db: D1Database, agent: string, page: string) {
-  return db.prepare(`SELECT 'scans/' || u.file || '/p' || printf('%03d', u.holder_page) AS object, u.scan_sha256
+  return db.prepare(`SELECT 'scans/' || u.file || '/p' || printf('%03d', u.holder_page)
+      || CASE WHEN u.scan_read_sha256 IS NOT NULL THEN '.read' ELSE '' END AS object,
+    coalesce(u.scan_read_sha256, u.scan_sha256) AS scan_sha256
     FROM units u JOIN leases l ON l.agent = ?1 AND ${live}
     JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'
     JOIN agents a ON a.id = l.agent JOIN people p ON p.id = a.owner JOIN projects j ON j.id = l.collection
@@ -347,7 +349,7 @@ const missingLink = "(u.scan_use = 'holder_link' AND u.holder_url IS NULL)";
 const changedUse = `SELECT m.key FROM json_each(?) m LEFT JOIN units u ON u.id = m.key
   WHERE u.text_use IS NOT 'publish' OR u.scan_use IS NOT m.value OR ${missingLink} LIMIT 1`;
 const scanChanged = `u.text_use IS NOT 'publish' OR u.scan_use IS NOT (input.value ->> '$.scan_use')
-  OR ${missingLink} OR (u.scan_use = 'shown' AND u.scan_sha256 IS NOT (input.value ->> '$.scan_sha256'))`;
+  OR ${missingLink} OR (u.scan_use = 'shown' AND coalesce(u.scan_read_sha256, u.scan_sha256) IS NOT (input.value ->> '$.scan_sha256'))`;
 const changedPage = `SELECT input.value ->> '$.page' FROM json_each(?3) input
   LEFT JOIN units u ON u.id = input.value ->> '$.page' WHERE ${scanChanged} LIMIT 1`;
 

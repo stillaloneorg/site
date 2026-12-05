@@ -57,6 +57,7 @@ import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
 import { mirrorStamps } from "./desk/stamps";
+import { copyDocuments } from "./archive/copies";
 // row 23: home counts
 import { isCollectionMinute, recordHours, writeCollectionTotals } from "./home/counts";
 // end row 23
@@ -83,7 +84,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
         console.error(error instanceof Error ? error.message : "Registry sync failed");
       }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
         console.error("Publication job failed");
-      })));
+      }).finally(() => runJob(env.DB, "copies", at, () => copyDocuments(env, at)).catch(() => {
+        console.error("Copy job failed");
+      }))));
       // end row 05
       // row 07: lease sweep
       ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
@@ -185,6 +188,20 @@ import { flagRoutes } from "./desk/flags";
 flagRoutes(review);
 app.route("/review", review);
 // end row 11
+
+// row 16: archive and document pages
+import { archiveScan } from "./archive/scan";
+import { archiveBrowse } from "./archive/browse";
+import { archiveCollection, archiveFile, archiveLine } from "./archive/collection";
+import { archiveDocument } from "./archive/document";
+
+app.get("/archive/_scan", archiveScan);
+app.get("/archive", archiveBrowse);
+app.get("/archive/:project", archiveCollection);
+app.get("/archive/:project/:file", archiveFile);
+app.get("/archive/:project/:file/:document", archiveDocument);
+app.get("/archive/:project/:file/:page/:line", archiveLine);
+// end row 16
 
 export { app };
 export default { fetch: app.fetch, scheduled };

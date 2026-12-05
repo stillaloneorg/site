@@ -257,6 +257,17 @@ describe("row 25: film and pages", () => {
     expect(() => String(Film({ ...planFilm, id: "bad id" }))).toThrow();
   });
 
+  it("The Roadmap film sits under the title, before the paragraph and the tools", async () => {
+    const html = await getPage(testEnv(), "/roadmap");
+    // P276: one source order for every width; phones no longer move the film after the tool panels.
+    expect((await elements(html, ".plan-layout > *")).map(el => el.attrs.class)).toEqual(["plan-intro", "future-tools"]);
+    const intro = await elements(await fragment(html, ".plan-intro"), ".plan-intro > *");
+    expect(intro.map(el => [el.tag, el.attrs.class])).toEqual([
+      ["p", "plan-kicker"], ["h1", undefined], ["figure", "film"], ["p", undefined], ["p", "plan-support"],
+    ]);
+    expect(intro[3].text).toMatch(/^We are gathering the world’s scattered UAP records/);
+  });
+
   it("Each page renders readable HTML with the correct account and menu state", async () => {
     const env = testEnv();
     const { person, cookie } = await signedInPerson(env);
@@ -301,7 +312,7 @@ describe("row 25: film and pages", () => {
           expect(links.map(link => [link.text, link.attrs.href])).toEqual(current ? [[current, path]] : []);
         }
         expect((await elements(html, "main > *"))[0]).toMatchObject({
-          tag: "link", attrs: { rel: "stylesheet", href: "/assets/static-pages/v1/pages.css" },
+          tag: "link", attrs: { rel: "stylesheet", href: "/assets/static-pages/v2/pages.css" },
         });
         const resources = await localResources(html, req.url);
         const scripts = resources.filter(el => el.tag === "script");
@@ -419,6 +430,43 @@ describe("row 25: film and pages", () => {
     for (const el of await elements(section, "[href]")) expect(el.attrs.href).toMatch(/^(?:\/(?!\/)|#)/);
   });
 
+  it("About gives the permanent citation form, licence, publication wording and recut rule", async () => {
+    const html = await getPage(testEnv(), "/about");
+    const citing = await fragment(html, "#citing");
+    expect((await elements(citing, "h2")).map(el => el.text)).toEqual(["Citing a passage"]);
+    expect((await elements(citing, "p")).map(el => el.text)).toEqual([
+      "Each published line has a permanent address. Add the archive commit to cite the wording you read.",
+      "A recut changes how pages are grouped into documents. Page and line identifiers stay the same, so the citation still works.",
+    ]);
+    expect(await fragment(citing, "pre code")).toBe('<code>Still Alone, &lt;document&gt;, &lt;project&gt;/&lt;file&gt;/pNNN/lN, commit &lt;commit&gt;, &lt;permalink&gt;, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Quoted as published.</code>');
+    expect(await elements(citing, "document, project, file, commit, permalink")).toHaveLength(0);
+  });
+
+  it("About gives text and stamp verification commands in each environment's archive", async () => {
+    for (const [environment, archive] of [
+      ["staging", "stillaloneorg/archive-staging"], ["production", "stillaloneorg/archive"],
+    ] as const) {
+      const response = await app.request(origin + "/about", undefined, { ...testEnv(), ENVIRONMENT: environment });
+      expect(response.status).toBe(200);
+      const verify = await fragment(await response.text(), "#verify");
+      expect((await elements(verify, "h2")).map(el => el.text)).toEqual(["How to verify a document yourself"]);
+      expect((await elements(verify, "p")).map(el => el.text)).toEqual([
+        "Check the text. You need Git and Node.js 24.",
+        "Check the stamp. You also need Python 3 and your own Bitcoin node.",
+        "Run each ots verify command it prints.",
+      ]);
+      expect((await elements(verify, "pre code")).map(el => el.html)).toEqual([
+        `<code>git clone https://github.com/${archive}.git archive &amp;&amp; cd archive\ngit checkout &lt;commit&gt;\nnode scripts/verify.ts &lt;country&gt;/&lt;project&gt;/&lt;file&gt;/&lt;dNNN&gt;</code>`,
+        '<code>git checkout &lt;proof commit&gt;\npython3 -m venv .ots\n.ots/bin/pip install --require-hashes -r scripts/stamp-requirements.txt\nnode scripts/verify.ts &lt;country&gt;/&lt;project&gt;/&lt;file&gt;/&lt;dNNN&gt; --stamp</code>',
+      ]);
+      expect((await elements(verify, "a")).map(el => [el.text, el.attrs.href])).toEqual([
+        ["Archive instructions", `https://github.com/${archive}#how-to-verify-a-document`],
+      ]);
+      expect(await elements(verify, "ol, li, commit, country, project, file, dNNN")).toHaveLength(0);
+      expect(verify).not.toContain("Available when the archive publishes its first document");
+    }
+  });
+
   it("About labels its example and links to available evidence", async () => {
     const env = testEnv();
     const html = await getPage(env, "/about");
@@ -435,8 +483,7 @@ describe("row 25: film and pages", () => {
     for (const step of [/two readings|second read/i, /Neither|one decision/i, /English|translat/i, /stamp/i]) {
       await expectLabel(main, step, "Planned");
     }
-    for (const evidence of [/compar[^.]*readings/i, /rebuild[^.]*settled text/i, /fingerprint[^.]*nightly list/i,
-      /OpenTimestamps proof/i, /copies[^.]*\b(?:persist|remain|survive)/i, /CC BY 4\.0/, /Apache 2\.0/]) {
+    for (const evidence of [/copies[^.]*\b(?:persist|remain|survive)/i, /CC BY 4\.0/, /Apache 2\.0/]) {
       expect(text).toMatch(evidence);
     }
 
@@ -628,7 +675,7 @@ describe("row 25: gallery", () => {
         expect(new URL(attrs.src, origin).origin).toBe(origin);
         expect(attrs).toHaveProperty("defer");
       }
-      expect(await elements(html, 'link[rel~="stylesheet"][href="/assets/static-pages/v1/pages.css"]')).not.toHaveLength(0);
+      expect(await elements(html, 'link[rel~="stylesheet"][href="/assets/static-pages/v2/pages.css"]')).not.toHaveLength(0);
     }
   });
 });
