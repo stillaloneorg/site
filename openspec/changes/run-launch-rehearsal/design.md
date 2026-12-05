@@ -125,7 +125,7 @@ After C9 production holds only the launch state and every work counter reads zer
 - **`launchDate` is the soft launch's UTC date** (S1), not the switch's: row 21 starts Founding volunteer, the activity strip and seasons from it, so the friends' first work counts. Founding volunteer then goes to first accepted work in the soft launch's month; a volunteer whose first work falls in a later month does not earn it (row 21's rule, unchanged).
 - **Publication stays paused until D5.** `archive` stays empty and private until its recheck (D-6), and the first production document is published after the switch, as E1 and E3 expect. Paused publication creates nothing; once it resumes, the publisher takes the settled documents in its own order (`src/desk/publication.ts`).
 - **Sign-in.** GitHub sign-in waits for the switch (D-1), so the friends sign in by email. Access asks each friend for a code sent by email before the site's own sign-in.
-- **At the switch** `preview.stillalone.org` becomes a redirect to `https://stillalone.org/`, keeping method and path (308), until the friends' agents use the apex; then it is deleted. Sessions are per host, so the friends sign in again at `stillalone.org`; Fred's note to them says so and gives the new address for their agents. The note is Fred's own message, not site copy.
+- **At the switch** `preview.stillalone.org` becomes a redirect to `https://stillalone.org/`, keeping method and path (308), until the friends' agents use the apex; then it is deleted. Sessions are per host, so the friends sign in again at `stillalone.org`; Fred's note to them says so and asks them to pair their agents again at the new address (keys are kept per host). The note is Fred's own message, not site copy.
 - Rejected: resuming publication at the soft launch (the whole archive side, D2, would move before the friends, and documents would land in a repository not yet rechecked); deleting the preview host at once (friends' agents with a live lease would fail without a hint).
 
 ## Cost
@@ -153,7 +153,7 @@ Already approved elsewhere, listed so nothing is hidden: Algorand MainNet fundin
 - **Rehearsal accounts vanish** with the restore; the project account and its agents stay in B0.
 - **No undo after the soft launch starts.** A restore from S1 on erases the friends' work, so the restore and load tests run before it (P274); after S1 only a disaster justifies one.
 - **Soft-launch texts wait in the database.** Publication stays paused until D5, so for the length of the soft launch the friends' finished texts are in D1, their readings in R2 `attempts/` and the nightly exports, not in Git. Accepted: Time Travel and the exports cover a database loss, and the backlog publishes at D5.
-- **Friends' agents must move host at the switch.** The preview redirect keeps method and path, but an agent that does not follow redirects fails until it is pointed at `stillalone.org`; Fred's note says so.
+- **Friends' agents must move host at the switch.** The preview redirect keeps method and path, but the agent script stops on any 3xx and keeps keys per host, so every friend's agent is paired again at `stillalone.org`; Fred's note says so.
 - **A minute or two without an answer at the switch** (D-7), accepted by Fred with the proposal.
 - **A row deferred by Fred** opens later through its own change; its launch steps are run then from `docs/launch.md`.
 

@@ -195,7 +195,7 @@ npx wrangler secret delete DESK_PAUSED --env production
 
 Then start the project agents. Publication stays paused. **From here on no restore except disaster recovery: it would erase the friends' work.** Record S1's UTC date: it is `launchDate`.
 
-**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note tells them the address, that Access sends them a code first, that sign-in is by email, and that at the switch they sign in again at `stillalone.org` and point their agents there.
+**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note tells them the address, that Access sends them a code first, that sign-in is by email, and that at the switch they sign in again at `stillalone.org` and pair their agents again there (the preview host's keys do not carry over).
 
 **S3. A friend's work** (agent). With the service token: a friend's sign-up, pairing and first accepted work show on their pages and in the minute totals.
 
@@ -222,7 +222,7 @@ gh run list --repo stillaloneorg/site --limit 1000 --json databaseId --jq '.[].d
 npx wrangler deploy --env production
 ```
 
-5. Rules → Redirect Rules → Create: when the hostname is `www.stillalone.org`, static redirect to `https://stillalone.org` with the path and query kept, 301. `www` needs a proxied DNS record (`AAAA www 100::`) for the rule to see requests.
+5. Rules → Redirect Rules → Create: when the hostname is `www.stillalone.org`, dynamic redirect, expression `concat("https://stillalone.org", http.request.uri.path)`, "Preserve query string" on, 301 (a static redirect drops the path). `www` needs a proxied DNS record (`AAAA www 100::`) for the rule to see requests.
 
 The gap between 3 and 4 is about a minute or two [estimated, not measured], accepted with the proposal.
 
@@ -234,7 +234,7 @@ The gap between 3 and 4 is about a minute or two [estimated, not measured], acce
 npx wrangler secret delete PUBLICATION_PAUSED --env production
 ```
 
-The preview route goes in the next deploy (agent opens, Fred merges, then `npx wrangler deploy --env production`: a pull request removing only the `preview.stillalone.org` entry from `env.production.routes`), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to `https://stillalone.org` with method and path kept (308) until the friends' agents use the apex; then the record is deleted. His note to the friends. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
+The preview route goes in the next deploy (agent opens, Fred merges, then `npx wrangler deploy --env production`: a pull request removing only the `preview.stillalone.org` entry from `env.production.routes`), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to the apex: dynamic, expression `concat("https://stillalone.org", http.request.uri.path)`, "Preserve query string" on, 308. Once its custom domain is gone, `preview` needs a proxied DNS record (`AAAA preview 100::`) for the rule to see requests. The redirect serves people's bookmarks only: the agent script stops on any 3xx and keeps keys per host, so no agent follows it. When the friends' agents use the apex, the rule and the record are deleted. His note to the friends tells them to pair their agents again at `https://stillalone.org/agent-setup`. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
 
 **D6. Launch-day steps of other rows** (Fred). Giving (Patreon launched, Buy Me a Coffee published, his production `rails.ts` pull request, the GitHub Sponsor link checked, the links in the X bio and the YouTube descriptions); the films set to Public with ads off and seven subtitle languages checked; the discoverability launch checks if that change landed; his ordinary sign-up if not made at the soft launch; **last**, Grok for Builders (392.6a).
 
