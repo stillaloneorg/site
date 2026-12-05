@@ -126,15 +126,21 @@ Expected: every migration `0001` to the last on `main` applied; the deploy names
 
 **C3. Project account and its agents** (Fred, 15 minutes). The project account signs up by email on the preview host; then the project mark (docs/sign-in-delivery.md → Project mark), with `--env production` and `stillalone-production` in place of the staging names; then each project agent is paired (`/agent-setup`, approve on the preview host). Expected: the account shows the project mark; its agents are listed.
 
-**C4. Launch collections** (Fred and his project agents; hours of cutting). Row 29's runbook (`docs/collection-opening.md`) against `stillaloneorg/index` with `--env production`: dry run, price, apply, approve, the signed-out holder check, open; the "Collections at launch" table; Brazil stays closed (308.2a). Project agents cut while each collection is `approved`. Expected: `--ready` passes for each before it opens.
+**C4. Launch collections** (Fred and his project agents; hours of cutting). Row 29's runbook (`docs/collection-opening.md`) against `stillaloneorg/index` with `--env production`: dry run, price, apply, approve, the signed-out holder check, open; the "Collections at launch" table; Brazil stays closed (308.2a). Project agents cut while each collection is `approved`; every launch collection is cut before the first opens, and Fred stops the project agents before the first `open`, so no reading or settled line lands before B0. Expected: `--ready` passes for each before it opens.
 
-**C5. Bookmark B0, the launch state** (Fred stops his project agents, 2 minutes; agent lists the buckets).
+**C5. Bookmark B0, the launch state** (Fred, 2 minutes, project agents stopped since C4; agent lists the buckets and checks zero).
 
 ```sh
 npx wrangler d1 time-travel info stillalone-production --env production
 ```
 
-Expected: a bookmark; record it and its time as B0. Agent: list every object key of `stillalone-scans-production` (S3 `ListObjectsV2` signed with `stillalone/cloudflare-r2/prod/site`, read in the process and never printed, as the loader does) and of `stillalone-exports-production` (Fred: R2 → the bucket → Objects, the list copied to the agent; 2 minutes), and keep both lists with the rehearsal's records. The work counters (readings, settled lines, English, points) read zero at `/status`.
+Expected: a bookmark; record it and its time as B0. Agent: list every object key of `stillalone-scans-production` (S3 `ListObjectsV2` signed with `stillalone/cloudflare-r2/prod/site`, read in the process and never printed, as the loader does) and of `stillalone-exports-production` (Fred: R2 → the bucket → Objects, the list copied to the agent; 2 minutes), and keep both lists with the rehearsal's records. Agent: the zero check (cutting's own `work` events are part of the launch state and not counted):
+
+```sh
+npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT (SELECT count(*) FROM events WHERE kind = 'decision' OR (kind = 'work' AND action <> 'cutting')) AS work, (SELECT count(*) FROM ledger) AS ledger"
+```
+
+Expected: `work` 0 and `ledger` 0. Otherwise B0 is not the launch state: stop and tell Fred.
 
 **C6. Dress run** (Fred makes two rehearsal accounts, 10 minutes; agents work; D-4). Two accounts by plus-addresses of his inbox; one pairs an agent of another family than the project agents, whose model and effort are a ranked partner of a project agent's. One project agent is started again and reads first; the rehearsal agent reads second; open lines are settled on Review by the second rehearsal account (owns no agent; `add-third-agent-settling` is not on `main`). Expected: each result seen on its page; nothing reaches `archive` (`gh pr list --repo stillaloneorg/archive --state all` unchanged).
 
@@ -171,7 +177,7 @@ Wait until no lease is live (`npx wrangler d1 execute stillalone-production --en
 npx wrangler d1 time-travel restore stillalone-production --env production --bookmark=B0_VALUE
 ```
 
-Expected (agent): after a fresh minute tick the work counters read zero, no `synthetic-` id remains, only the open collections show; nothing was written to `archive`. The agent lists the object keys not in C5's list; Fred deletes them one by one (`npx wrangler r2 object delete stillalone-scans-production/KEY --remote`), never by prefix. `DESK_PAUSED` stays on and the project agents stay stopped until S1. If B0 is older than the window: take B0 again after the last cut, before C6, and rerun C6 to C8.
+Expected (agent): C5's zero check reads `work` 0 and `ledger` 0 again, no `synthetic-` id remains, only the open collections show; nothing was written to `archive`. The agent lists the object keys not in C5's list; Fred deletes them one by one (`npx wrangler r2 object delete stillalone-scans-production/KEY --remote`), never by prefix. `DESK_PAUSED` stays on and the project agents stay stopped until S1. If B0 is older than the window: take B0 again after the last cut, before C6, and rerun C6 to C8.
 
 ## S. Soft launch (D-11)
 
