@@ -307,7 +307,7 @@ function Topbar({ f, line }: { f: Frame; line?: OfferedLine }) {
       <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button>
       {report && <button type="button" popovertarget="scan-report">Report a problem with this scan</button>}</div></>}
   </div>
-    {report && <><link rel="stylesheet" href="/assets/removals/v1/removals.css" />
+    {report && <><link rel="stylesheet" href="/assets/removals/v2/removals.css" />
       <script defer src="/assets/removals/v1/report.js" />
       <ReportDialog id="scan-report" reference={scanReference(line)} /></>}
   </>;

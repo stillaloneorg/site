@@ -94,7 +94,7 @@ describe("row 27: removal rule and scan reports", () => {
     expect(html.match(/href="mailto:firstcontact@stillalone.org\?subject=Removal%20request"/g)).toHaveLength(2);
     expect(html).toContain('<a class="btn btn-primary" href="mailto:firstcontact@stillalone.org?subject=Removal%20request">Write a removal request</a>');
     expect(html).toContain('href="/terms">Terms and privacy</a>');
-    expect(html).toContain('href="/assets/removals/v1/removals.css"');
+    expect(html).toContain('href="/assets/removals/v2/removals.css"');
     expect(html).toContain('<script defer="" src="/assets/removals/v1/report.js"></script>');
     expect(html).not.toMatch(/aria-current="page"/);
     rows(html, "Removal request");
@@ -106,8 +106,8 @@ describe("row 27: removal rule and scan reports", () => {
   it("T2: keeps copy controls hidden and fallback text selectable without scripts", async () => {
     const html = await (await rule()).text();
     expect(html.match(/<html\b[^>]*>/)?.[0]).not.toMatch(/\bjs-copy\b/);
-    const assets = import.meta.glob<string>("../public/assets/removals/v1/*", { query: "?raw", import: "default", eager: true });
-    const css = assets["../public/assets/removals/v1/removals.css"];
+    const assets = import.meta.glob<string>("../public/assets/removals/v*/*", { query: "?raw", import: "default", eager: true });
+    const css = assets["../public/assets/removals/v2/removals.css"];
     expect(css).toMatch(/(?:^|\})\s*\.copy-ico\s*\{[^}]*\bdisplay\s*:\s*none\s*[;}]/);
     expect(css).toMatch(/\.js-copy\s+\.copy-ico\s*\{\s*display\s*:\s*grid\s*;?\s*\}/);
     expect(assets["../public/assets/removals/v1/report.js"]).toContain("document.documentElement.classList.add('js-copy')");
@@ -145,13 +145,24 @@ describe("row 27: removal rule and scan reports", () => {
 
   // mutation: add fetch("/report") to report.js (color:#000 is covered by design.test.ts's glob).
   it("T5: ships both assets and keeps the copy script small and local", () => {
-    const assets = import.meta.glob<string>("../public/assets/removals/v1/*", { query: "?raw", import: "default", eager: true });
-    expect(assets["../public/assets/removals/v1/removals.css"]).toBeTypeOf("string");
+    const assets = import.meta.glob<string>("../public/assets/removals/v*/*", { query: "?raw", import: "default", eager: true });
+    expect(assets["../public/assets/removals/v2/removals.css"]).toBeTypeOf("string");
     const script = assets["../public/assets/removals/v1/report.js"];
     expect(script).toBeTypeOf("string");
     expect(new TextEncoder().encode(script).byteLength).toBeLessThanOrEqual(600);
     expect(script).not.toMatch(/fetch\s*\(|localStorage/);
     // design.test.ts already rejects colour literals in every public/assets/**/*.css file.
+  });
+
+  // mutation: drop position:sticky from .r27-actions in removals/v2/removals.css.
+  it("T20: pins the dialog's action row at its foot, as drawn (Report A, D-13)", () => {
+    const css = import.meta.glob<string>("../public/assets/removals/v2/removals.css", { query: "?raw", import: "default", eager: true })[
+      "../public/assets/removals/v2/removals.css"];
+    const rule = css.match(/(?:^|\})\s*\.r27-actions\s*\{([^}]*)\}/)?.[1] ?? "";
+    // The drawing's .dlg-row inside its 24 px padded scroller; .r27-body is the same scroller here.
+    for (const declaration of ["position:sticky", "bottom:-24px", "margin:20px -24px -24px", "padding:12px 24px 24px", "background:var(--surface)"])
+      expect(rule.split(";").map(part => part.trim())).toContain(declaration);
+    expect(css).toMatch(/\.r27-body\s*\{[^}]*\bpadding\s*:\s*24px[^}]*\boverflow\s*:\s*auto/);
   });
 
   // mutation: change ReportDialog's mailto subject to Scan%20report.
@@ -189,7 +200,7 @@ describe("row 27: removal rule and scan reports", () => {
       return response.text();
     }
     function absent(html: string) {
-      for (const word of ["Report a problem with this scan", "Report a scan problem", "/assets/removals/v1/"])
+      for (const word of ["Report a problem with this scan", "Report a scan problem", "/assets/removals/"])
         expect(html).not.toContain(word);
     }
     const shown = await review();
@@ -199,7 +210,7 @@ describe("row 27: removal rule and scan reports", () => {
     expect(shown).toContain(fixture.reference);
     expect(shown).toContain("&amp;body=" + encodeURIComponent(fixture.reference));
     expect(shown).not.toContain("paper-kites/paper-kites/");
-    expect(shown).toContain('href="/assets/removals/v1/removals.css"');
+    expect(shown).toContain('href="/assets/removals/v2/removals.css"');
     expect(shown).toContain('<script defer="" src="/assets/removals/v1/report.js"></script>');
     absent(await review("/review"));
     absent(await review("/review/line?collection=paper-kites", false));
@@ -402,6 +413,7 @@ describe("row 27: deletion inventory and retained withdrawal marks (part 1)", ()
   }
 
   // mutation: write page.text_use unconditionally instead of checking withdrawn page ids.
+  // mutation: date the mark from withdrawals.at (the merge time) instead of withdrawals.date.
   it("T14: sibling publication keeps a page withdrawal and an unrelated held page", async () => {
     const { archive, tick } = await publicationFixture();
     await withdrawal("pages", [file + "/p001"]);
@@ -413,7 +425,6 @@ describe("row 27: deletion inventory and retained withdrawal marks (part 1)", ()
   });
 
   // mutation: always add withdrawals: [] to fileYaml.
-  // mutation: date the mark from withdrawals.at (the merge time) instead of withdrawals.date.
   it("T15: without withdrawals file.yaml keeps the existing bytes and omits the key", async () => {
     const { archive, tick, originalYaml } = await publicationFixture();
     expect(originalYaml).toBe(expectedYaml);
