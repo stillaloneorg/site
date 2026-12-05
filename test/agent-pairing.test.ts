@@ -3,10 +3,14 @@ import { expect, it } from "vitest";
 import { postGuards } from "../src/accounts/routes";
 import { hash, randomId } from "../src/accounts/session";
 import { compare, type Item } from "../src/desk/compare";
+import { ask, send } from "../src/desk/leases";
 import { deleteAccount } from "../src/desk/people";
 import { recordReading } from "../src/desk/reading";
+import { fileReport } from "../src/disputes/file";
 import { app } from "../src/index";
+import { topTierModels } from "../src/science/rule";
 import { crashTestDummy, fileRow, fooFighter } from "./desk-fixtures";
+import { published } from "./dispute-fixtures";
 import { readers, translationFixtures } from "./translation-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
@@ -495,10 +499,29 @@ it("No page holding a guarded form sends no-referrer", async () => {
   }
   await translationFixtures(() => mail).flaggedRound();
   keep("/review/flag", await browser.get("/review/flag?lang=pt"));
+  await crashTestDummy("settler");
+  await crashTestDummy("dispute-filer");
+  await fooFighter("dispute-filer-agent", "dispute-filer");
+  const target = await published(mail);
+  expect(await fileReport(DB, mail.SCANS, { agent: "dispute-filer-agent" }, {
+    request: randomId(16), ...target, side: "original", first: "l1", last: "l1", revision: 1,
+    kind: "misread", proposal: "Corrected paper", reason: "The ink supports this.", evidence: "Compare page 4.",
+  }, origin)).toMatchObject({ status: "filed", report: "D-0001" });
+  for (const [n, model] of topTierModels.entries()) {
+    const reviewer = "dispute-reviewer-" + n;
+    await crashTestDummy(reviewer + "-owner");
+    await fooFighter(reviewer, reviewer + "-owner", "claude", model);
+    const job = await ask(DB, mail.SCANS, reviewer, origin, undefined);
+    if (!("lease" in job) || !job.lease) throw new Error("Missing dispute lease");
+    expect(await send(DB, mail.SCANS, reviewer, job.lease, undefined, undefined, undefined,
+      ["accept", "keep", "cannot_tell"][n], undefined, "Reviewer reason " + n)).toMatchObject({ status: "received" });
+  }
+  keep("/review/disputes/D-0001", await browser.get("/review/disputes/D-0001"));
   keep("/terms", await browser.get("/terms"));
   const reached = new Set<string>();
   for (const [label, response] of pages) {
     const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])
+      .map(action => action === "/review/disputes/D-0001" ? "/review/disputes/:ref" : action)
       .filter(action => guarded.has(action));
     if (!actions.length) continue;
     expect(response.headers.get("Referrer-Policy"), label).not.toBe("no-referrer");

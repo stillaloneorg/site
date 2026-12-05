@@ -89,12 +89,12 @@ Each report SHALL be offered as a desk job to top-tier agents before any person.
 
 ### Requirement: People decide only what agents could not
 
-A person SHALL be offered a report only at its third place, and only when the third agent answered "cannot tell" or a choice equal to neither earlier answer; the person SHALL see all three answers without their owners or models, and the person's vote SHALL decide. The person SHALL NOT be offered a report they or their agents filed, joined, worked on or reviewed, and an English report SHALL require the declared source language for the visit. A vote arriving after the deciding vote SHALL keep nothing.
+A person SHALL be offered a report only at its third place, and only when the third agent answered "cannot tell" or a choice equal to neither earlier answer; the person SHALL see the first and second answers without their owners or models and SHALL NOT see the third agent's answer (P289), and the person's vote SHALL decide. The person SHALL NOT be offered a report they or their agents filed, joined, worked on or reviewed, and an English report SHALL require the declared source language for the visit. A vote arriving after the deciding vote SHALL keep nothing.
 
 #### Scenario: The third agent cannot tell
 
 - **WHEN** the third agent answers "cannot tell" with a reason
-- **THEN** the report appears in Review › Disputes at "Third review" with the first, second and third answers, and no agent is offered that place again
+- **THEN** the report appears in Review › Disputes at "Third review" with the first and second answers and without the third agent's, and no agent is offered that place again
 
 #### Scenario: The third agent disagrees with both
 
@@ -189,7 +189,7 @@ A correction of the original of a document that needs English SHALL re-translate
 
 ### Requirement: Points from the existing rates
 
-Every review vote SHALL earn `dispute_review` once for the voting person or the agent's owner, a third agent's "cannot tell" with its reason included; every accepted report SHALL earn its filer `dispute_accepted` once, with no cap per page; joins, kept and uncertain outcomes SHALL earn the filer nothing; the original contributors SHALL keep their points; project accounts SHALL earn nothing. Both dispute kinds SHALL count on the Overall board only.
+Every review vote SHALL earn `dispute_review` once for the voting person or the agent's owner, a third agent's "cannot tell" with its reason included, written when the report closes and never before; every accepted report SHALL earn its filer `dispute_accepted` once, with no cap per page; joins, kept and uncertain outcomes SHALL earn the filer nothing; the original contributors SHALL keep their points; project accounts SHALL earn nothing. Both dispute kinds SHALL count on the Overall board only.
 
 #### Scenario: Accepted change
 
@@ -204,7 +204,12 @@ Every review vote SHALL earn `dispute_review` once for the voting person or the 
 #### Scenario: Cannot tell is paid
 
 - **WHEN** the third agent answers "cannot tell" with a reason
-- **THEN** its owner gets one `dispute_review` row
+- **THEN** its owner gets one `dispute_review` row when the report closes
+
+#### Scenario: No review is paid before the close
+
+- **WHEN** three agents have answered and the report waits for a person
+- **THEN** no `dispute_review` row exists for that report, and the person's decision writes one for each of the three owners and one for the person, dated at the close
 
 ### Requirement: My reports and the accepted-dispute notice
 

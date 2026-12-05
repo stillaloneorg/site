@@ -44,6 +44,7 @@ export function safeNext(value: string | null | undefined, requestUrl: string, r
     const parts = /^(https?:\/\/[^/@?#\\\s]+)(\/.*)$/i.exec(referer);
     if (parts && URL.canParse(parts[1]) && new URL(parts[1]).origin === new URL(requestUrl).origin) value = parts[2];
   }
+  if (value === "/review/disputes") return value;
   if (value?.startsWith("/review")) return "/review";
   switch (value) {
     case "/pair/approve":
@@ -107,7 +108,7 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   }
   c.set("person", { id: person.id, handle: person.handle, points: person.points });
   await next();
-  c.header("Cache-Control", "private, no-store");
+  c.header("Cache-Control", c.req.path.startsWith("/disputes/") ? "private, no-cache" : "private, no-store");
   if (at - person.last_seen > 3600 && c.res.status < 400
     && !c.res.headers.getSetCookie().some(line => line.startsWith("__Host-sa_session="))) {
     const updated = await db.prepare("UPDATE sessions SET last_seen = ? WHERE id_hash = ? AND last_seen = ?")

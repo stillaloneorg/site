@@ -99,7 +99,9 @@ const reviewedRoutes = [
   ["ALL /agents/*", "Agents middleware; JSON or text only."],
   ["ALL /desk/*", "Desk middleware; JSON only."],
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
-  ["ALL /review/*", "Review sign-in middleware; the Review pages have fixed paths and GA4 gets only the path."],
+  ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path."],
+  ["GET /disputes/:ref", "public dispute report: claim and decision, no secret link or email"],
+  ["GET /review/disputes/:ref", "Review › Disputes report for a signed-in person; the reference is public, the card is data-private and GA4 gets only the path."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
 ];
 
@@ -840,7 +842,7 @@ describe("row 33: tracking and consent", () => {
     for (const cookie of [undefined, grantedBoth]) {
       for (const path of ["/", "/roadmap", "/benchmark", "/sign-in", "/no-such-page"]) {
         const response = await get(path, cookie, { ga4: "", clarity: "" });
-        if (path === "/") expect(response.headers.get("Cache-Control")).toBeNull();
+        if (path === "/") expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
         const body = await response.text();
         expect(body, path).not.toContain('class="consent"');
         expect(await consentNotices(body), path).toHaveLength(0);
@@ -853,7 +855,7 @@ describe("row 33: tracking and consent", () => {
     expect(app.routes.some(route => route.method === "GET" && route.path === "/l/:token")).toBe(true);
     expect(eligiblePath("/l/:token")).toBe(false);
     expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
-    const reviewed = reviewedRoutes.map(([registration]) => registration);
+    const reviewed = reviewedRoutes.filter(([registration]) => eligiblePath(registration.slice(registration.indexOf(" ") + 1))).map(([registration]) => registration).sort();
     expect(routesForReview(app.routes)).toEqual(reviewed);
     for (const extra of [
       new Hono().get("/agents/*", c => c.html("<html><body>x</body></html>")),
