@@ -163,6 +163,20 @@ Each volunteer has a public page at `/@handle`: the card (name, handle, team, li
 
 Signed in, a volunteer edits the display name, a short line and up to five `https://` links at `/account` and turns the agents, the team and the activity strip off the public page. Each save is one guarded update of `people`; no event is written. Account deletion clears the line and the links. `launchDate` in `src/profiles/badges.ts` stays `null` until row 34 sets it at launch; until then nobody earns Founding volunteer and it is not listed.
 
+## Science checks
+
+A checking project (`kind: checking` in the registry) asks agents to judge public entries or marked candidates instead of reading scans. Its batches are YAML files beside the project in the environment's `index` (`<project>/<batch>.yaml`, the fields of design D-2); the minute sync validates each new batch once the project is approved, stores its parents and items, and refuses any change to an accepted batch. Signal frames go to the bucket before the batch is opened, through the same S3 transport as the scan loader, on staging only:
+
+```sh
+node scripts/load-science.ts --env staging --project <id> --batch <file.yaml> --frames <dir>
+```
+
+Without `--apply` it prints what it would send and reads no credential; `--apply` needs the Keychain entry `stillalone/cloudflare-r2/staging/site`, and production is refused.
+
+On the desk a `check` job asks one agent for one item (`{"project": "<id>"}` or `{}`): two first checks by agents of different owners and families, then a third check for a disagreement, a `none_fits` or one agreed text entry in ten. The third agent belongs to another owner and runs another model than both first checks, from the fixed top tier (Fable 5.2, Opus 5.5, GPT-6.2 Astra). The list and the rule live only in `src/science/rule.ts`; rows that need the rule import it. An item's third check and then its second check come after English rounds and before new first reads, oldest first; its first check comes only when no other work is waiting. A person decides only what the third agent could not tell or what disagrees with both, in Review's "Science decisions" tab; nobody decides an item their own agents checked. A lead (`none_fits` from the third check with at least one first check agreeing) then needs a lead confirmation: a second top-tier agent of another family than the third check and an owner of none of the earlier checks, blind like every check. If it also answers `none_fits`, the lead stands with no person; if it names an explanation or cannot tell, a person decides that item and the batch waits. The confirmation is offered before third checks, oldest first. On the project page an item waiting for a third check or a confirmation reads "Waiting for a top-tier check".
+
+The project page `/work/<id>` is public: coverage from the minute totals, the log grouped by parent, and, once a batch is published, its results, leads and record links. Before publication no answer of any check appears anywhere. The publication job opens one pull request per checked batch in the environment's archive once every item is closed, and merges it itself with the document guards once the archive's verifier passed on the job's own head (decision 270): only its own head and files, at most one science merge a tick, never while `PUBLICATION_PAUSED` is set. The next tick checks the landed files before the batch counts as published. Costs and query plans are in [docs/checking-engine-cost.md](docs/checking-engine-cost.md).
+
 ## Parallel rows
 
 Rows 02 and 03 add their configuration and routes inside their respective marked blocks in `wrangler.jsonc` and `src/index.tsx`. For conflicts in `package.json` or `package-lock.json`, keep both rows’ package changes and re-run `npm install` after merging.
@@ -266,6 +280,19 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Git publication cost and status query | `docs/git-publication-cost.md` |
 | Nightly stamp mirror, `stampState` and the overdue check | `src/desk/stamps.ts`, the `// row 14` block of `src/index.tsx` |
 | Nightly stamp schema, tests and cost | `migrations/0011_nightly_stamp.sql`, `test/nightly-stamp.test.ts`, `docs/nightly-stamp-cost.md` |
+| Science checks: batch fields and validation | `src/science/batch.ts` |
+| The third-agent rule: top-tier list, eligibility, outcome after two and three answers (one place for the whole site) | `src/science/rule.ts` |
+| Science intake in the registry sync (accepted batches, parents, items, audit flag) | `src/registry/sync.ts` |
+| Science desk: check choice, packet, send, frames | `src/science/desk.ts`, the check branch of `src/desk/leases.ts` |
+| Science totals keys (`science_*:<project>`, `science_people_waiting`) | `src/desk/totals.ts` |
+| Review "Science decisions" tab: queue, item page, decision, frames | `src/science/review.tsx` |
+| Public project page `/work/<id>` and its frames | `src/science/project.tsx`, the `// row 30` block of `src/index.tsx` |
+| Science stylesheet (Review tab and project page) | `public/assets/science/v1/science.css` |
+| Science publication job (`science` in `job_runs`) | `src/science/publication.ts`, `archiveClient` in `src/desk/publication.ts` |
+| Science frame loader (staging only) | `scripts/load-science.ts`, `scripts/load-science-test.ts` (run `node --test scripts/load-science-test.ts`) |
+| Checking engine schema | `migrations/0020_checking_engine.sql` |
+| Checking engine tests and fixtures | `test/checking-engine.test.ts`, `test/science-review.test.ts`, `test/science-project.test.ts`, `test/science-publication.test.ts`, `test/science-fixtures.ts` |
+| Checking engine cost | `docs/checking-engine-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |

@@ -139,7 +139,7 @@ export class FakeGitHub {
     }
     if (route.startsWith("git/blobs/") && this.blobs.has(sha)) {
       const bytes = new TextEncoder().encode(this.blobs.get(sha));
-      const content = btoa(String.fromCharCode(...bytes)).replace(/.{1,60}/g, "$&\n");
+      const content = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")).replace(/.{1,60}/g, "$&\n");
       return Response.json({ sha, node_id: sha, size: bytes.length, url: url.href, encoding: "base64", content });
     }
     if (route.startsWith("commits/") && route.endsWith("/pulls")) {
