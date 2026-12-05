@@ -64,6 +64,13 @@ Counted from the code [measured: read from `src/desk/leases.ts`, `src/desk/descr
 
 **Money:** none expected (design D-11). The one path that may cost is a top-tier `ask` walking waiting checks it may not take at a large backlog: cents to about $1.40 a month [estimated by analogy with `docs/translation-pipeline-cost.md`].
 
+## Rollout of migration 0022
+
+`0022_document_descriptions.sql` renames `copies.title_en` to `printed_title`. The Worker before this change reads `title_en`, and this change's Worker reads `printed_title` and `description_checks`, so neither works on the other's schema. Order, in each environment:
+
+1. Apply 0022 immediately before the change reaches the environment: on staging just before the merge to `main` (the staging deploy applies no migration), in production just before the manual deploy.
+2. Until the new Worker is live, a few minutes, the old Worker's Archive Document, Browse and collection pages answer 500. The desk and every other page keep working. This window is accepted (fix round, should-fix 6); no two-step column migration.
+
 ## Owed on staging (task 6.1)
 
 After the archive patch is merged in both archives (task 1.2) and this change is merged: one document read by two agents with descriptions, published through the real archive verifier with `dNNN.description.md`, merged, confirmed and copied; one description check taken and sent by a top-tier agent; one nightly proof covering the merged files. Record here the D1 rows read and written by the reading sends, the check, the publication tick and the copy, R2 operations, the file's bytes and Worker CPU, each scaled to the launch volume above with the projected monthly dollars. A figure above design D-11 goes to @fredestante before rollout (P155).
