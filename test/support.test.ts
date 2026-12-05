@@ -271,6 +271,10 @@ describe("row 28: money surface", () => {
       const html = await render(withRails({ addresses: { zec: { ...zec, address } } }));
       expect((await elements(html, "code.coin-a"))[0].text).toBe(address);
     }
+    // The placeholder itself is letters only; a flag set beside it must not print it.
+    expect(readyAddress(coins[0], { address: UNSET, receivesOnNetwork: true })).toBeNull();
+    const placeholder = await render(withRails({ addresses: { btc: { address: UNSET, receivesOnNetwork: true } } }));
+    expect(await text(placeholder)).toBe("Giving is not open yet.");
     const unverified = await render(withRails({ addresses: { zec: { address: zec.address, receivesOnNetwork: true } } }));
     expect(await elements(unverified, "li.coin")).toHaveLength(0);
     const usdc: AddressEntry = { address: "TESTUSDCALGORAND0000", receivesOnNetwork: true };
@@ -375,6 +379,8 @@ describe("row 28: money surface", () => {
     expect(railsFor("staging")).toBe(rails.staging);
     for (const environment of ["", "preview", undefined]) {
       expect(railsFor(environment)).toEqual(allUnset());
+      expect(railsFor(environment)).not.toBe(rails.production);
+      expect(railsFor(environment)).not.toBe(rails.staging);
       for (const entry of values(railsFor(environment))) expect(entry).toBe(UNSET);
     }
   });

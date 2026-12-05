@@ -119,7 +119,7 @@ export function readyLink(entry: unknown, allowed: readonly string[], field: "do
 
 export function readyAddress(coin: (typeof coins)[number], entry: unknown): string | null {
   if (!object(entry) || entry.receivesOnNetwork !== true || typeof entry.address !== "string"
-    || !/^[A-Za-z0-9]{1,256}$/.test(entry.address)) return null;
+    || entry.address === UNSET || !/^[A-Za-z0-9]{1,256}$/.test(entry.address)) return null;
   if (coin.id === "usdc-algorand" && entry.optedInToUsdc !== true) return null;
   if (coin.id === "zec" && (entry.noTransparentReceiver !== true
     || !(entry.address.startsWith("zs1") || entry.address.startsWith("u1")))) return null;
