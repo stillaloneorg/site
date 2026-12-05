@@ -9,7 +9,7 @@ import mappings from "./projects.json";
 import cases from "./cases.json";
 import { atlasPlate, illustrationDefs, illustrations, positions, doorIcons, methodIcons, copyIcon } from "./art";
 import { readDescription } from "./descriptions";
-import { searchArchive, searchCoverage, searchPairs, type CopyRow } from "./search";
+import { searchArchive, searchCoverage, searchPairs, searchWindow, type CopyRow } from "./search";
 import { parseOriginal } from "./text";
 
 type Primary = typeof catalogue.collections[number];
@@ -342,20 +342,21 @@ async function Results({ c, url, finished, zero, years, projects, result }: { c:
   const pairs = new Map(await Promise.all(result.shown.map(async document => [document,
     await searchPairs(c.env.SCANS, document, result.hits.filter(hit => hit.document === document).slice(0, 3))] as const)));
   const heading = result.failed ? "— Search unavailable. Try again." : result.hits.length ? `${count(result.hits.length, "passage")} in ${count(result.documents.length, "document")} for ‘${words}’`
-    : `No finished passage for ‘${words}’.`;
+    : result.full ? `No match for ‘${words}’ in the newest ${number(searchWindow)} matching passages.` : `No finished passage for ‘${words}’.`;
   const filterLink = (field: string, value: string) => {
     const params = new URLSearchParams(url.searchParams); params.set(field, value); if (field === "from") params.set("to", value); if (field !== "page") params.delete("page");
     return "/archive?" + params;
   };
   return <section class="rs wrap" aria-labelledby="rsH"><div class="rs-top"><div><h2 id="rsH">{heading}</h2>
     {result.hits.length === 2000 && <p>Showing the newest 2,000 matching passages.</p>}
+    {result.full && <p>Only the newest {number(searchWindow)} matching passages are searched; older ones are left out.</p>}
     <p>Plain word search over finished text. Passages show the line they come from.</p>
     {coverage.map(line => <p>{line}</p>)}{zero && <p>Nothing finished yet.</p>}</div><a class="btn btn-quiet btn-sm" href="/archive">Clear search</a></div>
     <div class="rs-grid"><aside class="rail" aria-label="Narrow the results">{(["country", "collection", "language"] as const).map(field =>
       result.facets[field].size > 0 && <div><h3>{field[0].toUpperCase() + field.slice(1)}</h3>{[...result.facets[field]].map(([value, n]) => <a class="rk" href={filterLink(field, value)}>
         <span class="bx" aria-hidden="true" /><span class="t">{field === "country" ? countryName(value) : field === "language" ? languageName(value) : projects.find(project => project.id === value)?.title ?? value}</span><span class="n">{n}</span></a>)}</div>)}
       {years.size > 0 && result.facets.year.size > 0 && <ResultYears years={result.facets.year} link={year => filterLink("from", year)} />}</aside>
-      <div class="rs-list">{result.failed ? <p>— Search unavailable. Try again.</p> : !result.hits.length ? <GreatSilence finished={finished} /> : result.shown.map((document, index) => {
+      <div class="rs-list">{result.failed ? <p>— Search unavailable. Try again.</p> : !result.hits.length ? !result.full && <GreatSilence finished={finished} /> : result.shown.map((document, index) => {
         const row = result.metadata.get(document)!; const description = readDescription(row);
         const hits = result.hits.filter(hit => hit.document === document), pair = pairs.get(document);
         return <article class="rs-card"><div class="rs-ctop"><div><h3><a href={path(document)} lang={row.language}>{description.title || document}</a></h3>

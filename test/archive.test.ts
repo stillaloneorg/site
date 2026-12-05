@@ -1100,6 +1100,16 @@ describe("Archive Browse and results", () => {
     expect((await searchArchive(db, url)).documents).toEqual([]);
     expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao"))).hits).toHaveLength(2000);
   });
+  it("S15 a full search window says older passages are left out instead of saying nothing is finished", async () => {
+    await copy(); await copy(2, { country: "es", language: "es" });
+    expect((await searchArchive(db, new URL("https://site.test/archive?q=operacao&country=br"))).full).toBe(false);
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+      INSERT INTO passages (text, document, line, lang) SELECT 'operacao newer', 'br-an/paper/d002', 'p002-l1', 'original' FROM n`).run();
+    const words = text(await request("/archive?q=operacao&country=br"));
+    expect(words).toContain("No match for ‘operacao’ in the newest 20,000 matching passages.");
+    expect(words).toContain("Only the newest 20,000 matching passages are searched; older ones are left out.");
+    expect(words).not.toContain("Nothing in the finished text yet.");
+  });
   it("S07 coverage stops before a pending E6 and accepts a failed copy", async () => {
     expect(text(await request("/archive?q=missing"))).toContain("Waiting for the first search update.");
     await copy(1, { time: 1793491200 }); const pending = await copy(2, { state: "copying", time: 1793577600 }); await copy(3, { time: 1793664000 });
