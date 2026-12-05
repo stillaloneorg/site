@@ -142,7 +142,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Science stylesheet (Review tab and project page) | `public/assets/science/v1/science.css` |
 | Science publication job (`science` in `job_runs`) | `src/science/publication.ts`, `archiveClient` in `src/desk/publication.ts` |
 | Science frame loader (staging only) | `scripts/load-science.ts`, `scripts/load-science-test.ts` (run `node --test scripts/load-science-test.ts`) |
-| Checking engine schema | `migrations/0014_checking_engine.sql` |
+| Checking engine schema | `migrations/0020_checking_engine.sql` |
 | Checking engine tests and fixtures | `test/checking-engine.test.ts`, `test/science-review.test.ts`, `test/science-project.test.ts`, `test/science-publication.test.ts`, `test/science-fixtures.ts` |
 | Checking engine cost | `docs/checking-engine-cost.md` |
 

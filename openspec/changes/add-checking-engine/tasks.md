@@ -8,7 +8,7 @@
 ## 2. Input (tests first)
 
 - [x] 2.1 Tests: a valid ships' batch and a valid solar batch are mirrored with their packets; any change to an accepted batch, a frame without SHA-256, an unknown field and a batch on an unknown project are refused; a batch on a draft project is stored and not offered; a replay adds nothing; the audit flag is the same on two databases.
-- [x] 2.2 `migrations/0014_checking_engine.sql` (0012 and 0013 landed first; decision 218); `tables` in `src/desk/export.ts`; the export and restore check in `test/database-operations.test.ts`.
+- [x] 2.2 `migrations/0020_checking_engine.sql` (0012 and 0013 landed first; decision 241); `tables` in `src/desk/export.ts`; the export and restore check in `test/database-operations.test.ts`.
 - [x] 2.3 `validateBatch` in `src/science/batch.ts`; the dispatch by project kind (stored or same-commit) in `src/registry/sync.ts`.
 - [x] 2.4 `scripts/load-science.ts` with a Node test (dry run by default, `--apply` puts frames with their SHA-256).
 
