@@ -477,7 +477,7 @@ it("The lookup matches the page over HTTP", async () => {
   const settled = result.boards.settling;
   expect(settled).toBeDefined();
   if (!settled || result.asOf === null) throw new Error("lookup");
-  const row = `<td>${settled.place}</td><td>@settler</td><td>${settled.points}</td>`;
+  const row = `<td>${settled.place}</td><td><ahref="/@settler">@settler</a></td><td>${settled.points}</td>`;
   expect(section(html, "settling").replace(/\s+/g, "")).toContain(row);
   expect(html).toContain("as of " + new Date(result.asOf * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC");
 
@@ -1013,4 +1013,28 @@ it("A failed board read is not retried for the finder or You", async () => {
   expect(you![0]).toContain("Not available right now");
   expect(you![0]).not.toContain("points");
   expect(grouped).toBe(1);
+});
+
+
+it("People board handles, both finder states and You link to profiles while team rows stay plain", async () => {
+  pinClock();
+  const env = testEnv();
+  const { person, cookie } = await signedInPerson(env);
+  await addTeam("profile-team", "Profile team");
+  await readers("profile-team", "profile-team");
+  const reading = await first(at);
+  await second(reading.id, ["line"], at);
+  await settle("a2:1", person, at);
+  const peopleHtml = await body(await app.request("https://site.test/rankings?find=alice", { headers: { Cookie: cookie } }, env));
+  for (const id of ["overall", "reading"] as const) expect(section(peopleHtml, id)).toContain('<a href="/@alice">@alice</a>');
+  expect(peopleHtml.match(/<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@alice">@alice</a>');
+  expect(peopleHtml.match(/<p[^>]*class="rk-you-line"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@marta_r">You</a>');
+  await addPerson("quiet-profile", "quiet_profile");
+  const quiet = await body(await app.request("https://site.test/rankings?find=quiet_profile", undefined, env));
+  expect(quiet.match(/<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@quiet_profile">@quiet_profile</a> · No place in this choice yet');
+  const teamHtml = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  for (const id of ["overall", "reading"] as const) {
+    expect(section(teamHtml, id)).toContain("Profile team");
+    expect(section(teamHtml, id)).not.toContain('href="/@');
+  }
 });
