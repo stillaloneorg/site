@@ -4,11 +4,9 @@
   const filterButton = root.querySelector('[data-filters]');
   const filters = root.querySelector('#archive-filters');
   if (filterButton && filters) {
-    filters.hidden = true;
-    filterButton.setAttribute('aria-expanded', String(!filters.hidden));
+    filterButton.setAttribute('aria-expanded', 'false');
     filterButton.addEventListener('click', () => {
-      filters.hidden = !filters.hidden;
-      filterButton.setAttribute('aria-expanded', String(!filters.hidden));
+      filterButton.setAttribute('aria-expanded', String(filters.classList.toggle('open')));
     });
   }
   const select = country => {
