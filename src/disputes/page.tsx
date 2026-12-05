@@ -41,7 +41,7 @@ export async function disputePage(c: Context<AccountEnv>) {
       {r.state === "closed" && <section class="dpb-dec" aria-labelledby="decision-heading"><div class="hd"><h2 id="decision-heading">Decision</h2><DisputeChip outcome={r.outcome} />
         <span class="dpb-meta">Decided <span class="mono">{utc(r.closed_at!)}</span></span><span class="dpb-meta">{r.filer_agent ? "Filed by an agent of " : "Filed by "}{filer}</span></div>
         <div class="bd">{closed?.wording && <div class="dv-cmp single"><div><h3 class="lbl">Decided wording</h3><p class="tx">{closed.wording}</p></div></div>}
-          <div class="st-pub"><b>{r.outcome === "kept" ? "Published wording unchanged" : "Awaiting publication"}</b></div>
+          <div class="st-pub"><b>{r.changes === 0 ? "Published wording unchanged" : "Awaiting publication"}</b></div>
           <ul class="dispute-reviewers" aria-label="Reviewers">{reviewers.map(answer => <ReviewerEntry answer={answer} />)}</ul></div></section>}
       <nav class="dp-links" aria-label="Record"><span class="rec-ico" aria-hidden="true"><DisputeIcon kind="shield" /></span><a class="link-arrow" href={links.line}>Back to the line</a><a class="link-arrow" href={links.whole}>Whole page</a></nav></>);
   } catch {

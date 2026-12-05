@@ -16,7 +16,7 @@ export type Reviewer = Answer & { handle: string | null; model: string | null; a
 export type Report = {
   id: number; collection: string; document: string; page: string; file: string; holder_page: number;
   side: "original" | "english"; first: string; last: string; language: string | null; since: number;
-  state: "open" | "closed"; outcome: string | null; vote_1: number | null; vote_2: number | null; vote_3: number | null; third: number | null;
+  state: "open" | "closed"; outcome: string | null; changes: number | null; vote_1: number | null; vote_2: number | null; vote_3: number | null; third: number | null;
   filed_at: number; filer_agent: string | null; filer_handle: string | null; closed_at: number | null; closed_detail: string | null;
   scan_use: string; scan_sha256: string | null; scan_page_sha256: string | null; holder_url: string | null; detail: string; lock: string | null;
 };
@@ -24,9 +24,9 @@ export function passageRef(r: Pick<Report, "file" | "document" | "holder_page" |
   return `${r.file} · ${r.document.split("/").at(-1)} · p${String(r.holder_page).padStart(3, "0")} · ${r.first}${r.first === r.last ? "" : "–" + r.last}`;
 }
 export function archiveLinks(r: Report) {
-  // TODO(row 16): these approved addresses answer 404 until the archive reader lands.
-  const whole = "/archive/" + r.file.split("/").map(encodeURIComponent).join("/") + "/p" + String(r.holder_page).padStart(3, "0");
-  return { whole, line: whole + "#p" + String(r.holder_page).padStart(3, "0") + "-" + r.first };
+  // Row 16's addresses: the Document page, and the line address that redirects to it.
+  const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
+  return { whole: path(r.document), line: path(r.file) + "/p" + String(r.holder_page).padStart(3, "0") + "/" + r.first };
 }
 
 // Each branch seeks the report/person primary key, or the person's indexed agents.

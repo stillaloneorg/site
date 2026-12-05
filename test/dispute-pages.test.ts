@@ -316,6 +316,22 @@ it("Review scan uses the page copy as the Review line does", async () => {
   const reply = await who.get(scan.pathname + scan.search);
   expect(reply.status).toBe(200); expect(await reply.text()).toBe(bytes);
 });
+it("An uncertain decision that restores the published words says so, and the record links use row 16's addresses", async () => {
+  const doc = await published(environment, "en", "marked", true, "Paper [illegible]");
+  target = doc; await file({ proposal: "Paper copper" });
+  for (const n of [0, 1]) {
+    const job = await ask(db, environment.SCANS, "review-" + n, origin, undefined);
+    if (!("lease" in job) || !job.lease) throw new Error("Missing dispute lease");
+    await send(db, environment.SCANS, "review-" + n, job.lease, undefined, undefined, undefined, undefined, "Reason " + n, undefined, "uncertain", "Paper [illegible]");
+  }
+  const page = await (await (await browser("other-person")).get("/disputes/D-0001")).text();
+  expect(page).toContain("Published wording unchanged"); expect(page).not.toContain("Awaiting publication");
+  const dashboard = await (await (await browser("filer")).get("/dashboard")).text();
+  expect(dashboard).toContain("Published wording unchanged"); expect(dashboard).not.toContain("Awaiting publication");
+  const [holder, page1] = [doc.page.split("/").slice(0, -1).join("/"), doc.page.split("/").at(-1)];
+  expect(page).toContain(`href="/archive/${holder}/${page1}/l1">Back to the line`);
+  expect(page).toContain(`href="/archive/${doc.document}">Whole page`);
+});
 it("totals publish seven dispute figures from the last 50 excluding held documents", async () => {
   await waiting(); await copies(54);
   await db.exec("UPDATE disputes SET state = 'closed', closed_at = id, outcome = CASE id % 4 WHEN 0 THEN 'accepted' WHEN 1 THEN 'kept' WHEN 2 THEN 'uncertain' ELSE 'overtaken' END WHERE id > 2");

@@ -42,7 +42,7 @@ type Passage = { id: number; file: string; document: string; holder_page: number
 type MyReport = Passage & {
   role: "filer" | "joiner"; agent: string | null; at: number; side: "original" | "english";
   state: "open" | "closed"; outcome: "accepted" | "uncertain" | "kept" | null;
-  vote_1: number | null; vote_2: number | null;
+  changes: number | null; vote_1: number | null; vote_2: number | null;
 };
 type DisputeNotice = Passage & { closed_at: number };
 
@@ -62,7 +62,7 @@ async function myReports(db: D1Database, person: string, cursor: ReturnType<type
     FROM dispute_people dp INDEXED BY dispute_people_person
     WHERE dp.person = ?1 AND dp.role IN ('filer', 'joiner')
   )
-  SELECT d.id, d.document, d.first, d.last, d.side, d.state, d.outcome, d.vote_1, d.vote_2,
+  SELECT d.id, d.document, d.first, d.last, d.side, d.state, d.outcome, d.changes, d.vote_1, d.vote_2,
     u.file, u.holder_page, a.role, a.agent, a.at
   FROM acts a JOIN disputes d ON d.id = a.dispute JOIN units u ON u.id = d.page
   WHERE a.place = 1 ${cursor ? "AND (a.at, d.id) < (?2, ?3)" : ""}
@@ -89,7 +89,7 @@ function MyReports({ rows }: { rows: MyReport[] }) {
       const stage = open ? row.vote_1 === null ? "Waiting for first review"
         : row.vote_2 === null ? "Waiting for second review" : "Waiting for a third reviewer"
         : row.outcome === "accepted" ? "Change accepted" : row.outcome === "uncertain" ? "Marked uncertain" : "Text kept";
-      const publication = open ? null : row.outcome === "kept" ? "Published wording unchanged" : "Awaiting publication";
+      const publication = open ? null : row.changes === 0 ? "Published wording unchanged" : "Awaiting publication";
       return <li><div>
         <span class="top"><i class={"mk " + (open ? "op" : row.outcome === "kept" ? "kp" : row.outcome === "accepted" ? "ac" : "")} aria-hidden="true" />
           <span>{stage}{publication && <span class="p2"> · {publication}</span>}</span></span>
