@@ -11,6 +11,7 @@ The build session measured the staging test dossier locally on 2026-12-01. On th
 | Smallest and largest page images | 61,706 and 517,431 bytes [measured] |
 | Local extraction time | 2.4 s [measured] |
 | Upload to the staging bucket and total loading time | 38.76 s for 20 pages, 3,917,574 bytes [measured, staging loader output] |
+| Reload of the same dossier, second run | 15.24 s, `uploaded=0 skipped=20`, 0 bytes; every stored SHA-256 matched (2026-12-05, Poppler 26.06.0, `index-staging` `main` 0b4fac1) [measured, staging loader output] |
 | Time from merge to mirror update | within two minutes, pull requests 3 and 5 on `index-staging` [measured] |
 
 The stored fingerprint covers the PNG bytes Poppler writes for each CCITT page. Another Poppler or zlib version may produce different bytes for the same pixels. A reload then stops and reports both the stored and extracted hashes. Design D-7 reports 13 CCITT pages, while the page ranges in the [dossier checks](decisions.md#staging-test-dossier-checks) account for 12. Correction, 2026-12-01: the file has 12 CCITT and 8 JPEG pages.

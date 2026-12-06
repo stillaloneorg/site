@@ -10,9 +10,12 @@ import { deskPaused } from "../desk/safeguards";
 import { readPublication } from "../pages/status";
 import { buildBoards, leader, readBoards, type Entry } from "../rankings/board";
 import benchmark from "../benchmark/data.json";
+import { latestSupporters } from "../support/money";
+import { supporters, type Supporter } from "../support/supporters";
 import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { descriptions, webSite } from "../discovery/site";
 
 const gap = "Not available right now";
 const unavailable = "Not available yet";
@@ -135,6 +138,13 @@ const median = medians.length ? medians.length % 2 ? medians[middle] : (medians[
 function NA({ text = unavailable }: { text?: string }) { return <p class="na">{text}</p>; }
 function Fill({ text = unavailable, left = false, style }: { text?: string; left?: boolean; style?: string }) {
   return <div class={"na-fill" + (left ? " na-left" : "")} style={style}><NA text={text} /></div>;
+}
+export function SupportBlock({ list }: { list: readonly Supporter[] }) {
+  const latest = latestSupporters(list);
+  return <div class="support"><h3>Support</h3><p>Paid for by its founder and by donations. No advertising, nothing for sale.</p>
+    <div class="btns"><a class="btn btn-primary" href="/support#give">Donate</a><a class="btn btn-outline" href="/support#underwrite">Become a sponsor</a></div>
+    {latest.length ? <ul class="sponsors">{latest.map(({ name, date }) => <li>{name ?? "anonymous"}<span>{date}</span></li>)}</ul> : <p>No supporters listed yet.</p>}
+  </div>;
 }
 function Arrow({ href, children, title, style }: { href: string; children: Child; title?: string; style?: string }) {
   return <a class="link-arrow" href={href} title={title} style={style}>{children}</a>;
@@ -388,9 +398,10 @@ export async function home(c: Context<AccountEnv>) {
     { label: "Finished", value: value("documents_finished"), unit: "document", fin: true },
   ];
   const person = c.var.person;
-  return c.html(html`<!DOCTYPE html>${<Shell title="Open science on UAP" theme={cookieTheme(c)}
+  const origin = new URL(c.req.url).origin;
+  return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
     user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/home/v1/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/home/v2/home.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
       <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>
@@ -464,7 +475,7 @@ export async function home(c: Context<AccountEnv>) {
     </div></section><People boards={boards} />
     <section class="section band" aria-labelledby="nextH"><div class="wrap"><h2 class="h2" id="nextH">What comes next, and how to help</h2><div class="band-grid"><div><h3>Next</h3><div class="next-cols">
       {[["Collections", ["GEIPAN, France", "Library and Archives Canada", "Norway", "Sweden"]], ["The search", ["Radio-telescope archives", "Arecibo asteroid radar", "Weather radar", "3I/ATLAS"]], ["The record", ["Tagging", "An Algorand stamp for every event", "The timeline and the map of connections"]]].map(([title, items]) => <div><h4>{title}</h4><ul>{(items as string[]).map(item => <li>{item}</li>)}</ul></div>)}
-    </div></div><div class="support"><h3>Support</h3><Fill left /></div></div></div></section>
+    </div></div><SupportBlock list={supporters} /></div></div></section>
     <script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v1/shelf.js" />
   </Shell>}`, 200, { "Cache-Control": person ? "private, no-store" : "private, no-cache" });
 }

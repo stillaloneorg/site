@@ -3,6 +3,7 @@ import type { Child } from "hono/jsx";
 import { Logo } from "../design/logo";
 import { cookieTheme, Shell, type Theme } from "../design/shell";
 import data from "./data.json";
+import { descriptions } from "../discovery/site";
 
 type Measure = number | null;
 type Bounds = Measure[] | null;
@@ -592,6 +593,7 @@ function imageStyle(css: ChartCss) {
     .frame-note { fill:var(--text-2) }
     .logo-light { fill:var(--band) }
     .logo-name { font:600 40px Georgia,serif }
+    .logo-frame, .logo-frame svg { overflow:visible }
     .grid-cell { fill:var(--surface); stroke:var(--chart-rule) }
     .grid-cell ~ text { fill:currentColor }
     .grid-blank .grid-cell { fill:var(--page) }
@@ -621,7 +623,7 @@ export function chartSvg(data: Data, id: string, params: URLSearchParams, theme:
     width={frameWidth} height={frameHeight} data-theme={theme} class="benchmark" role="img" aria-labelledby="title desc">
     <title id="title">{definition.title}</title><desc id="desc">{desc}</desc>
     <style>{imageStyle(css)}</style><rect class="frame" width={frameWidth} height={frameHeight} />
-    <svg x="24" y="8" width="122" height="46"><Logo /></svg>
+    <svg x="24" y="8" width="122" height="46" class="logo-frame"><Logo /></svg>
     <text x={frameWidth - 24} y="39" text-anchor="end">{data.bench} · preliminary</text>
     <text x="24" y="83" class="frame-title">{definition.title}</text>
     {lines.map((line, i) => <text x="24" y={108 + i * 20} class="frame-note">{line + " "}</text>)}
@@ -786,10 +788,41 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
   </>;
 }
 
+export function benchmarkHead(origin: string) {
+  const canonical = origin + "/benchmark";
+  const description = descriptions.benchmark;
+  const structured = {
+    "@context": "https://schema.org", "@type": "Dataset", name: headings.q,
+    description, url: canonical, inLanguage: "en", creator: { "@id": origin + "/#project" },
+    measurementTechnique: data.bench + ": " + data.basis,
+    variableMeasured: [...Object.keys(data.weights), "combined"],
+    distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + "/benchmark/scoreboard.csv" }],
+  };
+  return { description, canonical, structured };
+}
+
 export function benchmarkPage(c: Context) {
   const person = c.var.person;
-  return c.render(<Shell title="Benchmark" theme={cookieTheme(c)} current="Benchmark"
+  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="Benchmark" theme={cookieTheme(c)} current="Benchmark"
     user={person && { handle: "@" + person.handle, points: person.points }}>
     <BenchmarkContent data={data as Data} params={new URL(c.req.url).searchParams} />
   </Shell>);
+}
+
+export function csvField(value: string | number | boolean | null | undefined): string {
+  const text = value == null ? "" : String(value);
+  return /[,"\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+}
+
+export function scoreboardCsv(c: Context) {
+  const header = "row,model,effort,runs,combined,combined_ci95_low,combined_ci95_high,reading_real,reading_generated,faithfulness,translation,tags,form_order,invents_text,usd_reported_per_run,minutes_per_page_median";
+  const rows = (data.rows as Row[]).map(row => [
+    row.row, row.model, row.effort, row.runs, row.combined, row.combined_ci95?.[0], row.combined_ci95?.[1],
+    row.parts?.reading_real, row.parts?.reading_generated, row.parts?.faithfulness,
+    row.parts?.translation, row.parts?.tags, row.parts?.form_order, row.invents_text,
+    row.usd_reported_per_run, row.minutes_per_page_median,
+  ].map(csvField).join(","));
+  return c.text([header, ...rows].join("\r\n"), 200, {
+    "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "public, max-age=3600",
+  });
 }

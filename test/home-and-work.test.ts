@@ -2,6 +2,9 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { app } from "../src/index";
 import { publishTotals, readTotals } from "../src/desk/totals";
+import { SupportBlock } from "../src/home/page";
+import homeCssV1 from "../public/assets/home/v1/home.css?raw";
+import homeCssV2 from "../public/assets/home/v2/home.css?raw";
 import {
   forgetKept, isCollectionMinute, liveReadingsSql, readCollectionTotals, readHours, recordHours, writeCollectionTotals,
 } from "../src/home/counts";
@@ -18,6 +21,7 @@ type Family = typeof families[number];
 type CollectionCounts = {
   pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number;
   pages_to_read: number; pages_translated: number; lines_open: number; pages_scan_shown: number;
+  documents_known: number; documents_finished: number;
   second_by_family: Record<Family, number>;
   oldest: { document: string; pages: number; read: "first" | "second"; barred: Family[] }[];
 };
@@ -27,6 +31,7 @@ function zeroCounts(): CollectionCounts {
   return {
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0,
     pages_to_read: 0, pages_translated: 0, lines_open: 0, pages_scan_shown: 0,
+    documents_known: 0, documents_finished: 0,
     second_by_family: { claude: 0, gpt: 0, gemini: 0, grok: 0, muse: 0, other: 0 }, oldest: [],
   };
 }
@@ -176,7 +181,7 @@ describe("counts", () => {
       .toEqual({ as_of: fifth, values: { agents_24h: 3, documents_known: 1, collections_open: 2, science_open: 2 } });
   });
 
-  it("Finished documents remain known when all their pages are held", async () => {
+  it("A document with a held page leaves both documents_known and documents_finished (row 16 D-4)", async () => {
     await project();
     await addPage("held-a", { text: "held", state: "finished" });
     await addPage("held-b", { text: "held", state: "finished" });
@@ -188,7 +193,7 @@ describe("counts", () => {
     }
     await publishTotals(db, fifth);
     const { values } = await readTotals(db, ["documents_known", "documents_finished"]);
-    expect(values).toEqual({ documents_known: 2, documents_finished: 2 });
+    expect(values).toEqual({ documents_known: 1, documents_finished: 1 });
     expect(values.documents_known).toBeGreaterThanOrEqual(values.documents_finished!);
   });
 
@@ -310,9 +315,9 @@ describe("counts", () => {
     await project("empty");
     await project("paused", "paused");
     await project("science", "open", "checking");
-    expect(await writeCollectionTotals(db, at)).toBe(1);
+    expect(await writeCollectionTotals(db, at)).toBe(2);
     expect(await collectionRow("empty")).toEqual({ collection: "empty", as_of: at, data: zeroCounts() });
-    expect(await rows("SELECT collection FROM collection_totals")).toEqual([{ collection: "empty" }]);
+    expect(await rows("SELECT collection FROM collection_totals ORDER BY collection")).toEqual([{ collection: "empty" }, { collection: "paused" }]);
     // Shares have no stored field: these measured zero numerators and denominator produce 0 % in the page layer.
   });
 
@@ -427,14 +432,32 @@ describe("counts", () => {
     }
   });
 
-  it("The collection rewrite removes a collection that is no longer open", async () => {
+  it("The collection rewrite keeps open and paused collections and removes one that is neither (row 16 D-4)", async () => {
     await project();
     await project("remaining");
     expect(await writeCollectionTotals(db, at)).toBe(2);
     await db.exec("UPDATE projects SET state = 'paused' WHERE id = 'archive'");
-    expect(await writeCollectionTotals(db, at + 300)).toBe(1);
+    expect(await writeCollectionTotals(db, at + 300)).toBe(2);
+    await db.exec("UPDATE projects SET state = 'approved' WHERE id = 'remaining'");
+    expect(await writeCollectionTotals(db, at + 600)).toBe(1);
     expect(await rows("SELECT collection, as_of FROM collection_totals ORDER BY collection"))
-      .toEqual([{ collection: "remaining", as_of: at + 300 }]);
+      .toEqual([{ collection: "archive", as_of: at + 600 }]);
+  });
+
+  it("Per-collection documents leave out held documents and ignore open lines and events (row 16 D-4)", async () => {
+    await project();
+    await addPage("done-a", { state: "finished", settled: at - 2 });
+    await addPage("done-b", { state: "finished", settled: at - 2 });
+    await addPage("held", { document: "archive/file/d002", text: "held", state: "finished" });
+    await addPage("open", { document: "archive/file/d003", state: "waiting" });
+    for (const id of ["l1", "l2", "l3"]) await line(id, "open");
+    await addPage("uncut", { document: "archive/file/d000" });
+    for (const [key, document] of [["one", "archive/file/d001"], ["again", "archive/file/d001"], ["held", "archive/file/d002"]]) {
+      await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document)
+        VALUES (?, 'finished', 'merged', ?, ?)`).bind(at, key, document).run();
+    }
+    await writeCollectionTotals(db, at);
+    expect((await collectionRow()).data).toMatchObject({ documents_known: 2, documents_finished: 1, pages_known: 4, lines_open: 3 });
   });
 
   it("Unreadable and held first readers do not bar a family's second read", async () => {
@@ -751,7 +774,7 @@ describe("art", () => {
   const placements = ["card", "ticket", "tile", "opened", "mini"] as const;
   const module = import("../src/home/art");
   const sources = import.meta.glob<string>([
-    "../src/home/art.tsx", "../public/assets/home/v1/art.css", "../public/assets/v4/tokens.css",
+    "../src/home/art.tsx", "../public/assets/home/v1/art.css", "../public/assets/v5/tokens.css",
   ], { query: "?raw", import: "default", eager: true });
   const attributes = (html: string, name: string) =>
     Array.from(html.matchAll(new RegExp(`\\b${name}="([^"]*)"`, "g")), m => m[1]);
@@ -877,7 +900,7 @@ describe("art", () => {
   });
 
   it("defines every drawing variable in the light and dark token palettes", () => {
-    const tokens = sources["../public/assets/v4/tokens.css"];
+    const tokens = sources["../public/assets/v5/tokens.css"];
     const declarations = (body: string) => Object.fromEntries(
       Array.from(body.matchAll(/(--[\w-]+)\s*:\s*([^;{}]+)/g), m => [m[1], m[2].trim()]),
     );
@@ -902,7 +925,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/home.css",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -1208,7 +1231,30 @@ describe("Home words and shipped slots", () => {
     const explanation = await homeBox(html, "figure", "Every candidate so far has an ordinary explanation.");
     expect(explanation.text).toBe("Every candidate so far has an ordinary explanation. Checked sky candidates, by explanation Not available yet");
     expect((await homeBox(html, ".tracks-lead li", "Side track")).text).toBe("Side track Not available yet");
-    expect((await homeBox(html, ".support", "Support")).text).toBe("Support Not available yet");
+    const support = await homeBox(html, ".support", "Support");
+    expect(support.text).toBe("Support Paid for by its founder and by donations. No advertising, nothing for sale. Donate Become a sponsor No supporters listed yet.");
+    expect((await homeBox(support.html, "a", "Donate")).attrs.href).toBe("/support#give");
+    expect((await homeBox(support.html, "a", "Become a sponsor")).attrs.href).toBe("/support#underwrite");
+    expect(await homeElements(support.html, "ul")).toHaveLength(0);
+  });
+
+  it("Home shows the latest three", async () => {
+    const html = await SupportBlock({ list: [
+      { date: "2026-12-01", name: "Test One", help: "money" },
+      { date: "2026-12-02", name: null, help: "money", crypto: true },
+      { date: "2026-12-03", name: "Test Three", help: "documents" },
+      { date: "2026-12-04", name: "Test Four", help: "time" },
+    ] }).toString();
+    const support = await homeOne(html, ".support");
+    const rows = await homeElements(support.html, "ul.sponsors li");
+    expect(rows).toHaveLength(3);
+    expect(rows.map(row => row.text)).toEqual([
+      "anonymous 2026-12-02", "Test Three 2026-12-03", "Test Four 2026-12-04",
+    ]);
+    expect(support.html).not.toContain("Test One");
+    for (const word of ["money", "documents", "time", "crypto", "$", "Stripe"]) {
+      expect(support.html).not.toContain(word);
+    }
   });
 
   it("The method, table headings and next steps use every approved static word", async () => {
@@ -2160,7 +2206,7 @@ describe("Home Copy, film and resource contracts", () => {
   it("Copy reserves its width without script and leaves the command selectable", async () => {
     const { html } = await getHome();
     const button = await homeOne(html, "[data-copy-line]");
-    const css = homeSources["../public/assets/home/v1/home.css"];
+    const css = homeSources["../public/assets/home/v2/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const buttonRules = rules.filter(rule => /\.connect|\[data-copy-line\]/.test(rule.head));
@@ -2191,7 +2237,7 @@ describe("Home Copy, film and resource contracts", () => {
 
   it("Copy with reduced motion", async () => {
     const { html } = await getHome();
-    const css = homeSources["../public/assets/home/v1/home.css"];
+    const css = homeSources["../public/assets/home/v2/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const matching = rules.filter(rule => rule.head.includes("mcminnville-flyby"));
@@ -2290,17 +2336,26 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v4/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v1/home.css",
+        "/assets/v5/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v2/home.css",
       ]));
+      expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, "script[src]")).map(el => el.attrs.src)).toEqual([
         "/assets/static-pages/v2/pages.js", "/assets/home/v1/shelf.js",
       ]);
-      expect(html).not.toContain("/assets/static-pages/v1/pages.css");
-      const inline = await homeElements(html, "script:not([src])");
+      expect(html).not.toMatch(/\/assets\/static-pages\/v[0-9]+\/pages\.css/);
+      const inline = await homeElements(html, 'script:not([src]):not([type="application/ld+json"])');
       expect(inline).toHaveLength(1);
       const source = inline[0].html.replace(/^<script\b[^>]*>|<\/script>$/g, "");
       expect(new TextEncoder().encode(source).byteLength).toBeLessThanOrEqual(1024);
     }
+  });
+
+  it("Home's v2 stylesheet preserves v1 and adds the drawn sponsors rules", () => {
+    expect(homeCssV2.startsWith(homeCssV1)).toBe(true);
+    expect(homeCssV2).toContain(".sponsors{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:14px}");
+    expect(homeCssV2).toContain(".sponsors li span{font-family:var(--mono);font-size:13px;color:var(--text-2);margin-left:6px}");
+    expect(homeCssV2).toContain(".sponsors{list-style:none;margin:0;padding:0}");
+    expect(homeCssV2).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgb|hsl)\s*\(/i);
   });
 
   it("Home styles and scripts keep colours in tokens and add no polling", async () => {
@@ -2310,7 +2365,7 @@ describe("Home Copy, film and resource contracts", () => {
       expect(source, path).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\s*\(/i);
       if (path.endsWith(".js")) expect(source, path).not.toMatch(/\b(?:setInterval|fetch|WebSocket|EventSource)\s*\(/);
     }
-    for (const path of ["../public/assets/home/v1/home.css", "../public/assets/home/v1/shelf.js", "../public/assets/static-pages/v2/pages.js"]) {
+    for (const path of ["../public/assets/home/v2/home.css", "../public/assets/home/v1/shelf.js", "../public/assets/static-pages/v2/pages.js"]) {
       expect(homeSources[path], path).toBeTruthy();
     }
   });
@@ -3261,7 +3316,8 @@ describe("Work second-read words from independent benchmark fixtures", () => {
     for (const query of ["", "?effort=low&model=grok&sort=minutes&dir=asc"]) {
       const content = workBenchmark.BenchmarkContent({ data: benchmarkData as WorkBenchmarkData,
         params: new URLSearchParams(query) });
-      const before = "<!DOCTYPE html>" + await WorkShell({ title: "Benchmark", theme: "light", current: "Benchmark", children: content }).toString();
+      const before = "<!DOCTYPE html>" + await WorkShell({ ...workBenchmark.benchmarkHead(homeOrigin),
+        title: "Benchmark", theme: "light", current: "Benchmark", children: content }).toString();
       const response = await app.request(homeOrigin + "/benchmark" + query, undefined, testEnv());
       expect(response.status).toBe(200);
       expect(await response.text()).toBe(before);
@@ -3634,7 +3690,7 @@ describe("Work HTTP and asset contracts", () => {
     await homeCollection();
     await addPage("unclaimed", { collection: "fresh-records" });
     await writeCollectionTotals(db, at);
-    const tables = (await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"))
+    const tables = (await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE '%WITHOUT ROWID%' ORDER BY name"))
       .map(row => String(row.name));
     const stored = async () => Promise.all(tables.map(table => rows(`SELECT * FROM "${table.replaceAll('"', '""')}" ORDER BY rowid`)));
     const before = await stored();
@@ -3659,7 +3715,7 @@ describe("Home look", () => {
       return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
         .every(value => declarations.split(";").includes(value));
     };
-    expect(hasHiddenUtility(homeSources["../public/assets/home/v1/home.css"])).toBe(true);
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v2/home.css"])).toBe(true);
     const workCss = homeSources["../public/assets/home/v1/work.css"] ?? "";
     const { html } = await getWork();
     const linkedHome = await homeElements(html, 'link[rel~="stylesheet"][href="/assets/home/v1/home.css"]');
@@ -3696,7 +3752,8 @@ async function getPractice(bindings = testEnv(), cookie?: string) {
 // Include internal tables, counts, maximum rowids and every declared primary-key
 // column, plus complete rows: counts alone would miss an UPDATE to points or timing.
 async function practiceDatabase() {
-  const tables = await rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
+  // Row 16's FTS5 shadow tables without a rowid hold nothing that `passages` itself does not show.
+  const tables = await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE '%WITHOUT ROWID%' ORDER BY name");
   const result: Record<string, { summary: Record<string, unknown>[]; data: Record<string, unknown>[] }> = {};
   const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
   for (const table of tables) {

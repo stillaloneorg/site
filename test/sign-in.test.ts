@@ -24,6 +24,42 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("Review document returns are parsed on this origin and re-encoded", () => {
+  const next = "/review/line?document=br-an%2FARX.0.0.197%2Fd001";
+  for (const value of [next, next.replaceAll("%2F", "/"), origin + next]) {
+    expect(safeNext(value, origin + "/sign-in")).toBe(next);
+  }
+});
+
+it("Review document returns reject ambiguous parameters and invalid document ids", () => {
+  const doc = "br-an%2FARX.0.0.197%2Fd001";
+  for (const query of [
+    `document=${doc}&document=${doc}`, `document=${doc}&collection=y`,
+    "document=br-an%2FARX.0.0.197%2Fd000", "document=bad",
+    `document=${doc}%26collection%3Dy`, "document=br-an%2FARX%2Fd0001",
+  ]) expect(safeNext("/review/line?" + query, origin)).toBe("/review");
+  expect(safeNext("https://other.example/review/line?document=" + doc, origin)).toBe("/");
+});
+
+it("Sign-in returns keep the review document, team, join and account paths together", () => {
+  const line = "/review/line?document=br-an%2FARX.0.0.197%2Fd001";
+  for (const path of [line, "/team/southern-cross", "/join", "/account/team", "/account"]) {
+    expect(safeNext(path, origin + "/sign-in")).toBe(path);
+  }
+  for (const path of ["//other.example/team/a", "/team/a/b", "/join/x", "/account?x=1"]) {
+    expect(safeNext(path, origin + "/sign-in")).toBe("/");
+  }
+});
+
+it("Email sign-in keeps a document through signup and a later sign-in", async () => {
+  const destination = "/review/line?document=br-an%2FARX.0.0.197%2Fd001";
+  for (const newAccount of [true, false]) {
+    const client = device(env);
+    const form = await (await client.get("/sign-in?next=" + encodeURIComponent(destination))).text();
+    await returnAfterEmail(client, form, destination, newAccount);
+  }
+});
+
 async function rows(sql: string, ...args: (string | number)[]) {
   return (await env.DB.prepare(sql).bind(...args).all()).results;
 }
