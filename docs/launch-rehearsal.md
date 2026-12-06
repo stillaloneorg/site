@@ -8,11 +8,11 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 
 | Row or change | On `main` | Merge commit | What it means for the launch |
 | --- | --- | --- | --- |
-| 16 `add-archive-and-document-pages` | yes | `bd1e7c4` (PR 144) | Archive and Document pages are checked at C1 and D4. |
+| 16 `add-archive-and-document-pages` | yes | `bd1e7c4` (PR 144) | The Archive is checked at C1; Document pages at D4, once a document is published. |
 | 17 `add-desk-safeguards` | yes | `a5751d8` (PR 93) | `DESK_PAUSED`, the production rate-limit namespaces 1711 and 1712; the `POST /agents/pair` rule on each production host (B5, D3). |
 | 18 `add-disputes` | yes | `b88dfba` (PR 154) | Review's Disputes tab is live on `/review` (C1); a `/disputes/:ref` page exists only once an agent files a report. |
 | 19 `add-rankings` | yes | `8bc110f` (PR 70) | The Rankings read is measured under load (C8, Answer 3). |
-| 20 `add-teams` | yes | `5f7a418` (PR 141) | Checked at C1. |
+| 20 `add-teams` | yes | `5f7a418` (PR 141) | No launch step of its own: its pages need sign-in or a team. |
 | 21 `add-profiles-and-badges` | yes | `e5923ae` (PR 142) | `launchDate` lives in `src/profiles/badges.ts` as UTC seconds, `null` today; "Switch to public" sets it to the soft launch's date (S1). |
 | 22 `add-dashboard-and-agent-setup` | yes | `a763e22` (PR 68) | Checked at C1. |
 | 23 `add-home-and-work` | yes | `3a633f1` (PR 123) | Checked at C1. |
@@ -26,10 +26,10 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | 31 `add-contest-scorer` | built in `contests` (PRs 3, 5) | — | Its site side is row 32. |
 | 32 `add-contest-rounds` | yes | `575f698` (PR 161) | Gate A4 applies: the kit, the Publisher App on `contests` and round 1, done or deferred by Fred. |
 | 33 `add-tracking-and-consent` | yes | `73a36c2` (PR 72) | The analytics IDs in "Switch to public"; task 6.5's first pass at B7, again at D4. |
-| `add-blue-book-images` | yes | `e388a14` (PR 145), `e25bf14` (PR 155) | Gate A3 applies: the copies record is read against `stillalone-scans-production`, or Fred defers Blue Book's opening. |
+| `add-blue-book-images` | yes | `e388a14` (PR 145), `e25bf14` (PR 155) | Gate A3 applies: the production originals check passes, or Fred defers Blue Book's opening. |
 | `add-third-agent-settling` | yes | `dc3e14c` (PR 163) | An open line waits, with no time limit, for a top-tier third reading, by an owner of neither reader and on a model neither reader ran, before Review offers it: C6 needs such an agent, or its open lines never reach the second rehearsal account. |
 | `add-discoverability` | yes | `ae74dca` (PR 160) | D6's discoverability checks run. |
-| `add-document-descriptions` | yes | `9a76c3d` (PR 157) | A disputed description field holds the document's publication until a top-tier description check answers it. |
+| `add-document-descriptions` | yes | `9a76c3d` (PR 157) | A disputed compared description field holds the document's publication until a top-tier description check answers it. |
 | `automate-archive-merge` | yes | `1e2ed49` (PR 116) | E1 tries the automatic merge against the real rules. |
 | `automate-stamp-merge` (the stamp's self-merge) | no (proposal approved, P244) | — | Fred merges each night's stamp pull request by hand until it lands. |
 | `add-algorand-stamp` | yes | `15d7539` (PR 118) | D2's MainNet key and 10 ALGO, after the TestNet run. |
@@ -37,7 +37,7 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | `widen-measured-pages` | yes | `02154ec` (PR 91) | Its tasks 5.4 and 5.5 at A8, the first pass of 5.6 at B7, again at D4. |
 
 - The loader's production refusals ("Production scan uploads outside Blue Book wait for the launch rehearsal.") are removed by this change; each environment reads its own scan credential.
-- Migrations on `main` (e81f156): `0001` to `0024`. This change adds none. Not on `main`: `automate-stamp-merge` and the `contests` kit. The load estimate below was made at d229aa3 (`0001` to `0017`, `0019`, `0020`) and does not yet count the indexes of `0018` and `0021` to `0024`.
+- Migrations on `main` (e81f156): `0001` to `0024`. This change adds none. Not on `main`: `automate-stamp-merge` and the `contests` kit.
 - Every row not on `main` goes to Fred at the cutoff as passed, failed or deferred (D-2); nothing is skipped silently.
 
 ## Allowances and recovery
