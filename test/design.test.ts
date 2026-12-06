@@ -27,7 +27,7 @@ const eggs: Record<string, RegExp[]> = {
   "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
-  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/, /^\.\.\/test\/dispute-review\.test\.ts$/],
+  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/, /^\.\.\/test\/document-descriptions\.test\.ts$/, /^\.\.\/test\/dispute-review\.test\.ts$/],
   "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/],
   "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
   "bentwaters-woodbridge": [/^\.\.\/src\/archive\/document\.tsx$/],
@@ -41,6 +41,8 @@ const eggs: Record<string, RegExp[]> = {
   "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
 // Registry data, written by whoever maintains the registry, shown as written on /work (P175).
+// P317 widens it to document descriptions (named_cases, dNNN.description.md, Archive titles, chips and JSON-LD);
+// no page in this sweep renders a described document, so only /work needs the rewriter.
 const workRegistryData = async (html: string) => { const cases = (await elements(html, ".case-chip")).map(el => el.text.trim()); return new HTMLRewriter().on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } }).on('input[name="q"]', { element(el) { if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value"); } }).transform(new Response(html)).text(); };
 const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
 

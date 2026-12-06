@@ -73,6 +73,8 @@ it("The export can be read back into an empty database", async () => {
     VALUES (1, ?, 40, 40, 39, '2026-12-01T00:00:00Z') ON CONFLICT(id) DO UPDATE SET "commit" = excluded."commit",
     observed_at = 40, pulls_seen_at = 40, pulls_started_at = 39, newest_updated_at = excluded.newest_updated_at`)
     .bind("c".repeat(40)).run();
+  await db.prepare(`INSERT INTO description_checks (document, collection, opened_at, pins, a_event, b_event, "check", ready_at)
+    VALUES ('portuguese-file/d001', 'archive', 40, '{"p1":30}', ?, ?, ?, 50)`).bind(a.id, a.id, a.id).run();
   await db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at, branch, files, pr, head, pub_state, published_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind("ships", "first", "text", "accepted-blob", "{}", 10, "science/ships/first", "{}", 12, "head-blob", "merged", 50).run();
@@ -92,7 +94,7 @@ it("The export can be read back into an empty database", async () => {
   await db.exec("INSERT INTO dispute_people (dispute, person, role, at) VALUES (1, 'settler', 'filer', 45)");
   await db.prepare("UPDATE english SET correction = ? WHERE id = 'export-round'").bind(filed).run();
   const tables = ["contest_authors", "contest_cursor", "contest_kits", "contest_rounds", "contest_entries", "contest_batches",
-    "contest_prs", "contest_heads", "stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events",
+    "contest_prs", "contest_heads", "description_checks", "stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events",
     "science_batches", "science_parents", "science_items", "disputes", "dispute_people", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
@@ -127,7 +129,7 @@ it("The export can be read back into an empty database", async () => {
     for (const line of ndjson.trimEnd().split("\n")) {
       const row = JSON.parse(line);
       const columns = Object.keys(row);
-      await db.prepare(`INSERT INTO ${table} (${columns.map(column => `"${column}"`).join(",")}) VALUES (${columns.map(() => "?")})`)
+      await db.prepare(`INSERT INTO ${table} (${columns.map(column => '"' + column + '"').join(",")}) VALUES (${columns.map(() => "?")})`)
         .bind(...Object.values(row)).run();
     }
     expect(await rows(`SELECT * FROM ${table} ORDER BY 1`)).toEqual(original[table]);
@@ -233,7 +235,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
       for (const line of ndjson.trimEnd().split("\n")) {
         const row = JSON.parse(line);
         const columns = Object.keys(row);
-        await db.prepare(`INSERT INTO ${table} (${columns.map(column => `"${column}"`).join(",")}) VALUES (${columns.map(() => "?")})`)
+        await db.prepare(`INSERT INTO ${table} (${columns.map(column => '"' + column + '"').join(",")}) VALUES (${columns.map(() => "?")})`)
           .bind(...Object.values(row)).run();
       }
       expect(await rows(`SELECT * FROM ${table}`)).toHaveLength(saved.tables[table]);

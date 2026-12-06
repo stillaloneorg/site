@@ -329,7 +329,7 @@ it("counts dispute awards on Overall only", async () => {
 });
 
 it("serves version ten and names the exact three eligible dispute models", () => {
-  expect(instructions).toContain("Version: 16\n");
+  expect(instructions).toContain("Version: 17\n");
   for (const model of topTierModels) expect(instructions).toContain(model);
 });
 
@@ -394,7 +394,7 @@ it("looks up no vote while open and the public page's facts after the close", as
     { headers: { Authorization: "Bearer " + keys[0] } }, environment)).json<Record<string, unknown>>();
   await db.exec("UPDATE people SET handle = 'voter_0' WHERE id = 'voter-0'");
   const a = await take(0); await vote("review-0", a.lease, "accept");
-  expect(await lookup()).toEqual({ version: 16, status: "found", report: "D-0001", state: "open", stage: "second", outcome: null, landed: null });
+  expect(await lookup()).toEqual({ version: 17, status: "found", report: "D-0001", state: "open", stage: "second", outcome: null, landed: null });
   const b = await take(1); await vote("review-1", b.lease, "accept", undefined, "Second reason.");
   const closed = await lookup();
   expect(closed).toMatchObject({ status: "found", state: "closed", outcome: "accepted", wording: "Corrected paper", landed: null, reviewers: [
