@@ -54,8 +54,7 @@
         {
           "binding": "DB",
           "database_name": "stillalone-production",
-          // Fill in the database ID when this resource is created.
-          "database_id": "00000000-0000-0000-0000-000000000000"
+          "database_id": "ca35a407-0fe8-40f4-b510-d44b316f13c6"
         }
       ],
       "r2_buckets": [
