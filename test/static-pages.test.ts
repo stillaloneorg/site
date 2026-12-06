@@ -522,7 +522,7 @@ describe("row 25: film and pages", () => {
     const form = await pendingForm(env, pending, email);
     expect(await elements(form, 'form[action="/sign-up"] a[href="/terms"][target="_blank"]')).toHaveLength(1);
     const accepted = pageText(termsSection(form));
-    expect(accepted).toContain("Terms, version 1");
+    expect(accepted).toContain("Terms, version 2");
 
     async function acceptance() {
       return {
@@ -533,7 +533,7 @@ describe("row 25: film and pages", () => {
       };
     }
     const before = await acceptance();
-    expect(before.versions).toContainEqual({ id: person, terms_version: "1", terms_accepted_at: expect.any(Number) });
+    expect(before.versions).toContainEqual({ id: person, terms_version: "2", terms_accepted_at: expect.any(Number) });
     expect(before.pending).toBeTruthy();
     for (const visitor of [pending.cookie("__Host-sa_signup"), cookie]) {
       const page = await getPage(env, "/terms", visitor);
@@ -542,21 +542,19 @@ describe("row 25: film and pages", () => {
     }
   });
 
-  it("The launch check rejects draft Terms on either surface", async () => {
+  it("The launch check finds no draft mark in the Terms on either surface", async () => {
     const env = testEnv();
     const form = await pendingForm(env, device(env), "pending@example.org");
     const page = await getPage(env, "/terms");
     const { draftMarks } = await import("../src/pages/terms");
     for (const surface of [form, page]) {
-      expect(draftMarks(surface)).toEqual(["[Company legal name]"]);
-      expect((await elements(termsSection(surface), "h2"))[0].text).toBe("Terms, version 1");
+      expect(draftMarks(surface)).toEqual([]);
+      expect((await elements(termsSection(surface), "h2"))[0].text).toBe("Terms, version 2");
     }
-    expect(draftMarks("<section><h2>Terms, version 9</h2><p>Plain text only.</p></section>")).toEqual([]);
+    expect(draftMarks("<section><h2>Terms, version 9</h2><p>[Company legal name] is responsible.</p></section>")).toEqual(["[Company legal name]"]);
     expect(draftMarks("<section><h2>Privacy</h2><p>Some other section.</p></section>")).toEqual(["missing Terms"]);
     const draft = "Draft for staging. These Terms are not in force; a lawyer reviews them before launch.";
-    const terms = termsSection(page);
-    expect(pageText(terms)).not.toContain(draft);
-    expect(pageText(page.replace(terms, ""))).toContain(draft);
+    expect(pageText(page)).not.toContain(draft);
   });
 
   it("Privacy explains current and later email uses, cookies and YouTube", async () => {

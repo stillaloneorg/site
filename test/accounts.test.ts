@@ -99,7 +99,7 @@ describe("Terms at sign-up", () => {
 
   it("An accepted sign-up writes the joined event with the Terms version", async () => {
     const form = await pendingForm(env, browser, email);
-    expect(hidden(form, "terms_version")).toBe("1");
+    expect(hidden(form, "terms_version")).toBe("2");
     const before = Math.floor(Date.now() / 1000);
     const result = await acceptTerms(browser, form, { handle: "marta_r" });
     redirect(result, "/");
@@ -110,12 +110,12 @@ describe("Terms at sign-up", () => {
     }
     const person = await env.DB.prepare("SELECT id, terms_version, terms_accepted_at FROM people WHERE email = ?")
       .bind(email).first<{ id: string; terms_version: string; terms_accepted_at: number }>();
-    expect(person?.terms_version).toBe("1");
+    expect(person?.terms_version).toBe("2");
     expect(person!.terms_accepted_at).toBeGreaterThanOrEqual(before);
     expect(person!.terms_accepted_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
     const events = await env.DB.prepare(`SELECT kind, action, json_extract(detail, '$.terms_version') AS version
       FROM events WHERE person = ?`).bind(person!.id).all();
-    expect(events.results).toEqual([{ kind: "account", action: "joined", version: "1" }]);
+    expect(events.results).toEqual([{ kind: "account", action: "joined", version: "2" }]);
     await expectSession(browser.cookie("__Host-sa_session"), person!.id);
   });
 
@@ -131,7 +131,7 @@ describe("Terms at sign-up", () => {
     expect(await env.DB.prepare("SELECT person FROM sessions").first()).toBeNull();
     redirect(await acceptTerms(browser, form), "/");
     expect(await env.DB.prepare("SELECT terms_version FROM people WHERE id = ?").bind(person).first())
-      .toEqual({ terms_version: "1" });
+      .toEqual({ terms_version: "2" });
     await expectSession(browser.cookie("__Host-sa_session"), person);
   });
 
@@ -141,8 +141,8 @@ describe("Terms at sign-up", () => {
     const response = await acceptTerms(browser, form, { terms_version: "0", handle: "marta_r" });
     expect(response.status).toBe(200);
     const current = await response.text();
-    expect(current).toContain("Terms, version 1");
-    expect(hidden(current, "terms_version")).toBe("1");
+    expect(current).toContain("Terms, version 2");
+    expect(hidden(current, "terms_version")).toBe("2");
     expect(await accountCounts()).toEqual({ people: 0, handles: 0, events: 0, sessions: 0 });
   });
 });
