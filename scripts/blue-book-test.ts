@@ -463,6 +463,17 @@ test("Originals check reconciles paged keys, prints its commit and 404s, and onl
   assert.equal(existsSync(f.env.FAKE_D1_CALLS!), false);
 });
 
+// Mutation: restore `if (/<IsTruncated>\s*true\s*<\/IsTruncated>/.test(xml) && !token)` in originalKeys.
+test("Originals check fails when the last LIST page does not say IsTruncated false", async t => {
+  const f = await recordFixture(t, "production", [firstKey, "597821/100/5-next.jpg", "597821/100/9-last.jpg"]);
+  f.publish(); f.listing.endWithoutTruncated = true;
+  const result = await f.invoke(f.check);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /^fail .*Originals LIST ended without IsTruncated false$/m);
+  assert.match(result.stdout, /^originals check: FAIL$/m);
+  assert.equal(f.originalRequests.filter(r => r.includes("list-type=2")).length, 2);
+});
+
 // Mutations: compare only set sizes; allow scan !== shown; skip suffix .read; omit holder metadata comparison.
 for (const defect of ["no-list", "holder-link", "holder-digest", "missing-read", "copy-digest", "copy-holder", "extra-key", "missing-key", "same-count-keys", "overlap", "duplicate-manifest", "duplicate-pages", "duplicate-missing", "unrecorded", "missing-404-list"] as const) {
   test(`Originals check names ${defect} evidence and fails without writes`, async t => {

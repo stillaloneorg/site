@@ -602,7 +602,7 @@ async function originalKeys(client: Client, endpoint: string) {
     }
     const next = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml);
     token = next ? xmlText(next[1]) : undefined;
-    if (/<IsTruncated>\s*true\s*<\/IsTruncated>/.test(xml) && !token) fail("Originals LIST lacks its continuation token");
+    if (!token && !/<IsTruncated>\s*false\s*<\/IsTruncated>/.test(xml)) fail("Originals LIST ended without IsTruncated false");
     if (token !== undefined && (!token || tokens.has(token))) fail("Originals LIST repeated its continuation token");
     if (token !== undefined) tokens.add(token);
   } while (token !== undefined);

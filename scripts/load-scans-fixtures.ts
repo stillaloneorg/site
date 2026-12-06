@@ -73,7 +73,7 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
   const objects = new Map<string, Stored>();
   const originals = new Map<string, Buffer>();
   const originalRequests: string[] = [];
-  const listing = { pageSize: 2 };
+  const listing = { pageSize: 2, endWithoutTruncated: false };
   const probes = { staging: 403, production: 200 };
   const wrongEtags = new Set<string>();
   const holds = new Map<string, () => Promise<void>>();
@@ -99,7 +99,7 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
       const keys = [...originals.keys()], offset = Number(token?.split("&")[0] ?? 0);
       const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const next = offset + listing.pageSize < keys.length ? `${offset + listing.pageSize}&next` : null;
-      res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult><IsTruncated>${next !== null}</IsTruncated>${keys.slice(offset, offset + listing.pageSize).map(key => `<Contents><Key>${escape(key)}</Key></Contents>`).join("")}${next ? `<NextContinuationToken>${escape(next)}</NextContinuationToken>` : ""}</ListBucketResult>`);
+      res.writeHead(200, { "Content-Type": "application/xml" }).end(`<ListBucketResult>${next === null && listing.endWithoutTruncated ? "" : `<IsTruncated>${next !== null}</IsTruncated>`}${keys.slice(offset, offset + listing.pageSize).map(key => `<Contents><Key>${escape(key)}</Key></Contents>`).join("")}${next ? `<NextContinuationToken>${escape(next)}</NextContinuationToken>` : ""}</ListBucketResult>`);
     } else if (path.startsWith("/stillalone-bluebook-originals/")) {
       originalRequests.push(`${req.method} ${path}`);
       const body = originals.get(decodeURIComponent(path.slice("/stillalone-bluebook-originals/".length)));
@@ -133,7 +133,7 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
   await once(server, "listening");
   t.after(() => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }));
   const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { endpoint, holder, originals, originalRequests, probes, wrongEtags, holds, objects, requests, conditionals, races, failures };
+  return { endpoint, holder, originals, originalRequests, listing, probes, wrongEtags, holds, objects, requests, conditionals, races, failures };
 }
 
 export async function fixture(t: TestContext, environment = "staging", project = "br-an", objectDirectory = "scans") {
