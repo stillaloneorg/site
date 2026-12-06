@@ -3,8 +3,8 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 ## 1. Before the build
 
 - [x] 1.1a Fred answers Questions 1 to 3 (P254, 2026-12-04: a $4.60 ceiling, `merge-lists` run by Fred under his own sign-in, the production scans token now); recorded in `design.md`, Answers
-- [ ] 1.1 Fred approves this proposal
-- [ ] 1.2 Row 16 `add-archive-and-document-pages` is on `main` (its `page` and `small` copies, their columns and `size=page`); the build starts from that `main`
+- [x] 1.1 Fred approves this proposal
+- [x] 1.2 Row 16 `add-archive-and-document-pages` is on `main` (its `page` and `small` copies, their columns and `size=page`); the build starts from that `main`
 - [ ] 1.3 Now, not at the launch rehearsal (P254 "359.3a"), Fred's own step, from his Terminal and the Cloudflare dashboard: `CLOUDFLARE_ACCOUNT_ID=bce2723632624f142068cc982049c38c npx --yes wrangler@4.169.1 r2 bucket info stillalone-scans-production`; if it says the bucket does not exist, `CLOUDFLARE_ACCOUNT_ID=bce2723632624f142068cc982049c38c npx --yes wrangler@4.169.1 r2 bucket create stillalone-scans-production`. In the dashboard (R2 Object Storage → Overview → API Tokens → Manage → Create Account API token): name `scans-production`, permission Object Read & Write (the smallest that can upload), "Apply to specific buckets only": `stillalone-scans-production`, no other bucket. Then, in his own Terminal, `cred set stillalone/cloudflare-r2/prod/site` and paste the **token value** at its prompt (the staging token is stored the same way); the value never goes into the chat, a file in the repository or a log. Check: the token list shows it on that one bucket. Nothing else opens: every other production scan upload stays refused until the launch rehearsal
 - [ ] 1.4 The fetch has ended: its log's last line reads `done: … of 128733 in the bucket`, and the fetch manifest's lines plus `missing.jsonl`'s lines (if the file exists) equal 128,733; both counts go into `docs/collection-opening.md`
 
