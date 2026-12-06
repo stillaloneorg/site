@@ -173,13 +173,23 @@ with B1's value in place of `B1_VALUE`. Expected: every line of the expectations
 **C8. Load test** (agent prices and writes the files; Fred approves and runs the load, one night; D-5; task 5.7).
 
 1. Agent: read the month's D1 rows written so far (account-wide, Cloudflare dashboard → D1 → Metrics, or the GraphQL Analytics API with a read-only token). In the records folder, `node synthetic-data.ts --out count --count-only` (any new empty folder under the records folder: `--out` refuses a folder that holds files) prints the estimate from the indexes of every migration on the checkout: 37,208,034 rows written at launch size with `main` at d229aa3, a ceiling that charges every index for every row; about 29.3 million are expected once partial indexes whose predicate is false are left out. Check `month so far + the printed estimate < 50,000,000` and that no other load ran this month. Otherwise stop and give Fred the number (about $1.00 per million above). Then `node synthetic-data.ts --out load-c8` in the records folder writes `load-c8/0000-setup.sql`, `0001.sql` and onward, and `load-c8/manifest.json` (6,426,009 rows in `totalsByTable`).
-2. Fred: approve the load by name with the month-so-far figure, then run it from the site checkout of the rules above (the SQL files are read by absolute path; the shell's file order is the manifest's):
+2. Fred: approve the load by name with the month-so-far figure. The load's event and ledger ids are consecutive, so nothing else may write while it runs: Fred pauses the desk and stops every agent (project and rehearsal), and nobody signs in or merges to `index` until the last file is in.
 
 ```sh
-for f in "$HOME/Library/Mobile Documents/com~apple~CloudDocs/stillalone/14-panel/launch-rehearsal/load-c8/"*.sql; do echo "$f"; npx wrangler d1 execute stillalone-production --env production --remote --yes --file "$f" || break; done
+echo on | npx wrangler secret put DESK_PAUSED --env production
 ```
 
-Expected: each file ends with Wrangler's success summary; the loop stops at the first failure (a failed part is never retried: C9 removes everything). Undo: C9 (restore to B0 and delete the new bucket keys).
+Agent: C9's live-lease query reads 0 (at most 20 minutes after the last keep). Then Fred runs the load from the site checkout of the rules above, in the manifest's file order (the SQL files are read by absolute path; the subshell stops at the first failure with a nonzero status):
+
+```sh
+(d="$HOME/Library/Mobile Documents/com~apple~CloudDocs/stillalone/14-panel/launch-rehearsal/load-c8"; for f in $(jq -r '.files[].name' "$d/manifest.json"); do npx wrangler d1 execute stillalone-production --env production --remote --yes --file "$d/$f" || { echo "failed at $f"; exit 1; }; done)
+```
+
+Expected: each file ends with Wrangler's success summary and the subshell ends with status 0. On a failure (a failed part is never retried) go straight to C9, with no measurement. Undo: C9 (restore to B0 and delete the new bucket keys). After the last file, with the desk still paused, the agent measures the minute totals (step 3); then Fred lifts the pause and starts the agents for the rest of step 3:
+
+```sh
+npx wrangler secret delete DESK_PAUSED --env production
+```
 
 3. Measure, into `docs/launch-rehearsal.md`, each figure with its source (`job_runs` holds only the last attempt, success, outcome and items changed, no duration or query count):
    - the 02:00 export: its outcome and items from its `job_runs` row; wall and CPU time from the Worker's invocation log of that cron (dashboard → Workers & Pages → `stillalone-site-production` → Observability, the 02:00 scheduled event); queries, rows read and rows written from D1's analytics for `stillalone-production` over the export's minutes (GraphQL `d1AnalyticsAdaptiveGroups`: `readQueries`, `writeQueries`, `rowsRead`, `rowsWritten`), less the same span of a quiet hour before; then the page-size decision of `docs/d1-size-and-cost.md`;
