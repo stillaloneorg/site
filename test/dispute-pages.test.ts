@@ -330,7 +330,8 @@ it("An uncertain decision that restores the published words says so, and the rec
   expect(dashboard).toContain("Published wording unchanged"); expect(dashboard).not.toContain("Awaiting publication");
   const [holder, page1] = [doc.page.split("/").slice(0, -1).join("/"), doc.page.split("/").at(-1)];
   expect(page).toContain(`href="/archive/${holder}/${page1}/l1">Back to the line`);
-  expect(page).toContain(`href="/archive/${doc.document}">Whole page`);
+  // Mutation: drop "?page=" from archiveLinks' whole (the Document page then opens its first page).
+  expect(page).toContain(`href="/archive/${doc.document}?page=${page1}">Whole page`);
 });
 it("totals publish seven dispute figures from the last 50 excluding held documents", async () => {
   await waiting(); await copies(54);

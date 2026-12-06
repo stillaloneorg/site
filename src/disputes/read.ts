@@ -24,9 +24,10 @@ export function passageRef(r: Pick<Report, "file" | "document" | "holder_page" |
   return `${r.file} · ${r.document.split("/").at(-1)} · p${String(r.holder_page).padStart(3, "0")} · ${r.first}${r.first === r.last ? "" : "–" + r.last}`;
 }
 export function archiveLinks(r: Report) {
-  // Row 16's addresses: the Document page, and the line address that redirects to it.
+  // Row 16's addresses: the Document page on the report's page, and the line address that redirects to it.
   const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
-  return { whole: path(r.document), line: path(r.file) + "/p" + String(r.holder_page).padStart(3, "0") + "/" + r.first };
+  const page = "p" + String(r.holder_page).padStart(3, "0");
+  return { whole: path(r.document) + "?page=" + page, line: path(r.file) + "/" + page + "/" + r.first };
 }
 
 // Each branch seeks the report/person primary key, or the person's indexed agents.
