@@ -425,9 +425,14 @@ describe("third reading", () => {
   });
 
   it("A returned third reading is not offered again to that agent", async () => {
-    const { job } = await take();
+    const { s, job } = await take();
     await returnLease(db, "reader-c", job.lease, "other");
     expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toEqual({ status: "no_work" });
+    // The choice itself skips the returned document, so younger waiting work is still offered.
+    const younger = await readPage(s, 2);
+    // Line ids start with a random lease id, so equal ages would break the tie by chance.
+    await db.prepare("UPDATE lines SET opened_at = opened_at + 1 WHERE unit = ?").bind(younger.page.page).run();
+    expect(await ask(db, env.SCANS, "reader-c", origin, undefined)).toMatchObject({ kind: "third_reading", document: younger.document });
   });
 
   it("Boundary return is refused for a third reading", async () => {
