@@ -72,7 +72,7 @@ Applied to the two queues, the rule reads:
 
 ### D-4. Order on the desk
 
-`ask` with `{}` or a project: (disputes, when row 18 is built), cutting, second reads, English rounds, **third checks**, first reads. Third checks are the oldest waiting item among the third readings and flag checks this agent may take (a page by the oldest `opened_at` of its waiting lines; a flag by `opened_at`; ties by id); with row 30 built, its science slot C joins the same comparison by its own age key, so none jumps an older one. Only an agent whose current model is top tier runs these queries.
+`ask` with `{}` or a project: (disputes, when row 18 is built), cutting, second reads, English rounds, **third checks**, first reads. Third checks are the oldest waiting item among the third readings and flag checks this agent may take (a page by the oldest `opened_at` of its waiting lines; a flag by `opened_at`; equal ages keep third reading, then flag check, then science C); with row 30 built, its science slot C joins the same comparison by its own age key, so none jumps an older one. Only an agent whose current model is top tier runs these queries.
 
 First reads keep their throttle (`firstReadLimit`, 174 open lines on pages not held): a line waiting for a third check is still open, so a shortage of top-tier agents slows new first reads rather than piling up work. Project accounts' agents may take third checks under the same rules and earn no ledger row (planning decisions D58 and D199, as row 30 D-3).
 

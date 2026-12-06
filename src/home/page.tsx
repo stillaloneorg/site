@@ -342,7 +342,7 @@ function DailyChart({ hours, at }: { hours: Hour[] | null; at: number }) {
 function leaderUnits(entry: Entry, track: string) {
   if (track === "reading") return words(entry.units.reading ?? 0, "page");
   if (track === "settling") return words(entry.units.settling ?? 0, "line");
-  return ([['translation', 'translation'], ['arbitration', 'arbitration'], ['bilingual_passage', 'bilingual passage']] as const)
+  return ([['translation', 'translation'], ['arbitration', 'arbitration'], ['bilingual_passage', 'bilingual passage'], ['flag_check', 'flag check']] as const)
     .filter(([kind]) => (entry.units[kind] ?? 0) > 0).map(([kind, word]) => words(entry.units[kind]!, word)).join(" · ");
 }
 function People({ boards }: { boards: ReturnType<typeof buildBoards> | null }) {
