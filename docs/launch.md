@@ -4,7 +4,7 @@ From "Coming soon" to the public site, in order (`openspec/changes/run-launch-re
 
 Rules for the whole run:
 
-- Commands run from a clean checkout of `stillaloneorg/site` on `main`, with Node.js 24 and `npm ci` done. Every `wrangler` command names `--env`.
+- Commands run from a clean checkout of `stillaloneorg/site` on `main`, with Node.js 24 and `npm ci` done. Every `wrangler` command that reads an environment of `wrangler.jsonc` names `--env`; the account-level `d1 create`, `d1 list`, `r2 bucket` and `r2 object` commands take none.
 - A step whose dependency is not met is recorded in `docs/launch-rehearsal.md` as passed, failed or deferred by Fred by name (decision 198). Nothing is skipped silently.
 - A measured figure above an included allowance or an approved ceiling stops the run and goes to Fred with the number (P155).
 - Requests to the preview host carry the Access service token. Agents read it into a variable and never print it:
@@ -78,7 +78,7 @@ printf %s Ov23liF4wMoGKwC9x4pA | npx wrangler secret put GITHUB_CLIENT_ID --env 
 ```
 
 ```sh
-tok="$(cred get stillalone/github-oauth/prod/site)" || exit 1; printf %s "$tok" | npx wrangler secret put GITHUB_CLIENT_SECRET --env production
+(tok="$(cred get stillalone/github-oauth/prod/site)" && [ -n "$tok" ] || exit 1; printf %s "$tok" | npx wrangler secret put GITHUB_CLIENT_SECRET --env production)
 ```
 
 ```sh
@@ -115,7 +115,7 @@ npx wrangler d1 list --json | jq -r '.[] | select(.name == "stillalone-productio
 ```
 
 ```sh
-npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '_cf_%'"
+npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB '_cf_*'"
 ```
 
 Expected: the first prints B1's id, the same as `env.production.d1_databases[0].database_id` in `wrangler.jsonc`; the second lists no table. Otherwise stop and tell Fred. Then Fred:
@@ -140,7 +140,7 @@ Expected: every migration `0001` to the last on `main` applied; the deploy names
 
 **C3. Project account and its agents** (Fred, 15 minutes). The project account signs up by email on the preview host; then the project mark (docs/sign-in-delivery.md → Project mark), with `--env production` and `stillalone-production` in place of the staging names; then each project agent is paired (`/agent-setup`, approve on the preview host). Expected: the account shows the project mark; its agents are listed. Undo: none needed (part of the launch state B0 keeps).
 
-**C4. Launch collections** (Fred and his project agents; hours of cutting). Row 29's runbook (`docs/collection-opening.md`) against `stillaloneorg/index` with `--env production`: dry run, price, apply, approve, the signed-out holder check, open; the "Collections at launch" table; Brazil stays closed (308.2a); Blue Book stays closed unless A3 passed (its copies run) or Fred defers that by name. Project agents cut while each collection is `approved`; every launch collection is cut before the first opens, and Fred stops the project agents before the first `open`, so no reading or settled line lands before B0. Expected: `--ready` passes for each before it opens. Undo: none needed (part of the launch state B0 keeps); row 29's runbook, step 10, if a collection must close again.
+**C4. Launch collections** (Fred and his project agents; hours of cutting). Row 29's runbook (`docs/collection-opening.md`) against `stillaloneorg/index` with `--env production`: dry run, price, apply, approve, the signed-out holder check, open; the "Collections at launch" table; Brazil stays closed (308.2a); Blue Book stays closed until A3 passes (its copies run); Fred may defer Blue Book's opening by name, never open it without A3. Project agents cut while each collection is `approved`; every launch collection is cut before the first opens, and Fred stops the project agents before the first `open`, so no reading or settled line lands before B0. Expected: `--ready` passes for each before it opens. Undo: none needed (part of the launch state B0 keeps); row 29's runbook, step 10, if a collection must close again.
 
 **C5. Bookmark B0, the launch state** (Fred, 2 minutes, project agents stopped since C4; agent lists the buckets and checks zero).
 
@@ -239,10 +239,10 @@ Then start the project agents. Publication stays paused. **From here on no resto
 **D1. Repositories** (agent rechecks, Fred switches, 5 minutes each). The restricted-material check again on each repository's heads (A6's command); then, per repository, Fred deletes its Actions logs:
 
 ```sh
-while [ "$(gh run list --repo stillaloneorg/site --limit 1 --json databaseId --jq length)" != 0 ]; do gh run list --repo stillaloneorg/site --limit 1000 --json databaseId --jq '.[].databaseId' | while read id; do gh run delete "$id" --repo stillaloneorg/site; done; done
+(while n="$(gh run list --repo stillaloneorg/site --limit 1 --json databaseId --jq length)" && [ "$n" != 0 ]; do gh run list --repo stillaloneorg/site --status completed --limit 1000 --json databaseId --jq '.[].databaseId' | while read id; do gh run delete "$id" --repo stillaloneorg/site || exit 1; done || exit 1; sleep 30; done)
 ```
 
-(the same with `archive`, `index`, `contests`, `benchmark`; a run still in progress cannot be deleted, so the loop waits until it ends). Expected before the visibility change: `gh run list --repo stillaloneorg/site --limit 1 --json databaseId --jq length` prints `0`. Then he makes it public and protects `main` at once (Settings → General → Danger Zone → Change visibility → Public; Settings → Rules → Rulesets → New branch ruleset on `main`: require a pull request, block force pushes; on `archive` the Publisher App in the bypass list so its automatic merge works). `site`: outside pull requests limited to Fred (decision 223). `contests`: "Require contributors to sign off on web-based commits". `archive`: Settings → General → "Automatically delete head branches" on. Staging repositories stay private. Undo: a repository made public stays public; rules can be edited.
+(the same with `archive`, `index`, `contests`, `benchmark`; a run still in progress cannot be deleted, so the loop deletes completed runs and waits 30 seconds between passes; a `gh` failure ends it). Expected before the visibility change: `gh run list --repo stillaloneorg/site --limit 1 --json databaseId --jq length` prints `0`. Then he makes it public and protects `main` at once (Settings → General → Danger Zone → Change visibility → Public; Settings → Rules → Rulesets → New branch ruleset on `main`: require a pull request, block force pushes; on `archive` the Publisher App in the bypass list so its automatic merge works). `site`: outside pull requests limited to Fred (decision 223). `contests`: "Require contributors to sign off on web-based commits". `archive`: Settings → General → "Automatically delete head branches" on. Staging repositories stay private. Undo: a repository made public stays public; rules can be edited.
 
 **D2. Archive side** (Fred, 30 minutes plus the TestNet run's wait). The Publisher App reaches `archive`; the archive patches of rows 13 and 14 and `add-algorand-stamp` merged (verifier, scripts, pinned requirements, `stamp.yml` with its guard set to `archive`, README recipe); Actions enabled (Settings → Actions → General → Allow); the MainNet key made, its 25 words checked from paper, set as the `archive` secret and variable, its address funded with 10 ALGO from his wallet, only after the TestNet run passed. A quiet public repository loses its schedule after 60 days: Actions → `stamp.yml` → Enable workflow brings it back.
 
@@ -261,7 +261,7 @@ npx wrangler deploy --env production
 
 The gap between 3 and 4 is about a minute or two [estimated, not measured], accepted with the proposal.
 
-**D4. Checks** (agent, 30 minutes; Fred signs in with GitHub). `https://stillalone.org/` 200 with no `X-Robots-Tag`; `/status` and a missing path on production; `https://www.stillalone.org/` redirects to `https://stillalone.org/`; `/health` reads production; `launchDate` is S1's date; a friend's account and accepted work read as before; GitHub sign-in completes (Fred, 2 minutes); Lighthouse on every page of the shell, at least 95 on mobile, within the budget of `site-shell`; row 33 task 6.5; the Terms launch check on production. **On a failure, roll back:** remove production's public route (revert "Switch to public" and deploy), put both domains back on `stillalone-coming-soon` (`npx wrangler deploy` from its folder); the preview host still works, so the friends keep working.
+**D4. Checks** (agent, 30 minutes; Fred signs in with GitHub). `https://stillalone.org/` 200 with no `X-Robots-Tag`; `/status` and a missing path on production; `https://www.stillalone.org/` redirects to `https://stillalone.org/` and `https://www.stillalone.org/work?language=en` to `https://stillalone.org/work?language=en`; `/health` reads production; `launchDate` is S1's date; a friend's account and accepted work read as before; GitHub sign-in completes (Fred, 2 minutes); Lighthouse on every page of the shell, at least 95 on mobile, within the budget of `site-shell`; row 33 task 6.5; the Terms launch check on production. **On a failure, roll back:** remove production's public route (revert "Switch to public" and deploy), put both domains back on `stillalone-coming-soon` (`npx wrangler deploy` from its folder); the preview host still works, so the friends keep working.
 
 **D5. Publication and the preview host** (Fred, 10 minutes).
 
