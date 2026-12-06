@@ -201,7 +201,7 @@ function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?
     <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
       <link rel="stylesheet" href="/assets/review/v2/review.css" />
       {science && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
-      {!flags && <script defer src="/assets/review/v3/review.js" />}
+      {!flags && <script defer src="/assets/review/v4/review.js" />}
       <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? (science ? "science" : "flags")} data-held={settle?.held || undefined}
         data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip, settle.document) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
@@ -332,13 +332,15 @@ function PageIcon() {
 
 function ScanFrame({ line, scan }: { line: OfferedLine; scan: string }) {
   const tag = `Scan · p${String(line.holder_page).padStart(3, "0")} · line ${line.line_number}`;
+  const full = line.scan_read_sha256 && line.scan_page_sha256
+    ? "/review/scan?page=" + encodeURIComponent(line.page) + "&v=" + encodeURIComponent(line.scan_sha256 ?? "") : undefined;
   return <div class={line.scan_ok && line.scan_use === "shown" ? "scan" : "scan unavailable"}>
     <span class="scan-tag">{tag}</span>
     {!line.scan_ok ? <p>The scan for this page is unavailable.</p> : line.scan_use === "holder_link" ?
       <div><p>This page's scan is on the holder's site.</p><a href={line.holder_url!} rel="noopener noreferrer" target="_blank">Open page {line.holder_page} there</a></div> : <>
-        <div class="scan-vp" id="scan" style={"--f:" + ((line.line_number - .5) / line.line_count).toFixed(3)}><img src={scan} alt="Page scan" fetchpriority="high" /></div>
+        <div class="scan-vp" id="scan" style={"--f:" + ((line.line_number - .5) / line.line_count).toFixed(3)}><img src={scan} data-full={full} alt="Page scan" fetchpriority="high" /></div>
         <span class="scan-hint">Double-click to zoom</span><div class="scan-tools">
-          <a class="tool" id="zoom-link" href={scan}><ZoomIcon /><span class="tl">Zoom</span></a>
+          <a class="tool" id="zoom-link" href={full ?? scan}><ZoomIcon /><span class="tl">Zoom</span></a>
           <button class="tool" type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false" aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span> <kbd>Z</kbd></button>
           <button class="tool" type="button" popovertarget="whole" aria-label="Whole page"><PageIcon /><span class="tl">Whole page</span></button>
         </div></>}

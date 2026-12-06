@@ -10,7 +10,7 @@ export type OfferedLine = {
   id: string; page: string; document: string; collection: string; title: string;
   file: string; holder_page: number; line_number: number; line_count: number;
   kind: "illegible" | "punct" | "word"; page_count: number; progress: { place: number; total: number };
-  scan_use: "shown" | "holder_link"; scan_sha256: string | null; scan_page_sha256: string | null; holder_url: string | null; scan_ok: boolean;
+  scan_use: "shown" | "holder_link"; scan_sha256: string | null; scan_page_sha256: string | null; scan_read_sha256: string | null; holder_url: string | null; scan_ok: boolean;
   a: Side; b: Side;
 };
 export type Offer = ({ state: "line"; line: OfferedLine } | { state: "own_work" }
@@ -165,7 +165,7 @@ async function offerLines(db: D1Database, scans: R2Bucket, ids: string[], person
 async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, Promise<unknown>>, id: string,
   person?: string): Promise<OfferedLine | null> {
   const pair = await db.prepare(`SELECT l.id, u.id AS page, u.document, u.collection, u.file, p.data ->> '$.title' AS title,
-    u.holder_page, u.scan_use, u.scan_sha256, u.scan_page_sha256, u.holder_url, ${scanKey} AS scan_key,
+    u.holder_page, u.scan_use, u.scan_sha256, u.scan_page_sha256, u.scan_read_sha256, u.holder_url, ${scanKey} AS scan_key,
     l.a_start, l.a_end, l.b_start, l.b_end, e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> u.id AS digest
     FROM lines l JOIN units u ON u.id = l.unit JOIN projects p ON p.id = u.collection
     JOIN events c ON c.id = l.comparison AND c.kind = 'items' AND c.action = 'compared'
@@ -179,7 +179,7 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     ORDER BY side.key`).bind(person ?? null, id).all<Source>();
   if (pair.results.length !== 2) return null;
   const [left, right] = pair.results;
-  const { page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256, holder_url } = left;
+  const { page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256, scan_read_sha256, holder_url } = left;
   const [a, b, scan_ok, page_count, { results: lines }] = await Promise.all([
     rawText(scans, objects, left),
     rawText(scans, objects, right),
@@ -212,7 +212,7 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
   const kind = spans.some((span, i) => span === "[illegible]" && spans[1 - i] !== "") ? "illegible"
     : punctuation.some(span => span !== "") && punctuation.every(span => /^\p{P}*$/u.test(span)) ? "punct" : "word";
   const line_count = Math.max(1, a.replace(/(?:\r\n|[\r\n])$/, "").split(/\r\n|[\r\n]/).length);
-  return { id, page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256,
+  return { id, page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256, scan_read_sha256,
     holder_url, scan_ok, line_number: first.line_number, line_count, kind, page_count: page_count!,
     progress: { place: lines.findIndex(line => line.id === id) + 1, total: lines.length }, a: first.side, b: second.side };
 }
