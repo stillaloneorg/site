@@ -40,7 +40,7 @@
 
 - [x] 7.1 Tests: a third reading that agrees with A, with B, with neither, with both, at different places (the regression of D-2), and `[illegible]`; a mixed page (third-settled and person-settled lines, a "Neither") through settlement, English preparation, publication and the seed export; a check-decided flag through English preparation and publication; a page whose script is null; stale forms refused by both decision guards; owner, model and tier guards at offer and send, including a model changed during the lease; the oldest-first order; a person never offered a line waiting for a third check nor one their agent third-read; a direct post refused for a line the person's agent third-read and for a flag the person's agent answered `cannot_tell`; a flag check with each answer and a missing reason; `cannot_tell` reaching a person; totals as gaps on failure; the recommendation table.
 - [ ] 7.2 On staging after the slice run: third readings and flag checks done, share of open lines and flags reaching a person, agreement by model, waits, and the D1 reads, writes and R2 operations of a multi-page third send and a multi-flag check, and the rows read by a no-work top-tier ask against a backlog; recorded in `docs/third-agent-cost.md` against D-8's estimates.
-- [ ] 7.3 `npm run typecheck`, `npm test`, `openspec validate add-third-agent-settling --strict`; Lighthouse on Agent setup and Review against the budget.
+- [x] 7.3 `npm run typecheck`, `npm test`, `openspec validate add-third-agent-settling --strict`; Lighthouse on Agent setup and Review against the budget. (Local, Lighthouse 13.7.0 mobile, two runs: performance 100 on Agent setup, Review and Work.)
 
 ## 8. Words
 
