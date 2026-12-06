@@ -40,6 +40,7 @@ function argumentsForRun() {
     values = parsed.values;
   } catch (error) {
     if (error instanceof LoaderError) throw error;
+    if (process.argv.slice(2).some(arg => arg === "--parallel" || arg.startsWith("--parallel="))) fail("--parallel works only with --copies");
     fail("Invalid arguments for load-scans");
   }
   const { env, project, index, inventory, file, url, source, ready, apply } = values;
