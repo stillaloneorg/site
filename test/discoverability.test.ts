@@ -1561,7 +1561,7 @@ describe("Nightly public exports", () => {
     expect(await text("llms.txt")).not.toContain("/data/us-records.csv");
   });
 
-  // Mutation: writeSitemap includes noindex browse rows, reorders documents, writes the index first, or keeps excess shards.
+  // Mutation: writeSitemap includes noindex browse rows, reorders documents, writes the index first, keeps excess shards, or leaves out a static page.
   it("Production sitemap splits documents by id writes the index last and removes excess shards", async () => {
     for (const n of [3, 1, 2]) await copy(n);
     await rebuildBrowsePages(db, S);
@@ -1579,7 +1579,7 @@ describe("Nightly public exports", () => {
     expect(pages).toContain(publicOrigin + "/archive/us-records");
     expect(pages).toContain(publicOrigin + "/sightings");
     expect(pages).not.toContain("/sightings/year/1952"); // same membership as its decade
-    for (const p of ["/", "/archive", "/work", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms"])
+    for (const p of ["/", "/archive", "/work", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
       expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc></url>`);
     expect(await bucket().head("site/sitemap-documents-8.xml")).toBeNull();
     expect(await text("sitemap.xml")).not.toContain("documents-8.xml");

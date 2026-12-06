@@ -14,7 +14,7 @@ export const urlset = (rows: Address[]) => declaration + "<urlset" + namespace +
 
 export async function pageAddresses(db: D1Database, S: number, environment: string): Promise<Address[]> {
   const origin = siteOrigin(environment);
-  const pages = new Map<string, string>(["/", "/archive", "/work", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms"].map(p => [p, ""]));
+  const pages = new Map<string, string>(["/", "/archive", "/work", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"].map(p => [p, ""]));
   const collections = await db.prepare("SELECT id FROM projects WHERE kind = 'collection' AND state IN ('open', 'paused') ORDER BY id").all<{ id: string }>();
   for (const row of collections.results) pages.set(path(row.id), "");
   const files = await db.prepare(`SELECT f.id FROM files f WHERE EXISTS (SELECT 1 FROM copies c
