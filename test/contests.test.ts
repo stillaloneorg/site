@@ -290,6 +290,24 @@ describe("3.1 Receipts", () => {
     expect((await heads(1)).at(-1)).toEqual(expect.objectContaining({ head: pull.head.sha, project: projectId, kit: kitId, observed_at: close - 60 }));
   });
 
+  // mutation: key the reread on kit names only, or keep an unchanged head's earlier project on a reread.
+  it("A kit passing to another project reclassifies a previously eligible pull request", async () => {
+    const setup = await createContest(), pull = await addEntry(setup, close - 90);
+    expect((await heads()).at(-1)).toMatchObject({ project: projectId, kit: kitId });
+    // The kit's name stays the same; only the open project that uses it changes.
+    const other = "invented-other";
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(projectId).run();
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      SELECT ?, kind, 'open', replace(data, ?, ?), "commit", changed_at FROM projects WHERE id = ?`)
+      .bind(other, projectId, other, projectId).run();
+    await db.prepare(`INSERT INTO contest_rounds (project, round, phase, close, kit_sha256, data, "commit", imported_at, refused)
+      SELECT ?, round, phase, close, kit_sha256, replace(data, ?, ?), "commit", 0, NULL FROM contest_rounds WHERE project = ?`)
+      .bind(other, projectId, other, projectId).run();
+    await sync(setup, close - 30);
+    expect(await heads()).toHaveLength(2);
+    expect((await heads()).at(-1)).toEqual(expect.objectContaining({ head: pull.head.sha, project: other, kit: kitId, observed_at: close - 30 }));
+  });
+
   // mutation: collect receipts before importing the first round in the same run.
   it("A newly imported round enables receipts in that same run", async () => {
     const setup = await createContest();

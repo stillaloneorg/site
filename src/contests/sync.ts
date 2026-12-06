@@ -145,9 +145,10 @@ async function receipts(db: D1Database, client: Client, rounds: Map<string, Save
     .all<Observation>();
   const heads = new Map(results.map(row => [row.pr, row]));
   const seen = new Set<number>();
-  // A head classified before its kit was active is never re-read by the threshold, so a new kit set reads everything.
-  const kits = JSON.stringify([...new Set(active.map(r => r.kit))].sort());
-  let newest = cursor?.kits === kits ? cursor.newest_updated_at : null;
+  // A head classified under another set of project and kit pairs is stale: a new set reads and classifies every pull request again.
+  const kits = JSON.stringify([...new Set(active.map(r => `${r.project}:${r.kit}`))].sort());
+  const reread = cursor?.kits !== kits;
+  let newest = reread ? null : cursor!.newest_updated_at;
   const threshold = newest === null ? -Infinity : Date.parse(newest) - 300_000;
   const started = Math.floor(clock() / 1000);
   let observed = started, count = 0;
@@ -171,10 +172,10 @@ async function receipts(db: D1Database, client: Client, rounds: Map<string, Save
       const state = pull.merged_at !== null ? "merged" : pull.state;
       const baseAllowed = pull.base.ref === "main" && pull.base.repo.full_name === client.repository;
       const unchanged = last && last.head === pull.head.sha && last.base === pull.base.sha && last.state === state;
-      if (unchanged && (baseAllowed ? last.project !== null : last.project === null)) continue;
+      if (!reread && unchanged && (baseAllowed ? last.project !== null : last.project === null)) continue;
       let project = last?.project ?? null, kit = last?.kit ?? null;
       // A branch can return to main at the same base SHA; an ineligible observation has no saved path.
-      if (!last || last.head !== pull.head.sha || last.base !== pull.base.sha || baseAllowed && last.project === null) {
+      if (reread || !last || last.head !== pull.head.sha || last.base !== pull.base.sha || baseAllowed && last.project === null) {
         const files = await client.compare(pull.base.sha, pull.head.sha);
         const eligible = baseAllowed && files.length === 1 ? active.find(r => files[0] === `entries/${r.kit}/detect.py`) : undefined;
         project = eligible?.project ?? null; kit = eligible?.kit ?? null;

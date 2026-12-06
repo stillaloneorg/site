@@ -38,5 +38,5 @@ CREATE INDEX contest_prs_author ON contest_prs(author_id, project);
 CREATE TABLE contest_cursor (
   id INTEGER PRIMARY KEY CHECK (id = 1), "commit" TEXT, observed_at INTEGER,
   pulls_seen_at INTEGER, pulls_started_at INTEGER, newest_updated_at TEXT,
-  kits TEXT -- JSON list of the kits the last pulls read classified for; a change forces a complete read
+  kits TEXT -- JSON list of the project:kit pairs the last pulls read classified for; a change forces a complete read and reclassification
 );
