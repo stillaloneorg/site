@@ -584,6 +584,14 @@ describe("3.2 Import", () => {
     expect(await rows("SELECT kit_commit FROM contest_kits")).toEqual([{ kit_commit: setup.kitCommit }]);
   });
 
+  // mutation: let a 404 for a pinned kit file fail the job as contest_github instead of refusing the record.
+  it("A kit file missing at the pinned commit refuses the round and a later correction imports", async () => {
+    const setup = await createContest("announced");
+    await refusedRound(setup, { ...roundFile(setup, "open"), kit_commit: "f".repeat(40) });
+    await putRound(setup, "open");
+    expect(await mirroredRound()).toMatchObject({ phase: "open", refused: null });
+  });
+
   // mutation: accept result PR numbers that are not in admitted received records.
   it("A result must belong to an admitted entry", async () => {
     await publishInvalid(value => { value.results[0].pr = 99; });

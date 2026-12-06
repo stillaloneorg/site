@@ -51,8 +51,15 @@ export async function contestClient(env: Environment, fetchFn = fetch) {
       return data.files.map(f => f.filename);
     },
     async file(commit: string, path: string) {
-      const data = await (await client.read(`contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(commit)}`))
-        .json<{ type: string; encoding: string; content: string }>();
+      let response: Response;
+      try {
+        response = await client.read(`contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(commit)}`);
+      } catch (error) {
+        // A file missing at a pinned commit is the record's fault and never changes; other failures stay retryable.
+        if (error instanceof Error && error.message.endsWith(" HTTP 404")) throw new Error("contest_invalid");
+        throw error;
+      }
+      const data = await response.json<{ type: string; encoding: string; content: string }>();
       if (data.type !== "file" || data.encoding !== "base64" || typeof data.content !== "string") throw new Error("contest_github");
       return Uint8Array.from(atob(data.content), c => c.charCodeAt(0));
     },
