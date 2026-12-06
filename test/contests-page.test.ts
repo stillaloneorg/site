@@ -669,6 +669,15 @@ describe("3.5 Entry rows", () => {
 });
 
 describe("3.6 Standings and past rounds", () => {
+  // mutation: drop a saved scored copy from the page and the chart once a later correction is refused.
+  it("A refused correction keeps the last valid standings and chart with the refusal notice", async () => {
+    await scored();
+    await db.prepare("UPDATE contest_rounds SET refused = 'contest_invalid' WHERE project = ? AND round = 1").bind(projectId).run();
+    const html = await page();
+    expect((await strip(html)).text).toContain("Round information is unavailable.");
+    expect((await boardRows(html)).length).toBeGreaterThan(0);
+    expect((await request(chartUrl)).status).toBe(200);
+  });
   // mutation: suppress a single volunteer's board, split it into two tables or omit the champion tag or entry counts.
   it("One scored volunteer has a captioned board and its real place", async () => {
     await seed("scored"); await only([1]); const html = await page(), ranked = await boardRows(html);

@@ -76,7 +76,7 @@ export function RoundStrip({ project, strip, kit, rounds, at }: { project: Conte
   const error = !strip || strip.refused ? "Round information is unavailable." : round && round.kit_sha256 !== project.data.kit?.sha256
     ? "The published kit does not match the approved kit." : round && !kit ? "Kit information is unavailable." : null;
   const phase = error ? "—" : contestPhase(project, strip, at), entering = !error && contestTakingEntries(project, strip, at);
-  const last = rounds?.find(s => s.value.phase === "scored" && !s.refused && s.value.round !== round?.round);
+  const last = rounds?.find(s => s.value.phase === "scored" && s.value.round !== round?.round);
   const waiting = phase === "Intake paused" || phase === "Scoring paused";
   return <section class="bd rs" aria-label="Round"><div class="rs-top"><div><p class="rs-ph"><span class={"tag " + (entering ? "t-contest" : phase === "Round scored" ? "t-scored" : "t-paused")}>{phase}</span>
     {round && <span class="rs-rd">Round {round.round}</span>}</p>
@@ -285,7 +285,7 @@ export function ContestChecking({ batches }: { batches: Batch[] | null }) {
   </div></section>;
 }
 function PastRounds({ rounds, pinned }: { rounds: SavedRound[] | null; pinned: boolean }) {
-  const scored = rounds?.filter(saved => saved.value.phase === "scored" && !saved.refused).sort((a, b) => a.value.round - b.value.round);
+  const scored = rounds?.filter(saved => saved.value.phase === "scored").sort((a, b) => a.value.round - b.value.round);
   const groups = [...new Set(scored?.map(saved => saved.value.kit_sha256))];
   return <section class="csec" id="past"><div class="cs-h"><div class="cs-hl"><h2>Past rounds</h2>
     {scored && <p class="cs-sub">{scored.length} {scored.length === 1 ? "past round" : "past rounds"}</p>}</div></div><div class="bd">
@@ -320,7 +320,7 @@ export function ContestBody({ project, strip, kit, rows, rounds, history, batche
   history: HistoryRead | null; batches: Batch[] | null; at: number; selectedRound?: number; selectedEntry?: number; page?: number; heading?: "h1" | "h2" | "h3";
 }) {
   const round = strip?.round ?? null;
-  const scored = rounds?.find(saved => saved.value.phase === "scored" && !saved.refused && saved.value.round === (selectedRound ?? round?.round));
+  const scored = rounds?.find(saved => saved.value.phase === "scored" && saved.value.round === (selectedRound ?? round?.round));
   const mismatch = !!round && round.kit_sha256 !== project.data.kit?.sha256;
   const disabled = strip === null || !!strip.refused || mismatch || !!round && !kit;
   const art = collectionArt(project.id);
@@ -334,7 +334,7 @@ export function ContestBody({ project, strip, kit, rows, rounds, history, batche
     <ContestHistory history={history} round={round} rounds={rounds} kit={kit} page={page} project={project.id} />
     <ContestChecking batches={batches} /><PastRounds rounds={rounds} pinned={!!round} />
     <HowToEnter project={project} round={round} entering={!disabled && contestTakingEntries(project, strip, at)} disabled={disabled} />
-    {round && kit && <KitRules kit={kit} round={selectedRound && scored ? scored.value : round} champion={rounds?.find(saved => saved.value.phase === "scored" && !saved.refused && saved.value.kit_sha256 === (selectedRound && scored ? scored.value : round).kit_sha256)} />}
+    {round && kit && <KitRules kit={kit} round={selectedRound && scored ? scored.value : round} champion={rounds?.find(saved => saved.value.phase === "scored" && saved.value.kit_sha256 === (selectedRound && scored ? scored.value : round).kit_sha256)} />}
   </div>;
 }
 export const contestCache: MiddlewareHandler<AccountEnv> = async (c, next) => {
@@ -351,7 +351,7 @@ export async function contestPage(c: Context<AccountEnv>) {
   const [strip, rows, rounds, history, batches] = await Promise.all([readStrip(c.env.DB, id), readEntries(c.env.DB, id), readStandings(c.env.DB, id),
     readHistory(c.env.DB, id, c.var.person?.id ?? null, author, page), readCandidates(c.env.DB, id)]);
   const selectedRound = /^\d+$/.test(c.req.query("round") ?? "") ? Number(c.req.query("round")) : undefined;
-  const kitRound = rounds?.find(saved => saved.value.round === selectedRound && saved.value.phase === "scored" && !saved.refused)?.value ?? strip?.round;
+  const kitRound = rounds?.find(saved => saved.value.round === selectedRound && saved.value.phase === "scored")?.value ?? strip?.round;
   const kit = kitRound ? await readKit(c.env.DB, id, kitRound.kit_commit) : null;
   const selectedEntry = /^[1-9]\d*$/.test(c.req.query("entry") ?? "") ? Number(c.req.query("entry")) : undefined;
   const person = c.var.person;
@@ -366,7 +366,7 @@ export async function contestChart(c: Context<AccountEnv>) {
   if (!file || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) return notFoundHandler(c);
   const project = await readProject(c.env.DB, id);
   if (!project) return notFoundHandler(c);
-  const rounds = await readStandings(c.env.DB, id), saved = rounds?.find(saved => saved.value.round === Number(file[1]) && saved.value.phase === "scored" && !saved.refused);
+  const rounds = await readStandings(c.env.DB, id), saved = rounds?.find(saved => saved.value.round === Number(file[1]) && saved.value.phase === "scored");
   if (!saved || !saved.value.standings?.ranked.length) return notFoundHandler(c);
   // Read the versioned same-origin assets, as Benchmark does. No GitHub or external request.
   const styles = await Promise.all(["/assets/v5/tokens.css", "/assets/contests/v1/contests.css"].map(async path => {
@@ -400,7 +400,7 @@ export function ContestSlotCard({ slot, at }: { slot: ContestSlot; at: number })
     {(!slot.strip || slot.strip.refused) && <p class="na">Round information is unavailable.</p>}{slot.strip?.round && slot.strip.round.kit_sha256 !== slot.project.data.kit?.sha256 && <p class="na">The published kit does not match the approved kit.</p>}<a class="link-arrow" href={contestUrl(slot.project.id)}>View contest</a></div></article>;
 }
 export function ContestWorkRow({ slot, at, open }: { slot: ContestSlot; at: number; open: boolean }) {
-  const saved = slot.standings?.find(saved => saved.value.phase === "scored" && !saved.refused), ranked = saved?.value.standings?.ranked;
+  const saved = slot.standings?.find(saved => saved.value.phase === "scored"), ranked = saved?.value.standings?.ranked;
   return <li class="br" id={`r-${slot.project.id}`}><details open={open}><summary class="br-main"><div class="c-id"><p class="eb">Detector contest</p><span class="nm-btn">{slot.project.data.title}<Chevron /></span><p class="hold">{slot.strip?.round ? `Round ${slot.strip.round.round}` : slot.strip ? "No round open yet." : ""}</p></div>
     <div class="fg"><span class="n">{slot.strip?.received ?? "—"}</span><span class="u">{slot.strip?.received === 1 ? "entry" : "entries"}</span></div><div class="c-go"><span class="tag">{contestPhase(slot.project, slot.strip, at)}</span></div></summary>
     <div class="xb"><p><ContestClose strip={slot.strip} at={at} /></p>{(!slot.strip || slot.strip.refused) && <p>Round information is unavailable.</p>}<div class="xcols"><div class="how"><h3>How a round works</h3><p>Programs are scored on a fresh hidden set made after entries close.</p>
