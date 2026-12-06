@@ -1,5 +1,5 @@
 import { now } from "../accounts/session";
-import { topTierSql } from "../science/rule";
+import { thirdAgentSql } from "../science/rule";
 import { pointsPerUnit } from "./accept";
 import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live, refusedGuard, type LeaseFailure } from "./leases";
 import { effectiveTeam } from "./people";
@@ -7,11 +7,7 @@ import { englishSourceUnchanged, readSource, readTranslation } from "./translati
 import { write } from "./write";
 
 export type FlagCheckChoice = { collection: string; document: string; round: string; opened_at: number };
-const earlierOwner = `EXISTS (SELECT 1 FROM events earlier JOIN agents reader ON reader.id = earlier.agent
-  WHERE earlier.id IN (e.translation_a, e.translation_b, e.arbitration) AND reader.owner = a.owner)`;
-const earlierModel = `EXISTS (SELECT 1 FROM events earlier
-  WHERE earlier.id IN (e.translation_a, e.translation_b, e.arbitration) AND lower(earlier.model) = lower(a.model))`;
-const modelAllowed = `${topTierSql("a.model")} AND NOT (${earlierModel})`;
+const { sameOwner: earlierOwner, modelAllowed } = thirdAgentSql("a", ["e.translation_a", "e.translation_b", "e.arbitration"]);
 const roundAvailable = `e.arbitration IS NOT NULL AND e.ready_at IS NULL AND e.pages IS NOT NULL
   AND ${englishSourceUnchanged}`;
 const notReturned = `NOT EXISTS (SELECT 1 FROM leases r JOIN events ended

@@ -8,6 +8,18 @@ export function topTier(model: string | null): boolean {
 export const topTierSql: (column: string) => string = column =>
   `lower(${column}) IN (${topTierModels.map(id => `'${id}'`).join(",")})`;
 
+// The owner and model halves of thirdEligible over recorded work. agent is the SQL alias of the agents row
+// and earlier lists the event-id columns of the earlier work; both are trusted SQL supplied by code.
+// Current owners include removed agents. Models come from the immutable work events.
+export function thirdAgentSql(agent: string, earlier: string[]): { sameOwner: string; modelAllowed: string } {
+  const ids = earlier.join(", ");
+  const sameOwner = `EXISTS (SELECT 1 FROM events earlier JOIN agents reader ON reader.id = earlier.agent
+  WHERE earlier.id IN (${ids}) AND reader.owner = ${agent}.owner)`;
+  const sameModel = `EXISTS (SELECT 1 FROM events earlier
+  WHERE earlier.id IN (${ids}) AND lower(earlier.model) = lower(${agent}.model))`;
+  return { sameOwner, modelAllowed: `${topTierSql(`${agent}.model`)} AND NOT (${sameModel})` };
+}
+
 type Check = { owner: string; family: string; model: string | null };
 
 export function thirdEligible(c: Check, first: Check, second: Check): boolean {

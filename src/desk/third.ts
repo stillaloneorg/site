@@ -1,5 +1,5 @@
 import { hash, now } from "../accounts/session";
-import { topTierSql } from "../science/rule";
+import { thirdAgentSql, topTierSql } from "../science/rule";
 import { rule, tokens, script, compare, type Item, type Token } from "./compare";
 import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live,
   readable, readingTextSource, refusedGuard, scanChanged } from "./leases";
@@ -54,12 +54,7 @@ export function thirdOutcome(a: string, b: string, c: string, lines: Item[]): ("
   });
 }
 
-// Current owners include removed agents. Models come from the immutable work events.
-const earlierOwner = `EXISTS (SELECT 1 FROM events earlier JOIN agents reader ON reader.id = earlier.agent
-  WHERE earlier.id IN (u.reading_a, u.reading_b) AND reader.owner = a.owner)`;
-const earlierModel = `EXISTS (SELECT 1 FROM events earlier
-  WHERE earlier.id IN (u.reading_a, u.reading_b) AND lower(earlier.model) = lower(a.model))`;
-const modelAllowed = `${topTierSql("a.model")} AND NOT (${earlierModel})`;
+const { sameOwner: earlierOwner, modelAllowed } = thirdAgentSql("a", ["u.reading_a", "u.reading_b"]);
 const pairedLine = `ln.comparison IS NOT NULL AND ln.a_start IS NOT NULL AND ln.a_end IS NOT NULL
   AND ln.b_start IS NOT NULL AND ln.b_end IS NOT NULL`;
 const candidate = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND u.reading_c IS NULL
