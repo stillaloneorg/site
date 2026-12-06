@@ -288,13 +288,31 @@ test("W3 whole document and every-page selection delete every document file", ()
   for (const scope of ["document", "pages"] as const) {
     const result = buildWithdrawal(archiveFiles(), scope, ["p001", "p002", "p003"], 2, date);
     assert.equal(result.scope, "document");
-    assert.deepEqual(Object.keys(result.files).sort(), ["d001.audit.json", "d001.en.md", "d001.md", "d001.raw-1.md", "d001.raw-2.md", "file.yaml"]);
+    assert.deepEqual(Object.keys(result.files).sort(), ["d001.audit.json", "d001.description.md", "d001.en.md", "d001.md", "d001.raw-1.md", "d001.raw-2.md", "file.yaml"]);
     for (const [name, bytes] of Object.entries(result.files)) if (name !== "file.yaml") assert.equal(bytes, null);
     const yaml = JSON.parse(result.files["file.yaml"]!.toString());
     assert.ok(yaml.pages.slice(0, 3).every((p: any) => p.text === "withdrawn"));
     assert.deepEqual(yaml.withdrawals[0].pages, ["p001", "p002", "p003"]);
     assert.equal(yaml.pages[3].text, "publish");
   }
+});
+
+// mutation: drop .description.md from the withdrawn suffixes.
+test("W18 a whole-document withdrawal deletes its description file", () => {
+  const files = { ...archiveFiles(), "d001.description.md": Buffer.from("Invented description\n") };
+  const result = buildWithdrawal(files, "document", [], 2, date);
+  assert.equal(result.files["d001.description.md"], null);
+});
+
+// mutation: keep the description file on a page withdrawal.
+test("W19 a page withdrawal deletes the description file and finish checks its absence", async t => {
+  const f = await fixture(t);
+  writeFileSync(join(f.work, folder, "d001.description.md"), "Invented description\n");
+  git(f.work, "add", "."); git(f.work, "commit", "-s", "-m", "Invented description"); git(f.work, "push", "origin", "main");
+  const commit = await f.merge();
+  assert.equal(git(f.archive, "ls-tree", "--name-only", commit, folder + "/d001.description.md"), "");
+  const result = await f.run("finish", ["--pr", "1"]); assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Withdrawal verified/);
 });
 
 // mutation: always choose revision 2.
@@ -339,7 +357,7 @@ test("W7 prepare pushes exact signed tree and reuses its PR", async t => {
   const f = await fixture(t), result = await f.prepare(); assert.equal(result.code, 0, result.stderr);
   assert.match(result.stdout, /Awaiting approval\nhttps:/);
   const expected = buildWithdrawal(archiveFiles(), "pages", ["p002"], 2, new Date().toISOString().slice(0, 10));
-  for (const [name, bytes] of Object.entries(expected.files)) assert.deepEqual(execFileSync("git", ["-C", f.archive, "show", `${branch}:${folder}/${name}`]), bytes);
+  for (const [name, bytes] of Object.entries(expected.files)) if (bytes !== null) assert.deepEqual(execFileSync("git", ["-C", f.archive, "show", `${branch}:${folder}/${name}`]), bytes);
   assert.match(git(f.archive, "show", "-s", "--format=%B", branch), /Signed-off-by: Fixture Operator/);
   assert.ok(f.calls().some(a => a[0] === "gh" && a.includes(`Withdraw ${document} r2`)));
   const before = git(f.archive, "rev-parse", branch), pushes = f.calls().filter(a => a.includes("push")).length;
