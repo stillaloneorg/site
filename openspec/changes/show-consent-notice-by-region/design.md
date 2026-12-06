@@ -61,6 +61,8 @@ function on(name) {
 
 `beginGa`, `beginClarity` and `withdraw` call `on()` where they called `granted()`. Without the change, `withdraw` would reload an undecided visitor's tab on every `visibilitychange`, because the cookie never reads `granted`. A test pins this.
 
+The default applies only in the top window (`window.top === window.self`). In a cross-site frame the browser withholds the `SameSite=Lax` choice cookies from both the request and the page, so a visitor's decline would be invisible; there a tool starts only on `granted` (Codex Astra build review).
+
 The server adds `data-default="on"` only outside the consent regions, on the 200 loader and on the error-page loader. The asset rule in `CLAUDE.md` requires a new path. `v1` and `v2` stay, so pages cached with them keep working.
 
 Rejected:

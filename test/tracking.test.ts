@@ -372,12 +372,14 @@ function fakePage(input: {
   };
   const window: any = {
     location,
+    get self() { return window; },
     addEventListener(type: string, fn: (event?: unknown) => void) { (onWindow[type] ??= []).push(fn); },
     requestAnimationFrame(fn: (time: number) => void) {
       frames.push(fn);
       return frames.length;
     },
   };
+  window.top = window;
   Object.defineProperty(window, "dataLayer", {
     configurable: true,
     enumerable: true,
@@ -657,6 +659,12 @@ describe("row 33: tracking and consent", () => {
       expect(pageText(html)).toContain("On an error page Google receives only “/404” or “/500”, never the address you typed, and nothing is recorded.");
       expect(pageText(html)).not.toContain("this page and error pages send nothing");
       expect(pageText(html)).toContain(regionParagraph);
+      for (const sentence of [
+        "Set by Google Analytics, only while page counting is on:",
+        "Set by Microsoft Clarity, only while recordings are on:",
+        "While page counting is on, this site counts page views with Google Analytics 4 (Google).",
+        "While recordings are on, Microsoft Clarity records how the page is laid out",
+      ]) expect(pageText(html)).toContain(sentence);
       expect(pageText(html)).not.toMatch(/if you allow (page counting|recordings)/i);
       const forms = await pieces(html, 'section#privacy form[method="post"][action="/terms"]');
       expect(forms).toHaveLength(2);
@@ -751,6 +759,11 @@ describe("row 33: tracking and consent", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
       await expectNothing(response, "/sign-in/confirm");
+      if (!cookie) {
+        const fromBrazil = await app.request(requestFrom(confirm, "BR", browser.cookie("__Host-sa_link")), undefined, env);
+        expect(fromBrazil.status).toBe(200);
+        await expectNothing(fromBrazil, "/sign-in/confirm BR");
+      }
 
       const pairing = await app.request(origin + "/agents/pair", {
         method: "POST",
@@ -784,6 +797,12 @@ describe("row 33: tracking and consent", () => {
           expect(posted.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
         }
         await expectNothing(posted, "POST " + path);
+        if (!cookie) {
+          const fromBrazil = await app.request(new Request(origin + path, {
+            method: "POST", headers, body: new URLSearchParams({ email: "x@example.org" }), cf: { country: "BR" },
+          } as RequestInit), undefined, env);
+          await expectNothing(fromBrazil, "POST " + path + " BR");
+        }
       }
     }
   });
@@ -1361,7 +1380,12 @@ describe("consent regions", () => {
   });
 
   it("Consent regions and unknown countries are asked first", async () => {
-    for (const country of ["DE", "FR", "GB", "CH", "NO", "RE", "SJ", "XX", "T1", undefined]) {
+    // The approved list, spelled out, so dropping a code fails here.
+    const consentCountries = [
+      "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT",
+      "NL", "PL", "PT", "RO", "SE", "SI", "SK", "AX", "GF", "GP", "MF", "MQ", "RE", "YT", "IS", "LI", "NO", "GB", "CH", "SJ",
+    ];
+    for (const country of [...consentCountries, "XX", "T1", "de", undefined]) {
       const label = country ?? "no cf";
       const asked = await (await get("/about", undefined, { country })).text();
       await expectNotice(asked, ["analytics", "recordings"], "/about");
@@ -1462,6 +1486,21 @@ describe("consent regions", () => {
       expect(page.appended).toHaveLength(0);
       expect(page.log).toEqual([]);
     }
+  });
+
+  it("A framed page outside the consent regions starts nothing by default", async () => {
+    const framed = fakePage(undecidedAbout);
+    framed.window.top = {};
+    await start(framed);
+    expect(framed.appended).toHaveLength(0);
+    expect(framed.log).toEqual([]);
+    const granted = fakePage({ ...undecidedAbout, cookie: grantedBoth });
+    granted.window.top = {};
+    await start(granted);
+    expect(granted.appended.map(el => el.src)).toEqual([
+      "https://www.googletagmanager.com/gtag/js?id=G-TEST123",
+      "https://www.clarity.ms/tag/clarity-test",
+    ]);
   });
 
   it("An undecided tab outside the consent regions is not reloaded", async () => {

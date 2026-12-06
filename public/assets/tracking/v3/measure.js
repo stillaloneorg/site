@@ -7,7 +7,8 @@
   var labelled = typeof label === "string" && route === undefined;
   var ga = current.dataset.ga;
   var clarityId = current.dataset.clarity;
-  var byDefault = current.dataset.default === "on";
+  // In a frame the first-party choice cookies may be withheld, so a decline could not be seen.
+  var byDefault = current.dataset.default === "on" && window.top === window.self;
   var armed = false;
   var started = false;
 

@@ -27,7 +27,7 @@ Writer: the executor the integrator names at build time. Every commit carries `S
 - **Files:** `src/tracking/consent.tsx`, `public/assets/tracking/v3/measure.js` (new; `v1` and `v2` untouched), `src/pages/terms.tsx` (four sentences, D-5).
 
 - [x] 4.1 Add the country constant and `consentRegion()` (D-1); the *on* rule in the middleware's loop; `data-default="on"` on both loader tags outside the consent regions; the tag points to `v3` (D-2)
-- [x] 4.2 Write `v3/measure.js` as `v2` plus `on()` used by `beginGa`, `beginClarity` and `withdraw` (D-3); record its raw and gzip bytes against `v2` (measured 2026-12-06: `v2` 3,318 raw / 1,311 gzip -9; `v3` 3,507 / 1,393, +82 bytes gzipped)
+- [x] 4.2 Write `v3/measure.js` as `v2` plus `on()` used by `beginGa`, `beginClarity` and `withdraw` (D-3); record its raw and gzip bytes against `v2` (measured 2026-12-06: `v2` 3,318 raw / 1,311 gzip -9; `v3` 3,633 / 1,451, +140 bytes gzipped, after the frame guard from review)
 - [x] 4.3 `CookieChoices`: the region paragraph (only when a tool is configured) and the "on until you decline" state line; `terms.tsx`: the four sentences, exactly as approved
 - [ ] 4.4 `npm run typecheck`, `npm test` (through the lock wrapper), `openspec validate show-consent-notice-by-region --strict`
 

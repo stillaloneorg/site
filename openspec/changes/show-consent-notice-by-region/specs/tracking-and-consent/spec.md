@@ -176,7 +176,7 @@ It SHALL keep the film paragraph, which says the poster is local and Play loads 
 - **AND** each says that the page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool, and that an error page gives Google only “/404” or “/500”
 
 ### Requirement: The loader starts each granted tool after paint
-`measure.js` SHALL wait for the page's `load` event and two animation frames, which do not run in a hidden tab, and SHALL run once. It SHALL stop if `location.pathname` differs from `data-route`. When the loader carries `data-label` and no `data-route`, it SHALL skip that check, GA4 SHALL receive the label in place of a route, and Clarity SHALL NOT start. For each tool with an attribute, it SHALL recheck that tool's own cookie in `document.cookie` immediately before starting it, and skip that tool unless it reads `granted` or, when the loader carries `data-default="on"`, unless it does not read `denied`.
+`measure.js` SHALL wait for the page's `load` event and two animation frames, which do not run in a hidden tab, and SHALL run once. It SHALL stop if `location.pathname` differs from `data-route`. When the loader carries `data-label` and no `data-route`, it SHALL skip that check, GA4 SHALL receive the label in place of a route, and Clarity SHALL NOT start. For each tool with an attribute, it SHALL recheck that tool's own cookie in `document.cookie` immediately before starting it, and skip that tool unless it reads `granted` or, when the loader carries `data-default="on"` and the page is not inside a frame, unless it does not read `denied`.
 
 For GA4 it SHALL configure GA4 once and only then append Google's `gtag.js` for `data-ga`, with:
 
@@ -227,6 +227,12 @@ After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, e
 - **AND** with `__Host-sa_analytics=denied` by the second frame, no Google script is appended and Clarity still starts
 - **AND** with both cookies `denied`, nothing is pushed or appended
 - **AND** without `data-default` and with no choice cookie, nothing is pushed or appended
+
+#### Scenario: A framed page outside the consent regions starts nothing by default
+- **GIVEN** `measure.js` with `data-route="/about"`, `data-ga`, `data-clarity` and `data-default="on"`, in a window whose `top` is not itself, with no choice cookie
+- **WHEN** `load` fires and two frames pass
+- **THEN** nothing is pushed or appended
+- **AND** with both cookies `granted`, GA4 and Clarity start as on any page
 
 #### Scenario: An undecided tab outside the consent regions is not reloaded
 - **GIVEN** the loader with `data-default="on"` has started Clarity with no recordings cookie
