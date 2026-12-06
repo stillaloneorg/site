@@ -137,7 +137,8 @@ async function receipts(db: D1Database, client: Client, rounds: Map<string, Save
   for (const saved of rounds.values()) {
     if (!latest.has(saved.project) || latest.get(saved.project)!.round < saved.round) latest.set(saved.project, JSON.parse(saved.data));
   }
-  const active = [...latest.values()].filter(r => projects.get(r.project)?.state === "open" && ["announced", "open"].includes(r.phase));
+  // Poll while an open project has a mirrored round; the freeze's window decides which round a head belongs to.
+  const active = [...latest.values()].filter(r => projects.get(r.project)?.state === "open");
   if (!active.length) return 0;
   const { results } = await db.prepare(`SELECT h.* FROM contest_heads h
     WHERE h.id = (SELECT last.id FROM contest_heads last WHERE last.pr = h.pr ORDER BY last.observed_at DESC, last.id DESC LIMIT 1)`)

@@ -270,6 +270,15 @@ describe("3.1 Receipts", () => {
     expect(await rows("SELECT * FROM contest_heads")).toEqual([]);
   });
 
+  // mutation: read pull requests only while the latest round is announced or open.
+  it("A head pushed while the round is being prepared is observed in that minute", async () => {
+    const setup = await frozenContest("preparing"), pull = setup.gh.pulls.get(1)!;
+    pull.head.sha = "a".repeat(40); pull.updated_at = "2026-12-07T00:10:00Z";
+    setup.gh.changedFiles(pull, [`entries/${kitId}/detect.py`]);
+    await sync(setup, close + 600);
+    expect((await heads(1)).at(-1)).toEqual(expect.objectContaining({ head: "a".repeat(40), project: projectId, kit: kitId, observed_at: close + 600 }));
+  });
+
   // mutation: collect receipts before importing the first round in the same run.
   it("A newly imported round enables receipts in that same run", async () => {
     const setup = await createContest();
