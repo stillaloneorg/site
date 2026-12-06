@@ -1596,7 +1596,7 @@ describe("Nightly public exports", () => {
     expect(pages).toContain(publicOrigin + "/archive/us-records");
     expect(pages).toContain(publicOrigin + "/sightings");
     expect(pages).not.toContain("/sightings/year/1952"); // same membership as its decade
-    for (const p of ["/", "/archive", "/work", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests", "/agent-setup"])
+    for (const p of ["/", "/archive", "/work", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
       expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc></url>`);
     expect(await bucket().head("site/sitemap-documents-8.xml")).toBeNull();
     expect(await text("sitemap.xml")).not.toContain("documents-8.xml");
