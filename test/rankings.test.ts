@@ -365,13 +365,13 @@ it("The finder and You distinguish no place, unknown identity and a failed read"
 it("Only opened kinds contribute to Overall and open their boards", async () => {
   await denmarkExample();
   const kept = await read(at);
-  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage", "check", "science_decision"]);
+  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage", "check", "science_decision", "dispute_review", "dispute_accepted"]);
   const launch = buildBoards(kept, people);
   expect(launch.map(b => [b.id, b.title, b.open])).toEqual([
     ["overall", "Overall", true], ["reading", "Reading", true], ["settling", "Settling", true],
     ["translating", "Translating", true], ["side_track", "Side track", true],
   ]);
-  expect(scores(launch, "overall")).toEqual([["@alice", 15], ["@blair", 10]]);
+  expect(scores(launch, "overall")).toEqual([["@alice", 25], ["@blair", 10]]);
   expect(scores(launch, "side_track")).toEqual([["@alice", 5]]);
   const opened = buildBoards(kept, people, everyKind);
   expect(opened.every(b => b.open)).toBe(true);
@@ -391,8 +391,8 @@ it("The lookup returns status, UTC season, observation time and scope URL", asyn
   const defaultUrl = "/rankings";
   expect(await placing(db, { ...query, person: "reader-a" })).toEqual({
     ...observed, status: "placed", url: defaultUrl,
-    boards: { overall: { place: 1, points: 15 }, reading: { place: 1, points: 10 }, side_track: { place: 1, points: 5 } },
-    kinds: { reading: { points: 10, units: 1 }, check: { points: 5, units: 1 } },
+    boards: { overall: { place: 1, points: 25 }, reading: { place: 1, points: 10 }, side_track: { place: 1, points: 5 } },
+    kinds: { reading: { points: 10, units: 1 }, dispute_review: { points: 10, units: 1 }, check: { points: 5, units: 1 } },
   });
   const teamQuery = { ...query, period: "all", collection: "denmark", opened: everyKind } as const;
   const url = "/rankings?view=teams&period=all&collection=denmark";
