@@ -407,6 +407,20 @@ it("bars the source page's reading owners from an English report", async () => {
   }
 });
 
+it("bars the owner of a flag check that could not tell from an English report", async () => {
+  const english = await published(environment, "pt", "english");
+  await person("owner-c");
+  await fixtures().agent("checker-c", "owner-c", "gpt", topTierModels[0]);
+  await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, family, model, item, ref, detail)
+    SELECT 115, 'work', 'flag_check', 'check-c:' || f.id, 'owner-c', 'checker-c', 'gpt', ?, CAST(f.id AS TEXT), f.round,
+      json_object('result', 'passed_checks', 'answer', 'cannot_tell', 'reason', 'The original allows both.')
+    FROM flags f WHERE f.collection = 'english'`).bind(topTierModels[0]).run();
+  await db.exec("UPDATE flags SET third = (SELECT id FROM events WHERE idem_key = 'check-c:' || flags.id) WHERE collection = 'english'");
+  expect(await file({ ...english, side: "english", kind: "meaning" })).toMatchObject({ status: "filed", report: "D-0002" });
+  expect(await rows("SELECT person, agent FROM dispute_people WHERE dispute = 2 AND role = 'worked' AND person = 'owner-c'"))
+    .toEqual([{ person: "owner-c", agent: "checker-c" }]);
+});
+
 it("looks up no vote while open and the public page's facts after the close", async () => {
   const lookup = async () => (await app.request(origin + "/desk/dispute?report=D-0001",
     { headers: { Authorization: "Bearer " + keys[0] } }, environment)).json<Record<string, unknown>>();

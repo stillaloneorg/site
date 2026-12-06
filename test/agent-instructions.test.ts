@@ -158,7 +158,7 @@ it("The file names the three dispute review models", async () => {
 it("Science instructions name Version 12 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
   expect(file.split("\n")[1]).toBe("Version: 13");
-  const science = file.split("15. Science checks\n")[1];
+  const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
     expect(science.replace(/\s+/g, " ")).toContain(fact);

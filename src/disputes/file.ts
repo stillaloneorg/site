@@ -173,6 +173,14 @@ export async function fileReport(db: D1Database, scans: R2Bucket, filer: Filer, 
         if (!worker.person) return { status: "provenance" } as const;
         people.push({ person: worker.person, role: "worked", agent: worker.agent ?? null });
       }
+      // A flag check that could not tell (row 29) worked on the block too; its event names the owner.
+      const check = evidence.decision?.check;
+      if (check) {
+        const checker = await db.prepare("SELECT person FROM events WHERE id = ? AND kind = 'work' AND action = 'flag_check'")
+          .bind(check.event).first<string>("person");
+        if (!checker) return { status: "provenance" } as const;
+        people.push({ person: checker, role: "worked", agent: check.agent });
+      }
     }
     for (const previous of earlierReports) {
       const { results } = await db.prepare(`SELECT person, agent FROM dispute_people
