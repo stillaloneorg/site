@@ -73,3 +73,7 @@ Measured on 2026-12-04 in the local Workers test pool with a throwaway test that
 - Task 6.4: authenticated mobile Lighthouse on staging with the largest page image (performance, LCP, CLS); the scan's bytes and transfer time cold and for a second line of the same page; zoom and the readings with scripts off.
 - D1 time of the ranking query on staging at a realistic number of open lines.
 - Section 8: the staging run and its aggregate cost note (seconds per line, lines per page, queue order, credit).
+
+## Third checks (row 29)
+
+Since row 29 Review offers only lines whose third check is done (`third IS NOT NULL`), through the partial index `lines_people_collection` (migration `0022`). With half of the open lines still waiting for a third check, a signed-in offer over all collections reads 6,553 rows at 1,000 open lines and 64,373 at 10,000, about 13 rows per line waiting for a person as above; signed out the walk reads 621 and 1,741 rows [measured: `docs/third-agent-cost.md`]. Lines waiting for a third check add no rows to these walks.
