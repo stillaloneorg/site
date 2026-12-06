@@ -296,8 +296,7 @@ async function signedOutMember() {
 describe("GitHub sign-in", () => {
   it("An email account signs in with GitHub and lands in the same account", async () => {
     const person = await signedOutMember();
-    // Stored version 0 versus current version 1 stands in for version 1 versus 2.
-    await env.DB.prepare("UPDATE people SET terms_version = '0' WHERE id = ?").bind(person).run();
+    await env.DB.prepare("UPDATE people SET terms_version = '1' WHERE id = ?").bind(person).run();
     const emails = [verified(email)];
     fakeGitHub({ id: 1, emails });
     const callback = await githubSignIn(browser);
@@ -420,7 +419,7 @@ async function protectedPage(cookie: string) {
 }
 
 async function olderTermsForm(person: string, client: Device, address: string) {
-  await env.DB.prepare("UPDATE people SET terms_version = '0' WHERE id = ?").bind(person).run();
+  await env.DB.prepare("UPDATE people SET terms_version = '1' WHERE id = ?").bind(person).run();
   await ageLinks(env.DB, address);
   const form = await pendingForm(env, client, address);
   expect(form).toContain("The Terms have changed");
