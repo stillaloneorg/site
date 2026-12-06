@@ -191,9 +191,14 @@ Expected: each file ends with Wrangler's success summary and the subshell ends w
 npx wrangler secret delete DESK_PAUSED --env production
 ```
 
-3. Measure, into `docs/launch-rehearsal.md`, each figure with its source (`job_runs` holds only the last attempt, success, outcome and items changed, no duration or query count):
-   - the 02:00 export: its outcome and items from its `job_runs` row; wall and CPU time from the Worker's invocation log of that cron (dashboard → Workers & Pages → `stillalone-site-production` → Observability, the 02:00 scheduled event); queries, rows read and rows written from D1's analytics for `stillalone-production` over the export's minutes (GraphQL `d1AnalyticsAdaptiveGroups`: `readQueries`, `writeQueries`, `rowsRead`, `rowsWritten`), less the same span of a quiet hour before; then the page-size decision of `docs/d1-size-and-cost.md`;
-   - the minute totals: wall and CPU time from the same invocation log for one minute cron; rows read from D1's analytics for that minute;
+3. Measure, into `docs/launch-rehearsal.md`, each figure with its source. Workers Logs stay off on production (D-10), and `job_runs` holds only the last attempt, success, outcome and items changed, no duration or query count. Wall and CPU time come from live tail, keeping scheduled events only (request events are never kept, P47), or from the dashboard's Workers Metrics (Workers & Pages → `stillalone-site-production` → Metrics, CPU and wall time) if tail does not give them:
+
+```sh
+npx wrangler tail --env production --format json | jq -c 'select(.event.cron != null) | {cron: .event.cron, at: .eventTimestamp, outcome, wallTime, cpuTime, exceptions: (.exceptions | length)}'
+```
+
+   - the minute totals, right after the last file while the desk is still paused (no other writer): wall and CPU time of one `* * * * *` event (it carries the registry, publication and copies jobs too, idle while publication is paused); rows read from D1's analytics for `stillalone-production` over that minute (GraphQL `d1AnalyticsAdaptiveGroups`: `readQueries`, `rowsRead`);
+   - the 02:00 export: its outcome and items from its `job_runs` row; wall and CPU time of the 02:00 event; its query count job-scoped from `src/desk/export.ts`, one `SELECT` per page of each exported table, so the sum over its tables of ⌊rows ÷ page size⌋ + 1 from their row counts after the load [computed], against the 1,000 allowed; rows read and written from D1's analytics over the export's minutes, an upper bound since agents work then; then the page-size decision of `docs/d1-size-and-cost.md`;
    - the Rankings read at two ledger sizes against Answer 3 (1 second): its query run with `npx wrangler d1 execute stillalone-production --env production --remote --json --command "…"`, whose result `meta` gives `duration`, `rows_read` and the rows returned;
    - desk and page timings at 10 requests a second for 5 minutes through a pinned load tool with the service token, with agents working: latencies and error statuses from the load tool's own report; D1 errors from the invocation log's exceptions over the same span;
    - the database size after the load: `npx wrangler d1 info stillalone-production --env production`.
