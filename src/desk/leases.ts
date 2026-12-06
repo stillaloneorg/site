@@ -481,7 +481,7 @@ async function sendOutcome(db: D1Database, lease: string, agent: string, kind: s
 }
 
 export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown,
-  flags?: unknown, result?: unknown, reason?: unknown, evidence?: unknown) {
+  result?: unknown, reason?: unknown, evidence?: unknown, flags?: unknown) {
   const row = await db.prepare(`SELECT l.kind, l.document, json_extract(t.detail, '$.pages') AS offered,
     l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
     FROM leases l JOIN events t ON t.kind = 'lease' AND t.idem_key = l.id || ':taken'

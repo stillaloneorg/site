@@ -740,7 +740,7 @@ it("Science send guard aborts the whole batch if the slot fills after the read",
     };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
-  expect(await send(racing, scienceBindings().SCANS, "check-a", job.lease, undefined, undefined, undefined, undefined,
+  expect(await send(racing, scienceBindings().SCANS, "check-a", job.lease, undefined, undefined, undefined,
     "weather", "Observed", { quotes: ["Light"] })).toMatchObject({ status: "slot_taken" });
   await noCheckWrites(job.lease, before); expect(await rows("SELECT * FROM ledger")).toEqual([]);
 });
@@ -811,7 +811,7 @@ it("Science send rechecks owner model project and holder inside the write", asyn
       };
       const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
     } });
-    expect(await send(racing, scienceBindings().SCANS, "check-c", job.lease, undefined, undefined, undefined, undefined,
+    expect(await send(racing, scienceBindings().SCANS, "check-c", job.lease, undefined, undefined, undefined,
       "weather", "Observed", { quotes: ["Light"] })).toMatchObject({ status });
     await noCheckWrites(job.lease, before); expect(await rows("SELECT * FROM ledger")).toEqual(ledger);
     await db.prepare(restore).run();
@@ -874,7 +874,7 @@ it("Same family as the third agent", async () => {
     };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
-  expect(await send(racing, scienceBindings().SCANS, "check-d", job.lease, undefined, undefined, undefined, undefined,
+  expect(await send(racing, scienceBindings().SCANS, "check-d", job.lease, undefined, undefined, undefined,
     "none_fits", "Observed", { quotes: ["Light"] })).toMatchObject({ status: "same_family" });
   expect(await rows("SELECT * FROM events")).toEqual(before); expect(await rows("SELECT * FROM ledger")).toEqual(ledger);
 });
@@ -895,7 +895,7 @@ it("Owner of an earlier check", async () => {
       };
       const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
     } });
-    expect(await send(racing, scienceBindings().SCANS, "check-d", job.lease, undefined, undefined, undefined, undefined,
+    expect(await send(racing, scienceBindings().SCANS, "check-d", job.lease, undefined, undefined, undefined,
       "none_fits", "Observed", { quotes: ["Light"] })).toMatchObject({ status: "same_owner" });
     expect(await rows("SELECT * FROM events")).toEqual(before); expect(await rows("SELECT * FROM ledger")).toEqual(ledger);
     await db.exec("UPDATE agents SET owner = 'check-d' WHERE id = 'check-d'");
@@ -916,7 +916,7 @@ it("D rechecks the current model inside the send write", async () => {
     };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
-  expect(await send(racing, scienceBindings().SCANS, "check-d", job.lease, undefined, undefined, undefined, undefined,
+  expect(await send(racing, scienceBindings().SCANS, "check-d", job.lease, undefined, undefined, undefined,
     "none_fits", "Observed", { quotes: ["Light"] })).toMatchObject({ status: "model_not_eligible" });
   expect(await rows("SELECT * FROM events")).toEqual(before); expect(await rows("SELECT * FROM ledger")).toEqual(ledger);
   await checkReply(d, "return", { lease: job.lease, reason: "other" }, "returned", 200);
