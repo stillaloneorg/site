@@ -323,13 +323,14 @@ export async function archiveDocument(c: Context<AccountEnv>) {
       "@type": "ListItem", position: i + 1, name: crumb.name, ...("path" in crumb ? { item: origin + crumb.path } : {}),
     })) },
     ...(description.summary ? { description: description.summary } : {}),
-    mainEntity: { "@type": "ArchiveComponent", name: title,
+    mainEntity: { "@type": "ArchiveComponent", name: title, ...(description.summary ? { description: description.summary } : {}),
       ...(description.title && description.printed_title ? { alternateName: description.printed_title } : {}),
       identifier: document, inLanguage: language, ...(description.title && description.date ? { dateCreated: description.date } : {}),
       holdingArchive: { "@type": "ArchiveOrganization", name: metadata.holder }, isPartOf: origin + path(project.id),
       materialExtent: `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`, license: "https://creativecommons.org/licenses/by/4.0/",
       ...(event ? { url: `https://github.com/${repository}/commit/${event.ref}` } : {}),
-      ...(row.sightings === "one" ? {
+      // description.title is set only for a ready copy of the published commit, as main's description gate requires.
+      ...(description.title && row.sightings === "one" ? {
         ...(placeName ? { spatialCoverage: { "@type": "Place", name: placeName } } : {}),
         ...(row.event_date ? { temporalCoverage: row.event_date } : {}),
       } : {}),

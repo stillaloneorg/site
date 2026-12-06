@@ -1304,7 +1304,7 @@ describe("Archive page structured data", () => {
   it("Documents omit an absent printed title invalid date and unpublished commit", async () => {
     const id = await copy(1, { printed_title: null, date: "invalid date", published: false });
     const block = structured(await body("/archive/" + id));
-    for (const field of ["alternateName", "dateCreated", "url"]) expect(block.mainEntity).not.toHaveProperty(field);
+    for (const field of ["alternateName", "dateCreated", "url", "spatialCoverage", "temporalCoverage"]) expect(block.mainEntity).not.toHaveProperty(field);
   });
 
   // Mutation: a row 16 structured block bypasses Shell JSON escaping or a page keeps the old stylesheet URL.
