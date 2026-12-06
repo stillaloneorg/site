@@ -27,8 +27,9 @@ try {
     throw new Error("contest_receipts");
   }
   // Keep entire histories: an earlier receipt and a close observed after the deadline affect the freeze.
+  // The id orders a reopen after a close, as the site's freeze check does.
   const observations = query<{ author_id: number }>(environment, `
-    SELECT pr, head, base, state, closed_at, project, kit, author_id, observed_at FROM contest_heads
+    SELECT id, pr, head, base, state, closed_at, project, kit, author_id, observed_at FROM contest_heads
     WHERE pr IN (SELECT pr FROM contest_heads WHERE project = '${project}') ORDER BY observed_at, pr, id`);
   const authors = query(environment, `SELECT author_id, login FROM contest_authors
     WHERE author_id IN (SELECT author_id FROM contest_heads WHERE pr IN

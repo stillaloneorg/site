@@ -49,13 +49,15 @@ function refused(result: ReturnType<typeof run>) {
   assert.doesNotMatch(result.stderr, /invented private upstream text/);
 }
 
-// mutation: filter out a pre-window head or a later withdrawal, or order equal timestamps by insertion id.
+// mutation: filter out a pre-window head or a later withdrawal, order equal timestamps by insertion id,
+// or drop the id the freeze orders a reopen by.
 test("receipts include the histories needed to freeze and current author logins in stable order", t => {
   const f = fixture(t), result = run(f); assert.equal(result.status, 0, result.stderr);
   const value = JSON.parse(result.stdout);
   assert.deepEqual(value.window, { start: 100, close: 200 });
   assert.deepEqual(value.observations.map((o: {pr: number}) => o.pr), [9, 1, 2, 2]);
-  assert.deepEqual(Object.keys(value.observations[0]), ["pr", "head", "base", "state", "closed_at", "project", "kit", "author_id", "observed_at"]);
+  assert.deepEqual(value.observations.map((o: {id: number}) => o.id), [1, 3, 2, 4]);
+  assert.deepEqual(Object.keys(value.observations[0]), ["id", "pr", "head", "base", "state", "closed_at", "project", "kit", "author_id", "observed_at"]);
   assert.deepEqual(value.authors, [{ author_id: 8, login: "renamed-fixture" }]);
   assert.equal(value.observations[1].closed_at, 199);
   assert.equal(value.observations[3].project, null);

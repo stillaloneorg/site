@@ -706,8 +706,8 @@ describe("3.2 Import", () => {
     expect(shared.close).toBe(close);
     for (const item of shared.cases) {
       const round = { ...record("rounds/empty.json"), received: item.received };
-      const observations = item.observations.map((o: object, i: number) => ({ id: i + 1, ...o }));
-      expect(() => validateRelations(round, kit, "0".repeat(64), new Map(), observations, null), item.name).not.toThrow();
+      // The rows are in the receipts export's order (observation time, then id), with the site's ids.
+      expect(() => validateRelations(round, kit, "0".repeat(64), new Map(), item.observations, null), item.name).not.toThrow();
     }
   });
 
