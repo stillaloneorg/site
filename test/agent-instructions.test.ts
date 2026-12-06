@@ -108,11 +108,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 11");
-  expect(file).toContain("select(.version == 11)");
+  expect(file.split("\n")[1]).toBe("Version: 15");
+  expect(file).toContain("select(.version == 15)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(15);
-  for (const match of versions) expect(match[1]).toBe("11");
+  for (const match of versions) expect(match[1]).toBe("15");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -157,7 +157,7 @@ it("The served file names the new rule", async () => {
 
 it("Science instructions name Version 11 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 11");
+  expect(file.split("\n")[1]).toBe("Version: 15");
   const science = file.split("15. Science checks\n")[1];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])

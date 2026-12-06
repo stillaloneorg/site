@@ -28,7 +28,7 @@ HTML grows by about 1.9 KB per entry (32 KB with 10 entries, 107 KB with 50; mea
 
 ## Minute job
 
-Staging reads no repository, and its `contests` job makes no request (invariant 9). In production the job makes no GitHub request in an idle minute. While a contest takes entries, the design estimates three to five requests a minute: a token, one head read and one or more pull request pages, plus one compare per new head and the import reads after a merge. That is about 130,000 to 200,000 requests a month, within the installation's hourly limit [estimated: design, Expected cost]. An unchanged active minute costs 6 + P D1 statements (P = pull requests returned): the event check revisits only rounds imported at or after the last fully successful run (decision 289) [from the build review of `src/contests/sync.ts`, not measured on the remote database].
+Staging reads no repository, and its `contests` job makes no request (invariant 9). In production the job makes no GitHub request in an idle minute. While a contest takes entries, the design estimates three to five requests a minute: a token, one head read and one or more pull request pages, plus one compare per new head and the import reads after a merge. That is about 130,000 to 200,000 requests a month, within the installation's hourly limit [estimated: design, Expected cost]. An unchanged active minute costs 6 + P D1 statements (P = pull requests returned): the event check revisits only rounds imported at or after the last fully successful run (decision 308) [from the build review of `src/contests/sync.ts`, not measured on the remote database].
 
 ## Not measured here
 
