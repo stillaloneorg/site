@@ -233,7 +233,7 @@ export function ContestStandings({ saved, kit, title, selected = false }: { save
   const r = saved.value, ranked = r.standings!.ranked, scores = ranked.map(row => row.score);
   const projects = r.results.filter(row => r.received.find(item => item.pr === row.pr)?.project_entry && row.official.status === "scored");
   const baseline = r.incumbent.kind === "kit" ? r.incumbent_result : r.kit_result;
-  return <section class="csec" id="standings"><div class="st-top"><div class="cs-hl"><h2>Standings</h2><p class="cs-sub">{selected ? "" : "Current round · "}Round {r.round} · closed {contestDate(Date.parse(r.close!) / 1000)}</p></div><Champion saved={saved} /></div>
+  return <section class="csec" id="standings"><div class="st-top"><div class="cs-hl"><h2>Standings</h2><p class="cs-sub">{selected ? "" : "Current round · "}Round {r.round} · closed {contestDate(Date.parse(r.close!) / 1000)}</p>{saved.refused && <p class="cs-msg">Round information is unavailable.</p>}</div><Champion saved={saved} /></div>
     <div class="rkb"><div class="bd-h"><div class="bd-top"><h3>{selected ? `Round ${r.round}` : "Current round"}</h3><span class="cnt">{ranked.length} {ranked.length === 1 ? "ranked entry" : "ranked entries"}</span></div>
       <p class="bd-rule">Contest entries earn no site points or badges.</p></div>
       <table class="ctbl"><caption class="sr-only">{selected ? "" : "Current round · "}Round {r.round}</caption><thead><tr>{["Place", "Program", "PR author", "Official score", ""].map(label => <th scope="col">{label}</th>)}</tr></thead>

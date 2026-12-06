@@ -678,6 +678,18 @@ describe("3.6 Standings and past rounds", () => {
     expect((await boardRows(html)).length).toBeGreaterThan(0);
     expect((await request(chartUrl)).status).toBe(200);
   });
+  // mutation: show the refusal notice only for the current round's strip, not beside a selected past round's standings.
+  it("A selected past round whose correction was refused shows its standings with the refusal notice", async () => {
+    await seed("scored");
+    await db.prepare("UPDATE contest_rounds SET refused = 'contest_invalid' WHERE project = ? AND round = 1").bind(projectId).run();
+    const current = { ...round("scored"), round: 2, close: "2026-12-13T23:59:00Z" };
+    current.standings!.champion = champion(current, 1); await saveRound(current); at(Date.parse(current.close) / 1000 + 120);
+    expect((await strip(await page())).text).not.toContain("Round information is unavailable.");
+    expect((await standings(await page())).text).not.toContain("Round information is unavailable.");
+    const selected = await standings(await page(`${url}?round=1`));
+    expect(selected.text).toContain("Round 1");
+    expect(selected.text).toContain("Round information is unavailable.");
+  });
   // mutation: suppress a single volunteer's board, split it into two tables or omit the champion tag or entry counts.
   it("One scored volunteer has a captioned board and its real place", async () => {
     await seed("scored"); await only([1]); const html = await page(), ranked = await boardRows(html);
