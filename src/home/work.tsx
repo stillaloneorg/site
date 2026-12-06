@@ -14,6 +14,7 @@ import { readPublication } from "../pages/status";
 import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, type ArtPlacement } from "./art";
 import { readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { descriptions } from "../discovery/site";
 
 const gap = "Not available right now";
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
@@ -176,7 +177,13 @@ export async function work(c: Context<AccountEnv>) {
   const renderRow = (project: Project, open: boolean) => <WorkRow project={project} counts={counts(project.id)} family={family}
     at={at} open={open} index={all.indexOf(project)} asOf={asOf(project.id)} />;
   const filterMiss = projects !== null && selected.length === 0 && (lang !== "any" || q.trim() !== "" || family !== "any");
-  return c.html(html`<!DOCTYPE html>${<Shell title="Work" current="Work" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
+  const canonical = new URL(c.req.url).origin + "/work";
+  const description = descriptions.work;
+  const structured = {
+    "@context": "https://schema.org", "@type": "WebPage", name: "Work",
+    url: canonical, description, inLanguage: "en",
+  };
+  return c.html(html`<!DOCTYPE html>${<Shell title="Work" description={description} canonical={canonical} structured={structured} current="Work" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v1/work.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="wrap" aria-labelledby="workH"><div class="phead"><div><h1 id="workH">Work</h1>

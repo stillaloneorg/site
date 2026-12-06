@@ -581,7 +581,8 @@ it("A visitor looks at a waiting line read only", async () => {
   for (const path of [linePath, shown.scanUrl]) {
     const response = await signedIn.get(path);
     expect(response.status).toBe(200);
-    expect(response.headers.get("X-Robots-Tag")).toBeNull();
+    // add-discoverability D-2: /review and below are noindex in production, signed in or not.
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
   }
   expect(await snapshot()).toEqual(before);
 });

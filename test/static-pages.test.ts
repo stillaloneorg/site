@@ -317,7 +317,7 @@ describe("row 25: film and pages", () => {
         });
         const resources = await localResources(html, req.url);
         const scripts = resources.filter(el => el.tag === "script");
-        expect(scripts.filter(el => el.attrs.src === undefined).map(el => el.html)).toEqual([inlineScript]);
+        expect(scripts.filter(el => el.attrs.src === undefined && el.attrs.type !== "application/ld+json").map(el => el.html)).toEqual([inlineScript]);
         const external = scripts.filter(el => el.attrs.src !== undefined);
         expect(external).toHaveLength(path === "/roadmap" || path === "/docs" ? 1 : 0);
         for (const { attrs } of external) {

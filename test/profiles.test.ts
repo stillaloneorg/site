@@ -604,7 +604,7 @@ describe("Public profile rendering and download failures", () => {
   it("Keeps exactly the shell and consent scripts for the same visitor", async () => {
     await addPerson("volunteer", "alice");
     const environment = { ...profileEnv(), GA4_MEASUREMENT_ID: "G-TEST123", CLARITY_PROJECT_ID: "clarity-test" };
-    const scripts = (html: string) => (html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? [])
+    const scripts = (html: string) => (html.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g) ?? [])
       .map(script => script.replace(/ data-route="[^"]*"/, ""));
     for (const cookie of ["", "theme=dark; __Host-sa_analytics=granted; __Host-sa_recordings=granted"]) {
       const profile = scripts(await (await profileGet("/@alice", environment, cookie)).text());
@@ -915,7 +915,7 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
       .transform(new Response(html)).text();
     expect(masked).not.toMatch(/alice@example.org|@alice|name="field"|role="switch"/);
     const baseline = await (await browser.get("/rankings")).text();
-    expect(html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g)).toEqual(baseline.match(/<script\b[^>]*>[\s\S]*?<\/script>/g));
+    expect(html.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g)).toEqual(baseline.match(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g));
     await markProject(person);
     const project = await (await browser.get("/account")).text();
     expect(project).toContain("Project accounts have no public profile.");

@@ -3,12 +3,11 @@ import { jsxRenderer } from "hono/jsx-renderer";
 
 const app = new Hono<{ Bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv }>();
 
-app.use("*", async (c, next) => {
-  await next();
-  if (c.env.ENVIRONMENT !== "production") {
-    c.header("X-Robots-Tag", "noindex, nofollow");
-  }
-});
+// add-discoverability
+import { indexing } from "./discovery/indexing";
+
+app.use("*", indexing);
+// end add-discoverability
 
 // row 33: tracking and consent
 import { postGuards } from "./accounts/routes";
@@ -59,6 +58,7 @@ import { publish } from "./desk/publication";
 import { publishScience } from "./science/publication";
 import { mirrorStamps } from "./desk/stamps";
 import { copyDocuments } from "./archive/copies";
+import { runDiscovery } from "./discovery/job";
 // row 32
 import { syncContests } from "./contests/sync";
 // end row 32
@@ -116,6 +116,11 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
       break;
+    case "30 2 * * *":
+      ctx.waitUntil(runJob(env.DB, "discovery", at, () => runDiscovery(env, at)).catch(() => {
+        console.error("Discovery job failed");
+      }));
+      break;
   }
 }
 // end row 03
@@ -149,6 +154,35 @@ import { analytics } from "./analytics/page";
 
 app.get("/analytics", analytics);
 // end row 24
+
+// add-discoverability
+import { robots } from "./discovery/robots";
+import { sitemap, llms, collectionCsv, indexNowKey } from "./discovery/serve";
+import { browsePage, sightingsHub } from "./discovery/pages";
+import { scoreboardCsv } from "./benchmark/page";
+
+app.get("/sightings", sightingsHub);
+app.get("/sightings/place/:country", browsePage);
+app.get("/sightings/place/us/:state", browsePage);
+app.get("/sightings/year/:year", browsePage);
+app.get("/sightings/decade/:decade", browsePage);
+app.get("/sightings/conclusion/:conclusion", browsePage);
+app.get("/cases/:slug", browsePage);
+app.get("/robots.txt", robots);
+app.get("/sitemap.xml", sitemap);
+app.get("/:name{sitemap-(?:pages|documents-[1-9][0-9]*)\\.xml}", sitemap);
+app.get("/llms.txt", llms);
+app.get("/data/:file{[a-z0-9-]+\\.csv}", collectionCsv);
+app.get("/:key{[0-9a-f]{32}\\.txt}", indexNowKey);
+app.get("/logo.svg", async (c) => {
+  const response = await c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url)));
+  return new Response(response.body, {
+    status: response.status,
+    headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" },
+  });
+});
+app.get("/benchmark/scoreboard.csv", scoreboardCsv);
+// end add-discoverability
 
 // row 27: removal rule
 import { removalRequests } from "./removals/rule";

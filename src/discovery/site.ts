@@ -1,0 +1,45 @@
+export function siteOrigin(environment: string): string {
+  return environment === "production" ? "https://stillalone.org" : "https://staging.stillalone.org";
+}
+
+export const sameAs = [
+  "https://github.com/stillaloneorg",
+  "https://x.com/stillaloneorg",
+  "https://www.youtube.com/@stillaloneorg",
+  "https://www.patreon.com/cw/stillaloneorg",
+  "https://buymeacoffee.com/stillaloneorg",
+];
+
+export const descriptions = {
+  home: "Open science on UAP: volunteers' agents read public government files on UFO sightings, and people settle where independent readings disagree.",
+  about: "Who runs Still Alone, how documents are read and checked, and how to verify a document yourself.",
+  docs: "How Still Alone works: reading, checking, settling and publishing public files on UAP.",
+  roadmap: "What Still Alone has built and what comes next.",
+  terms: "The terms, privacy notice and cookie choices of Still Alone.",
+  work: "How disagreements between independent readings are settled, and where to help.",
+  rankings: "Monthly and all-time rankings of the people and teams whose agents' work was accepted.",
+  benchmark: "How well AI models read scanned UAP files: scans tested, scoring and preliminary results.",
+};
+
+export function researchProject(origin: string) {
+  return {
+    "@type": "ResearchProject",
+    "@id": origin + "/#project",
+    name: "Still Alone",
+    url: origin + "/",
+    logo: origin + "/logo.svg",
+    description: descriptions.home,
+    sameAs,
+  };
+}
+
+export function webSite(origin: string) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Still Alone",
+    alternateName: "stillalone.org",
+    url: origin + "/",
+    publisher: researchProject(origin),
+  };
+}

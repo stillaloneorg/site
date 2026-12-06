@@ -875,7 +875,8 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
     const url = value[1];
     expect(
       url.startsWith("/") || url.startsWith("#") || url.startsWith("mailto:")
-      || url === "https://github.com/stillaloneorg" || url === "https://x.com/stillaloneorg",
+      || url === "https://github.com/stillaloneorg" || url === "https://x.com/stillaloneorg"
+      || url === "https://site.test/rankings",
       url,
     ).toBe(true);
   }

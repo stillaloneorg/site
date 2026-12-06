@@ -1,3 +1,4 @@
+import { caseSlug } from "../discovery/places";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { now, type AccountEnv } from "../accounts/session";
@@ -259,7 +260,7 @@ function Years({ years, url }: { years: Map<string, number>; url: URL }) {
       <div class="yr-act"><a href="/archive?by=year">Clear range</a><button class="btn btn-quiet" type="submit">See these documents</button></div></div></form></div>;
 }
 
-function Cases({ projects }: { projects: Project[] }) {
+function Cases({ projects, browsePaths }: { projects: Project[]; browsePaths: Set<string> }) {
   const checked = checkedCases();
   const countries = new Map<string, NamedCase[]>();
   for (const item of checked) {
@@ -267,7 +268,7 @@ function Cases({ projects }: { projects: Project[] }) {
     for (const code of codes) countries.set(code, [...(countries.get(code) ?? []), item]);
   }
   return checked.length ? <><div class="wall">{[...countries].map(([code, entries]) => <section><h3>{countryName(code)} <span class="mono">{entries.length}</span></h3><ul>
-    {entries.map(item => <li><a class="case" href={query({ q: item.query })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></section>)}</div>
+    {entries.map(item => <li><a class="case" href={browsePaths.has("/cases/" + caseSlug(item.name + " (" + item.year + ")")) ? "/cases/" + caseSlug(item.name + " (" + item.year + ")") : query({ q: item.query })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></section>)}</div>
     <p class="wall-note">A named case gathers the documents about one event, across collections and countries. Each name opens a checked search.</p></> : <p>No named cases listed yet.</p>;
 }
 
@@ -457,19 +458,24 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
         ORDER BY finished_at DESC, document DESC LIMIT 1`).first<Pick<CopyRow, "document" | "commit">>() ?? undefined;
     } catch { copies = null; }
   }
+  let browsePaths = new Set<string>();
+  try {
+    browsePaths = new Set((await db.prepare("SELECT path FROM browse_pages WHERE path = ? OR kind = ?")
+      .bind("/sightings", "case").all<{ path: string }>()).results.map(row => row.path));
+  } catch { /* A failed read shows no Sightings links. */ }
   const band = await Band({ c, newest, failed: copies === null });
   const result = search ? await searchArchive(db, url) : null;
   const results = result && await Results({ c, url, finished: readyCount, zero: finished === 0, years: facets.years, projects, result });
   const formFacets = result ? { country: result.facets.country.keys(), collection: result.facets.collection.keys(), language: result.facets.language.keys() } : facets;
-  const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Archive", hasPart: projects.filter(project => project.state === "open").map(project => ({
-    name: project.title, holdingArchive: project.holder, url: new URL(path(project.id), url).href,
-    inLanguage: project.language, numberOfPages: project.holder_units || pagesOf(primaryOf(project.id))?.as_written,
-  })) };
+  const description = `Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`;
+  const structured = { "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
+    url: url.origin + "/archive", description, inLanguage: "en",
+    dataset: projects.filter(project => facets.collection.has(project.id)).map(project => ({ "@id": url.origin + path(project.id) + "#dataset" })) };
   return c.html(html`<!DOCTYPE html>${<Shell title="Archive" current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
-    description={`Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`}
+    description={description}
     canonical={url.origin + "/archive"} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v3/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><svg class="drawing-defs" aria-hidden="true">{raw(illustrationDefs)}</svg>
       <section class="pg wrap" aria-labelledby="pgH"><div class="pg-band"><div class="pg-title"><h1 id="pgH">Archive</h1>
         <p class="lead">Government files on unidentified things in the sky, from {countryCount} countries and international bodies.{" "}
@@ -492,9 +498,9 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
         <nav class={"doors" + (hasYears ? "" : " three")} aria-label="Browse by">{(["country", "collection", ...(hasYears ? ["year"] : []), "case"]).map(kind =>
           <a class="door" href={kind === "country" ? "/archive" : query({ by: kind })} aria-current={door === kind ? "page" : undefined}>
             <span class="d-ico" aria-hidden="true">{raw(doorIcons[kind])}</span><span><b>By {kind === "case" ? "named case" : kind}</b>
-              <small>{kind === "country" ? `${countryCount} countries` : kind === "collection" ? registryFailed ? "— Collection status unavailable." : `${projects.filter(project => project.state === "open").length} open, ${catalogue.meta.primaries} catalogued` : kind === "case" ? checkedCases().length ? count(checkedCases().length, "named case") : "No named cases listed yet." : [...facets.years.keys()].sort()[0] + " to today"}</small></span></a>)}</nav>
+              <small>{kind === "country" ? `${countryCount} countries` : kind === "collection" ? registryFailed ? "— Collection status unavailable." : `${projects.filter(project => project.state === "open").length} open, ${catalogue.meta.primaries} catalogued` : kind === "case" ? checkedCases().length ? count(checkedCases().length, "named case") : "No named cases listed yet." : [...facets.years.keys()].sort()[0] + " to today"}</small></span></a>)}{browsePaths.has("/sightings") && <a class="door" href="/sightings"><span class="d-ico" aria-hidden="true">{raw(doorIcons.country)}</span><b>Sightings by place and year</b></a>}</nav>
         <div class="br-panels">{door === "country" ? <div class="bc-grid"><Atlas projects={projects} selected={selected} failed={registryFailed} /><OpenRows projects={projects} selected={selected} progress={progress} failed={registryFailed} /></div>
-          : door === "collection" ? <CollectionRows projects={projects} progress={progress} failed={registryFailed} /> : door === "case" ? <Cases projects={projects} /> : <Years years={facets.years} url={url} />}</div></section>
+          : door === "collection" ? <CollectionRows projects={projects} progress={progress} failed={registryFailed} /> : door === "case" ? <Cases projects={projects} browsePaths={browsePaths} /> : <Years years={facets.years} url={url} />}</div></section>
         <Countries projects={projects} selected={selected} failed={registryFailed} /><Shelf copies={copies} projects={projects} signedOut={c.env.ENVIRONMENT === "staging" && !c.var.person} /><Holders /></>}
       {band}
     </div></Shell>}`);
