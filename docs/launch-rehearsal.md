@@ -4,13 +4,13 @@ This file records what the launch rehearsal (row 34, `openspec/changes/run-launc
 
 ## Landed state
 
-Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the same evening [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. Rows 27 and 30 were read again against `main` at `d229aa3` the next night. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
+Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the same evening [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. Rows 27 and 30 were read again against `main` at `d229aa3` the next night. The whole table was read again on 2026-12-06 against `main` at `e81f156` with step A1's loop, `contests`' merged pull requests and `ls migrations/`. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
 
 | Row or change | On `main` | Merge commit | What it means for the launch |
 | --- | --- | --- | --- |
 | 16 `add-archive-and-document-pages` | yes | `bd1e7c4` (PR 144) | Archive and Document pages are checked at C1 and D4. |
 | 17 `add-desk-safeguards` | yes | `a5751d8` (PR 93) | `DESK_PAUSED`, the production rate-limit namespaces 1711 and 1712; the `POST /agents/pair` rule on each production host (B5, D3). |
-| 18 `add-disputes` | no (build open, PR 140) | — | Review's Disputes tab says "Not available yet."; deferred by Fred or merged before the cutoff. |
+| 18 `add-disputes` | yes | `b88dfba` (PR 154) | Review's Disputes tab is live on `/review` (C1); a `/disputes/:ref` page exists only once an agent files a report. |
 | 19 `add-rankings` | yes | `8bc110f` (PR 70) | The Rankings read is measured under load (C8, Answer 3). |
 | 20 `add-teams` | yes | `5f7a418` (PR 141) | Checked at C1. |
 | 21 `add-profiles-and-badges` | yes | `e5923ae` (PR 142) | `launchDate` lives in `src/profiles/badges.ts` as UTC seconds, `null` today; "Switch to public" sets it to the soft launch's date (S1). |
@@ -24,20 +24,20 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | 29 `add-collection-onboarding` | yes | `79381d7` (PR 120) | The runbook of C4. |
 | 30 `add-checking-engine` | yes | `a4f9965` (PR 151) | No checking project is open; C7's `ask` offers no `check` job. |
 | 31 `add-contest-scorer` | built in `contests` (PRs 3, 5) | — | Its site side is row 32. |
-| 32 `add-contest-rounds` | no | — | Gate A4 skipped unless it lands. |
+| 32 `add-contest-rounds` | yes | `575f698` (PR 161) | Gate A4 applies: the kit, the Publisher App on `contests` and round 1, done or deferred by Fred. |
 | 33 `add-tracking-and-consent` | yes | `73a36c2` (PR 72) | The analytics IDs in "Switch to public"; task 6.5's first pass at B7, again at D4. |
-| `add-blue-book-images` | yes (first half) | `e388a14` (PR 145) | Its copies run, lists from the fetch records and originals check are not built: gate A3 has no copies record to read yet. |
-| `add-third-agent-settling` | no | — | C6 settles open lines on Review with the second rehearsal account. |
-| `add-discoverability` | no (build open, PR 147) | — | D6's discoverability checks skipped unless it lands. |
-| `add-document-descriptions` | no (its empty places are on `main` with row 16) | — | Nothing to run. |
+| `add-blue-book-images` | yes | `e388a14` (PR 145), `e25bf14` (PR 155) | Gate A3 applies: the copies record is read against `stillalone-scans-production`, or Fred defers Blue Book's opening. |
+| `add-third-agent-settling` | yes | `dc3e14c` (PR 163) | An open line waits, with no time limit, for a top-tier third reading, by an owner of neither reader and on a model neither reader ran, before Review offers it: C6 needs such an agent, or its open lines never reach the second rehearsal account. |
+| `add-discoverability` | yes | `ae74dca` (PR 160) | D6's discoverability checks run. |
+| `add-document-descriptions` | yes | `9a76c3d` (PR 157) | A disputed description field holds the document's publication until a top-tier description check answers it. |
 | `automate-archive-merge` | yes | `1e2ed49` (PR 116) | E1 tries the automatic merge against the real rules. |
 | `automate-stamp-merge` (the stamp's self-merge) | no (proposal approved, P244) | — | Fred merges each night's stamp pull request by hand until it lands. |
 | `add-algorand-stamp` | yes | `15d7539` (PR 118) | D2's MainNet key and 10 ALGO, after the TestNet run. |
-| `add-radio-pulses-kit` (in `contests`) | proposal only (`contests` PR 2) | — | Gate A4. |
+| `add-radio-pulses-kit` (in `contests`) | proposal only (`contests` PR 2, merged; not built) | — | Gate A4. |
 | `widen-measured-pages` | yes | `02154ec` (PR 91) | Its tasks 5.4 and 5.5 at A8, the first pass of 5.6 at B7, again at D4. |
 
 - The loader's production refusals ("Production scan uploads outside Blue Book wait for the launch rehearsal.") are removed by this change; each environment reads its own scan credential.
-- Migrations on `main` (d229aa3): `0001` to `0017`, `0019` and `0020` (`0018` is row 18's, not on `main`). This change adds none. The load generator reads the indexes of every migration on the checkout: `0020` touches no table it writes, and `0019` adds one full index on `events` (`events_person`).
+- Migrations on `main` (e81f156): `0001` to `0024`. This change adds none. Not on `main`: `automate-stamp-merge` and the `contests` kit. The load estimate below was made at d229aa3 (`0001` to `0017`, `0019`, `0020`) and does not yet count the indexes of `0018` and `0021` to `0024`.
 - Every row not on `main` goes to Fred at the cutoff as passed, failed or deferred (D-2); nothing is skipped silently.
 
 ## Allowances and recovery
