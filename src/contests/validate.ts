@@ -213,7 +213,7 @@ export function validateRelations(round: Round, kit: Kit, incumbentHash: string,
   }
   requireValid(round.incumbent_result!.entry_sha256 === (round.incumbent.kind === "kit" ? incumbentHash : round.incumbent.entry_sha256));
   if (round.kit_result) requireValid(round.kit_result.entry_sha256 === incumbentHash);
-  requireValid(round.incumbent.kind !== "kit" || round.kit_result === null);
+  requireValid(round.incumbent.kind === "kit" ? round.kit_result === null : round.kit_result !== null);
   const ranked = round.results.filter(r => r.official.status === "scored" && !admitted.find(a => a.pr === r.pr)!.project_entry)
     .sort((a, b) => b.official.score! - a.official.score! || a.pr - b.pr);
   let place = 0;

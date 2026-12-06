@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { contestRepositoryFor } from "../src/contests/github";
 import { syncContests } from "../src/contests/sync";
-import { validateEntry } from "../src/contests/validate";
+import { validateEntry, validateRelations } from "../src/contests/validate";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import { runJob } from "../src/desk/jobs";
 import { app } from "../src/index";
@@ -626,6 +626,23 @@ describe("3.2 Import", () => {
   // mutation: skip the official scorer commit equality check.
   it("All official results must use the pinned scorer commit", async () => {
     await publishInvalid(value => { value.results[1].official.scorer_commit = "9".repeat(40); });
+  });
+
+  // mutation: accept a null kit_result for a volunteer champion incumbent.
+  it("A volunteer champion incumbent requires the kit baseline result", () => {
+    const value = record("rounds/scored.json"), kit = record(`kits/${kitId}/kit.json`);
+    const incumbentHash = /^([a-f0-9]{64})  incumbent\/detect\.py$/m.exec(fixture(`kits/${kitId}/MANIFEST`))![1];
+    const entries = new Map([1, 2, 3].map(pr => [pr, record(`entries/${pr}.json`)]));
+    const observations = value.received.map((r: { pr: number; revision: string; received_at: number; author_id: number }, i: number) => ({
+      id: i + 1, pr: r.pr, head: r.revision, base: "a".repeat(40), state: "open", closed_at: null,
+      project: projectId, kit: kitId, author_id: r.author_id, observed_at: r.received_at }));
+    const baseline = value.incumbent_result, second = value.results[1];
+    value.incumbent = { kind: "champion", pr: second.pr, revision: second.revision, entry_sha256: second.official.entry_sha256, round: 1 };
+    value.incumbent_result = structuredClone(second.official);
+    value.kit_result = baseline;
+    expect(() => validateRelations(value, kit, incumbentHash, entries, observations, null)).not.toThrow();
+    value.kit_result = null;
+    expect(() => validateRelations(value, kit, incumbentHash, entries, observations, null)).toThrow(/^contest_invalid$/);
   });
 
   // mutation: omit the incumbent result digest check.
