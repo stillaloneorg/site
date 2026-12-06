@@ -129,7 +129,7 @@ export async function roadmap(c: Context<AccountEnv>) {
           <h1>One place where every file can be read, searched and connected.</h1>
           <Film {...planFilm} />
           <p>We are gathering the world’s scattered UAP records, and the data that could test them, into one archive with one way of reading it. It is open to anyone who wants to check it, and it stays open, for good.</p>
-          <p class="plan-support"><strong>Support this</strong> <span class="note">Hosting, scanning and people’s time.</span></p>
+          <p class="plan-support"><a href="/support"><strong>Support this</strong></a> <span class="note">Hosting, scanning and people’s time.</span></p>
         </div>
         <div class="future-tools">
           <article class="tool-panel" id="vp-timeline">

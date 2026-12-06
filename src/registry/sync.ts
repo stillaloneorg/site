@@ -1,6 +1,7 @@
 import { parse } from "yaml";
 import { registryClient } from "./github";
 import { effectivePage, validatePageList, validateProject, type PageList, type ProjectFile } from "./validate";
+import { validateBatch } from "../science/batch";
 
 type Client = Awaited<ReturnType<typeof registryClient>>;
 type SyncEnv = { DB: D1Database; ENVIRONMENT: string; GITHUB_APP_KEY: string };
@@ -34,7 +35,9 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
   const states: D1PreparedStatement[] = [];
   const refusals: D1PreparedStatement[] = [];
   const accepted: D1PreparedStatement[] = [];
-  const projects = new Set<string>();
+  const projects = new Map<string, ProjectFile["kind"]>();
+  const science: D1PreparedStatement[] = [];
+  const scienceIds = new Map<string, Set<string>>();
   const paths = [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path));
   // A page list can belong to a project first accepted in this commit.
   paths.sort((a, b) => Number(projectPath.test(b)) - Number(projectPath.test(a)));
@@ -69,6 +72,12 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
       refuse("invalid");
       continue;
     }
+    // An accepted batch stays frozen even if a later project file changes its kind.
+    if (list && last !== null && await db.prepare("SELECT 1 FROM science_batches WHERE project = ? AND batch = ?")
+      .bind(id, list[2]).first() !== null) {
+      refuse("invalid");
+      continue;
+    }
     let content: string | null = null;
     if (blob !== null) {
       const bytes = await client.blob(blob);
@@ -88,7 +97,7 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
         continue;
       }
       const value = result.value;
-      projects.add(id);
+      projects.set(id, value.kind);
       const upsert = db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
         SELECT ?, ?, ?, ?, ?, ? WHERE ${cursorGuard}
         ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, state = excluded.state, data = excluded.data,
@@ -99,36 +108,82 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
         from: previous?.state ?? null, to: value.state, ...approval,
       }), upsert);
     } else {
-      const projectAccepted = projects.has(id) ||
-        await db.prepare("SELECT id FROM projects WHERE id = ?").bind(id).first("id") !== null;
-      const previous: PageList | null = last === null ? null : parse(utf8.decode(await client.blob(last)));
-      const result = validatePageList(path, content, previous, projectAccepted, { repository: client.repository });
-      if (!result.ok) {
-        refuse("invalid");
-        continue;
+      const kind = projects.get(id) ??
+        await db.prepare("SELECT kind FROM projects WHERE id = ?").bind(id).first<ProjectFile["kind"]>("kind");
+      const projectAccepted = kind !== null;
+      if (kind === "checking") {
+        const result = validateBatch(path, content, projectAccepted);
+        if (!result.ok) {
+          refuse("invalid");
+          continue;
+        }
+        const value = result.value;
+        const ids = value.items.map(item => item.id);
+        const pending = scienceIds.get(id) ?? new Set<string>();
+        const repeated = await db.prepare(`SELECT 1 FROM science_items
+          WHERE project = ? AND id IN (SELECT value FROM json_each(?)) LIMIT 1`).bind(id, JSON.stringify(ids)).first();
+        if (repeated !== null || ids.some(item => pending.has(item))) {
+          refuse("invalid");
+          continue;
+        }
+        ids.forEach(item => pending.add(item));
+        scienceIds.set(id, pending);
+        const { revision, settings, question, results, tests, source } = value;
+        const method = { revision, settings, question, results, tests, source };
+        const items = await Promise.all(value.items.map(async ({ id: itemId, parent: itemParent, ...evidence }) => {
+          const digest = value.path === "text" ? new Uint8Array(await crypto.subtle.digest("SHA-256",
+            new TextEncoder().encode(`${id}/${itemId}`))) : null;
+          return { id: itemId, parent: itemParent, packet: { ...evidence, question, results, tests, source },
+            audit: digest !== null && digest[0] < 26 ? 1 : 0 };
+        }));
+        science.push(
+          db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at)
+            SELECT ?, value ->> '$.batch', value ->> '$.path', ?, value ->> '$.method', ?
+            FROM json_each(?) WHERE ${cursorGuard}`)
+            .bind(id, blob, at, JSON.stringify([{ batch: value.batch, path: value.path, method }]), parent),
+          db.prepare(`INSERT INTO science_parents (project, batch, parent, ref, status, units, usable, total, unit, domain)
+            SELECT ?, ?, value ->> '$.ref', value ->> '$.ref', value ->> '$.status', value ->> '$.units',
+              value ->> '$.usable', value ->> '$.total', value ->> '$.unit', value ->> '$.domain'
+            FROM json_each(?) WHERE ${cursorGuard}`)
+            .bind(id, value.batch, JSON.stringify(value.parents), parent),
+          db.prepare(`INSERT INTO science_items (project, id, batch, parent, path, packet, audit, opened_at)
+            SELECT ?, value ->> '$.id', ?, value ->> '$.parent', ?, value ->> '$.packet', value ->> '$.audit', ?
+            FROM json_each(?) WHERE ${cursorGuard}`)
+            .bind(id, value.batch, value.path, at, JSON.stringify(items), parent),
+        );
+      } else {
+        const previous: PageList | null = last === null ? null : parse(utf8.decode(await client.blob(last)));
+        const result = validatePageList(path, content, previous, projectAccepted, { repository: client.repository });
+        if (!result.ok) {
+          refuse("invalid");
+          continue;
+        }
+        const file = id + "/" + result.value.file;
+        for (const entry of result.value.pages) {
+          const { scan, text } = effectivePage(result.value, entry);
+          fields.push(db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, scan_sha256, scan_read_sha256,
+            scan_page_sha256, scan_small_sha256, scan_use, text_use, holder_url, state, opened_at, changed_at)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_started', ?, ? WHERE ${cursorGuard}
+            ON CONFLICT(id) DO UPDATE SET scan_use = excluded.scan_use, text_use = excluded.text_use,
+              scan_sha256 = excluded.scan_sha256, scan_read_sha256 = excluded.scan_read_sha256,
+              scan_page_sha256 = excluded.scan_page_sha256, scan_small_sha256 = excluded.scan_small_sha256,
+              holder_url = excluded.holder_url, changed_at = excluded.changed_at
+            WHERE units.scan_use IS NOT excluded.scan_use OR units.text_use IS NOT excluded.text_use
+              OR units.scan_page_sha256 IS NOT excluded.scan_page_sha256
+              OR units.scan_small_sha256 IS NOT excluded.scan_small_sha256
+              OR units.scan_sha256 IS NOT excluded.scan_sha256 OR units.holder_url IS NOT excluded.holder_url
+              OR units.scan_read_sha256 IS NOT excluded.scan_read_sha256`)
+            .bind(file + "/p" + String(entry.page).padStart(3, "0"), id, file + "/d000", file, entry.page,
+              scan === "shown" ? entry.sha256! : null,
+              scan === "shown" ? entry.read_sha256 ?? null : null,
+              scan === "shown" ? entry.page_sha256 ?? null : null,
+              scan === "shown" ? entry.small_sha256 ?? null : null,
+              scan, text, scan === "holder_link" ? result.value.holder_url : null, at, at, parent));
+        }
+        fields.push(db.prepare(`INSERT INTO files (id, collection, opened_at) SELECT ?, ?, ? WHERE ${cursorGuard}
+          ON CONFLICT(id) DO UPDATE SET cut_at = NULL WHERE files.cut_at IS NOT NULL
+            AND EXISTS (SELECT 1 FROM units WHERE document = excluded.id || '/d000')`).bind(file, id, at, parent));
       }
-      const file = id + "/" + result.value.file;
-      for (const entry of result.value.pages) {
-        const { scan, text } = effectivePage(result.value, entry);
-        fields.push(db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, scan_sha256,
-          scan_page_sha256, scan_small_sha256, scan_use, text_use, holder_url, state, opened_at, changed_at)
-          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'not_started', ?, ? WHERE ${cursorGuard}
-          ON CONFLICT(id) DO UPDATE SET scan_use = excluded.scan_use, text_use = excluded.text_use,
-            scan_sha256 = excluded.scan_sha256, scan_page_sha256 = excluded.scan_page_sha256,
-            scan_small_sha256 = excluded.scan_small_sha256, holder_url = excluded.holder_url, changed_at = excluded.changed_at
-          WHERE units.scan_use IS NOT excluded.scan_use OR units.text_use IS NOT excluded.text_use
-            OR units.scan_page_sha256 IS NOT excluded.scan_page_sha256
-            OR units.scan_small_sha256 IS NOT excluded.scan_small_sha256
-            OR units.scan_sha256 IS NOT excluded.scan_sha256 OR units.holder_url IS NOT excluded.holder_url`)
-          .bind(file + "/p" + String(entry.page).padStart(3, "0"), id, file + "/d000", file, entry.page,
-            scan === "shown" ? entry.sha256! : null,
-            scan === "shown" ? entry.page_sha256 ?? null : null,
-            scan === "shown" ? entry.small_sha256 ?? null : null,
-            scan, text, scan === "holder_link" ? result.value.holder_url : null, at, at, parent));
-      }
-      fields.push(db.prepare(`INSERT INTO files (id, collection, opened_at) SELECT ?, ?, ? WHERE ${cursorGuard}
-        ON CONFLICT(id) DO UPDATE SET cut_at = NULL WHERE files.cut_at IS NOT NULL
-          AND EXISTS (SELECT 1 FROM units WHERE document = excluded.id || '/d000')`).bind(file, id, at, parent));
     }
     accepted.push(db.prepare(`INSERT INTO registry_files (path, blob, "commit") SELECT ?, ?, ? WHERE ${cursorGuard}
       ON CONFLICT(path) DO UPDATE SET blob = excluded.blob, "commit" = excluded."commit"`)
@@ -137,7 +192,7 @@ async function applyCommit(db: D1Database, client: Client, commit: string, paren
 
   const cursor = db.prepare(`INSERT INTO registry_cursor (id, "commit", synced_at) SELECT 1, ?, ? WHERE ${cursorGuard}
     ON CONFLICT(id) DO UPDATE SET "commit" = excluded."commit", synced_at = excluded.synced_at`).bind(commit, at, parent);
-  const results = await db.batch([...fields, ...states, ...refusals, ...accepted, cursor]);
+  const results = await db.batch([...fields, ...states, ...science, ...refusals, ...accepted, cursor]);
   return results[results.length - 1].meta.changes ? accepted.length : null;
 }
 

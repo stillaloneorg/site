@@ -13,7 +13,7 @@ test("The production bucket stays empty during the slice", async t => {
   const f = await fixture(t, "production", "sample-collection");
   const result = await f.run();
   assert.equal(result.code, 1);
-  assert.equal(result.stderr, "No production scan token exists before the launch rehearsal.\n");
+  assert.equal(result.stderr, "Production scan uploads outside Blue Book wait for the launch rehearsal.\n");
   assert.equal(result.stdout, "");
   assert.equal(existsSync(f.marker), false);
   assert.deepEqual(f.requests, []);
@@ -401,7 +401,7 @@ test("Production scans stay refused", async t => {
   const f = await fixture(t, "production", "sample-collection");
   const result = await f.batch([{ file: "links", pages: 2, held: "1-2" }, { file: "shown", source: f.source("shown.pdf") }], ["--apply"]);
   assert.equal(result.code, 1);
-  assert.equal(result.stderr, "No production scan token exists before the launch rehearsal.\n");
+  assert.equal(result.stderr, "Production scan uploads outside Blue Book wait for the launch rehearsal.\n");
   assert.equal(existsSync(f.marker), false);
   assert.deepEqual(f.requests, []);
   assert.equal(existsSync(join(f.checkout, f.path("links"))), false);

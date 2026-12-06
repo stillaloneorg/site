@@ -66,7 +66,7 @@ export type Row = { file: string; url?: string; source?: string; pages?: number 
 export const header = "file\turl\tsource\tpages\theld\tchecked";
 export type Result = { code: number; stdout: string; stderr: string };
 
-export async function fixture(t: TestContext, environment = "staging", project = "br-an") {
+export async function fixture(t: TestContext, environment = "staging", project = "br-an", objectDirectory = "scans") {
   const dir = mkdtempSync(join(root, ".load-scans-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const pdf = fixturePdf();
@@ -86,7 +86,7 @@ export async function fixture(t: TestContext, environment = "staging", project =
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
         success: true, result: { id: "invented-id", status: "active" },
       }));
-    } else if (!path.startsWith(`/stillalone-scans-${environment}/scans/`) || !req.headers.authorization?.startsWith("AWS4-HMAC-SHA256 ")) {
+    } else if (!path.startsWith(`/stillalone-scans-${environment}/${objectDirectory}/`) || !req.headers.authorization?.startsWith("AWS4-HMAC-SHA256 ")) {
       res.writeHead(403).end();
     } else if (failures.has(path)) {
       res.writeHead(503).end();
@@ -158,9 +158,9 @@ export async function fixture(t: TestContext, environment = "staging", project =
       row.pages ?? "", row.held ?? "", row.checked ?? ""].join("\t")).join("\n") + "\n");
     return path;
   }
-  async function invoke(args: string[], overrides: NodeJS.ProcessEnv = {}): Promise<Result> {
+  async function invoke(args: string[], overrides: NodeJS.ProcessEnv = {}, script = "load-scans.ts"): Promise<Result> {
     return new Promise((resolve, reject) => {
-      execFile(process.execPath, [join(root, "scripts/load-scans.ts"), ...args],
+      execFile(process.execPath, [join(root, "scripts", script), ...args],
         { cwd: root, env: { ...env, ...overrides }, timeout: 15000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
           if (error && typeof error.code !== "number") return reject(error);
           resolve({ code: typeof error?.code === "number" ? error.code : 0, stdout, stderr });

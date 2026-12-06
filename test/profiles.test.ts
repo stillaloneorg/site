@@ -285,7 +285,7 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
     await awards("volunteer", "reading", 1);
     const { month } = await placings(db, "volunteer", at);
     month.boards = { overall: { place: 12, points: 20 }, reading: { place: 4, points: 10 },
-      settling: { place: 4, points: 10 }, side_track: { place: 1, points: 5 } };
+      settling: { place: 4, points: 10 }, side_track: { place: 6, points: 5 } };
     const best = bestPlace(month, boards);
     expect(best).toEqual({ place: 4, boards: ["reading", "settling"] });
     expect(placeWords(best, month.season)).toBe("4th in reading and settling, December 2026");
@@ -1219,7 +1219,7 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
   it("Names the kinds not open yet in plain words and says when no badge is earned yet", async () => {
     await addPerson("volunteer", "alice");
     const html = await (await profileGet()).text();
-    expect(html).toContain("Not open yet: sky checks, science decisions, dispute reviews, accepted disputes.");
+    expect(html).toContain("Not open yet: dispute reviews, accepted disputes.");
     expect(html.split('id="badges"')[1].split("Still to earn")[0]).toContain("<p>None yet.</p>");
   });
 

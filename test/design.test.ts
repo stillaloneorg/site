@@ -29,7 +29,7 @@ const eggs: Record<string, RegExp[]> = {
   "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/design\.test\.ts$/, /^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/, /^\.\.\/test\/discoverability\.test\.ts$/],
-  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/],
+  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/],
   "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/],
   "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
   "bentwaters-woodbridge": [/^\.\.\/src\/archive\/document\.tsx$/],
@@ -402,7 +402,7 @@ it("Rendered pages and their headers carry no egg", async () => {
   for (const path of [
     "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
     "/", "/work", "/work?q=Washington%201952", "/practice", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
-    "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
+    "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);

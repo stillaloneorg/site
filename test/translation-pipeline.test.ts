@@ -559,10 +559,10 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   const response = await app.request(origin + "/agents.txt", {}, testBindings);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 9$/m);
+  expect(file).toMatch(/^Version: 11$/m);
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(15);
-  for (const match of versions) expect(match[1]).toBe("9");
+  for (const match of versions) expect(match[1]).toBe("11");
   expect(file).toMatch(/^13\. A translation$/m);
   expect(file).toMatch(/^14\. An arbitration$/m);
   const translation = file.split("13. A translation\n")[1].split("14. An arbitration\n")[0].replace(/\s+/g, " ");
@@ -587,7 +587,7 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   }, 200, "received");
   const work = await rows("SELECT id FROM events WHERE kind = 'work' AND idem_key = ?", "attempt:" + job.lease);
   expect(work).toHaveLength(1);
-  expect(sent).toEqual({ version: 9, status: "received", lease: job.lease, receipt: work[0].id });
+  expect(sent).toEqual({ version: 11, status: "received", lease: job.lease, receipt: work[0].id });
   expect(await readTranslation(db, bindings.SCANS, sent.receipt, job.round, "translation")).toEqual([{ id, text: "4 May 1977 [illegible]" }]);
 
   const secondKey = await translator("second-translator", "claude"), second = await deskReply(secondKey);
@@ -597,7 +597,7 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   const round = await rows("SELECT * FROM english WHERE id = ?", second.round);
   expect(await deskReply(secondKey, "send", {
     lease: second.lease, passages: [{ id, text: "4 May 1977" }],
-  }, 400, "bad_submission")).toEqual({ version: 9, status: "bad_submission", field: "text", passage: id });
+  }, 400, "bad_submission")).toEqual({ version: 11, status: "bad_submission", field: "text", passage: id });
   expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
   expect(await rows("SELECT * FROM ledger ORDER BY id")).toEqual(ledger);
   expect(await rows("SELECT * FROM english WHERE id = ?", second.round)).toEqual(round);

@@ -995,6 +995,20 @@ it("Each save link returns its own labelled SVG", async () => {
   }
 });
 
+it("The whole logo name shows in a chart download with any fallback font", async () => {
+  for (const id of ["pairs", "index-best"]) {
+    const response = await request(`/benchmark/chart/${id}.svg`);
+    expect(response.status, id).toBe(200);
+    const svg = await response.text();
+    // The download's font is a fallback serif, wider than the site's; the logo's frames must not cut the name.
+    expect(await elements(svg, "svg.logo-frame text.logo-name"), id).toHaveLength(1);
+    const style = svg.match(/<style>([\s\S]*?)<\/style>/)![1];
+    for (const selector of [".logo-frame", ".logo-frame svg"]) {
+      expect(cssValues(style, selector, "overflow", true), `${id} ${selector}`).toEqual(["visible"]);
+    }
+  }
+});
+
 it("Heading levels descend without a skip on the default and model views", async () => {
   for (const query of ["", "?model=" + encodeURIComponent(committed.rows[0].model)]) {
     const levels = (await elements(await served(query), "main h1, main h2, main h3, main h4, main h5, main h6"))

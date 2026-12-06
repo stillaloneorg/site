@@ -2,6 +2,9 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { app } from "../src/index";
 import { publishTotals, readTotals } from "../src/desk/totals";
+import { SupportBlock } from "../src/home/page";
+import homeCssV1 from "../public/assets/home/v1/home.css?raw";
+import homeCssV2 from "../public/assets/home/v2/home.css?raw";
 import {
   forgetKept, isCollectionMinute, liveReadingsSql, readCollectionTotals, readHours, recordHours, writeCollectionTotals,
 } from "../src/home/counts";
@@ -922,7 +925,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/home.css",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -1228,7 +1231,30 @@ describe("Home words and shipped slots", () => {
     const explanation = await homeBox(html, "figure", "Every candidate so far has an ordinary explanation.");
     expect(explanation.text).toBe("Every candidate so far has an ordinary explanation. Checked sky candidates, by explanation Not available yet");
     expect((await homeBox(html, ".tracks-lead li", "Side track")).text).toBe("Side track Not available yet");
-    expect((await homeBox(html, ".support", "Support")).text).toBe("Support Not available yet");
+    const support = await homeBox(html, ".support", "Support");
+    expect(support.text).toBe("Support Paid for by its founder and by donations. No advertising, nothing for sale. Donate Become a sponsor No supporters listed yet.");
+    expect((await homeBox(support.html, "a", "Donate")).attrs.href).toBe("/support#give");
+    expect((await homeBox(support.html, "a", "Become a sponsor")).attrs.href).toBe("/support#underwrite");
+    expect(await homeElements(support.html, "ul")).toHaveLength(0);
+  });
+
+  it("Home shows the latest three", async () => {
+    const html = await SupportBlock({ list: [
+      { date: "2026-12-01", name: "Test One", help: "money" },
+      { date: "2026-12-02", name: null, help: "money", crypto: true },
+      { date: "2026-12-03", name: "Test Three", help: "documents" },
+      { date: "2026-12-04", name: "Test Four", help: "time" },
+    ] }).toString();
+    const support = await homeOne(html, ".support");
+    const rows = await homeElements(support.html, "ul.sponsors li");
+    expect(rows).toHaveLength(3);
+    expect(rows.map(row => row.text)).toEqual([
+      "anonymous 2026-12-02", "Test Three 2026-12-03", "Test Four 2026-12-04",
+    ]);
+    expect(support.html).not.toContain("Test One");
+    for (const word of ["money", "documents", "time", "crypto", "$", "Stripe"]) {
+      expect(support.html).not.toContain(word);
+    }
   });
 
   it("The method, table headings and next steps use every approved static word", async () => {
@@ -2180,7 +2206,7 @@ describe("Home Copy, film and resource contracts", () => {
   it("Copy reserves its width without script and leaves the command selectable", async () => {
     const { html } = await getHome();
     const button = await homeOne(html, "[data-copy-line]");
-    const css = homeSources["../public/assets/home/v1/home.css"];
+    const css = homeSources["../public/assets/home/v2/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const buttonRules = rules.filter(rule => /\.connect|\[data-copy-line\]/.test(rule.head));
@@ -2211,7 +2237,7 @@ describe("Home Copy, film and resource contracts", () => {
 
   it("Copy with reduced motion", async () => {
     const { html } = await getHome();
-    const css = homeSources["../public/assets/home/v1/home.css"];
+    const css = homeSources["../public/assets/home/v2/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const matching = rules.filter(rule => rule.head.includes("mcminnville-flyby"));
@@ -2310,8 +2336,9 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v5/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v1/home.css",
+        "/assets/v5/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v2/home.css",
       ]));
+      expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, "script[src]")).map(el => el.attrs.src)).toEqual([
         "/assets/static-pages/v2/pages.js", "/assets/home/v1/shelf.js",
       ]);
@@ -2323,6 +2350,14 @@ describe("Home Copy, film and resource contracts", () => {
     }
   });
 
+  it("Home's v2 stylesheet preserves v1 and adds the drawn sponsors rules", () => {
+    expect(homeCssV2.startsWith(homeCssV1)).toBe(true);
+    expect(homeCssV2).toContain(".sponsors{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:14px}");
+    expect(homeCssV2).toContain(".sponsors li span{font-family:var(--mono);font-size:13px;color:var(--text-2);margin-left:6px}");
+    expect(homeCssV2).toContain(".sponsors{list-style:none;margin:0;padding:0}");
+    expect(homeCssV2).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgb|hsl)\s*\(/i);
+  });
+
   it("Home styles and scripts keep colours in tokens and add no polling", async () => {
     await getHome();
     for (const [path, source] of Object.entries(homeSources)) {
@@ -2330,7 +2365,7 @@ describe("Home Copy, film and resource contracts", () => {
       expect(source, path).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\s*\(/i);
       if (path.endsWith(".js")) expect(source, path).not.toMatch(/\b(?:setInterval|fetch|WebSocket|EventSource)\s*\(/);
     }
-    for (const path of ["../public/assets/home/v1/home.css", "../public/assets/home/v1/shelf.js", "../public/assets/static-pages/v2/pages.js"]) {
+    for (const path of ["../public/assets/home/v2/home.css", "../public/assets/home/v1/shelf.js", "../public/assets/static-pages/v2/pages.js"]) {
       expect(homeSources[path], path).toBeTruthy();
     }
   });
@@ -3680,7 +3715,7 @@ describe("Home look", () => {
       return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
         .every(value => declarations.split(";").includes(value));
     };
-    expect(hasHiddenUtility(homeSources["../public/assets/home/v1/home.css"])).toBe(true);
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v2/home.css"])).toBe(true);
     const workCss = homeSources["../public/assets/home/v1/work.css"] ?? "";
     const { html } = await getWork();
     const linkedHome = await homeElements(html, 'link[rel~="stylesheet"][href="/assets/home/v1/home.css"]');

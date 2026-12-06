@@ -128,7 +128,10 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   await next();
   // The capability-only invite hop keeps its explicit no-store header even for a signed-in visitor.
   if (!(c.req.method === "GET" && c.req.path.startsWith("/join/"))) c.header("Cache-Control", "private, no-store");
-  if (at - person.last_seen > 3600 && c.res.status < 400
+  // The gift return stores nothing about the visitor (row 28), so it never refreshes the session.
+  // Any method: Hono answers HEAD with the GET handler while c.req.method stays HEAD.
+  const giftReturn = c.req.path === "/support" && c.req.query("gift") !== undefined;
+  if (at - person.last_seen > 3600 && c.res.status < 400 && !giftReturn
     && !c.res.headers.getSetCookie().some(line => line.startsWith("__Host-sa_session="))) {
     const updated = await db.prepare("UPDATE sessions SET last_seen = ? WHERE id_hash = ? AND last_seen = ?")
       .bind(at, idHash, person.last_seen).run();

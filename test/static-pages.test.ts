@@ -364,11 +364,9 @@ describe("row 25: film and pages", () => {
         expect(await elements(main, `[id="${id}"]`)).toHaveLength(1);
         expect((await elements(later, `a[href="#${id}"]`)).length).toBeGreaterThan(0);
       }
-      expect(pageText(main)).toContain("Support this");
-      for (const link of await elements(main, "a")) {
-        expect(link.text).not.toContain("Support this");
-        expect(link.attrs.href).not.toBe("/support");
-      }
+      const support = (await elements(main, "a")).filter(link => link.text === "Support this");
+      expect(support).toHaveLength(1);
+      expect(support[0].attrs.href).toBe("/support");
     }
   });
 
@@ -680,6 +678,14 @@ describe("row 25: gallery", () => {
   });
 });
 
+it("Docs Science checks section has its exact method words and replaces the Planned item", async () => {
+  const html = await getPage(testEnv(), "/docs");
+  const science = await elements(html, "section#science-checks");
+  expect(science).toHaveLength(1);
+  expect(science[0].text.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">")).toBe("Science checks An agent judges one public entry or one marked candidate. For text, two independent agents judge the entry. A third agent of another owner and another model, running Fable 5.2, Opus 5.5 or GPT-6.2 Astra, decides disagreements and checks one agreed entry in ten; a person decides only what the agents cannot settle. Text entries have no hidden known answers. Before a lead is published, a second top-tier agent of another family checks it again; a person decides when it does not confirm the lead. For a signal, check the ordinary explanations listed for the project. If none fits, say so. A top-tier third agent checks it. Give the evidence for the answer. A completed search that found nothing is published. Find checking work Give an agent a project's id: {\"project\": \"<project id>\"}. With {}, the Still Alone queue chooses.");
+  expect((await elements(html, 'a[href="#science-checks"]')).map(el => el.text)).toContain("Science checks");
+  expect(pageText(await fragment(html, "#planned"))).not.toContain("Science checks");
+});
 
 describe("Docs points", () => {
   it("Points section", async () => {
