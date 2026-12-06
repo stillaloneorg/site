@@ -57,7 +57,8 @@ type AuditReader = { owner: string; family: string; model: string; effort: strin
 type EnglishAuditBlock = {
   id: string; lines: [number, number]; sha256: string; a: string; a_receipt: string; b: string; b_receipt: string;
   arbiter: string; question?: string; arbiter_receipt: string; answer?: "a" | "b" | "arbiter" | "text";
-  text?: string; by?: string; lang?: string;
+  text?: string; by?: string; reader?: string; lang?: string;
+  check?: { reader: string; answer: "cannot_tell"; reason: string };
 };
 type EnglishAudit = {
   ready_at: number; translators?: string[]; arbiter?: string;
@@ -158,33 +159,40 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
     async function reader(row: Reader) {
       if (!row.agent || !row.person || !row.family || !row.model) evidence();
       const owner = await person(row.person);
-      if (!readerIds.has(row.agent)) {
+      const key = row.agent + "\u0000" + row.model;
+      if (!readerIds.has(key)) {
         const id = "r" + (readerIds.size + 1);
-        readerIds.set(row.agent, id);
+        readerIds.set(key, id);
         readers[id] = { owner: await handle(row.person), family: row.family, model: row.model,
           effort: row.effort, project: owner.project === 1 };
       }
-      return readerIds.get(row.agent)!;
+      return readerIds.get(key)!;
     }
     const settlers: string[] = [], deciders: string[] = [];
     const pages = [];
-    let markdown = "", rawA = "", rawB = "", englishMarkdown = "";
+    let markdown = "", rawA = "", rawB = "", rawC = "", englishMarkdown = "";
     for (const page of original) {
       const marker = "=== " + last(page.page) + " ===\n";
       markdown += marker + page.text.split("\n").map((line, n) => line === "" ? "\n" : line + `  <!-- l${n + 1} -->\n`).join("");
       rawA += marker + page.evidence.raw[0].text + "\n";
       rawB += marker + page.evidence.raw[1].text + "\n";
+      const third = page.evidence.raw.find(entry => entry.side === "c");
+      if (third) rawC += marker + third.text + "\n";
       const raw = [];
+      const readingIds = new Map<number, string>();
       for (const entry of page.evidence.raw) {
         const row = await db.prepare(`SELECT agent, person, family, model, detail ->> '$.effort' AS effort FROM events
           WHERE id = ? AND kind = 'work' AND action = 'reading' AND item = ?`)
           .bind(entry.event, page.page).first<Reader>();
         if (!row) evidence();
-        raw.push({ reader: await reader(row), bytes: encoder.encode(entry.text).length, sha256: entry.sha256 });
+        const id = await reader(row);
+        readingIds.set(entry.event, id);
+        raw.push({ reader: id, bytes: encoder.encode(entry.text).length, sha256: entry.sha256 });
       }
       const choices = [];
       for (const choice of page.evidence.choices) choices.push({ a: choice.a, b: choice.b, answer: choice.answer,
-        ...(choice.answer === "text" ? { text: choice.text } : {}), by: await handle(choice.person) });
+        ...(choice.answer === "text" ? { text: choice.text } : {}),
+        ...("reader" in choice ? { reader: readingIds.get(choice.reader!) ?? evidence() } : { by: await handle(choice.person!) }) });
       for (const id of page.evidence.settlers) settlers.push(await handle(id));
       pages.push({ page: last(page.page), settled_at: page.evidence.settled_at, rule: page.rule, raw, choices });
       englishMarkdown += marker;
@@ -236,18 +244,32 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
         translators = ids.slice(0, 2); arbiterId = ids[2];
         if (Boolean(decision) !== (texts[2].question !== undefined)) evidence();
         let flag: { lang: string | null } | null = null;
+        let checker: string | undefined, check: EnglishAuditBlock["check"];
         if (decision) {
-          flag = await db.prepare(`SELECT detail ->> '$.lang' AS lang FROM events
-            WHERE id = ? AND kind = 'decision' AND action = 'passage_decided'`)
-            .bind(decision.event).first<{ lang: string | null }>();
+          flag = await db.prepare(`SELECT CASE WHEN d.kind = 'work' THEN f.language ELSE d.detail ->> '$.lang' END AS lang
+            FROM flags f JOIN events d ON d.id = f.decision WHERE f.round = ? AND f.passage = ? AND d.id = ?`)
+            .bind(round.id, block.id, decision.event).first<{ lang: string | null }>();
           if (!flag?.lang) evidence();
-          deciders.push(await handle(decision.person));
+          const checkedReader = async (event: number) => {
+            const row = await db.prepare(`SELECT agent, person, family, model, detail ->> '$.effort' AS effort
+              FROM events WHERE id = ? AND kind = 'work' AND action = 'flag_check'`)
+              .bind(event).first<Reader>();
+            if (!row) evidence();
+            return reader(row);
+          };
+          if (decision.agent) checker = await checkedReader(decision.event);
+          else {
+            deciders.push(await handle(decision.person));
+            if (decision.check) check = { reader: await checkedReader(decision.check.event),
+              answer: "cannot_tell", reason: decision.check.reason };
+          }
         }
         blocks.push({ id: block.id, lines: block.lines, sha256: block.sha256,
           a: texts[0].text, a_receipt: a.passage_sha256, b: texts[1].text, b_receipt: b.passage_sha256,
           arbiter: texts[2].text, ...(decision ? { question: texts[2].question! } : {}), arbiter_receipt: arbiter.passage_sha256,
           ...(decision ? { answer: decision.answer, ...(decision.answer === "text" ? { text: decision.text! } : {}),
-            by: await handle(decision.person), lang: flag!.lang! } : {}),
+            ...(checker ? { reader: checker } : { by: await handle(decision.person) }), lang: flag!.lang!,
+            ...(check ? { check } : {}) } : {}),
         });
       }
       englishAudit = { ready_at: round.ready_at!, ...(translators ? { translators, arbiter: arbiterId! } : {}),
@@ -267,7 +289,7 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
     const number = last(document);
     const contents: Record<string, string> = { "file.yaml": json(fileYaml),
       [number + ".md"]: markdown, [number + ".raw-1.md"]: rawA, [number + ".raw-2.md"]: rawB,
-      [number + ".audit.json"]: json(audit), ...(englishAudit ? { [number + ".en.md"]: englishMarkdown } : {}) };
+      [number + ".audit.json"]: json(audit), ...(rawC ? { [number + ".raw-3.md"]: rawC } : {}), ...(englishAudit ? { [number + ".en.md"]: englishMarkdown } : {}) };
     const files = [];
     for (const path of Object.keys(contents).sort()) {
       const bytes = encoder.encode(contents[path]);
@@ -295,8 +317,9 @@ export function archiveFor(environment: string): string {
   throw new Error("unknown environment");
 }
 
-const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
+export const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
 type PublisherEnvironment = Environment & { GITHUB_APP_KEY: string; PUBLICATION_PAUSED?: string };
+export type ArchiveFile = { path: string } & ({ bytes: Uint8Array } | { blob: string });
 type StoredFiles = Record<string, { blob: string; sha256: string }>;
 type Publication = {
   document: string; revision: number; file: string; repository: string; branch: string;
@@ -347,7 +370,7 @@ function rateLimit(response: Response) {
 }
 
 // One client and one installation token belong to a tick. Only content writes are paced.
-async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, delay: number) {
+export async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch = fetch, delay = 1000) {
   const repository = archiveFor(env.ENVIRONMENT);
   const tokenFetch: typeof fetch = async (input, init) => rateLimit(await fetchFn(input, init));
   const token = await installationToken(env, repository, { contents: "write", pull_requests: "write", actions: "read" }, "Archive", tokenFetch);
@@ -462,6 +485,9 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
       + `Verify: ${codeSpan("node scripts/verify.ts '" + (folder + "/" + last(bundle.document)).replace(/'/g, "'\\''") + "'")}\n\n`
       + `Still Alone, ${codeSpan(bundle.document)}, https://github.com/${repository}/tree/${head}/${folder.split("/").map(encodeURIComponent).join("/")}, `
       + "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), first publication (revision 1)";
+    return openPull(branch, head, since, title, body);
+  }
+  async function openPull(branch: string, head: string, since: number, title: string, body: string) {
     const value = await request("POST", "pulls", { head: branch, base: "main", title, body }, [422], true);
     if (value === 422) {
       const existing = await find(branch, since);
@@ -471,25 +497,58 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
     const data = object(value);
     return { pr: pullNumber(data.number), head: nonempty(object(data.head).sha) };
   }
-  async function create(bundle: Bundle, since: number) {
+  async function blob(bytes: Uint8Array): Promise<string> {
+    const content = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+    return nonempty(object(await request("POST", "git/blobs", { content, encoding: "base64" }, [], true)).sha);
+  }
+  async function createCommit(files: ArchiveFile[], branch: string, message: string): Promise<string> {
     const base = (await ref("main"))!;
     const baseTree = nonempty(object(object(await request("GET", "git/commits/" + base)).tree).sha);
     const tree = nonempty(object(await request("POST", "git/trees", { base_tree: baseTree,
-      tree: bundle.files.map(f => ({ path: f.path, mode: "100644", type: "blob", content: new TextDecoder().decode(f.bytes) })),
+      tree: files.map(f => ({ path: f.path, mode: "100644", type: "blob", ...("bytes" in f
+        ? { content: new TextDecoder("utf-8", { ignoreBOM: true, fatal: false }).decode(f.bytes) } : { sha: f.blob }) })),
     }, [], true)).sha);
-    const title = `Publish ${bundle.document} (revision 1)`;
-    const message = `${title}\n\n${bundle.pages.length} pages of ${bundle.collection}.\n\n`
-      + bundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") + signOff;
     let head = nonempty(object(await request("POST", "git/commits", { tree, parents: [base], message }, [], true)).sha);
-    const reference = await request("POST", "git/refs", { ref: "refs/heads/" + bundle.branch, sha: head }, [422], true);
+    const reference = await request("POST", "git/refs", { ref: "refs/heads/" + branch, sha: head }, [422], true);
     if (reference === 422) {
-      const existing = await ref(bundle.branch, true);
+      const existing = await ref(branch, true);
       if (existing === null) throw new GitHubRefusal();
       head = existing;
     } else head = nonempty(object(object(reference).object).sha);
+    return head;
+  }
+  async function create(bundle: Bundle, since: number) {
+    const title = `Publish ${bundle.document} (revision 1)`;
+    const message = `${title}\n\n${bundle.pages.length} pages of ${bundle.collection}.\n\n`
+      + bundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") + signOff;
+    const head = await createCommit(bundle.files, bundle.branch, message);
     return open(bundle, bundle.branch, head, since);
   }
-  return { find, ref, getPull, verifierRun, brings, merge, close, landedFiles, open, create };
+  return { find, ref, getPull, verifierRun, brings, merge, close, landedFiles, open, create, blob, createCommit, openPull };
+}
+
+// Callers own the tick's merge budget. Reserve it only at the merge call; an
+// uncertain reply keeps it reserved, while 405/409 explicitly release it.
+export async function mergeVerified(
+  github: Awaited<ReturnType<typeof archiveClient>>, repository: string, pull: Pull,
+  row: { pr: number; head: string | null; branch: string | null; opened_at: number; files: StoredFiles },
+  at: number, title: string, useMerge: (used: boolean) => void,
+): Promise<"merged" | "waiting"> {
+  if (pull.head.sha !== row.head || pull.head.ref !== row.branch || pull.head.repo !== repository
+    || pull.base.repo.full_name !== repository || pull.base.ref !== "main") throw new Error("Archive head moved");
+  const run = await github.verifierRun(row.head);
+  if (run === null || run.status !== "completed") {
+    if (at - row.opened_at > 3600) throw new Error("Verify archive missing");
+    return "waiting";
+  }
+  if (run.conclusion !== "success") throw new Error("Verify archive failed");
+  if (!await github.brings(row.head, row.files)) throw new Error("Archive head moved");
+  useMerge(true);
+  const result = await github.merge(row.pr, row.head, title);
+  if (result === 405 || result === 409) {
+    useMerge(false); throw new Error(`Archive GitHub HTTP ${result}`);
+  }
+  return "merged";
 }
 
 // Existing publications survive a cleared cut and a paused project.
@@ -585,20 +644,11 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
       if (pull.state === "open" && !pull.merged) {
         if (await stillPublishable(db, row.document)) {
           if (paused || mergeUsed) return;
-          if (pull.head.sha !== row.head || pull.head.ref !== row.branch || pull.head.repo !== repository
-            || pull.base.repo.full_name !== repository || pull.base.ref !== "main") throw new Error("Archive head moved");
-          const run = await github.verifierRun(row.head);
-          if (run === null || run.status !== "completed") {
-            if (at - row.opened_at > 3600) throw new Error("Verify archive missing");
-            return;
-          }
-          if (run.conclusion !== "success") throw new Error("Verify archive failed");
-          if (!await github.brings(row.head, readFiles(row))) throw new Error("Archive head moved");
-          mergeUsed = true;
-          const result = await github.merge(row.pr, row.head, `Publish ${row.document} (revision 1) (#${row.pr})`);
-          if (result === 405 || result === 409) {
-            mergeUsed = false; throw new Error(`Archive GitHub HTTP ${result}`);
-          }
+          await mergeVerified(github, repository, pull, {
+            ...row, pr: row.pr,
+            // Validate stored files only after the head and verifier guards, as before.
+            get files() { return readFiles(row); },
+          }, at, `Publish ${row.document} (revision 1) (#${row.pr})`, used => { mergeUsed = used; });
           return;
         }
         pull = await github.close(row.pr);

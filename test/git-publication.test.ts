@@ -98,6 +98,9 @@ async function sourceDocument({ blank = false, neither = false, pending = false 
       ...(n === 2 ? { question: "Does the colour describe the paper?" } : {}),
     })) }, 200, "received");
   }
+  // This golden fixture represents flags that already reached people, without new check evidence.
+  await db.prepare("UPDATE flags SET third = (SELECT arbitration FROM english WHERE id = flags.round) WHERE collection = ?")
+    .bind(collection).run();
   const flags = await rows("SELECT id FROM flags WHERE collection = ?", collection);
   expect(await decideFlag(db, { flag: String(flags[0].id), decision: "fixture_flag_choice_01", person: "decider",
     lang: "pt", answer: "text", text: "Copper paper. Silver colour.", at: 400 })).toMatchObject({ status: "decided" });

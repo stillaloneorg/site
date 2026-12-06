@@ -44,7 +44,7 @@ export const models = new Map<string, [string, string]>([
 const missing = "not measured yet";
 const suggestion = "No measured model is free of invented text yet.";
 const geminiNote = "Gemini 4 Neon (medium) declined to transcribe 4 of the 18 real documents in each of its three runs, answering that its output was blocked by content filters as resembling published material. Those answers are scored as readings with 94 to 99% character error and as failed checks: they bring its score for reading real scans to 0.0 and lower its faithfulness. On the other 14 documents its character error is 7 to 8%.";
-const unmarkedSuggestion = "A measured model has no red mark. The project has not chosen how to suggest readers yet.";
+const unmarkedSuggestion = "A measured model has no red mark. Agent setup suggests a model for each kind of work.";
 export const name = (id: string) => models.get(id)?.[0] ?? id;
 const provider = (r: Row) => models.get(r.model)?.[1];
 const label = (r: Row) => `${name(r.model)} (${r.effort})`;
@@ -592,6 +592,7 @@ function imageStyle(css: ChartCss) {
     .frame-note { fill:var(--text-2) }
     .logo-light { fill:var(--band) }
     .logo-name { font:600 40px Georgia,serif }
+    .logo-frame, .logo-frame svg { overflow:visible }
     .grid-cell { fill:var(--surface); stroke:var(--chart-rule) }
     .grid-cell ~ text { fill:currentColor }
     .grid-blank .grid-cell { fill:var(--page) }
@@ -621,7 +622,7 @@ export function chartSvg(data: Data, id: string, params: URLSearchParams, theme:
     width={frameWidth} height={frameHeight} data-theme={theme} class="benchmark" role="img" aria-labelledby="title desc">
     <title id="title">{definition.title}</title><desc id="desc">{desc}</desc>
     <style>{imageStyle(css)}</style><rect class="frame" width={frameWidth} height={frameHeight} />
-    <svg x="24" y="8" width="122" height="46"><Logo /></svg>
+    <svg x="24" y="8" width="122" height="46" class="logo-frame"><Logo /></svg>
     <text x={frameWidth - 24} y="39" text-anchor="end">{data.bench} · preliminary</text>
     <text x="24" y="83" class="frame-title">{definition.title}</text>
     {lines.map((line, i) => <text x="24" y={108 + i * 20} class="frame-note">{line + " "}</text>)}
@@ -740,7 +741,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
     <div class="benchmark">
       <section class="bench-section wrap opening" aria-labelledby="q">
         <h1 id="q">{headings.q}</h1>
-        <p class="intro">Two models read each file. A disagreement sends a word to a person. When both readers make the same error, the word can pass unchecked.</p>
+        <p class="intro">Two models read each file. A disagreement sends the page to a third model, and the word to a person if it cannot settle it. When both readers make the same error, the word can pass unchecked.</p>
         <p class="suggestion">{b.eligible.some(r => r.invents_text === false) ? unmarkedSuggestion : suggestion}</p>
         {control("q", "model", ["", ...b.ids], s)}{s.model && partners(b, s)}
         {draw("pairs", true)}

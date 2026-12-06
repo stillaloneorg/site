@@ -210,8 +210,8 @@ it("A guessed cutting lease and a closed Review scan are refused", async () => {
   const event = await db.prepare("SELECT min(id) AS id FROM events").first<number>("id");
   await db.batch([
     db.prepare("UPDATE units SET reading_a = ?1, reading_b = ?1 WHERE id = ?2").bind(event, file + "/p001"),
-    db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, a_start, a_end, b_start, b_end)
-      VALUES ('closed-line', ?, 'open', 0, ?, ?, 0, 5, 0, 5)`).bind(file + "/p001", collection, event),
+    db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, third, a_start, a_end, b_start, b_end)
+      VALUES ('closed-line', ?, 'open', 0, ?, ?, ?, 0, 5, 0, 5)`).bind(file + "/p001", collection, event, event),
   ]);
   expect((await reviewScan()).status).toBe(404);
   await move("open");

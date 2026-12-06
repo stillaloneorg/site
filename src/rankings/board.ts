@@ -1,6 +1,6 @@
 import { handlePattern } from "../accounts/handle";
 
-export type Kind = "reading" | "settling" | "translation" | "arbitration" | "bilingual_passage"
+export type Kind = "reading" | "settling" | "translation" | "arbitration" | "bilingual_passage" | "flag_check"
   | "check" | "science_decision" | "dispute_review" | "dispute_accepted";
 export type BoardId = "overall" | "reading" | "settling" | "translating" | "side_track";
 export type Part = Exclude<BoardId, "overall"> | "disputes";
@@ -9,15 +9,15 @@ export type Period = "month" | "all";
 export type Scope = { view: View; period: Period; collection: string | null };
 
 // The one place rows 12, 18 and 30 open their boards.
-export const openedKinds: readonly Kind[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage"];
+export const openedKinds: readonly Kind[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check", "check", "science_decision"];
 export const boards: readonly { id: BoardId; title: string; kinds: readonly Kind[]; places: number }[] = [
   { id: "overall", title: "Overall", places: 20, kinds: [
-    "reading", "settling", "translation", "arbitration", "bilingual_passage",
+    "reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check",
     "check", "science_decision", "dispute_review", "dispute_accepted",
   ] },
   { id: "reading", title: "Reading", places: 10, kinds: ["reading"] },
   { id: "settling", title: "Settling", places: 10, kinds: ["settling"] },
-  { id: "translating", title: "Translating", places: 10, kinds: ["translation", "arbitration", "bilingual_passage"] },
+  { id: "translating", title: "Translating", places: 10, kinds: ["translation", "arbitration", "bilingual_passage", "flag_check"] },
   { id: "side_track", title: "Side track", places: 10, kinds: ["check", "science_decision"] },
 ];
 

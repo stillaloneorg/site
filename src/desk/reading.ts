@@ -9,14 +9,14 @@ export const needsEnglish = `coalesce(lower(p.data ->> '$.language'), '') <> 'en
 const readyToSettle = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND u.settled_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM lines WHERE unit = u.id AND status = 'open')`;
 
-function settlePage(db: D1Database, kind: "work" | "decision", key: string, item: string, at: number) {
+export function settlePage(db: D1Database, kind: "work" | "decision", key: string, item: string, at: number) {
   const page = kind === "work" ? "?" : "(SELECT unit FROM lines WHERE id = ?)";
   return [
     db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
       SELECT accepted.id, reading.id, p.id, ${effectiveTeam("accepted.at")}, 'reading', u.collection, u.id,
         ?, strftime('%Y-%m', accepted.at, 'unixepoch'), accepted.at, 'counted'
       FROM units AS u
-      JOIN events AS reading ON reading.id IN (u.reading_a, u.reading_b)
+      JOIN events AS reading ON reading.id IN (u.reading_a, u.reading_b, u.reading_c)
       JOIN people AS p ON p.id = reading.person
       JOIN events AS accepted ON accepted.kind = ? AND accepted.idem_key = ?
       WHERE u.id = ${page} AND p.project = 0 AND ${readyToSettle}`)
@@ -109,7 +109,7 @@ export function recordReading(db: D1Database, reading: Reading) {
 
 // Bind ?1 to the settling person's id. Removed agents still identify their owner.
 export const eligible = `NOT EXISTS (SELECT 1 FROM events AS reading JOIN agents AS a ON a.id = reading.agent
-  WHERE reading.id IN (u.reading_a, u.reading_b) AND a.owner = ?1)`;
+  WHERE reading.id IN (u.reading_a, u.reading_b, u.reading_c) AND a.owner = ?1)`;
 
 type Review = {
   control: "a" | "b" | "text" | "illegible"; scan: string | null; sitting: number; served_at: number; delay: 0 | 1 | 2 | 3 | 4 | 5;
@@ -155,7 +155,9 @@ export async function decideLine(db: D1Database, { line, decision, person, answe
       OR u.reading_a IS NULL OR u.reading_b IS NULL THEN 'unavailable'
     WHEN u.scan_sha256 IS NOT ?3 THEN 'changed'` : "";
   const refusal = `CASE WHEN l.id IS NULL THEN 'unknown_line'
-    WHEN l.status <> 'open' THEN 'already_settled' WHEN NOT (${eligible}) THEN 'own_work'
+    WHEN l.status <> 'open' THEN 'already_settled'
+    WHEN l.third IS NULL THEN 'unavailable'
+    WHEN NOT (${eligible}) THEN 'own_work'
     ${reviewGuards} END`;
   const from = `FROM (SELECT 1) LEFT JOIN lines AS l ON l.id = ?2
     LEFT JOIN units AS u ON u.id = l.unit LEFT JOIN people AS p ON p.id = ?1
@@ -175,8 +177,8 @@ export async function decideLine(db: D1Database, { line, decision, person, answe
   statements.push(db.prepare("UPDATE lines SET status = ?, closed_at = ? WHERE id = ?")
     .bind(answer === "neither" ? "returned" : "decided", at, line));
   if (replacement) {
-    statements.push(db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, a_start, a_end, b_start, b_end)
-      SELECT ?, unit, 'open', ?, collection, comparison, a_start, a_end, b_start, b_end
+    statements.push(db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, a_start, a_end, b_start, b_end, third)
+      SELECT ?, unit, 'open', ?, collection, comparison, a_start, a_end, b_start, b_end, third
       FROM lines WHERE id = ?`).bind(replacement, at, line));
   }
   statements.push(...settlePage(db, event.kind, key, line, at));

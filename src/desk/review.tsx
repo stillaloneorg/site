@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
-import { now, randomId, requirePerson, type AccountEnv } from "../accounts/session";
+import { now, randomId, requirePerson, reviewDocument, type AccountEnv } from "../accounts/session";
 import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { placing } from "../rankings/board";
@@ -16,7 +16,8 @@ export const review = new Hono<AccountEnv>();
 // The application's session middleware has loaded the optional person before Review.
 review.use("*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
-  if (c.req.method === "GET" && ["/review", "/review/line", "/review/scan"].includes(c.req.path)) {
+  if (c.req.method === "GET" && (["/review", "/review/line", "/review/scan"].includes(c.req.path)
+    || c.req.path === "/review/science" || c.req.path.startsWith("/review/science/"))) {
     await next();
     if (!c.var.person && c.req.path !== "/review") {
       c.header("X-Robots-Tag", "noindex, nofollow");
@@ -29,8 +30,9 @@ review.use("*", async (c, next) => {
 });
 
 // Flags share the Review frame and figures, with immediate, script-free decisions.
-export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 422 = 200) {
-  return renderReview(c, await figures(c, now()), content, undefined, undefined, toast, status);
+export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 422 = 200,
+  science?: { rail: Child; right?: Child; totals: Awaited<ReturnType<typeof readTotals>> }) {
+  return renderReview(c, await figures(c, now(), science?.totals), content, undefined, undefined, toast, status, science);
 }
 
 function integer(value: unknown): number | null {
@@ -42,14 +44,15 @@ function sittingTime(value: string | undefined, at: number) {
   return time !== null && time > 0 && time <= at ? time : at;
 }
 
-function lineUrl(collection: string, sitting: number | string, skip: string[]) {
-  const query = new URLSearchParams({ collection, sitting: String(sitting) });
+function lineUrl(collection: string, sitting: number | string, skip: string[], document = "") {
+  const query = new URLSearchParams({ collection, ...(document ? { document } : {}), sitting: String(sitting) });
   for (const id of skip.slice(-20)) query.append("skip", id);
   return "/review/line?" + query;
 }
 
-function publicLineUrl(collection: string, skip: string[] = []) {
+function publicLineUrl(collection: string, skip: string[] = [], document = "") {
   const query = new URLSearchParams(collection ? { collection } : {});
+  if (document) query.set("document", document);
   for (const id of skip.slice(-20)) query.append("skip", id);
   return "/review/line" + (query.size ? "?" + query : "");
 }
@@ -58,7 +61,7 @@ const format = (value: number | null) => value?.toLocaleString("en-US") ?? "–"
 const rate = pointsPerUnit("settling");
 type Timing = Awaited<ReturnType<typeof readSitting>>;
 type Frame = {
-  collection: string; sitting: number; skip: string[]; state: "start" | "line" | "empty" | "end";
+  collection: string; document: string; sitting: number; skip: string[]; state: "start" | "line" | "empty" | "end";
   projects: Awaited<ReturnType<typeof openProjects>>; totals: Awaited<ReturnType<typeof readTotals>>;
   timing: Timing; rank: string; own: number; held: number; signedOut: boolean;
 };
@@ -80,9 +83,9 @@ function ordinal(place: number) {
 
 type Figures = Pick<Frame, "totals" | "rank">;
 
-async function figures(c: Context<AccountEnv>, at: number): Promise<Figures> {
+async function figures(c: Context<AccountEnv>, at: number, publication?: Awaited<ReturnType<typeof readTotals>>): Promise<Figures> {
   const [totals, rank] = await Promise.all([
-    readTotals(c.env.DB),
+    publication ? Promise.resolve(publication) : readTotals(c.env.DB),
     c.var.person ? placing(c.env.DB, { person: c.var.person.id, period: "month", collection: null, at }).then(result =>
       result.status === "no_place" || result.status === "placed" && !result.boards.settling ? "No place yet"
         : result.status === "placed" ? ordinal(result.boards.settling!.place) : "–").catch(() => "–") : Promise.resolve(""),
@@ -92,15 +95,16 @@ async function figures(c: Context<AccountEnv>, at: number): Promise<Figures> {
 
 async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number, own?: number): Promise<Frame> {
   const collection = c.req.query("collection") ?? "", person = c.var.person?.id;
+  const document = reviewDocument(c.req.query("document"));
   const sitting = sittingTime(c.req.query("sitting"), at), skip = (c.req.queries("skip") ?? []).slice(-20);
   const [projects, { totals, rank }, timing, ownCount] = await Promise.all([
     openProjects(c.env.DB), figures(c, at), person ? readSitting(c.env.DB, person, sitting)
       : Promise.resolve<Timing>({ seconds: [], median: null, count: 0, points: 0 }),
-    !person ? Promise.resolve(0) : own === undefined ? ownLines(c.env.DB, person, collection || null) : Promise.resolve(own),
+    !person ? Promise.resolve(0) : own === undefined ? ownLines(c.env.DB, person, collection || null, document) : Promise.resolve(own),
   ]);
   const held = person && state === "line" ? heldSeconds(c.req.queries("held") ?? []) : [];
   const seconds = [...timing.seconds, ...held];
-  return { state, collection, sitting, skip, projects, totals, rank, signedOut: !person, own: ownCount, held: held.length,
+  return { state, collection, document, sitting, skip, projects, totals, rank, signedOut: !person, own: ownCount, held: held.length,
     timing: { seconds, median: median(seconds), count: timing.count + held.length, points: timing.points + held.length * rate } };
 }
 
@@ -133,10 +137,10 @@ function Bars({ seconds, median }: Timing) {
 }
 
 function Rail({ f }: { f: Frame }) {
-  const scopeUrl = (id: string) => f.signedOut ? publicLineUrl(id) : f.state === "line" ? lineUrl(id, f.sitting, []) + "&chosen=1"
-    : f.state === "start" ? "/review?" + new URLSearchParams({ collection: id })
-      : f.state === "end" ? "/review/done?" + new URLSearchParams({ collection: id, sitting: String(f.sitting) })
-        : lineUrl(id, f.sitting, []);
+  const scopeUrl = (id: string) => f.signedOut ? publicLineUrl(id, [], f.document) : f.state === "line" ? lineUrl(id, f.sitting, [], f.document) + "&chosen=1"
+    : f.state === "start" ? "/review?" + new URLSearchParams({ collection: id, ...(f.document ? { document: f.document } : {}) })
+      : f.state === "end" ? "/review/done?" + new URLSearchParams({ collection: id, ...(f.document ? { document: f.document } : {}), sitting: String(f.sitting) })
+        : lineUrl(id, f.sitting, [], f.document);
   const rows = [{ id: "", title: "All open collections", holder: "The server picks the next line" }, ...orderedProjects(f)];
   return <aside class="st-left" aria-label="Queue and session">
     <div class="sbox" id="take"><h3>Take lines from <span>{rate} pts a line</span></h3>
@@ -190,26 +194,31 @@ function settlePage(c: Context<AccountEnv>, f: Frame, content: Child, right?: Ch
 }
 
 function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?: Child,
-  settle?: Frame, toast?: Child, status: 200 | 422 = 200) {
+  settle?: Frame, toast?: Child, status: 200 | 422 = 200, science?: { rail: Child; right?: Child }) {
   const person = c.var.person, flags = !settle;
   return c.html(html`<!DOCTYPE html>${
     <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
       <link rel="stylesheet" href="/assets/review/v2/review.css" />
+      {science && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
       {!flags && <script defer src="/assets/review/v2/review.js" />}
-      <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? "flags"} data-held={settle?.held || undefined}
-        data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
+      <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? (science ? "science" : "flags")} data-held={settle?.held || undefined}
+        data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip, settle.document) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
-          <p class="rv-sub">Where a person decides what two readings could not agree on. Lines from your own agents' pages are never offered to you.</p></div>
+          <p class="rv-sub">Where a person decides what the agents could not settle. Lines from your own agents' pages are never offered to you.</p></div>
           <div class="rv-fig" aria-label="Waiting for people">
             <div><span>Lines waiting</span><b id="f-wait" data-f="w">{format(f.totals.values.lines_waiting)}</b></div>
             <div><span>Settled today, everyone</span><b data-f="today">{format(f.totals.values.lines_settled_today)}</b></div>
             {person && <div><span>Your rank in settling</span><b data-f="rank">{f.rank}</b></div>}
+            <div><span>Science decisions waiting</span><b>{f.totals.values.science_people_waiting?.toLocaleString("en-US") ?? "—"}</b>
+              {f.totals.values.science_people_waiting == null && <small>Not available right now</small>}</div>
           </div></div>
           <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current={flags ? undefined : "page"}>Settle <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span></a>
-            <a class="tab" href="/review/flags" aria-current={flags ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
-            <a class="tab" href="#disputes">Disputes</a></nav>
+            <a class="tab" href="/review/flags" aria-current={flags && !science ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
+            <a class="tab" href="#disputes">Disputes</a>
+            <a class="tab" href="/review/science" aria-current={science ? "page" : undefined}>Science decisions <span class="n">{f.totals.values.science_people_waiting?.toLocaleString("en-US") ?? "—"}</span></a></nav>
+          <script>{html`if(matchMedia("(max-width:820px)").matches)document.querySelector('.tabs [aria-current="page"]')?.scrollIntoView({block:"nearest",inline:"nearest"});`}</script>
         </div>
-        {flags ? <section class="wrap panel" id="flags">{content}</section>
+        {flags ? <section class="wrap panel" id="flags">{science ? <div class="st">{science.rail}<div class="st-main">{content}</div><aside class="st-right">{science.right}</aside></div> : content}</section>
           : <section class="wrap panel" id="settle"><div class="st"><Rail f={settle!} /><div class="st-main">{content}</div><aside class="st-right">{right}</aside></div></section>}
         <section class="wrap panel" id="disputes">{person ? <p>Not available yet.</p>
           : <Card title="Sign in to continue" text="This page needs an account." action="Sign in" href="/sign-in?next=/review" />}</section>
@@ -240,9 +249,9 @@ review.get("/", async c => {
     <p class="rules-sub">About ten seconds a line. One person decides each line, so care matters more than speed.</p>
     <RuleCards />
     {f.signedOut && <Practice />}
-    <div class="rules-go">{f.signedOut ? <><a class="btn btn-primary btn-lg" href="/sign-in?next=/review">Sign in to settle lines</a>
-      <a class="btn btn-quiet" href="/review/line">Look at a waiting line</a></>
-      : <a class="btn btn-primary btn-lg" href={"/review/line?" + new URLSearchParams({ collection: f.collection })}>Start settling</a>}</div>
+    <div class="rules-go">{f.signedOut ? <><a class="btn btn-primary btn-lg" href={f.document ? "/sign-in?next=" + encodeURIComponent(publicLineUrl("", [], f.document)) : "/sign-in?next=/review"}>Sign in to settle lines</a>
+      <a class="btn btn-quiet" href={publicLineUrl("", [], f.document)}>Look at a waiting line</a></>
+      : <a class="btn btn-primary btn-lg" href={"/review/line?" + new URLSearchParams({ collection: f.collection, ...(f.document ? { document: f.document } : {}) })}>Start settling</a>}</div>
   </div>);
 });
 
@@ -296,7 +305,7 @@ function Topbar({ f, line }: { f: Frame; line?: OfferedLine }) {
     {!f.signedOut && <><span class="counter" aria-live="polite"><b id="c-n" data-f="cn">{format(f.timing.count)}</b> settled · <b id="c-p" data-f="cp">{format(f.timing.points)}</b> pts
       {f.held > 0 && <span class="plus" aria-hidden="true">+{rate}</span>}</span>
     <button class="ib" type="button" popovertarget="more" aria-label="More">⋯</button>
-    <div class="dd" popover="auto" id="more"><a id="pause" href={"/review/done?" + new URLSearchParams({ collection: f.collection, sitting: String(f.sitting) })} autofocus aria-keyshortcuts="P">Pause <kbd>P</kbd></a>
+    <div class="dd" popover="auto" id="more"><a id="pause" href={"/review/done?" + new URLSearchParams({ collection: f.collection, ...(f.document ? { document: f.document } : {}), sitting: String(f.sitting) })} autofocus aria-keyshortcuts="P">Pause <kbd>P</kbd></a>
       <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button></div></>}
   </div>;
 }
@@ -364,8 +373,9 @@ export function LineReadings(props: { line: OfferedLine; signedOut?: boolean } |
 }
 
 function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Frame; served_at: number; scan: string }) {
-  const skipUrl = f.signedOut ? publicLineUrl(f.collection, [...f.skip, line.id]) : lineUrl(f.collection, f.sitting, [...f.skip, line.id]);
-  const signin = "/sign-in?next=" + encodeURIComponent("/review/line?" + new URLSearchParams({ collection: line.collection }));
+  const skipUrl = f.signedOut ? publicLineUrl(f.collection, [...f.skip, line.id], f.document) : lineUrl(f.collection, f.sitting, [...f.skip, line.id], f.document);
+  const signin = "/sign-in?next=" + encodeURIComponent(f.document ? publicLineUrl("", [], f.document)
+    : "/review/line?" + new URLSearchParams({ collection: line.collection }));
   return <><Topbar f={f} line={line} /><div class="stage" id="stage">
     <ScanFrame line={line} scan={scan} />
     {f.signedOut ? <>
@@ -376,7 +386,8 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
       <input type="hidden" name="line" value={line.id} /><input type="hidden" name="decision" value={randomId(16)} />
       <input type="hidden" name="scan" value={line.scan_sha256 ?? ""} /><input type="hidden" name="served_at" value={served_at} />
       <input type="hidden" name="sitting" value={f.sitting} /><input type="hidden" name="delay" value="0" />
-      <input type="hidden" name="collection" value={f.collection} />{f.skip.map(id => <input type="hidden" name="skip" value={id} />)}
+      <input type="hidden" name="collection" value={f.collection} />{f.document && <input type="hidden" name="document" value={f.document} />}
+      {f.skip.map(id => <input type="hidden" name="skip" value={id} />)}
       <LineReadings line={line} />
       <input type="checkbox" class="sr-only" id="neither" aria-keyshortcuts="N" />
       <div class="qrow"><label class="qb" for="neither">Neither <kbd>N</kbd></label>
@@ -394,47 +405,52 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
   </div></>;
 }
 
-function Shelf({ pages, capped }: { pages: number | null; capped: boolean }) {
-  return <svg class="ill" viewBox="0 0 320 120" aria-hidden="true"><rect class="shelf" x="40" y="70" width="240" height="10" rx="2" />
+function Shelf({ pages, capped, third }: { pages: number | null; capped: boolean; third: number | null }) {
+  return <svg class="ill" viewBox="0 0 320 120" overflow="visible" aria-hidden="true"><rect class="shelf" x="40" y="70" width="240" height="10" rx="2" />
     {[60, 118, 176].map(x => <rect x={x} y="30" width="44" height="40" rx="3" fill="none" style="stroke:var(--text-2)" stroke-dasharray="3 3" />)}
-    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {capped ? "1,000+" : format(pages)} {pages === 1 ? "page" : "pages"} to read first</text></svg>;
+    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {third !== null && third > 0 ? `${format(third)} waiting for a third check` : <>{capped ? "1,000+" : format(pages)} {pages === 1 ? "page" : "pages"} to read first</>}</text></svg>;
 }
 
 review.get("/line", async c => {
   const at = now(), collection = c.req.query("collection") ?? "", skip = (c.req.queries("skip") ?? []).slice(-20);
+  const document = reviewDocument(c.req.query("document"));
   let picked: Offer, f: Frame;
   if (c.var.person) {
-    picked = await nextLine(c.env.DB, c.env.SCANS, c.var.person.id, { collection: collection || null, skip });
+    picked = await nextLine(c.env.DB, c.env.SCANS, c.var.person.id, { collection: collection || null, skip, document });
     f = await frame(c, picked.state === "line" ? "line" : "empty", at, picked.own);
   } else {
     // A visitor's frame reads nothing that depends on the offer, so both run in the same round.
     const [publicOffer, visitorFrame] = await Promise.all([
-      publicLine(c.env.DB, c.env.SCANS, collection || null, skip), frame(c, "line", at, 0)]);
+      publicLine(c.env.DB, c.env.SCANS, collection || null, skip, document), frame(c, "line", at, 0)]);
     picked = { ...publicOffer, own: 0 };
     f = { ...visitorFrame, state: picked.state === "line" ? "line" : "empty" };
   }
   const offer = picked; // A const, so the `repair` test below narrows it.
   if (offer.state === "line") {
-    const line = offer.line, scan = "/review/scan?page=" + encodeURIComponent(line.page) + "&v=" + encodeURIComponent(line.scan_sha256 ?? "");
+    const line = offer.line, scan = "/review/scan?page=" + encodeURIComponent(line.page)
+      + (line.scan_page_sha256 ? "&size=page" : "") + "&v=" + encodeURIComponent(line.scan_page_sha256 || line.scan_sha256 || "");
     return settlePage(c, f, <RobertsonPanel line={line} f={f} served_at={at} scan={scan} />,
       line.scan_ok && line.scan_use === "shown" ? <PagePreview line={line} scan={scan} /> : undefined);
   }
   const empty = count(f, collection) === 0;
+  const third = (collection ? f.totals.values["lines_third_check:" + collection] : f.totals.values.lines_third_check) ?? null;
   const chosenTitle = f.projects.find(project => project.id === collection)?.title;
   const other = orderedProjects(f).find(project => project.id !== collection && (count(f, project.id) ?? 0) > 0);
   const repair = offer.state === "empty" && offer.withheld.length > 0;
   const own = offer.state === "own_work";
-  const shelf = empty && !own && !repair;
+  const shelf = !document && empty && !own && !repair;
   const pages = shelf ? collection ? await unreadPages(c.env.DB, collection) : f.totals.values.pages_unread ?? null : null;
-  const heading = repair ? "Some lines are waiting for repair." : own || empty ? "Nothing waiting here." : "Nothing is waiting here for you now.";
+  const heading = repair ? "Some lines are waiting for repair." : document ? "Nothing waiting here." : own || empty ? "Nothing waiting here." : "Nothing is waiting here for you now.";
   return settlePage(c, f, <>{empty && !own && !repair && <Topbar f={f} />}<div class="state-card stage">
-    {shelf && <Shelf pages={pages} capped={!!collection && pages === 1001} />}<h2>{heading}</h2>
-    {own ? <p>The lines waiting here are on pages your agents read. Someone else settles them.</p> : empty && !repair && <p>
-      {other ? <>{f.projects.find(p => p.id === collection)?.title ?? "All open collections"} has no lines for a person yet: agents are still reading them. {format(count(f, other.id))} lines wait in {other.title}.</>
-        : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
-          : "No collection has lines for a person yet: agents are still reading them."}</p>}
-    <div class="btns">{repair ? <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(collection, [...skip, ...offer.withheld]) : lineUrl(collection, f.sitting, [...skip, ...offer.withheld])}>Try other lines</a>
-      : <>{empty && other && !own && <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(other.id) : lineUrl(other.id, f.sitting, [])}>Switch to {other.title}</a>}{!f.signedOut && <a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a>}</>}</div>
+    {shelf && <Shelf pages={pages} capped={!!collection && pages === 1001} third={third} />}<h2>{heading}</h2>
+    {own ? <p>The lines waiting here are on pages your agents read. Someone else settles them.</p> : document && !repair ? <p>No lines are waiting in this document.</p> : document ? null : empty && !repair && <p>
+      {third !== null && third > 0 ? `${chosenTitle ? `${chosenTitle} has no lines` : "No collection has lines"} for a person yet: ${format(third)} ${third === 1 ? "is" : "are"} waiting for a third check by an agent.`
+        : other ? `${chosenTitle ?? "All open collections"} has no lines for a person yet: agents are still reading them.`
+          : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
+            : "No collection has lines for a person yet: agents are still reading them."}
+      {other && <> {format(count(f, other.id))} lines wait in {other.title}.</>}</p>}
+    <div class="btns">{repair ? <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(collection, [...skip, ...offer.withheld], document) : lineUrl(collection, f.sitting, [...skip, ...offer.withheld], document)}>Try other lines</a>
+      : <>{!document && empty && other && !own && <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(other.id) : lineUrl(other.id, f.sitting, [])}>Switch to {other.title}</a>}{!f.signedOut && <a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a>}</>}</div>
   </div></>);
 });
 
@@ -443,9 +459,10 @@ review.post("/line", ...postGuards, async c => {
   const { answer, decision, line, scan, text } = fields;
   const served_at = integer(fields.served_at), sitting = integer(fields.sitting);
   const collection = typeof fields.collection === "string" ? fields.collection : "";
+  const document = reviewDocument(fields.document);
   const skips = Array.isArray(fields.skip) ? fields.skip : [fields.skip];
   const skip = skips.filter((value): value is string => typeof value === "string").slice(-20);
-  const next = lineUrl(collection, sitting ?? now(), skip);
+  const next = lineUrl(collection, sitting ?? now(), skip, document);
   const refuse = (reason: string) => c.redirect(next + "&refused=" + reason, 303);
   if ((answer !== "a" && answer !== "b" && answer !== "text" && answer !== "illegible")
     || typeof decision !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(decision)
@@ -473,8 +490,9 @@ review.post("/line", ...postGuards, async c => {
 review.get("/scan", async c => {
   c.header("Cache-Control", "private, no-store");
   const page = c.req.query("page") ?? "", v = c.req.query("v") ?? "";
-  const key = c.var.person ? await scanObject(c.env.DB, c.var.person.id, page, v)
-    : await publicScanObject(c.env.DB, page, v);
+  const size = c.req.query("size") === "page" ? "page" : undefined;
+  const key = c.var.person ? await scanObject(c.env.DB, c.var.person.id, page, v, size)
+    : await publicScanObject(c.env.DB, page, v, size);
   if (!key) return c.notFound();
   const object = await c.env.SCANS.get(key);
   if (!object || object.customMetadata?.sha256 !== v) {
@@ -494,6 +512,6 @@ review.get("/done", async c => {
       <div><dt>Median per line</dt><dd>{f.timing.median === null ? "–" : f.timing.median + " s"}</dd></div></dl>
     {documents.length > 0 && <><h3 class="finished-heading">Documents this session helped finish</h3><ul class="fin">{documents.map(id => <li><span class="mono">{id}</span></li>)}</ul></>}
     <p class="come-back">Come back tomorrow: <b class="mono">{format(f.totals.values.lines_waiting)}</b> are still waiting.</p>
-    <div class="btns"><a class="btn btn-primary" href={lineUrl(f.collection, f.sitting, [])}>Resume</a><a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a></div>
+    <div class="btns"><a class="btn btn-primary" href={lineUrl(f.collection, f.sitting, [], f.document)}>Resume</a><a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a></div>
   </div>);
 });

@@ -6,7 +6,7 @@ import { moonDust } from "../src/desk/leases";
 import { canonical, holdStatements, inline, lineKind, seedSet, sha256, verifySet, type Hold, type Query, type Store } from "../src/desk/pool";
 import { decideLine, recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
-import { fooFighter, fileRow, crashTestDummy } from "./desk-fixtures";
+import { fooFighter, fileRow, crashTestDummy, thirdChecked } from "./desk-fixtures";
 import { device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const { DB: db, SCANS, EXPORTS } = testEnv();
@@ -59,6 +59,7 @@ async function addPage(file: string, n: number, a: string, b: string | null = a,
   }
   const first = await read(a);
   const second = b === null ? null : await read(b, first.id);
+  await thirdChecked(page);
   return { page, document, fingerprint, first, second };
 }
 
@@ -250,7 +251,9 @@ it("Nothing of the seed is in D1 or the nightly export", async () => {
   await addPage(f1, 1, text);
   async function snapshot() {
     const tables = await query.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'
-      AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' ORDER BY name`);
+      AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'
+      AND NOT EXISTS (SELECT 1 FROM sqlite_master v WHERE v.type = 'table'
+        AND v.sql LIKE 'CREATE VIRTUAL TABLE%' AND sqlite_master.name GLOB v.name || '_*') ORDER BY name`);
     return Promise.all(tables.map(async ({ name }) => ({ name, rows: await query.all(`SELECT * FROM "${name}"`) })));
   }
   const before = await snapshot();

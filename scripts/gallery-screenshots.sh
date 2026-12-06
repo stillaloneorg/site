@@ -114,6 +114,7 @@ const paths = [
   ["practice", "/practice"],
   ["gallery", "/_gallery"],
   ["roadmap", "/roadmap"],
+  ["support", "/support"],
   ["docs", "/docs"],
   ["about", "/about"],
   ["rankings", "/rankings"],

@@ -284,7 +284,7 @@ it("Pages render no key, claim or token", async () => {
   const shell = scripts(await (await browser.get("/sign-in")).text());
   expect(shell.length).toBe(1);
   const secrets = [key, ...[request, other].flatMap(r => [r.claim, new URL(r.link).searchParams.get("t")!])];
-  for (const [html, selector] of [[request.screen, 'form[action="/pair/approve"]'], [list, "table.ktbl"], [approved, "h1"], [denied, "h1"]]) {
+  for (const [html, selector] of [[request.screen, 'form[action="/pair/approve"]'], [list, 'section[aria-labelledby="agents-h"] table.ktbl'], [approved, "h1"], [denied, "h1"]]) {
     for (const secret of secrets) {
       expect(html.includes(secret)).toBe(false);
     }
