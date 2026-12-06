@@ -68,7 +68,7 @@ function jobLine(agent: OwnedAgent) {
     return `${agent.job_title} · ${label} ${agent.job_ref} · ${leaseEnds(agent.job_ends)}`;
   }
   const label = agent.job_kind === "cutting" ? "File" : "Document";
-  return `${agent.job_kind} · ${agent.job_project} · ${label} ${agent.job_target?.replace(/^description\//, "")} · ${leaseEnds(agent.job_ends)}`;
+  return `${agent.job_kind} · ${agent.job_project} · ${label} ${agent.job_kind === "description_check" ? agent.job_target?.replace(/^description\//, "") : agent.job_target} · ${leaseEnds(agent.job_ends)}`;
 }
 
 function WhereIsEverybody({ origin }: { origin: string }) {
