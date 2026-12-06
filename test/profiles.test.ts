@@ -737,7 +737,7 @@ describe("Public profile rendering and download failures", () => {
     expect(points).toContain('class="pf-l pf-k-reading"');
     expect((points.match(/class="pf-l pf-k-/g) ?? [])).toHaveLength(1);
     expect(points).not.toMatch(/>0 points</);
-    expect(points).toContain("Not open yet:");
+    expect(points).not.toContain("Not open yet"); // every kind is open since row 18
     expect(html).toContain("Still to earn");
     expect(html).toContain("Earned 2026-12-01");
     for (let i = 0; i < 9; i++) await awards("reader-a", "reading", 1, { prefix: "document-" + i, document: "volume/d" + i, start: at + i });
@@ -1228,7 +1228,8 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
   it("Names the kinds not open yet in plain words and says when no badge is earned yet", async () => {
     await addPerson("volunteer", "alice");
     const html = await (await profileGet()).text();
-    expect(html).toContain("Not open yet: dispute reviews, accepted disputes.");
+    // Row 18 opened the last two kinds, so no "Not open yet" line is left to show.
+    expect(html).not.toContain("Not open yet");
     expect(html.split('id="badges"')[1].split("Still to earn")[0]).toContain("<p>None yet.</p>");
   });
 

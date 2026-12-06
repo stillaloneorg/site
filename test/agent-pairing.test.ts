@@ -3,10 +3,14 @@ import { expect, it } from "vitest";
 import { postGuards } from "../src/accounts/routes";
 import { hash, now, randomId } from "../src/accounts/session";
 import { compare, type Item } from "../src/desk/compare";
+import { ask, send } from "../src/desk/leases";
 import { deleteAccount } from "../src/desk/people";
 import { recordReading } from "../src/desk/reading";
+import { fileReport } from "../src/disputes/file";
 import { app } from "../src/index";
+import { topTierModels } from "../src/science/rule";
 import { crashTestDummy, fileRow, fooFighter } from "./desk-fixtures";
+import { published } from "./dispute-fixtures";
 import { readers, translationFixtures } from "./translation-fixtures";
 import { intake } from "./science-fixtures";
 import {
@@ -532,6 +536,24 @@ it("No page holding a guarded form sends no-referrer", async () => {
   }
   await translationFixtures(() => mail).flaggedRound();
   keep("/review/flag", await browser.get("/review/flag?lang=pt"));
+  await crashTestDummy("settler");
+  await crashTestDummy("dispute-filer");
+  await fooFighter("dispute-filer-agent", "dispute-filer");
+  const target = await published(mail);
+  expect(await fileReport(DB, mail.SCANS, { agent: "dispute-filer-agent" }, {
+    request: randomId(16), ...target, side: "original", first: "l1", last: "l1", revision: 1,
+    kind: "misread", proposal: "Corrected paper", reason: "The ink supports this.", evidence: "Compare page 4.",
+  }, origin)).toMatchObject({ status: "filed", report: "D-0001" });
+  for (const [n, model] of topTierModels.entries()) {
+    const reviewer = "dispute-reviewer-" + n;
+    await crashTestDummy(reviewer + "-owner");
+    await fooFighter(reviewer, reviewer + "-owner", "claude", model);
+    const job = await ask(DB, mail.SCANS, reviewer, origin, undefined);
+    if (!("lease" in job) || !job.lease) throw new Error("Missing dispute lease");
+    expect(await send(DB, mail.SCANS, reviewer, job.lease, undefined, undefined, undefined,
+      undefined, "Reviewer reason " + n, undefined, ["accept", "keep", "cannot_tell"][n])).toMatchObject({ status: "received" });
+  }
+  keep("/review/disputes/D-0001", await browser.get("/review/disputes/D-0001"));
   await intake(undefined, "ships", "open");
   await DB.exec("UPDATE science_items SET state = 'person', person_label = 'different' WHERE project = 'ships'");
   keep("/review/science/ships/entry-1", await browser.get("/review/science/ships/entry-1"));

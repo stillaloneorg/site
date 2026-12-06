@@ -27,7 +27,7 @@ const eggs: Record<string, RegExp[]> = {
   "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
-  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/, /^\.\.\/test\/document-descriptions\.test\.ts$/],
+  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/, /^\.\.\/test\/document-descriptions\.test\.ts$/, /^\.\.\/test\/dispute-review\.test\.ts$/],
   "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/],
   "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
   "bentwaters-woodbridge": [/^\.\.\/src\/archive\/document\.tsx$/],
@@ -448,7 +448,7 @@ const tokensPath = "../public/assets/v5/tokens.css";
 const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/archive/v1/archive.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/archive/v1/archive.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
 }
@@ -572,6 +572,25 @@ describe("tokens and contrast", () => {
     }
     checkFonts(stripComments(cssFiles[sitePath]));
   });
+});
+
+it("keeps the Accepted dispute chip's 13 px text at 4.5:1 on its tint in both themes (P291)", () => {
+  const css = stripComments(cssFiles[tokensPath]);
+  const light = declarations(css.match(/:root\s*\{([^{}]*)\}/)?.[1] ?? "");
+  const dark = { ...light, ...declarations(css.match(/:root\[data-theme\s*=\s*["']?dark["']?\]\s*\{([^{}]*)\}/)?.[1] ?? "") };
+  const chip = declarations(stripComments(cssFiles["../public/assets/disputes/v1/disputes.css"]).match(/\.dispute-chip\.accepted\{([^{}]*)\}/)?.[1] ?? "");
+  expect(stripComments(cssFiles["../public/assets/disputes/v1/disputes.css"])).toMatch(/\.dispute-chip\{[^}]*font-size:13px/);
+  const text = /^var\((--[\w-]+)\)$/.exec(chip.color ?? "")?.[1];
+  const tint = /^color-mix\(in srgb,var\((--[\w-]+)\) (\d+)%,transparent\)$/.exec(chip.background ?? "");
+  expect(text).toBeDefined(); expect(tint).not.toBeNull();
+  for (const [theme, tokens] of [["light", light], ["dark", dark]] as const) {
+    for (const under of ["--page", "--surface"]) {
+      const base = colour(tokens[under]), share = Number(tint![2]) / 100;
+      const bg = colour(tokens[tint![1]]).slice(0, 3).map((channel, i) => channel * share + base[i] * (1 - share));
+      const [a, b] = [luminance(colour(tokens[text!])), luminance(bg)];
+      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${theme}: ${text} on the chip over ${under}`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });
 
 it("underlines links inside paragraphs of the main content", () => {

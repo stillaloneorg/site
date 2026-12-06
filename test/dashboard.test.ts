@@ -270,8 +270,8 @@ it("A team request answered appears as a notice", async () => {
     const client = device({ ...env, DB: counted.db }, browser.cookie("__Host-sa_session"));
     const html = await get(dashboard, client);
     // The session lookup and existing batch cost two calls, the badge producer three (owner, groups,
-    // thresholds); this producer adds exactly one.
-    expect(counted.count()).toBe(2 + 3 + 1);
+    // thresholds), row 18's My reports and dispute notices two; this producer adds exactly one.
+    expect(counted.count()).toBe(2 + 3 + 2 + 1);
     const [panel] = await elements(html, 'section[aria-labelledby="notices-h"]');
     const entry = await row(panel.html, sentence);
     expect(entry.text).toContain(`${day} December 2026`);

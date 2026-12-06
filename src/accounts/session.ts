@@ -48,6 +48,7 @@ export function safeNext(value: string | null | undefined, requestUrl: string, r
     const parts = /^(https?:\/\/[^/@?#\\\s]+)(\/.*)$/i.exec(referer);
     if (parts && URL.canParse(parts[1]) && new URL(parts[1]).origin === new URL(requestUrl).origin) value = parts[2];
   }
+  if (value === "/review/disputes") return value;
   if (value) {
     const origin = new URL(requestUrl).origin;
     let target: URL;
@@ -127,7 +128,9 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   c.set("person", { id: person.id, handle: person.handle, points: person.points });
   await next();
   // The capability-only invite hop keeps its explicit no-store header even for a signed-in visitor.
-  if (!(c.req.method === "GET" && c.req.path.startsWith("/join/"))) c.header("Cache-Control", "private, no-store");
+  if (!(c.req.method === "GET" && c.req.path.startsWith("/join/"))) {
+    c.header("Cache-Control", c.req.path.startsWith("/disputes/") ? "private, no-cache" : "private, no-store");
+  }
   // The gift return stores nothing about the visitor (row 28), so it never refreshes the session.
   // Any method: Hono answers HEAD with the GET handler while c.req.method stays HEAD.
   const giftReturn = c.req.path === "/support" && c.req.query("gift") !== undefined;
