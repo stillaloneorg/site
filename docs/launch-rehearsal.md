@@ -4,7 +4,7 @@ This file records what the launch rehearsal (row 34, `openspec/changes/run-launc
 
 ## Landed state
 
-Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the same evening [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
+Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the same evening [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. Rows 27 and 30 were read again against `main` at `d229aa3` the next night. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
 
 | Row or change | On `main` | Merge commit | What it means for the launch |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | 30 `add-checking-engine` | yes | `a4f9965` (PR 151) | No checking project is open; C7's `ask` offers no `check` job. |
 | 31 `add-contest-scorer` | built in `contests` (PRs 3, 5) | — | Its site side is row 32. |
 | 32 `add-contest-rounds` | no | — | Gate A4 skipped unless it lands. |
-| 33 `add-tracking-and-consent` | yes | `73a36c2` (PR 72) | The analytics IDs in "Switch to public"; task 6.5 at D4. |
+| 33 `add-tracking-and-consent` | yes | `73a36c2` (PR 72) | The analytics IDs in "Switch to public"; task 6.5's first pass at B7, again at D4. |
 | `add-blue-book-images` | yes (first half) | `e388a14` (PR 145) | Its copies run, lists from the fetch records and originals check are not built: gate A3 has no copies record to read yet. |
 | `add-third-agent-settling` | no | — | C6 settles open lines on Review with the second rehearsal account. |
 | `add-discoverability` | no (build open, PR 147) | — | D6's discoverability checks skipped unless it lands. |
@@ -66,7 +66,7 @@ On the account, 2026-12-05, read-only [measured]:
 - `npx wrangler whoami`: the Wrangler sign-in reaches account `bce2723632624f142068cc982049c38c`, the id the loader and `wrangler.jsonc` use.
 - `npx wrangler d1 time-travel info stillalone-staging --env staging` returns the current bookmark and the `restore … --bookmark=` command, so Time Travel answers on this account.
 - `npx wrangler d1 list`: only `stillalone-staging` exists; `stillalone-production` is created at B1.
-- `npx wrangler d1 info stillalone-staging --env staging`: 512 kB; in the last 24 hours 632,448 rows read and 17,957 rows written. Staging writes about 0.54 million rows a month at that rate [estimated: × 30], small beside the load's 29.2 million.
+- `npx wrangler d1 info stillalone-staging --env staging`: 512 kB; in the last 24 hours 632,448 rows read and 17,957 rows written. Staging writes about 0.54 million rows a month at that rate [estimated: × 30], small beside the load's expected 29.6 million.
 - The plan's 30-day window could not be read from the account with these commands (the staging database is 4 days old); the 30 days come from the documentation for Workers Paid, the plan the design names. C9 checks B0's age against it.
 
 ## Restore test
