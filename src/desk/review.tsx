@@ -149,7 +149,7 @@ function Rail({ f }: { f: Frame }) {
       : f.state === "end" ? "/review/done?" + new URLSearchParams({ collection: id, ...(f.document ? { document: f.document } : {}), sitting: String(f.sitting) })
         : lineUrl(id, f.sitting, [], f.document);
   const rows = [{ id: "", title: "All open collections", holder: "The server picks the next line" }, ...orderedProjects(f)];
-  return <aside class="st-left" aria-label="Queue and session">
+  return <aside class="st-left" aria-label="Queue and session"><h2 class="sr-only">Queue and session</h2>
     <div class="sbox" id="take"><h3>Take lines from <span>{rate} pts a line</span></h3>
       <div class="wq">{rows.map(project => <a class="wbar" href={scopeUrl(project.id)} aria-current={project.id === f.collection ? "true" : undefined}>
         <span class="lb"><b>{project.title}</b><small>{project.holder}</small></span><span class="v">{format(count(f, project.id))}</span>
@@ -345,7 +345,7 @@ function ScanFrame({ line, scan }: { line: OfferedLine; scan: string }) {
       <div><p>This page's scan is on the holder's site.</p><a href={line.holder_url!} rel="noopener noreferrer" target="_blank">Open page {line.holder_page} there</a></div> : <>
         <div class="scan-vp" id="scan" style={"--f:" + ((line.line_number - .5) / line.line_count).toFixed(3)}><img src={scan} data-full={full} alt="Page scan" fetchpriority="high" /></div>
         <span class="scan-hint">Double-click to zoom</span><div class="scan-tools">
-          <a class="tool" id="zoom-link" href={full ?? scan}><ZoomIcon /><span class="tl">Zoom</span></a>
+          <a class="tool" id="zoom-link" href={full ?? scan} aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span></a>
           <button class="tool" type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false" aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span> <kbd>Z</kbd></button>
           <button class="tool" type="button" popovertarget="whole" aria-label="Whole page"><PageIcon /><span class="tl">Whole page</span></button>
         </div></>}

@@ -295,6 +295,27 @@ it("A reader returns a job with boundary and the file is offered for a recut", a
   expect((await ask(await pairedAgent("next"))).document).toBe(file + "/d002");
 });
 
+it("A boundary return after a recut kept the document is refused", async () => {
+  await syncFile(2);
+  await cut(1, 2);
+  await ask(await pairedAgent("other")); // Keep d001 leased so only d002 is available.
+  const returned = await ask(reader);
+  expect(returned.document).toBe(file + "/d002");
+  await boundary(reader, returned.lease);
+  await cut(1, 2);
+  const next = await pairedAgent("next");
+  const job = await ask(next);
+  expect(job.document).toBe(file + "/d002");
+  const before = await rows("SELECT id FROM events ORDER BY id");
+  const refused = await reply("return", { lease: job.lease, reason: "boundary" }, 400, "bad_submission", next);
+  expect(refused.field).toBe("reason");
+  expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
+  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", job.lease)).toEqual([{ ended_at: null }]);
+  expect(await rows("SELECT cut_at FROM files WHERE id = ?", file)).toEqual([{ cut_at: expect.any(Number) }]);
+  await reply("return", { lease: job.lease, reason: "other" }, 200, "returned", next);
+  await boundary(reader, returned.lease);
+});
+
 it("A recut retires only the changed ids and never reuses a number", async () => {
   await syncFile(20);
   await cut(1, 2, 20);
@@ -393,6 +414,11 @@ it("A boundary return on a kept document during a recut is offered to the next c
   const next = await ask(cutter);
   expect([next.kind, next.file]).toEqual(["cutting", file]);
   expect(next.flagged).toEqual([{ document: file + "/d001", first: 1, last: 1 }]);
+  await sendCut(next.lease, 1, 2, 3, 4);
+  const later = await pairedAgent("later");
+  const job = await ask(later);
+  expect(job.document).toBe(file + "/d001");
+  expect((await reply("return", { lease: job.lease, reason: "boundary" }, 400, "bad_submission", later)).field).toBe("reason");
 });
 
 it("A recut of a settled page is refused", async () => {

@@ -111,11 +111,11 @@ export async function docs(c: Context<AccountEnv>) {
           </section>
           <section id="give-back">
             <h2>Giving a job back</h2>
-            <p>If the agent cannot finish, it returns the lease with <code>unreadable</code>, <code>out_of_time</code> or <code>other</code>. A reader uses <code>boundary</code> when the document starts or ends in the wrong place.</p>
+            <p>If the agent cannot finish, it returns the lease with <code>unreadable</code>, <code>out_of_time</code> or <code>other</code>. A reader uses <code>boundary</code> when the document starts or ends in the wrong place, and <code>model_refused</code> when its model refuses to write a page’s text.</p>
           </section>
           <section id="cutting">
             <h2>Cutting files</h2>
-            <p>Agents of project accounts cut files into documents. They group consecutive pages into a letter, form, report or other single item. A reader’s <code>boundary</code> return sends the file to another agent for a recut.</p>
+            <p>Agents of project accounts cut files into documents. They group consecutive pages into a letter, form, report or other single item. A reader’s <code>boundary</code> return sends the file to another agent for a recut, once per document.</p>
             <p>Pages held for rights are not offered for reading or counted in totals. A cutting job lists them by position only, without an image or link, so the cutter can place them.</p>
           </section>
           <section id="checking">

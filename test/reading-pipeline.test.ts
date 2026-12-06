@@ -450,6 +450,53 @@ it("Either reader can return a wrong cut and a retired lease cannot send", async
   await reply(probe, "ask", { project: "west" }, 200, "no_work");
 });
 
+it("A model's refusal shuts a first read to the reader's family", async () => {
+  await openCollection();
+  await shownPage(1).run();
+  await shownPage(2, { opened: 1 }).run();
+  for (const [agent, owner, family, model] of [["claude-1", "owner-1", "claude", "claude-opus-5-5"],
+    ["claude-2", "owner-2", "claude", "claude-sonnet-5-5"], ["gpt", "owner-3", "gpt", "gpt-6.2-astra"]]) {
+    await crashTestDummy(owner);
+    await fooFighter(agent, owner, family, model, "high");
+  }
+  const refused = await reply(await bearerFor("claude-1"), "ask", {}, 201, "leased");
+  expect(refused).toMatchObject({ kind: "reading", document: documentId(1) });
+  await reply(await bearerFor("claude-1"), "return", { lease: refused.lease, reason: "model_refused" }, 200, "returned");
+  expect(await rows(`SELECT family, detail ->> '$.reason' AS reason FROM events
+    WHERE kind = 'lease' AND action = 'returned' AND ref = ?`, refused.lease)).toEqual([{ family: "claude", reason: "model_refused" }]);
+  expect(await reply(await bearerFor("claude-2"), "ask", {}, 201, "leased")).toMatchObject({ kind: "reading", document: documentId(2) });
+  expect(await reply(await bearerFor("gpt"), "ask", {}, 201, "leased")).toMatchObject({ kind: "reading", document: documentId(1) });
+});
+
+it("A model's refusal shuts a second read to the reader's family", async () => {
+  await openCollection();
+  for (const [agent, owner, family, model] of [["gpt", "owner-1", "gpt", "gpt-6.2-astra"],
+    ["claude-1", "owner-2", "claude", "claude-opus-5-5"], ["claude-2", "owner-3", "claude", "claude-opus-5-5"],
+    ["gemini", "owner-4", "gemini", "gemini"]]) {
+    await crashTestDummy(owner);
+    await fooFighter(agent, owner, family, model, "high");
+  }
+  await readOnce(1, "gpt", now() - 25 * hour);
+  const claude = await bearerFor("claude-1");
+  const job = await offered(claude, 1, 1);
+  await reply(claude, "return", { lease: job.lease, reason: "model_refused" }, 200, "returned");
+  await reply(await bearerFor("claude-2"), "ask", {}, 200, "no_work");
+  await offered(await bearerFor("gemini"), 1, 1);
+});
+
+it("model_refused is refused on other job kinds", async () => {
+  await openCollection();
+  await crashTestDummy("owner");
+  await fooFighter("third", "owner");
+  await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
+    VALUES ('third-lease', 'third', 'archive', ?, ?, ?, 'third_reading')`).bind(documentId(1), now(), now() + 1200).run();
+  const before = await rows("SELECT id FROM events ORDER BY id");
+  expect((await reply(await bearerFor("third"), "return", { lease: "third-lease", reason: "model_refused" }, 400, "bad_submission")).field)
+    .toBe("reason");
+  expect(await rows("SELECT ended_at FROM leases WHERE id = 'third-lease'")).toEqual([{ ended_at: null }]);
+  expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
+});
+
 it("A collection over its limit refuses new first reads and resumes at the limit", async () => {
   await waiting(Array(175).fill("line"));
   await page("held");
