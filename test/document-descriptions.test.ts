@@ -882,6 +882,15 @@ describe("document descriptions: check job", () => {
     await source();
     expect(await publicationState(db, document)).toMatchObject({ state: "queued" });
   });
+  // mutation: return queued for a pending check whatever the project state or the cut.
+  it("a pending check on a paused collection or an uncut file is not shown as waiting to be published", async () => {
+    await source();
+    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+    expect((await publicationState(db, document))?.state).not.toBe("queued");
+    await db.prepare("UPDATE projects SET state = 'open' WHERE id = ?").bind(collection).run();
+    await db.prepare("UPDATE files SET cut_at = NULL WHERE id = ?").bind(file).run();
+    expect((await publicationState(db, document))?.state).not.toBe("queued");
+  });
   // Two first checks on an open checking project, by owners and models other than the checker's.
   async function firstChecks(send = true) {
     await intake(batch(), "ships", "open");

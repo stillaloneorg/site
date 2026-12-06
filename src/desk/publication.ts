@@ -866,7 +866,9 @@ export async function publicationState(db: D1Database, document: string): Promis
     .first<{ settled: number; since: number; opened: number | null; language: string | null }>();
   if (!times) return null;
   // readySql skips a document with an unsent check; the page still says it waits to be published.
-  if (await db.prepare("SELECT 1 FROM description_checks WHERE document = ? AND ready_at IS NULL").bind(document).first()) {
+  if (await db.prepare(`SELECT 1 FROM description_checks WHERE document = ?1 AND ready_at IS NULL AND EXISTS (SELECT 1 FROM units u
+    JOIN projects p ON p.id = u.collection JOIN files f ON f.id = u.file WHERE u.document = ?1 AND p.state = 'open' AND f.cut_at IS NOT NULL)`)
+    .bind(document).first()) {
     return { state: "queued", since: times.since };
   }
   if (await ready(db, document)) return { state: "queued", since: times.since };
