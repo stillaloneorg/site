@@ -57,11 +57,11 @@ describe("Site discoverability", () => {
       const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex");
     }
-    for (const path of ["/", "/about", "/docs", "/work", "/rankings", "/benchmark", "/logo.svg", "/archive"]) {
+    for (const path of ["/", "/about", "/docs", "/work", "/rankings", "/benchmark", "/logo.svg", "/archive", "/agent-setup"]) {
       const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBeNull();
     }
-    const privatePaths = ["/practice", "/review", "/analytics", "/status", "/dashboard", "/agent-setup", "/account", "/sign-in",
+    const privatePaths = ["/practice", "/review", "/analytics", "/status", "/dashboard", "/account", "/sign-in",
       "/sign-up", "/sign-out", "/sign-out-everywhere", "/l", "/pair", "/auth", "/agents", "/desk", "/health", "/join", "/disputes", "/_gallery"];
     expect(indexingRules.filter(rule => rule.indexing === "noindex").map(rule => rule.path)).toEqual(privatePaths);
     for (const path of privatePaths) expect(robotsFor(path, ""), path).toBe("noindex");
