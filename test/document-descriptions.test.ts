@@ -902,6 +902,15 @@ describe("document descriptions: check job", () => {
     await firstChecks(); await source();
     expect(await f().deskReply(checker)).toMatchObject({ kind: "check", project: "ships" });
   });
+  // mutation: drop the description guard before the lease-kind dispatch.
+  it("A description on a science check is refused and nothing is recorded", async () => {
+    const [key] = await firstChecks(false);
+    const job = await f().deskReply(key, "ask", { project: "ships" });
+    const before = { events: await rows("SELECT * FROM events ORDER BY id"), ledger: await rows("SELECT * FROM ledger ORDER BY id") };
+    expect(await f().deskReply(key, "send", { lease: job.lease, result: "weather", reason: "Observed in the supplied packet",
+      evidence: { quotes: ["Light above the sea"] }, description: agreed }, 400, "bad_submission")).toMatchObject({ field: "description" });
+    expect({ events: await rows("SELECT * FROM events ORDER BY id"), ledger: await rows("SELECT * FROM ledger ORDER BY id") }).toEqual(before);
+  });
   it("Ineligible agents are not offered the check", async () => {
     await source();
     for (const [i, owner, model] of [

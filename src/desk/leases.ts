@@ -493,6 +493,7 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   const submitted = row.action === "submitted";
   if (!submitted && (row.ending !== null || row.expired)) return { status: "lease_expired" } as const;
 
+  if (description !== undefined && row.kind !== "reading" && row.kind !== "second_reading" && row.kind !== "description_check") return { status: "bad_submission", field: "description" } as const;
   if (row.kind === "check") return sendScience(db, agent, lease, result, reason, evidence, submitted);
   if (row.kind === "cutting") {
     const { sendCut } = await import("./cutting");
