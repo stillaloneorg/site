@@ -122,8 +122,7 @@ describe("Terms at sign-up", () => {
   it("A new Terms version is asked for at the next sign-in", async () => {
     const { person } = await signedInPerson(env);
     await env.DB.prepare("DELETE FROM sessions WHERE person = ?").bind(person).run();
-    // Stored version 0 versus current version 1 stands in for version 1 versus 2.
-    await env.DB.prepare("UPDATE people SET terms_version = '0' WHERE id = ?").bind(person).run();
+    await env.DB.prepare("UPDATE people SET terms_version = '1' WHERE id = ?").bind(person).run();
     await ageLinks(env.DB, email);
     const form = await pendingForm(env, browser, email);
     expect(form).toContain("The Terms have changed");
@@ -137,8 +136,7 @@ describe("Terms at sign-up", () => {
 
   it("Terms changed between showing and accepting", async () => {
     const form = await pendingForm(env, browser, email);
-    // Posted version 0 versus current version 1 stands in for version 1 versus 2.
-    const response = await acceptTerms(browser, form, { terms_version: "0", handle: "marta_r" });
+    const response = await acceptTerms(browser, form, { terms_version: "1", handle: "marta_r" });
     expect(response.status).toBe(200);
     const current = await response.text();
     expect(current).toContain("Terms, version 2");
