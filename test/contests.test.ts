@@ -279,6 +279,17 @@ describe("3.1 Receipts", () => {
     expect((await heads(1)).at(-1)).toEqual(expect.objectContaining({ head: "a".repeat(40), project: projectId, kit: kitId, observed_at: close + 600 }));
   });
 
+  // mutation: keep the updated_at threshold when the set of active kits changes.
+  it("A change of active kits re-reads a pull request not updated since", async () => {
+    const setup = await createContest(), pull = setup.gh.addPull(1, { updated_at: "2026-12-01T00:00:00Z" });
+    // Seen before this kit was active: ineligible then, and not updated since.
+    await db.prepare(`INSERT INTO contest_heads (pr, head, base, state, closed_at, project, kit, author_id, observed_at)
+      VALUES (1, ?, ?, 'open', NULL, NULL, NULL, ?, ?)`).bind(pull.head.sha, pull.base.sha, pull.user.id, close - 5000).run();
+    await db.prepare(`UPDATE contest_cursor SET newest_updated_at = '2026-12-06T23:50:00Z', kits = '["invented-old-kit"]' WHERE id = 1`).run();
+    await sync(setup, close - 60);
+    expect((await heads(1)).at(-1)).toEqual(expect.objectContaining({ head: pull.head.sha, project: projectId, kit: kitId, observed_at: close - 60 }));
+  });
+
   // mutation: collect receipts before importing the first round in the same run.
   it("A newly imported round enables receipts in that same run", async () => {
     const setup = await createContest();

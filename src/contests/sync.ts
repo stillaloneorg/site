@@ -9,7 +9,7 @@ type Environment = { DB: D1Database; ENVIRONMENT: string; GITHUB_APP_KEY: string
 type Client = Awaited<ReturnType<typeof contestClient>>;
 type Project = { id: string; state: string; data: string };
 type SavedRound = { project: string; round: number; data: string; commit: string; imported_at: number; refused: string | null };
-type Cursor = { commit: string | null; newest_updated_at: string | null; observed_at: number | null };
+type Cursor = { commit: string | null; newest_updated_at: string | null; observed_at: number | null; kits: string | null };
 const roundPath = /^rounds\/([a-z0-9]+(?:-[a-z0-9]+)*)\/round-(\d{3,})\.json$/;
 const entryPath = /^rounds\/([a-z0-9]+(?:-[a-z0-9]+)*)\/entries\/([1-9]\d*)\.json$/;
 const batchPath = /^rounds\/([a-z0-9]+(?:-[a-z0-9]+)*)\/checking\/batch-(\d{3,})\.json$/;
@@ -145,7 +145,9 @@ async function receipts(db: D1Database, client: Client, rounds: Map<string, Save
     .all<Observation>();
   const heads = new Map(results.map(row => [row.pr, row]));
   const seen = new Set<number>();
-  let newest = cursor?.newest_updated_at ?? null;
+  // A head classified before its kit was active is never re-read by the threshold, so a new kit set reads everything.
+  const kits = JSON.stringify([...new Set(active.map(r => r.kit))].sort());
+  let newest = cursor?.kits === kits ? cursor.newest_updated_at : null;
   const threshold = newest === null ? -Infinity : Date.parse(newest) - 300_000;
   const started = Math.floor(clock() / 1000);
   let observed = started, count = 0;
@@ -189,9 +191,9 @@ async function receipts(db: D1Database, client: Client, rounds: Map<string, Save
     if (statements.length) await db.batch(statements);
     if (stop || !response.next) break;
   }
-  await db.prepare(`INSERT INTO contest_cursor (id, pulls_started_at, pulls_seen_at, newest_updated_at) VALUES (1, ?, ?, ?)
+  await db.prepare(`INSERT INTO contest_cursor (id, pulls_started_at, pulls_seen_at, newest_updated_at, kits) VALUES (1, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET pulls_started_at = excluded.pulls_started_at, pulls_seen_at = excluded.pulls_seen_at,
-    newest_updated_at = excluded.newest_updated_at`).bind(started, observed, newest).run();
+    newest_updated_at = excluded.newest_updated_at, kits = excluded.kits`).bind(started, observed, newest, kits).run();
   return count;
 }
 
@@ -231,7 +233,7 @@ export async function syncContests(env: Environment, at: number, fetchFn = fetch
     if (!results.length || contestRepositoryFor(env.ENVIRONMENT) === null) return 0;
     const projects = new Map(results.map(row => [row.id, row]));
     const client = await contestClient(env, fetchFn), head = await client.head();
-    const cursor = await env.DB.prepare('SELECT "commit", newest_updated_at, observed_at FROM contest_cursor WHERE id = 1').first<Cursor>();
+    const cursor = await env.DB.prepare('SELECT "commit", newest_updated_at, observed_at, kits FROM contest_cursor WHERE id = 1').first<Cursor>();
     const saved = await env.DB.prepare(`SELECT r.project, r.round, r.data, r."commit", r.imported_at, r.refused FROM contest_rounds r
       JOIN projects p ON p.id = r.project WHERE p.kind = 'contest' AND p.state IN ('approved', 'open', 'paused')`).all<SavedRound>();
     const rounds = new Map(saved.results.map(row => [roundKey(row.project, row.round), row]));
