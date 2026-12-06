@@ -1098,6 +1098,15 @@ describe("3.10 Home Work Docs gallery and page safeguards", () => {
     const html = await page("/work"), block = await science(html, "/work");
     expect((await pieces(block.html, "#bandSci"))[0].text).toBe("No detector contests are open yet.");
     expect((await pieces(html, "#segSci"))[0].text).toBe("Science 0 open"); expect(block.html).not.toContain("/contests/");
+    // The switch is phone-only; the column itself carries the count on a desktop.
+    expect((await pieces(block.html, ".th .sub"))[0].text).toBe("0 open");
+  });
+  // mutation: decide the no-open message from contests.length, so a paused contest hides it and the column's count.
+  it("Work with only a paused contest says none is open, counts 0 and keeps the paused row", async () => {
+    await seed("open", "paused"); const html = await page("/work"), block = await science(html, "/work");
+    expect((await pieces(block.html, "#bandSci"))[0].text).toContain("No detector contests are open yet.");
+    expect((await pieces(block.html, ".th .sub"))[0].text).toBe("0 open");
+    expect((await pieces(block.html, "#bdSci"))[0].text).toContain(title);
   });
   // mutation: leave Home's contest slots unavailable after an open contest is mirrored.
   it("Home shows one open contest from the mirror without claiming any sky checks", async () => {
