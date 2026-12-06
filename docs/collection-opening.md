@@ -13,7 +13,7 @@ This runbook takes one collection from its rights record to open work, and throu
   | `production` | `stillaloneorg/index` | `stillalone-scans-production` | `stillalone-production` | `stillalone/cloudflare-r2/prod/site` |
 
   After every index merge: `git -C <checkout> switch main` and `git -C <checkout> pull --ff-only`.
-- **Production** reads the production scans token `stillalone/cloudflare-r2/prod/site` (Object Read & Write on `stillalone-scans-production` only, P254 "359.3a") after the target checks and a HEAD of the staging bucket that must be refused, as staging reads its own; a missing or inactive token stops the run before any request. Its database is created at the launch rehearsal (`docs/launch.md`, step B1); until its id replaces the zeros in `wrangler.jsonc`, the opening check cannot read production's mirror.
+- **Production** reads the production scans token `stillalone/cloudflare-r2/prod/site` (Object Read & Write on `stillalone-scans-production` only, P254 "359.3a") after the target checks, as staging reads its own; a missing token stops the run before any request and an inactive one after its verify call, and the run goes on only if a HEAD of `stillalone-scans-staging` with that key gets 403 and one of `stillalone-scans-production` gets 200. Its database is created at the launch rehearsal (`docs/launch.md`, step B1); until its id replaces the zeros in `wrangler.jsonc`, the opening check cannot read production's mirror.
 - **The inventory** is a tab-separated file kept outside the index checkout (it holds private paths; the loader refuses one inside the checkout). Header, exactly:
 
   ```
