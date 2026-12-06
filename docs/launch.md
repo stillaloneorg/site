@@ -37,7 +37,7 @@ Also: `gh pr list --repo stillaloneorg/contests --state merged --json headRefNam
 node restricted-check.ts --work ../restricted-mirrors --words private-words.txt --digests private-digests.txt --allow-emails allowed-emails.txt --accepted accepted-hits.txt
 ```
 
-Expected: `verdict … clean` or `clean except accepted` for each repository; `site`'s accepted hits (the 4 commits with a local path and the user name, and Fred's author email on its commits up to his answer, P272) are counted apart. Any other hit goes to Fred by kind, count and commit id; that repository stays private until the hit is gone or he accepts it by name. The output never holds the matched text. Undo: none (read only).
+Expected: `verdict … clean` or `clean except accepted` for each repository, with exit 0; `INCOMPLETE` (no digest list, or a wiki or Discussions on) is not a pass; `site`'s accepted hits (the 4 commits with a local path and the user name, and Fred's author email on its commits up to his answer, P272) are counted apart. Any other hit goes to Fred by kind, count and commit id; that repository stays private until the hit is gone or he accepts it by name. The output never holds the matched text. Undo: none (read only).
 
 **A7. Outsider record** (agent). Row 15's outsider check or row 14 task 7.3's record exists, or Fred defers it (D-8). Expected: the record's path, or his deferral.
 
