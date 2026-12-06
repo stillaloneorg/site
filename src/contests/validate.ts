@@ -37,7 +37,7 @@ const equal = (a: unknown, b: unknown): boolean => {
 const reviewReasons = choices("embedded_data", "obfuscation", "network", "file_access", "processes", "resources", "interface");
 const refusedReasons = choices("changed_after_review", "not_approved", "not_frozen", "limit_unavailable", "private_mounted");
 const invalidReasons = choices("exit_code", "no_result", "not_regular", "json", "schema", "non_finite", "size", "duplicate", "bounds", "order", "type", "fields", "unit", "candidate", "too_many", "encoding");
-const limitReasons = choices("memory", "tasks", "result_bytes", "log_bytes", "scratch_bytes", "cpus");
+const limitReasons = choices("memory", "tasks", "result_bytes", "log_bytes", "scratch_bytes", "cpus", "entry_bytes");
 const runReason: Check<string> = (v): v is string => refusedReasons(v) || invalidReasons(v) || limitReasons(v) || v === "wall_time";
 const limits = object({ cpus: nonnegative, wall_seconds: nonnegative, tasks: count, memory: count,
   scratch_bytes: count, result_bytes: count, log_bytes: count, entry_bytes: count });

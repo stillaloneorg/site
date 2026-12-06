@@ -5,7 +5,7 @@ import { app } from "../src/index";
 import { clearHomeKept } from "../src/home/page";
 import { syncContests } from "../src/contests/sync";
 import type { Batch, Entry, Official, Round } from "../src/contests/validate";
-import { db, rows } from "./desk-fixtures";
+import { db, fileRow, rows } from "./desk-fixtures";
 import { close, frozenContest, projectId, record, roundPath } from "./contests-fixtures";
 import { origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
@@ -565,6 +565,14 @@ describe("3.5 Entry rows", () => {
     expect(result.text).toContain("The program exceeded a kit limit."); expect(result.text).toContain(record("kits/radio-m072/kit.json").limit_labels.memory);
     expect(result.text).not.toContain("Practice score");
   });
+  // mutation: omit the pinned kit label when the limit reason is entry_bytes.
+  it("An entry bytes limit has No score the limit sentence and its kit label", async () => {
+    const result = await practice("limit", null, "entry_bytes");
+    expect(result.text).toContain("Limit reached · No score");
+    expect(result.text).toContain("The program exceeded a kit limit.");
+    expect(result.text).toContain(record("kits/radio-m072/kit.json").limit_labels.entry_bytes);
+    expect(result.text).not.toContain("Practice score");
+  });
   // mutation: hide reviewed practice results once an entry is frozen.
   it("A frozen entry keeps practice separately from Entered in round", async () => {
     await seed("preparing"); const result = await row(await page());
@@ -757,11 +765,11 @@ describe("3.6 Standings and past rounds", () => {
     expect(board.text).toContain("New champion"); expect(board.text).toContain("Kit baseline"); expect(board.text).not.toContain("Previous champion");
     expect(board.text).toMatch(/Difference from the program to beat (?:· )?Range \+1\.0 to \+3\.0/);
   });
-  // mutation: hide the previous volunteer champion when a new one replaces it.
+  // mutation: replace the previous champion paragraph with "Previous champion unavailable".
   it("A new champion names the previous volunteer champion", async () => {
     await scored(value => { value.incumbent = champion(value, 2); value.incumbent_result = value.results[1].official; value.kit_result = round("scored").incumbent_result; });
     const board = await standings(await page()); expect(board.text).toContain("New champion");
-    expect(board.text).toMatch(/Previous champion .*@invented-author-2.*#2/);
+    expect((await pieces(board.html, ".chl-2")).map(p => p.text)).toEqual(["Previous champion @invented-author-2 · #2"]);
   });
   // mutation: treat every positive score as sufficient to replace a champion.
   it("A retained champion explains a challenger without clear improvement", async () => {
@@ -1071,9 +1079,15 @@ describe("3.10 Home Work Docs gallery and page safeguards", () => {
     expect(block.text).toMatch(/Closes .*6 December 2026,? 23:59 UTC/); expect(await link(block.html, "Enter the contest")).toBe(url);
     expect((await pieces(html, "#segSci"))[0].text).toContain("1");
   });
-  // mutation: make every Home slot fail when the contest round query fails.
+  // mutation: pass a null Home document ticket whenever a contest strip read fails.
   it("A partial Home round failure leaves the document and checking frames unchanged", async () => {
-    await seed(); const healthy = await page("/"), fail = failedDb(/\b(?:FROM|JOIN)\s+contest_rounds\b/i);
+    await seed(); await project("open", "collection", "archive");
+    await fileRow("archive/file", "archive", { opened: 1, cut: 2 });
+    await db.prepare(`INSERT INTO units (id, collection, document, file, state, opened_at, changed_at, text_use, scan_use)
+      VALUES ('invented-page', 'archive', 'archive/file/d001', 'archive/file', 'not_started', 1, 1, 'publish', 'shown')`).run();
+    const healthy = await page("/"), fail = failedDb(/\b(?:FROM|JOIN)\s+contest_rounds\b/i);
+    const ticket = (await pieces(healthy, "#docSlot .ticket"))[0];
+    expect(ticket.text).toContain("1 page · English"); expect(ticket.text).toContain("archive/file · d001");
     const html = await page("/", { ...testEnv(), DB: fail.db }); expect(fail.count()).toBeGreaterThan(0);
     const block = await science(html, "/"); expect(block.text).toContain("Round information is unavailable."); expect(block.text).toContain("—");
     expect(block.text).not.toMatch(/\b0 entries\b/);

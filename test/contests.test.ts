@@ -440,6 +440,14 @@ describe("3.2 Import", () => {
     await invalidRecord(setup, entryPath(1), "contest_entries", value);
   });
 
+  // mutation: remove entry_bytes from limitReasons.
+  it("An entry imports entry_bytes as a practice limit reason", async () => {
+    const setup = await createContest(), value = record("entries/1.json");
+    value.revisions[0].practice = { status: "limit", score: null, reason: "entry_bytes" };
+    await setup.gh.commit({ [entryPath(1)]: JSON.stringify(value) }); await sync(setup);
+    expect(await rows("SELECT pr, data FROM contest_entries")).toEqual([{ pr: 1, data: JSON.stringify(value) }]);
+  });
+
   // mutation: accept run.py's entry_too_large as an operator-side practice reason.
   it("An entry rejects entry_too_large as a waiting practice reason at import", async () => {
     const setup = await createContest(), value = record("entries/1.json");
