@@ -474,7 +474,8 @@ test("Originals check fails when the last LIST page does not say IsTruncated fal
   assert.equal(f.originalRequests.filter(r => r.includes("list-type=2")).length, 2);
 });
 
-// Mutations: compare only set sizes; allow scan !== shown; skip suffix .read; omit holder metadata comparison.
+// Mutations: compare only set sizes; allow scan !== shown; skip suffix .read; omit holder metadata comparison;
+// skip extra originals on `partial` in place of `scoped` in originalsCheck.
 for (const defect of ["no-list", "holder-link", "holder-digest", "missing-read", "copy-digest", "copy-holder", "extra-key", "missing-key", "same-count-keys", "overlap", "duplicate-manifest", "duplicate-pages", "duplicate-missing", "unrecorded", "missing-404-list"] as const) {
   test(`Originals check names ${defect} evidence and fails without writes`, async t => {
     const missing = "597821/200/2-missing.jpg";
@@ -487,7 +488,9 @@ for (const defect of ["no-list", "holder-link", "holder-digest", "missing-read",
     if (defect === "missing-read") f.objects.delete(f.key("100") + ".read");
     if (defect === "copy-digest") f.objects.get(f.key("100") + ".small")!.hash = "0".repeat(64);
     if (defect === "copy-holder") f.objects.get(f.key("100") + ".read")!.holderHash = "0".repeat(64);
-    if (defect === "extra-key" || defect === "same-count-keys") { named = "597821/100/extra.jpg"; f.originals.set(named, jpeg); }
+    // An extra key in a record outside the catalogue: a whole check must still report it.
+    if (defect === "extra-key") { named = "597821/999/extra.jpg"; f.originals.set(named, jpeg); }
+    if (defect === "same-count-keys") { named = "597821/100/extra.jpg"; f.originals.set(named, jpeg); }
     if (defect === "missing-key" || defect === "same-count-keys") { f.originals.delete(firstKey); if (defect === "missing-key") named = firstKey; }
     if (defect === "overlap") { named = firstKey; f.records(f.missingPath, [{ key: firstKey }]); }
     if (defect === "duplicate-manifest") { named = firstKey; f.records(f.manifestPath, [...f.manifest, f.manifest[0]]); }
@@ -509,12 +512,14 @@ for (const defect of ["no-list", "holder-link", "holder-digest", "missing-read",
 }
 
 // Mutations: replace `if (failures.size || partial)` with `if (failures.size)` in originalsCheck;
-// replace `partial ? "PARTIAL" : "PASS"` with `"PASS"`.
+// replace `partial ? "PARTIAL" : "PASS"` with `"PASS"`; drop `options.env === "staging"` from originalsCheck's `scoped`.
 test("Originals checks with only or staging remain partial even when every selected page passes", async t => {
   for (const environment of ["production", "staging"]) {
     const f = await recordFixture(t, environment, [firstKey, "597821/200/1-other.jpg"]);
     f.publish();
     if (environment === "production") f.objects.delete(f.key("200") + ".read");
+    // Staging checks only the records in its pages, so an original of any other record is not reported.
+    if (environment === "staging") f.originals.set("597821/999/extra.jpg", jpeg);
     const result = await f.invoke([...f.check, ...(environment === "production" ? ["--only", "100"] : [])]);
     assert.equal(result.code, 1); assert.match(result.stdout, /partial, not a deletion check/);
     assert.match(result.stdout, /^originals check: PARTIAL$/m); assert.doesNotMatch(result.stdout, /PASS|^fail /m);

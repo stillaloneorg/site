@@ -115,7 +115,7 @@ The lists of the N-th 199 records come from the records; the dry run reads no ke
 npm run load-scans -- --env <staging|production> --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> --copies-record <copies.jsonl> --batch <N> --index <checkout> [--missing <missing.jsonl>] [--apply]
 ```
 
-Before the originals are deleted, `--originals-check` reads only the index's fetched `main` and the buckets, writes nothing, and ends `originals check: PASS` only for the whole collection in production (with `--only`, on staging or with an endpoint override set it says "partial, not a deletion check", ends `originals check: PARTIAL` and exits 1). The opening check takes the records with `--ready --pages` and also checks each reading copy:
+Before the originals are deleted, `--originals-check` reads only the index's fetched `main` and the buckets, writes nothing, and ends `originals check: PASS` only for the whole collection in production (with `--only`, on staging or with an endpoint override set it says "partial, not a deletion check", ends `originals check: PARTIAL` (or `FAIL`) and exits 1). The opening check takes the records with `--ready --pages` and also checks each reading copy:
 
 ```sh
 npm run load-scans -- --originals-check --env production --project us-bluebook --index <checkout> --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
