@@ -9,9 +9,8 @@ Forsvaret's pages are a turned white 1×1 image plus a turned black CCITT stenci
 
 ## Goals / Non-Goals
 
-- Goal: load every full-page stencil page of the four Danish files as `shown`, upright and black on white, with every other refusal unchanged.
+- Goal: load every shown page of the four Danish files as `shown`, upright and black on white, with every other refusal unchanged (option (b), decided).
 - Non-goals:
-  - lone stencils, including the smaller ones (option (b) of the proposal's open question);
   - several images on a page;
   - colour or Flate stencils, and soft masks;
   - 1-bit output;
@@ -23,22 +22,22 @@ Forsvaret's pages are a turned white 1×1 image plus a turned black CCITT stenci
 
 Before the existing per-row loop, `inspectImages` groups the `pdfimages -list` rows by page. It counts rows, not object IDs. An inline image prints `[inline]` as one token, so today's `columns.slice(10, 12)` is not an object ID for it.
 
-A page is a stencil page when its rows are exactly two, in this order:
+A page is a stencil page when its rows are exactly one of these:
 
-- one `image` row of 1×1 pixels, with an encoding the loader already accepts (`image`, `jpeg` or `ccitt`);
-- one `stencil` row encoded `ccitt`.
+- two rows, in this order: one `image` row of 1×1 pixels, with an encoding the loader already accepts (`image`, `jpeg` or `ccitt`), then one `stencil` row encoded `ccitt`. Both rows must cover the page within 3% under the same axis pairing;
+- one `stencil` row encoded `ccitt` that covers the page under either pairing, or fits inside it: `across` and `down` at most 103% of the page's sides under either pairing.
 
-Both rows must cover the page within 3% under the same axis pairing. The direct pairing compares `(across, down)` against `(width, height)`. The swapped pairing compares it against `(height, width)`. Here `across = width / x-ppi * 72`, as today.
+Covering is checked under two axis pairings. The direct pairing compares `(across, down)` against `(width, height)`. The swapped pairing compares it against `(height, width)`. Here `across = width / x-ppi * 72`, as today.
 
 `pdfimages` measures the ppi along the image's own axes, so a turned placement shows up as the swapped pairing. A page `/Rotate` of 90 or 270 keeps the image along the media box, so it passes the direct pairing.
 
-Every other page goes through today's loop unchanged, with its checks in their order and its first message. This covers a lone stencil, a stencil beside another image, a non-CCITT stencil and a turned JPEG. The 3% tolerance does not change.
+Every other page goes through today's loop unchanged, with its checks in their order and its first message. This covers a lone stencil larger than its page, a 1×1 image with a stencil that does not cover the page, a stencil beside another image, a non-CCITT stencil and a turned JPEG. The 3% tolerance does not change.
 
 Alternative rejected: decoding polarity and turn from the content stream, then rotating and inverting the `pdfimages` mask. That gives a lossless copy of the samples but needs a PDF parser the loader does not have. The render is poppler's own reading of the same operators.
 
 ### D-2 The stored scan of a stencil page
 
-For each shown stencil page, the loader runs `pdftoppm -f p -l p -png -aa no -aaVector no -scale-to-x W -scale-to-y H` on the source PDF. `W×H` is the mask's `width×height`, swapped when D-1 matched the swapped pairing. `/Rotate` is not read. Poppler 26.06.0 applies `-scale-to-x/-y` in the unrotated media box and turns the output by `/Rotate` itself. Measured on 8×16 pt synthetic pages:
+For each shown stencil page whose stencil covers the page, the loader runs `pdftoppm -f p -l p -png -aa no -aaVector no -singlefile -scale-to-x W -scale-to-y H` on the source PDF. `W×H` is the mask's `width×height`, swapped when D-1 matched the swapped pairing. For a lone stencil that only fits inside the page, it runs the same command with `-r R` instead of the scale, where `R` is the larger of the stencil's two ppi: the whole page at the scan's resolution, margins white. `pdfimages` cannot tell which way such a stencil is turned, and its two ppi are equal on every Danish page, so the larger one is used. `/Rotate` is not read. Poppler 26.06.0 applies `-scale-to-x/-y` in the unrotated media box and turns the output by `/Rotate` itself. Measured on 8×16 pt synthetic pages:
 
 | Page | Requested | Output |
 | --- | --- | --- |
@@ -55,17 +54,23 @@ Without anti-aliasing, a mask that covers the page lands on the output grid almo
 
 `visibleDrawing` gets a stencil-page flag. When it is set, the visible drawing must be exactly these, in order:
 
-1. One `<use>` of an `<image>` defined as 1×1.
+1. One `<use>` of an `<image>` defined as 1×1, on a page that has the 1×1 image, and nothing on a lone-stencil page.
 2. One `<rect>` whose enclosing `<g>` carries `mask="url(#id)"`, where the `<mask id>` holds a single `<use>` of an `<image>` of the stencil's pixel size and nothing else.
 
 Anything missing, repeated or out of order flags the page. So does any other visible `path`, `rect`, glyph `use` or image `use`, and any extra drawing inside that mask. Pages without the flag are checked exactly as today. Painting order matters because a 1×1 image painted after the stencil would cover it.
 
-### D-4 Tests
+### D-4 Only shown pages are refused
+
+`inspectImages` keeps refusing at once what concerns the whole file: no valid page count, or a `pdfimages` row outside the pages. For each page it returns either the page's scan or the refusal today's checks would give for that page, in today's order. `readSource` raises a page's refusal only when the page's effective scan is `shown`, after the page count and holds are applied, so a held page, a `holder_link` page or a `none` page with an unsupported image no longer stops the row. The first shown page with a refusal gives the message, as the first refused page does today when every page is shown. Pages that are not shown get no scan, no render check and no display copy, as today.
+
+### D-5 Tests
 
 - **One real page as a fixture.** `test/fixtures/scans/dk-forsvaret-del-2-p10.pdf` is 10,322 bytes, made by `pdfseparate -f 10 -l 10` from Forsvaret's `-flv_ufo_materiale_side100-199-.pdf`, whose SHA-256 is in the rights record. It is near blank, with 1,668 nonwhite pixels out of 8,711,820, so a match percentage cannot tell it from a white page. The test therefore checks:
   - the PNG is 2482×3510;
   - with the origin at the top left, the 32×32 patch at (1280, 544) holds ink (233 black pixels measured);
   - the patch at the opposite corner position, (1170, 2934), is white (0 measured).
+- **One real page is not kept as a fixture for the smaller lone stencil.** Those Danish pages are forms with names on them. A synthetic stencil half the page's size covers that case.
 
   This fixes both polarity and the quarter turn. The pixels are decoded with the `sharp` already reached through Wrangler. A pinned SHA-256 is not used, so a poppler upgrade on CI cannot fail an unrelated test.
 - **Synthetic stencils from `fixturePdf`.** An all-white CCITT G4 mask is one `1` bit per row plus the end-of-block code. Poppler 26.06.0 lists and renders it, checked in the scratchpad for a turned 90°, a turned 270°, a `/Rotate 90` page, a turned placement on a `/Rotate 90` page and a mask half the page. A portrait media box with a landscape mask exercises the swap.
+- **Drawing inside the mask** cannot be made from a CCITT stencil in a PDF, so `visibleDrawing` is exported and checked on the real page's SVG with a path added inside its mask.

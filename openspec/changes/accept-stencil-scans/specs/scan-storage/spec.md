@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Scans are loaded with fingerprints, once
-A script SHALL load one holder file into the R2 bucket of the environment named by a required `--env` argument. It SHALL refuse `--env production` before reading a credential or sending any network request while no production token exists. It SHALL read its storage token from the keychain inside the process and SHALL never print it. It SHALL download the holder's file at no more than one request a second, record the file's SHA-256, extract each page's embedded image without lossy re-encoding (stopping on any encoding other than JPEG, Flate or CCITT), except that a stencil page (collection-onboarding, "Stencil pages") is stored as the PNG of the page rendered at its mask's pixel size, record each page's SHA-256, upload only pages whose scan permission is `shown` and that are not yet stored, and write the page list for a pull request to the environment's `index` copy. It SHALL never overwrite a stored scan whose SHA-256 differs; it SHALL stop instead. It SHALL stop, uploading nothing, when the holder's file no longer matches the SHA-256 in an existing page list.
+A script SHALL load one holder file into the R2 bucket of the environment named by a required `--env` argument. It SHALL refuse `--env production` before reading a credential or sending any network request while no production token exists. It SHALL read its storage token from the keychain inside the process and SHALL never print it. It SHALL download the holder's file at no more than one request a second, record the file's SHA-256, extract each shown page's embedded image without lossy re-encoding (stopping on any encoding other than JPEG, Flate or CCITT), except that a stencil page (collection-onboarding, "Stencil pages") is stored as the PNG of the page rendered at its mask's resolution, record each page's SHA-256, upload only pages whose scan permission is `shown` and that are not yet stored, and write the page list for a pull request to the environment's `index` copy. It SHALL never overwrite a stored scan whose SHA-256 differs; it SHALL stop instead. It SHALL stop, uploading nothing, when the holder's file no longer matches the SHA-256 in an existing page list.
 
 #### Scenario: A reload uploads nothing
 - **GIVEN** a dossier already loaded on staging
@@ -21,4 +21,4 @@ A script SHALL load one holder file into the R2 bucket of the environment named 
 #### Scenario: A stencil page is stored as its render
 - **GIVEN** a PDF page that is a stencil page
 - **WHEN** the script loads it with scan permission `shown`
-- **THEN** the stored object is the PNG of the page rendered at the mask's pixel size and the page's SHA-256 is that PNG's
+- **THEN** the stored object is the PNG of the page rendered at the mask's resolution and the page's SHA-256 is that PNG's

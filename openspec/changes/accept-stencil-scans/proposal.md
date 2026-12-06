@@ -10,23 +10,24 @@ Measured with poppler 26.06.0 (`pdfimages -list`, `pdfinfo`, the page content st
 
 ## What Changes
 
-1. **A stencil page is accepted.** A PDF page whose images are exactly one 1×1 image followed by one CCITT stencil mask is accepted when each covers the page within 3% with its axes along the page's or turned a quarter. The turn can come from the placement or from a 90° or 270° page `/Rotate`. Any other sequence of images goes through today's checks in today's order.
-2. **Its scan is the page rendered at the mask's own resolution.** The loader stores, as that page's scan, the PNG that `pdftoppm -png -aa no -aaVector no` renders at exactly the mask's pixel size (width and height swapped when the placement is turned in the unrotated page box; `pdftoppm` applies `/Rotate` itself). The page then reads upright, with the painted samples in the fill colour over the 1×1 image's colour: black on white for Forsvaret. On del-2 page 1 the render differs from the raw mask, turned and inverted, in 1,838 of 8,711,820 pixels (0.02%). The list's `sha256` is that PNG's fingerprint. The display copies are made from the PDF as today.
-3. **The render check sees one image.** On a stencil page, poppler's SVG must draw exactly the 1×1 image first and then one fill rectangle whose mask draws only the stencil image. Anything missing, repeated, out of that order or added flags the page. A page listed as checked in the inventory still passes, as today.
-4. Every other refusal stays: a lone stencil, a stencil that does not cover its page, a stencil beside any other image, a stencil not encoded as CCITT, a non-stencil image turned on its page, and every existing message.
+1. **A stencil page is accepted.** A PDF page whose images are exactly one 1×1 image followed by one CCITT stencil mask is accepted when each covers the page within 3% with its axes along the page's or turned a quarter. The turn can come from the placement or from a 90° or 270° page `/Rotate`. A page whose only image is one CCITT stencil is accepted when the stencil covers the page in the same way or fits inside it, overrunning neither side by more than 3%. Any other sequence of images goes through today's checks in today's order.
+2. **Its scan is the page rendered at the mask's own resolution.** The loader stores, as that page's scan, the PNG that `pdftoppm -png -aa no -aaVector no` renders. A stencil that covers the page is rendered at exactly the mask's pixel size (width and height swapped when the placement is turned in the unrotated page box; `pdftoppm` applies `/Rotate` itself). A smaller lone stencil is rendered as the whole page, margins included, at the mask's resolution (`-r`, the larger of its two ppi). The page then reads upright, with the painted samples in the fill colour over the 1×1 image's colour or the white page: black on white for Forsvaret. On del-2 page 1 the render differs from the raw mask, turned and inverted, in 1,838 of 8,711,820 pixels (0.02%). The list's `sha256` is that PNG's fingerprint. The display copies are made from the PDF as today.
+3. **The render check sees one image.** On a stencil page, poppler's SVG must draw exactly the 1×1 image first, when the page has one, and then one fill rectangle whose mask draws only the stencil image. Anything missing, repeated, out of that order or added flags the page. A page listed as checked in the inventory still passes, as today.
+4. **Only shown pages are inspected.** A page whose effective scan permission is not `shown` (held, `holder_link` or `none`) is not refused for its images, because none of them is stored. Shown pages are refused as today, with today's messages. This covers the held JPEG on del-4 page 37.
+5. Every other refusal stays: a lone stencil larger than its page, a 1×1 image with a stencil that does not cover the page, a stencil beside any other image, a stencil not encoded as CCITT, a non-stencil image turned on its page, and every existing message.
+
+With these rules all four Danish files load as `shown`: del-2 pages 33, 84, 89 and 92 and del-4 pages 34 and 36 are lone CCITT stencils at 79 to 101 ppi covering about 56% of the page, and del-4 page 37 is held.
 
 ## Not done
 
-- **Seven Danish pages stay refused, so del-2 and del-4 still stop.** These pages are scanned forms placed smaller than the page, with no 1×1 image: del-2 pages 33, 84, 89 and 92 and del-4 pages 34 and 36 are lone CCITT stencils at 79 to 101 ppi covering about 56% of the A4 page's area, and del-4 page 37 is a 637×877 JPEG of the same size. The loader inspects every page of a file, held ones too, and stops at the first refused page, so one such page stops the whole row. With this change alone, del-1 (99 pages) and del-3 (90) load as `shown`, and del-2 (first refusal at page 33) and del-4 (first refusal at page 34) do not. They can use `--scan holder_link`. See the open question below.
 - 1-bit PNG output. `pdftoppm -png` writes 8-bit RGB: 210 KB for del-1 page 1 against 135 KB for the mask's own PNG. That is about 50 MB for Denmark, under $0.001 a month at $0.015 per GB-month. Writing 1-bit PNG needs our own encoder, because poppler 26.06.0's `pdftoppm -png` ignores `-mono` and `-gray`.
-- Any other format or layout: a lone stencil, a colour or Flate stencil, a soft mask, several images on a page, or a page with drawing besides its scan.
-- Where an image sits on the page. `pdfimages -list` gives scale, not position, so a page-sized image moved off the page edge passes the cover test today for every encoding. This change keeps that gap for stencils. The risk is rare and visible in the copy, so it is recorded here and not fixed.
+- Any other format or layout: a colour or Flate stencil, a soft mask, several images on a page, or a page with drawing besides its scan.
+- Where an image sits on the page. `pdfimages -list` gives scale, not position, so a page-sized image moved off the page edge passes the cover test today for every encoding. This change keeps that gap for stencils, and a smaller lone stencil is only checked to fit, not placed. The risk is rare and visible in the copy, so it is recorded here and not fixed.
+- A lower bound on a lone stencil's size. A small stencil on an otherwise empty page is stored with the page; any other drawing on that page is flagged by the render check.
 
-## Open question for Fred
+## Decision
 
-- **(a)** Approve as written. del-1 and del-3 load as `shown`, and del-2 and del-4 load with `--scan holder_link` until another change. This needs no further code.
-- **(b)** Widen this change by two rules so all four files load as `shown`. This goes beyond the brief's smallest rule. First, a lone CCITT stencil smaller than its page is accepted and stored by the same render (the page with its margins, at the mask's resolution). Second, a page whose effective scan is not `shown` is not inspected, which covers the held JPEG on del-4 page 37. Each rule adds one test.
-- Recommended: (b), because decision 518b asks for our own copies of the whole collection. The cost is one condition in the cover test and one skip in `inspectImages`. (a) is the brief's scope.
+The open question was answered **(b)** by the integrator under Fred's pre-approval P336(b) and decision 518b: also accept a lone CCITT stencil smaller than its page, stored by the same render, and do not inspect pages whose scan is not shown.
 
 ## Capabilities
 
@@ -43,9 +44,9 @@ None.
 
 ## Impact
 
-- `scripts/load-scans.ts`: `inspectImages` (page rule and stored scan), `visibleDrawing` (render check) and the PDF branch of `readSource`.
-- `scripts/load-scans-fixtures.ts`: `fixturePdf` gains a CCITT stencil page. The test builds an all-white G4 mask, one bit per row, so no image file is needed.
+- `scripts/load-scans.ts`: `inspectImages` (page rule, stored scan, per-page refusals), `visibleDrawing` (render check) and the PDF branch of `readSource` (only shown pages refused).
+- `scripts/load-scans-fixtures.ts`: a one-page `stencilPdf` beside `fixturePdf`, sharing its PDF writer. The test builds an all-white G4 mask, one bit per row, so no image file is needed.
 - `test/fixtures/scans/dk-forsvaret-del-2-p10.pdf`: one real page, 10,322 bytes (`pdfseparate` of del-2 page 10, holder page 109). It is a near-blank page with a few specks, so it holds no names or text. Its stencil is 3,215 bytes.
 - `scripts/load-scans-test.ts`: the tests in `tasks.md`.
 - The Worker, the database, the page-list format and the validator are unchanged. A stencil scan is a PNG, and PNG is already served.
-- Load time: about 1.1 s per page to render. That is about 6 minutes for Denmark's 316 shown pages on one core.
+- Load time: about 1.1 s per page to render. That is about 6 minutes for Denmark's 316 shown pages on one core, in the dry run as in the apply.
