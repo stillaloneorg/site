@@ -493,7 +493,8 @@ for (const defect of ["no-list", "holder-link", "holder-digest", "missing-read",
   });
 }
 
-// Mutation: replace `if (failures.size || partial)` with `if (failures.size)` in originalsCheck.
+// Mutations: replace `if (failures.size || partial)` with `if (failures.size)` in originalsCheck;
+// replace `partial ? "PARTIAL" : "PASS"` with `"PASS"`.
 test("Originals checks with only or staging remain partial even when every selected page passes", async t => {
   for (const environment of ["production", "staging"]) {
     const f = await recordFixture(t, environment, [firstKey, "597821/200/1-other.jpg"]);
@@ -501,7 +502,7 @@ test("Originals checks with only or staging remain partial even when every selec
     if (environment === "production") f.objects.delete(f.key("200") + ".read");
     const result = await f.invoke([...f.check, ...(environment === "production" ? ["--only", "100"] : [])]);
     assert.equal(result.code, 1); assert.match(result.stdout, /partial, not a deletion check/);
-    assert.match(result.stdout, /^originals check: PASS$/m); assert.doesNotMatch(result.stdout, /^fail /m);
+    assert.match(result.stdout, /^originals check: PARTIAL$/m); assert.doesNotMatch(result.stdout, /PASS|^fail /m);
     if (environment === "production") assert.equal(f.requests.some(r => r.includes("/scans/us-bluebook/200/")), false);
     assert.equal(f.requests.some(r => /^(PUT|DELETE) /.test(r)), false);
   }

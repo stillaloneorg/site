@@ -680,7 +680,7 @@ async function originalsCheck(options: Options, main: string, api: string, endpo
     }
   }
   for (const message of failures) console.log(message);
-  console.log(`originals check: ${failures.size ? "FAIL" : "PASS"}`);
+  console.log(`originals check: ${failures.size ? "FAIL" : partial ? "PARTIAL" : "PASS"}`);
   if (failures.size || partial) process.exitCode = 1;
 }
 
