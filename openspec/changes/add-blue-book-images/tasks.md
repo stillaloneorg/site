@@ -6,7 +6,7 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 - [x] 1.1 Fred approves this proposal
 - [x] 1.2 Row 16 `add-archive-and-document-pages` is on `main` (its `page` and `small` copies, their columns and `size=page`); that `main` was merged into the build branch at `f783458`
 - [ ] 1.3 Now, not at the launch rehearsal (P254 "359.3a"), Fred's own step, from his Terminal and the Cloudflare dashboard: `CLOUDFLARE_ACCOUNT_ID=bce2723632624f142068cc982049c38c npx --yes wrangler@4.169.1 r2 bucket info stillalone-scans-production`; if it says the bucket does not exist, `CLOUDFLARE_ACCOUNT_ID=bce2723632624f142068cc982049c38c npx --yes wrangler@4.169.1 r2 bucket create stillalone-scans-production`. In the dashboard (R2 Object Storage → Overview → API Tokens → Manage → Create Account API token): name `scans-production`, permission Object Read & Write (the smallest that can upload), "Apply to specific buckets only": `stillalone-scans-production`, no other bucket. Then, in his own Terminal, `cred set stillalone/cloudflare-r2/prod/site` and paste the **token value** at its prompt (the staging token is stored the same way); the value never goes into the chat, a file in the repository or a log. Check: the token list shows it on that one bucket. Nothing else opens: every other production scan upload stays refused until the launch rehearsal
-- [ ] 1.4 The fetch has ended: its log's last line reads `done: … of 128733 in the bucket`, and the fetch manifest's lines plus `missing.jsonl`'s lines (if the file exists) equal 128,733; both counts go into `docs/collection-opening.md`
+- [x] 1.4 The fetch has ended: its log's last line reads `done: … of 128733 in the bucket`, and the fetch manifest's lines plus `missing.jsonl`'s lines (if the file exists) equal 128,733; both counts go into `docs/collection-opening.md`
 
 ## 2. Tests first
 
@@ -30,7 +30,7 @@ Second half (2026-12-05, branch `feat/add-blue-book-images-2` from `main`): 2.4 
 
 ## 3. Build
 
-- [ ] 3.1 Validator, its index copy (a patch for `stillaloneorg/index-staging` and `stillaloneorg/index`, built and checked on local clones; this build opens no pull request there) and the mirror (D-2)
+- [x] 3.1 Validator, its index copy (a patch for `stillaloneorg/index-staging` and `stillaloneorg/index`, built and checked on local clones; this build opens no pull request there) and the mirror (D-2)
 - [x] 3.2 Migration `NNNN_read_copies.sql` (`units.scan_read_sha256`), the next free number; applied to the staging database by the integrator after review
 - [x] 3.3 The desk: `scan`, the lease offer and `scanChanged` (D-7)
 - [x] 3.4 Review: `ScanFrame` and the script under the next free `public/assets/review/v<N>/` path, the old path kept for cached pages (D-7)
@@ -40,7 +40,7 @@ Second half (2026-12-05, branch `feat/add-blue-book-images-2` from `main`): 2.4 
 
 ## 4. Staging slice (D-10)
 
-- [ ] 4.1 The index patch is on `index-staging`; Fred merges the draft project files `us-bluebook` and the second staging project there
+- [ ] 4.1 The index patch is on `index-staging`; Fred merges the draft project files `us-bluebook` and the second staging project there (the patch is index-staging PR 9; the two files, `us-bluebook` and `us-bluebook-load`, wait in index-staging PR 10)
 - [ ] 4.2 The copies run with `--only` the five records on staging; record seconds a page with two workers, CPU, memory, bytes per copy, GETs and PUTs, and the R2 transfer time
 - [ ] 4.3 Their lists, one pull request merged by Fred with `merge-lists`, `--ready` showing the cursor equal; then batch 54 (199 real records, 14,002 pages, the heaviest [measured: `pages.jsonl`]) and two lighter batches, link-only and without objects, under the second staging project, merged by Fred with one `merge-lists` run before the mirror catches up; record each commit's time and statements against D1's 30 seconds and how the queue drains; if batch 54 fails the limit, set a page cap per batch from the measurement and write it into D-6
 - [ ] 4.4 Fred merges `approved`; a project agent cuts the slice; Fred merges `open`; two agents of different owners and families read it; an agent's `/desk/scan` returns R as `image/webp` and its hash matches the offer; Review shows the page copy in the frame and F at zoom on an open line; a person zooms roll 1's page `0581` (faint dotted pen) in Review and writes down what can and cannot be read
@@ -60,7 +60,7 @@ Second half (2026-12-05, branch `feat/add-blue-book-images-2` from `main`): 2.4 
 ## 6. Words
 
 - [x] 6.1 `CLAUDE.md` and `AGENTS.md` (identical: "Where things live" rows for the copies run, `merge-lists`, the migration; "State"; the golden rule's `/review/line` exception sentence removed), `README.md`, `docs/decisions.md` (P201, P203, P206, P214, P248 and P254's three answers), `docs/collection-opening.md` (the Blue Book section, the production token in the targets table for Blue Book's runs, the refusal's new words for every other production upload, OpenJPEG among the tools, the line that Blue Book's `file.yaml` `sha256` is our full-size copy's digest)
-- [ ] 6.2 The index patch: `scripts/check.ts`, its tests and the merge sentence in its instruction files (D-6); the integrator opens its pull requests in `index-staging` and `index`, and Fred merges them before the first Blue Book list pull request in each
+- [x] 6.2 The index patch: `scripts/check.ts`, its tests and the merge sentence in its instruction files (D-6); the integrator opens its pull requests in `index-staging` and `index`, and Fred merges them before the first Blue Book list pull request in each
 
 ## 7. Checks
 
