@@ -700,6 +700,17 @@ describe("3.2 Import", () => {
     }
   });
 
+  // mutation: take the receipt from the first eligible sighting, or order a reopen by time instead of by id.
+  it("The freeze check agrees with the round tools on the shared histories", () => {
+    const shared = record("freeze-histories.json"), kit = record(`kits/${kitId}/kit.json`);
+    expect(shared.close).toBe(close);
+    for (const item of shared.cases) {
+      const round = { ...record("rounds/empty.json"), received: item.received };
+      const observations = item.observations.map((o: object, i: number) => ({ id: i + 1, ...o }));
+      expect(() => validateRelations(round, kit, "0".repeat(64), new Map(), observations, null), item.name).not.toThrow();
+    }
+  });
+
   // mutation: ignore the window start at import (drop the receipt-before-start check in validateRelations).
   it("Round 2 refuses a revision whose receipt falls before round 1's close", async () => {
     const setup = await createContest(), pull = await addEntry(setup, close - 60), first = (await heads())[0];
