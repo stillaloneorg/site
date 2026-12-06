@@ -76,6 +76,16 @@ describe("3.1 Receipts", () => {
     expect(await heads()).toEqual([expect.objectContaining({ project: null, kit: null })]);
   });
 
+  // mutation: throw on a compare of 300 files, or on a bot login, as the pulls read did.
+  it("A hostile pull request is observed as ineligible and the honest entry still arrives", async () => {
+    const setup = await createContest(), honest = setup.gh.addPull(1);
+    const files = Array.from({ length: 300 }, (_, i) => `invented/${i}.txt`);
+    const hostile = setup.gh.addPull(2, { user: { id: 80002, login: "invented-tool[bot]", type: "Bot" } }, files);
+    await sync(setup, close - 60);
+    expect(await heads(1)).toEqual([expect.objectContaining({ head: honest.head.sha, project: projectId, kit: kitId, observed_at: close - 60 })]);
+    expect(await heads(2)).toEqual([expect.objectContaining({ head: hostile.head.sha, project: null, kit: null, author_id: 80002 })]);
+  });
+
   // mutation: remove the base.ref === main eligibility check.
   it("A base branch other than main makes a head ineligible", async () => {
     const setup = await createContest(), pull = setup.gh.addPull(1);

@@ -26,7 +26,7 @@ export async function contestClient(env: Environment, fetchFn = fetch) {
       const response = await client.read(`pulls?state=all&sort=updated&direction=desc&per_page=100&page=${page}`);
       const items = await response.json<Pull[]>();
       if (!Array.isArray(items) || items.length > 100 || !items.every(p => positive(p?.number) &&
-          positive(p.user?.id) && typeof p.user.login === "string" && /^[a-zA-Z0-9-]{1,39}$/.test(p.user.login) &&
+          positive(p.user?.id) && typeof p.user.login === "string" && /^[a-zA-Z0-9-]{1,39}(\[bot\])?$/.test(p.user.login) &&
           commit(p.head?.sha) && commit(p.base?.sha) && text(p.base.ref) && text(p.base.repo?.full_name) &&
           ["open", "closed"].includes(p.state) && (p.merged_at === null || instant(p.merged_at)) &&
           (p.closed_at === null || instant(p.closed_at)) && instant(p.updated_at))) throw new Error("contest_github");
@@ -44,11 +44,10 @@ export async function contestClient(env: Environment, fetchFn = fetch) {
     async compare(base: string, head: string) {
       const response = await client.read(`compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`);
       const data = await response.json<{ files: { filename: string }[]; truncated?: boolean }>();
-      // GitHub caps this endpoint's files at 300, even when commits are paginated.
-      if (data.truncated || response.headers.get("Link")?.includes('rel="next"') ||
-          !Array.isArray(data.files) || data.files.length >= 300 || !data.files.every(f => text(f?.filename))) {
-        throw new Error("contest_github");
-      }
+      if (!Array.isArray(data.files) || !data.files.every(f => text(f?.filename))) throw new Error("contest_github");
+      // GitHub caps this endpoint's files at 300, even when commits are paginated. An entry changes one file,
+      // so a capped or truncated compare is observed as not eligible rather than stopping every receipt.
+      if (data.truncated || response.headers.get("Link")?.includes('rel="next"') || data.files.length >= 300) return [];
       return data.files.map(f => f.filename);
     },
     async file(commit: string, path: string) {
