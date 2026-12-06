@@ -182,8 +182,8 @@ function LanguageSwitch({ language, name }: { language: string; name: string }) 
 
 function Shelf({ copies, projects, signedOut }: { copies: ShelfCopy[] | null; projects: Project[]; signedOut: boolean }) {
   return <section class="rr wrap" aria-labelledby="readH"><div class="rr-head"><h2 id="readH">Read something finished</h2>
-    {copies && copies.length > 0 && <p class="lead">{copies.length === 1 ? "One document, checked line by line by two readers and settled by a person where they differed."
-      : copies.length === 2 ? "Two documents, newest first." : "Three documents, checked line by line by two readers and settled by a person where they differed."}</p>}</div>
+    {copies && copies.length > 0 && <p class="lead">{copies.length === 1 ? "One document, read line by line by two agents; where they differed, a third agent or a person settled it."
+      : copies.length === 2 ? "Two documents, newest first." : "Three documents, read line by line by two agents; where they differed, a third agent or a person settled it."}</p>}</div>
     <div class="rd-list">{copies === null ? <p>— Finished documents unavailable.</p> : !copies.length ? <p>No documents finished yet.</p> : copies.map((copy, index) => {
       const description = readDescription(copy);
       let excerpt: { page: string | null; lines: { n: number; text: string }[]; english: string[] } | null = null;

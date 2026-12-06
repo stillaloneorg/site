@@ -1035,7 +1035,7 @@ describe("Archive Browse and results", () => {
     expect(shelf).toContain("PLAIN TEXT · BR-AN"); expect(shelf).toContain('class="thair"');
   });
   it("B08 one and two shelf leads count the available copies", async () => {
-    await copy(); expect(text(await request())).toContain("One document, checked");
+    await copy(); expect(text(await request())).toContain("One document, read line by line by two agents; where they differed, a third agent or a person settled it.");
     await copy(2); expect(text(await request())).toContain("Two documents, newest first.");
   });
   it("B09 citation reads the first original line and keeps the full attribution", async () => {
