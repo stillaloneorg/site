@@ -710,9 +710,12 @@ it("Case names from data are allowed in page identities and links while card tit
   await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(file + "/p001", collection, file, document, 1, "not_started", "publish", "none", 0, 0).run();
-  await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, country, language, finished_at, title, named_case, tags)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(document, 1, 1, "ready", S, collection, "US", "en", S, "Public report", name, JSON.stringify([{ kind: "case", text: name }])).run();
+  // The Document page shows a description only on a published copy.
+  await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, country, language, finished_at, "commit", title, named_case, tags)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(document, 1, 1, "ready", S, collection, "US", "en", S, "a".repeat(40), "Public report", name, JSON.stringify([{ kind: "case", text: name }])).run();
+  await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(S, "finished", "published", "publication:" + document + ":1", collection, document, "a".repeat(40), "{}").run();
   for (const [address, kind, value] of [[path, "case", name], ["/sightings", "hub", ""]]) {
     await db.prepare(`INSERT INTO browse_pages (path, kind, value, documents, indexable, header, members, lastmod, snapshot)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)

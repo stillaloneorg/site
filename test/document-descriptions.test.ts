@@ -691,7 +691,7 @@ describe("document descriptions: pages", () => {
     expect(html).toContain('<p class="addr-note">Summary written by an agent.</p>');
     expect(html).toContain('href="/assets/archive/v3/archive.css"');
     expect(plain(html)).toContain("Summary written by an agent.");
-    expect(structured(html)).toMatchObject({ name: title, alternateName: printed, description: summary, dateCreated: facts.doc_date });
+    expect(structured(html)).toMatchObject({ name: title, description: summary, mainEntity: { name: title, alternateName: printed, dateCreated: facts.doc_date } });
   });
 
   it("A document without a description is unchanged", async () => {
@@ -699,7 +699,7 @@ describe("document descriptions: pages", () => {
     expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>');
     expect(html).toContain('<meta name="description" content="' + document + '"');
     expect(html).not.toContain("Original title:"); expect(html).not.toContain("Summary written");
-    expect(html).not.toContain("Summary built"); expect(structured(html)).not.toHaveProperty("alternateName");
+    expect(html).not.toContain("Summary built"); expect(structured(html).mainEntity).not.toHaveProperty("alternateName");
     expect(html).toContain('class="doc m-original"');
   });
 
@@ -733,7 +733,7 @@ describe("document descriptions: pages", () => {
       conclusion: "", sightings: "several" }, "x-stillalone-printed": { printed_title: "", issuer: "", place: "", conclusion_words: "", sightings_count: 3 } }));
     expect(await copy()).toMatchObject({ printed_title: null, date: null, issuer: null, tags: "[]", event_date: null,
       named_case: null, region: null, sighting_country: null, conclusion: null, place: null, conclusion_words: null, sightings_count: 3 });
-    const html = await get(); expect(html).not.toContain("Original title:"); expect(structured(html)).not.toHaveProperty("alternateName");
+    const html = await get(); expect(html).not.toContain("Original title:"); expect(structured(html).mainEntity).not.toHaveProperty("alternateName");
     expect(structured(html)).not.toHaveProperty("dateCreated");
   });
 
@@ -760,7 +760,7 @@ describe("document descriptions: pages", () => {
     expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>');
     expect(html).toContain('<meta name="description" content="' + document + '"');
     for (const value of [title, printed, summary, factsSentence, asPrinted.issuer, asPrinted.place, facts.named_case]) expect(html).not.toContain(value);
-    expect(structured(html)).not.toHaveProperty("alternateName");
+    expect(structured(html).mainEntity).not.toHaveProperty("alternateName");
   });
 
   it("a person tag in copies is never rendered", async () => {

@@ -639,16 +639,19 @@ describe("Sightings pages and their incoming links", () => {
       event_date: "1952-07-01", sighting_country: "US", region: "US-NM", sightings: "one", named_case: "Levelland (1957)",
       conclusion: "unidentified", summary: "A reported light.", facts_sentence: "A checked facts sentence.", summary_reported_at: null,
       revision: 1, finished_at: S, state: "ready", ...options };
-    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, language, finished_at,
+    // The Document page shows a description only on a published copy (add-document-descriptions).
+    await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, language, finished_at, "commit",
       title, date, issuer, event_date, sighting_country, region, sightings, named_case, conclusion, summary, facts_sentence, summary_reported_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(document, values.revision, n, values.state, S, collection, values.language, values.finished_at,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(document, values.revision, n, values.state, S, collection, values.language, values.finished_at, "a".repeat(40),
         values.title, values.date, values.issuer, values.event_date, values.sighting_country, values.region, values.sightings,
         values.named_case, values.conclusion, values.summary, values.facts_sentence, values.summary_reported_at).run();
     if (values.revision === 1) await db.prepare(`INSERT INTO units
       (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(file + "/p" + String(n).padStart(3, "0"), collection, file, document, n, "not_started", "publish", "none", 0, 0).run();
+    if (values.revision === 1) await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, ref, detail)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(S, "finished", "published", "publication:" + document + ":1", collection, document, "a".repeat(40), "{}").run();
     return document;
   }
   // Stores a browse list as the nightly job would, fifty ids to a row.
@@ -978,18 +981,18 @@ describe("Sightings pages and their incoming links", () => {
   });
 
   // Mutation: archiveDocument keeps search links on date/place/case chips, links absent rows, or fails to fall back from state to country.
-  it("Document chips link only existing year place and case rows while person and organisation keep search", async () => {
+  it("Document chips link only existing year place and case rows while organisation keeps search and person is not shown", async () => {
     const document = await copy(1);
     const tags = ["date", "place", "case", "organisation", "person"].map(kind => ({ kind, text: "Label " + kind }));
     await db.prepare("UPDATE copies SET tags = ? WHERE document = ?").bind(JSON.stringify(tags), document).run();
     let html = await body("/archive/" + document);
     expect(await elements(html, "span.tg")).toHaveLength(3);
-    expect(await links(html, "a.tg")).toEqual(["/archive?q=Label+organisation", "/archive?q=Label+person"]);
+    expect(await links(html, "a.tg")).toEqual(["/archive?q=Label+organisation"]);
     await page("/sightings/year/1952", { kind: "year", value: "1952" });
     await page();
     await page("/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" });
     html = await body("/archive/" + document);
-    expect(await links(html, "a.tg")).toEqual(["/sightings/year/1952", countryPath, "/cases/levelland-1957", "/archive?q=Label+organisation", "/archive?q=Label+person"]);
+    expect(await links(html, "a.tg")).toEqual(["/sightings/year/1952", countryPath, "/cases/levelland-1957", "/archive?q=Label+organisation"]);
     await page(statePath, { kind: "state", value: "nm" });
     expect((await links(await body("/archive/" + document), "a.tg"))[1]).toBe(statePath);
     await db.prepare("DELETE FROM browse_pages WHERE path = ?").bind(countryPath).run();
@@ -1271,7 +1274,7 @@ describe("Archive page structured data", () => {
         spatialCoverage: { "@type": "Place", name: "New Mexico, United States" }, temporalCoverage: "1952-07-01" } });
     expect(block).not.toHaveProperty("description");
     expect(await elements(html, ".summary")).toEqual([]); expect(html).not.toContain("Stored but not shown.");
-    expect((await elements(html, ".h1-en"))[0].text).toBe(block.mainEntity.alternateName);
+    expect((await elements(html, ".h1-en"))[0].text).toBe("Original title: " + block.mainEntity.alternateName);
     expect((await elements(html, 'meta[name="description"]'))[0].attrs.content).toBe("Report 1");
     expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(block.url);
     await checkCrumbs(html, block, "https://another.test");
