@@ -175,16 +175,16 @@ with B1's value in place of `B1_VALUE`. Expected: every line of the expectations
 **C8. Load test** (agent prices and writes the files; Fred approves and runs the load, one night; D-5; task 5.7).
 
 1. Agent: read the month's D1 rows written so far (account-wide, Cloudflare dashboard → D1 → Metrics, or the GraphQL Analytics API with a read-only token). In the records folder, `node synthetic-data.ts --repo <the site checkout of B6> --out load-c8` (a new empty folder: `--out` refuses a folder that holds files) writes `load-c8/0000-setup.sql`, `0001.sql` and onward, and `load-c8/manifest.json`: 6,426,009 rows in `totalsByTable`, the checkout's commit in `checkout.sha` (it must be the commit B6 migrated from), and in `estimatedRowsWrittenTotal` the estimate from the indexes of every migration on that checkout: 37,208,034 rows written at launch size with `main` at d229aa3, a ceiling that charges every index for every row; about 29.6 million are expected once partial indexes whose predicate is false are left out. Check `month so far + estimatedRowsWrittenTotal < 50,000,000` and that no other load ran this month. Otherwise stop and give Fred the number (about $1.00 per million above).
-2. Fred: approve the load by name with the month-so-far figure. The load's event and ledger ids are consecutive, so nothing else may write while it runs: Fred pauses the desk and stops every agent (project and rehearsal), and nobody signs in or merges to `index` until the last file is in.
+2. Fred: approve the load by name with the month-so-far figure. The load's event and ledger ids are consecutive, so nothing else may write while it runs: Fred pauses the desk and stops every agent (project and rehearsal), and nobody signs in, settles on Review or merges to `index` until the last file is in.
 
 ```sh
 echo on | npx wrangler secret put DESK_PAUSED --env production
 ```
 
-Agent: C9's live-lease query reads 0 (at most 20 minutes after the last keep). Then Fred runs the load from the site checkout of the rules above, in the manifest's file order (the SQL files are read by absolute path; the subshell stops at the first failure with a nonzero status):
+Agent: no lease is left unended, so the minute sweep has nothing to write (`npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT count(*) FROM leases WHERE ended_at IS NULL"` reads 0, at most 20 minutes after the last keep plus one minute tick). Then Fred runs the load from the site checkout of the rules above, in the manifest's file order (the SQL files are read by absolute path; a missing or empty file list stops it, as does the first failed file, with a nonzero status; it works in zsh and bash):
 
 ```sh
-(d="$HOME/Library/Mobile Documents/com~apple~CloudDocs/stillalone/14-panel/launch-rehearsal/load-c8"; for f in $(jq -r '.files[].name' "$d/manifest.json"); do npx wrangler d1 execute stillalone-production --env production --remote --yes --file "$d/$f" || { echo "failed at $f"; exit 1; }; done)
+(d="$HOME/Library/Mobile Documents/com~apple~CloudDocs/stillalone/14-panel/launch-rehearsal/load-c8"; files="$(jq -er '.files[].name' "$d/manifest.json")" || exit 1; printf '%s\n' "$files" | while IFS= read -r f; do npx wrangler d1 execute stillalone-production --env production --remote --yes --file "$d/$f" < /dev/null || { echo "failed at $f"; exit 1; }; done)
 ```
 
 Expected: each file ends with Wrangler's success summary and the subshell ends with status 0. On a failure (a failed part is never retried) go straight to C9, with no measurement. Undo: C9 (restore to B0 and delete the new bucket keys). After the last file, with the desk still paused, the agent measures the minute totals (step 3); then Fred lifts the pause and starts the agents for the rest of step 3:
@@ -206,7 +206,7 @@ npx wrangler tail --env production --format json | jq -c 'select(.event.cron != 
    - the database size after the load: `npx wrangler d1 info stillalone-production --env production`.
 Expected: within the budget of `site-shell` and the allowances. A breach stops the run and goes to Fred.
 
-**C9. Back to B0** (Fred, 10 minutes; agent checks).
+**C9. Back to B0** (Fred, 10 minutes; agent checks). Fred stops every agent (project and rehearsal) and pauses the desk:
 
 ```sh
 echo on | npx wrangler secret put DESK_PAUSED --env production
