@@ -263,6 +263,62 @@ it.each([true, false])("Review scan frame, zoom and previews select a page copy 
     .toMatchObject({ state: "line", line: { scan_page_sha256: hasCopy ? sha : null, scan_sha256: sheet.sha } });
 });
 
+it("On a page with a reading copy the frame shows the page copy and zooms on the full-size copy", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1), sha = await hash("Invented page copy");
+  await db.prepare("UPDATE units SET scan_page_sha256 = ?, scan_read_sha256 = ? WHERE id = ?")
+    .bind(sha, await hash("Invented reading copy"), sheet.page).run();
+  await env.SCANS.put("scans/" + sheet.page + ".page", "Invented page copy", { customMetadata: { sha256: sha } });
+  const full = ("/review/scan?page=" + encodeURIComponent(sheet.page) + "&v=" + sheet.sha).replaceAll("&", "&amp;");
+  const scan = ("/review/scan?page=" + encodeURIComponent(sheet.page) + "&size=page&v=" + sha).replaceAll("&", "&amp;");
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, linePath);
+    const frame = html.match(/id="scan"[^>]*><img[^>]*>/)![0];
+    expect(frame).toContain('src="' + scan + '"');
+    expect(frame).toContain('data-full="' + full + '"');
+    expect(html).toContain('id="zoom-link" href="' + full + '"');
+    expect(html.match(/class="thumb"[^>]*><img[^>]*>/)![0]).toContain('src="' + scan + '"');
+    expect(html.match(/class="whole-image"[^>]*><img[^>]*>/)![0]).toContain('src="' + scan + '"');
+    if (browser === reviewer.browser) expect(hidden(html, "scan")).toBe(sheet.sha);
+  }
+});
+
+// M-R1: emitting data-full without checking scan_read_sha256 must fail here.
+it("On a page without a reading copy nothing changes", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1), sha = await hash("Invented page copy");
+  await db.prepare("UPDATE units SET scan_page_sha256 = ? WHERE id = ?").bind(sha, sheet.page).run();
+  await env.SCANS.put("scans/" + sheet.page + ".page", "Invented page copy", { customMetadata: { sha256: sha } });
+  const scan = ("/review/scan?page=" + encodeURIComponent(sheet.page) + "&size=page&v=" + sha).replaceAll("&", "&amp;");
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, linePath);
+    expect(html).not.toContain("data-full");
+    expect(html.match(/id="scan"[^>]*><img[^>]*>/)![0]).toContain('src="' + scan + '"');
+    expect(html).toContain('id="zoom-link" href="' + scan + '"');
+  }
+});
+
+it("A visitor's full-size scan keeps the open-line and held-page guards", async () => {
+  await desk();
+  const sheet = await addPage(1, one, 1);
+  await db.prepare("UPDATE units SET scan_page_sha256 = ?, scan_read_sha256 = ? WHERE id = ?")
+    .bind(await hash("Invented page copy"), await hash("Invented reading copy"), sheet.page).run();
+  const visitor = device(Object.assign({}, env, { ENVIRONMENT: "production" }));
+  for (const held of [false, true]) {
+    if (held) await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(sheet.page).run();
+    const response = await visitor.get(sheet.scanUrl);
+    expect(response.status).toBe(held ? 404 : 200);
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(response.headers.get("Cache-Control")).toBe(held ? "private, no-store" : "private, max-age=86400");
+    expect(response.headers.get("Vary")).toBe(held ? null : "Cookie");
+    if (!held) {
+      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(response.headers.get("Content-Type")).toBe("image/png");
+      expect(await response.text()).toBe(sheet.bytes);
+    }
+  }
+});
+
 it("Review page-copy scans preserve public and signed-in rights, metadata and cache headers", async () => {
   const { reviewer, owners } = await desk();
   const sheet = await addPage(1, one, 1), bytes = "Invented display scan", sha = await hash(bytes);
@@ -457,7 +513,7 @@ it("A visitor sees counts, rules and practice, and no reading, on the start page
   for (const text of ["Your rank in settling", "This session", "<h3>Keys", 'class="tbar"', 'class="subnav"', "copper", "silver"])
     expect(html).not.toContain(text);
   expect(html).toMatch(/Translation flags\s*<\/a>/);
-  expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+  expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
   expect(await snapshot()).toEqual(before);
 });
 
@@ -506,7 +562,7 @@ it("A visitor looks at a waiting line read only", async () => {
       "Hidden saffron", "Hidden violet", "/l/", "/pair", "/dashboard", ...readers.flatMap(r => Object.values(r)), ...owners.map(o => o.person)])
       expect(html).not.toContain(text);
     expect(html).toContain('href="/assets/review/v2/review.css"');
-    expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+    expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
   }
   for (const [url, status] of [[shown.scanUrl, 200], [holder.scanUrl, 404], [held.scanUrl, 404],
     [shown.scanUrl.replace(shown.sha, "0".repeat(64)), 404]] as const) {
@@ -795,7 +851,7 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   expect(html).toMatch(/<span class="tg">A<\/span>/);
   expect(html).toMatch(/<span class="tg">B<\/span>/);
   expect(visible(html)).toContain("Write the highlighted part as the page shows it · pre-filled with reading A");
-  expect(html).toContain('src="/assets/review/v2/review.js"');
+  expect(html).toContain('src="/assets/review/v4/review.js"');
   expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*spellcheck="false"[^>]*>copper<\/textarea>/);
   expect(visible(html)).toContain("Gap marks: [illegible] [?word?]");
   for (const [id, label] of [["ins-i", "[illegible]"], ["ins-q", "[?word?]"]]) {
@@ -1688,7 +1744,7 @@ it("Start, empty and end states use the drawn cards", async () => {
   for (const text of ["Session paused", "Lines settled", "Points", "Median per line", sheet.document,
     "Come back tomorrow: 5 are still waiting.", "Resume"]) expect(visible(end)).toContain(text);
   expect(end).toContain('<li><span class="mono">' + sheet.document + "</span></li>");
-  for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+  for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
   expect(end).not.toContain('class="tbar"');
   // A chosen collection keeps its name when there is no alternative with waiting lines.
   await totals({ lines_waiting: 0, pages_unread: 13 });
@@ -1924,16 +1980,19 @@ it("The line page carries every hook of the supplied script's markup contract", 
 });
 
 const reviewAssets = import.meta.glob<string>([
-  "../public/assets/review/v{1,2}/*", "../public/assets/v{2,3}/tokens.css",
+  "../public/assets/review/v{1,2,3,4}/*", "../public/assets/v{2,3}/tokens.css",
 ], { query: "?raw", import: "default", eager: true });
 
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
-  expect(bytes("review/v2/review.js")).toBeLessThanOrEqual(4750);
+  expect(bytes("review/v3/review.js")).toBeLessThanOrEqual(4750);
+  expect(bytes("review/v4/review.js")).toBeLessThanOrEqual(4850);
   expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(23763);
   for (const [path, digest] of [
     ["review/v1/review.css", "e2d4ce0c642922d4952761a3106349153ebaf1aef305d38ccb4d0744d0737970"],
     ["review/v1/review.js", "f65dba3fcb420aa5d07c42625fd8eb7df885d5d0d901ebc91e7ffd9eb9cbb347"],
+    ["review/v2/review.js", "05b710a362bec38ab83b7fb6ebfe11e611500bbbaad99d0da5b9844476298214"],
+    ["review/v2/review.css", "03faecfa8663a8153faa4eb01433a5a3ce19c95ce836457bfe1b37fc106b174f"],
     ["v2/tokens.css", "d98e2c518402ccd60920f0ab9e16a064d95f3a652ea257443430f77ead6145fb"],
   ]) {
     expect(await hash(reviewAssets["../public/assets/" + path])).toBe(digest);

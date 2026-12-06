@@ -56,6 +56,7 @@ import { exportDesk } from "./desk/export";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
+import { publishScience } from "./science/publication";
 import { mirrorStamps } from "./desk/stamps";
 import { copyDocuments } from "./archive/copies";
 // row 32
@@ -85,7 +86,11 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       // R8 records the failure, and the registry must not fail the minute tick.
       ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch((error: unknown) => {
         console.error(error instanceof Error ? error.message : "Registry sync failed");
-      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
+      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).finally(() =>
+        runJob(env.DB, "science", at, () => publishScience(env, at)).catch(() => {
+          console.error("Science publication job failed");
+        })
+      ).catch(() => {
         console.error("Publication job failed");
       }).finally(() => runJob(env.DB, "copies", at, () => copyDocuments(env, at)).catch(() => {
         console.error("Copy job failed");
@@ -145,6 +150,12 @@ import { analytics } from "./analytics/page";
 app.get("/analytics", analytics);
 // end row 24
 
+// row 27: removal rule
+import { removalRequests } from "./removals/rule";
+
+app.get("/removal-requests", removalRequests);
+// end row 27
+
 // row 25: static pages
 import { pages, notFoundHandler, errorHandler } from "./pages/routes";
 
@@ -203,9 +214,18 @@ app.get("/:handle{@[A-Za-z0-9_]+}/card-square.svg", profileCard);
 // row 11: settle queue
 import { review } from "./desk/review";
 import { flagRoutes } from "./desk/flags";
+import { scienceReviewRoutes } from "./science/review";
 flagRoutes(review);
+scienceReviewRoutes(review);
 app.route("/review", review);
 // end row 11
+
+// row 30: checking project pages
+import { scienceProject, scienceProjectFrame } from "./science/project";
+
+app.get("/work/:id/frame", scienceProjectFrame);
+app.get("/work/:id", scienceProject);
+// end row 30
 
 // row 16: archive and document pages
 import { archiveScan } from "./archive/scan";

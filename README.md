@@ -99,7 +99,29 @@ npm run load-scans -- --env staging --project <id> --inventory <file.tsv> --inde
 npm run load-scans -- --ready --env staging --project <id> --index <checkout> --inventory <file.tsv>
 ```
 
-The loader refuses a wrong environment or origin before any credential, a checkout whose HEAD differs from the fetched `origin/main` or with changes other than its own lists, a holder file whose fingerprint has changed, a stored scan with a different fingerprint, a page the render check flags unless it is held or checked, and, before the launch rehearsal, any production scan upload; production link-only lists need no credential. The operator opens a pull request with the page lists. Fred merges it. Blue Book's list pull requests (adding new `us-bluebook` lists only) are merged instead with `node scripts/merge-lists.ts --env <staging|production> --pr <n> [--pr <n>…]`, run by an agent on Fred's Mac under his own GitHub sign-in; it refuses any other account and merges only after its guards pass (`openspec/changes/add-blue-book-images/design.md`, D-6). The steps from rights record to opening are in `docs/collection-opening.md`.
+The loader refuses a wrong environment or origin before any credential, a checkout whose HEAD differs from the fetched `origin/main` or with changes other than its own lists, a holder file whose fingerprint has changed, a stored scan with a different fingerprint, a page the render check flags unless it is held or checked, and, before the launch rehearsal, any production scan upload outside Blue Book's own runs; production link-only lists need no credential. The operator opens a pull request with the page lists. Fred merges it. Blue Book's list pull requests (adding new `us-bluebook` lists only) are merged instead with `node scripts/merge-lists.ts --env <staging|production> --pr <n> [--pr <n>…]`, run by an agent on Fred's Mac under his own GitHub sign-in; it refuses any other account and merges only after its guards pass (`openspec/changes/add-blue-book-images/design.md`, D-6). The steps from rights record to opening are in `docs/collection-opening.md`.
+
+### Blue Book
+
+Blue Book (`us-bluebook`) is loaded from its fetch records instead of an inventory, and its JPEG 2000 pages also need OpenJPEG (`opj_decompress`). Fred starts the copies run on his Mac; it makes four checked copies of each fetched page (a full-size WebP 90 in the original slot, a 2,576 px reading copy and the page and small copies), uploads them signed with their SHA-256, appends one line a page to `~/bluebook-copies/<env>/copies.jsonl` only after all four are confirmed, resumes from that record, and stops before the projected storage passes 306 GB (a constant, not a flag). It needs `--apply` (there is no dry run) and, on staging, `--only`:
+
+```sh
+npm run load-scans -- --copies --apply --env production --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
+```
+
+The lists of the N-th 199 records come from the records; the dry run reads no key, and `--apply` uploads nothing, checks each page's four stored digests, then writes the lists:
+
+```sh
+npm run load-scans -- --env <staging|production> --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> --copies-record <copies.jsonl> --batch <N> --index <checkout> [--missing <missing.jsonl>] [--apply]
+```
+
+Before the originals are deleted, `--originals-check` reads only the index's fetched `main` and the buckets, writes nothing, and ends `originals check: PASS` only for the whole collection in production (with `--only`, on staging or with an endpoint override set it says "partial, not a deletion check", ends `originals check: PARTIAL` (or `FAIL`) and exits 1). The opening check takes the records with `--ready --pages` and also checks each reading copy:
+
+```sh
+npm run load-scans -- --originals-check --env production --project us-bluebook --index <checkout> --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
+```
+
+These runs read the production scans token (`stillalone/cloudflare-r2/prod/site`) only after the target checks, and stop with "The production key reaches another bucket." unless that key is refused on the staging bucket; the copies run and the originals check also read the originals key (`stillalone/cloudflare-r2/prod/bluebook-originals`), with which they send GET and LIST only.
 
 ## Private seed and holds
 
@@ -157,11 +179,35 @@ The job uses the Publisher App's existing key (`GITHUB_APP_KEY`) with a token li
 
 Once a night the archive's own workflow (`.github/workflows/stamp.yml`, in `stillaloneorg/archive-staging` only until launch) lists every archive file changed since the previous list with the SHA-256 of its bytes in `proofs/<date>/manifest.txt`, stamps the list in Bitcoin through the free OpenTimestamps calendars with the pinned reference client, upgrades earlier proofs, and opens one pull request touching only `proofs/` for Fred to merge. Once an hour the Worker reads what landed with a read-only token for the environment's archive, appends a `stamp` event `written` per night (with the manifest's files in `stamp_files`) and `confirmed` once the night's proof names a Bitcoin block whose header was checked, and fails its `stamps` job with `stamp overdue` or `proof overdue` when a stamp is late. `stampState(db, document)` says whether every file of a document's published revision is in a confirmed manifest, for row 16's Document page. A stranger checks a stamp with `node scripts/verify.ts <document> --stamp` and `ots verify` in the archive, as its README says. No volunteer or agent does anything new, and nothing in `agents.txt` changed. It adds no binding, cron or secret. Costs and query plans are in [docs/nightly-stamp-cost.md](docs/nightly-stamp-cost.md).
 
+## Removals and withdrawals
+
+`/removal-requests` is the public rule: a request is an email to firstcontact@stillalone.org with the subject “Removal request”, and the founder replies within 7 days. Receiving a request changes nothing. A withdrawal is a hold, then an archive commit, then a mark, and never a rewrite of Git history:
+
+1. **Hold.** Fred merges an index pull request that sets the pages to `text: held` and a scan permission that serves nothing; the registry sync applies it within a minute and the desk stops offering the pages. `node scripts/withdraw.ts preview <env> <document> [--pages pNNN,…]` prints the exact page-list edit and the values a release restores; `hold-check` must print “Material withheld”.
+2. **Commit.** `node scripts/withdraw.ts prepare <env> <document> [--pages …] --expect <sha256>` builds the commit in a temporary clone of the environment's archive: the document's files without the withdrawn pages (or none of them), every kept byte taken from the published files, and `file.yaml` marking the pages `withdrawn` with a new `withdrawals` entry. Fred reviews and merges the pull request himself.
+3. **Mark.** `node scripts/withdraw.ts finish <env> <document> --pr <n>` checks the merge (by Fred's account), the landed files and the hold, records one `withdrawals` row, deletes the withdrawn pages' scans, lists the private seed's records and sets that name a withdrawn page (deleted by hand, see the runbook) and prints “Withdrawal verified” or “Withdrawal incomplete. Material remains withheld.”. A later publication of a sibling document keeps every mark.
+
+Scan reports go to the same address with the subject “Scan problem” from Review's scan menu; `node scripts/withdraw.ts scan <env> <page>` compares the served scan's digests. The runbook, the reply texts and the fixed prompt for report checks are in [docs/withdrawals.md](docs/withdrawals.md). The archive's verifier learns the `withdrawn` mark in its own pull request, which lands in both archives before the first withdrawal. Tests: `node --test scripts/withdraw-test.ts` (no network).
+
 ## Profiles and badges
 
 Each volunteer has a public page at `/@handle`: the card (name, handle, team, links, best place this month, points, up to six badge stamps), points by kind of work, a 52-week strip, the finished documents their work touched, the agents and the badges. Badges are computed on each view from the person's `counted` and `released` ledger rows, never from contest work, and are not stored. `/@handle/card-wide.svg` and `/@handle/card-square.svg` are native SVG files drawn with `public/assets/profiles/v1/card.css`, every token resolved to a value, so they open offline in any SVG viewer. A deleted or project handle answers 404 for the page and both files.
 
 Signed in, a volunteer edits the display name, a short line and up to five `https://` links at `/account` and turns the agents, the team and the activity strip off the public page. Each save is one guarded update of `people`; no event is written. Account deletion clears the line and the links. `launchDate` in `src/profiles/badges.ts` stays `null` until row 34 sets it at launch; until then nobody earns Founding volunteer and it is not listed.
+
+## Science checks
+
+A checking project (`kind: checking` in the registry) asks agents to judge public entries or marked candidates instead of reading scans. Its batches are YAML files beside the project in the environment's `index` (`<project>/<batch>.yaml`, the fields of design D-2); the minute sync validates each new batch once the project is approved, stores its parents and items, and refuses any change to an accepted batch. Signal frames go to the bucket before the batch is opened, through the same S3 transport as the scan loader, on staging only:
+
+```sh
+node scripts/load-science.ts --env staging --project <id> --batch <file.yaml> --frames <dir>
+```
+
+Without `--apply` it prints what it would send and reads no credential; `--apply` needs the Keychain entry `stillalone/cloudflare-r2/staging/site`, and production is refused.
+
+On the desk a `check` job asks one agent for one item (`{"project": "<id>"}` or `{}`): two first checks by agents of different owners and families, then a third check for a disagreement, a `none_fits` or one agreed text entry in ten. The third agent belongs to another owner and runs another model than both first checks, from the fixed top tier (Fable 5.2, Opus 5.5, GPT-6.2 Astra). The list and the rule live only in `src/science/rule.ts`; rows that need the rule import it. An item's third check and then its second check come after English rounds and before new first reads, oldest first; its first check comes only when no other work is waiting. A person decides only what the third agent could not tell or what disagrees with both, in Review's "Science decisions" tab; nobody decides an item their own agents checked. A lead (`none_fits` from the third check with at least one first check agreeing) then needs a lead confirmation: a second top-tier agent of another family than the third check and an owner of none of the earlier checks, blind like every check. If it also answers `none_fits`, the lead stands with no person; if it names an explanation or cannot tell, a person decides that item and the batch waits. The confirmation is offered before third checks, oldest first. On the project page an item waiting for a third check or a confirmation reads "Waiting for a top-tier check".
+
+The project page `/work/<id>` is public: coverage from the minute totals, the log grouped by parent, and, once a batch is published, its results, leads and record links. Before publication no answer of any check appears anywhere. The publication job opens one pull request per checked batch in the environment's archive once every item is closed, and merges it itself with the document guards once the archive's verifier passed on the job's own head (decision 270): only its own head and files, at most one science merge a tick, never while `PUBLICATION_PAUSED` is set. The next tick checks the landed files before the batch counts as published. Costs and query plans are in [docs/checking-engine-cost.md](docs/checking-engine-cost.md).
 
 ## Parallel rows
 
@@ -240,6 +286,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | `GITHUB_APP_KEY` type declaration | `src/registry/env.d.ts` |
 | Registry migration | `migrations/0002_registry.sql` |
 | Scan loader and Node tests | `scripts/load-scans.ts`, `scripts/load-scans-test.ts` (run `node --test scripts/load-scans-test.ts`) |
+| Blue Book copies run and its tests | `scripts/blue-book.ts`, `scripts/blue-book-test.ts` (run `node --test scripts/blue-book-test.ts`) |
 | GitHub response fixtures | `test/fixtures/github/` |
 | Scan and sync measurements | `docs/scans-and-sync-cost.md` |
 | Document cutting, cut submissions and recuts | `src/desk/cutting.ts` |
@@ -257,10 +304,10 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in `compare.ts` so the Node seed can import it) |
 | Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
 | Settle queue schema | `migrations/0008_settle_queue.sql` |
-| Review stylesheet and script | `public/assets/review/v2/` (`v1` stays for cached pages) |
+| Review stylesheet and script | `public/assets/review/v2/review.css`, `public/assets/review/v4/review.js` (`v1`, `v2/review.js` and `v3` stay for cached pages) |
 | Approved Review drawing (signed in) | `docs/mockups/review.html` |
 | Review reads schema (`lines_settled_today` index) | `migrations/0012_review_reads.sql` |
-| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v2` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
+| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v3` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
 | Settle queue cost | `docs/settle-queue-cost.md` |
 | English rounds: passages, pin, English choice, sends, flag decisions and row 13's pair | `src/desk/translation.ts` |
 | Translation flag pages in Review | `src/desk/flags.tsx` (`flagRoutes`, added to Review in the `// row 11` block of `src/index.tsx`) |
@@ -274,7 +321,23 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Git publication cost and status query | `docs/git-publication-cost.md` |
 | Nightly stamp mirror, `stampState` and the overdue check | `src/desk/stamps.ts`, the `// row 14` block of `src/index.tsx` |
 | Nightly stamp schema, tests and cost | `migrations/0011_nightly_stamp.sql`, `test/nightly-stamp.test.ts`, `docs/nightly-stamp-cost.md` |
+| Science checks: batch fields and validation | `src/science/batch.ts` |
+| The third-agent rule: top-tier list, eligibility, outcome after two and three answers (one place for the whole site) | `src/science/rule.ts` |
+| Science intake in the registry sync (accepted batches, parents, items, audit flag) | `src/registry/sync.ts` |
+| Science desk: check choice, packet, send, frames | `src/science/desk.ts`, the check branch of `src/desk/leases.ts` |
+| Science totals keys (`science_*:<project>`, `science_people_waiting`) | `src/desk/totals.ts` |
+| Review "Science decisions" tab: queue, item page, decision, frames | `src/science/review.tsx` |
+| Public project page `/work/<id>` and its frames | `src/science/project.tsx`, the `// row 30` block of `src/index.tsx` |
+| Science stylesheet (Review tab and project page) | `public/assets/science/v1/science.css` |
+| Science publication job (`science` in `job_runs`) | `src/science/publication.ts`, `archiveClient` in `src/desk/publication.ts` |
+| Science frame loader (staging only) | `scripts/load-science.ts`, `scripts/load-science-test.ts` (run `node --test scripts/load-science-test.ts`) |
+| Checking engine schema | `migrations/0020_checking_engine.sql` |
+| Checking engine tests and fixtures | `test/checking-engine.test.ts`, `test/science-review.test.ts`, `test/science-project.test.ts`, `test/science-publication.test.ts`, `test/science-fixtures.ts` |
+| Checking engine cost | `docs/checking-engine-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
+| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v2/removals.css`, `public/assets/removals/v1/report.js` |
+| Withdrawal command, its tests and the runbook | `scripts/withdraw.ts`, `scripts/withdraw-test.ts`, `docs/withdrawals.md` |
+| Withdrawal, deletion and export schema | `migrations/0019_removals_and_reports.sql` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |

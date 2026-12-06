@@ -3,9 +3,10 @@ import { getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import type { AccountEnv } from "../accounts/session";
 
-const underneath = ["/l", "/pair", "/contests"];
+const underneath = ["/l", "/pair", "/account", "/contests"];
 export function eligiblePath(path: string) {
-  return path !== "/sign-in/confirm" && !underneath.some(p => path === p || path.startsWith(p + "/"));
+  return !path.startsWith("/work/") && !/^\/review\/science\/(?:frame$|[^/]+\/[^/]+$)/.test(path)
+    && path !== "/sign-in/confirm" && !underneath.some(p => path === p || path.startsWith(p + "/"));
 }
 
 const tools = [

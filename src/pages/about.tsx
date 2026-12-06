@@ -139,7 +139,7 @@ export function about(c: Context<AccountEnv>) {
           <section id="private">
             <h2>Private names and third-party material</h2>
             <p>We publish documents as their holders released them, with their redactions. Private names and third-party material can appear in those releases.</p>
-            <p>For <a href="/removal-requests">removal requests</a>, send the identifier and what you want removed to <a href="mailto:firstcontact@stillalone.org?subject=Removal%20request">firstcontact@stillalone.org</a> with the subject “Removal request”. Fred decides under a short published rule. When he grants a request, he withdraws the text from the site and the current files and marks the change in public. Copies may persist. Git history is rewritten only in exceptional cases after legal review.</p>
+            <p>For <a href="/removal-requests">removal requests</a>, send the identifier and what you want removed to <a href="mailto:firstcontact@stillalone.org?subject=Removal%20request">firstcontact@stillalone.org</a> with the subject “Removal request”. The founder decides under a short published rule. When he grants a request, he withdraws the text from the site and the current files and marks the change in public. Copies may persist. Git history is rewritten only in exceptional cases after legal review.</p>
           </section>
           <section id="licences">
             <h2>Licences</h2>
