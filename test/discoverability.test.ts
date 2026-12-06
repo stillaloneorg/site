@@ -49,12 +49,12 @@ const officialAccounts = [
 ];
 
 describe("Site discoverability", () => {
-  // Mutation: src/discovery/indexing.ts robotsFor returns null for a noindex rule or accepts a second query parameter.
+  // Mutation: src/discovery/indexing.ts robotsFor returns null for a noindex rule or accepts a second query parameter, or indexing stops calling it.
   it("Production headers follow the indexing table and query rules", async () => {
     const env = { ...testEnv(), ENVIRONMENT: "production" as const };
     for (const path of ["/review", "/dashboard", "/l/abc", "/pair/approve", "/desk/jobs", "/agents/x", "/disputes/r1", "/status", "/practice",
       "/work?q=Levelland", "/archive?q=x"]) {
-      const response = await app.request(origin + path, undefined, env);
+      const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex");
     }
     for (const path of ["/", "/about", "/docs", "/work", "/rankings", "/benchmark", "/logo.svg", "/archive"]) {
@@ -115,7 +115,7 @@ describe("Site discoverability", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("X-Robots-Tag")).toBe("noindex, noarchive");
     }
-    const response = await probe.request(origin + "/dashboard", undefined, { ENVIRONMENT: "production" });
+    const response = await probe.request("https://stillalone.org/dashboard", undefined, { ENVIRONMENT: "production" });
     expect(response.status).toBe(200);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
   });
@@ -658,6 +658,8 @@ describe("Sightings pages and their incoming links", () => {
   }
   const get = (path: string, production = true) => app.request(origin + path, undefined,
     { ...testEnv(), ENVIRONMENT: production ? "production" as const : "staging" as const });
+  // Production's own host, so a noindex assertion tests the page's rule and not the host rule.
+  const onSite = (path: string) => app.request("https://stillalone.org" + path, undefined, { ...testEnv(), ENVIRONMENT: "production" as const });
   const body = async (path: string) => { const response = await get(path); expect(response.status, path).toBe(200); return response.text(); };
   const links = async (html: string, selector: string) => (await elements(html, selector)).map(el => el.attrs.href);
   beforeEach(async () => {
@@ -734,10 +736,10 @@ describe("Sightings pages and their incoming links", () => {
   // Mutation: browsePage ignores indexable or sets a production-only header on staging.
   it("Row eligibility sets production noindex and preserves the staging header", async () => {
     await page(countryPath, { indexable: 0 });
-    expect((await get(countryPath)).headers.get("X-Robots-Tag")).toBe("noindex");
+    expect((await onSite(countryPath)).headers.get("X-Robots-Tag")).toBe("noindex");
     expect((await get(countryPath, false)).headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     await db.prepare("UPDATE browse_pages SET indexable = ? WHERE path = ?").bind(1, countryPath).run();
-    const response = await app.request("https://stillalone.org" + countryPath, undefined, { ...testEnv(), ENVIRONMENT: "production" as const });
+    const response = await onSite(countryPath);
     expect(response.headers.get("X-Robots-Tag")).toBeNull();
     expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
   });
@@ -774,7 +776,7 @@ describe("Sightings pages and their incoming links", () => {
     expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + countryPath);
     expect(await links(html, ".rs-card h3 a")).toEqual(["/archive/" + file + "/d051"]);
     expect((await elements(html, ".sg-of"))[0].text).toBe("Page 2 of 2");
-    expect((await get(countryPath + "?decade=1950s")).headers.get("X-Robots-Tag")).toBe("noindex");
+    expect((await onSite(countryPath + "?decade=1950s")).headers.get("X-Robots-Tag")).toBe("noindex");
     const rail = await elements(html, "aside.rail a.rk");
     expect(rail).toHaveLength(3);
     expect(rail.every(el => el.attrs.rel === "nofollow")).toBe(true);
@@ -945,7 +947,7 @@ describe("Sightings pages and their incoming links", () => {
 
   // Mutation: sightingsHub treats a missing hub as 404, emits JSON-LD/empty sections, or removes its production noindex.
   it("The empty hub keeps its approved words and menu link without categories or structured data", async () => {
-    const response = await get("/sightings"), html = await response.text();
+    const response = await onSite("/sightings"), html = await response.text();
     expect(response.status).toBe(200);
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
     expect((await elements(html, "h1"))[0].text).toBe("UFO sighting records by place, year and conclusion");
