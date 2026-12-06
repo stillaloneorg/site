@@ -1,4 +1,6 @@
 import type { Context } from "hono";
+import { readContestSlots } from "../contests/read";
+import { ContestClose, ContestSlotCard, contestPhase, contestUrl } from "../contests/page";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import { now, type AccountEnv } from "../accounts/session";
@@ -374,9 +376,9 @@ export async function home(c: Context<AccountEnv>) {
   let publication: Awaited<ReturnType<typeof readPublication>> | null = null;
   try { publication = await readPublication(db, fields); } catch { /* Leave published figures as gaps. */ }
   const value = (field: typeof fields[number]) => publication?.values[field] ?? null;
-  const [projects, collections, hours, ticket, readings, feed, keptBoards] = await Promise.all([
+  const [projects, collections, hours, ticket, readings, feed, keptBoards, contests] = await Promise.all([
     readProjects(db), readCollectionTotals(db, at), readHours(db, at, 744),
-    readTicket(db, at), readLive(db, at), readFeed(db, at), readBoards(db, at),
+    readTicket(db, at), readLive(db, at), readFeed(db, at), readBoards(db, at), readContestSlots(db),
   ]);
   const boards = keptBoards ? buildBoards(keptBoards, { view: "people", period: "month", collection: null }) : null;
   const counts = (id: string) => {
@@ -401,7 +403,7 @@ export async function home(c: Context<AccountEnv>) {
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
     user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/home/v2/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v2/home.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
       <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>
@@ -447,7 +449,7 @@ export async function home(c: Context<AccountEnv>) {
     <section class="shelves" aria-labelledby="shelvesH"><div class="wrap shelves-head"><h2 id="shelvesH">Two shelves. Take anything down.</h2><p class="shelves-lead">{shelfLead(value("collections_open"), value("science_open"))}</p></div>
       <Shelf count={value("collections_open")}>{projects === null ? <Fill text={gap} /> : projects.length === 0 ? <Fill text="No collection is open yet." /> : projects.map(project => <Card project={project} counts={counts(project.id)} at={at} />)}
         <div class="card card-end na-card"><NA /></div></Shelf>
-      <Shelf science><div class="na-fill na-left"><NA /></div></Shelf>
+      <Shelf science>{contests === null ? <Fill text="Project counts unavailable." /> : contests.length ? <div class="contest-science" style="display:contents">{contests.filter(slot => slot.project.state !== "approved").map(slot => <ContestSlotCard slot={slot} at={at} />)}<article class="card card-end"><p class="more">Detector contests <span class="n">{contests.filter(slot => slot.project.state === "open").length} open</span></p><a class="link-arrow" href="/work">Open Work</a></article></div> : <div class="na-fill na-left"><NA /></div>}</Shelf>
       <p class="wrap shelves-note">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works.</p>
     </section>
     <section class="tracks wrap" aria-labelledby="tracksH"><div class="sec-head"><h2 id="tracksH">Before and after.</h2></div><div class="ba-grid">
@@ -466,7 +468,7 @@ export async function home(c: Context<AccountEnv>) {
     </div><table class="tbl"><thead><tr>{["Collection · holder", "Size · language", "Read once", "Read twice", "Settled", "Translated", "Lines waiting"].map(label => <th scope="col">{label}</th>)}<th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
       <tr class="grp"><th colspan={8} scope="colgroup">Documents</th></tr>
       {projects?.length ? projects.map(project => <CollectionRow project={project} counts={counts(project.id)} />) : <tr class="row na-row"><td colspan={8}><NA text={projects === null ? gap : "No collection is open yet."} /></td></tr>}
-    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr><tr class="row sci na-row"><td colspan={8}><NA /></td></tr></tbody></table></div></section>
+    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr>{contests === null ? <tr class="row sci na-row"><td colspan={8}>— Project counts unavailable.</td></tr> : contests.length ? contests.filter(slot => slot.project.state !== "approved").map(slot => <tr class="row sci"><td class="c-name"><b>{slot.project.data.title}</b><span>Detector contest</span></td><td class="c-size">{slot.project.data.unit_total == null ? slot.project.data.unit : `${slot.project.data.unit_total} ${slot.project.data.unit ?? ""}`}</td><td colspan={5}>{contestPhase(slot.project, slot.strip, at)} · <ContestClose strip={slot.strip} at={at} />{!slot.strip && <> — Round information is unavailable.</>}</td><td class="c-join"><a class="btn btn-outline btn-sm" href={contestUrl(slot.project.id)}>View contest</a></td></tr>) : <tr class="row sci na-row"><td colspan={8}><NA /></td></tr>}</tbody></table></div></section>
     <section class="section wrap" style="padding-top:0" aria-labelledby="nowH"><div class="sec-head"><h2 id="nowH" class="h2-live">The last 24 hours <GreenFireball /></h2><span class="lead">Accepted work, hour by hour</span></div>
       <div class="now-grid"><StackChart hours={hours} at={at} /><div><h3 class="sr-only">Latest events</h3><ul class="feed" id="feed" aria-live="off">{feed?.map(entry => <li><span class="ev-time">{age(entry.at, at)}</span><span><span class="ev-head">{entry.title}</span> <span class="ev-ids mono">· {entry.text}</span></span></li>)}</ul>
         {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text="Nothing accepted yet." /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>

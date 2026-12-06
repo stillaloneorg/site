@@ -254,10 +254,11 @@ it("uses fixed installation-token errors and rejects foreign repositories before
 
 it("keeps the registry installation-token request unchanged", async () => {
   const requests: Request[] = [];
-  await registryClient(await registryEnv(), async (input, init) => {
+  const fetchFn: typeof fetch = async (input, init) => {
     const request = new Request(input, init); requests.push(request);
     return Response.json({ token: "invented-installation-token" });
-  });
+  };
+  await registryClient(await registryEnv(), { repository: "stillaloneorg/index-staging", folder: "projects" }, fetchFn);
   expect(requests).toHaveLength(1);
   const request = requests[0];
   expect(request.url).toBe("https://api.github.com/app/installations/187843965/access_tokens");

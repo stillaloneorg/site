@@ -701,10 +701,12 @@ describe("row 33: tracking and consent", () => {
     await expectNotice(await response.text(), ["analytics", "recordings"], path);
   });
 
-  it("Secret-link pages and things that are not pages get nothing", async () => {
+  // mutation: remove /contests from eligiblePath's named exclusions.
+  it("Secret-link pages contests and things that are not pages get nothing", async () => {
     const paths = [
       "/l/abc", "/%6C/abc", "/l/", "/pair?t=abc", "/pair/approve", "/pair/approve?link=expired", "/agents/me", "/desk/scan",
       "/benchmark/chart/pairs.svg", "/health", "/agents.txt", "/auth/github/callback",
+      "/contests", "/contests/radio-fixture?author=80001&page=2", "/contests/radio-fixture/chart/round-001.svg",
     ];
     async function expectNothing(response: Response, label: string) {
       const body = await response.text();
@@ -896,6 +898,12 @@ describe("row 33: tracking and consent", () => {
     expect(eligiblePath("/archive")).toBe(true);
     expect(routesForReview([{ method: "GET", path: "/archive" }])).toEqual([]);
     expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
+    // D-13 excludes contests by name: author selection and a session's own history must send nothing.
+    // Excluded registrations do not enter reviewedRoutes, which lists only measurement-eligible routes.
+    const contests = app.routes.filter(route => route.method === "GET" && route.path.startsWith("/contests/:"));
+    expect(contests).toHaveLength(2);
+    for (const route of contests) expect(eligiblePath(route.path), route.path).toBe(false);
+    expect(routesForReview(contests)).toEqual([]);
     const reviewed = reviewedRoutes.filter(([registration]) => eligiblePath(registration.slice(registration.indexOf(" ") + 1))).map(([registration]) => registration).sort();
     expect(routesForReview(app.routes)).toEqual(reviewed);
     for (const extra of [
