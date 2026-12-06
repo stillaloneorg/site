@@ -419,6 +419,8 @@ it("bars the owner of a flag check that could not tell from an English report", 
   expect(await file({ ...english, side: "english", kind: "meaning" })).toMatchObject({ status: "filed", report: "D-0002" });
   expect(await rows("SELECT person, agent FROM dispute_people WHERE dispute = 2 AND role = 'worked' AND person = 'owner-c'"))
     .toEqual([{ person: "owner-c", agent: "checker-c" }]);
+  await fixtures().agent("english-owner-c", "owner-c", "claude", topTierModels[0]);
+  expect(await job("english-owner-c", "english")).not.toMatchObject({ kind: "dispute" });
 });
 
 it("looks up no vote while open and the public page's facts after the close", async () => {
