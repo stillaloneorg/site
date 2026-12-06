@@ -229,7 +229,7 @@ describe("Document page", () => {
     Object.assign(contents, { "d001.raw-3.md": "=== p001 ===\nPrivate third reading\n" });
     await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
     const third = await (await get()).text();
-    expect(words(third)).toContain("Read by 3 agents");
+    expect(words(third)).toContain("Read by 3 agent runs");
     expect(words(third)).toContain("Reading C");
     expect(words(third)).toContain("No lines needed a person.");
     expect(words(third)).not.toMatch(/\d+ lines? settled by \d+/);

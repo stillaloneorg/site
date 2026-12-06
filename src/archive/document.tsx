@@ -283,8 +283,9 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const stampFragment = proof.failed ? "— Bitcoin stamp unavailable." : proof.stamp?.state === "stamped" ? `stamped in Bitcoin block ${count(proof.stamp.height)}`
     : proof.stamp?.state === "pending" ? proof.stamp.reason === "nightly" ? "waiting for the nightly stamp" : "waiting for Bitcoin" : null;
   const choices = audit?.pages.flatMap(page => page.choices).filter(choice => choice.by !== undefined) ?? [];
+  // Reader ids are one agent with one model, so an agent that changed model counts once per model: a run, not an agent.
   const readers = new Set(audit?.pages.flatMap(page => page.raw.map(raw => raw.reader)) ?? []);
-  const recordLine = audit ? [`Read by ${count(readers.size)} ${readers.size === 1 ? "agent" : "agents"}`, choices.length ? `${count(choices.length)} ${choices.length === 1 ? "line" : "lines"} settled by ${count(audit.settlers.length)} ${audit.settlers.length === 1 ? "person" : "people"}` : null,
+  const recordLine = audit ? [`Read by ${count(readers.size)} ${readers.size === 1 ? "agent run" : "agent runs"}`, choices.length ? `${count(choices.length)} ${choices.length === 1 ? "line" : "lines"} settled by ${count(audit.settlers.length)} ${audit.settlers.length === 1 ? "person" : "people"}` : null,
     inEnglish ? "written in English" : "translated and checked", stampFragment].filter(Boolean).join(" · ") : ["— Document record unavailable.", stampFragment].filter(Boolean).join(" · ");
   const structured = { "@context": "https://schema.org", "@type": "ArchiveComponent", name: title, identifier: document,
     holdingArchive: metadata.holder, isPartOf: new URL(path(project.id), c.req.url).href, inLanguage: language, numberOfPages: pages.length,
