@@ -180,6 +180,7 @@ for f in "/Users/dmc88/Library/Mobile Documents/com~apple~CloudDocs/stillalone/1
 ```
 
 Expected: each file ends with Wrangler's success summary; the loop stops at the first failure (a failed part is never retried: C9 removes everything). Undo: C9 (restore to B0 and delete the new bucket keys).
+
 3. Measure, into `docs/launch-rehearsal.md`, each figure with its source (`job_runs` holds only the last attempt, success, outcome and items changed, no duration or query count):
    - the 02:00 export: its outcome and items from its `job_runs` row; wall and CPU time from the Worker's invocation log of that cron (dashboard → Workers & Pages → `stillalone-site-production` → Observability, the 02:00 scheduled event); queries, rows read and rows written from D1's analytics for `stillalone-production` over the export's minutes (GraphQL `d1AnalyticsAdaptiveGroups`: `readQueries`, `writeQueries`, `rowsRead`, `rowsWritten`), less the same span of a quiet hour before; then the page-size decision of `docs/d1-size-and-cost.md`;
    - the minute totals: wall and CPU time from the same invocation log for one minute cron; rows read from D1's analytics for that minute;
