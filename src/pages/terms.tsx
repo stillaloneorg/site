@@ -46,20 +46,20 @@ export function terms(c: Context<AccountEnv>) {
           <li><code>__Host-sa_analytics</code> remembers your choice about page counting for 180 days. The site’s measurement script reads it before it starts Google Analytics.</li>
           <li><code>__Host-sa_recordings</code> remembers your choice about recordings for 180 days. The site’s measurement script reads it before it starts Microsoft Clarity.</li>
         </ul>
-        <p>Set by Google Analytics, only if you allow page counting:</p>
+        <p>Set by Google Analytics, only while page counting is on:</p>
         <ul>
           <li><code>_ga</code> and <code>_ga_…</code> last 180 days from your last visit. <code>_ga</code> holds a random identifier that lets Google tell one browser’s visits apart.</li>
         </ul>
-        <p>Set by Microsoft Clarity, only if you allow recordings:</p>
+        <p>Set by Microsoft Clarity, only while recordings are on:</p>
         <ul>
           <li><code>_clck</code> holds a random identifier.</li>
           <li><code>_clsk</code> marks the current session.</li>
         </ul>
         <p>They last as long as Clarity sets them; the site cannot shorten them. Microsoft may also set cookies on its own domains.</p>
         <h3>Visit measurement</h3>
-        <p>If you allow page counting, this site counts page views with Google Analytics 4 (Google). For each view the site gives Google the page’s path without anything after “?” or “#”, the same path as the title, and no referring page. Google also receives the random identifier in its <code>_ga</code> cookie and what any web request carries, such as your IP address and browser. The site sends no handle, email, page text or form content.</p>
+        <p>While page counting is on, this site counts page views with Google Analytics 4 (Google). For each view the site gives Google the page’s path without anything after “?” or “#”, the same path as the title, and no referring page. Google also receives the random identifier in its <code>_ga</code> cookie and what any web request carries, such as your IP address and browser. The site sends no handle, email, page text or form content.</p>
         <h3>Session recordings</h3>
-        <p>If you allow recordings, Microsoft Clarity records how the page is laid out and where you click, move and scroll. Every word and every field on the page is hidden before the recording starts, so Microsoft sees grey blocks, not text. No recording starts on an address with “?”, or with “#” unless it points to a place on the page. Microsoft also receives the random identifier in its <code>_clck</code> cookie and what any web request carries, such as your IP address and browser.</p>
+        <p>While recordings are on, Microsoft Clarity records how the page is laid out and where you click, move and scroll. Every word and every field on the page is hidden before the recording starts, so Microsoft sees grey blocks, not text. No recording starts on an address with “?”, or with “#” unless it points to a place on the page. Microsoft also receives the random identifier in its <code>_clck</code> cookie and what any web request carries, such as your IP address and browser.</p>
         <p>The page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool. On an error page Google receives only “/404” or “/500”, never the address you typed, and nothing is recorded. Google keeps the data tied to the <code>_ga</code> identifier for 2 months. Microsoft keeps recordings for the period Clarity sets. Both process this data outside Brazil. Declining stops that tool from your next page; recordings also stop when you return to an open tab. It does not recall what was already sent. The founder’s company in Brazil is responsible for this data; requests go to firstcontact@stillalone.org.</p>
         <CookieChoices c={c} />
         <h3>Films</h3>

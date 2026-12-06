@@ -110,7 +110,7 @@ it("public reports exclude measurement while Review keeps its loader", async () 
   const cookie = "__Host-sa_analytics=granted; __Host-sa_recordings=granted";
   const publicHtml = await (await app.request(origin + "/disputes/D-0001", { headers: { Cookie: cookie } }, environment)).text();
   const reviewHtml = await (await app.request(origin + "/review/disputes", { headers: { Cookie: cookie } }, environment)).text();
-  expect(publicHtml).not.toContain("/measure.js"); expect(reviewHtml).toContain("/assets/tracking/v2/measure.js");
+  expect(publicHtml).not.toContain("/measure.js"); expect(reviewHtml).toContain("/assets/tracking/v3/measure.js");
   expect(eligiblePath("/disputes/D-0001")).toBe(false); expect(eligiblePath("/review/disputes")).toBe(true);
 });
 it("public claims are escaped and unavailable reads show gaps", async () => {

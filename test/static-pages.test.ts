@@ -583,6 +583,8 @@ describe("row 25: film and pages", () => {
     const blocks = await elements(privacy, "section#privacy > *");
     const cookiesAfter = (heading: string) => blocks.find((block, i) =>
       block.tag === "ul" && blocks[i - 1]?.tag === "p" && blocks[i - 1].text.startsWith(heading))?.text;
+    expect(text).toContain("Set by Google Analytics, only while page counting is on:");
+    expect(text).toContain("Set by Microsoft Clarity, only while recordings are on:");
     const google = cookiesAfter("Set by Google Analytics");
     expect(google).toMatch(/\b_ga\b/);
     expect(google).not.toContain("_clck");

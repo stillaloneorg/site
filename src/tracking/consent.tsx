@@ -30,6 +30,17 @@ function savedChoice(c: Context, tool: Tool) {
   return value === "granted" || value === "denied" ? value : undefined;
 }
 
+// Decision 510a: the notice is asked only here. Unknown, XX, T1 and no cf count as here too.
+const consentCountries = new Set([
+  "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT",
+  "NL", "PL", "PT", "RO", "SE", "SI", "SK", "AX", "GF", "GP", "MF", "MQ", "RE", "YT", "IS", "LI", "NO", "GB", "CH", "SJ",
+]);
+
+function consentRegion(c: Context) {
+  const country = c.req.raw.cf?.country;
+  return typeof country !== "string" || !/^[A-Z]{2}$/.test(country) || country === "XX" || consentCountries.has(country);
+}
+
 function strings(value: unknown) {
   if (typeof value === "string") return [value];
   if (Array.isArray(value) && value.every(item => typeof item === "string")) return value;
@@ -85,12 +96,14 @@ export async function choose(c: Context<AccountEnv>) {
 
 export function CookieChoices({ c }: { c: Context<AccountEnv> }) {
   const shown = tools.filter(tool => configuredId(c, tool) !== "");
+  const undecided = consentRegion(c) ? "you have not chosen" : "on until you decline";
   return (
     <>
       <h3 id="cookie-choices">Your choice</h3>
+      {shown.length === 0 ? null : <p>In the European Union, Iceland, Liechtenstein, Norway, the United Kingdom and Switzerland, and wherever the site cannot tell your country, each tool listed below stays off until you allow it. Elsewhere each is on until you decline it here.</p>}
       {shown.length === 0 ? <p>This site measures no visits now.</p> : shown.map(tool => {
         const choice = savedChoice(c, tool);
-        const state = choice === "granted" ? "allowed" : choice === "denied" ? "declined" : "you have not chosen";
+        const state = choice === "granted" ? "allowed" : choice === "denied" ? "declined" : undecided;
         return (
           <>
             <p>{tool.label}: {state}.</p>
@@ -143,8 +156,8 @@ export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back
     : <aside class="consent" aria-label="Visit measurement">{notice}</aside>;
 }
 
-function measureScript(path: string, ga?: string, clarity?: string) {
-  return html`<script defer src="/assets/tracking/v2/measure.js" data-route="${path}"${ga ? html` data-ga="${ga}"` : ""}${clarity ? html` data-clarity="${clarity}"` : ""}></script>`;
+function measureScript(path: string, ga: string | undefined, clarity: string | undefined, byDefault: boolean) {
+  return html`<script defer src="/assets/tracking/v3/measure.js" data-route="${path}"${ga ? html` data-ga="${ga}"` : ""}${clarity ? html` data-clarity="${clarity}"` : ""}${byDefault ? html` data-default="on"` : ""}></script>`;
 }
 
 export const measurement: MiddlewareHandler<AccountEnv> = async (c, next) => {
@@ -159,26 +172,27 @@ export const measurement: MiddlewareHandler<AccountEnv> = async (c, next) => {
   const cache = c.res.headers.get("Cache-Control")?.toLowerCase();
   if (!cache?.includes("no-store")) c.header("Cache-Control", "private, no-cache");
   else if (!cache.includes("private")) c.header("Cache-Control", "private, no-store");
+  const asked = consentRegion(c);
   const offer: ToolName[] = [];
   let ga: string | undefined;
   let clarity: string | undefined;
   for (const { tool, id } of configured) {
     const choice = savedChoice(c, tool);
-    if (choice === "granted") {
+    if (choice === "granted" || (choice === undefined && !asked)) {
       if (tool.name === "analytics") ga = id;
       else clarity = id;
-    } else if (choice !== "denied") offer.push(tool.name);
+    } else if (choice === undefined) offer.push(tool.name);
   }
   let markup: string;
   if (c.res.status !== 200) {
     if (ga === undefined) return;
-    markup = String(html`<script defer src="/assets/tracking/v2/measure.js" data-label="${"/" + c.res.status}" data-ga="${ga}"></script>`);
+    markup = String(html`<script defer src="/assets/tracking/v3/measure.js" data-label="${"/" + c.res.status}" data-ga="${ga}"${asked ? "" : html` data-default="on"`}></script>`);
   } else {
     const noReferrer = c.res.headers.get("Referrer-Policy")?.split(",").some(token => token.trim().toLowerCase() === "no-referrer");
     const noticeAllowed = c.req.path !== "/terms" && !noReferrer;
     const url = new URL(c.req.url);
     markup = (noticeAllowed && offer.length ? String(<ConsentNotice offer={offer} back={url.pathname + url.search} />) : "")
-      + ((ga !== undefined || clarity !== undefined) ? String(measureScript(c.req.path, ga, clarity)) : "");
+      + ((ga !== undefined || clarity !== undefined) ? String(measureScript(c.req.path, ga, clarity, !asked)) : "");
   }
   if (!markup) return;
   c.res = new HTMLRewriter().on("body", {

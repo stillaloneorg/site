@@ -92,6 +92,10 @@ The `design-system` scenario "The measurement loader appears only after consent"
 
 Existing tests use `app.request` without `cf`. Under D-1 that is a consent region, so they keep their meaning unchanged; only the `v2` path becomes `v3`. Country tests pass a `Request` built with `{ cf: { country: "BR" } }` (the Workers runtime accepts `cf` in `RequestInit`) to `app.request(request, undefined, env)`. Loader tests reuse row 33's fake `document` and `window` with `data-default="on"`.
 
+## Approval
+
+Fred approved the proposal and the exact `/terms` text in `proposal.md` ("517a", 2026-12-06), on pull request #169.
+
 ## Risks / Trade-offs
 
 - [Legal: LGPD and some US states lean toward consent or a clear opt-out] → Fred accepted counting by default outside the consent regions (510a); "Your choice" is the opt-out.
