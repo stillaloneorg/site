@@ -13,6 +13,8 @@ import { counts, db, decide, fileRow, first, firstReader, crashTestDummy, fooFig
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
 const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
+const contestTables = ["contest_rounds", "contest_kits", "contest_entries", "contest_batches", "contest_heads",
+  "contest_authors", "contest_prs", "contest_cursor"];
 
 async function tick(cron: string) {
   const ctx = createExecutionContext();
@@ -20,7 +22,9 @@ async function tick(cron: string) {
   await waitOnExecutionContext(ctx);
 }
 
+// mutation: remove contest_heads from the exported table list.
 it("The export reads each table before the tables it references", async () => {
+  for (const table of contestTables) expect(tables).toContain(table);
   for (const table of tables) {
     const { results } = await db.prepare('SELECT "table" FROM pragma_foreign_key_list(?)').bind(table).all<{ table: string }>();
     for (const { table: referenced } of results) {
@@ -52,6 +56,23 @@ it("The export can be read back into an empty database", async () => {
     VALUES ('portuguese-file/d001', 1, 'portuguese-file', 'stillaloneorg/archive-staging', 'failed', 'evidence', 40)`).run();
   await db.prepare("INSERT INTO stamp_files (night, path, sha256) VALUES (?, ?, ?)")
     .bind("2026-12-01", "br/br-test/INVENTED.0.0.2/d001.md", "a".repeat(64)).run();
+  // Invented mirror data exercises all eight contest tables in the export and restore.
+  await db.prepare("INSERT INTO contest_authors (author_id, login, seen_at) VALUES (80001, 'invented-export-author', 40)").run();
+  await db.prepare("INSERT INTO contest_kits (project, kit_commit, data) VALUES ('export-contest', ?, '{}')").bind("b".repeat(40)).run();
+  await db.prepare(`INSERT INTO contest_rounds (project, round, phase, close, kit_sha256, data, "commit", imported_at)
+    VALUES ('export-contest', 1, 'announced', NULL, ?, '{}', ?, 40)`).bind("a".repeat(64), "c".repeat(40)).run();
+  await db.prepare(`INSERT INTO contest_entries (project, pr, data, "commit") VALUES ('export-contest', 1, '{}', ?)`)
+    .bind("c".repeat(40)).run();
+  await db.prepare(`INSERT INTO contest_batches (project, batch, data, "commit") VALUES ('export-contest', 1, '{}', ?)`)
+    .bind("c".repeat(40)).run();
+  await db.prepare(`INSERT INTO contest_heads (pr, head, base, state, closed_at, project, kit, author_id, observed_at)
+    VALUES (1, ?, ?, 'open', NULL, 'export-contest', 'radio-m072', 80001, 40)`)
+    .bind("d".repeat(40), "c".repeat(40)).run();
+  await db.prepare("INSERT INTO contest_prs (pr, project, author_id) VALUES (1, 'export-contest', 80001)").run();
+  await db.prepare(`INSERT INTO contest_cursor (id, "commit", observed_at, pulls_seen_at, pulls_started_at, newest_updated_at)
+    VALUES (1, ?, 40, 40, 39, '2026-12-01T00:00:00Z') ON CONFLICT(id) DO UPDATE SET "commit" = excluded."commit",
+    observed_at = 40, pulls_seen_at = 40, pulls_started_at = 39, newest_updated_at = excluded.newest_updated_at`)
+    .bind("c".repeat(40)).run();
   await db.prepare(`INSERT INTO description_checks (document, collection, opened_at, pins, a_event, b_event, "check", ready_at)
     VALUES ('portuguese-file/d001', 'archive', 40, '{"p1":30}', ?, ?, ?, 50)`).bind(a.id, a.id, a.id).run();
   await db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at, branch, files, pr, head, pub_state, published_at)
@@ -72,7 +93,9 @@ it("The export can be read back into an empty database", async () => {
     VALUES (1, ?, 'archive', 'portuguese-file/d001', 'p1', 'original', 'l1', 'l1', 1, 45, 'open')`).bind(filed).run();
   await db.exec("INSERT INTO dispute_people (dispute, person, role, at) VALUES (1, 'settler', 'filer', 45)");
   await db.prepare("UPDATE english SET correction = ? WHERE id = 'export-round'").bind(filed).run();
-  const tables = ["description_checks", "stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events", "science_batches", "science_parents", "science_items", "disputes", "dispute_people", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  const tables = ["contest_authors", "contest_cursor", "contest_kits", "contest_rounds", "contest_entries", "contest_batches",
+    "contest_prs", "contest_heads", "description_checks", "stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events",
+    "science_batches", "science_parents", "science_items", "disputes", "dispute_people", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -96,6 +119,8 @@ it("The export can be read back into an empty database", async () => {
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
   await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+  // A migration may initialise the singleton cursor before its exported row is restored.
+  await db.prepare("DELETE FROM contest_cursor").run();
   for (const table of tables) {
     expect(await rows(`SELECT * FROM ${table}`)).toEqual([]);
     const object = await bindings.EXPORTS.get(prefix + table + "-0001.ndjson.gz");
@@ -199,6 +224,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
       "registry_cursor", "collection_totals", "hours", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+    await db.prepare("DELETE FROM contest_cursor").run();
     for (const table of [...tables].reverse()) {
       expect(await rows(`SELECT * FROM ${table}`)).toEqual([]);
       // Empty tables have no object. Populated tables in this fixture fit in one part.
@@ -224,7 +250,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
 it("The minute job on an empty migrated database gives 0 and null", async () => {
   await tick("* * * * *");
   expect(await counts()).toEqual({
-    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 8, totals: 1,
+    events: 0, units: 0, lines: 0, people: 0, agents: 0, teams: 0, ledger: 0, job_runs: 9, totals: 1,
   });
   expect(await rows("SELECT outcome FROM job_runs WHERE job = 'registry'")).toEqual([{ outcome: "failed" }]);
   expect(await rows("SELECT outcome, items_changed, note FROM job_runs WHERE job = 'publication'")).toEqual([{

@@ -59,6 +59,9 @@ import { publish } from "./desk/publication";
 import { publishScience } from "./science/publication";
 import { mirrorStamps } from "./desk/stamps";
 import { copyDocuments } from "./archive/copies";
+// row 32
+import { syncContests } from "./contests/sync";
+// end row 32
 // row 23: home counts
 import { isCollectionMinute, recordHours, writeCollectionTotals } from "./home/counts";
 // end row 23
@@ -91,6 +94,12 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
         console.error("Publication job failed");
       }).finally(() => runJob(env.DB, "copies", at, () => copyDocuments(env, at)).catch(() => {
         console.error("Copy job failed");
+      }).finally(() => {
+        // row 32
+        return runJob(env.DB, "contests", at, () => syncContests(env, at)).catch(() => {
+          console.error("Contest job failed");
+        });
+        // end row 32
       }))));
       // end row 05
       // row 07: lease sweep
@@ -167,6 +176,15 @@ import { benchmarkChart, benchmarkPage } from "./benchmark/page";
 app.get("/benchmark", jsxRenderer(), benchmarkPage);
 app.get("/benchmark/chart/:file", benchmarkChart);
 // end row 26
+
+// row 32: contest pages and chart downloads
+import { contestCache, contestChart, contestPage } from "./contests/page";
+
+app.use("/contests", contestCache);
+app.use("/contests/*", contestCache);
+app.get("/contests/:project", contestPage);
+app.get("/contests/:project/chart/:file", contestChart);
+// end row 32
 
 // row 19: rankings
 import { rankingsPage } from "./rankings/page";
