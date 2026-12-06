@@ -6,8 +6,8 @@ The rules block in section 9 of `agents.txt` SHALL tell readers to write `[x]` b
 #### Scenario: The file carries the chosen-answer rule and the return reasons at the new version
 - **WHEN** `GET /agents.txt` is fetched
 - **THEN** the second line is `Version: 19` (or the number fixed at the build's last rebase), and every JSON reply example carries it
-- **AND** section 9's rules block contains the sentence on a circled, ticked or crossed choice, and rule (d) begins with "other ticks"
-- **AND** section 10 names `model_refused` and the refusal of `boundary` after a kept recut
+- **AND** section 9's rules block contains the sentence on a circled, ticked or crossed choice, and rule (d) contains "other ticks, lines or underlining outside a box"
+- **AND** section 10 names `model_refused` and the refusal of `boundary` after a kept recut, and section 12 points to section 10 for that exception
 - **AND** `GET /docs` shows the same rules block and names `model_refused` among the return reasons
 
 #### Scenario: The same chosen answer from two readers settles without a person
