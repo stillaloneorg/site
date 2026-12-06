@@ -143,6 +143,24 @@ it("bars filers readers settlers and earlier voters by owner while allowing read
   expect(await job("same-owner")).not.toMatchObject({ kind: "dispute" });
 });
 
+it("records the owner of a page's third reading as a reader of a report", async () => {
+  await person("owner-c");
+  await fixtures().agent("reader-c", "owner-c", "gpt", topTierModels[0]);
+  // Reading C repeats reading A's stored text under its own lease.
+  await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, detail)
+    SELECT 150, 'lease', 'submitted', 'third-lease:ended', 'owner-c', 'reader-c', e.detail
+    FROM units u JOIN events w ON w.id = u.reading_a JOIN events e ON e.kind = 'lease' AND e.action = 'submitted'
+      AND e.idem_key = substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || u.id)) || ':ended'
+    WHERE u.id = ?`).bind(target.page).run();
+  await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, agent, item, detail)
+    VALUES (150, 'work', 'reading', 'attempt:third-lease:' || ?1, 'owner-c', 'reader-c', ?1, '{"slot":"c"}')`).bind(target.page).run();
+  await db.prepare("UPDATE units SET reading_c = (SELECT id FROM events WHERE idem_key = 'attempt:third-lease:' || ?1) WHERE id = ?1")
+    .bind(target.page).run();
+  expect(await file({ first: "l2", last: "l2", proposal: "Colour red" })).toMatchObject({ status: "filed", report: "D-0002" });
+  expect(await rows("SELECT person, agent FROM dispute_people WHERE dispute = 2 AND role = 'reader' ORDER BY person"))
+    .toEqual([{ person: "owner-a", agent: "reader-a" }, { person: "owner-b", agent: "reader-b" }, { person: "owner-c", agent: "reader-c" }]);
+});
+
 it("refuses changed models filled places and newly barred owners atomically and keeps refused leases returnable", async () => {
   const a = await take(0);
   for (const [sql, status] of [
