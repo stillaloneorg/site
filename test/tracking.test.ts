@@ -110,6 +110,8 @@ const reviewedRoutes = [
   ["GET /archive/:project/:file/:document", "Public document metadata and published text only; no reading, reader or proof before publication and no secret link or email."],
   ["GET /archive/:project/:file/:page/:line", "Public archive line address; no secret link or email."],
   ["GET /archive/_scan", "Page and small display copies of scans the registry lets the site show; signed-in only on staging, with no secret link or email."],
+  ["GET /disputes/:ref", "public dispute report: claim and decision, no secret link or email"],
+  ["GET /review/disputes/:ref", "Review › Disputes report for a signed-in person; the reference is public, the card is data-private and GA4 gets only the path."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
   ["GET /cases/:slug", "Public case page of published documents; no secret link or email."],
   ["GET /data/:file{[a-z0-9-]+\\.csv}", "Collection CSV written by the nightly job from checked description fields; no secret link or email."],
@@ -894,7 +896,7 @@ describe("row 33: tracking and consent", () => {
     expect(eligiblePath("/archive")).toBe(true);
     expect(routesForReview([{ method: "GET", path: "/archive" }])).toEqual([]);
     expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
-    const reviewed = reviewedRoutes.filter(([registration]) => eligiblePath(registration.slice(registration.indexOf(" ") + 1))).map(([registration]) => registration);
+    const reviewed = reviewedRoutes.filter(([registration]) => eligiblePath(registration.slice(registration.indexOf(" ") + 1))).map(([registration]) => registration).sort();
     expect(routesForReview(app.routes)).toEqual(reviewed);
     for (const extra of [
       new Hono().get("/agents/*", c => c.html("<html><body>x</body></html>")),

@@ -3,6 +3,7 @@ const rates = {
   settling: 10,
   translation: 5,
   arbitration: 3,
+  description_check: 3,
   bilingual_passage: 20,
   dispute_review: 10,
   dispute_accepted: 10,
@@ -24,6 +25,7 @@ export function acceptance(work: Work, event: WorkEvent): "on_settlement" | "now
     case "reading":
     case "translation":
     case "arbitration":
+    case "description_check":
     case "check":
       if (event.kind !== "work" || event.action !== work || event.result !== "passed_checks") return "none";
       return work === "reading" ? "on_settlement" : "now";
@@ -32,7 +34,7 @@ export function acceptance(work: Work, event: WorkEvent): "on_settlement" | "now
     case "bilingual_passage":
       return event.kind === "decision" && event.action === "passage_decided" ? "now" : "none";
     case "dispute_review":
-      return event.kind === "dispute" && event.action === "vote" ? "now" : "none";
+      return event.kind === "dispute" && event.action === "vote" ? "on_settlement" : "none";
     case "dispute_accepted":
       return event.kind === "dispute" && event.action === "closed" && event.verdict === "accept" ? "now" : "none";
     case "science_decision":

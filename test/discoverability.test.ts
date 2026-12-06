@@ -1058,7 +1058,7 @@ describe("Archive page structured data", () => {
     collection?: string; revision?: number; state?: string; held?: boolean; published?: boolean; finished_at?: number;
   } = {}) {
     const row = { collection: project, revision: 1, state: "ready", held: false, published: true,
-      finished_at: seconds() - 1, title: "Report " + n, title_en: null, date: "1952-07-01", summary: "Stored but not shown.",
+      finished_at: seconds() - 1, title: "Report " + n, printed_title: null, date: "1952-07-01", summary: "Stored but not shown.",
       event_date: "1952-07-01", sighting_country: "US", region: "US-NM", sightings: "one", ...options };
     const id = document(n, row.collection);
     const language = await db.prepare("SELECT data ->> '$.language' AS language FROM projects WHERE id = ?")
@@ -1073,10 +1073,10 @@ describe("Archive page structured data", () => {
         .bind(seconds() - 1, "finished", "published", "publication:" + id + ":1", row.collection, id, "a".repeat(40), "{}").run();
     }
     await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, country, language, finished_at, "commit",
-      title, title_en, date, summary, event_date, sighting_country, region, sightings)
+      title, printed_title, date, summary, event_date, sighting_country, region, sightings)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(id, row.revision, n, row.state, seconds(), row.collection, row.collection.split("-")[0], language, row.finished_at, "a".repeat(40),
-        row.title, row.title_en, row.date, row.summary, row.event_date, row.sighting_country, row.region, row.sightings).run();
+        row.title, row.printed_title, row.date, row.summary, row.event_date, row.sighting_country, row.region, row.sightings).run();
     return id;
   }
   async function progress(documents: number | undefined, collection = project, age = 0) {
@@ -1260,7 +1260,7 @@ describe("Archive page structured data", () => {
   // Mutation: archiveDocument keeps ArchiveComponent at the root, uses the page language for the original, or publishes an unseen summary.
   it("Document WebPage and archive component match the visible title facts printed title and breadcrumbs", async () => {
     await db.prepare("UPDATE projects SET data = json_set(data, '$.language', ?) WHERE id = ?").bind("pt", project).run();
-    const id = await copy(1, { title_en: "Printed title" });
+    const id = await copy(1, { printed_title: "Printed title" });
     const html = await body("/archive/" + id + "?view=both&page=p001", "https://another.test"), block = structured(html);
     expect(block).toMatchObject({ "@context": "https://schema.org", "@type": "WebPage", name: (await elements(html, "h1"))[0].text,
       url: "https://another.test/archive/" + id, inLanguage: "en",
@@ -1299,7 +1299,7 @@ describe("Archive page structured data", () => {
 
   // Mutation: archiveDocument emits alternateName dateCreated or a commit URL when the corresponding visible value is absent or unpublished.
   it("Documents omit an absent printed title invalid date and unpublished commit", async () => {
-    const id = await copy(1, { title_en: null, date: "invalid date", published: false });
+    const id = await copy(1, { printed_title: null, date: "invalid date", published: false });
     const block = structured(await body("/archive/" + id));
     for (const field of ["alternateName", "dateCreated", "url"]) expect(block.mainEntity).not.toHaveProperty(field);
   });
@@ -1308,7 +1308,7 @@ describe("Archive page structured data", () => {
   it("All four Archive page blocks escape closing script titles and use the new stylesheet with Sightings", async () => {
     const title = "Report </script><b> & title";
     await db.prepare("UPDATE projects SET data = json_set(data, '$.title', ?) WHERE id = ?").bind(title, project).run();
-    const id = await copy(1, { title, title_en: title }); await progress(1);
+    const id = await copy(1, { title, printed_title: title }); await progress(1);
     await rebuildBrowsePages(db, seconds());
     for (const path of ["/archive", "/archive/" + project, "/archive/" + file, "/archive/" + id, "/sightings"]) {
       const html = await body(path), block = structured(html);
@@ -1319,7 +1319,7 @@ describe("Archive page structured data", () => {
         expect(block.name).toBe(title);
         expect(encoded).toContain("\\u003c/script");
       }
-      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/archive/v2/archive.css");
+      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/archive/v3/archive.css");
     }
   });
 });

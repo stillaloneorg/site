@@ -91,11 +91,11 @@ function failingDb(pattern: RegExp) {
 }
 
 // Each call identifies the row that will supply the writer. Give each unit its own source event.
-async function unopenedAward(work: "translation" | "bilingual_passage" | "check" | "science_decision" | "dispute_review",
+async function unopenedAward(work: "translation" | "bilingual_passage" | "check" | "science_decision" | "dispute_review" | "description_check",
   person: string, collection: string, unit: string) {
   const [kind, action] = {
     translation: ["work", "translation"], bilingual_passage: ["decision", "passage_decided"],
-    check: ["work", "check"], science_decision: ["decision", "science_decision"], dispute_review: ["dispute", "vote"],
+    check: ["work", "check"], description_check: ["work", "description_check"], science_decision: ["decision", "science_decision"], dispute_review: ["dispute", "vote"],
   }[work];
   await db.batch([
     db.prepare(`INSERT INTO events (kind, action, idem_key, at, person, team, collection, item)
@@ -365,13 +365,13 @@ it("The finder and You distinguish no place, unknown identity and a failed read"
 it("Only opened kinds contribute to Overall and open their boards", async () => {
   await denmarkExample();
   const kept = await read(at);
-  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage", "check", "science_decision"]);
+  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage", "check", "science_decision", "dispute_review", "dispute_accepted"]);
   const launch = buildBoards(kept, people);
   expect(launch.map(b => [b.id, b.title, b.open])).toEqual([
     ["overall", "Overall", true], ["reading", "Reading", true], ["settling", "Settling", true],
     ["translating", "Translating", true], ["side_track", "Side track", true],
   ]);
-  expect(scores(launch, "overall")).toEqual([["@alice", 15], ["@blair", 10]]);
+  expect(scores(launch, "overall")).toEqual([["@alice", 25], ["@blair", 10]]);
   expect(scores(launch, "side_track")).toEqual([["@alice", 5]]);
   const opened = buildBoards(kept, people, everyKind);
   expect(opened.every(b => b.open)).toBe(true);
@@ -391,8 +391,8 @@ it("The lookup returns status, UTC season, observation time and scope URL", asyn
   const defaultUrl = "/rankings";
   expect(await placing(db, { ...query, person: "reader-a" })).toEqual({
     ...observed, status: "placed", url: defaultUrl,
-    boards: { overall: { place: 1, points: 15 }, reading: { place: 1, points: 10 }, side_track: { place: 1, points: 5 } },
-    kinds: { reading: { points: 10, units: 1 }, check: { points: 5, units: 1 } },
+    boards: { overall: { place: 1, points: 25 }, reading: { place: 1, points: 10 }, side_track: { place: 1, points: 5 } },
+    kinds: { reading: { points: 10, units: 1 }, dispute_review: { points: 10, units: 1 }, check: { points: 5, units: 1 } },
   });
   const teamQuery = { ...query, period: "all", collection: "denmark", opened: everyKind } as const;
   const url = "/rankings?view=teams&period=all&collection=denmark";
@@ -517,6 +517,20 @@ it("Reading counts credited readings, Settling counts lines and mixed boards kee
     translation: { points: 10, units: 2 }, bilingual_passage: { points: 20, units: 1 }, settling: { points: 20, units: 2 },
     check: { points: 5, units: 1 }, science_decision: { points: 10, units: 1 },
   });
+});
+
+it("A description check's points count with reading and add no page read (P305)", async () => {
+  await readers();
+  const a = await first(at);
+  await second(a.id, [], at);
+  // plain insert: the check's own writer is tested in document-descriptions
+  await unopenedAward("description_check", "reader-a", "archive", "check-d001");
+  const built = buildBoards(await read(at), people, everyKind);
+  expect(board(built, "reading").entries.find(entry => entry.id === "reader-a"))
+    .toMatchObject({ points: 13, units: { reading: 1 } });
+  expect(board(built, "overall").entries.find(entry => entry.id === "reader-a")).toMatchObject({ points: 13 });
+  expect((await placing(db, { ...choice, person: "reader-a", opened: everyKind })).kinds)
+    .toEqual({ reading: { points: 13, units: 1 } });
 });
 
 it("One grouped read serves both periods until expiry or a new UTC month, and a failed read is retried", async () => {

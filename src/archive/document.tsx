@@ -1,4 +1,4 @@
-import { descriptionColumns, type DescriptionRow } from "../discovery/fields";
+import { descriptionColumns as discoveryColumns, type DescriptionRow as DiscoveryRow } from "../discovery/fields";
 import { caseSlug, countryName, usStates } from "../discovery/places";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
@@ -10,7 +10,7 @@ import { stampState, type StampState } from "../desk/stamps";
 import { archiveProject } from "./guard";
 import { archiveNotFound, path } from "./collection";
 import { documentState, documentWords, type DocumentState } from "./state";
-import { readDescription } from "./descriptions";
+import { readDescription, type DescriptionRow } from "./descriptions";
 import { parseEnglish, parseOriginal, type OriginalPage, type EnglishPage } from "./text";
 import { readAudit, readingComparisons, RecordDetails, kept, handle, type Audit, type Comparison } from "./record";
 import { languageName, PrivacyNotice } from "./browse";
@@ -18,9 +18,8 @@ import { catalogue } from "./catalogue";
 import mappings from "./projects.json";
 import { copyIcon } from "./art";
 
-type PageRow = DescriptionRow & { id: string; holder_page: number; scan_use: string; holder_url: string | null;
-  scan_page_sha256: string | null; scan_small_sha256: string | null; tags: string | null;
-  title: string | null; title_en: string | null; date: string | null; issuer: string | null;
+type PageRow = DescriptionRow & DiscoveryRow & { id: string; holder_page: number; scan_use: string; holder_url: string | null;
+  scan_page_sha256: string | null; scan_small_sha256: string | null;
   copy_state: string | null; copy_commit: string | null; ref: string | null; at: number | null; detail: string | null };
 type Event = { ref: string; at: number; pr: number | null };
 type Proof = { stamp: StampState | null; failed: boolean; ref: string | null };
@@ -237,7 +236,8 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const state = await documentState(c.env.DB, document);
   if (!state.found) return archiveNotFound(c);
   const { results: pages } = await c.env.DB.prepare(`SELECT u.id, u.holder_page, u.scan_use, u.holder_url, u.scan_page_sha256, u.scan_small_sha256,
-    ${descriptionColumns.map(column => "c." + column).join(", ")}, c.tags, c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
+    ${discoveryColumns.map(column => "c." + column).join(", ")}, c.tags, c.summary_source,
+    c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
     FROM units u LEFT JOIN copies c ON c.document = u.document AND c.revision = 1
     LEFT JOIN events e ON e.kind = 'finished' AND e.idem_key = 'publication:' || u.document || ':1'
     WHERE u.document = ? AND u.file = ? AND u.collection = ?
@@ -245,7 +245,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   if (!pages.length) return archiveNotFound(c);
   const metadata = JSON.parse(project.data) as { title: string; holder: string; language: string };
   const published = state.state === "published", row = pages[0];
-  const description = readDescription(row), title = description.title || document, canonical = new URL(path(document), c.req.url).href;
+  const canonical = new URL(path(document), c.req.url).href;
   const year = row.event_date?.match(/^\d{4}/)?.[0];
   const yearPath = year ? "/sightings/year/" + year : "";
   const countryPath = row.sighting_country ? "/sightings/place/" + row.sighting_country.toLowerCase() : "";
@@ -271,7 +271,9 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     event = { ref: row.ref, at: row.at, pr };
   }
   let copy: Copy | null = null;
+  let description = readDescription(null);
   if (published && state.copyState === "ready" && row.copy_state === "ready" && event && row.copy_commit === event.ref) {
+    description = readDescription(row);
     try {
       const object = await c.env.SCANS.get(`published/${document}/r1.json`);
       if (!object) throw new Error();
@@ -280,6 +282,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
       copy = value;
     } catch { /* A failed copy never hides the D1 proof. */ }
   }
+  const title = description.title || document;
   const original = copy && typeof copy.files[number + ".md"] === "string" ? parseOriginal(copy.files[number + ".md"]) : null;
   const english = copy && typeof copy.files[number + ".en.md"] === "string" ? parseEnglish(copy.files[number + ".en.md"]) : [];
   const audit = copy ? readAudit(copy.files[number + ".audit.json"], document) : null;
@@ -296,7 +299,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     } catch { proof.failed = true; }
   }
   const language = metadata.language, inEnglish = !needsEnglish(language);
-  const requested = c.req.query("view"), mode = inEnglish ? "original" : requested === "english" || requested === "both" ? requested : "original";
+  const requested = c.req.query("view"), mode = inEnglish ? "original" : requested === "original" || requested === "english" || requested === "both" ? requested : description.title ? "english" : "original";
   const repository = archiveFor(c.env.ENVIRONMENT);
   const primary = catalogue.collections.find(item => item.id === (mappings as Record<string, string>)[project.id]);
   const size = [primary?.pages.measured, primary?.pages.stated, primary?.pages.claimed].find(Boolean)?.as_written;
@@ -319,8 +322,10 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     breadcrumb: { "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, i) => ({
       "@type": "ListItem", position: i + 1, name: crumb.name, ...("path" in crumb ? { item: origin + crumb.path } : {}),
     })) },
-    mainEntity: { "@type": "ArchiveComponent", name: title, ...(description.title_en ? { alternateName: description.title_en } : {}),
-      identifier: document, inLanguage: language, ...(description.date ? { dateCreated: description.date } : {}),
+    ...(description.summary ? { description: description.summary } : {}),
+    mainEntity: { "@type": "ArchiveComponent", name: title,
+      ...(description.title && description.printed_title ? { alternateName: description.printed_title } : {}),
+      identifier: document, inLanguage: language, ...(description.title && description.date ? { dateCreated: description.date } : {}),
       holdingArchive: { "@type": "ArchiveOrganization", name: metadata.holder }, isPartOf: origin + path(project.id),
       materialExtent: `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`, license: "https://creativecommons.org/licenses/by/4.0/",
       ...(event ? { url: `https://github.com/${repository}/commit/${event.ref}` } : {}),
@@ -330,16 +335,17 @@ export async function archiveDocument(c: Context<AccountEnv>) {
       } : {}),
     } };
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
-    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }} description={title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/document.js" />
+    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }} description={description.summary || title} canonical={canonical} structured={structured}>
+    <link rel="stylesheet" href="/assets/archive/v3/archive.css" /><script defer src="/assets/archive/v1/document.js" />
     <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
-      <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={language}>{title}</h1>{description.title_en && <p class="h1-en">{description.title_en}</p>}
+      <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={description.title ? "en" : language}>{title}</h1>{description.printed_title && <p class="h1-en">Original title: <span lang={language}>{description.printed_title}</span></p>}
         <div class="facts"><span class="mono">{[description.date, description.issuer, metadata.holder, `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`,
           languageName(language), state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
           {state.chip && <span class={"st " + chipClass(state, published)}>{chipClass(state, published) !== "st-fin" && <i aria-hidden="true" />}{state.chip}</span>}
           {state.review && <a class="st-link link-arrow" href={state.review}>{documentWords.review}</a>}</div>
+        {description.summary && <><p class="document-summary">{description.summary}</p><p class="addr-note">{description.summaryLine}</p></>}
         {published && waitWords(proof) && <p class="wait-line"><Clock />{waitWords(proof)}</p>}</div>
         <div class="addr-box"><span class="addr-l" id="addrL">Permanent address</span><div class="addr"><code id="addrCode" tabindex={0} aria-labelledby="addrL">{canonical}</code>
           <button class="copy-ico" id="addrCopy" type="button" aria-label="Copy the address">{raw(copyIcon)}</button></div><p class="addr-note">Every page and line has its own address. Click a line number to copy it.</p>

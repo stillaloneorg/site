@@ -1,7 +1,7 @@
 ## 1. Before the build
 
 - [ ] 1.1 Draw the hub `/sightings` and one browse page (`/sightings/place/us/nm`, page 1 and page 2) on row 16's results list, phone and wide, in `docs/mockups/sightings.html`, with D-6's words. OWNER STEP: Fred approves the drawing before task 3. Drawn; the built pages beside it await the owner's look.
-- [ ] 1.2 Confirm row 16's build and `add-document-descriptions` are on `main`, and that the latter meets the contract in design Context (own columns, the sighting's country apart from `copies.country`, checked values only, the shown summary readable); take its column names. If it does not, stop and tell the integrator. Not met: `add-document-descriptions` is not built. The build reads its PR 132 column names through `src/discovery/fields.ts`, with a test stand-in, and must not reach staging before that migration (decision 331).
+- [x] 1.2 Confirm row 16's build and `add-document-descriptions` are on `main`, and that the latter meets the contract in design Context (own columns, the sighting's country apart from `copies.country`, checked values only, the shown summary readable); take its column names. If it does not, stop and tell the integrator. Not met: `add-document-descriptions` is not built. The build reads its PR 132 column names through `src/discovery/fields.ts`, with a test stand-in, and must not reach staging before that migration (decision 331). Met at the merge of `main` on 2026-12-06: migration `0022` (PR 157) renames `title_en` to `printed_title` and adds the other columns under the names `src/discovery/fields.ts` already used; the stand-in is removed.
 
 ## 2. The site
 

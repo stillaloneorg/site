@@ -24,7 +24,7 @@ const json = (value: unknown) => JSON.stringify(value, null, 1) + "\n";
 const hash = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 const last = (value: string) => value.slice(value.lastIndexOf("/") + 1);
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-const suffixes = [".md", ".raw-1.md", ".raw-2.md", ".audit.json", ".en.md"];
+const suffixes = [".md", ".raw-1.md", ".raw-2.md", ".audit.json", ".en.md", ".description.md"];
 type Environment = keyof typeof targets;
 type Scope = "document" | "pages";
 type ArchiveFiles = Record<string, Uint8Array>;
@@ -147,6 +147,8 @@ export function buildWithdrawal(files: ArchiveFiles, scope: Scope, pages: string
       }
       audit.revision = revision;
       output[name + ".audit.json"] = Buffer.from(json(audit));
+      // The description may draw on any page, so every withdrawal removes it.
+      output[name + ".description.md"] = null;
     }
     for (const page of yaml.pages) if (withdrawn.has(page.page)) page.text = "withdrawn";
     const mark: Mark = { document: name, pages: selected.pages, date, revision };
@@ -257,7 +259,7 @@ function archiveFiles(dir: string, ref: string, document: string): Record<string
   for (const suffix of suffixes) {
     const path = `${folder}/${name}${suffix}`;
     if (available.has(path)) files[name + suffix] = blob(dir, ref, path);
-    else requireThat(suffix === ".en.md", mismatch);
+    else requireThat(suffix === ".en.md" || suffix === ".description.md", mismatch);
   }
   return files;
 }

@@ -15,7 +15,7 @@ import { exportIsFresh } from "../discovery/serve";
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
 type Totals = Record<string, number | undefined>;
 type FileRow = { id: string; documents: number; pages: number; held: number; readable: number; started: number; settled: number; changed: number };
-type Recent = { document: string; commit: string; title: string | null; title_en: string | null; finished_at: number; contributors: number | null };
+type Recent = { document: string; commit: string; title: string | null; printed_title: string | null; language: string; finished_at: number; contributors: number | null };
 const number = (n: number) => n.toLocaleString("en-US");
 export const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
 const gap = "— Collection progress unavailable.";
@@ -142,7 +142,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const files = file ? null : await filesPage(c.env.DB, project.id, page, dir);
   let recent: Recent[] | null;
   try {
-    recent = (await c.env.DB.prepare(`SELECT document, "commit", title, title_en, finished_at, contributors FROM copies c
+    recent = (await c.env.DB.prepare(`SELECT document, "commit", title, printed_title, language, finished_at, contributors FROM copies c
       WHERE c.collection = ? AND c.revision = 1 AND c.state = 'ready'
         AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = c.document AND h.text_use = 'held')
       ORDER BY c.finished_at DESC, c.document DESC LIMIT 5`).bind(project.id).all<Recent>()).results;
@@ -191,7 +191,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
     description={data.title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v3/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span class="sep" aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
@@ -207,7 +207,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
         {primary && tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
         <aside class="cp-side"><h2>Recently finished</h2>{recent === null ? <p>— Finished documents unavailable.</p> : recent.length === 0 ? <p>No documents finished yet.</p>
           : <><p class="sub">{recent.length === 1 ? "One document, checked line by line by two readers and settled by a person where they differed."
-            : ["", "", "Two", "Three", "Four", "Five"][recent.length] + " documents, newest first."}</p><ul class="recent">{recent.map(row => <li><a href={path(row.document)}>{row.title || row.document}</a>{row.title_en && <span class="en">{row.title_en}</span>}
+            : ["", "", "Two", "Three", "Four", "Five"][recent.length] + " documents, newest first."}</p><ul class="recent">{recent.map(row => <li><a href={path(row.document)} lang={row.title ? "en" : row.language}>{row.title || row.document}</a>{row.printed_title && <span class="en" lang={row.language}>{row.printed_title}</span>}
             <span class="m">{new Date(row.finished_at * 1000).toISOString().slice(0, 10)}{row.contributors !== null && ` · ${number(row.contributors)} contributor${row.contributors === 1 ? "" : "s"}`}</span></li>)}</ul></>}</aside>
       </div>
     </div>{band}</div>

@@ -28,6 +28,7 @@ const notYet: Partial<Record<Kind, string>> = {
 function Points({ month, all }: Pick<ProfileValues, "month" | "all">) {
   const total = month.boards.overall?.points ?? 0;
   const kinds = openedKinds.filter(kind => (month.kinds[kind]?.points ?? 0) > 0);
+  const closed = boards[0].kinds.filter(kind => !openedKinds.includes(kind));
   return <section class="pf-block">
     <h3>Points by kind of work</h3>
     <p class="pf-sub">Segment widths are points booked this month. Counts are printed in their own units.</p>
@@ -49,7 +50,7 @@ function Points({ month, all }: Pick<ProfileValues, "month" | "all">) {
       </div>)}</div>
     </>}
     <p class="pf-note">All time: {all.status === "unavailable" ? "Not available right now" : number(all.boards.overall?.points ?? 0) + " points"}</p>
-    <p class="pf-note">Not open yet: {boards[0].kinds.filter(kind => !openedKinds.includes(kind)).map(kind => notYet[kind] ?? kindMeta[kind].many).join(", ")}.</p>
+    {closed.length > 0 && <p class="pf-note">Not open yet: {closed.map(kind => notYet[kind] ?? kindMeta[kind].many).join(", ")}.</p>}
   </section>;
 }
 const week = 604800;

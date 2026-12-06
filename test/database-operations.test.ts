@@ -2,7 +2,6 @@ import {
   applyD1Migrations, createExecutionContext, createScheduledController, waitOnExecutionContext, type D1Migration,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { addDescriptionColumns } from "./helpers/description-columns";
 import { expect, it, vi } from "vitest";
 import worker from "../src/index";
 import { exportDesk, tables } from "../src/desk/export";
@@ -53,6 +52,8 @@ it("The export can be read back into an empty database", async () => {
     VALUES ('portuguese-file/d001', 1, 'portuguese-file', 'stillaloneorg/archive-staging', 'failed', 'evidence', 40)`).run();
   await db.prepare("INSERT INTO stamp_files (night, path, sha256) VALUES (?, ?, ?)")
     .bind("2026-12-01", "br/br-test/INVENTED.0.0.2/d001.md", "a".repeat(64)).run();
+  await db.prepare(`INSERT INTO description_checks (document, collection, opened_at, pins, a_event, b_event, "check", ready_at)
+    VALUES ('portuguese-file/d001', 'archive', 40, '{"p1":30}', ?, ?, ?, 50)`).bind(a.id, a.id, a.id).run();
   await db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at, branch, files, pr, head, pub_state, published_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind("ships", "first", "text", "accepted-blob", "{}", 10, "science/ships/first", "{}", 12, "head-blob", "merged", 50).run();
@@ -64,7 +65,14 @@ it("The export can be read back into an empty database", async () => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind("ships", "entry-1", "first", "log-1", "text", "{}", 1, 10, a.id, "reader-a", "claude", "claude-opus-5-5",
       "weather", "closed", "weather", 0, a.id, 40).run();
-  const tables = ["stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events", "science_batches", "science_parents", "science_items", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  const filed = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, document, item, detail)
+    VALUES (45, 'dispute', 'filed', 'report:export-fixture', 'settler', 'portuguese-file/d001', '1', '{}') RETURNING id`)
+    .first<number>("id");
+  await db.prepare(`INSERT INTO disputes (id, filed, collection, document, page, side, first, last, revision, since, state)
+    VALUES (1, ?, 'archive', 'portuguese-file/d001', 'p1', 'original', 'l1', 'l1', 1, 45, 'open')`).bind(filed).run();
+  await db.exec("INSERT INTO dispute_people (dispute, person, role, at) VALUES (1, 'settler', 'filer', 45)");
+  await db.prepare("UPDATE english SET correction = ? WHERE id = 'export-round'").bind(filed).run();
+  const tables = ["description_checks", "stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events", "science_batches", "science_parents", "science_items", "disputes", "dispute_people", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -88,7 +96,6 @@ it("The export can be read back into an empty database", async () => {
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
   await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
-  await addDescriptionColumns(db);
   for (const table of tables) {
     expect(await rows(`SELECT * FROM ${table}`)).toEqual([]);
     const object = await bindings.EXPORTS.get(prefix + table + "-0001.ndjson.gz");
@@ -97,7 +104,7 @@ it("The export can be read back into an empty database", async () => {
     for (const line of ndjson.trimEnd().split("\n")) {
       const row = JSON.parse(line);
       const columns = Object.keys(row);
-      await db.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?")})`)
+      await db.prepare(`INSERT INTO ${table} (${columns.map(column => '"' + column + '"').join(",")}) VALUES (${columns.map(() => "?")})`)
         .bind(...Object.values(row)).run();
     }
     expect(await rows(`SELECT * FROM ${table} ORDER BY 1`)).toEqual(original[table]);
@@ -192,7 +199,6 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
       "registry_cursor", "browse_pages", "browse_lists", "collection_totals", "hours", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
-    await addDescriptionColumns(db);
     for (const table of [...tables].reverse()) {
       expect(await rows(`SELECT * FROM ${table}`)).toEqual([]);
       // Empty tables have no object. Populated tables in this fixture fit in one part.
@@ -203,7 +209,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
       for (const line of ndjson.trimEnd().split("\n")) {
         const row = JSON.parse(line);
         const columns = Object.keys(row);
-        await db.prepare(`INSERT INTO ${table} (${columns.join(",")}) VALUES (${columns.map(() => "?")})`)
+        await db.prepare(`INSERT INTO ${table} (${columns.map(column => '"' + column + '"').join(",")}) VALUES (${columns.map(() => "?")})`)
           .bind(...Object.values(row)).run();
       }
       expect(await rows(`SELECT * FROM ${table}`)).toHaveLength(saved.tables[table]);
@@ -234,6 +240,8 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
     outcome: "ok", items_changed: 0, note: null,
   }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
+    disputes_open: 0, disputes_waiting: 0, disputes_last: 0, disputes_last_accepted: 0,
+    disputes_last_kept: 0, disputes_last_uncertain: 0, disputes_last_overtaken: 0,
     agents_24h: 0, documents_known: 0, collections_open: 0, science_open: 0,
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_unread: 0, lines_waiting: 0, lines_settled_today: 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null, science_people_waiting: 0,

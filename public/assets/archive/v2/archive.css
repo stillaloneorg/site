@@ -45,5 +45,4 @@
 @media(scripting:enabled){.archive-page .sx-filters:not(.open){display:none}}
 @media(max-width:820px) and (scripting:enabled){.document-page .scan-pane:not(.sheet-open):not(.holder-only){display:none}}
 
-.cp-data{margin-top:20px;font-size:15px;line-height:1.55;max-width:44em}
-.cp-data+.cp-csv{margin-top:8px;font-size:15px}
+.document-page .document-summary{margin-top:16px}.document-page .document-summary+.addr-note{margin-top:6px}

@@ -1,7 +1,5 @@
-// After add-document-descriptions lands, check its column names against this file;
-// title_en is the printed title until that change renames it to printed_title.
 export const descriptionColumns = [
-  "title", "title_en", "date", "issuer", "summary", "facts_sentence", "summary_reported_at",
+  "title", "printed_title", "date", "issuer", "summary", "facts_sentence", "summary_reported_at",
   "doc_type", "event_date", "place", "region", "sighting_country", "named_case", "sightings", "conclusion",
 ] as const;
 
