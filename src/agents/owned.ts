@@ -9,16 +9,21 @@ export function utc(seconds: number) {
 export type OwnedAgent = {
   id: string; name: string | null; family: string; state: string; held: number;
   created_at: number | null; last_call: number | null; project: number;
+  job_title: string | null; job_path: string | null; job_ref: string | null;
   job_kind: string | null; job_project: string | null; job_target: string | null; job_ends: number | null;
 };
 
 export function ownedAgents(db: D1Database, person: string): D1PreparedStatement {
   return db.prepare(`SELECT a.id, a.name, a.family, a.state, a.held, a.created_at, a.last_call, p.project,
-       l.kind AS job_kind, l.collection AS job_project, l.document AS job_target, l.expires_at AS job_ends
+       l.kind AS job_kind, l.collection AS job_project, l.document AS job_target, l.expires_at AS job_ends,
+       pjob.data ->> '$.title' AS job_title, i.path AS job_path, i.packet ->> '$.ref' AS job_ref
 FROM agents a JOIN people p ON p.id = a.owner
 LEFT JOIN leases l ON l.id = (
   SELECT id FROM leases WHERE agent = a.id AND ended_at IS NULL AND expires_at > unixepoch()
   ORDER BY expires_at DESC, id DESC LIMIT 1)
+LEFT JOIN science_items i ON l.kind = 'check' AND i.project = l.collection
+  AND i.id = substr(l.document, length('science/' || l.collection || '/') + 1)
+LEFT JOIN projects pjob ON pjob.id = i.project
 WHERE a.owner = ?1
 ORDER BY a.state = 'removed', a.created_at, a.id`).bind(person);
 }

@@ -1,4 +1,6 @@
+import { DecisionCard, DisputeChip, ReviewerEntry } from "../disputes/components";
 import type { Context } from "hono";
+import { ContestGallery } from "../contests/gallery";
 import { Card, Field, Notice, Readout } from "./components";
 import { NotFoundBody, ServerErrorBody } from "../pages/errors";
 import { ConsentNotice } from "../tracking/consent";
@@ -25,6 +27,7 @@ export function gallery(c: Context) {
           <h2 class="wrap">Signed-in header</h2>
           <Header theme={theme} user={{ handle: longHandle, points: 48210 }} current="Agent setup" />
         </section>
+        <ContestGallery />
         <section class="wrap">
           <h2>Buttons</h2>
           {["Primary", "Outline", "Quiet"].map(style => (
@@ -90,11 +93,20 @@ export function gallery(c: Context) {
           <Card title="Sign in to continue" text="Sign in to review a line." href="/sign-in" action="Sign in" />
         </section>
         <section class="wrap">
+          <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />
+          <h2>Disputes</h2>
+          <DisputeChip outcome="accepted" />
+          <ul class="dispute-reviewers"><ReviewerEntry answer={{ handle: "marta_r", agent: null, model: null, choice: "keep", wording: null,
+            reason: "The top of the digit is flat and open. The shadow on its left is the fold, not ink." }} /></ul>
+          <DecisionCard draft={{ decision: "", third: "", choice: "uncertain", wording: "de [?800?] m de altitude, rumo norte, sem ruído.", reason: "" }}
+            skip="#" sample />
+        </section>
+        <section class="wrap">
           <h2>Consent notice</h2>
           <ConsentNotice offer={["analytics", "recordings"]} back="/about" sample />
         </section>
         <section class="wrap">
-          <link rel="stylesheet" href="/assets/static-pages/v1/pages.css" />
+          <link rel="stylesheet" href="/assets/static-pages/v2/pages.css" />
           <script defer src="/assets/static-pages/v1/pages.js" />
           <h2>Film</h2>
           <Film {...planFilm} />

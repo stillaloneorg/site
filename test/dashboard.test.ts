@@ -1,20 +1,22 @@
 // Task 1.12 is covered by test/design.test.ts, which globs public/assets/**/*.css.
 import { formatWithOptions } from "node:util";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hash, now } from "../src/accounts/session";
+import { setHold } from "../src/desk/holds";
 import { exportDesk } from "../src/desk/export";
 import { runJob } from "../src/desk/jobs";
 import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
+import { acceptAsk, askToJoin, closeTeam, declineAsk, editTeam } from "../src/teams/membership";
 import { db, decide, page, second, secondReader, waiting } from "./desk-fixtures";
 import {
-  acceptTerms, ageLinks, confirmEmail, device, hidden, origin, pendingForm, redirect, signedInPerson, testEnv, type Device,
+  acceptTerms, ageLinks, confirmEmail, countingDb, device, hidden, origin, pendingForm, redirect, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
 
 const dashboard = "/dashboard";
 const setup = "/agent-setup";
 const email = "marta@example.org";
-const accepted = "Last six accepted (one row per page or line)";
+const accepted = "Last six accepted (one row per page, line, entry or candidate)";
 const finishing = "Paused · finishing its current job";
 let env: ReturnType<typeof testEnv>;
 let browser: Device;
@@ -23,6 +25,35 @@ beforeEach(() => {
   env = testEnv();
   browser = device(env);
 });
+
+afterEach(() => vi.useRealTimers());
+
+const noticeDay = (day: number) => Date.UTC(2026, 11, day, 12) / 1000;
+const pauseNotice = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
+
+function noticeClock() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(noticeDay(20) * 1000));
+}
+
+async function requestTeam(person: string, team: string, at: number, name = team.toUpperCase()) {
+  const founder = "founder-" + team;
+  await db.prepare("INSERT INTO people (id, handle, joined_at) VALUES (?, ?, 0)").bind(founder, founder).run();
+  await db.prepare("INSERT INTO teams (id, name, founder) VALUES (?, ?, ?)").bind(team, name, founder).run();
+  await db.prepare("UPDATE people SET team = ? WHERE id = ?").bind(team, founder).run();
+  expect((await askToJoin(db, { actor: person, team, at: at - 60, intent: "ask-" + team })).ok).toBe(true);
+  return founder;
+}
+
+async function answerTeam(person: string, team: string, answer: "accepted" | "declined" | "opened" | "closed", at: number, name?: string) {
+  const founder = await requestTeam(person, team, at, name);
+  const options = { actor: founder, at, intent: "answer-" + team };
+  const result = answer === "accepted" ? await acceptAsk(db, { ...options, asker: person })
+    : answer === "declined" ? await declineAsk(db, { ...options, asker: person })
+      : answer === "closed" ? await closeTeam(db, options)
+        : await editTeam(db, { ...options, name: name ?? team.toUpperCase(), description: "", open: true });
+  expect(result.ok).toBe(true);
+}
 
 async function owner() {
   return (await signedInPerson(env, {}, browser)).person;
@@ -224,6 +255,117 @@ it("A new account sees true zeros", async () => {
   await points(html, 0);
 });
 
+it("A team request answered appears as a notice", async () => {
+  noticeClock();
+  const id = await owner();
+  for (const [team, answer, day, sentence] of [
+    ["x", "accepted", 3, "X accepted your request."],
+    ["y", "accepted", 4, "Y accepted your request. You join it on 1 January 2027 (00:00 UTC)."],
+    ["z", "declined", 5, "Z declined your request."],
+    ["closed", "closed", 6, "CLOSED closed, so your request ended."],
+    ["opened", "opened", 7, "OPENED is now open to everyone. Join it from its page."],
+  ] as const) {
+    await answerTeam(id, team, answer, noticeDay(day));
+    const counted = countingDb(db);
+    const client = device({ ...env, DB: counted.db }, browser.cookie("__Host-sa_session"));
+    const html = await get(dashboard, client);
+    // The session lookup and existing batch cost two calls, the badge producer three (owner, groups,
+    // thresholds), row 18's My reports and dispute notices two; this producer adds exactly one.
+    expect(counted.count()).toBe(2 + 3 + 2 + 1);
+    const [panel] = await elements(html, 'section[aria-labelledby="notices-h"]');
+    const entry = await row(panel.html, sentence);
+    expect(entry.text).toContain(`${day} December 2026`);
+    expect((await elements(entry.html, `a[href="/team/${team}"]`)).map(link => link.text)).toEqual([sentence]);
+    expect(panel.text).not.toContain("No notices yet");
+    if (team === "y") {
+      // The earlier acceptance is not for the currently booked team.
+      expect((await elements(panel.html, 'a[href="/team/x"]')).map(link => link.text)).toEqual(["X accepted your request."]);
+      vi.setSystemTime(new Date(Date.UTC(2027, 0, 1)));
+      const due = await row(await get(dashboard), "Y accepted your request.");
+      expect(due.text).not.toContain("You join it on");
+      vi.setSystemTime(new Date(noticeDay(20) * 1000));
+    }
+    if (team === "x") {
+      const failed = await get(dashboard, failedReads().client);
+      expect(visible(failed)).toContain("Not available right now");
+      expect((await row(failed, sentence)).text).toContain("3 December 2026");
+    }
+  }
+  // A team's name is text even when it contains markup.
+  await answerTeam(id, "escaped", "declined", noticeDay(8), "A<b>");
+  const escaped = await get(dashboard);
+  expect(escaped).toContain("A&lt;b&gt; declined your request.");
+  expect(escaped).not.toContain("A<b>");
+});
+
+it("Answers older than 30 days and other people's answers are not listed", async () => {
+  noticeClock();
+  const id = await owner();
+  const cutoff = now() - 30 * 86400;
+  await answerTeam(id, "old-answer", "declined", cutoff - 1);
+  await answerTeam(id, "at-cutoff", "declined", cutoff);
+  const other = (await signedInPerson(env, { handle: "other_reader", email: "other@example.org" })).person;
+  await answerTeam(other, "other-answer", "declined", now());
+  const [panel] = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
+  expect((await elements(panel.html, "li a")).map(link => link.attr.href)).toEqual(["/team/at-cutoff"]);
+  expect(panel.text).not.toContain("OLD-ANSWER");
+  expect(panel.text).not.toContain("OTHER-ANSWER");
+});
+
+it("At most three team notices, newest first", async () => {
+  noticeClock();
+  const id = await owner();
+  // Insert out of chronological order so insertion order cannot satisfy the assertion.
+  for (const day of [6, 3, 5, 4]) await answerTeam(id, "team-" + day, "declined", noticeDay(day));
+  const [panel] = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
+  expect((await elements(panel.html, "ul > li a")).map(link => link.attr.href))
+    .toEqual(["/team/team-6", "/team/team-5", "/team/team-4"]);
+});
+
+it("A failed team request read shows a gap and the rest of the Dashboard renders", async () => {
+  noticeClock();
+  await owner();
+  const DB = new Proxy(db, { get(target, key: keyof D1Database) {
+    if (key === "prepare") return (sql: string) => {
+      if (/\bteam_requests\b/.test(sql)) throw new Error("Team request read unavailable");
+      return target.prepare(sql);
+    };
+    return target[key].bind(target);
+  } });
+  for (const paused of [false, true]) {
+    const client = device({ ...env, DB, DESK_PAUSED: paused ? "on" : "" }, browser.cookie("__Host-sa_session"));
+    const html = await get(dashboard, client);
+    const [panel] = await elements(html, 'section[aria-labelledby="notices-h"]');
+    expect(panel.text).toBe("Notices " + (paused ? pauseNotice + " See Status " : "") + "Not available right now");
+    expect(panel.text).not.toContain("No notices yet");
+    for (const sentence of ["Signed in as @marta_r.", "No agents yet", "Nothing in your hands", "No accepted work yet"]) {
+      expect(visible(html)).toContain(sentence);
+    }
+    await points(html, 0);
+  }
+});
+
+it("No answer yet", async () => {
+  noticeClock();
+  const id = await owner();
+  await requestTeam(id, "waiting", now());
+  const [panel] = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
+  expect(panel.text).toBe("Notices No notices yet");
+  expect(await elements(panel.html, "li")).toHaveLength(0);
+});
+
+it("A paused desk and a team answer both appear, with the paused line first", async () => {
+  noticeClock();
+  const id = await owner();
+  await answerTeam(id, "x", "accepted", noticeDay(3));
+  const client = device({ ...env, DESK_PAUSED: "on" }, browser.cookie("__Host-sa_session"));
+  const [panel] = await elements(await get(dashboard, client), 'section[aria-labelledby="notices-h"]');
+  expect(panel.text).toContain(pauseNotice);
+  expect(panel.text).toContain("X accepted your request.");
+  expect(panel.text.indexOf(pauseNotice)).toBeLessThan(panel.text.indexOf("X accepted your request."));
+  expect(panel.text).not.toContain("No notices yet");
+});
+
 it("Agents and their jobs are shown as stored", async () => {
   const id = await owner();
   await project(id);
@@ -397,7 +539,7 @@ it("A failed read is not shown as zero", async () => {
   for (const empty of ["No agents yet", "Nothing in your hands", "No accepted work yet"]) expect(text).not.toContain(empty);
   expect(text).not.toMatch(/\b(?:0\s+(?:owned|working|paused|held)|(?:owned|working|paused|held)[:\s]+0)\b/i);
   await points(html, 1234);
-  expect(text).toContain("No notices yet");
+  expect(text).toContain("You earned First contribution");
 });
 
 it("A failed read on Agent setup is a gap", async () => {
@@ -558,11 +700,144 @@ it("Both pages agree", async () => {
   expect(retired.html).not.toMatch(/<form\b/i);
 });
 
-it("No producer yet", async () => {
+it("No earned badge yet", async () => {
   await owner();
   const at = now();
   await runJob(db, "export", at, () => exportDesk(db, env.EXPORTS, at));
   expect(await db.prepare("SELECT outcome FROM job_runs WHERE job = 'export'").first("outcome")).toBe("ok");
   const notices = await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]');
   expect(notices.map(section => section.text)).toEqual(["Notices No notices yet"]);
+});
+
+async function scienceSource(path: "text" | "signal", person: string, work = "check") {
+  const id = path === "text" ? "ships" : "solar", ref = path === "text" ? "Remark 7" : "Frame 9";
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES (?, 'checking', 'open', ?, 'sample', 0)`).bind(id, JSON.stringify({ title: id + " title" })).run();
+  await db.prepare(`INSERT INTO science_batches (project, batch, path, blob, method, accepted_at)
+    VALUES (?, 'first', ?, 'blob', '{}', 0)`).bind(id, path).run();
+  await db.prepare(`INSERT INTO science_parents (project, batch, parent, ref, status, units, unit, domain)
+    VALUES (?, 'first', 'parent', 'Parent', 'searched', 1, 'day', 'Sample')`).bind(id).run();
+  await db.prepare(`INSERT INTO science_items (project, id, batch, parent, path, packet, audit, opened_at)
+    VALUES (?, 'item', 'first', 'parent', ?, ?, 0, 0)`).bind(id, path, JSON.stringify({ ref })).run();
+  const source = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'item') RETURNING id`).bind(now(), work === "check" ? "work" : "decision",
+    work === "check" ? "check" : "science_decided", id + work, person, id, `science/${id}/item`).first<number>("id");
+  await db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+    VALUES (?, ?, ?, ?, ?, ?, 5, strftime('%Y-%m', 'now'), ?, 'counted')`)
+    .bind(source, source, person, work, id, `science/${id}/item`, now()).run();
+  return { id, ref };
+}
+
+it("Dashboard accepted caption includes page line entry candidate and the Source column", async () => {
+  const id = await owner(); await award(id, "page", now(), 10);
+  const html = await get(dashboard);
+  expect(visible(html)).toContain(accepted);
+  expect((await elements(html, "th")).map(el => el.text)).toContain("Source");
+  expect(await elements(html, 'td[data-label="Document"]')).toHaveLength(0);
+});
+it("Dashboard check rows name Entry or Candidate project and item reference in Source", async () => {
+  const id = await owner();
+  await scienceSource("text", id); await scienceSource("signal", id);
+  const html = await get(dashboard);
+  const sources = (await elements(html, 'td[data-label="Source"]')).map(el => el.text);
+  expect(sources).toEqual(expect.arrayContaining(["ships title · Entry Remark 7", "solar title · Candidate Frame 9"]));
+  expect((await elements(html, 'td[data-label="Work"]')).map(el => el.text)).toEqual(["Check", "Check"]);
+  expect((await elements(html, 'td[data-label="Unit"]')).map(el => el.text).sort()).toEqual(["candidate", "entry"]);
+});
+it("Dashboard science decision rows use the same Entry or Candidate source", async () => {
+  const id = await owner();
+  await scienceSource("text", id, "science_decision"); await scienceSource("signal", id, "science_decision");
+  const html = await get(dashboard);
+  expect((await elements(html, 'td[data-label="Source"]')).map(el => el.text).sort())
+    .toEqual(["ships title · Entry Remark 7", "solar title · Candidate Frame 9"]);
+  expect((await elements(html, 'td[data-label="Work"]')).map(el => el.text)).toEqual(["Science decision", "Science decision"]);
+});
+it("Dashboard current text check job names project title Entry reference and lease end", async () => {
+  const id = await owner(); await scienceSource("text", id); await addAgent(id, "Text checker");
+  const ends = now() + 1200;
+  await lease("Text checker", "science/ships/item", "check", ends);
+  await db.exec("UPDATE leases SET collection = 'ships'");
+  const html = await get(dashboard), expected = `ships title · Entry Remark 7 · lease ends ${hhmm(ends)} UTC`;
+  expect((await row(html, "Text checker")).text).toContain(expected);
+  expect(between(visible(html), "In my hands now", accepted)).toContain(expected);
+});
+it("Dashboard current signal check job names project title Candidate reference and lease end", async () => {
+  const id = await owner(); await scienceSource("signal", id); await addAgent(id, "Signal checker");
+  const ends = now() + 1200;
+  await lease("Signal checker", "science/solar/item", "check", ends);
+  await db.exec("UPDATE leases SET collection = 'solar'");
+  const html = await get(dashboard), expected = `solar title · Candidate Frame 9 · lease ends ${hhmm(ends)} UTC`;
+  expect((await row(html, "Signal checker")).text).toContain(expected);
+  expect(between(visible(html), "In my hands now", accepted)).toContain(expected);
+});
+
+async function badgeAwards(person: string, work: string, count: number, start: number, last: number) {
+  const prefix = "notice-" + work;
+  await db.batch([
+    db.prepare(`WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < ?1)
+      INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+      SELECT CASE WHEN n = ?1 THEN ?3 ELSE ?2 END, 'work', ?4, ?5 || ':' || n, ?6, 'archive', 'volume/d001', ?5 || ':' || n
+      FROM numbers`).bind(count, start, last, work, prefix, person),
+    db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+      SELECT id, id, person, ?1, collection, item, 10, strftime('%Y-%m', at, 'unixepoch'), at, 'counted'
+      FROM events WHERE kind = 'work' AND substr(idem_key, 1, length(?2) + 1) = ?2 || ':'`).bind(work, prefix),
+  ]);
+}
+
+it("An earned badge notice uses its qualifying date and disappears when that award is held", async () => {
+  const person = await owner();
+  const start = Date.UTC(2026, 11, 1) / 1000, threshold = Date.UTC(2026, 11, 3) / 1000;
+  await badgeAwards(person, "reading", 1000, start, threshold);
+  const html = await get(dashboard);
+  const notices = (await elements(html, 'section[aria-labelledby="notices-h"]'))[0];
+  expect(notices.html).toContain('href="/@marta_r#badges">You earned Reader 1,000 on 3 December 2026.</a>');
+  expect(notices.text).not.toContain("No notices yet");
+  const source = (await db.prepare("SELECT source FROM ledger WHERE person = ? ORDER BY at DESC, id DESC LIMIT 1").bind(person).first<number>("source"))!;
+  await setHold(db, { action: "held", key: "notice-held-thousandth", sources: [source], at: threshold + 1 });
+  const held = (await elements(await get(dashboard), 'section[aria-labelledby="notices-h"]'))[0];
+  expect(held.text).not.toContain("Reader 1,000");
+  expect(held.text).toContain("First contribution");
+});
+
+it("Four earned badges show the newest three with stable ties and the paused notice first", async () => {
+  const person = await owner();
+  const start = Date.UTC(2026, 11, 1) / 1000;
+  await badgeAwards(person, "reading", 1000, start, start + 2 * 86400);
+  await badgeAwards(person, "settling", 100, start + 3 * 86400, start + 3 * 86400);
+  const paused = device({ ...env, DESK_PAUSED: "on" }, browser.cookie("__Host-sa_session"));
+  const notices = (await elements(await get(dashboard, paused), 'section[aria-labelledby="notices-h"]'))[0];
+  const links = await elements(notices.html, 'li a');
+  expect(links.map(link => link.text)).toEqual([
+    "You earned Settler 100 on 4 December 2026.",
+    "You earned Reader 1,000 on 3 December 2026.",
+    "You earned Collection: archive on 1 December 2026.",
+  ]);
+  expect(links.every(link => link.attr.href === "/@marta_r#badges")).toBe(true);
+  expect(notices.text.indexOf("The desk is paused")).toBeLessThan(notices.text.indexOf("You earned"));
+  expect(notices.text).not.toContain("No notices yet");
+});
+
+it("Project accounts skip badges and a failed badge producer leaves the other Dashboard parts", async () => {
+  const person = await owner();
+  await award(person, "notice-evidence", now(), 10);
+  let badgeReads = 0;
+  const DB = new Proxy(db, { get(target, key: keyof D1Database) {
+    if (key === "prepare") return (sql: string) => {
+      if (sql.includes("GROUP BY work, collection, month")) { badgeReads++; throw new Error("Badge read failed"); }
+      return target.prepare(sql);
+    };
+    return target[key].bind(target);
+  } });
+  const failing = device({ ...env, DB }, browser.cookie("__Host-sa_session"));
+  const html = await get(dashboard, failing);
+  const notices = (await elements(html, 'section[aria-labelledby="notices-h"]'))[0];
+  expect(notices.text).toBe("Notices Not available right now");
+  expect(notices.text).not.toContain("No notices yet");
+  expect(html).toContain("document-notice-evidence");
+  expect(visible(html)).toContain("No agents yet");
+  expect(badgeReads).toBe(1);
+  await project(person);
+  const projectHtml = await get(dashboard, failing);
+  expect((await elements(projectHtml, 'section[aria-labelledby="notices-h"]'))[0].text).toBe("Notices No notices yet");
+  expect(badgeReads).toBe(1);
 });

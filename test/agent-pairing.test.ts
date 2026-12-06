@@ -1,13 +1,18 @@
 import { env as bindings } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { postGuards } from "../src/accounts/routes";
-import { hash, randomId } from "../src/accounts/session";
+import { hash, now, randomId } from "../src/accounts/session";
 import { compare, type Item } from "../src/desk/compare";
+import { ask, send } from "../src/desk/leases";
 import { deleteAccount } from "../src/desk/people";
 import { recordReading } from "../src/desk/reading";
+import { fileReport } from "../src/disputes/file";
 import { app } from "../src/index";
-import { crashTestDummy, fileRow, fooFighter } from "./desk-fixtures";
+import { topTierModels } from "../src/science/rule";
+import { crashTestDummy, fileRow, fooFighter, thirdChecked } from "./desk-fixtures";
+import { published } from "./dispute-fixtures";
 import { readers, translationFixtures } from "./translation-fixtures";
+import { intake } from "./science-fixtures";
 import {
   acceptTerms, device, expectError, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv, type Device,
 } from "./helpers/sign-in";
@@ -129,10 +134,15 @@ it("A key not collected within 15 minutes of approval expires", async () => {
   await expectExpired(claim, id);
 });
 
+// mutation: drop the pairings DELETE from deleteAccount in src/desk/people.ts
 it("An owner deleted before collection leaves the agent keyless", async () => {
   const { id, owner, claim } = await approvedPairing();
   await deleteAccount(DB, { person: owner });
-  await expectExpired(claim, id);
+  const response = await poll(claim);
+  expect(response.status).toBe(410);
+  expect(await response.json()).toEqual({ version: expect.any(Number), status: "expired" });
+  expect(await DB.prepare("SELECT key_hash FROM agents WHERE id = ?").bind(id).first()).toEqual({ key_hash: null });
+  expect(await DB.prepare("SELECT count(*) AS n FROM pairings WHERE agent = ?").bind(id).first("n")).toBe(0);
 });
 
 it("A removed agent's pairing gives no key", async () => {
@@ -437,6 +447,8 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const guarded = new Set(app.routes.filter(route => route.handler === postGuards[1]).map(route => route.path));
   const mail = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123" });
   const browser = device(mail);
+  // Row 27 (task 4.15) leaves /account and everything under it out of measurement, so it carries no consent
+  // form; its own guarded forms are still checked below through keep("/account").
   for (const path of ["/", "/roadmap", "/docs", "/about", "/status", "/benchmark", "/analytics", "/rankings",
     "/sign-in", "/dashboard", "/agent-setup"]) {
     const response = await app.request(origin + path, undefined, mail);
@@ -461,6 +473,35 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const screen = keep("/pair/approve", await browser.get(redirect(await browser.get((await startPairing()).link), "/pair/approve")));
   keep("POST /pair/approve", await decide(browser, hidden(await screen.text(), "agent")));
   keep("/agent-setup", await browser.get("/agent-setup"));
+  keep("/account", await browser.get("/account"));
+  // Row 20: visit each state so the scan reaches every guarded team action.
+  keep("team: no team", await browser.get("/account/team"));
+  const owner = await DB.prepare("SELECT id FROM people WHERE handle = 'walker'").first<string>("id");
+  const teamMember = await import("../src/teams/membership");
+  const at = now();
+  const created = await teamMember.createTeam(DB, { actor: owner!, at, intent: "scan-create", name: "Scan Team", description: "", open: true });
+  expect(created.ok).toBe(true);
+  if (!created.ok) throw new Error(created.reason);
+  keep("team: sole founder", await browser.get("/account/team"));
+  await DB.prepare("INSERT INTO people (id, handle, joined_at, team, team_since) VALUES ('scan-member', 'scan_member', 0, ?, ?)").bind(created.team, at).run();
+  await DB.prepare("UPDATE teams SET open = 0 WHERE id = ?").bind(created.team).run();
+  await DB.prepare("INSERT INTO people (id, handle, joined_at) VALUES ('scan-asker', 'scan_asker', 0)").run();
+  await DB.prepare("INSERT INTO team_requests (person, team, asked_at) VALUES ('scan-asker', ?, ?)").bind(created.team, at).run();
+  keep("team: founder with request", await browser.get("/account/team"));
+  await DB.prepare("UPDATE teams SET founder = 'scan-member' WHERE id = ?").bind(created.team).run();
+  keep("team: member", await browser.get("/account/team"));
+  await DB.prepare("INSERT INTO teams (id, name, founder, open, invite) VALUES ('scan-target', 'Scan Target', 'scan-member', 0, 'AAAAAAAAAAAAAAAAAAAAAA')").run();
+  keep("team: public", await browser.get("/team/scan-target"));
+  await DB.prepare("INSERT INTO team_requests (person, team, asked_at) VALUES (?, 'scan-target', ?)").bind(owner, at).run();
+  keep("team: own request", await browser.get("/account/team"));
+  await DB.prepare("UPDATE teams SET open = 1 WHERE id = 'scan-target'").run();
+  keep("team: open list", await browser.get("/account/team"));
+  await DB.prepare("UPDATE people SET team_next = 'scan-target', team_next_from = ? WHERE id = ?").bind(at + 86400, owner).run();
+  keep("team: booked", await browser.get("/account/team"));
+  redirect(await browser.get("/join/AAAAAAAAAAAAAAAAAAAAAA"), "/join");
+  keep("team: invite booked", await browser.get("/join"));
+  await DB.prepare("UPDATE people SET team_next = NULL, team_next_from = NULL WHERE id = ?").bind(owner).run();
+  keep("team: invite join", await browser.get("/join"));
   const collection = "paper-lanterns", file = collection + "/notes", page = file + "/p001", document = file + "/d001";
   await DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
     VALUES (?, 'collection', 'open', ?, 'sample', 0)`)
@@ -488,6 +529,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const a = "Fold amber paper", b = "Fold violet paper";
   const first = await read(a, "lantern-agent-a", 100);
   await read(b, "lantern-agent-b", 101, { reading: first.id, items: compare(a, b).open });
+  await thirdChecked(page);
   keep("/review/line", await browser.get("/review/line"));
   for (const [i, reader] of readers.entries()) {
     await crashTestDummy(reader + "-owner");
@@ -495,11 +537,34 @@ it("No page holding a guarded form sends no-referrer", async () => {
   }
   await translationFixtures(() => mail).flaggedRound();
   keep("/review/flag", await browser.get("/review/flag?lang=pt"));
+  await crashTestDummy("settler");
+  await crashTestDummy("dispute-filer");
+  await fooFighter("dispute-filer-agent", "dispute-filer");
+  const target = await published(mail);
+  expect(await fileReport(DB, mail.SCANS, { agent: "dispute-filer-agent" }, {
+    request: randomId(16), ...target, side: "original", first: "l1", last: "l1", revision: 1,
+    kind: "misread", proposal: "Corrected paper", reason: "The ink supports this.", evidence: "Compare page 4.",
+  }, origin)).toMatchObject({ status: "filed", report: "D-0001" });
+  for (const [n, model] of topTierModels.entries()) {
+    const reviewer = "dispute-reviewer-" + n;
+    await crashTestDummy(reviewer + "-owner");
+    await fooFighter(reviewer, reviewer + "-owner", "claude", model);
+    const job = await ask(DB, mail.SCANS, reviewer, origin, undefined);
+    if (!("lease" in job) || !job.lease) throw new Error("Missing dispute lease");
+    expect(await send(DB, mail.SCANS, reviewer, job.lease, undefined, undefined, undefined,
+      undefined, "Reviewer reason " + n, undefined, ["accept", "keep", "cannot_tell"][n])).toMatchObject({ status: "received" });
+  }
+  keep("/review/disputes/D-0001", await browser.get("/review/disputes/D-0001"));
+  await intake(undefined, "ships", "open");
+  await DB.exec("UPDATE science_items SET state = 'person', person_label = 'different' WHERE project = 'ships'");
+  keep("/review/science/ships/entry-1", await browser.get("/review/science/ships/entry-1"));
   keep("/terms", await browser.get("/terms"));
+  const patterns = [...guarded].map(path => ({ path, pattern: new RegExp("^" + path.split("/")
+    .map(part => part.startsWith(":") ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("/") + "$") }));
   const reached = new Set<string>();
   for (const [label, response] of pages) {
     const actions = Array.from((await response.text()).matchAll(/<form\b[^>]*\bmethod="post"[^>]*\baction="([^"]+)"/g), m => m[1])
-      .filter(action => guarded.has(action));
+      .flatMap(action => patterns.filter(({ pattern }) => pattern.test(action)).map(({ path }) => path));
     if (!actions.length) continue;
     expect(response.headers.get("Referrer-Policy"), label).not.toBe("no-referrer");
     for (const action of actions) reached.add(action);

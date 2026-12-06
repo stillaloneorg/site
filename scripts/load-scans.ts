@@ -1,28 +1,24 @@
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { parseDocument } from "yaml";
-import { effectivePage, validatePageList, type PageList } from "../src/registry/validate.ts";
+import { createRequire } from "node:module";
+import { parseDocument, Scalar } from "yaml";
+import { effectivePage, validatePageList, type PageList, type PageEntry } from "../src/registry/validate.ts";
+import { ACCOUNT_ID, LoaderError, endpointOverride, fail, pageId, runCopies, safeFetch, sha256, stagingClient, scansClient,
+  productionProbes, originalsClient, readCatalogue, readFetchRecords, readCopiesRecord, type Client } from "./blue-book.ts";
+export { LoaderError, stagingClient };
 
-const ACCOUNT_ID = "bce2723632624f142068cc982049c38c";
 const root = fileURLToPath(new URL("../", import.meta.url));
-const productionRefusal = "No production scan token exists before the launch rehearsal.";
 type Environment = "staging" | "production";
 type Row = { number: number; file: string; url: string; source: string; pages: string; held: string; checked: string };
-type Image = { page: number; body: Buffer; fingerprint: string; contentType: string };
-type Client = { fetch(url: string, init?: RequestInit): Promise<Response> };
-// Only messages composed here may reach stderr: subprocess and HTTP errors can contain secrets or signed URLs.
-class LoaderError extends Error {}
-function fail(message: string): never { throw new LoaderError(message); }
+type Image = { page: number; body: Buffer; fingerprint: string; contentType: string; copy?: "page" | "small" };
 function rowFail(row: Row, message: string): never { fail(`row ${row.number} (${row.file}): ${message}`); }
-function sha256(bytes: Buffer | string) { return createHash("sha256").update(bytes).digest("hex"); }
 function repository(env: Environment) { return `stillaloneorg/${env === "staging" ? "index-staging" : "index"}`; }
 function listPath(project: string, file: string) { return `projects/${project}/${file}.yaml`; }
-function pageId(page: number) { return `p${String(page).padStart(3, "0")}`; }
 
 function argumentsForRun() {
   let values;
@@ -31,11 +27,14 @@ function argumentsForRun() {
       env: { type: "string" }, project: { type: "string" }, index: { type: "string" },
       file: { type: "string" }, url: { type: "string" }, source: { type: "string" }, inventory: { type: "string" },
       scan: { type: "string" }, text: { type: "string" }, apply: { type: "boolean" }, ready: { type: "boolean" },
+      pages: { type: "string" }, originals: { type: "string" }, missing: { type: "string" },
+      "copies-record": { type: "string" }, batch: { type: "string" }, "originals-check": { type: "boolean" },
+      only: { type: "string", multiple: true },
     }, tokens: true });
     const seen = new Set<string>();
     for (const token of parsed.tokens) {
       if (token.kind !== "option") continue;
-      if (seen.has(token.name)) fail(`Duplicate option --${token.name}`);
+      if (token.name !== "only" && seen.has(token.name)) fail(`Duplicate option --${token.name}`);
       seen.add(token.name);
     }
     values = parsed.values;
@@ -48,36 +47,43 @@ function argumentsForRun() {
   if (!project || !/^[a-z0-9-]+$/.test(project)) fail("--project must match [a-z0-9-]+");
   if (!ready && project.indexOf("-") <= 0) fail("--project must contain a hyphen after its first character; publication refuses a project id without one");
   if (!index) fail("--index is required");
-  if (ready && (apply || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined)) {
-    fail("--ready accepts only --env, --project, --index and --inventory");
+  const pages = values.pages, originalsCheck = !!values["originals-check"], copiesRecord = values["copies-record"];
+  const recordFlags = values.originals !== undefined || values.missing !== undefined || copiesRecord !== undefined || values.batch !== undefined || values.only !== undefined || originalsCheck;
+  if (pages !== undefined || recordFlags) {
+    if (!pages || project !== "us-bluebook") fail("Record modes require --project us-bluebook and --pages");
+    if (inventory !== undefined || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined) fail("--pages cannot be combined with inventory or single-file arguments");
+    if (ready) {
+      if (apply || recordFlags) fail("--ready --pages accepts only --env, --project and --index");
+    } else if (originalsCheck) {
+      if (apply || copiesRecord !== undefined || values.batch !== undefined || !values.originals) fail("--originals-check needs --originals and accepts no --apply, --batch or --copies-record");
+    } else if (!values.originals || !copiesRecord || !/^[1-9]\d*$/.test(values.batch ?? "") || !Number.isSafeInteger(Number(values.batch)) || values.only !== undefined) {
+      fail("A record batch needs --originals, --copies-record and a positive --batch");
+    }
+  } else {
+    if (ready && (apply || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined)) fail("--ready accepts only --env, --project, --index and --inventory");
+    if (inventory && (file !== undefined || url !== undefined || source !== undefined)) fail("--inventory cannot be combined with single-file arguments");
+    if (!ready && !inventory && (!file || !url)) fail("--file and --url, or --inventory, are required");
   }
-  if (inventory && (file !== undefined || url !== undefined || source !== undefined)) fail("--inventory cannot be combined with single-file arguments");
-  if (!ready && !inventory && (!file || !url)) fail("--file and --url, or --inventory, are required");
   const scan = values.scan ?? "shown", text = values.text ?? "publish";
   if (scan !== "shown" && scan !== "holder_link" && scan !== "none") fail("--scan must be shown, holder_link or none");
   if (text !== "publish" && text !== "held") fail("--text must be publish or held");
-  return { env: env as Environment, project, checkout: resolve(index), inventory, file, url, source, ready: !!ready, apply: !!apply, scan, text };
+  return { env: env as Environment, project, checkout: resolve(index), inventory, file, url, source, ready: !!ready, apply: !!apply, scan, text,
+    pages, originals: values.originals, missing: values.missing, copiesRecord, batch: Number(values.batch), originalsCheck, only: values.only ?? [] };
 }
 type Options = ReturnType<typeof argumentsForRun>;
 
-function endpointOverride(name: string, fallback: string) {
-  const value = process.env[name];
-  if (value === undefined) return fallback;
-  try {
-    const url = new URL(value);
-    if (["http:", "https:"].includes(url.protocol) && ["localhost", "127.0.0.1"].includes(url.hostname)
-      && !url.username && !url.password && !url.search && !url.hash) return value.replace(/\/$/, "");
-  } catch {}
-  fail(`${name} must use localhost or 127.0.0.1 over HTTP(S)`);
-}
 function git(checkout: string, ...args: string[]) {
   try {
     return execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
   } catch { fail("index checkout: git command failed"); }
 }
-function checkTarget(options: Options) {
+export function r2Target() {
   const api = endpointOverride("LOAD_SCANS_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4");
   const endpoint = endpointOverride("LOAD_SCANS_R2_ENDPOINT", `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`);
+  return { api, endpoint };
+}
+function checkTarget(options: Options) {
+  const { api, endpoint } = r2Target();
   // Inspect configured names before Git transport rewrites (the tests redirect transport locally).
   const fetchUrls = git(options.checkout, "config", "--get-all", "remote.origin.url").trim().split("\n");
   const pushConfig = git(options.checkout, "config", "--get-regexp", "^remote\\.origin\\.(url|pushurl)$");
@@ -98,7 +104,7 @@ function checkCheckout(checkout: string) {
   return main;
 }
 function checkChanges(options: Options, rows: Row[]) {
-  const allowed = new Set(options.ready ? [] : rows.map(row => listPath(options.project, row.file)));
+  const allowed = new Set((options.ready || options.originalsCheck) ? [] : rows.map(row => listPath(options.project, row.file)));
   const records = git(options.checkout, "status", "--porcelain=v1", "-z", "--untracked-files=all").split("\0");
   for (let i = 0; i < records.length; i++) {
     const record = records[i];
@@ -117,6 +123,18 @@ function noSymlink(path: string) {
   }
 }
 function inventoryRows(options: Options): Row[] {
+  if (options.pages) {
+    const catalogue = readCatalogue(options.pages), groups = new Map<string, typeof catalogue>();
+    for (const page of catalogue) {
+      if (!groups.has(page.record)) groups.set(page.record, []);
+      groups.get(page.record)!.push(page);
+    }
+    const records = [...groups.keys()];
+    const selected = options.ready || options.originalsCheck ? records : records.slice((options.batch - 1) * 199, options.batch * 199);
+    if (!selected.length) fail("No records in the requested batch");
+    return selected.map((record, i) => ({ number: i + 1, file: record, url: `https://catalog.archives.gov/id/${record}`,
+      source: "", pages: String(groups.get(record)!.length), held: "", checked: "" }));
+  }
   if (!options.inventory) return options.ready ? [] : [{ number: 1, file: options.file!, url: options.url!, source: options.source ?? "", pages: "", held: "", checked: "" }];
   const path = realpathSync(options.inventory);
   const within = relative(realpathSync(options.checkout), path);
@@ -207,14 +225,19 @@ function prepareLists(options: Options, rows: Row[]) {
         // A held page's scan is never uploaded, whether the held column, an exception or the default holds it.
         const use = effectivePage(list, entry);
         if (use.text === "held" && use.scan === "shown") entry.scan = "none";
-        if (effectivePage(list, entry).scan !== "shown") delete entry.sha256;
+        if (effectivePage(list, entry).scan !== "shown") {
+          delete entry.sha256;
+          delete entry.read_sha256;
+          delete entry.page_sha256;
+          delete entry.small_sha256;
+        }
       }
     };
     if (count) applyHolds(count);
     const shown = count ? list.pages.some(entry => effectivePage(list, entry).scan === "shown") : list.scan === "shown";
     if (!shown && !row.pages) fail("Link-only files require a pages count");
     if (shown && options.inventory && !row.source) fail("Shown inventory pages require a local source");
-    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], flagged: [] as number[], yaml: "", pdf: undefined as string | undefined };
+    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], yaml: "", pdf: undefined as string | undefined };
   }));
 }
 type Plan = ReturnType<typeof prepareLists>[number];
@@ -280,7 +303,7 @@ async function readSource(plan: Plan, options: Options, dir: string) {
     if (![".pdf", ".jpg", ".jpeg", ".png"].includes(extension)) rowFail(plan.row, `Unsupported source type ${extension || "(no extension)"}`);
     bytes = withRow(plan.row, () => readFileSync(plan.row.source));
   } else {
-    // Only the historical single-file mode downloads; production apply was refused before reaching here.
+    // Only the historical single-file mode downloads; inventory rows use local sources.
     let response: Response;
     try { response = await fetch(plan.row.url, { redirect: "error" }); } catch { rowFail(plan.row, "Could not download holder file"); }
     if (!response.ok) rowFail(plan.row, `Holder returned HTTP ${response.status}`);
@@ -328,11 +351,11 @@ function finishList(plan: Plan, options: Options) {
     for (const key of ["holder_url", "file_sha256", "page_count"] as const) {
       if (doc.get(key) !== list[key]) doc.set(key, list[key]);
     }
-    if (!previous) doc.set("pages", list.pages);
+    if (!previous || options.pages) doc.set("pages", list.pages);
     else for (const entry of list.pages) {
       const oldIndex = previous.pages.findIndex(old => old.page === entry.page);
       if (oldIndex === -1) doc.addIn(["pages"], entry);
-      else for (const key of ["sha256", "scan", "text"] as const) {
+      else for (const key of ["sha256", "scan", "text", "read_sha256", "page_sha256", "small_sha256"] as const) {
         if (entry[key] === undefined) doc.deleteIn(["pages", oldIndex, key]);
         else if (doc.getIn(["pages", oldIndex, key]) !== entry[key]) doc.setIn(["pages", oldIndex, key], entry[key]);
       }
@@ -357,22 +380,85 @@ function renderChecks(plans: Plan[], options: Options) {
     }
   });
 }
-function printPlan(plans: Plan[]) {
+
+function adoptCopy(stored: Awaited<ReturnType<typeof head>>, plan: Plan, image: Image) {
+  const size = image.copy!, field = size === "page" ? "page_sha256" : "small_sha256";
+  const fingerprint = stored.fingerprint;
+  if (!fingerprint || !/^[0-9a-f]{64}$/.test(fingerprint)) fail(`page ${image.page}: stored ${size} copy has no sha256 metadata`);
+  const expected = plan.previous?.pages.find(entry => entry.page === image.page)?.[field];
+  if (expected !== undefined && fingerprint !== expected) fail(`page ${image.page}: stored ${size} copy ${fingerprint}, list ${expected}`);
+  plan.list.pages.find(entry => entry.page === image.page)![field] = fingerprint;
+}
+async function displayCopies(plans: Plan[], options: Options, dir: string, client: Client | null, endpoint: string) {
+  // Every stored copy is checked before applyPlans can upload anything or write any list.
+  const sizes = [["page", 1000, "page_sha256"], ["small", 240, "small_sha256"]] as const;
+  for (const plan of plans) {
+    const needed: { copy: Image; width: number; field: "page_sha256" | "small_sha256" }[] = [];
+    for (const image of plan.images) {
+      for (const [size, width, field] of sizes) {
+        const copy: Image = { ...image, copy: size };
+        if (client) {
+          const stored = await head(client, objectUrl(options, endpoint, plan.row.file, image.page) + "." + size);
+          if (stored.exists) { adoptCopy(stored, plan, copy); continue; }
+        }
+        needed.push({ copy, width, field });
+      }
+    }
+    const folder = join(dir, String(plan.row.number));
+    try {
+      // One pdftoppm call per size over the pages that need it; its file names carry the page number.
+      const rendered = new Map<string, Buffer>();
+      if (plan.pdf) for (const [size, width] of sizes) {
+        const pages = needed.filter(item => item.copy.copy === size).map(item => item.copy.page);
+        if (pages.length === 0) continue;
+        poppler("pdftoppm", ["-f", String(Math.min(...pages)), "-l", String(Math.max(...pages)), "-jpeg", "-jpegopt", "quality=80,optimize=y",
+          "-scale-to-x", String(width), "-scale-to-y", "-1", plan.pdf, join(folder, `copy-${size}`)]);
+        for (const name of readdirSync(folder)) {
+          const match = new RegExp(`^copy-${size}-(\\d+)\\.jpg$`).exec(name);
+          if (match) rendered.set(`${size}:${Number(match[1])}`, readFileSync(join(folder, name)));
+        }
+      }
+      for (const item of needed) {
+        if (plan.pdf) {
+          const body = rendered.get(`${item.copy.copy}:${item.copy.page}`);
+          if (!body) throw new Error("missing copy");
+          item.copy.body = body;
+        } else {
+          // Reuse Wrangler's installed image decoder; no package is added to the loader or Worker.
+          const require = createRequire(import.meta.url);
+          const sharp = createRequire(require.resolve("wrangler"))("sharp");
+          item.copy.body = await sharp(item.copy.body).flatten({ background: "#ffffff" }).resize({ width: item.width }).jpeg({ quality: 80 }).toBuffer();
+        }
+      }
+    } catch (error) {
+      if (error instanceof LoaderError) rowFail(plan.row, error.message);
+      rowFail(plan.row, "Could not render display copy");
+    }
+    for (const { copy, field } of needed) {
+      copy.fingerprint = sha256(copy.body);
+      copy.contentType = "image/jpeg";
+      plan.list.pages.find(entry => entry.page === copy.page)![field] = copy.fingerprint;
+      plan.copies.push(copy);
+    }
+  }
+}
+function printPlan(plans: Plan[], storedHeads = 0) {
   const lists = { new: 0, changed: 0, unchanged: 0 };
   const pages = { shown: 0, holder_link: 0, none: 0, publish: 0, held: 0 };
-  let bytes = 0, uploads = 0;
+  let bytes = 0, uploads = 0, copies = 0, copyBytes = 0;
   for (const plan of plans) {
     lists[plan.original === null ? "new" : plan.yaml === plan.original ? "unchanged" : "changed"]++;
     for (const entry of plan.list.pages) { const use = effectivePage(plan.list, entry); pages[use.scan]++; pages[use.text]++; }
     for (const image of plan.images) { bytes += image.body.length; uploads++; }
+    for (const image of plan.copies) { copyBytes += image.body.length; copies++; }
   }
   console.log(`lists new=${lists.new} changed=${lists.changed} unchanged=${lists.unchanged}`);
   console.log(`pages shown=${pages.shown} holder_link=${pages.holder_link} none=${pages.none} publish=${pages.publish} held=${pages.held}`);
-  console.log(`upload pages=${uploads} bytes=${bytes}`);
-  console.log(`requests head=${2 * uploads} put=${uploads}`);
+  console.log(`upload pages=${uploads} bytes=${bytes} copies=${copies} copy_bytes=${copyBytes}`);
+  console.log(`requests head=${storedHeads + 2 * (uploads + copies)} put=${uploads + copies}`);
   const seen = new Map<string, string>();
   for (const plan of plans) {
-    if (!plan.images.length) console.log(`link-only ${plan.row.file} pages=${plan.list.page_count}`);
+    if (!plan.list.pages.some(page => effectivePage(plan.list, page).scan === "shown")) console.log(`link-only ${plan.row.file} pages=${plan.list.page_count}`);
     for (const page of plan.flagged) console.log(`flagged ${plan.row.file} p${page}`);
     for (const image of plan.images) {
       const label = `${plan.row.file} p${image.page}`, first = seen.get(image.fingerprint);
@@ -382,30 +468,20 @@ function printPlan(plans: Plan[]) {
     if (plan.yaml !== plan.original) console.log(`write ${plan.path}`);
   }
 }
-async function stagingClient(api: string): Promise<Client> {
-  let token: string;
-  try { token = execFileSync("cred", ["get", "stillalone/cloudflare-r2/staging/site"], { encoding: "utf8", stdio: "pipe" }).trim(); }
-  catch { fail("Could not read the staging R2 credential"); }
-  if (!token || /[\x00-\x1f\x7f]/.test(token)) fail("Empty or invalid staging R2 credential");
-  const response = await safeFetch(fetch, `${api}/accounts/${ACCOUNT_ID}/tokens/verify`, { headers: { Authorization: `Bearer ${token}` }, redirect: "error" });
-  if (!response.ok) { await response.body?.cancel(); fail(`Staging token verification returned HTTP ${response.status}`); }
-  let verified;
-  try { verified = await response.json(); } catch { fail("Staging token verification did not return an active token id"); }
-  if (verified?.success !== true || typeof verified.result?.id !== "string" || !verified.result.id || verified.result.status !== "active") fail("Staging token verification did not return an active token id");
-  const { AwsClient } = await import("aws4fetch");
-  return new AwsClient({ accessKeyId: verified.result.id, secretAccessKey: sha256(token), service: "s3", region: "auto", retries: 0 });
-}
-async function safeFetch(fetcher: Client["fetch"], url: string, init: RequestInit) {
-  try { return await fetcher(url, init); } catch { fail("Scan service request failed"); }
-}
 function objectUrl(options: Options, endpoint: string, file: string, page: number) {
   return `${endpoint.replace(/\/$/, "")}/stillalone-scans-${options.env}/scans/${options.project}/${encodeURIComponent(file)}/${pageId(page)}`;
 }
-async function head(client: Client, url: string) {
+export async function head(client: Client, url: string) {
   const response = await safeFetch(client.fetch.bind(client), url, { method: "HEAD", redirect: "error" });
   await response.body?.cancel();
   if (response.status !== 200 && response.status !== 404) fail(`HEAD returned HTTP ${response.status}`);
-  return { exists: response.status === 200, fingerprint: response.headers.get("x-amz-meta-sha256") };
+  return { exists: response.status === 200, fingerprint: response.headers.get("x-amz-meta-sha256"), holderFingerprint: response.headers.get("x-amz-meta-holder_sha256") };
+}
+export async function put(client: Client, url: string, body: ArrayBuffer, contentType: string, fingerprint: string): Promise<Response> {
+  const response = await safeFetch(client.fetch.bind(client), url, { method: "PUT", redirect: "error", body,
+    headers: { "If-None-Match": "*", "Content-Type": contentType, "x-amz-meta-sha256": fingerprint } });
+  await response.body?.cancel();
+  return response;
 }
 function compareStored(stored: Awaited<ReturnType<typeof head>>, plan: Plan, image: Image) {
   if (stored.fingerprint !== image.fingerprint) fail(`The saved scan differs. Nothing was replaced.\n${plan.row.file} page ${image.page}: stored ${stored.fingerprint && /^[0-9a-f]{64}$/.test(stored.fingerprint) ? stored.fingerprint : "(missing or invalid sha256)"}, extracted ${image.fingerprint}`);
@@ -419,29 +495,194 @@ function atomicList(plan: Plan) {
     renameSync(pending, plan.destination);
   } finally { rmSync(pending, { force: true }); }
 }
-async function applyPlans(plans: Plan[], options: Options, api: string, endpoint: string, start: number) {
-  const hasShown = plans.some(plan => plan.images.length > 0);
-  const client = hasShown ? await stagingClient(api) : null;
-  let uploaded = 0, skipped = 0, bytes = 0;
+async function applyPlans(plans: Plan[], options: Options, client: Client | null, endpoint: string, start: number) {
+  let uploaded = 0, skipped = 0, bytes = 0, copies = 0, copyBytes = 0;
   for (const plan of plans) {
-    for (const image of plan.images) {
-      const url = objectUrl(options, endpoint, plan.row.file, image.page);
-      const stored = await head(client!, url);
-      if (stored.exists) { compareStored(stored, plan, image); skipped++; continue; }
-      const response = await safeFetch(client!.fetch.bind(client), url, { method: "PUT", redirect: "error", body: new Uint8Array(image.body).buffer,
-        headers: { "If-None-Match": "*", "Content-Type": image.contentType, "x-amz-meta-sha256": image.fingerprint } });
-      await response.body?.cancel();
+    for (const image of [...plan.images, ...plan.copies]) {
+      const url = objectUrl(options, endpoint, plan.row.file, image.page) + (image.copy ? "." + image.copy : "");
+      if (!image.copy) {
+        const stored = await head(client!, url);
+        if (stored.exists) { compareStored(stored, plan, image); skipped++; continue; }
+      }
+      const response = await put(client!, url, new Uint8Array(image.body).buffer, image.contentType, image.fingerprint);
       if (response.status === 412) {
         const raced = await head(client!, url);
         if (!raced.exists) fail("Conditional PUT lost a race but no stored scan was found");
-        compareStored(raced, plan, image); skipped++; continue;
+        if (image.copy) adoptCopy(raced, plan, image);
+        else { compareStored(raced, plan, image); skipped++; }
+        continue;
       }
       if (!response.ok) fail(`page ${image.page}: PUT returned HTTP ${response.status}`);
-      uploaded++; bytes += image.body.length;
+      if (image.copy) { copies++; copyBytes += image.body.length; }
+      else { uploaded++; bytes += image.body.length; }
     }
+    finishList(plan, options);
     if (plan.yaml !== plan.original) atomicList(plan);
   }
-  console.log(`pages=${plans.reduce((n, plan) => n + plan.list.page_count, 0)} bytes=${bytes} uploaded=${uploaded} skipped=${skipped} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
+  console.log(`pages=${plans.reduce((n, plan) => n + plan.list.page_count, 0)} bytes=${bytes} uploaded=${uploaded} skipped=${skipped} copies=${copies} copy_bytes=${copyBytes} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
+}
+
+// All callers reach this after the endpoint, origin, fetched-main and checkout checks.
+async function bucketClient(options: Options, api: string, endpoint: string) {
+  const client = await scansClient(api, options.env);
+  if (options.env === "production") await productionProbes(client, endpoint);
+  return client;
+}
+const copyFields = [["", "sha256"], [".read", "read_sha256"], [".page", "page_sha256"], [".small", "small_sha256"]] as const;
+function fetchRecords(options: Options) {
+  return readFetchRecords({ pages: options.pages!, originals: options.originals!, missing: options.missing, only: options.only });
+}
+async function recordLists(options: Options, rows: Row[], api: string, endpoint: string) {
+  const input = fetchRecords(options);
+  const { saved } = readCopiesRecord(options.copiesRecord!, new Map(input.pages.map(page => [page.key, page])));
+  const plans = prepareLists(options, rows);
+  let heads = 0;
+  for (const plan of plans) withRow(plan.row, () => {
+    const pages = input.pages.filter(page => page.record === plan.row.file);
+    plan.list.scan = "shown"; plan.list.text = "publish";
+    plan.doc.set("scan", "shown"); plan.doc.set("text", "publish");
+    plan.list.pages = pages.map((page): PageEntry => {
+      if (!holderLink(page.url)) fail(`Invalid page holder address ${page.key}`);
+      if (input.missing.has(page.key)) return { page: page.position, holder_url: page.url, scan: "none", text: "held" };
+      const copy = saved.get(page.key), original = input.originals.get(page.key);
+      if (!copy || !original) fail(`Page has no fetched copies record ${page.key}`);
+      if (copy.holder_sha256 !== original.sha256) fail(`Copies holder digest differs from manifest ${page.key}`);
+      heads += 4;
+      return { page: page.position, holder_url: page.url, holder_sha256: original.sha256,
+        sha256: copy.sha256, read_sha256: copy.read_sha256, page_sha256: copy.page_sha256, small_sha256: copy.small_sha256 };
+    });
+    plan.list.file_sha256 = sha256(plan.list.pages.map(page => (page.holder_sha256 ?? "-") + "\n").join(""));
+    const file = new Scalar(plan.row.file); file.type = "QUOTE_DOUBLE";
+    plan.doc.set("file", file);
+    finishList(plan, options);
+  });
+  printPlan(plans, heads);
+  for (const plan of plans) {
+    const pages = input.pages.filter(page => page.record === plan.row.file);
+    console.log(`holders ${plan.row.file} first=${pages[0].key.split("/").at(-1)} last=${pages.at(-1)!.key.split("/").at(-1)}`);
+    for (const page of pages) if (input.missing.has(page.key)) console.log(`404 ${page.key}`);
+  }
+  if (!options.apply) return;
+  const client = heads ? await bucketClient(options, api, endpoint) : null;
+  // Inspect the entire batch before writing the first list; this mode never uploads.
+  for (const plan of plans) for (const page of plan.list.pages) {
+    if (effectivePage(plan.list, page).scan !== "shown") continue;
+    for (const [suffix, field] of copyFields) {
+      const stored = await head(client!, objectUrl(options, endpoint, plan.row.file, page.page) + suffix);
+      if (!stored.exists || stored.fingerprint !== page[field]) fail(`Stored copy differs ${plan.row.file}/${pageId(page.page)}${suffix}`);
+    }
+  }
+  for (const plan of plans) if (plan.yaml !== plan.original) atomicList(plan);
+}
+
+// R2's LIST response is XML: decode entities only after separating the element text.
+function xmlText(text: string) {
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, entity: string) => {
+    if (entity.startsWith("#")) return String.fromCodePoint(parseInt(entity.slice(entity[1] === "x" ? 2 : 1), entity[1] === "x" ? 16 : 10));
+    return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as Record<string, string>)[entity];
+  });
+}
+async function originalKeys(client: Client, endpoint: string) {
+  const keys = new Set<string>(), tokens = new Set<string>();
+  let token: string | undefined;
+  do {
+    const query = new URLSearchParams({ "list-type": "2" });
+    if (token !== undefined) query.set("continuation-token", token);
+    const response = await safeFetch(client.fetch.bind(client), `${endpoint}/stillalone-bluebook-originals?${query}`, { method: "GET", redirect: "error" });
+    if (!response.ok) { await response.body?.cancel(); fail(`Originals LIST returned HTTP ${response.status}`); }
+    let xml: string;
+    try { xml = await response.text(); } catch { fail("Could not read originals LIST"); }
+    if (!/<ListBucketResult(?:\s[^>]*)?>/.test(xml) || !/<\/ListBucketResult>/.test(xml)) fail("Invalid originals LIST response");
+    for (const match of xml.matchAll(/<Key>([\s\S]*?)<\/Key>/g)) {
+      const key = xmlText(match[1]);
+      if (key.startsWith("_manifest/")) continue;
+      if (keys.has(key)) fail(`Duplicate originals bucket key ${key}`);
+      keys.add(key);
+    }
+    const next = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml);
+    token = next ? xmlText(next[1]) : undefined;
+    if (!token && !/<IsTruncated>\s*false\s*<\/IsTruncated>/.test(xml)) fail("Originals LIST ended without IsTruncated false");
+    if (token !== undefined && (!token || tokens.has(token))) fail("Originals LIST repeated its continuation token");
+    if (token !== undefined) tokens.add(token);
+  } while (token !== undefined);
+  return keys;
+}
+async function originalsCheck(options: Options, main: string, api: string, endpoint: string) {
+  console.log(`index commit ${main} endpoint ${endpoint}`);
+  // A test endpoint can answer the LIST and HEADs itself, so an override never makes a deletion check.
+  const scoped = options.env === "staging" || options.only.length > 0;
+  const partial = scoped || process.env.LOAD_SCANS_R2_ENDPOINT !== undefined || process.env.LOAD_SCANS_CLOUDFLARE_API !== undefined;
+  if (partial) console.log("partial, not a deletion check");
+  const input = fetchRecords(options), failures = new Set<string>();
+  const failure = (cause: string, name: string) => failures.add(`fail ${cause} ${name}`);
+  const pages = input.pages.filter(page => !options.only.length || options.only.includes(page.record));
+  const groups = new Map<string, typeof pages>();
+  for (const page of pages) {
+    if (!groups.has(page.record)) groups.set(page.record, []);
+    groups.get(page.record)!.push(page);
+  }
+  const records = new Set(groups.keys());
+  for (const page of pages) if (!input.originals.has(page.key) && !input.missing.has(page.key)) failure("unrecorded", page.key);
+  const folder = join(options.checkout, "projects", options.project);
+  noSymlink(folder);
+  const blobs = new Map<string, string>(), names = new Set<string>();
+  for (const entry of git(options.checkout, "ls-tree", "-r", "-z", main, "--", `projects/${options.project}/`).split("\0")) {
+    if (!entry) continue;
+    const match = /^(\d+) blob ([0-9a-f]+)\t([\s\S]+)$/.exec(entry);
+    if (!match || !match[3].endsWith(".yaml")) continue;
+    const path = match[3], name = path.slice(`projects/${options.project}/`.length, -5);
+    if (match[1] !== "100644" && match[1] !== "100755") { failure("path", path); continue; }
+    if (!publicationName(name) || name.includes("/") || names.has(name.toLowerCase())) { failure("path", path); continue; }
+    names.add(name.toLowerCase()); blobs.set(name, match[2]);
+  }
+  const lists = new Map<string, PageList>();
+  for (const record of records) {
+    const blob = blobs.get(record);
+    if (!blob) continue;
+    noSymlink(join(folder, record + ".yaml"));
+    const checked = validatePageList(listPath(options.project, record), git(options.checkout, "cat-file", "blob", blob), null, true, { repository: repository(options.env) });
+    if (!checked.ok) { failure("list", `${record} ${checked.error}`); continue; }
+    lists.set(record, checked.value);
+    const expected = groups.get(record)!;
+    if (checked.value.page_count !== expected.length) failure("page-count", record);
+    const digest = sha256(expected.map(page => (input.originals.get(page.key)?.sha256 ?? "-") + "\n").join(""));
+    if (checked.value.file_sha256 !== digest) failure("file-digest", record);
+  }
+  const scans = await bucketClient(options, api, endpoint), originals = await originalsClient();
+  const keys = await originalKeys(originals, endpoint);
+  const expected = new Set(pages.filter(page => input.originals.has(page.key)).map(page => page.key));
+  for (const key of keys) {
+    if (scoped && !records.has(key.split("/")[1])) continue;
+    if (!expected.has(key)) failure("extra-original", key);
+  }
+  for (const key of expected) if (!keys.has(key)) failure("missing-original", key);
+  for (const page of pages) {
+    const list = lists.get(page.record), entry = list?.pages.find(entry => entry.page === page.position);
+    const name = `${page.record}/${pageId(page.position)}`, original = input.originals.get(page.key);
+    if (input.missing.has(page.key)) {
+      console.log(`404 ${page.key}`);
+      if (!list || !entry || !holderLink(page.url) || effectivePage(list, entry).scan !== "none" || effectivePage(list, entry).text !== "held" || entry.holder_url !== page.url || entry.holder_sha256 !== undefined || copyFields.some(([, field]) => entry[field] !== undefined)) failure("404", name);
+      continue;
+    }
+    if (!original) continue;
+    if (!list || !entry) { failure("missing-list", name); continue; }
+    if (effectivePage(list, entry).scan !== "shown") { failure("shown", name); continue; }
+    if (!holderLink(page.url) || entry.holder_url !== page.url) failure("holder-url", name);
+    if (entry.holder_sha256 !== original.sha256) failure("holder-digest", name);
+    for (const [suffix, field] of copyFields) {
+      if (!entry[field]) { failure("digest", name + suffix); continue; }
+      try {
+        const stored = await head(scans, objectUrl(options, endpoint, page.record, page.position) + suffix);
+        if (!stored.exists || stored.fingerprint !== entry[field] || stored.holderFingerprint !== original.sha256) failure("copy", name + suffix);
+      } catch (error) {
+        if (!(error instanceof LoaderError)) throw error;
+        failure("copy", name + suffix);
+      }
+    }
+  }
+  for (const message of failures) console.log(message);
+  console.log(`originals check: ${failures.size ? "FAIL" : partial ? "PARTIAL" : "PASS"}`);
+  if (failures.size || partial) process.exitCode = 1;
 }
 
 // Like scripts/pool.ts: inline values safely, then pass one read-only statement to wrangler.
@@ -484,7 +725,7 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
   // Each refusal carries its time, so a refusal older than the merge being checked can be told apart.
   const refusals = query<{ path: string; reason: string; at: number }>(`SELECT detail ->> '$.path' AS path, detail ->> '$.reason' AS reason, at FROM events WHERE kind = 'registry' AND collection = ${projectValue} AND action = 'refused' ORDER BY id`);
   for (const refusal of refusals) console.log(`refused ${refusal.path} ${refusal.reason} ${refusal.at}`);
-  if (!options.inventory) return;
+  if (!options.inventory && !options.pages) return;
 
   const failures = new Set<string>();
   const failure = (cause: string, name: string) => failures.add(`fail ${cause} ${name}`);
@@ -532,13 +773,16 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
   console.log(`pages physical=${units.length} held=${units.filter(unit => unit.text_use === "held").length} readable=${readableCount} documents=${documents.size}`);
   if (!readableCount) failure("unreadable", options.project);
 
-  const shown = [...lists.values()].flatMap(list => list.pages.filter(page => effectivePage(list, page).scan === "shown").map(page => ({ file: list.file, page: page.page, fingerprint: page.sha256 })));
+  const shown = [...lists.values()].flatMap(list => list.pages.filter(page => effectivePage(list, page).scan === "shown").map(page => ({ file: list.file, page: page.page, fingerprint: page.sha256, readFingerprint: page.read_sha256 })));
   if (state === "approved" && shown.length) {
-    if (options.env === "production") fail(productionRefusal);
-    const client = await stagingClient(api);
+    const client = await bucketClient(options, api, endpoint);
     for (const page of shown) {
       const stored = await head(client, objectUrl(options, endpoint, page.file, page.page));
       if (!stored.exists || stored.fingerprint !== page.fingerprint) failure("scan", `${page.file}/${pageId(page.page)}`);
+      if (page.readFingerprint) {
+        const read = await head(client, objectUrl(options, endpoint, page.file, page.page) + ".read");
+        if (!read.exists || read.fingerprint !== page.readFingerprint) failure("read", `${page.file}/${pageId(page.page)}`);
+      }
     }
   }
   for (const message of failures) console.log(message);
@@ -547,14 +791,27 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
 }
 
 async function run() {
+  if (process.argv.slice(2).some(arg => arg === "--copies" || arg.startsWith("--copies="))) { await runCopies(process.argv.slice(2)); return; }
   const start = performance.now(), options = argumentsForRun();
   const { api, endpoint } = checkTarget(options);
   const main = checkCheckout(options.checkout);
+  if (options.originalsCheck) {
+    try {
+      checkChanges(options, []);
+      await originalsCheck(options, main, api, endpoint);
+    } catch (error) {
+      if (!(error instanceof LoaderError)) throw error;
+      console.log(`fail input ${error.message}`);
+      console.log("originals check: FAIL");
+      process.exitCode = 1;
+    }
+    return;
+  }
   const rows = inventoryRows(options);
   checkChanges(options, rows);
   if (options.ready) { await readyStatus(options, rows, main, api, endpoint); return; }
+  if (options.pages) { await recordLists(options, rows, api, endpoint); return; }
   const plans = prepareLists(options, rows);
-  if (options.apply && options.env === "production" && plans.some(plan => plan.shown)) fail(productionRefusal);
   const dir = mkdtempSync(join(tmpdir(), "load-scans-"));
   try {
     for (const plan of plans) {
@@ -564,13 +821,18 @@ async function run() {
     }
     for (const plan of plans) finishList(plan, options);
     renderChecks(plans, options);
+    const client = options.apply && plans.some(plan => plan.images.length > 0) ? await bucketClient(options, api, endpoint) : null;
+    await displayCopies(plans, options, dir, client, endpoint);
+    for (const plan of plans) finishList(plan, options);
     printPlan(plans);
     if (!options.apply) return;
-    await applyPlans(plans, options, api, endpoint, start);
+    await applyPlans(plans, options, client, endpoint, start);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-try { await run(); }
-catch (error) {
-  console.error(error instanceof LoaderError ? error.message : "Could not complete scan loading");
-  process.exitCode = 1;
+if (import.meta.main) {
+  try { await run(); }
+  catch (error) {
+    console.error(error instanceof LoaderError ? error.message : "Could not complete scan loading");
+    process.exitCode = 1;
+  }
 }

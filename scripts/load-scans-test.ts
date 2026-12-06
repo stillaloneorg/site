@@ -1,21 +1,61 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
 import { test } from "node:test";
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
 import { effectivePage, validatePageList } from "../src/registry/validate.ts";
 import { editDatabase, file, fixture, fixturePdf, header, jpeg, listPath, objectPrefix, pageList, ready,
   readyDatabase, root, sha256, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
 
-test("The production bucket stays empty during the slice", async t => {
+test("A production apply with a shown page asks for the production credential only", async t => {
   const f = await fixture(t, "production", "sample-collection");
-  const result = await f.run();
-  assert.equal(result.code, 1);
-  assert.equal(result.stderr, "No production scan token exists before the launch rehearsal.\n");
-  assert.equal(result.stdout, "");
+  ok(await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }], ["--apply"]));
+  assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/prod/site\n");
+  assert.equal(f.requests[0], "GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify");
+  const paths = [f.key("shown"), f.key("shown") + ".page", f.key("shown") + ".small"];
+  assert.deepEqual(f.requests.filter(r => r.startsWith("PUT ")).sort(), paths.map(path => "PUT " + path).sort());
+  assert.deepEqual(f.requests.slice(1, 3), ["HEAD /stillalone-scans-staging", "HEAD /stillalone-scans-production"]);
+  assert.ok(f.requests.slice(3).every(r => /^(HEAD|PUT) \/stillalone-scans-production\/scans\//.test(r)));
+});
+
+test("Staging asks for the staging credential only", async t => {
+  const f = await fixture(t);
+  ok(await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }], ["--apply"]));
+  assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/staging/site\n");
+});
+
+test("A production dry run and a production link-only list read no credential", async t => {
+  const f = await fixture(t, "production", "sample-collection");
+  ok(await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }]));
   assert.equal(existsSync(f.marker), false);
   assert.deepEqual(f.requests, []);
+  assert.equal(existsSync(join(f.checkout, f.path("shown"))), false);
+  ok(await f.batch([{ file: "links", pages: 1 }], ["--scan", "holder_link", "--apply"]));
+  assert.equal(existsSync(f.marker), false);
+  assert.deepEqual(f.requests, []);
+});
+
+test("A missing production credential stops before any request", async t => {
+  const f = await fixture(t, "production", "sample-collection");
+  writeFileSync(join(f.dir, "cred"), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$TMPDIR/cred-ran"\nexit 1\n', { mode: 0o755 });
+  const before = readdirSync(f.checkout).filter(name => name !== ".git");
+  const result = await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }], ["--apply"]);
+  assert.equal(result.code, 1);
+  assert.equal(result.stderr, "Could not read the production R2 credential\n");
+  assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/prod/site\n");
+  assert.deepEqual(f.requests, []);
+  assert.deepEqual(readdirSync(f.checkout).filter(name => name !== ".git"), before);
+});
+
+test("An inactive production credential stops before any bucket request", async t => {
+  const f = await fixture(t, "production", "sample-collection");
+  f.verification.status = "disabled";
+  const result = await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }], ["--apply"]);
+  assert.equal(result.code, 1);
+  assert.equal(result.stderr, "Production token verification did not return an active token id\n");
+  assert.deepEqual(f.requests, ["GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify"]);
 });
 
 test("Endpoint overrides outside loopback stop before checkout or credential access", t => {
@@ -103,7 +143,7 @@ test("A reload uploads nothing", async t => {
   const f = await fixture(t);
   const first = await f.run();
   assert.equal(first.code, 0, first.stderr);
-  assert.equal(f.requests.filter(r => r.startsWith("PUT ")).length, 2);
+  assert.equal(f.requests.filter(r => r.startsWith("PUT ")).length, 6);
   const yaml = readFileSync(f.listFile, "utf8");
   const list = validatePageList(listPath, yaml, null, true, { repository: "stillaloneorg/index-staging" });
   assert.ok(list.ok, JSON.stringify(list));
@@ -115,7 +155,9 @@ test("A reload uploads nothing", async t => {
     const stored = f.objects.get(objectPrefix + "00" + (index + 1))!;
     assert.equal(stored.contentType, type);
     assert.equal(stored.hash, sha256(stored.body));
-    assert.deepEqual(list.value.pages[index], { page: index + 1, sha256: stored.hash });
+    assert.deepEqual(list.value.pages[index], { page: index + 1, sha256: stored.hash,
+      page_sha256: f.objects.get(f.key(file, index + 1) + ".page")!.hash,
+      small_sha256: f.objects.get(f.key(file, index + 1) + ".small")!.hash });
   }
   f.publishList();
   f.requests.length = 0;
@@ -123,7 +165,7 @@ test("A reload uploads nothing", async t => {
   assert.equal(second.code, 0, second.stderr);
   assert.match(second.stdout, /uploaded=0 skipped=2/);
   assert.equal(f.requests.filter(r => r.startsWith("PUT ")).length, 0);
-  assert.equal(f.requests.filter(r => r.startsWith("HEAD ")).length, 2);
+  assert.equal(f.requests.filter(r => r.startsWith("HEAD ")).length, 6);
   assert.equal(f.requests.filter(r => r === "GET /holder.pdf").length, 1);
   assert.equal(readFileSync(f.listFile, "utf8"), yaml);
 });
@@ -150,6 +192,160 @@ test("The stored JPEG is byte-identical to the embedded stream", async t => {
   const result = await f.run();
   assert.equal(result.code, 0, result.stderr);
   assert.deepEqual(f.objects.get(objectPrefix + "001")?.body, jpeg);
+});
+
+function jpegWidth(body: Buffer) {
+  assert.equal(body.readUInt16BE(0), 0xffd8);
+  for (let offset = 2; offset < body.length;) {
+    assert.equal(body[offset], 0xff);
+    const marker = body[offset + 1];
+    if (marker === 0xc0) return body.readUInt16BE(offset + 7);
+    if (marker === 0xda || marker === 0xd9) break;
+    offset += 2 + body.readUInt16BE(offset + 2);
+  }
+  assert.fail("JPEG has no SOF0 header");
+}
+
+test("A first load writes JPEG display copies and their own fingerprints", async t => {
+  const f = await fixture(t);
+  const result = await f.run();
+  assert.equal(result.code, 0, result.stderr);
+  const list = validList(f, file);
+  assert.equal(f.objects.size, 6);
+  let bytes = 0;
+  for (const entry of list.pages) {
+    const key = f.key(file, entry.page);
+    const original = f.objects.get(key)!;
+    assert.equal(entry.sha256, sha256(original.body));
+    for (const [size, width, field] of [["page", 1000, "page_sha256"], ["small", 240, "small_sha256"]] as const) {
+      const copy = f.objects.get(key + "." + size)!;
+      assert.equal(copy.contentType, "image/jpeg");
+      assert.equal(jpegWidth(copy.body), width);
+      assert.equal(copy.hash, sha256(copy.body));
+      assert.equal(entry[field], copy.hash);
+      assert.notEqual(copy.hash, original.hash);
+      bytes += copy.body.length;
+    }
+  }
+  assert.match(result.stdout, new RegExp(`copies=4 copy_bytes=${bytes}\\b`));
+  assert.ok(f.conditionals.every(value => value === "*"));
+  f.publishList();
+  const rows = [{ file: "single-jpeg", source: f.source("single.jpg", jpeg) },
+    { file: "single-png", source: f.source("single.png", extractedPng(f)) }];
+  const singles = await f.batch(rows, ["--apply"]);
+  ok(singles);
+  for (const row of rows) {
+    const entry = validList(f, row.file).pages[0];
+    for (const [size, width, field] of [["page", 1000, "page_sha256"], ["small", 240, "small_sha256"]] as const) {
+      const copy = f.objects.get(f.key(row.file) + "." + size)!;
+      assert.equal(jpegWidth(copy.body), width);
+      assert.equal(entry[field], sha256(copy.body));
+    }
+  }
+});
+
+test("Existing display copies supply their stored digests without rendering", async t => {
+  const f = await fixture(t);
+  for (const page of [1, 2]) {
+    for (const size of ["page", "small"]) {
+      const body = Buffer.concat([jpeg, Buffer.from(`stored ${page} ${size}`)]);
+      f.objects.set(f.key(file, page) + "." + size, { body, hash: sha256(body), contentType: "image/jpeg" });
+    }
+  }
+  // Any attempt to render a stored copy fails, including on the first list creation.
+  writeFileSync(join(f.dir, "pdftoppm"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const first = await f.run();
+  assert.equal(first.code, 0, first.stderr);
+  const yaml = readFileSync(f.listFile, "utf8");
+  for (const entry of validList(f, file).pages) {
+    const key = f.key(file, entry.page);
+    assert.equal(entry.page_sha256, f.objects.get(key + ".page")!.hash);
+    assert.equal(entry.small_sha256, f.objects.get(key + ".small")!.hash);
+  }
+  assert.equal(f.requests.some(r => r.startsWith("PUT ") && /\.(page|small)$/.test(r)), false);
+  f.publishList();
+  f.requests.length = 0;
+  const reload = await f.run();
+  assert.equal(reload.code, 0, reload.stderr);
+  assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
+  assert.equal(readFileSync(f.listFile, "utf8"), yaml);
+});
+
+test("A stored display copy differing from the list stops before uploads or a list write", async t => {
+  for (const size of ["page", "small"]) {
+    const f = await fixture(t);
+    const first = await f.run();
+    assert.equal(first.code, 0, first.stderr);
+    const yaml = readFileSync(f.listFile, "utf8");
+    const expected = parse(yaml).pages[1][size + "_sha256"];
+    f.publishList();
+    const key = f.key(file, 2) + "." + size;
+    const changed = { body: jpeg, hash: sha256(jpeg), contentType: "image/jpeg" };
+    f.objects.set(key, changed);
+    // The earlier page needs uploads, but a later copy mismatch must stop all writes.
+    for (const suffix of ["", ".page", ".small"]) f.objects.delete(f.key(file, 1) + suffix);
+    f.requests.length = 0;
+    const result = await f.run();
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr.trim(), `page 2: stored ${size} copy ${changed.hash}, list ${expected}`);
+    assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
+    assert.deepEqual(f.objects.get(key), changed);
+    assert.equal(readFileSync(f.listFile, "utf8"), yaml);
+  }
+});
+
+test("A stored display copy without sha256 metadata stops without writing a list", async t => {
+  for (const size of ["page", "small"]) {
+    const f = await fixture(t);
+    f.objects.set(f.key(file, 2) + "." + size, { body: jpeg, hash: "", contentType: "image/jpeg" });
+    const result = await f.run();
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr.trim(), `page 2: stored ${size} copy has no sha256 metadata`);
+    assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
+    assert.equal(existsSync(f.listFile), false);
+  }
+});
+
+test("Unshown and held pages carry no display-copy digests or copy requests", async t => {
+  const f = await fixture(t);
+  const pdf = fixturePdf([1, 2, 3, 4]);
+  f.write(f.path(), stringify({ file, holder_url: "https://holder.invalid/file", file_sha256: sha256(pdf),
+    page_count: 4, scan: "shown", text: "publish", pages: [{ page: 1, sha256: sha256("original") },
+      { page: 2, scan: "holder_link" }, { page: 3, scan: "none" },
+      { page: 4, text: "held", sha256: sha256("original"), page_sha256: sha256("page"), small_sha256: sha256("small") }] }));
+  f.publishList();
+  const result = await f.batch([{ file, source: f.source("rights.pdf", pdf), pages: 4 }], ["--apply"]);
+  ok(result);
+  const list = validList(f, file);
+  assert.equal(f.objects.size, 3);
+  for (const entry of list.pages.slice(1)) {
+    assert.equal(entry.page_sha256, undefined);
+    assert.equal(entry.small_sha256, undefined);
+    assert.equal(f.requests.some(r => r.endsWith(f.key(file, entry.page)) || r.includes(f.key(file, entry.page) + ".")), false);
+  }
+  assert.deepEqual(list.pages[1], { page: 2, scan: "holder_link" });
+  assert.deepEqual(list.pages[2], { page: 3, scan: "none" });
+  assert.deepEqual(list.pages[3], { page: 4, text: "held", scan: "none" });
+});
+
+test("A raced display copy adopts the stored digest and reload uploads nothing", async t => {
+  const f = await fixture(t);
+  for (const size of ["page", "small"]) f.races.add(f.key() + "." + size);
+  const first = await f.run();
+  ok(first);
+  const yaml = readFileSync(f.listFile, "utf8");
+  for (const size of ["page", "small"] as const) {
+    assert.equal(f.requests.filter(r => r === "HEAD " + f.key() + "." + size).length, 2);
+    assert.equal(f.list().pages[0][`${size}_sha256`], f.objects.get(f.key() + "." + size)!.hash);
+  }
+  assert.match(first.stdout, /copies=2 copy_bytes=\d+ seconds=/);
+  assert.ok(f.conditionals.every(value => value === "*"));
+  f.publishList();
+  f.requests.length = 0;
+  const reload = await f.run();
+  ok(reload);
+  assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
+  assert.equal(readFileSync(f.listFile, "utf8"), yaml);
 });
 
 function ok(result: Result) { assert.equal(result.code, 0, result.stderr); }
@@ -183,8 +379,9 @@ test("A batch is priced before anything is sent", async t => {
   f.cleanDryRun(before);
   ok(result);
   for (const expected of ["lists new=2 changed=0 unchanged=0", "pages shown=2 holder_link=0 none=3 publish=2 held=3",
-    `upload pages=2 bytes=${2 * jpeg.length}`, "requests head=4 put=2", "link-only held pages=3",
+    "requests head=12 put=6", "link-only held pages=3",
     "repeated pair p2 = pair p1", `write ${f.path("pair")}`, `write ${f.path("held")}`]) line(result, expected);
+  assert.match(result.stdout, new RegExp(`^upload pages=2 bytes=${2 * jpeg.length} copies=4 copy_bytes=[1-9]\\d*$`, "m"));
   assert.equal(existsSync(join(f.checkout, f.path("pair"))), false);
 });
 
@@ -196,9 +393,9 @@ test("A single-file dry run downloads only the holder and removes its temporary 
   ok(result);
   line(result, "lists new=1 changed=0 unchanged=0");
   line(result, "pages shown=2 holder_link=0 none=0 publish=2 held=0");
-  line(result, "requests head=4 put=2");
+  line(result, "requests head=12 put=6");
   line(result, `write ${listPath}`);
-  assert.match(result.stdout, /^upload pages=2 bytes=\d+$/m);
+  assert.match(result.stdout, /^upload pages=2 bytes=\d+ copies=4 copy_bytes=[1-9]\d*$/m);
 });
 
 test("Apply checks the last row before sending the first page", async t => {
@@ -239,14 +436,15 @@ test("All supported origin URL spellings target the staging repository", async t
   }
 });
 
-test("Production scans stay refused", async t => {
+test("A production opening check asks for the production credential only", async t => {
   const f = await fixture(t, "production", "sample-collection");
-  const result = await f.batch([{ file: "links", pages: 2, held: "1-2" }, { file: "shown", source: f.source("shown.pdf") }], ["--apply"]);
-  assert.equal(result.code, 1);
-  assert.equal(result.stderr, "No production scan token exists before the launch rehearsal.\n");
-  assert.equal(existsSync(f.marker), false);
-  assert.deepEqual(f.requests, []);
-  assert.equal(existsSync(join(f.checkout, f.path("links"))), false);
+  readyDatabase(f, [pageList("shown", "shown", 2), pageList("links")]);
+  const result = await ready(f, f.inventory([{ file: "shown", pages: 2 }, { file: "links", pages: 1 }]));
+  ok(result);
+  line(result, "opening check: PASS");
+  assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/prod/site\n");
+  assert.deepEqual(f.requests, ["GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify",
+    "HEAD /stillalone-scans-staging", "HEAD /stillalone-scans-production", "HEAD " + f.key("shown", 1), "HEAD " + f.key("shown", 2)]);
 });
 
 test("A link-only list", async t => {
@@ -389,12 +587,16 @@ test("Single JPEG and PNG files are stored byte for byte", async t => {
     const list = validList(f, row.file);
     assert.equal(list.page_count, 1);
     assert.equal(list.file_sha256, sha256(bytes));
-    assert.deepEqual(list.pages, [{ page: 1, sha256: sha256(bytes) }]);
+    const pageDigest = sha256(f.objects.get(f.key(row.file) + ".page")!.body);
+    const smallDigest = sha256(f.objects.get(f.key(row.file) + ".small")!.body);
+    assert.match(list.pages[0].page_sha256!, /^[0-9a-f]{64}$/);
+    assert.match(list.pages[0].small_sha256!, /^[0-9a-f]{64}$/);
+    assert.deepEqual(list.pages, [{ page: 1, sha256: sha256(bytes), page_sha256: pageDigest, small_sha256: smallDigest }]);
     assert.deepEqual(f.objects.get(f.key(row.file)), { body: bytes, hash: sha256(bytes), contentType: row.file === "png" ? "image/png" : "image/jpeg" });
   }
-  assert.deepEqual(f.conditionals, ["*", "*", "*"]);
+  assert.deepEqual(f.conditionals, Array(9).fill("*"));
   assert.doesNotMatch(result.stdout, /^flagged /m);
-  assert.match(result.stdout.trimEnd().split("\n").at(-1)!, /^pages=3 bytes=\d+ uploaded=3 skipped=0 seconds=\d+(?:\.\d+)?$/);
+  assert.match(result.stdout.trimEnd().split("\n").at(-1)!, /^pages=3 bytes=\d+ uploaded=3 skipped=0 copies=6 copy_bytes=\d+ seconds=\d+(?:\.\d+)?$/);
 });
 
 test("PURSUE release names preserve both copies of holder id X", async t => {
@@ -405,7 +607,7 @@ test("PURSUE release names preserve both copies of holder id X", async t => {
   ok(result);
   assert.equal(validList(f, "r03-X").page_count, 1);
   assert.equal(validList(f, "r04-X").page_count, 2);
-  assert.equal(f.objects.size, 3);
+  assert.equal(f.objects.size, 9);
   line(result, "repeated r04-X p1 = r03-X p1");
   assert.match(result.stdout, /^pages=3 .*uploaded=3 skipped=0 /m);
 });
@@ -428,7 +630,7 @@ test("Denmark repeats remain ordinary pages in both parts", async t => {
     assert.equal(entry.sha256, a.pages[entry.page + 79].sha256);
     assert.deepEqual(effectivePage(b, entry), { scan: "shown", text: "publish" });
   }
-  assert.equal(f.objects.size, 100);
+  assert.equal(f.objects.size, 300);
 });
 
 test("A box drawn over the image", async t => {
@@ -484,11 +686,14 @@ test("Existing YAML defaults exceptions and comments survive repeated holds", as
   const result = await f.batch([row], ["--scan", "none", "--text", "held", "--apply"]);
   ok(result);
   const saved = readFileSync(join(f.checkout, f.path("existing")), "utf8");
-  assert.equal(saved, original + "    text: held\n");
+  const pageDigest = sha256(f.objects.get(f.key("existing") + ".page")!.body);
+  const smallDigest = sha256(f.objects.get(f.key("existing") + ".small")!.body);
+  assert.equal(saved, original.replace(`    sha256: ${sha256(jpeg)}\n`,
+    `    sha256: ${sha256(jpeg)}\n    page_sha256: ${pageDigest}\n    small_sha256: ${smallDigest}\n`) + "    text: held\n");
   const list = validList(f, "existing");
   assert.equal(list.scan, "holder_link");
   assert.equal(list.text, "publish");
-  assert.deepEqual(list.pages[0], { page: 1, scan: "shown", sha256: sha256(jpeg) });
+  assert.deepEqual(list.pages[0], { page: 1, scan: "shown", sha256: sha256(jpeg), page_sha256: pageDigest, small_sha256: smallDigest });
   assert.deepEqual(effectivePage(list, list.pages[1]), { scan: "holder_link", text: "held" });
   f.requests.length = 0;
   const repeated = await f.batch([row], ["--scan", "shown", "--text", "held", "--apply"]);
@@ -508,7 +713,7 @@ test("A held range on a shown file never uploads its held pages", async t => {
     assert.deepEqual(effectivePage(list, entry), { scan: entry.page === 3 ? "shown" : "none", text: entry.page === 3 ? "publish" : "held" });
     if (entry.page !== 3) assert.equal(entry.sha256, undefined);
   }
-  assert.deepEqual([...f.objects.keys()], [f.key("held", 3)]);
+  assert.deepEqual([...f.objects.keys()], [f.key("held", 3), f.key("held", 3) + ".page", f.key("held", 3) + ".small"]);
   const again = await f.batch(rows, ["--apply"]);
   ok(again);
   assert.deepEqual(f.list("held"), list);
@@ -547,9 +752,11 @@ test("A conditional PUT race is checked again and counted as stored", async t =>
   f.races.add(f.key("race"));
   const result = await f.batch([{ file: "race", source: f.source("race.jpg", jpeg) }], ["--apply"]);
   ok(result);
-  assert.deepEqual(f.requests.filter(r => /^(HEAD|PUT) /.test(r)), ["HEAD " + f.key("race"), "PUT " + f.key("race"), "HEAD " + f.key("race")]);
-  assert.deepEqual(f.conditionals, ["*"]);
-  assert.match(result.stdout, /^pages=1 bytes=0 uploaded=0 skipped=1 seconds=/m);
+  assert.deepEqual(f.requests.filter(r => /^(HEAD|PUT) /.test(r)), ["HEAD " + f.key("race") + ".page", "HEAD " + f.key("race") + ".small",
+    "HEAD " + f.key("race"), "PUT " + f.key("race"), "HEAD " + f.key("race"),
+    "PUT " + f.key("race") + ".page", "PUT " + f.key("race") + ".small"]);
+  assert.deepEqual(f.conditionals, ["*", "*", "*"]);
+  assert.match(result.stdout, /^pages=1 bytes=0 uploaded=0 skipped=1 copies=2 copy_bytes=\d+ seconds=/m);
   validList(f, "race");
 });
 
@@ -568,8 +775,9 @@ test("An interrupted batch is repeated", async t => {
   ok(repeated);
   validList(f, "first");
   validList(f, "second");
-  assert.deepEqual(f.requests.filter(r => r.startsWith("PUT ")), ["PUT " + f.key("second")]);
-  assert.match(repeated.stdout, /^pages=2 .*uploaded=1 skipped=1 seconds=/m);
+  assert.deepEqual(f.requests.filter(r => r.startsWith("PUT ")), ["PUT " + f.key("second"),
+    "PUT " + f.key("second") + ".page", "PUT " + f.key("second") + ".small"]);
+  assert.match(repeated.stdout, /^pages=2 .*uploaded=1 skipped=1 copies=2 copy_bytes=\d+ seconds=/m);
 });
 
 test("Other uncommitted changes and a freshly fetched main ahead stop loading", async t => {
@@ -799,7 +1007,14 @@ test("Ready accepts 400 inventory rows without credentials or bucket requests", 
 
 test("Dry-run list counts distinguish new changed and unchanged files", async t => {
   const f = await fixture(t);
-  for (const name of ["unchanged", "changed"]) f.write(f.path(name), stringify(pageList(name, "shown")));
+  const require = createRequire(import.meta.url);
+  const sharp = createRequire(require.resolve("wrangler"))("sharp");
+  const unchanged = pageList("unchanged", "shown");
+  for (const [field, width] of [["page_sha256", 1000], ["small_sha256", 240]] as const) {
+    unchanged.pages[0][field] = sha256(await sharp(jpeg).flatten({ background: "#ffffff" }).resize({ width }).jpeg({ quality: 80 }).toBuffer());
+  }
+  f.write(f.path("unchanged"), stringify(unchanged));
+  f.write(f.path("changed"), stringify(pageList("changed", "shown")));
   f.commit();
   const source = f.source("same.jpg", jpeg);
   const result = await f.batch([{ file: "unchanged", source, pages: 1 },
@@ -811,4 +1026,17 @@ test("Dry-run list counts distinguish new changed and unchanged files", async t 
   line(result, `write ${f.path("changed")}`);
   line(result, `write ${f.path("new")}`);
   assert.equal(result.stdout.split("\n").includes(`write ${f.path("unchanged")}`), false);
+});
+
+// Mutations: remove delete entry.read_sha256 from applyHolds; omit read_sha256 from finishList's key loop.
+test("Holding a shown page removes its reading and display digests and preserves a valid list", async t => {
+  const f = await fixture(t);
+  const list = pageList("read-copy", "shown");
+  Object.assign(list.pages[0], { read_sha256: sha256("read"), page_sha256: sha256("page"), small_sha256: sha256("small") });
+  f.write(f.path(list.file), stringify(list)); f.commit();
+  ok(await f.batch([{ file: list.file, pages: 1, held: "1" }], ["--apply"]));
+  const held = validList(f, list.file);
+  assert.deepEqual(held.pages, [{ page: 1, scan: "none", text: "held" }]);
+  assert.deepEqual(f.requests, []);
+  assert.equal(existsSync(f.marker), false);
 });

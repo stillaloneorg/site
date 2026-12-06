@@ -1,4 +1,6 @@
 import type { Context } from "hono";
+import { readContestSlots } from "../contests/read";
+import { ContestClose, ContestSlotCard, contestPhase, contestUrl } from "../contests/page";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import { now, type AccountEnv } from "../accounts/session";
@@ -10,9 +12,12 @@ import { deskPaused } from "../desk/safeguards";
 import { readPublication } from "../pages/status";
 import { buildBoards, leader, readBoards, type Entry } from "../rankings/board";
 import benchmark from "../benchmark/data.json";
+import { latestSupporters } from "../support/money";
+import { supporters, type Supporter } from "../support/supporters";
 import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { descriptions, webSite } from "../discovery/site";
 
 const gap = "Not available right now";
 const unavailable = "Not available yet";
@@ -73,7 +78,7 @@ async function readLive(db: D1Database, at: number): Promise<LiveReading[] | nul
   } catch { return null; }
 }
 const feedSql = `SELECT g.id, g.at, g.person, e.agent, g.work, p.handle,
-  CASE WHEN u.reading_b = g.source THEN 'Second' ELSE 'First' END AS role,
+  CASE WHEN u.reading_c = g.source THEN 'Third' WHEN u.reading_b = g.source THEN 'Second' ELSE 'First' END AS role,
   coalesce(u.document, lu.document, e.document) AS document
 FROM ledger g JOIN people p ON p.id = g.person JOIN events e ON e.id = g.source
 LEFT JOIN units u ON u.id = g.unit LEFT JOIN lines ln ON g.work = 'settling' AND ln.id = g.unit
@@ -135,6 +140,13 @@ const median = medians.length ? medians.length % 2 ? medians[middle] : (medians[
 function NA({ text = unavailable }: { text?: string }) { return <p class="na">{text}</p>; }
 function Fill({ text = unavailable, left = false, style }: { text?: string; left?: boolean; style?: string }) {
   return <div class={"na-fill" + (left ? " na-left" : "")} style={style}><NA text={text} /></div>;
+}
+export function SupportBlock({ list }: { list: readonly Supporter[] }) {
+  const latest = latestSupporters(list);
+  return <div class="support"><h3>Support</h3><p>Paid for by its founder and by donations. No advertising, nothing for sale.</p>
+    <div class="btns"><a class="btn btn-primary" href="/support#give">Donate</a><a class="btn btn-outline" href="/support#underwrite">Become a sponsor</a></div>
+    {latest.length ? <ul class="sponsors">{latest.map(({ name, date }) => <li>{name ?? "anonymous"}<span>{date}</span></li>)}</ul> : <p>No supporters listed yet.</p>}
+  </div>;
 }
 function Arrow({ href, children, title, style }: { href: string; children: Child; title?: string; style?: string }) {
   return <a class="link-arrow" href={href} title={title} style={style}>{children}</a>;
@@ -228,7 +240,7 @@ function Card({ project, counts, at }: { project: Project; counts: Counts | null
     {isNew(project.opened, at) && <span class="chip chip-new">new</span>}
   </div><div class="card-body"><h4 class="card-name">{project.data.title ?? project.id}</h4>
     <p class="card-src">{sourceLine(project)}{project.data.holder_units && ` · ${project.data.holder_units}`}</p>
-    <div class="card-foot"><p class="card-live">{typeof counts?.lines_open === "number" ? <><b>{n(counts.lines_open)}</b> {counts.lines_open === 1 ? "line waiting" : "lines waiting"}</> : gap}<br />
+    <div class="card-foot"><p class="card-live">{typeof counts?.lines_waiting === "number" ? <><b>{n(counts.lines_waiting)}</b> {counts.lines_waiting === 1 ? "line waiting" : "lines waiting"}</> : gap}<br />
       {typeof counts?.pages_to_read === "number" ? <><b>{n(counts.pages_to_read)}</b> {counts.pages_to_read === 1 ? "page to read" : "pages to read"}</> : gap}</p>
       <a class="btn btn-primary btn-sm" href={joinHref(project.id)}>Join</a></div></div></article>;
 }
@@ -260,7 +272,7 @@ function CollectionRow({ project, counts }: { project: Project; counts: Counts |
     <td class="c-size">{sizes.join(" · ")}<span>{languageName(project.data.language ?? "")}{counts?.pages_scan_shown === 0 && " · text only"}</span></td>
     {([['Read once', 'pages_read_once'], ['Read twice', 'pages_read_twice'], ['Settled', 'pages_settled'], ['Translated', 'pages_translated']] as const)
       .map(([label, field]) => <Progress label={label} value={counts?.[field] ?? null} total={counts?.pages_known ?? null} english={label === "Translated" && isEnglish(project.data.language)} />)}
-    <td class="c-wait" data-label="Lines waiting">{typeof counts?.lines_open === "number" ? <span class="waiting">{n(counts.lines_open)}</span> : <NA text={gap} />}</td>
+    <td class="c-wait" data-label="Lines waiting">{typeof counts?.lines_waiting === "number" ? <span class="waiting">{n(counts.lines_waiting)}</span> : <NA text={gap} />}</td>
     <td class="c-join"><a class="btn btn-outline btn-sm" href={joinHref(project.id)}>Join</a></td></tr>;
 }
 function Grid({ width, height, left, right, top, bottom, max, ticks }: { width: number; height: number;
@@ -333,7 +345,7 @@ function DailyChart({ hours, at }: { hours: Hour[] | null; at: number }) {
 function leaderUnits(entry: Entry, track: string) {
   if (track === "reading") return words(entry.units.reading ?? 0, "page");
   if (track === "settling") return words(entry.units.settling ?? 0, "line");
-  return ([['translation', 'translation'], ['arbitration', 'arbitration'], ['bilingual_passage', 'bilingual passage']] as const)
+  return ([['translation', 'translation'], ['arbitration', 'arbitration'], ['bilingual_passage', 'bilingual passage'], ['flag_check', 'flag check']] as const)
     .filter(([kind]) => (entry.units[kind] ?? 0) > 0).map(([kind, word]) => words(entry.units[kind]!, word)).join(" · ");
 }
 function People({ boards }: { boards: ReturnType<typeof buildBoards> | null }) {
@@ -364,9 +376,9 @@ export async function home(c: Context<AccountEnv>) {
   let publication: Awaited<ReturnType<typeof readPublication>> | null = null;
   try { publication = await readPublication(db, fields); } catch { /* Leave published figures as gaps. */ }
   const value = (field: typeof fields[number]) => publication?.values[field] ?? null;
-  const [projects, collections, hours, ticket, readings, feed, keptBoards] = await Promise.all([
+  const [projects, collections, hours, ticket, readings, feed, keptBoards, contests] = await Promise.all([
     readProjects(db), readCollectionTotals(db, at), readHours(db, at, 744),
-    readTicket(db, at), readLive(db, at), readFeed(db, at), readBoards(db, at),
+    readTicket(db, at), readLive(db, at), readFeed(db, at), readBoards(db, at), readContestSlots(db),
   ]);
   const boards = keptBoards ? buildBoards(keptBoards, { view: "people", period: "month", collection: null }) : null;
   const counts = (id: string) => {
@@ -388,9 +400,10 @@ export async function home(c: Context<AccountEnv>) {
     { label: "Finished", value: value("documents_finished"), unit: "document", fin: true },
   ];
   const person = c.var.person;
-  return c.html(html`<!DOCTYPE html>${<Shell title="Open science on UAP" theme={cookieTheme(c)}
+  const origin = new URL(c.req.url).origin;
+  return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
     user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/home/v1/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v2/home.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
       <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>
@@ -436,7 +449,7 @@ export async function home(c: Context<AccountEnv>) {
     <section class="shelves" aria-labelledby="shelvesH"><div class="wrap shelves-head"><h2 id="shelvesH">Two shelves. Take anything down.</h2><p class="shelves-lead">{shelfLead(value("collections_open"), value("science_open"))}</p></div>
       <Shelf count={value("collections_open")}>{projects === null ? <Fill text={gap} /> : projects.length === 0 ? <Fill text="No collection is open yet." /> : projects.map(project => <Card project={project} counts={counts(project.id)} at={at} />)}
         <div class="card card-end na-card"><NA /></div></Shelf>
-      <Shelf science><div class="na-fill na-left"><NA /></div></Shelf>
+      <Shelf science>{contests === null ? <Fill text="Project counts unavailable." /> : contests.length ? <div class="contest-science" style="display:contents">{contests.filter(slot => slot.project.state !== "approved").map(slot => <ContestSlotCard slot={slot} at={at} />)}<article class="card card-end"><p class="more">Detector contests <span class="n">{contests.filter(slot => slot.project.state === "open").length} open</span></p><a class="link-arrow" href="/work">Open Work</a></article></div> : <div class="na-fill na-left"><NA /></div>}</Shelf>
       <p class="wrap shelves-note">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works.</p>
     </section>
     <section class="tracks wrap" aria-labelledby="tracksH"><div class="sec-head"><h2 id="tracksH">Before and after.</h2></div><div class="ba-grid">
@@ -445,7 +458,7 @@ export async function home(c: Context<AccountEnv>) {
     </div></section>
     <section class="section wrap" aria-labelledby="howH"><div class="sec-head"><h2 id="howH">How it works</h2></div><ol class="steps">
       {([['Two agents read.', 'Every document is read by two AI models from different families, without seeing each other.'],
-        ['People settle.', 'Where the two readings differ, a person looks at the scan and decides.'],
+        ['Differences settled.', 'Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle.'],
         ['Translated and tagged.', null], ['Public, line by line.', null]] as const).map(([title, text], i) => <li class="step"><span class="step-ico"><StepIcon step={i + 1 as 1 | 2 | 3 | 4} /></span>
         <p class="step-n">{String(i + 1).padStart(2, "0")}</p><h3>{title}</h3>{text ? <p>{text}</p> : <NA />}</li>)}
     </ol><p class="steps-note">The same care goes to the sky data: every candidate is checked against the ordinary explanations, and the checks are public.</p></section>
@@ -455,7 +468,7 @@ export async function home(c: Context<AccountEnv>) {
     </div><table class="tbl"><thead><tr>{["Collection · holder", "Size · language", "Read once", "Read twice", "Settled", "Translated", "Lines waiting"].map(label => <th scope="col">{label}</th>)}<th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
       <tr class="grp"><th colspan={8} scope="colgroup">Documents</th></tr>
       {projects?.length ? projects.map(project => <CollectionRow project={project} counts={counts(project.id)} />) : <tr class="row na-row"><td colspan={8}><NA text={projects === null ? gap : "No collection is open yet."} /></td></tr>}
-    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr><tr class="row sci na-row"><td colspan={8}><NA /></td></tr></tbody></table></div></section>
+    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr>{contests === null ? <tr class="row sci na-row"><td colspan={8}>— Project counts unavailable.</td></tr> : contests.length ? contests.filter(slot => slot.project.state !== "approved").map(slot => <tr class="row sci"><td class="c-name"><b>{slot.project.data.title}</b><span>Detector contest</span></td><td class="c-size">{slot.project.data.unit_total == null ? slot.project.data.unit : `${slot.project.data.unit_total} ${slot.project.data.unit ?? ""}`}</td><td colspan={5}>{contestPhase(slot.project, slot.strip, at)} · <ContestClose strip={slot.strip} at={at} />{!slot.strip && <> — Round information is unavailable.</>}</td><td class="c-join"><a class="btn btn-outline btn-sm" href={contestUrl(slot.project.id)}>View contest</a></td></tr>) : <tr class="row sci na-row"><td colspan={8}><NA /></td></tr>}</tbody></table></div></section>
     <section class="section wrap" style="padding-top:0" aria-labelledby="nowH"><div class="sec-head"><h2 id="nowH" class="h2-live">The last 24 hours <GreenFireball /></h2><span class="lead">Accepted work, hour by hour</span></div>
       <div class="now-grid"><StackChart hours={hours} at={at} /><div><h3 class="sr-only">Latest events</h3><ul class="feed" id="feed" aria-live="off">{feed?.map(entry => <li><span class="ev-time">{age(entry.at, at)}</span><span><span class="ev-head">{entry.title}</span> <span class="ev-ids mono">· {entry.text}</span></span></li>)}</ul>
         {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text="Nothing accepted yet." /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>
@@ -464,7 +477,7 @@ export async function home(c: Context<AccountEnv>) {
     </div></section><People boards={boards} />
     <section class="section band" aria-labelledby="nextH"><div class="wrap"><h2 class="h2" id="nextH">What comes next, and how to help</h2><div class="band-grid"><div><h3>Next</h3><div class="next-cols">
       {[["Collections", ["GEIPAN, France", "Library and Archives Canada", "Norway", "Sweden"]], ["The search", ["Radio-telescope archives", "Arecibo asteroid radar", "Weather radar", "3I/ATLAS"]], ["The record", ["Tagging", "An Algorand stamp for every event", "The timeline and the map of connections"]]].map(([title, items]) => <div><h4>{title}</h4><ul>{(items as string[]).map(item => <li>{item}</li>)}</ul></div>)}
-    </div></div><div class="support"><h3>Support</h3><Fill left /></div></div></div></section>
+    </div></div><SupportBlock list={supporters} /></div></div></section>
     <script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v1/shelf.js" />
   </Shell>}`, 200, { "Cache-Control": person ? "private, no-store" : "private, no-cache" });
 }

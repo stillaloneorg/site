@@ -55,9 +55,9 @@ function remoteRows(sql: string): Record<string, string | number | null>[] {
 
 async function run(db: D1Database) {
   const { write } = await import("../src/desk/write.ts");
-  const { recordReading, decideLine } = await import("../src/desk/reading.ts");
+  const { recordReading, readingStatements, decideLine } = await import("../src/desk/reading.ts");
   const prefix = `stagingrun-${randomUUID()}-`;
-  const page = prefix + "page", line = prefix + "line", collection = prefix + "collection";
+  const page = prefix + "page", line = prefix + "second:1", collection = prefix + "collection";
   const ownerA = prefix + "owner-a", ownerB = prefix + "owner-b", settler = prefix + "settler";
   const agentA = prefix + "agent-a", agentB = prefix + "agent-b";
   const setupKey = prefix + "fixtures";
@@ -79,9 +79,20 @@ async function run(db: D1Database) {
   const first = step("first_reading", await recordReading(db, reading));
   const retry = step("repeat_first_reading", await recordReading(db, reading));
   const secondAttempt = prefix + "second";
-  const second = step("second_reading", await recordReading(db, {
-    ...reading, attempt: secondAttempt, agent: agentB, comparison: { reading: first.id, lines: [line] },
-  }));
+  const secondStatements = readingStatements(db, {
+    ...reading, attempt: secondAttempt, agent: agentB,
+    comparison: { reading: first.id, items: [{ a_start: 0, a_end: 0, b_start: 0, b_end: 0 }] },
+  });
+  const thirdKey = prefix + "third-fixture";
+  const second = step("second_reading", await write(db, secondStatements.kind, secondStatements.key, [
+    ...secondStatements.statements,
+    db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, item, n, detail)
+      SELECT ?, 'items', 'third_compared', ?, collection, document, id, 0,
+        json_object('rule', 'layout-2', 'a', reading_a, 'b', reading_b, 'c', NULL,
+          'settled', json('{}'), 'open', json_array(?)) FROM units WHERE id = ?`).bind(at, thirdKey, line, page),
+    db.prepare(`UPDATE lines SET third = (SELECT id FROM events WHERE kind = 'items' AND idem_key = ?)
+      WHERE id = ?`).bind(thirdKey, line),
+  ]));
 
   const awards = `SELECT event, source, person, work, unit, points, status FROM ledger
     WHERE collection = '${collection}' OR source IN (${first.id}, ${second.id}) ORDER BY source`;
@@ -95,6 +106,7 @@ async function run(db: D1Database) {
     { kind: "work", action: "reading", idem_key: "attempt:" + reading.attempt, n: null },
     { kind: "work", action: "reading", idem_key: "attempt:" + secondAttempt, n: null },
     { kind: "items", action: "compared", idem_key: `comparison:${page}:${secondAttempt}`, n: 1 },
+    { kind: "items", action: "third_compared", idem_key: thirdKey, n: 0 },
     { kind: "decision", action: "line_settled", idem_key: "decision:" + decision, n: null },
   ], remoteRows(`SELECT kind, action, idem_key, n FROM events WHERE collection = '${collection}' ORDER BY id`));
   check("ledger_before_settlement", [], before);

@@ -116,7 +116,7 @@ it("Benchmark colours come from the v2 tokens", async () => {
     }
   }
   const html = await Shell({ title: "Benchmark", theme: "light", current: "Benchmark" }).toString();
-  expect(html).toContain('href="/assets/v4/tokens.css"');
+  expect(html).toContain('href="/assets/v5/tokens.css"');
   expect(html).not.toContain('href="/assets/v1/tokens.css"');
 });
 
@@ -481,7 +481,7 @@ it("Anonymous rendering needs no D1 and stays within D-16", async () => {
     fetch.mockRestore();
   }
   const resources = await elements(html, "script, link, img, source");
-  const scripts = resources.filter(el => el.tag === "script");
+  const scripts = resources.filter(el => el.tag === "script" && el.attrs.type !== "application/ld+json");
   expect(scripts).toHaveLength(1);
   expect(scripts[0].attrs.src).toBeUndefined();
   expect(encoder.encode(scripts[0].text).byteLength).toBeLessThanOrEqual(1024);
@@ -490,7 +490,7 @@ it("Anonymous rendering needs no D1 and stays within D-16", async () => {
   expect((await elements(html, 'link[rel~="preload"][as="font"]')).length).toBeLessThanOrEqual(1);
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v4/tokens.css", "/assets/v3/site.css", "/assets/v1/benchmark.css",
+    "/assets/v5/tokens.css", "/assets/v3/site.css", "/assets/v1/benchmark.css",
   ]));
   for (const { attrs } of resources) {
     const urls = [attrs.src, attrs.href];
@@ -992,6 +992,20 @@ it("Each save link returns its own labelled SVG", async () => {
   expect((await request("/benchmark/chart/unknown.svg", env)).status).toBe(404);
   for (const file of ["constructor.svg", "pairs", "PAIRS.svg"]) {
     expect((await request("/benchmark/chart/" + file, env)).status, file).toBe(404);
+  }
+});
+
+it("The whole logo name shows in a chart download with any fallback font", async () => {
+  for (const id of ["pairs", "index-best"]) {
+    const response = await request(`/benchmark/chart/${id}.svg`);
+    expect(response.status, id).toBe(200);
+    const svg = await response.text();
+    // The download's font is a fallback serif, wider than the site's; the logo's frames must not cut the name.
+    expect(await elements(svg, "svg.logo-frame text.logo-name"), id).toHaveLength(1);
+    const style = svg.match(/<style>([\s\S]*?)<\/style>/)![1];
+    for (const selector of [".logo-frame", ".logo-frame svg"]) {
+      expect(cssValues(style, selector, "overflow", true), `${id} ${selector}`).toEqual(["visible"]);
+    }
   }
 });
 

@@ -3,12 +3,11 @@ import { jsxRenderer } from "hono/jsx-renderer";
 
 const app = new Hono<{ Bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv }>();
 
-app.use("*", async (c, next) => {
-  await next();
-  if (c.env.ENVIRONMENT !== "production") {
-    c.header("X-Robots-Tag", "noindex, nofollow");
-  }
-});
+// add-discoverability
+import { indexing } from "./discovery/indexing";
+
+app.use("*", indexing);
+// end add-discoverability
 
 // row 33: tracking and consent
 import { postGuards } from "./accounts/routes";
@@ -56,7 +55,13 @@ import { exportDesk } from "./desk/export";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
+import { publishScience } from "./science/publication";
 import { mirrorStamps } from "./desk/stamps";
+import { copyDocuments } from "./archive/copies";
+import { runDiscovery } from "./discovery/job";
+// row 32
+import { syncContests } from "./contests/sync";
+// end row 32
 // row 23: home counts
 import { isCollectionMinute, recordHours, writeCollectionTotals } from "./home/counts";
 // end row 23
@@ -81,9 +86,21 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       // R8 records the failure, and the registry must not fail the minute tick.
       ctx.waitUntil(runJob(env.DB, "registry", at, () => syncRegistry(env, at)).catch((error: unknown) => {
         console.error(error instanceof Error ? error.message : "Registry sync failed");
-      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).catch(() => {
+      }).finally(() => runJob(env.DB, "publication", at, () => publish(env, at)).finally(() =>
+        runJob(env.DB, "science", at, () => publishScience(env, at)).catch(() => {
+          console.error("Science publication job failed");
+        })
+      ).catch(() => {
         console.error("Publication job failed");
-      })));
+      }).finally(() => runJob(env.DB, "copies", at, () => copyDocuments(env, at)).catch(() => {
+        console.error("Copy job failed");
+      }).finally(() => {
+        // row 32
+        return runJob(env.DB, "contests", at, () => syncContests(env, at)).catch(() => {
+          console.error("Contest job failed");
+        });
+        // end row 32
+      }))));
       // end row 05
       // row 07: lease sweep
       ctx.waitUntil(runJob(env.DB, "leases", at, () => moonDust(env.DB, now())));
@@ -98,6 +115,11 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
+      break;
+    case "30 2 * * *":
+      ctx.waitUntil(runJob(env.DB, "discovery", at, () => runDiscovery(env, at)).catch(() => {
+        console.error("Discovery job failed");
+      }));
       break;
   }
 }
@@ -133,6 +155,41 @@ import { analytics } from "./analytics/page";
 app.get("/analytics", analytics);
 // end row 24
 
+// add-discoverability
+import { robots } from "./discovery/robots";
+import { sitemap, llms, collectionCsv, indexNowKey } from "./discovery/serve";
+import { browsePage, sightingsHub } from "./discovery/pages";
+import { scoreboardCsv } from "./benchmark/page";
+
+app.get("/sightings", sightingsHub);
+app.get("/sightings/place/:country", browsePage);
+app.get("/sightings/place/us/:state", browsePage);
+app.get("/sightings/year/:year", browsePage);
+app.get("/sightings/decade/:decade", browsePage);
+app.get("/sightings/conclusion/:conclusion", browsePage);
+app.get("/cases/:slug", browsePage);
+app.get("/robots.txt", robots);
+app.get("/sitemap.xml", sitemap);
+app.get("/:name{sitemap-(?:pages|documents-[1-9][0-9]*)\\.xml}", sitemap);
+app.get("/llms.txt", llms);
+app.get("/data/:file{[a-z0-9-]+\\.csv}", collectionCsv);
+app.get("/:key{[0-9a-f]{32}\\.txt}", indexNowKey);
+app.get("/logo.svg", async (c) => {
+  const response = await c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url)));
+  return new Response(response.body, {
+    status: response.status,
+    headers: { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" },
+  });
+});
+app.get("/benchmark/scoreboard.csv", scoreboardCsv);
+// end add-discoverability
+
+// row 27: removal rule
+import { removalRequests } from "./removals/rule";
+
+app.get("/removal-requests", removalRequests);
+// end row 27
+
 // row 25: static pages
 import { pages, notFoundHandler, errorHandler } from "./pages/routes";
 
@@ -141,6 +198,12 @@ app.notFound(notFoundHandler);
 app.onError(errorHandler);
 // end row 25
 
+// row 28: support
+import { support } from "./support/page";
+
+app.get("/support", support);
+// end row 28
+
 // row 26: benchmark page
 import { benchmarkChart, benchmarkPage } from "./benchmark/page";
 
@@ -148,18 +211,76 @@ app.get("/benchmark", jsxRenderer(), benchmarkPage);
 app.get("/benchmark/chart/:file", benchmarkChart);
 // end row 26
 
+// row 32: contest pages and chart downloads
+import { contestCache, contestChart, contestPage } from "./contests/page";
+
+app.use("/contests", contestCache);
+app.use("/contests/*", contestCache);
+app.get("/contests/:project", contestPage);
+app.get("/contests/:project/chart/:file", contestChart);
+// end row 32
+
 // row 19: rankings
 import { rankingsPage } from "./rankings/page";
 
 app.get("/rankings", jsxRenderer(), rankingsPage);
 // end row 19
 
+// row 20: teams
+import { teams } from "./teams/routes";
+
+app.route("/", teams);
+// end row 20
+
+// row 21: profiles
+import { publicProfile, profileCard } from "./profiles/routes";
+import { editor, saveProfile, saveSwitch } from "./profiles/editor";
+
+app.get("/account", requirePerson, c => editor(c));
+app.post("/account/profile", ...postGuards, requirePerson, saveProfile);
+app.post("/account/switch", ...postGuards, requirePerson, saveSwitch);
+
+app.get("/:handle{@[A-Za-z0-9_]+}", publicProfile);
+app.get("/:handle{@[A-Za-z0-9_]+}/card-wide.svg", profileCard);
+app.get("/:handle{@[A-Za-z0-9_]+}/card-square.svg", profileCard);
+// end row 21
+
 // row 11: settle queue
 import { review } from "./desk/review";
 import { flagRoutes } from "./desk/flags";
+import { scienceReviewRoutes } from "./science/review";
 flagRoutes(review);
-app.route("/review", review);
+scienceReviewRoutes(review);
 // end row 11
+
+// row 18: public reports and the people's final dispute review
+import { disputePage } from "./disputes/page";
+import { disputeReviewRoutes } from "./disputes/review-page";
+disputeReviewRoutes(review);
+app.get("/disputes/:ref", disputePage);
+app.route("/review", review);
+// end row 18
+
+// row 30: checking project pages
+import { scienceProject, scienceProjectFrame } from "./science/project";
+
+app.get("/work/:id/frame", scienceProjectFrame);
+app.get("/work/:id", scienceProject);
+// end row 30
+
+// row 16: archive and document pages
+import { archiveScan } from "./archive/scan";
+import { archiveBrowse } from "./archive/browse";
+import { archiveCollection, archiveFile, archiveLine } from "./archive/collection";
+import { archiveDocument } from "./archive/document";
+
+app.get("/archive/_scan", archiveScan);
+app.get("/archive", archiveBrowse);
+app.get("/archive/:project", archiveCollection);
+app.get("/archive/:project/:file", archiveFile);
+app.get("/archive/:project/:file/:document", archiveDocument);
+app.get("/archive/:project/:file/:page/:line", archiveLine);
+// end row 16
 
 export { app };
 export default { fetch: app.fetch, scheduled };

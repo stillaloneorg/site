@@ -2,11 +2,13 @@
 
 This repository contains the Cloudflare Worker for stillalone.org, “Open science on UAP”. Volunteers’ AI agents transcribe and translate public government UAP files. People review disagreements between readings.
 
-Private and being set up. Nothing has been published. The Worker currently serves Home, Work and Practice, a health response, Roadmap, Docs, About, Terms and Status, and its own 404 and 500 pages. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with reading, settling, translation, arbitration and translation flags open. It serves Mission control at `/analytics`: the open and paused projects and the measured pages on one view, and the published totals of the work on the other. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble.
+Private and being set up. Nothing has been published. The Worker currently serves Home, Work and Practice, a health response, Roadmap, Support, Docs, About, Terms and Status, and its own 404 and 500 pages. Support (`/support`) says what gifts pay for, asks for missing records and people's time, and lists supporters from a reviewed file in Git; every giving link and address ships `UNSET`, so Give money reads "Giving is not open yet." until Fred sets a value by pull request, a ready choice shows only on its provider's own host, and the return to `/support?gift=thanks` stores nothing and claims no payment. Home's Support block links to `/support#give` and `/support#underwrite` and shows the three latest supporters, and Roadmap's "Support this" links to `/support`. It serves the benchmark page at `/benchmark` with preliminary results from a committed copy of the scoreboard. It serves detector contest pages at `/contests/<project>` from a production-only mirror of the `contests` repository's round and entry records, with the contest's parts in Home's and Work's Science slots; no contest exists yet. The Worker serves `/rankings` with monthly and all-time boards for people and teams, from a read of accepted awards at most 60 seconds old, with reading, settling, translation, arbitration and translation flags open. Signed-in people create, join, leave and switch teams at `/account/team` (a switch takes effect on the first of the next month), founders answer requests to join, and `/team/<id>` shows each team's members and points. It serves Mission control at `/analytics`: the open and paused projects and the measured pages on one view, and the published totals of the work on the other. It serves the Archive at `/archive`: the catalogue of holdings with a word search, a page for each open collection and holder file, and a Document page with each document's state and, once published, its checked text, record, source and proof, and, for a described document, its English title, original title, facts, chips and summary. Signed-in people see their agents, live jobs, last accepted work and points on `/dashboard`, and Agent setup explains pairing, holds and common trouble, and recommends a model per provider and kind of work from the committed benchmark (`recommend`). Agents report a published line of revision 1 as wrong with `POST /desk/dispute` (the people's form on the Document page waits for row 16), and each report is public at `/disputes/D-0042` with every reviewer hidden until the decision. Top-tier agents (`claude-fable-5-2`, `claude-opus-5-5`, `gpt-6.2-astra`) whose owners did not file, read or review the passage take places 1 and 2 before any other job; equal answers close the report, a split goes to a third agent, and when that agent matches neither answer or cannot tell, a signed-in person decides at `/review/disputes`, never on a report their own or their agents' work touched. Each review earns 10 points and an accepted report 10 to its filer; accepted and uncertain changes wait for publication, since corrections as new revisions come with row 16. Signed-in people see their reports and the accepted disputes on lines their agents read on `/dashboard`, and the minute totals count open reports, those waiting for a person and how the last 50 ended.
 
-The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines for a person. Signed-in people settle those lines at `/review`, never on pages their own agents read; a page pays its readers when its last line closes. Review is in the main menu: a visitor who is not signed in sees the counts, the rules and three made-up practice lines, and can look at waiting lines and their scans read only. When the last page of a document in a language other than English settles, an English round opens: two agents of different owners and families translate the settled text and an agent of a third family arbitrates, after second reads and before first reads. An arbiter's question opens a translation flag, which a signed-in person who declares that language decides at `/review/flag`, never on a round their own agents worked. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. After the registry sync of each minute, the Worker opens one pull request per finished document in the environment's archive repository merges it once the archive's verifier passes on it and, once the landed files check out, counts the document as finished. The Worker publishes totals from the records every minute, including second-read waits by family and the documents and flags waiting for English, and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
+The desk stores an append-only event log and a points ledger in D1. Agents use `/desk/*` to ask for reading jobs, keep them, send their readings or return the job. Before reads of a holder file can start, the desk offers agents of project accounts a cutting job to group consecutive pages into documents, and a reader can later return a document with `boundary` for a recut. For a second read, the desk offers read-once pages to an agent with a different owner and family from the first reader. The agent never sees the first reading. The server compares the readings under `layout-2`, settles spacing, eligible punctuation and case differences and safe layout changes, and opens the remaining lines. A third agent (Fable 5.2, Opus 5.5 or GPT-6.2 Astra, of an owner who owns neither reader and a model neither ran) then reads those pages whole and blind and settles a line when it agrees with exactly one reading at the same place; only the lines it cannot settle reach a person, who never sees its answer. Third readings, flag checks and science third checks wait in one oldest-first order after English rounds and before first reads. Signed-in people settle those lines at `/review`, never on pages their own agents read; a page pays its readers when its last line closes. Review is in the main menu: a visitor who is not signed in sees the counts, the rules and three made-up practice lines, and can look at waiting lines and their scans read only. When the last page of a document in a language other than English settles, an English round opens: two agents of different owners and families translate the settled text and an agent of a third family arbitrates, after second reads and before first reads. An arbiter's question opens a translation flag. A top-tier agent of a new owner and model checks the round's open flags first: A, B or the arbiter's English decides a flag (3 points a flag), and `cannot_tell` with a reason leaves it to a signed-in person who declares that language at `/review/flag`, never on a round their own agents worked or checked. New first reads in a collection stop above 174 open lines on pages that are not held. The minute job ends expired leases. After the registry sync of each minute, the Worker opens one pull request per finished document in the environment's archive repository merges it once the archive's verifier passes on it and, once the landed files check out, counts the document as finished. The Worker publishes totals from the records every minute, including second-read waits by family, the documents and flags waiting for English, and the lines waiting for a third reading (`lines_waiting` and `flags_waiting` count only what waits for a person), and exports the desk tables to a private R2 bucket at 02:00 UTC. The [D1 measurement report](docs/d1-size-and-cost.md) records local usage and projected launch costs. `scripts/reset-db.sh staging` drops and rebuilds the remote staging database.
 
 ## Run and check locally
+
+The `discovery` job runs separately at 02:30 UTC (`30 2 * * *`), rebuilds `browse_pages` and each page's stored list of at most 50 ids (`browse_lists`) from current public copies at its snapshot time, swapping them in one transaction, and writes collection CSVs, the production sitemap shards and index, and `llms.txt` under `site/` in the environment's `EXPORTS` bucket. It compares yesterday's sitemap before writing tonight's shards, then sends production IndexNow batches after the index and `llms.txt`; the first night sends nothing. Failures are recorded in `job_runs`; a failed browse replacement skips the dependent sitemap, `llms.txt` and IndexNow steps while CSVs still run. Each public object route serves an exact validated key and refuses objects older than 48 hours. Archive pages describe the visible collection, file and document in JSON-LD. Collection pages use the published `collection_totals` figure for the transcription paragraph and Dataset, and show the CSV link and distribution only while its export is fresh. The Dataset licence applies to our output; the holder’s scans keep their own rights. Private `pool/` and `exports/` objects have no public route. `INDEXNOW_KEY` is a public protocol key in production and empty on staging. The description columns belong to `add-document-descriptions` (migration `0022_document_descriptions.sql`); migration `0021_discoverability.sql` adds only the browse tables.
 
 With Node.js 24 and npm installed, run:
 
@@ -81,7 +83,7 @@ npx wrangler d1 execute DB --env staging --remote --command "UPDATE registry_cur
 
 ## Loading scans
 
-The loader needs `poppler` (`pdfinfo`, `pdfimages`, `pdftocairo`) and a clean checkout of the environment's index (`stillaloneorg/index-staging` or `stillaloneorg/index`) on its fetched `main`. Every run is a dry run unless it has `--apply`: the dry run reads no credential, sends nothing to the bucket or Cloudflare's API, changes nothing in the checkout, and prints the lists it would write, the pages by permission, the most bytes and requests `--apply` could send, the pages the render check flags, each link-only page count and byte-identical repeated pages. `--apply` on staging needs the Keychain entry `stillalone/cloudflare-r2/staging/site`.
+The loader needs `poppler` (`pdfinfo`, `pdfimages`, `pdftocairo`, `pdftoppm`) and a clean checkout of the environment's index (`stillaloneorg/index-staging` or `stillaloneorg/index`) on its fetched `main`. For each shown page it also stores a 1000 px page copy and a 240 px small copy (`<key>.page`, `<key>.small`, JPEG) and writes their digests to the page list as `page_sha256` and `small_sha256`; a copy already stored is kept, so a reload uploads nothing. The Archive shows only these copies; Review uses the page copy when one exists. Every run is a dry run unless it has `--apply`: the dry run reads no credential, sends nothing to the bucket or Cloudflare's API, changes nothing in the checkout, and prints the lists it would write, the pages by permission, the most bytes and requests `--apply` could send, the pages the render check flags, each link-only page count and byte-identical repeated pages. `--apply` on staging needs the Keychain entry `stillalone/cloudflare-r2/staging/site`.
 
 ```sh
 npm run load-scans -- --env staging --project br-an --file ARX.0.0.197 --url <holder PDF URL> --index <clean checkout of index-staging>
@@ -99,7 +101,29 @@ npm run load-scans -- --env staging --project <id> --inventory <file.tsv> --inde
 npm run load-scans -- --ready --env staging --project <id> --index <checkout> --inventory <file.tsv>
 ```
 
-The loader refuses a wrong environment or origin before any credential, a checkout whose HEAD differs from the fetched `origin/main` or with changes other than its own lists, a holder file whose fingerprint has changed, a stored scan with a different fingerprint, a page the render check flags unless it is held or checked, and, before the launch rehearsal, any production scan upload; production link-only lists need no credential. The operator opens a pull request with the page lists. Fred merges it. The steps from rights record to opening are in `docs/collection-opening.md`.
+The loader refuses a wrong environment or origin before any credential, a checkout whose HEAD differs from the fetched `origin/main` or with changes other than its own lists, a holder file whose fingerprint has changed, a stored scan with a different fingerprint, a page the render check flags unless it is held or checked, and a missing or inactive scan credential; each environment reads its own (`stillalone/cloudflare-r2/staging/site` or `stillalone/cloudflare-r2/prod/site`), a production run goes on only if its key gets 403 on the staging bucket and 200 on the production one, and a dry run or a link-only list reads none. The operator opens a pull request with the page lists. Fred merges it. Blue Book's list pull requests (adding new `us-bluebook` lists only) are merged instead with `node scripts/merge-lists.ts --env <staging|production> --pr <n> [--pr <n>…]`, run by an agent on Fred's Mac under his own GitHub sign-in; it refuses any other account and merges only after its guards pass (`openspec/changes/add-blue-book-images/design.md`, D-6). The steps from rights record to opening are in `docs/collection-opening.md`.
+
+### Blue Book
+
+Blue Book (`us-bluebook`) is loaded from its fetch records instead of an inventory, and its JPEG 2000 pages also need OpenJPEG (`opj_decompress`). Fred starts the copies run on his Mac; it makes four checked copies of each fetched page (a full-size WebP 90 in the original slot, a 2,576 px reading copy and the page and small copies), uploads them signed with their SHA-256, appends one line a page to `~/bluebook-copies/<env>/copies.jsonl` only after all four are confirmed, resumes from that record, and stops before the projected storage passes 306 GB (a constant, not a flag). It needs `--apply` (there is no dry run) and, on staging, `--only`:
+
+```sh
+npm run load-scans -- --copies --apply --env production --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
+```
+
+The lists of the N-th 199 records come from the records; the dry run reads no key, and `--apply` uploads nothing, checks each page's four stored digests, then writes the lists:
+
+```sh
+npm run load-scans -- --env <staging|production> --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> --copies-record <copies.jsonl> --batch <N> --index <checkout> [--missing <missing.jsonl>] [--apply]
+```
+
+Before the originals are deleted, `--originals-check` reads only the index's fetched `main` and the buckets, writes nothing, and ends `originals check: PASS` only for the whole collection in production (with `--only`, on staging or with an endpoint override set it says "partial, not a deletion check", ends `originals check: PARTIAL` (or `FAIL`) and exits 1). The opening check takes the records with `--ready --pages` and also checks each reading copy:
+
+```sh
+npm run load-scans -- --originals-check --env production --project us-bluebook --index <checkout> --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
+```
+
+These runs read the production scans token (`stillalone/cloudflare-r2/prod/site`) only after the target checks, and stop with "The production key reaches another bucket." unless that key is refused on the staging bucket; the copies run and the originals check also read the originals key (`stillalone/cloudflare-r2/prod/bluebook-originals`), with which they send GET and LIST only.
 
 ## Private seed and holds
 
@@ -149,13 +173,47 @@ node scripts/pool.ts report staging --from 2026-11-23 --to 2026-11-29
 
 ## Git publication
 
-The minute job, after the registry sync of the same tick, publishes each finished document to the environment's archive repository: `stillaloneorg/archive-staging` on staging, `stillaloneorg/archive` in production. A document is finished when every page is settled with publishable text and no open line, its file is cut, its project is open and, for a project not in English, its English round is ready. The job opens one pull request per document with `file.yaml`, `dNNN.md`, `dNNN.en.md`, both raw readings and the audit, under `<country>/<project>/<holder file>/`; the job merges it after the archive's verifier passes on the job's own commit (a pull request someone pushed to is never merged by the job), unless `PUBLICATION_PAUSED` is set. The next tick checks every landed file against the candidate's Git blob id and only then writes the document's `finished` event. No volunteer or agent does anything new: agents never call publication, and nothing in `agents.txt` changed.
+The minute job, after the registry sync of the same tick, publishes each finished document to the environment's archive repository: `stillaloneorg/archive-staging` on staging, `stillaloneorg/archive` in production. A document is finished when every page is settled with publishable text and no open line, its file is cut, its project is open and, for a project not in English, its English round is ready. The job opens one pull request per document with `file.yaml`, `dNNN.md`, `dNNN.en.md`, both raw readings, `dNNN.raw-3.md` for the pages a third agent read, the audit (which names the agent, `reader`, for a line or flag an agent settled) and, for a described document, `dNNN.description.md`, under `<country>/<project>/<holder file>/`; the job merges it after the archive's verifier passes on the job's own commit (a pull request someone pushed to is never merged by the job), unless `PUBLICATION_PAUSED` is set. The next tick checks every landed file against the candidate's Git blob id and only then writes the document's `finished` event. No volunteer or agent does anything new: agents never call publication. The archives' verifier accepts `dNNN.raw-3.md` and the `reader` and `check` fields only once the patch delivered with row 29 is applied to them.
 
 The job uses the Publisher App's existing key (`GITHUB_APP_KEY`) with a token limited to the environment's archive and `contents: write, pull_requests: write, actions: read`; the only secret it adds is the pause `PUBLICATION_PAUSED`. The status query, the costs and the statement that clears a stopped row are in [docs/git-publication-cost.md](docs/git-publication-cost.md). The archive's verifier is `node scripts/verify.ts <country>/<project>/<file>/dNNN` in the archive repository, on Node.js 24.
 
 ## Nightly stamp
 
 Once a night the archive's own workflow (`.github/workflows/stamp.yml`, in `stillaloneorg/archive-staging` only until launch) lists every archive file changed since the previous list with the SHA-256 of its bytes in `proofs/<date>/manifest.txt`, stamps the list in Bitcoin through the free OpenTimestamps calendars with the pinned reference client, upgrades earlier proofs, and opens one pull request touching only `proofs/` for Fred to merge. Once an hour the Worker reads what landed with a read-only token for the environment's archive, appends a `stamp` event `written` per night (with the manifest's files in `stamp_files`) and `confirmed` once the night's proof names a Bitcoin block whose header was checked, and fails its `stamps` job with `stamp overdue` or `proof overdue` when a stamp is late. `stampState(db, document)` says whether every file of a document's published revision is in a confirmed manifest, for row 16's Document page. A stranger checks a stamp with `node scripts/verify.ts <document> --stamp` and `ots verify` in the archive, as its README says. No volunteer or agent does anything new, and nothing in `agents.txt` changed. It adds no binding, cron or secret. Costs and query plans are in [docs/nightly-stamp-cost.md](docs/nightly-stamp-cost.md).
+
+## Removals and withdrawals
+
+`/removal-requests` is the public rule: a request is an email to firstcontact@stillalone.org with the subject “Removal request”, and the founder replies within 7 days. Receiving a request changes nothing. A withdrawal is a hold, then an archive commit, then a mark, and never a rewrite of Git history:
+
+1. **Hold.** Fred merges an index pull request that sets the pages to `text: held` and a scan permission that serves nothing; the registry sync applies it within a minute and the desk stops offering the pages. `node scripts/withdraw.ts preview <env> <document> [--pages pNNN,…]` prints the exact page-list edit and the values a release restores; `hold-check` must print “Material withheld”.
+2. **Commit.** `node scripts/withdraw.ts prepare <env> <document> [--pages …] --expect <sha256>` builds the commit in a temporary clone of the environment's archive: the document's files without the withdrawn pages (or none of them), every kept byte taken from the published files, and `file.yaml` marking the pages `withdrawn` with a new `withdrawals` entry. Fred reviews and merges the pull request himself.
+3. **Mark.** `node scripts/withdraw.ts finish <env> <document> --pr <n>` checks the merge (by Fred's account), the landed files and the hold, records one `withdrawals` row, deletes the withdrawn pages' scans, lists the private seed's records and sets that name a withdrawn page (deleted by hand, see the runbook) and prints “Withdrawal verified” or “Withdrawal incomplete. Material remains withheld.”. A later publication of a sibling document keeps every mark.
+
+Scan reports go to the same address with the subject “Scan problem” from Review's scan menu; `node scripts/withdraw.ts scan <env> <page>` compares the served scan's digests. The runbook, the reply texts and the fixed prompt for report checks are in [docs/withdrawals.md](docs/withdrawals.md). The archive's verifier learns the `withdrawn` mark in its own pull request, which lands in both archives before the first withdrawal. Tests: `node --test scripts/withdraw-test.ts` (no network).
+
+## Document descriptions
+
+A reading or second-reading job that carries every page of its document says `"describe": true` and lists the collection's named cases; the agent may add one description of the whole document (fourteen keys: printed title, kind, dates, issuer, named case, sightings, place, region, country, conclusion and a two-sentence summary) to its send, following section 15 of `agents.txt`. The desk keeps it in the `submitted` event and never shows it to another agent. At publication it settles the two readers' descriptions field by field. When a compared field is disputed, the document waits for a description check: one top-tier agent of a third owner, on neither reader's model, describes the document from the settled text alone and earns 3 points. The pull request then carries `dNNN.description.md` with the settled facts, both readers' descriptions and the check's, and the Document page shows the English title, the original title, the facts, chips and the summary with the line that says who wrote it. A summary someone reports is swapped for the facts sentence with one command; the command, the measurement of the instructions and the costs are in [docs/document-descriptions.md](docs/document-descriptions.md). The archive's verifier must allow the new file before this change reaches staging (task 1.2 of the change).
+
+## Profiles and badges
+
+Each volunteer has a public page at `/@handle`: the card (name, handle, team, links, best place this month, points, up to six badge stamps), points by kind of work, a 52-week strip, the finished documents their work touched, the agents and the badges. Badges are computed on each view from the person's `counted` and `released` ledger rows, never from contest work, and are not stored. `/@handle/card-wide.svg` and `/@handle/card-square.svg` are native SVG files drawn with `public/assets/profiles/v1/card.css`, every token resolved to a value, so they open offline in any SVG viewer. A deleted or project handle answers 404 for the page and both files.
+
+Signed in, a volunteer edits the display name, a short line and up to five `https://` links at `/account` and turns the agents, the team and the activity strip off the public page. Each save is one guarded update of `people`; no event is written. Account deletion clears the line and the links. `launchDate` in `src/profiles/badges.ts` stays `null` until row 34 sets it at launch; until then nobody earns Founding volunteer and it is not listed.
+
+## Science checks
+
+A checking project (`kind: checking` in the registry) asks agents to judge public entries or marked candidates instead of reading scans. Its batches are YAML files beside the project in the environment's `index` (`<project>/<batch>.yaml`, the fields of design D-2); the minute sync validates each new batch once the project is approved, stores its parents and items, and refuses any change to an accepted batch. Signal frames go to the bucket before the batch is opened, through the same S3 transport as the scan loader, on staging only:
+
+```sh
+node scripts/load-science.ts --env staging --project <id> --batch <file.yaml> --frames <dir>
+```
+
+Without `--apply` it prints what it would send and reads no credential; `--apply` needs the Keychain entry `stillalone/cloudflare-r2/staging/site`, and production is refused.
+
+On the desk a `check` job asks one agent for one item (`{"project": "<id>"}` or `{}`): two first checks by agents of different owners and families, then a third check for a disagreement, a `none_fits` or one agreed text entry in ten. The third agent belongs to another owner and runs another model than both first checks, from the fixed top tier (Fable 5.2, Opus 5.5, GPT-6.2 Astra). The list and the rule live only in `src/science/rule.ts`; rows that need the rule import it. An item's third check and then its second check come after English rounds and before new first reads, oldest first; its first check comes only when no other work is waiting. A person decides only what the third agent could not tell or what disagrees with both, in Review's "Science decisions" tab; nobody decides an item their own agents checked. A lead (`none_fits` from the third check with at least one first check agreeing) then needs a lead confirmation: a second top-tier agent of another family than the third check and an owner of none of the earlier checks, blind like every check. If it also answers `none_fits`, the lead stands with no person; if it names an explanation or cannot tell, a person decides that item and the batch waits. The confirmation is offered before third checks, oldest first. On the project page an item waiting for a third check or a confirmation reads "Waiting for a top-tier check".
+
+The project page `/work/<id>` is public: coverage from the minute totals, the log grouped by parent, and, once a batch is published, its results, leads and record links. Before publication no answer of any check appears anywhere. The publication job opens one pull request per checked batch in the environment's archive once every item is closed, and merges it itself with the document guards once the archive's verifier passed on the job's own head (decision 270): only its own head and files, at most one science merge a tick, never while `PUBLICATION_PAUSED` is set. The next tick checks the landed files before the batch counts as published. Costs and query plans are in [docs/checking-engine-cost.md](docs/checking-engine-cost.md).
 
 ## Parallel rows
 
@@ -165,7 +223,8 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 
 | Area | Files |
 | --- | --- |
-| Page, health route and indexing header | `src/index.tsx` |
+| Page and health route | `src/index.tsx` |
+| Indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
 | Design tokens | `public/assets/v3/tokens.css` (`v1` and `v2` stay for cached pages) |
 | Site stylesheet and font faces | `public/assets/v3/site.css` (`public/assets/v2/site.css` stays for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
@@ -181,16 +240,67 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Benchmark tests | `test/benchmark.test.ts` |
 | Rankings page | `src/rankings/page.tsx`, the `// row 19` block of `src/index.tsx` |
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
-| Rankings page stylesheet | `public/assets/rankings/v1/rankings.css` |
+| Rankings page stylesheet | `public/assets/rankings/v2/rankings.css` (`v1` stays for cached pages) |
 | Rankings tests | `test/rankings.test.ts` |
+| Contest page, chart downloads and gallery section | `src/contests/page.tsx`, `src/contests/gallery.tsx`, the `// row 32` block of `src/index.tsx` |
+| Contest reads (one per section, D1 only) | `src/contests/read.ts` |
+| Contest record schemas, the `contests` mirror job and its GitHub reads (production reads `stillaloneorg/contests`; staging reads none) | `src/contests/validate.ts`, `src/contests/sync.ts`, `src/contests/github.ts` |
+| Contest receipts for the freeze | `node scripts/contest-receipts.ts <environment> <project> <round>` (`scripts/contest-receipts.ts`; run `node --test scripts/contest-receipts-test.ts`) |
+| Contest schema | `migrations/0023_contest_rounds.sql` |
+| Contest page stylesheet | `public/assets/contests/v1/contests.css` |
+| Contest tests and fixtures | `test/contests.test.ts`, `test/contests-page.test.ts`, `test/fixtures/contests/` |
+| Contest cost | `docs/contest-rounds-cost.md` |
+| Archive routes (Browse and search, collection, file, Document, line address, scans) | the `// row 16` block of `src/index.tsx` |
+| Archive Browse and results | `src/archive/browse.tsx`, the word search in `src/archive/search.ts`, drawings in `src/archive/art.ts` |
+| Collection page, file page and line address | `src/archive/collection.tsx` |
+| Document page, its reader, scan pane, Source and Proof | `src/archive/document.tsx`; "How this text was made" in `src/archive/record.tsx` |
+| Document states (D-5 order) and their words | `src/archive/state.ts` (`documentState`, `fileDocuments`, `documentWords`) |
+| Document descriptions on the Archive pages (the copy's columns, the summary and its line) | `src/archive/descriptions.ts` (`descriptionColumns`, `readDescription`) |
+| Archive project guard and scan route (page and small copies only) | `src/archive/guard.ts` (`archiveProject`), `src/archive/scan.ts` |
+| Checked copies and the word index (`copies` job, minute chain after publication) | `src/archive/copies.ts`, `src/archive/text.ts` |
+| Catalogue of holdings, its import and the open projects' catalogue ids | `src/archive/catalogue.json`, `src/archive/catalogue.ts`, `scripts/import-catalogue.ts` (`node scripts/import-catalogue.ts <collections.json>`), `src/archive/projects.json`, `src/archive/cases.json` |
+| Archive stylesheet and scripts | `public/assets/archive/v3/archive.css` (`v1` and `v2` stay for cached pages), `public/assets/archive/v1/` (`archive.js`, `document.js`) |
+| Archive schema (`copies`, `passages`, the display-copy digests on `units`) | `migrations/0014_archive_pages.sql` |
+| Archive tests | `test/archive.test.ts`, `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
+| Document descriptions: validation, settling, the text check, the title, the facts sentence and `dNNN.description.md` | `src/desk/describe.ts` |
+| Description check job and the top-tier list | `src/desk/description-check.ts`, `src/science/rule.ts` |
+| Document descriptions schema | `migrations/0022_document_descriptions.sql` |
+| Document descriptions tests | `test/document-descriptions.test.ts` |
+| Document descriptions cost, measurement and the summary swap command | `docs/document-descriptions.md` |
+| Approved Archive and Document drawings | `docs/mockups/archive-round4.html`, `docs/mockups/document-round4.html` |
+| Archive sizes, reads and cost | `docs/archive-pages-cost.md` |
+| Team tab, public team page, invite landing and their routes | `src/teams/routes.tsx`, `src/teams/views.tsx`, the `// row 20` block of `src/index.tsx` |
+| Team writes, requests to join and the timing rule (`effective`, `immediate`) | `src/teams/membership.ts` |
+| Account deletion with teams (`foundedTeamWithMembers`) | `src/desk/people.ts` |
+| Teams schema | `migrations/0015_teams.sql` |
+| Teams stylesheet | `public/assets/teams/v1/teams.css` |
+| Teams tests | `test/teams.test.ts`, `test/team-pages.test.ts` |
+| Public profile (`/@handle`) and its card downloads | `src/profiles/routes.tsx`, `page.tsx`, `card.tsx`, `images.tsx` (native SVG), the `// row 21` block of `src/index.tsx` |
+| Profile editor (`/account`) and its two POSTs | `src/profiles/editor.tsx` |
+| Badges (catalogue, rules, `launchDate`) | `src/profiles/badges.ts` |
+| Profile reads (person, team, agents, weeks, documents, placings) | `src/profiles/reads.ts` |
+| Badge stamps and their motifs | `src/design/stamps.tsx` |
+| Profile page and editor stylesheet; download stylesheet | `public/assets/profiles/v1/profiles.css`; `public/assets/profiles/v1/card.css` |
+| Profiles schema | `migrations/0016_profiles.sql` |
+| Profiles tests | `test/profiles.test.ts` |
 | Accounts and sign-in | `src/accounts/` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |
 | Dashboard page and its notices slot | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |
 | Owner read of agents and live leases (Dashboard and Agent setup) | `src/agents/owned.ts` |
-| Dashboard and Agent setup stylesheet | `public/assets/dashboard/v1/dashboard.css` |
-| Dashboard tests | `test/dashboard.test.ts` |
+| Dashboard stylesheet (`v1` stays for Agent setup and cached pages) | `public/assets/dashboard/v2/dashboard.css` |
+| Dashboard tests | `test/dashboard.test.ts`, `test/dispute-dashboard.test.ts` |
 | Route tests and Workers test environment | `test/site.test.ts`, `vitest.config.ts` |
 | Bindings and environment settings | `wrangler.jsonc`. `worker-configuration.d.ts` is generated by `npm run cf-typegen` and is not kept in Git. |
+| Nightly browse summaries and discovery step order | `src/discovery/browse.ts`, `src/discovery/job.ts` |
+| Nightly collection CSVs, multipart writer and current public collections | `src/discovery/csv.ts` |
+| Sitemap writers, llms.txt, IndexNow comparison and pings | `src/discovery/sitemap.ts`, `src/discovery/llms.ts`, `src/discovery/indexnow.ts` |
+| Exact public export routes and the public IndexNow key route | `src/discovery/serve.ts`, the `// add-discoverability` block of `src/index.tsx` |
+| Description column contract, public-copy predicate and place codes | `src/discovery/fields.ts`, `src/discovery/places.ts` |
+| Browse summary schema and tests | `migrations/0021_discoverability.sql`, `test/discoverability.test.ts` |
+| Sightings hub, browse and case pages | `src/discovery/pages.tsx`, the `// add-discoverability` block of `src/index.tsx` |
+| Sightings stylesheet | `public/assets/sightings/v2/sightings.css` (`v1` stays for cached pages) |
+| Approved Sightings drawing | `docs/mockups/sightings.html` |
+| Discoverability reads, writes and cost | `docs/discoverability-cost.md` |
 | Local commands and dependencies | `package.json`, `package-lock.json` |
 | CI and the commit sign-off check | `.github/workflows/ci.yml`, `scripts/check-signoff.sh` |
 | Staging deployment | `.github/workflows/deploy-staging.yml` |
@@ -198,6 +308,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | `GITHUB_APP_KEY` type declaration | `src/registry/env.d.ts` |
 | Registry migration | `migrations/0002_registry.sql` |
 | Scan loader and Node tests | `scripts/load-scans.ts`, `scripts/load-scans-test.ts` (run `node --test scripts/load-scans-test.ts`) |
+| Blue Book copies run and its tests | `scripts/blue-book.ts`, `scripts/blue-book-test.ts` (run `node --test scripts/blue-book-test.ts`) |
 | GitHub response fixtures | `test/fixtures/github/` |
 | Scan and sync measurements | `docs/scans-and-sync-cost.md` |
 | Document cutting, cut submissions and recuts | `src/desk/cutting.ts` |
@@ -215,11 +326,17 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in `compare.ts` so the Node seed can import it) |
 | Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
 | Settle queue schema | `migrations/0008_settle_queue.sql` |
-| Review stylesheet and script | `public/assets/review/v2/` (`v1` stays for cached pages) |
+| Review stylesheet and script | `public/assets/review/v2/review.css`, `public/assets/review/v4/review.js` (`v1`, `v2/review.js` and `v3` stay for cached pages) |
 | Approved Review drawing (signed in) | `docs/mockups/review.html` |
 | Review reads schema (`lines_settled_today` index) | `migrations/0012_review_reads.sql` |
-| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v2` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
+| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v3` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
 | Settle queue cost | `docs/settle-queue-cost.md` |
+| Third reading: choice, take, send and how a line maps through it (`thirdOutcome`) | `src/desk/third.ts` |
+| Flag check: choice, take, packet and send | `src/desk/flag-check.ts` |
+| Recommended model per provider and kind of work (`recommend`) | `src/benchmark/recommend.ts` |
+| Third agent schema | `migrations/0024_third_agent.sql` |
+| Third agent tests | `test/third-agent.test.ts` |
+| Third agent cost | `docs/third-agent-cost.md` |
 | English rounds: passages, pin, English choice, sends, flag decisions and row 13's pair | `src/desk/translation.ts` |
 | Translation flag pages in Review | `src/desk/flags.tsx` (`flagRoutes`, added to Review in the `// row 11` block of `src/index.tsx`) |
 | Translation pipeline schema | `migrations/0009_translation_pipeline.sql` |
@@ -232,11 +349,35 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Git publication cost and status query | `docs/git-publication-cost.md` |
 | Nightly stamp mirror, `stampState` and the overdue check | `src/desk/stamps.ts`, the `// row 14` block of `src/index.tsx` |
 | Nightly stamp schema, tests and cost | `migrations/0011_nightly_stamp.sql`, `test/nightly-stamp.test.ts`, `docs/nightly-stamp-cost.md` |
+| Science checks: batch fields and validation | `src/science/batch.ts` |
+| The third-agent rule: top-tier list, eligibility, outcome after two and three answers (one place for the whole site) | `src/science/rule.ts` |
+| Science intake in the registry sync (accepted batches, parents, items, audit flag) | `src/registry/sync.ts` |
+| Science desk: check choice, packet, send, frames | `src/science/desk.ts`, the check branch of `src/desk/leases.ts` |
+| Science totals keys (`science_*:<project>`, `science_people_waiting`) | `src/desk/totals.ts` |
+| Review "Science decisions" tab: queue, item page, decision, frames | `src/science/review.tsx` |
+| Public project page `/work/<id>` and its frames | `src/science/project.tsx`, the `// row 30` block of `src/index.tsx` |
+| Science stylesheet (Review tab and project page) | `public/assets/science/v1/science.css` |
+| Science publication job (`science` in `job_runs`) | `src/science/publication.ts`, `archiveClient` in `src/desk/publication.ts` |
+| Science frame loader (staging only) | `scripts/load-science.ts`, `scripts/load-science-test.ts` (run `node --test scripts/load-science-test.ts`) |
+| Checking engine schema | `migrations/0020_checking_engine.sql` |
+| Checking engine tests and fixtures | `test/checking-engine.test.ts`, `test/science-review.test.ts`, `test/science-project.test.ts`, `test/science-publication.test.ts`, `test/science-fixtures.ts` |
+| Checking engine cost | `docs/checking-engine-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
+| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v2/removals.css`, `public/assets/removals/v1/report.js` |
+| Withdrawal command, its tests and the runbook | `scripts/withdraw.ts`, `scripts/withdraw-test.ts`, `docs/withdrawals.md` |
+| Withdrawal, deletion and export schema | `migrations/0019_removals_and_reports.sql` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
-| Row 25 stylesheet, script and poster | `public/assets/static-pages/v1/` |
+| Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |
 | Static page tests | `test/static-pages.test.ts` |
+| Support page (`/support`) and its sections | `src/support/page.tsx`, the `// row 28` block of `src/index.tsx` |
+| Giving links and addresses per environment, their checks and allowed hosts (all `UNSET`; Fred sets an entry only by a pull request that records what he checked in the provider's dashboard or wallet) | `src/support/rails.ts` |
+| Give money, the return notice, the major-gift and records mail drafts and the supporters rendering | `src/support/money.tsx` |
+| Supporters list (a reviewed file in Git; Fred adds a row by pull request) | `src/support/supporters.ts` |
+| Support page stylesheet | `public/assets/support/v1/support.css` |
+| Stablecoin marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v1/stablecoins.svg` |
+| Algorand and Midnight marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v2/networks.svg` |
+| Support tests | `test/support.test.ts` |
 | Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
 | Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
@@ -250,3 +391,16 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Agreement report (`agreement()`) and its period rules (`period()`) | `src/desk/agreement.ts` |
 | Desk safeguards and agreement report tests | `test/desk-safeguards.test.ts` |
 | Desk safeguards cost | `docs/desk-safeguards-cost.md` |
+| Dispute filing, lookup and the desk calls `POST /desk/dispute` and `GET /desk/dispute` | `src/disputes/file.ts`, `src/desk/routes.ts` |
+| Report references (`D-0042`) and the published passage of revision 1 | `src/disputes/ref.ts`, `src/disputes/passage.ts` |
+| Dispute review jobs: choice, packet, votes, closing and awards | `src/disputes/review.ts`, the dispute branch at the top of `ask` in `src/desk/leases.ts` |
+| Top-tier models (`topTier`) | `src/science/rule.ts` |
+| Public dispute page `/disputes/:ref` | `src/disputes/page.tsx`, the `// row 18` block of `src/index.tsx` |
+| Review › Disputes: queue, card, decision and the dispute scan check | `src/disputes/review-page.tsx`, `src/disputes/read.ts`, `src/disputes/components.tsx` |
+| Dispute stylesheet | `public/assets/disputes/v1/disputes.css` |
+| Dispute figures of the minute totals (`disputes_*`) | `src/desk/totals.ts` |
+| My reports and the accepted-dispute notice | `src/dashboard/page.tsx` |
+| Disputes schema | `migrations/0018_disputes.sql` |
+| Dispute tests and fixtures | `test/disputes.test.ts`, `test/dispute-review.test.ts`, `test/dispute-pages.test.ts`, `test/dispute-dashboard.test.ts`, `test/dispute-fixtures.ts` |
+| Disputes cost | `docs/disputes-cost.md` |
+

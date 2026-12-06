@@ -10,7 +10,7 @@ export function cookieTheme(c: Context): Theme {
 }
 
 const paths = new Map([
-  ["Home", "/"], ["Archive", "/archive"], ["Work", "/work"], ["Rankings", "/rankings"],
+  ["Home", "/"], ["Archive", "/archive"], ["Sightings", "/sightings"], ["Work", "/work"], ["Rankings", "/rankings"],
   ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["Roadmap", "/roadmap"],
   ["Docs", "/docs"], ["Support", "/support"], ["About", "/about"], ["Sign in", "/sign-in"],
   ["Dashboard", "/dashboard"], ["Review", "/review"], ["Profile and team", "/account"],
@@ -20,7 +20,7 @@ const paths = new Map([
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
-const main = ["Archive", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
+const main = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
 const account = ["Dashboard", "Review", "Profile and team", "Agent setup"];
 
 type HeaderProps = {
@@ -58,8 +58,8 @@ export function Header({ theme, current, user }: HeaderProps) {
             </button>
             {user ? (
               <>
-                <span class="pts" id="hp" data-f="hp" title="Points this month"><b>{points}</b> pts</span>
-                <details class="me">
+                <span class="pts" data-private="" id="hp" data-f="hp" title="Points this month"><b>{points}</b> pts</span>
+                <details class="me" data-private="">
                   <summary class="me-btn" aria-label="Account menu">
                     <span class="av" aria-hidden="true">{initials}</span>
                     <span class="hd">{user.handle}</span>
@@ -69,7 +69,8 @@ export function Header({ theme, current, user }: HeaderProps) {
                   </summary>
                   <div class="me-menu">
                     <div class="me-id"><b>{user.handle}</b>{points} pts</div>
-                    {account.map(label => navLink(label, current, label === "Profile and team" ? "Profile" : label))}
+                    {account.map(label => <>{navLink(label, current)}{label === "Profile and team" &&
+                      <a href={"/" + user.handle}>My public page</a>}</>)}
                     <hr />
                     <form method="post" action={paths.get("Sign out")}><button type="submit">Sign out</button></form>
                   </div>
@@ -79,7 +80,7 @@ export function Header({ theme, current, user }: HeaderProps) {
             <details class="compact-menu">
               <summary class="btn btn-quiet menu-btn"><span class="menu-label">Menu</span><span class="close-label">Close</span></summary>
               <nav class="menu-panel" aria-label="Main (compact)">
-                {user && <div class="me-line" id="mp" data-f="mp"><b>{user.handle}</b> · <span class="mono">{points} pts</span></div>}
+                {user && <div class="me-line" data-private="" id="mp" data-f="mp"><b>{user.handle}</b> · <span class="mono">{points} pts</span></div>}
                 {mainLinks}
                 {!user && <a class="signin-m" href={paths.get("Sign in")}>Sign in</a>}
               </nav>
@@ -140,15 +141,29 @@ document.addEventListener('keydown',event=>{
   }
 });`;
 
-export function Shell({ title, theme, current, user, children }: HeaderProps & { title: string; children?: Child }) {
+export function jsonLd(value: object): string {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g,
+    character => "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
+export function Shell({ title, theme, current, user, children, description, canonical, structured }: HeaderProps & {
+  title: string;
+  children?: Child;
+  description?: string;
+  canonical?: string;
+  structured?: object;
+}) {
   return (
     <html lang="en" data-theme={theme}>
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title} · Still Alone</title>
+        {description !== undefined && <meta name="description" content={description} />}
+        {canonical !== undefined && <link rel="canonical" href={canonical} />}
+        {structured !== undefined && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structured) }} />}
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
-        <link rel="stylesheet" href="/assets/v4/tokens.css" />
+        <link rel="stylesheet" href="/assets/v5/tokens.css" />
         <link rel="stylesheet" href="/assets/v3/site.css" />
       </head>
       <body>

@@ -9,13 +9,13 @@
   // end row 02
 
   // row 03: event log and records
-  "triggers": { "crons": ["* * * * *", "0 2 * * *"] },
+  "triggers": { "crons": ["* * * * *", "0 2 * * *", "30 2 * * *"] },
   // end row 03
 
   "env": {
     "staging": {
       "name": "stillalone-site-staging",
-      "vars": { "ENVIRONMENT": "staging", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "" },
+      "vars": { "ENVIRONMENT": "staging", "INDEXNOW_KEY": "", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "" },
       "routes": [{ "pattern": "staging.stillalone.org", "custom_domain": true }],
       "send_email": [{ "name": "EMAIL" }],
       // row 17: desk safeguards
@@ -38,7 +38,12 @@
     },
     "production": {
       "name": "stillalone-site-production",
-      "vars": { "ENVIRONMENT": "production", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "" },
+      // INDEXNOW_KEY stays empty until the "Switch to public" pull request (docs/launch.md D3.2): IndexNow stays off until the switch
+      "vars": { "ENVIRONMENT": "production", "INDEXNOW_KEY": "", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "" },
+      // row 34: the rehearsal and the friends' soft launch use this hidden host, behind Cloudflare Access (docs/launch.md)
+      "routes": [{ "pattern": "preview.stillalone.org", "custom_domain": true }],
+      "send_email": [{ "name": "EMAIL" }],
+      // end row 34
       // row 17: desk safeguards
       "ratelimits": [
         { "name": "DESK_LIMIT", "namespace_id": "1711", "simple": { "limit": 300, "period": 60 } },

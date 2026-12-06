@@ -4,6 +4,7 @@ import { Terms } from "../accounts/terms";
 import { Notice } from "../design/components";
 import { CookieChoices } from "../tracking/consent";
 import { staticPage } from "./page";
+import { descriptions } from "../discovery/site";
 
 export function draftMarks(html: string): string[] {
   const body = html.replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
@@ -16,7 +17,15 @@ const draft = draftMarks(String(<Terms />)).length > 0;
 
 export function terms(c: Context<AccountEnv>) {
   const title = "Terms and privacy";
-  return staticPage(c, { title }, (
+  const origin = new URL(c.req.url).origin;
+  const canonical = origin + "/terms";
+  const description = descriptions.terms;
+  return staticPage(c, { title, description, canonical,
+    structured: {
+      "@context": "https://schema.org", "@type": "WebPage", name: title,
+      url: canonical, description, inLanguage: "en",
+    },
+  }, (
     <div class="wrap text-page">
       <h1>{title}</h1>
       {draft && <Notice kind="tinted">Draft for staging. These Terms are not in force; a lawyer reviews them before launch.</Notice>}

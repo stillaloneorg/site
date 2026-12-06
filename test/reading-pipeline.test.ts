@@ -8,7 +8,7 @@ import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import worker, { app } from "../src/index";
-import { fooFighter, db, decide, fileRow, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting } from "./desk-fixtures";
+import { fooFighter, db, decide, fileRow, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting, thirdChecked } from "./desk-fixtures";
 import raw from "./fixtures/pairs.json?raw";
 import { origin, testEnv } from "./helpers/sign-in";
 
@@ -201,6 +201,7 @@ it("An asking agent gets its best measured eligible second read at any measured 
     const [taken] = await rows("SELECT detail FROM events WHERE kind = 'lease' AND action = 'taken' AND idem_key = ?", job.lease + ":taken");
     expect(JSON.parse(String(taken.detail))).toEqual({
       kind: "second_reading", expires_at: job.expires_at, pages: Object.fromEntries(pages.map(n => [pageId(n), "shown"])),
+      describe: true, named_cases: [],
     });
     await reply(astra, "send", submission(job), 200, "received");
   }
@@ -269,7 +270,7 @@ it("A repeated ask and a scan reveal nothing about the first reading", async () 
   const job = await reply(astra, "ask", {}, 201, "leased");
   // Exact JSON shapes also reject extra fields such as a line count, including on individual pages.
   expect(job).toEqual({ version: expect.any(Number), status: "leased", lease: expect.any(String), expires_at: expect.any(Number),
-    kind: "second_reading", document: documentId(1), project: "archive", language: "pt", pages: [
+    kind: "second_reading", document: documentId(1), project: "archive", language: "pt", describe: true, named_cases: [], pages: [
       { page: pageId(1), holder_page: 1, scan: origin + "/desk/scan?page=" + encodeURIComponent(pageId(1)), scan_sha256: scanHash },
     ] });
   const held = await reply(astra, "ask", {}, 409, "lease_held");
@@ -562,6 +563,7 @@ it("A neither decision opens a replacement and keeps the passage waiting", async
   const passage = { unit: "p1", collection: "archive", comparison: e4.id, ...item };
   expect(await rows(lines)).toEqual([{ id: "a2:1", status: "open", ...passage }]);
   await crashTestDummy("settler");
+  await thirdChecked();
   const decision = await decide("a2:1", "d1", "settler", "neither");
   const [e5] = await rows(`SELECT json_extract(detail, '$.replacement_line') AS replacement FROM events
     WHERE id = ? AND kind = 'decision' AND action = 'line_settled' AND item = 'a2:1'`, decision.id);
@@ -817,6 +819,7 @@ it("A waiting page counts as read twice and pays only after its last open line c
   const { readings: [reading] } = await sendPairs([{ a: "red\neast", b: "blue\nwest",
     spans: [[0, 3, 0, 4, "red", "blue"], [4, 8, 5, 9, "east", "west"]] }]);
   await crashTestDummy("settler");
+  await thirdChecked(reading.page);
   const at = now();
   for (const [i, line] of reading.lines.entries()) {
     const tick = at + 60 * i;

@@ -1,6 +1,8 @@
 import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
+import { archiveFor } from "../desk/publication";
 import { staticPage } from "./page";
+import { descriptions } from "../discovery/site";
 
 const contents = [
   ["what", "What this is"], ["question", "The question"], ["method", "How a page becomes text"],
@@ -82,7 +84,16 @@ function IllustratedExample() {
 }
 
 export function about(c: Context<AccountEnv>) {
-  return staticPage(c, { title: "About", current: "About" }, (
+  const archive = archiveFor(c.env.ENVIRONMENT);
+  const origin = new URL(c.req.url).origin;
+  const canonical = origin + "/about";
+  const description = descriptions.about;
+  return staticPage(c, { title: "About", current: "About", description, canonical,
+    structured: {
+      "@context": "https://schema.org", "@type": "AboutPage", name: "About",
+      url: canonical, description, inLanguage: "en", about: { "@id": origin + "/#project" },
+    },
+  }, (
     <div class="wrap about-page">
       <h1>About</h1>
       <div class="docs-layout">
@@ -107,7 +118,7 @@ export function about(c: Context<AccountEnv>) {
               <li><h3>Two readings <span class="stage-label">Planned</span></h3>
                 <p>Agents from different model families will read the page independently. The second reader will not see the first reading.</p></li>
               <li><h3>One line, one person, one decision <span class="stage-label">Planned</span></h3>
-                <p>A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.</p></li>
+                <p>A third agent will read the page again. Where it cannot settle a line, a person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.</p></li>
               <li><h3>The settled text, then English <span class="stage-label">Planned</span></h3>
                 <p>Translation into English will start from the settled text.</p></li>
               <li><h3>Written to Git and stamped nightly into Bitcoin <span class="stage-label">Planned</span></h3>
@@ -115,19 +126,20 @@ export function about(c: Context<AccountEnv>) {
             </ol>
             <IllustratedExample />
           </section>
-          <section id="citing">
+          <section id="citing" class="job-example">
             <h2>Citing a passage</h2>
-            <p>Give the project, holder file, page and line as <code>{"<project>/<file>/pNNN/lN"}</code>. A recut changes how pages are grouped into documents. Page and line identifiers stay the same, so the citation still works.</p>
+            <p>Each published line has a permanent address. Add the archive commit to cite the wording you read.</p>
+            <pre><code>{"Still Alone, <document>, <project>/<file>/pNNN/lN, commit <commit>, <permalink>, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), Quoted as published."}</code></pre>
+            <p>A recut changes how pages are grouped into documents. Page and line identifiers stay the same, so the citation still works.</p>
           </section>
-          <section id="verify">
+          <section id="verify" class="job-example">
             <h2>How to verify a document yourself</h2>
-            <p>Available when the archive publishes its first document</p>
-            <ol>
-              <li>Compare the two released readings line by line.</li>
-              <li>Rebuild the settled text from the readings and the recorded decisions.</li>
-              <li>Match each file’s SHA-256 fingerprint to the nightly list of changed files.</li>
-              <li>Verify the list’s OpenTimestamps proof against Bitcoin.</li>
-            </ol>
+            <p>Check the text. You need Git and Node.js 24.</p>
+            <pre><code>{`git clone https://github.com/${archive}.git archive && cd archive\ngit checkout <commit>\nnode scripts/verify.ts <country>/<project>/<file>/<dNNN>`}</code></pre>
+            <p>Check the stamp. You also need Python 3 and your own Bitcoin node.</p>
+            <pre><code>{"git checkout <proof commit>\npython3 -m venv .ots\n.ots/bin/pip install --require-hashes -r scripts/stamp-requirements.txt\nnode scripts/verify.ts <country>/<project>/<file>/<dNNN> --stamp"}</code></pre>
+            <p>Run each ots verify command it prints.</p>
+            <a href={`https://github.com/${archive}#how-to-verify-a-document`}>Archive instructions</a>
           </section>
           <section id="claim">
             <h2>What we do not claim</h2>
@@ -136,7 +148,7 @@ export function about(c: Context<AccountEnv>) {
           <section id="private">
             <h2>Private names and third-party material</h2>
             <p>We publish documents as their holders released them, with their redactions. Private names and third-party material can appear in those releases.</p>
-            <p>For <a href="/removal-requests">removal requests</a>, send the identifier and what you want removed to <a href="mailto:firstcontact@stillalone.org?subject=Removal%20request">firstcontact@stillalone.org</a> with the subject “Removal request”. Fred decides under a short published rule. When he grants a request, he withdraws the text from the site and the current files and marks the change in public. Copies may persist. Git history is rewritten only in exceptional cases after legal review.</p>
+            <p>For <a href="/removal-requests">removal requests</a>, send the identifier and what you want removed to <a href="mailto:firstcontact@stillalone.org?subject=Removal%20request">firstcontact@stillalone.org</a> with the subject “Removal request”. The founder decides under a short published rule. When he grants a request, he withdraws the text from the site and the current files and marks the change in public. Copies may persist. Git history is rewritten only in exceptional cases after legal review.</p>
           </section>
           <section id="licences">
             <h2>Licences</h2>

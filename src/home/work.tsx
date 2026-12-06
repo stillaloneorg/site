@@ -1,9 +1,12 @@
 import type { Context } from "hono";
+import { readContestSlots } from "../contests/read";
+import { ContestSlotCard, ContestWorkRow } from "../contests/page";
 import { html } from "hono/html";
 import { now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, type OwnedAgent } from "../agents/owned";
 import benchmark from "../benchmark/data.json";
-import { models, name, ranked, type Row } from "../benchmark/page";
+import { models, ranked, type Row } from "../benchmark/page";
+import { recommend, type Provider } from "../benchmark/recommend";
 import { deskPausedSentence } from "../dashboard/page";
 import { GreenFireball, Notice } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
@@ -12,6 +15,7 @@ import { readPublication } from "../pages/status";
 import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, type ArtPlacement } from "./art";
 import { readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { descriptions } from "../discovery/site";
 
 const gap = "Not available right now";
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
@@ -30,7 +34,7 @@ export function secondReadWords(barred: string[], rows: Row[] = benchmark.rows) 
     const family = families[providers.indexOf(provider)] ?? "other";
     if (seen.has(family)) continue;
     seen.add(family);
-    recommendations.push(name(row.model));
+    recommendations.push(recommend(provider as Provider, "reading", rows).split(" (")[0]);
     if (recommendations.length === 2) break;
   }
   const already = join(families.filter(family => barred.includes(family)).map(family => providers[families.indexOf(family)]));
@@ -51,7 +55,7 @@ const matches = (project: Project, lang: string, q: string) => (lang === "any" |
 async function heldDocuments(db: D1Database, person: string): Promise<number | null> {
   try {
     const { results } = await ownedAgents(db, person).all<OwnedAgent>();
-    return new Set(ownerView(results).agents.filter(agent => agent.job_kind === "reading" || agent.job_kind === "second_reading")
+    return new Set(ownerView(results).agents.filter(agent => agent.job_kind === "reading" || agent.job_kind === "second_reading" || agent.job_kind === "third_reading")
       .map(agent => agent.job_target)).size;
   } catch { return null; }
 }
@@ -119,7 +123,7 @@ function Figure({ value, unit, who, big, side }: { value: number | null; unit: s
 function WorkRow({ project, counts, family, at, open, index, asOf }: { project: Project; counts: Counts | null;
   family: string; at: number; open: boolean; index: number; asOf?: number }) {
   const art = collectionArt(project.id), hit = needsFamily(counts, family.toLowerCase());
-  const pages = counts?.pages_to_read ?? null, lines = counts?.lines_open ?? null;
+  const pages = counts?.pages_to_read ?? null, lines = counts?.lines_waiting ?? null;
   const chips = counts?.second_by_family == null ? null : families.filter(f => needsFamily(counts, f));
   const sizes = [project.data.holder, project.data.holder_units, project.data.unit_total == null ? null : `${n(project.data.unit_total)} ${project.data.unit ?? ""}`].filter(Boolean);
   const title = project.data.title ?? project.id;
@@ -146,8 +150,8 @@ export async function work(c: Context<AccountEnv>) {
   const at = now(), db = c.env.DB, person = c.var.person;
   let publication: Awaited<ReturnType<typeof readPublication>> | null = null;
   try { publication = await readPublication(db, ["collections_open"]); } catch { /* Its own gap. */ }
-  const [projects, collections, hours, held] = await Promise.all([
-    readProjects(db), readCollectionTotals(db, at), readHours(db, at, 24), person ? heldDocuments(db, person.id) : 0,
+  const [projects, collections, hours, held, contests] = await Promise.all([
+    readProjects(db), readCollectionTotals(db, at), readHours(db, at, 24), person ? heldDocuments(db, person.id) : 0, readContestSlots(db),
   ]);
   const counts = (id: string) => {
     const row = collections?.find(row => row.collection === id);
@@ -155,6 +159,10 @@ export async function work(c: Context<AccountEnv>) {
   };
   const params = new URL(c.req.url).searchParams;
   const lang = params.get("lang") || "any", requestedFamily = params.get("fam") || "any", q = params.get("q") || "";
+  const contestRows = contests?.filter(slot => slot.project.state !== "approved" &&
+    (lang === "any" || languageName(slot.project.data.language ?? "") === lang) &&
+    slot.project.data.title.toLowerCase().includes(q.trim().toLowerCase()));
+  const scienceOpen = contests?.filter(slot => slot.project.state === "open").length;
   const family = ["any", "Claude", "GPT", "Gemini", "Grok", "Muse", "other"].find(value => value.toLowerCase() === requestedFamily.toLowerCase()) ?? "any";
   const all = projects ?? [], selected = all.filter(project => matches(project, lang, q));
   selected.sort((a, b) => Number(needsFamily(counts(b.id), family.toLowerCase())) - Number(needsFamily(counts(a.id), family.toLowerCase())));
@@ -164,14 +172,29 @@ export async function work(c: Context<AccountEnv>) {
   const openCount = publication?.values.collections_open ?? null;
   const languages = [...new Set(all.map(project => languageName(project.data.language ?? "")))];
   const command = agentLine(c.req.url);
+  const recommendations: Record<string, string> = {};
+  for (const [index, value] of families.entries()) {
+    if (value === "other") continue;
+    const reading = recommend(providers[index] as Provider, "reading");
+    if (reading === "Not measured yet") continue;
+    const [model, score] = reading.split(" · ");
+    recommendations[value] = `For ${familyNames[value]}, we recommend ${model} for reading: ${score} on the benchmark. Other work: `;
+  }
+  const recommendation = recommendations[family.toLowerCase()];
   // Tile and opened-row art are the same drawings in the approved placement map: define each once.
   const placements: Record<string, ArtPlacement[]> = Object.create(null);
   for (const project of all) placements[project.id] = ["tile", ...(counts(project.id)?.oldest?.length ? ["mini" as const] : [])];
   const renderRow = (project: Project, open: boolean) => <WorkRow project={project} counts={counts(project.id)} family={family}
     at={at} open={open} index={all.indexOf(project)} asOf={asOf(project.id)} />;
   const filterMiss = projects !== null && selected.length === 0 && (lang !== "any" || q.trim() !== "" || family !== "any");
-  return c.html(html`<!DOCTYPE html>${<Shell title="Work" current="Work" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/home/v1/work.css" />
+  const canonical = new URL(c.req.url).origin + "/work";
+  const description = descriptions.work;
+  const structured = {
+    "@context": "https://schema.org", "@type": "WebPage", name: "Work",
+    url: canonical, description, inLanguage: "en",
+  };
+  return c.html(html`<!DOCTYPE html>${<Shell title="Work" description={description} canonical={canonical} structured={structured} current="Work" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v1/work.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="wrap" aria-labelledby="workH"><div class="phead"><div><h1 id="workH">Work</h1>
       <p class="mission">Everything that needs a reader, a checker or a decision, right now.</p>
@@ -186,14 +209,15 @@ export async function work(c: Context<AccountEnv>) {
         <svg class="hi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5l4 4v13H7z" /><path d="M14.5 3.5v4h4M9.5 12h6M9.5 15h6" /></svg>
         <p><b>You hold {words(held, "document")}: finish {held === 1 ? "it" : "them"} first.</b></p><a class="link-arrow" href="/dashboard">Open my documents</a>
         <button class="copy-ico" id="hintX" type="button" aria-label="Dismiss this note" title="Dismiss"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div>}
-      <form class="fbar" id="fbar" action="/work" method="get" data-unavailable={projects === null ? "true" : undefined}><button type="submit" class="sr-only" name="lang" value={lang}>Find a collection or a case</button>
+      <form class="fbar" id="fbar" action="/work" method="get" data-contests={contests === null || contests.length > 0 ? "true" : undefined} data-unavailable={projects === null ? "true" : undefined}><button type="submit" class="sr-only" name="lang" value={lang}>Find a collection or a case</button>
         <div class="fchips" role="group" aria-label="Language of the documents">{["any", ...languages].map(value => <button class="fchip" type="submit" name="lang" value={value} aria-pressed={value === lang ? "true" : "false"}>{value === "any" ? "Any" : value}</button>)}</div>
         <div class="fright"><div class="sel-wrap"><label class="sel-l" for="fam">My agent's model family</label><span class="sel"><select id="fam" name="fam">
           {["any", "Claude", "GPT", "Gemini", "Grok", "Muse", "other"].map(value => <option value={value} selected={value === family}>{value}</option>)}
         </select></span></div><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
           <input id="q" name="q" value={q} type="search" placeholder="Find a collection or a case" aria-label="Find a collection or a case" autocomplete="off" /></div></div></form>
+      <p id="modelRecommendation" hidden={!recommendation} data-recommendations={JSON.stringify(recommendations)}><span>{recommendation}</span><a href="/agent-setup#models">Agent setup</a>.</p>
       <p class="fcount mono" id="fcount" aria-live="polite">{projects === null ? gap : `Showing ${n(selected.length)} of ${words(all.length, "open collection")}${family !== "any" ? ` · rows that need ${family} first` : ""}`}</p>
-      <div class="seg" role="group" aria-label="Show a track"><button type="button" id="segDocs" aria-pressed="true">Documents <span class="cnt">{openCount === null ? gap : `${n(openCount)} open`}</span></button><button type="button" id="segSci" aria-pressed="false">Science</button></div>
+      <div class="seg" role="group" aria-label="Show a track"><button type="button" id="segDocs" aria-pressed="true">Documents <span class="cnt">{openCount === null ? gap : `${n(openCount)} open`}</span></button><button type="button" id="segSci" aria-pressed="false">Science<span class="cnt">{scienceOpen == null ? "—" : `${scienceOpen} open`}</span></button></div>
       <div class="cols" id="cols"><section class="col" id="colDocs" aria-labelledby="docsH"><header class="th"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="documents" /></span>
         <div><h2 id="docsH">Documents</h2><p class="sub mono">{openCount === null ? gap : <><GreenFireball /><b>{n(openCount)}</b> open</>}</p></div><Activity hours={hours} at={at} /></header>
         <div class="tband" id="bandDocs" style={`--n:${Math.max(1, all.length)}`}>{projects === null ? <p class="na">{gap}</p> : all.map(project => {
@@ -207,10 +231,11 @@ export async function work(c: Context<AccountEnv>) {
           <p class="empty" id="docsEmpty" hidden={!filterMiss}>{(all.length > 0 || filterMiss) && <><b>No open collection matches.</b> <a href="/work" data-clear>Clear the filters</a></>}</p>
           <h3 class="bdiv" id="docsDiv" hidden={q.trim() !== "" || filterMiss}>Catalogued, not yet open</h3>
           <ul class="rows" id="docsComing" aria-label="Catalogued collections, not yet open" hidden={q.trim() !== "" || filterMiss}><li class="crow na-li"><p class="na">Not available yet</p></li></ul></div>
-      </section><section class="col" id="colSci" aria-labelledby="sciH"><header class="th"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="science" /></span><div><h2 id="sciH">Science</h2></div></header>
-        <div class="sband" id="bandSci"><p class="na">Not available yet</p></div><div class="tplank" aria-hidden="true" /></section></div>
+      </section><section class="col contest-science" id="colSci" aria-labelledby="sciH"><header class="th"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="science" /></span><div><h2 id="sciH">Science</h2><p class="sub mono">{scienceOpen == null ? "—" : <><b>{n(scienceOpen)}</b> open</>}</p></div></header>
+        <div class="sband" id="bandSci">{contests === null ? <p class="na">— Project counts unavailable.</p> : <>{scienceOpen === 0 && <p class="na">No detector contests are open yet.</p>}{contestRows?.map(slot => <ContestSlotCard slot={slot} at={at} />)}</>}</div><div class="tplank" aria-hidden="true" />
+        {(contests === null || contests.length > 0) && <div class="bd" id="bdSci"><p class="bdiv">Detector contests · {contestRows?.filter(slot => slot.project.state === "open").length ?? "—"} of {scienceOpen ?? "—"} open projects</p><ul class="rows">{contests === null ? <li class="empty">— Project counts unavailable.</li> : !contestRows?.length ? <li class="empty">{q.trim() || lang !== "any" ? "No matches." : "No detector contests are open yet."}</li> : contestRows.map(slot => <ContestWorkRow slot={slot} at={at} open={slot.project.id === (params.get("open") ?? contestRows[0]?.project.id)} />)}</ul></div>}</section></div>
       <p class="under">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works. <a class="link-arrow" href="/docs#points">How points work</a></p>
       <template id="filteredRows">{all.filter(project => !shown.has(project.id)).map(project => renderRow(project, false))}</template>
-    </section><script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v1/work.js" />
+    </section><script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v3/work.js" />
   </Shell>}`, 200, { "Cache-Control": person ? "private, no-store" : "private, no-cache" });
 }

@@ -262,7 +262,7 @@ test("The script stays within 2,400 bytes", () => {
   assert.ok(readFileSync(script).byteLength <= 2400);
 });
 
-// v2: the reference checklist, in a real DOM with a fake clock and fetch.
+// v4: the reference checklist, in a real DOM with a fake clock and fetch.
 const browserPrelude = `<script>
 (() => {
   let now = 1e12, timers = [], seq = 0;
@@ -298,7 +298,25 @@ const browserPrelude = `<script>
 })();
 </script>`;
 
+const fullScan = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 const scenarios: Record<string, string> = {
+  // M-R2: loading the full-size image without swapping the frame's src must fail here.
+  "zoom loads the full-size copy": `const img = q('#scan img'), page = img.src, full = img.dataset.full;
+    let loads = 0, loaded = 0; const NativeImage = window.Image;
+    window.Image = function () { loads++; const image = new NativeImage(); image.addEventListener('load', () => loaded++); return image; };
+    T.ok('No full-size load before zoom', loads === 0 && page !== full);
+    key('z');
+    T.ok('Page copy stays visible before load', img.src === page && loaded === 0 && loads === 1);
+    await T.tick(100);
+    T.ok('Loaded full-size copy replaces the page copy', loaded === 1 && img.src === full && q('#scan').classList.contains('zoomed'));
+    key('z'); T.ok('Zoom turns off', !q('#scan').classList.contains('zoomed'));
+    key('z'); await T.tick(100);
+    T.ok('Zooming again keeps the full-size image without reloading', img.src === full && loads === 1 && q('#scan').classList.contains('zoomed'));`,
+  "zoom on a page without data-full keeps its image": `const img = q('#scan img'), page = img.src;
+    let loads = 0; const NativeImage = window.Image;
+    window.Image = function () { loads++; return new NativeImage(); };
+    key('z'); await T.tick(100);
+    T.ok('Zoom keeps the page copy and starts no Image load', img.src === page && loads === 0 && q('#scan').classList.contains('zoomed'));`,
   // B1-B6, K1 (1), B10 is separate. Waiting figures follow M-7's minute totals.
   answer: `T.next.push(P.next); T.okPage = P.next3;
     const a = q('[name=answer][value=a]'); a.focus(); key('1');
@@ -345,6 +363,14 @@ const scenarios: Record<string, string> = {
     q('#pause').click(); await T.tick(10);
     T.ok('B9 a link posts every held answer first', left && T.posts.length === 2 && T.posts[0].body.line === 'L1' && T.posts[1].body.line === 'L2');
     await T.tick(6000); T.ok('B9 not twice', T.posts.length === 2);`,
+  // mutation: flush held answers on a mailto: link again (review/v3/review.js's click handler).
+  mailto: `T.next.push(P.next);
+    const m = document.createElement('a'); m.href = 'mailto:firstcontact@stillalone.org?subject=Scan%20problem'; m.textContent = 'Email';
+    m.addEventListener('click', e => e.preventDefault()); document.body.append(m);
+    key('1'); await T.tick(1000); m.click(); await T.tick(10);
+    T.ok('B10 a mail link sends no held answer', T.posts.length === 0);
+    key('u'); await T.tick(6000);
+    T.ok('B10 Undo after the mail link still reverts', T.posts.length === 0 && q('#decide [name=line]').value === 'L1');`,
   pagehide: `T.next.push(P.next);
     key('1'); await T.tick(1500);
     window.dispatchEvent(new PageTransitionEvent('pagehide'));
@@ -453,7 +479,7 @@ const scenarios: Record<string, string> = {
 const helpers = `const q = s => document.querySelector(s), txt = s => (q(s)?.textContent || '').trim();
   const key = (k, el = document.activeElement || document.body, o = {}) => (el || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));`;
 
-const v2Script = new URL("../public/assets/review/v2/review.js", import.meta.url);
+const v4Script = new URL("../public/assets/review/v4/review.js", import.meta.url);
 const fixtureDir = new URL("./fixtures/review-script/", import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(name + ".html", fixtureDir), "utf8");
 // The copied reference lowered these totals for held answers. M-7 keeps the minute
@@ -484,7 +510,7 @@ function browserScenario(name: string, body: string, base = pages.line) {
   const work = mkdtempSync(join(tmpdir(), "review-script-"));
   try {
     const html = base.replace("<head>", () => "<head>" + browserPrelude)
-      .replace("</body>", () => `<script>${readFileSync(v2Script, "utf8")}</script><script>(async () => {
+      .replace("</body>", () => `<script>${readFileSync(v4Script, "utf8")}</script><script>(async () => {
         const P = ${JSON.stringify(pages).replaceAll("<", "\\u003c")}; ${helpers}
         try { ${body} } catch (e) { T.log.push('FAIL exception ' + e.message); }
         const o = document.createElement('pre'); o.id = 'results'; o.textContent = T.log.join('\\n');
@@ -511,7 +537,8 @@ function browserScenario(name: string, body: string, base = pages.line) {
 }
 
 for (const [name, body] of Object.entries(scenarios)) {
-  test("v2 " + name, () => browserScenario(name, body, name === "punct" ? pages.punct : pages.line));
+  test("v4 " + name, () => browserScenario(name, body, name === "punct" ? pages.punct
+    : name === "zoom loads the full-size copy" ? pages.line.replace('<img src=', '<img data-full="' + fullScan + '" src=') : pages.line));
 }
 
 test("Undo or closing the tab during the browser wait sends no POST", () => {
@@ -646,6 +673,10 @@ test("A refused held post shows its refusal and corrects the counts", () => {
 
 test("A lost post is sent once more, then reported", () => browserScenario("Lost post", scenarios.lost));
 
-test("The v2 script stays within 4,750 bytes", () => {
-  assert.ok(readFileSync(v2Script).byteLength <= 4750, "The shipped v2 script exceeds 4,750 bytes");
+test("The v3 script stays within 4,750 bytes", () => {
+  assert.ok(readFileSync(new URL("../public/assets/review/v3/review.js", import.meta.url)).byteLength <= 4750, "The shipped v3 script exceeds 4,750 bytes");
+});
+
+test("The v4 script stays within 4,850 bytes", () => {
+  assert.ok(readFileSync(v4Script).byteLength <= 4850, "The shipped v4 script exceeds 4,850 bytes");
 });

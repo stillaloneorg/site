@@ -7,7 +7,7 @@ import { finishedDocuments, nextLine, openProjects, ownLines, publicLine, public
 import { app } from "../src/index";
 import { clearKept, readBoards } from "../src/rankings/board";
 import { translationFixtures } from "./translation-fixtures";
-import { db, decide, fileRow, fooFighter, rows } from "./desk-fixtures";
+import { db, decide, fileRow, fooFighter, rows, thirdChecked } from "./desk-fixtures";
 import { ageLinks, confirmEmail, device, hidden, origin, redirect, signedInPerson, testEnv, type Device } from "./helpers/sign-in";
 
 const collection = "paper-kites", file = collection + "/slips", title = "Painted kite slips";
@@ -76,6 +76,7 @@ async function addPage(n: number, [a, b]: readonly [string, string | null], open
     expect(items).toHaveLength(openCount);
     await read(b, agents[1], at, { reading: first.id, items });
   }
+  await thirdChecked(page);
   const lines = await pageLines(page);
   expect(lines.map(l => l.status)).toEqual(Array(openCount).fill("open"));
   return { page, document, sha, bytes, lines, scanUrl: "/review/scan?" + new URLSearchParams({ page, v: sha }) };
@@ -103,6 +104,7 @@ function decisionFields(html: string) {
     line: hidden(html, "line"), decision: hidden(html, "decision"), scan: hidden(html, "scan"),
     served_at: hidden(html, "served_at"), sitting: hidden(html, "sitting"), delay: hidden(html, "delay"),
     collection: hidden(html, "collection"),
+    ...(html.includes('name="document"') ? { document: hidden(html, "document") } : {}),
     ...(html.includes('name="skip"') ? { skip: hidden(html, "skip") } : {}),
   };
   expect(fields.decision).toMatch(/^[A-Za-z0-9_-]{22}$/);
@@ -114,6 +116,243 @@ async function offer(browser: Device, path = linePath) {
   const html = await htmlAt(browser, path);
   return { html, fields: decisionFields(html) };
 }
+
+it("Public Review stays on a document through skips and its sign-in link", async () => {
+  await desk();
+  await addPage(1, one, 1, { doc: 1 });
+  const sheet = await addPage(2, two, 2, { doc: 2 });
+  const path = "/review/line?document=" + encodeURIComponent(sheet.document);
+  const visitor = device(env), html = await htmlAt(visitor, path);
+  expect(html).toContain('title="' + file + ' · d002 · p002 · l1"');
+  const signin = new URL(link(html, "Sign in to settle this line"), origin);
+  expect(signin.searchParams.get("next")).toBe(path);
+  const next = link(html, "Next line");
+  expect(new URL(next, origin).searchParams.get("document")).toBe(sheet.document);
+  expect(new URL(next, origin).searchParams.getAll("skip")).toEqual([sheet.lines[0].id]);
+  const skipped = await htmlAt(visitor, next);
+  expect(skipped).toContain('title="' + file + ' · d002 · p002 · l2"');
+});
+
+it("The public document filter precedes the bounded one-hundred-line walk", async () => {
+  await desk();
+  const sheet = await addPage(151, one, 1, { doc: 2 });
+  await db.batch(Array.from({ length: 150 }, (_, i) => db.prepare(`INSERT INTO units
+    (id, collection, document, file, holder_page, state, opened_at, changed_at, text_use, scan_use, reading_a, reading_b)
+    SELECT ?, collection, file || '/d001', file, ?, 'waiting', 0, 0, 'held', 'shown', reading_a, reading_b
+    FROM units WHERE id = ?`).bind(file + "/p" + String(i + 1).padStart(3, "0"), i + 1, sheet.page)));
+  await db.batch(Array.from({ length: 150 }, (_, i) => db.prepare(`INSERT INTO lines
+    (id, unit, collection, comparison, third, status, opened_at, a_start, a_end, b_start, b_end)
+    SELECT ?, ?, collection, comparison, third, 'open', 0, a_start, a_end, b_start, b_end FROM lines WHERE id = ?`)
+    .bind("scope-line-" + i, file + "/p" + String(i + 1).padStart(3, "0"), sheet.lines[0].id)));
+  expect(await publicLine(db, env.SCANS, collection, [])).toEqual({ state: "empty", withheld: [] });
+  expect(await publicLine(db, env.SCANS, collection, [], sheet.document))
+    .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
+  // The same scope must still stop before rights checks at its own hundredth open line.
+  await db.prepare("UPDATE units SET document = ? WHERE holder_page <= 100").bind(sheet.document).run();
+  expect(await publicLine(db, env.SCANS, collection, [], sheet.document)).toEqual({ state: "empty", withheld: [] });
+  await db.prepare("UPDATE lines SET status = 'returned' WHERE id = 'scope-line-99'").run();
+  expect(await publicLine(db, env.SCANS, collection, [], sheet.document))
+    .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
+});
+
+it("Signed-in Review carries a document through the script URLs, submit, pause and resume", async () => {
+  const { reviewer } = await desk();
+  await addPage(1, one, 1);
+  const sheet = await addPage(2, two, 2, { doc: 2 });
+  expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [], document: sheet.document }))
+    .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
+  const start = now() - 60;
+  const query = new URLSearchParams({ collection, document: sheet.document, sitting: String(start) });
+  const { html, fields } = await offer(reviewer.browser, "/review/line?" + query);
+  expect(hidden(html, "document")).toBe(sheet.document);
+  expect(html).toContain('data-u="' + ("/review/line?" + query).replaceAll("&", "&amp;") + '"');
+  const skipped = link(html, "Skip");
+  expect(skipped).toBe("/review/line?" + query + "&skip=" + encodeURIComponent(sheet.lines[0].id));
+  expect((await offer(reviewer.browser, skipped)).fields.line).toBe(sheet.lines[1].id);
+  const redirect = resultUrl(await post(reviewer.browser, fields, "a"));
+  expect(redirect.search).toBe("?" + query + "&done=settled");
+  expect((await offer(reviewer.browser, redirect.href)).fields.line).toBe(sheet.lines[1].id);
+  const pause = link(html, "Pause");
+  expect(pause).toBe("/review/done?" + query);
+  expect(link(await htmlAt(reviewer.browser, pause), "Resume")).toBe("/review/line?" + query);
+});
+
+it("A document settled meanwhile stays empty even when other lines wait", async () => {
+  const { reviewer } = await desk();
+  const other = await addPage(1, one, 1);
+  const sheet = await addPage(2, one, 1, { doc: 2 });
+  const path = linePath + "&document=" + encodeURIComponent(sheet.document);
+  const { fields } = await offer(reviewer.browser, path);
+  expect(resultUrl(await post(reviewer.browser, fields, "a")).searchParams.get("done")).toBe("settled");
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('other-slips', 'collection', 'open', '{"title":"Other slips"}', 'sample', 0)`).run();
+  await db.prepare("UPDATE units SET collection = 'other-slips' WHERE id = ?").bind(other.page).run();
+  await db.prepare("UPDATE lines SET collection = 'other-slips' WHERE unit = ?").bind(other.page).run();
+  await totals({ lines_waiting: 1, ["lines_waiting:" + collection]: 0, "lines_waiting:other-slips": 1 });
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, path);
+    expect(visible(html)).toContain("Nothing waiting here.");
+    expect(visible(html)).toContain("No lines are waiting in this document.");
+    expect(html).not.toContain('id="decide"');
+    expect(html).not.toContain("Switch to ");
+    expect(html).not.toContain("to read first");
+    expect(html).not.toContain("Pin copper");
+  }
+});
+
+it("A document scope keeps own-agent lines for someone else", async () => {
+  const { reviewer } = await desk();
+  await addPage(1, one, 1);
+  await fooFighter("reviewers-reader", reviewer.person, readers[0].family);
+  const sheet = await addPage(2, one, 1, { doc: 2, agents: ["reviewers-reader", readers[1].id] });
+  expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [], document: sheet.document }))
+    .toEqual({ state: "own_work", own: 1 });
+  const html = await htmlAt(reviewer.browser, "/review/line?document=" + encodeURIComponent(sheet.document));
+  expect(visible(html)).toContain("The lines waiting here are on pages your agents read. Someone else settles them.");
+  expect(html).not.toContain('id="decide"');
+  expect(html).not.toContain("Switch to ");
+});
+
+it("Try other lines retains the document after a broken reading", async () => {
+  const { reviewer } = await desk();
+  const broken = await addPage(1, one, 1, { doc: 2 });
+  await addPage(2, one, 1);
+  const submission = await db.prepare(`SELECT detail ->> '$.texts' AS object FROM events
+    WHERE kind = 'lease' AND action = 'submitted' AND document = ? LIMIT 1`)
+    .bind(broken.document).first<string>("object");
+  await env.SCANS.delete(submission!);
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, "/review/line?document=" + encodeURIComponent(broken.document));
+    expect(visible(html)).toContain("Some lines are waiting for repair.");
+    expect(visible(html)).not.toContain("No lines are waiting in this document.");
+    const retry = new URL(link(html, "Try other lines"), origin);
+    expect(retry.searchParams.get("document")).toBe(broken.document);
+    expect(retry.searchParams.getAll("skip")).toEqual([broken.lines[0].id]);
+    expect(visible(await htmlAt(browser, retry.href))).toContain("No lines are waiting in this document.");
+  }
+});
+
+it("Malformed document scopes are ignored by Review", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1);
+  for (const document of ["bad", file + "/d000", file + "/d0001", sheet.document + "&collection=y"]) {
+    const path = linePath + "&document=" + encodeURIComponent(document);
+    const { html, fields } = await offer(reviewer.browser, path);
+    expect(fields.line).toBe(sheet.lines[0].id);
+    expect(html).not.toContain('name="document"');
+    expect(await publicLine(db, env.SCANS, collection, [], document))
+      .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
+  }
+});
+
+it.each([true, false])("Review scan frame, zoom and previews select a page copy when present: %s", async hasCopy => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1), sha = await hash("Invented page copy");
+  if (hasCopy) {
+    await db.prepare("UPDATE units SET scan_page_sha256 = ? WHERE id = ?").bind(sha, sheet.page).run();
+    await env.SCANS.put("scans/" + sheet.page + ".page", "Invented page copy", { customMetadata: { sha256: sha } });
+    await env.SCANS.delete("scans/" + sheet.page);
+  }
+  const scan = hasCopy ? "/review/scan?" + new URLSearchParams({ page: sheet.page, size: "page", v: sha }) : sheet.scanUrl;
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, linePath);
+    const urls = [...html.matchAll(/(?:src|href)="([^"<>]*\/review\/scan[^"<>]*)"/g)].map(m => m[1].replaceAll("&amp;", "&"));
+    expect(urls).toEqual(Array(4).fill(scan));
+    if (browser === reviewer.browser) expect(hidden(html, "scan")).toBe(sheet.sha);
+  }
+  expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] }))
+    .toMatchObject({ state: "line", line: { scan_page_sha256: hasCopy ? sha : null, scan_sha256: sheet.sha } });
+});
+
+it("On a page with a reading copy the frame shows the page copy and zooms on the full-size copy", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1), sha = await hash("Invented page copy");
+  await db.prepare("UPDATE units SET scan_page_sha256 = ?, scan_read_sha256 = ? WHERE id = ?")
+    .bind(sha, await hash("Invented reading copy"), sheet.page).run();
+  await env.SCANS.put("scans/" + sheet.page + ".page", "Invented page copy", { customMetadata: { sha256: sha } });
+  const full = ("/review/scan?page=" + encodeURIComponent(sheet.page) + "&v=" + sheet.sha).replaceAll("&", "&amp;");
+  const scan = ("/review/scan?page=" + encodeURIComponent(sheet.page) + "&size=page&v=" + sha).replaceAll("&", "&amp;");
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, linePath);
+    const frame = html.match(/id="scan"[^>]*><img[^>]*>/)![0];
+    expect(frame).toContain('src="' + scan + '"');
+    expect(frame).toContain('data-full="' + full + '"');
+    expect(html).toContain('id="zoom-link" href="' + full + '"');
+    expect(html.match(/class="thumb"[^>]*><img[^>]*>/)![0]).toContain('src="' + scan + '"');
+    expect(html.match(/class="whole-image"[^>]*><img[^>]*>/)![0]).toContain('src="' + scan + '"');
+    if (browser === reviewer.browser) expect(hidden(html, "scan")).toBe(sheet.sha);
+  }
+});
+
+// M-R1: emitting data-full without checking scan_read_sha256 must fail here.
+it("On a page without a reading copy nothing changes", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, one, 1), sha = await hash("Invented page copy");
+  await db.prepare("UPDATE units SET scan_page_sha256 = ? WHERE id = ?").bind(sha, sheet.page).run();
+  await env.SCANS.put("scans/" + sheet.page + ".page", "Invented page copy", { customMetadata: { sha256: sha } });
+  const scan = ("/review/scan?page=" + encodeURIComponent(sheet.page) + "&size=page&v=" + sha).replaceAll("&", "&amp;");
+  for (const browser of [reviewer.browser, device(env)]) {
+    const html = await htmlAt(browser, linePath);
+    expect(html).not.toContain("data-full");
+    expect(html.match(/id="scan"[^>]*><img[^>]*>/)![0]).toContain('src="' + scan + '"');
+    expect(html).toContain('id="zoom-link" href="' + scan + '"');
+  }
+});
+
+it("A visitor's full-size scan keeps the open-line and held-page guards", async () => {
+  await desk();
+  const sheet = await addPage(1, one, 1);
+  await db.prepare("UPDATE units SET scan_page_sha256 = ?, scan_read_sha256 = ? WHERE id = ?")
+    .bind(await hash("Invented page copy"), await hash("Invented reading copy"), sheet.page).run();
+  const visitor = device(Object.assign({}, env, { ENVIRONMENT: "production" }));
+  for (const held of [false, true]) {
+    if (held) await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(sheet.page).run();
+    const response = await visitor.get(sheet.scanUrl);
+    expect(response.status).toBe(held ? 404 : 200);
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(response.headers.get("Cache-Control")).toBe(held ? "private, no-store" : "private, max-age=86400");
+    expect(response.headers.get("Vary")).toBe(held ? null : "Cookie");
+    if (!held) {
+      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(response.headers.get("Content-Type")).toBe("image/png");
+      expect(await response.text()).toBe(sheet.bytes);
+    }
+  }
+});
+
+it("Review page-copy scans preserve public and signed-in rights, metadata and cache headers", async () => {
+  const { reviewer, owners } = await desk();
+  const sheet = await addPage(1, one, 1), bytes = "Invented display scan", sha = await hash(bytes);
+  await db.prepare("UPDATE units SET scan_page_sha256 = ? WHERE id = ?").bind(sha, sheet.page).run();
+  const key = "scans/" + sheet.page + ".page";
+  const put = (digest: string) => env.SCANS.put(key, bytes, { httpMetadata: { contentType: "image/webp" }, customMetadata: { sha256: digest } });
+  await put(sha);
+  const path = "/review/scan?" + new URLSearchParams({ page: sheet.page, size: "page", v: sha });
+  for (const browser of [device(env), reviewer.browser]) {
+    const response = await browser.get(path);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(bytes);
+    expect(response.headers.get("Content-Type")).toBe("image/webp");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Cache-Control")).toBe(browser === reviewer.browser ? "private, no-store" : "private, max-age=86400");
+    if (browser !== reviewer.browser) expect(response.headers.get("Vary")).toBe("Cookie");
+    expect((await browser.get(path.replace(sha, sheet.sha))).status).toBe(404);
+    await put(sheet.sha);
+    expect((await browser.get(path)).status).toBe(404);
+    await put(sha);
+  }
+  expect((await owners[0].browser.get(path)).status).toBe(404);
+  for (const update of ["scan_use = 'holder_link'", "scan_use = 'none'", "text_use = 'held'"]) {
+    await db.prepare("UPDATE units SET " + update + " WHERE id = ?").bind(sheet.page).run();
+    for (const browser of [device(env), reviewer.browser]) expect((await browser.get(path)).status).toBe(404);
+    await db.prepare("UPDATE units SET scan_use = 'shown', text_use = 'publish' WHERE id = ?").bind(sheet.page).run();
+  }
+  await db.prepare("UPDATE projects SET state = 'paused' WHERE id = ?").bind(collection).run();
+  for (const browser of [device(env), reviewer.browser]) expect((await browser.get(path)).status).toBe(404);
+  await db.prepare("UPDATE projects SET state = 'open' WHERE id = ?").bind(collection).run();
+  await db.prepare("UPDATE lines SET b_start = NULL WHERE unit = ?").bind(sheet.page).run();
+  for (const browser of [device(env), reviewer.browser]) expect((await browser.get(path)).status).toBe(404);
+});
 
 type Fields = ReturnType<typeof decisionFields>;
 type Reviewer = Awaited<ReturnType<typeof login>>;
@@ -190,11 +429,8 @@ it("A visitor sees the signed-out start and returns to /review after signing in 
   await db.prepare("INSERT INTO totals (id, as_of, data) VALUES (1, ?, ?)").bind(now(), '{"lines_waiting":783}').run();
   const publicStart = await htmlAt(device(env), "/review");
   expect(publicStart).toContain("Three practice lines");
-  const disputes = publicStart.match(/<section[^>]*id="disputes">([\s\S]*?)<\/section>/)?.[1] ?? "";
-  expect(visible(disputes)).toContain("Sign in to continue");
-  expect(visible(disputes)).toContain("This page needs an account.");
-  expect(link(disputes, "Sign in")).toBe("/sign-in?next=/review");
-  expect(disputes).not.toContain("Not available yet.");
+  expect(link(publicStart, "Disputes")).toBe("/review/disputes");
+  expect(publicStart).not.toContain('id="disputes"');
   const visitor = device(env);
   const card = await htmlAt(visitor, "/review/done");
   expect(card).toContain("Sign in to continue");
@@ -275,7 +511,7 @@ it("A visitor sees counts, rules and practice, and no reading, on the start page
   for (const text of ["Your rank in settling", "This session", "<h3>Keys", 'class="tbar"', 'class="subnav"', "copper", "silver"])
     expect(html).not.toContain(text);
   expect(html).toMatch(/Translation flags\s*<\/a>/);
-  expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+  expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
   expect(await snapshot()).toEqual(before);
 });
 
@@ -324,7 +560,7 @@ it("A visitor looks at a waiting line read only", async () => {
       "Hidden saffron", "Hidden violet", "/l/", "/pair", "/dashboard", ...readers.flatMap(r => Object.values(r)), ...owners.map(o => o.person)])
       expect(html).not.toContain(text);
     expect(html).toContain('href="/assets/review/v2/review.css"');
-    expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+    expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
   }
   for (const [url, status] of [[shown.scanUrl, 200], [holder.scanUrl, 404], [held.scanUrl, 404],
     [shown.scanUrl.replace(shown.sha, "0".repeat(64)), 404]] as const) {
@@ -346,7 +582,8 @@ it("A visitor looks at a waiting line read only", async () => {
   for (const path of [linePath, shown.scanUrl]) {
     const response = await signedIn.get(path);
     expect(response.status).toBe(200);
-    expect(response.headers.get("X-Robots-Tag")).toBeNull();
+    // add-discoverability D-2: /review and below are noindex in production, signed in or not.
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
   }
   expect(await snapshot()).toEqual(before);
 });
@@ -613,7 +850,7 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   expect(html).toMatch(/<span class="tg">A<\/span>/);
   expect(html).toMatch(/<span class="tg">B<\/span>/);
   expect(visible(html)).toContain("Write the highlighted part as the page shows it · pre-filled with reading A");
-  expect(html).toContain('src="/assets/review/v2/review.js"');
+  expect(html).toContain('src="/assets/review/v4/review.js"');
   expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*spellcheck="false"[^>]*>copper<\/textarea>/);
   expect(visible(html)).toContain("Gap marks: [illegible] [?word?]");
   for (const [id, label] of [["ins-i", "[illegible]"], ["ins-q", "[?word?]"]]) {
@@ -1117,6 +1354,7 @@ describe("Review reads", () => {
       SELECT 'punctuation-item', ?, ?, id, 'open', 100, 5, 6, 5, 5 FROM events
       WHERE kind = 'items' AND action = 'compared' AND item = ?`)
       .bind(punct.page, collection, punct.page).run();
+    await thirdChecked(punct.page);
     const illegible = await addPage(3, ["approved", "[illegible]"], 1);
     const skip: string[] = [];
     for (const [id, kind] of [[word.lines[0].id, "word"], ["punctuation-item", "punct"], [illegible.lines[0].id, "illegible"]]) {
@@ -1209,7 +1447,7 @@ describe("Review reads", () => {
     const prepared = vi.spyOn(db, "prepare");
     await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] });
     const sql = prepared.mock.calls.find(([sql]) => sql.includes("WITH pending AS"))![0];
-    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(reviewer.person, collection, "[]")
+    const { results } = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(reviewer.person, collection, "[]", null)
       .all<{ detail: string }>();
     // A scalar subquery over pending can show as SEARCH (automatic index) as well as SCAN.
     expect(results.filter(row => /^(SCAN|SEARCH) pending\b/.test(row.detail))).toHaveLength(2);
@@ -1306,9 +1544,14 @@ describe("Review reads", () => {
       SELECT ?, collection, document, file, ?, 'waiting', 0, 0, 'held', 'shown', reading_a, reading_b
       FROM units WHERE id = ?`).bind(file + "/p" + String(i + 1).padStart(3, "0"), i + 1, last.page)));
     await db.batch(Array.from({ length: 100 }, (_, i) => db.prepare(`INSERT INTO lines
+      (id, unit, collection, comparison, status, opened_at, a_start, a_end, b_start, b_end, third)
+      SELECT ?, ?, collection, comparison, 'open', 0, a_start, a_end, b_start, b_end, third FROM lines WHERE id = ?`)
+      .bind("bounded-line-" + i, file + "/p" + String(i + 1).padStart(3, "0"), last.lines[0].id)));
+    // Unchecked entries sort first but must not consume any of the hundred checked slots.
+    await db.batch(Array.from({ length: 100 }, (_, i) => db.prepare(`INSERT INTO lines
       (id, unit, collection, comparison, status, opened_at, a_start, a_end, b_start, b_end)
       SELECT ?, ?, collection, comparison, 'open', 0, a_start, a_end, b_start, b_end FROM lines WHERE id = ?`)
-      .bind("bounded-line-" + i, file + "/p" + String(i + 1).padStart(3, "0"), last.lines[0].id)));
+      .bind("unchecked-bound-" + i, file + "/p001", last.lines[0].id)));
     expect(await publicLine(db, env.SCANS, collection, [])).toEqual({ state: "empty", withheld: [] });
     // Moving just the 100th line out of the open index admits the real, paired p101.
     await db.prepare("UPDATE lines SET status = 'returned' WHERE id = 'bounded-line-99'").run();
@@ -1324,9 +1567,9 @@ describe("Review reads", () => {
     const sql = prepared.mock.calls.find(([sql]) => sql.includes("SELECT l.id FROM ("))![0];
     const walk = sql.slice(sql.indexOf("SELECT l.*"), sql.indexOf(") l JOIN units"));
     for (const choice of [collection, "missing-collection", null]) {
-      const { results } = await db.prepare("EXPLAIN QUERY PLAN " + walk).bind(choice).all<{ detail: string }>();
+      const { results } = await db.prepare("EXPLAIN QUERY PLAN " + walk).bind(choice, null, null).all<{ detail: string }>();
       const plan = results.map(row => row.detail).join("\n");
-      expect(plan).toMatch(/SEARCH l USING INDEX lines_open_collection \(collection=\?\)/);
+      expect(plan).toMatch(/SEARCH l USING INDEX lines_people_collection \(collection=\?\)/);
       expect(plan).not.toContain("USE TEMP B-TREE");
       expect(plan).not.toContain("SCAN l");
     }
@@ -1415,13 +1658,12 @@ it("The line state carries the drawn frame without scripts", async () => {
   const html = await htmlAt(reviewer.browser, linePath + "&sitting=" + start);
   expect([figure(html, "w"), figure(html, "today"), figure(html, "rank")]).toEqual(["4", "2", "38th"]);
   expect(html).toMatch(/<nav class="tabs" aria-label="Review">/);
-  expect(link(html, "Disputes")).toBe("#disputes");
+  expect(html).toMatch(/href="\/review\/disputes"[^>]*>Disputes <span class="n">–<\/span>/);
   expect(html).toContain('href="/review/flags"');
   expect(html).toContain('href="/review" aria-current="page"');
   expect(visible(html)).toContain("Translation flags 7");
-  const disputes = html.match(/<section[^>]*id="disputes">([\s\S]*?)<\/section>/)?.[1] ?? "";
-  expect(visible(disputes)).toBe("Not available yet.");
-  expect(disputes).not.toContain("Sign in to continue");
+  expect(html).not.toContain('id="disputes"');
+  expect(html).not.toContain("Not available yet.");
   const rows = [...html.matchAll(/<a class="wbar"[^>]*>[\s\S]*?<\/a>/g)].map(m => m[0]);
   expect(rows).toHaveLength(3);
   expect(rows[1]).toContain(title);
@@ -1506,7 +1748,7 @@ it("Start, empty and end states use the drawn cards", async () => {
   for (const text of ["Session paused", "Lines settled", "Points", "Median per line", sheet.document,
     "Come back tomorrow: 5 are still waiting.", "Resume"]) expect(visible(end)).toContain(text);
   expect(end).toContain('<li><span class="mono">' + sheet.document + "</span></li>");
-  for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v2/review.js"');
+  for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
   expect(end).not.toContain('class="tbar"');
   // A chosen collection keeps its name when there is no alternative with waiting lines.
   await totals({ lines_waiting: 0, pages_unread: 13 });
@@ -1620,6 +1862,7 @@ it("Punctuation and illegible lines get their drawn layouts", async () => {
   await db.prepare(`INSERT INTO lines (id, unit, collection, comparison, status, opened_at, a_start, a_end, b_start, b_end)
     SELECT 'punctuation-layout', ?, ?, id, 'open', 10, 5, 6, 5, 5 FROM events
     WHERE kind = 'items' AND action = 'compared' AND item = ?`).bind(punct.page, collection, punct.page).run();
+  await thirdChecked(punct.page);
   const unclear = await addPage(2, ["Evaluation approved", "Evaluation [illegible]"], 1);
   const first = await offer(reviewer.browser);
   expect(first.html).toContain('class="pline"');
@@ -1742,16 +1985,19 @@ it("The line page carries every hook of the supplied script's markup contract", 
 });
 
 const reviewAssets = import.meta.glob<string>([
-  "../public/assets/review/v{1,2}/*", "../public/assets/v{2,3}/tokens.css",
+  "../public/assets/review/v{1,2,3,4}/*", "../public/assets/v{2,3}/tokens.css",
 ], { query: "?raw", import: "default", eager: true });
 
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
-  expect(bytes("review/v2/review.js")).toBeLessThanOrEqual(4750);
+  expect(bytes("review/v3/review.js")).toBeLessThanOrEqual(4750);
+  expect(bytes("review/v4/review.js")).toBeLessThanOrEqual(4850);
   expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(23763);
   for (const [path, digest] of [
     ["review/v1/review.css", "e2d4ce0c642922d4952761a3106349153ebaf1aef305d38ccb4d0744d0737970"],
     ["review/v1/review.js", "f65dba3fcb420aa5d07c42625fd8eb7df885d5d0d901ebc91e7ffd9eb9cbb347"],
+    ["review/v2/review.js", "05b710a362bec38ab83b7fb6ebfe11e611500bbbaad99d0da5b9844476298214"],
+    ["review/v2/review.css", "03faecfa8663a8153faa4eb01433a5a3ce19c95ce836457bfe1b37fc106b174f"],
     ["v2/tokens.css", "d98e2c518402ccd60920f0ab9e16a064d95f3a652ea257443430f77ead6145fb"],
   ]) {
     expect(await hash(reviewAssets["../public/assets/" + path])).toBe(digest);
@@ -1777,6 +2023,6 @@ it("Versioned Review assets fit their budgets and preserve the cached assets", a
   const { reviewer } = await desk();
   for (const path of ["/about", "/review", linePath, "/review/done", "/review/flags", "/missing"]) {
     const response = await reviewer.browser.get(path);
-    expect(await response.text()).toContain('href="/assets/v4/tokens.css"');
+    expect(await response.text()).toContain('href="/assets/v5/tokens.css"');
   }
 });

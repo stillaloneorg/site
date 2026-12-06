@@ -78,6 +78,7 @@ type UnitRow = {
   document: string;
   scan_use: string;
   scan_sha256: string | null;
+  text_use: string;
   settled_at: number | null;
   reading_a: number | null;
   reading_b: number | null;
@@ -97,6 +98,8 @@ type ReadingRow = {
 
 type LineRow = Closed & {
   id: string;
+  decision: number | null;
+  third_answer: string | null;
   control: string | null;
   decider: string | null;
   at: number | null;
@@ -164,11 +167,11 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
   const records: { page: string; body: string; digest: string }[] = [];
   let skipped = 0;
   for (const file of chosen) {
-    const units = await query.all<UnitRow>(`SELECT id, file, document, scan_use, scan_sha256, settled_at, reading_a, reading_b
+    const units = await query.all<UnitRow>(`SELECT id, file, document, scan_use, scan_sha256, text_use, settled_at, reading_a, reading_b
       FROM units WHERE file = ? AND collection = ? ORDER BY id`, file, project);
     if (units.length === 0) refuse(file, "no unit");
     for (const unit of units) {
-      if (unit.settled_at == null) {
+      if (unit.settled_at == null || unit.text_use !== "publish") {
         skipped++;
         continue;
       }
@@ -179,14 +182,26 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
         WHERE kind = 'items' AND action = 'compared' AND item = ?1
           AND detail ->> '$.b' = ?2 AND detail ->> '$.a' = ?3`, page, unit.reading_b, unit.reading_a);
       if (compared.length !== 1 || compared[0].rule !== rule) refuse(page, compared.length === 0 ? "comparison missing" : "comparison rule");
-      const lineRows = await query.all<LineRow>(`SELECT l.id, l.status, l.a_start, l.a_end, l.b_start, l.b_end,
-        d.detail ->> '$.answer' AS answer, d.person AS decider, d.at AS at,
+      const decisions = await query.all<LineRow>(`SELECT l.id, l.status, l.a_start, l.a_end, l.b_start, l.b_end,
+        d.id AS decision, d.detail ->> '$.answer' AS answer, d.person AS decider, d.at AS at,
+        (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer,
         d.detail ->> '$.text' AS text, d.detail ->> '$.control' AS control,
         d.detail ->> '$.replacement_line' AS replacement
         FROM lines l
         LEFT JOIN events d ON d.kind = 'decision' AND d.action = 'line_settled' AND d.item = l.id
+        LEFT JOIN events t ON t.id = l.third AND t.kind = 'items' AND t.action = 'third_compared' AND t.item = l.unit
         WHERE l.unit = ? AND l.comparison = ?
         ORDER BY l.a_start, l.opened_at, l.id`, page, compared[0].id);
+      const lineRows = decisions.map(line => {
+        if (line.third_answer !== null) {
+          if (line.decision !== null || line.status !== "decided" || !["a", "b"].includes(line.third_answer)) {
+            refuse(page, "line decision missing");
+          }
+          return { ...line, answer: line.third_answer as "a" | "b", text: null };
+        }
+        if (line.decision === null) refuse(page, "line decision missing");
+        return line;
+      });
       const lines = lineRows.map(line => ({
         line: line.id,
         a: [line.a_start, line.a_end],
