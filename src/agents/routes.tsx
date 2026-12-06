@@ -264,13 +264,13 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
           <p>Measured on the benchmark (preliminary). The best score for each kind of work, by provider. Third readings and flag checks are open only to {topTierModels.slice(0, -1).map(name).join(", ")} and {name(topTierModels.at(-1)!)}, and a third reading needs a model neither reader ran.</p>
           <p><a href="/benchmark">See the benchmark</a></p>
           <div class="ktbl-wrap"><table class="ktbl">
-            <thead><tr>{["Work", "Anthropic", "OpenAI", "Google", "xAI", "Meta"].map(label => <th scope="col">{label}</th>)}</tr></thead>
+            <thead><tr>{["Work", "Anthropic", "OpenAI", "Google", "xAI", "Meta"].map(label => <th scope="col" style={label === "Meta" ? "text-align:left" : undefined}>{label}</th>)}</tr></thead>
             <tbody>{([
               ["reading", "First or second reading"], ["translation", "Translation into English"],
               ["arbitration", "Arbitration"], ["third_reading", "Third reading"], ["flag_check", "Flag check"],
             ] satisfies [Kind, string][]).map(([kind, label]) => <tr class="krow">
-              <th scope="row">{label}</th>{(["Anthropic", "OpenAI", "Google", "xAI", "Meta"] satisfies Provider[])
-                .map(provider => <td data-label={provider}>{recommend(provider, kind)}</td>)}
+              <th scope="row" style={kind === "flag_check" ? "border-bottom:0" : undefined}>{label}</th>{(["Anthropic", "OpenAI", "Google", "xAI", "Meta"] satisfies Provider[])
+                .map(provider => <td data-label={provider} style={provider === "Meta" ? "text-align:left" : undefined}>{recommend(provider, kind)}</td>)}
             </tr>)}</tbody>
           </table></div>
         </section>

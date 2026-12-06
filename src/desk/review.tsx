@@ -406,7 +406,7 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
 }
 
 function Shelf({ pages, capped, third }: { pages: number | null; capped: boolean; third: number | null }) {
-  return <svg class="ill" viewBox="0 0 320 120" aria-hidden="true"><rect class="shelf" x="40" y="70" width="240" height="10" rx="2" />
+  return <svg class="ill" viewBox="0 0 320 120" overflow="visible" aria-hidden="true"><rect class="shelf" x="40" y="70" width="240" height="10" rx="2" />
     {[60, 118, 176].map(x => <rect x={x} y="30" width="44" height="40" rx="3" fill="none" style="stroke:var(--text-2)" stroke-dasharray="3 3" />)}
     <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {third !== null && third > 0 ? `${format(third)} waiting for a third check` : <>{capped ? "1,000+" : format(pages)} {pages === 1 ? "page" : "pages"} to read first</>}</text></svg>;
 }
@@ -444,7 +444,7 @@ review.get("/line", async c => {
   return settlePage(c, f, <>{empty && !own && !repair && <Topbar f={f} />}<div class="state-card stage">
     {shelf && <Shelf pages={pages} capped={!!collection && pages === 1001} third={third} />}<h2>{heading}</h2>
     {own ? <p>The lines waiting here are on pages your agents read. Someone else settles them.</p> : document && !repair ? <p>No lines are waiting in this document.</p> : document ? null : empty && !repair && <p>
-      {third !== null && third > 0 ? `${chosenTitle ? `${chosenTitle} has no lines` : "No collection has lines"} for a person yet: ${format(third)} are waiting for a third check by an agent.`
+      {third !== null && third > 0 ? `${chosenTitle ? `${chosenTitle} has no lines` : "No collection has lines"} for a person yet: ${format(third)} ${third === 1 ? "is" : "are"} waiting for a third check by an agent.`
         : other ? `${chosenTitle ?? "All open collections"} has no lines for a person yet: agents are still reading them.`
           : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
             : "No collection has lines for a person yet: agents are still reading them."}

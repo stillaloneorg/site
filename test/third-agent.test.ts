@@ -1192,9 +1192,11 @@ describe("what people see", () => {
     expect(await nextLine(db, env.SCANS, p.person, { collection: s.source.collection, skip: [] }))
       .toEqual({ state: "empty", withheld: [], own: 0 });
     expect(await ownLines(db, "owner-a", s.source.collection)).toBe(0);
-    const html = peopleText(await peoplePage("/review/line?collection=" + s.source.collection, p.cookie));
+    const page = await peoplePage("/review/line?collection=" + s.source.collection, p.cookie);
+    expect(page.match(/<svg\b[^>]*viewBox="0 0 320 120"[^>]*>/)?.[0]).toContain('overflow="visible"');
+    const html = peopleText(page);
     expect(html).toContain("0 lines waiting · 1 waiting for a third check");
-    expect(html).toContain("Painted paper slips has no lines for a person yet: 1 are waiting for a third check by an agent.");
+    expect(html).toContain("Painted paper slips has no lines for a person yet: 1 is waiting for a third check by an agent.");
     expect(html).toContain("1 lines wait in Painted paper slips.");
     expect((await readTotals(db)).values["lines_waiting:" + s.source.collection]).toBe(0);
     expect(await rows("SELECT status, third FROM lines WHERE id = ?", doc.lines[0])).toEqual([{ status: "open", third: null }]);
@@ -1207,9 +1209,17 @@ describe("what people see", () => {
     const p = await signedInPerson(env);
     for (const cookie of [p.cookie, undefined]) {
       const text = peopleText(await peoplePage("/review/line", cookie));
-      expect(text).toContain("No collection has lines for a person yet: 1 are waiting for a third check by an agent.");
+      expect(text).toContain("No collection has lines for a person yet: 1 is waiting for a third check by an agent.");
       expect(text).toContain("0 lines waiting · 1 waiting for a third check");
     }
+  });
+
+  it("Two lines waiting for a third check use the plural", async () => {
+    const s = await setup();
+    await readPage(s, 1, ["Pin copper\nFlap amber", "Pin silver\nFlap teal"]);
+    await peopleTotals();
+    const text = peopleText(await peoplePage("/review/line"));
+    expect(text).toContain("No collection has lines for a person yet: 2 are waiting for a third check by an agent.");
   });
 
   it("The drawn empty sentence stays when no third check waits", async () => {
@@ -1496,6 +1506,18 @@ describe("recommendation", () => {
     const table = await setupTable();
     expect(table[4][0]).toBe("Third reading");
     expect(table[4][3]).toBe("Not eligible");
+  });
+  it("The model table aligns Meta left and removes only the last row header's bottom border", async () => {
+    const { cookie } = await signedInPerson(env);
+    const html = await peoplePage("/agent-setup", cookie);
+    const section = html.split('<section id="models"')[1]!.split("</section>")[0];
+    const header = section.split("</thead>")[0];
+    const rows = [...section.split("<tbody>")[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map(match => match[1]);
+    expect([...header.matchAll(/<th\b[^>]*scope="col"[^>]*>/g)].at(-1)?.[0]).toContain('style="text-align:left"');
+    expect(rows.map(row => [...row.matchAll(/<td\b[^>]*>/g)].at(-1)?.[0]))
+      .toEqual(kinds.map(() => expect.stringContaining('style="text-align:left"')));
+    expect(rows.map(row => row.match(/<th\b[^>]*scope="row"[^>]*>/)?.[0]))
+      .toEqual(kinds.map(kind => kind === "flag_check" ? '<th scope="row" style="border-bottom:0">' : '<th scope="row">'));
   });
   it("Today's recommendation table gives all 25 measured or unmeasured cells", () => {
     expect(kinds.map(kind => providers.map(provider => recommend(provider, kind)))).toEqual([
