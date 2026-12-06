@@ -2821,9 +2821,10 @@ describe("Work shell and shipped state", () => {
     const science = await homeOne(html, "#colSci");
     expect((await homeOne(science.html, "h2")).text).toBe("Science");
     expect(await homeElements(science.html, ".shelf-ico svg")).toHaveLength(1);
-    expect((await homeOne(science.html, "#bandSci")).text).toBe("Not available yet");
+    // Row 32's scenario "No contest open" sets these words and the 0 count after a successful empty contest read.
+    expect((await homeOne(science.html, "#bandSci")).text).toBe("No detector contests are open yet.");
     expect(await homeElements(science.html, ".sub, .spk, #bdSci")).toHaveLength(0);
-    expect((await homeOne(html, "#segSci")).text).toBe("Science");
+    expect((await homeOne(html, "#segSci")).text).toBe("Science 0 open");
     expect((await homeOne(html, "#fcount")).text).not.toContain("open projects");
     expect(science.text).not.toContain("not-shipped-science");
     expect(html).not.toContain("Who fills what");

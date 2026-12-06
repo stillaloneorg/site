@@ -1081,11 +1081,11 @@ describe("3.10 Home Work Docs gallery and page safeguards", () => {
     const block = await science(await page("/"), "/"); expect(block.text).toBe("Science Not available yet");
     expect(block.html).not.toContain("/contests/");
   });
-  // mutation: fabricate a Science open count on Work without a contest producer.
-  it("Work with zero contests keeps its current frame and count-free phone switch", async () => {
+  // mutation: keep "Not available yet" and a count-free switch after a successful empty read.
+  it("Work with zero contests says none is open and counts 0", async () => {
     const html = await page("/work"), block = await science(html, "/work");
-    expect((await pieces(block.html, "#bandSci"))[0].text).toBe("Not available yet");
-    expect((await pieces(html, "#segSci"))[0].text).toBe("Science"); expect(block.html).not.toContain("/contests/");
+    expect((await pieces(block.html, "#bandSci"))[0].text).toBe("No detector contests are open yet.");
+    expect((await pieces(html, "#segSci"))[0].text).toBe("Science 0 open"); expect(block.html).not.toContain("/contests/");
   });
   // mutation: leave Home's contest slots unavailable after an open contest is mirrored.
   it("Home shows one open contest from the mirror without claiming any sky checks", async () => {
