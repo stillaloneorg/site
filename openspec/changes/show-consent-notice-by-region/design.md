@@ -52,7 +52,7 @@ A visitor's saved choice travels with them: a European who declined is not count
 The loader rechecks the cookie right before it starts a tool, so a decline in another tab wins. That recheck reads `granted`, which an undecided visitor outside the consent regions never has. `v3` adds one function:
 
 ```js
-var byDefault = current.dataset.default === "on";
+var byDefault = current.dataset.default === "on" && window.top === window.self;
 function on(name) {
   var c = document.cookie.split("; ");
   return c.indexOf(name + "=granted") !== -1 || (byDefault && c.indexOf(name + "=denied") === -1);

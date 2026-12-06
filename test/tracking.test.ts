@@ -663,7 +663,7 @@ describe("row 33: tracking and consent", () => {
         "Set by Google Analytics, only while page counting is on:",
         "Set by Microsoft Clarity, only while recordings are on:",
         "While page counting is on, this site counts page views with Google Analytics 4 (Google).",
-        "While recordings are on, Microsoft Clarity records how the page is laid out",
+        "While recordings are on, Microsoft Clarity records how the page is laid out and where you click, move and scroll.",
       ]) expect(pageText(html)).toContain(sentence);
       expect(pageText(html)).not.toMatch(/if you allow (page counting|recordings)/i);
       const forms = await pieces(html, 'section#privacy form[method="post"][action="/terms"]');
