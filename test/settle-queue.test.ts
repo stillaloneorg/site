@@ -515,6 +515,18 @@ it("A visitor sees counts, rules and practice, and no reading, on the start page
   expect(await snapshot()).toEqual(before);
 });
 
+it("The line page's headings and links pass without scripts", async () => {
+  await desk();
+  await addPage(1, one, 1);
+  const html = await (await device(env).get(linePath)).text();
+  expect(html).toContain('id="zoom-link"');
+  const headings = [...html.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/g)]
+    .map(([, level, text]) => ({ level: Number(level), text: text.replace(/<[^>]*>/g, "").trim() }));
+  expect(headings.slice(0, 2)).toEqual([{ level: 1, text: "Review" }, { level: 2, text: "Queue and session" }]);
+  headings.forEach((heading, i) => { if (i) expect(heading.level).toBeLessThanOrEqual(headings[i - 1].level + 1); });
+  expect(html).toMatch(/<a [^>]*id="zoom-link"[^>]*aria-label="Zoom"/);
+});
+
 it("A visitor looks at a waiting line read only", async () => {
   const { reviewer, owners } = await desk();
   // The held line is first in lines_open_collection (collection, unit), ahead of both public lines.

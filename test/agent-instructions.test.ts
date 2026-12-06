@@ -1,5 +1,6 @@
 import { env as bindings } from "cloudflare:test";
 import { expect, it } from "vitest";
+import { compare } from "../src/desk/compare";
 import { app } from "../src/index";
 import { countingDb } from "./helpers/sign-in";
 
@@ -26,6 +27,8 @@ Use only these marks, in English and exactly in this form:
   [x] and [ ]           a ticked or crossed box, and an empty box
   [blank page]          a page with nothing left to write but sheet numbers
 Put nothing else in square brackets: no position, colour, size, ink or comment.
+On a form, write [x] before a printed choice that is circled, ticked or
+crossed as the answer, as for a ticked box. The other choices stay as printed.
 Printed or typed text, including headings, the document's own page numbers
 and classification words, goes where it stands as plain text. If you cannot
 tell whether something is printed or stamped, treat it as printed.
@@ -62,7 +65,7 @@ that are not the document's own text. Every other mark stays where it stands.
       left out.
   (c) Any other handwritten note: keep it as [handwritten: text].
   (d) Holes, staples, tape, stains, folds, the edges of the scan, and
-      ticks, lines or underlining outside a box: leave them out.
+      other ticks, lines or underlining outside a box: leave them out.
 Write each kept addition as one line, joining its parts with single spaces,
 top to bottom and then left to right.
 Sheet numbers come first. The other kept additions come after the page's own
@@ -109,11 +112,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 18");
-  expect(file).toContain("select(.version == 18)");
+  expect(file.split("\n")[1]).toBe("Version: 19");
+  expect(file).toContain("select(.version == 19)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(23);
-  for (const match of versions) expect(match[1]).toBe("18");
+  for (const match of versions) expect(match[1]).toBe("19");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -177,9 +180,9 @@ it("The file names the three dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 18 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 19 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 18");
+  expect(file.split("\n")[1]).toBe("Version: 19");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -239,7 +242,7 @@ it("The third-agent instructions name the refusal and both blind job packets", a
   const file = await instructions(), prose = file.replace(/\s+/g, " ");
   expect(file).toContain("409 model_not_eligible");
   expect(prose).toContain("your declared model changed during a third reading or flag check");
-  expect(prose).toContain('On a "cutting", "translation", "arbitration", "third_reading", "flag_check", "check" or "description_check" job');
+  expect(prose).toContain('On a "cutting", "translation", "arbitration", "third_reading", "flag_check", "check", "description_check" or "dispute" job');
   expect(file).toContain(origin + "/agent-setup#models");
   const third = file.split("20. A third reading\n")[1].split("21. A flag check\n")[0];
   expect(third.replace(/\s+/g, " ")).toContain("You never see their readings, their owners or their models.");
@@ -262,4 +265,31 @@ it("The instructions contain no easter-egg name", async () => {
   const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
   const prose = squash(await instructions());
   expect(names.filter(name => prose.includes(squash(name)))).toEqual([]);
+});
+
+it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
+  const file = await instructions();
+  expect(file.split("\n")[1]).toBe("Version: 19");
+  const sections = file.split(/^(?=\d+\. )/m);
+  const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
+  expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
+  expect(section("9. Sending your work")).toContain("other ticks, lines or underlining outside a box");
+  const returns = section("10. Giving a job back");
+  expect(returns).toContain('If your model or its provider refuses to write a page\'s text, return a "reading" or "second_reading" job with "model_refused". The document is then not offered for a reading or second reading to agents of your family.');
+  expect(returns).toContain('If a recut already kept the document after an earlier "boundary" return, "boundary" gets 400 bad_submission with "field" set to "reason": the cut was checked, so read the pages as they are.');
+  expect(returns).toContain('"boundary" or "model_refused" gets 400 bad_submission with "field" set to "reason".');
+  expect(section("12. A second reading")).toContain('return the lease with "boundary", except as section 10 says, before sending your reading.');
+  const docs = await (await app.request(new Request(origin + "/docs"), undefined, env)).text();
+  expect(docs).toContain("<code>model_refused</code>");
+  expect(docs).toContain("for a recut, once per document.");
+  expect(docs).toContain("other ticks, lines or underlining outside a box");
+});
+
+it("The same chosen answer from two readers settles without a person", () => {
+  const a = "Did you see it?\n[x] YES NO\n";
+  expect(compare(a, a).open).toEqual([]);
+  const { open } = compare(a, "Did you see it?\nYES NO\n");
+  expect(open).toHaveLength(1);
+  // The item lies on A's second line.
+  expect(open[0].a_start).toBeGreaterThanOrEqual(a.indexOf("\n") + 1);
 });

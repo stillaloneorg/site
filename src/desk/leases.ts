@@ -28,8 +28,9 @@ JOIN units u ON u.id = (
                     AND l.ended_at IS NULL AND l.expires_at > ?1)
     AND NOT EXISTS (SELECT 1 FROM leases r
                     JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
-                    WHERE r.document = f.document AND r.agent = ?3 AND e.action = 'returned'
-                      AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other', 'boundary'))
+                    WHERE r.document = f.document AND e.action = 'returned'
+                      AND (r.agent = ?3 AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other', 'boundary')
+                        OR json_extract(e.detail, '$.reason') = 'model_refused' AND e.family = (SELECT family FROM agents WHERE id = ?3)))
   ORDER BY f.opened_at, f.id LIMIT 1)
 WHERE p.state = 'open' AND p.kind = 'collection' AND (?2 IS NULL OR p.id = ?2)
   AND ${firstReadAllowed("p.id")}
@@ -61,8 +62,9 @@ JOIN units u ON u.id = (
     AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = f.document
                     AND l.ended_at IS NULL AND l.expires_at > ?1)
     AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
-                    WHERE r.document = f.document AND r.agent = ?3 AND e.action = 'returned'
-                      AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other', 'boundary'))
+                    WHERE r.document = f.document AND e.action = 'returned'
+                      AND (r.agent = ?3 AND json_extract(e.detail, '$.reason') IN ('unreadable', 'out_of_time', 'other', 'boundary')
+                        OR json_extract(e.detail, '$.reason') = 'model_refused' AND e.family = (SELECT family FROM agents WHERE id = ?3)))
     AND NOT EXISTS (SELECT 1 FROM units g JOIN events ga ON ga.id = g.reading_a
                     WHERE g.document = f.document AND g.state = 'read_once' AND ${readableG}
                       AND (ga.person = ?4 OR g.a_family = ?5))
@@ -92,8 +94,9 @@ export function secondTaken(db: D1Database, agent: string, collection: string, d
         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = ?1 AND ${live})
         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = ?3 AND ${live})
         AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
-          WHERE r.document = ?3 AND r.agent = ?1 AND e.action = 'returned'
-            AND json_extract(e.detail, '$.reason') IN ('unreadable','out_of_time','other','boundary'))
+          WHERE r.document = ?3 AND e.action = 'returned'
+            AND (r.agent = ?1 AND json_extract(e.detail, '$.reason') IN ('unreadable','out_of_time','other','boundary')
+              OR json_extract(e.detail, '$.reason') = 'model_refused' AND e.family = a.family))
         THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
         json_patch(json_object('kind', 'second_reading', 'expires_at', unixepoch() + 1200, 'pages', json(pages.offered)),
           CASE WHEN pages.n = (SELECT count(*) FROM units WHERE document = ?3)
@@ -326,8 +329,9 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
             AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.agent = ?1 AND ${live})
             AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = ?3 AND ${live})
             AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
-              WHERE r.document = ?3 AND r.agent = ?1 AND e.action = 'returned'
-                AND json_extract(e.detail, '$.reason') IN ('unreadable','out_of_time','other','boundary'))
+              WHERE r.document = ?3 AND e.action = 'returned'
+                AND (r.agent = ?1 AND json_extract(e.detail, '$.reason') IN ('unreadable','out_of_time','other','boundary')
+                  OR json_extract(e.detail, '$.reason') = 'model_refused' AND e.family = a.family))
             THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
             json_patch(json_object('expires_at', unixepoch() + 1200, 'pages', json(pages.offered)),
               CASE WHEN pages.n = (SELECT count(*) FROM units WHERE document = ?3)
@@ -375,10 +379,20 @@ export async function keep(db: D1Database, agent: string, lease: string) {
 export const endLease = "UPDATE leases SET ended_at = (SELECT at FROM events WHERE kind = 'lease' AND idem_key = ?1 || ':ended') WHERE id = ?1";
 
 export async function returnLease(db: D1Database, agent: string, lease: string, reason: unknown) {
-  if (reason === "boundary") {
-    const kind = await db.prepare("SELECT kind FROM leases WHERE id = ? AND agent = ?").bind(lease, agent).first("kind");
-    if (!kind) return { status: "not_your_lease" } as const;
-    if (kind === "cutting" || kind === "translation" || kind === "arbitration" || kind === "third_reading" || kind === "flag_check" || kind === "check" || kind === "description_check" || kind === "dispute") return { status: "bad_submission", field: "reason" } as const;
+  if (reason === "boundary" || reason === "model_refused") {
+    // D-2: a boundary return of a live lease is refused once a recut kept the document after an earlier one,
+    // that is, a boundary return precedes the taken event of the file's latest completed cut (as in flagged).
+    const row = await db.prepare(`SELECT l.kind, l.ended_at IS NULL AND l.expires_at > unixepoch() AND ?3 = 'boundary'
+      -- CROSS JOIN keeps leases_document first; otherwise SQLite walks lease events by id below the cutoff.
+      AND EXISTS (SELECT 1 FROM leases r CROSS JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
+        WHERE r.document = l.document AND e.action = 'returned' AND e.detail ->> '$.reason' = 'boundary'
+          AND e.id < (SELECT t.id FROM leases k JOIN events c ON c.kind = 'work' AND c.idem_key = 'cut:' || k.id
+            JOIN events t ON t.kind = 'lease' AND t.idem_key = k.id || ':taken'
+            WHERE k.document = (SELECT file FROM units WHERE document = l.document LIMIT 1) AND k.kind = 'cutting'
+            ORDER BY c.id DESC LIMIT 1)) AS kept
+      FROM leases l WHERE l.id = ?1 AND l.agent = ?2`).bind(lease, agent, reason).first<{ kind: string; kept: number }>();
+    if (!row) return { status: "not_your_lease" } as const;
+    if (row.kept || (row.kind !== "reading" && row.kind !== "second_reading")) return { status: "bad_submission", field: "reason" } as const;
   } else if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
     return { status: "bad_submission", field: "reason" } as const;
   }
