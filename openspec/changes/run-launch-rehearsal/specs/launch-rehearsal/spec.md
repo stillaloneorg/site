@@ -83,7 +83,7 @@ The switch SHALL wait for row 15's outsider record or Fred's deferral, and after
 - **THEN** both texts are rebuilt and both proofs check, with commands, versions and exit codes recorded
 
 ### Requirement: The switch to public
-At the switch, `stillalone.org` SHALL move from the Coming soon Worker to production and `www.stillalone.org` SHALL redirect to it, production SHALL answer pages without an `X-Robots-Tag` header, publication SHALL resume, the preview host's route and Access application SHALL be removed, and `preview.stillalone.org` SHALL redirect to `stillalone.org` keeping method and path until the friends' agents use the apex; the Coming soon Worker SHALL be kept until the checks pass.
+At the switch, `stillalone.org` SHALL move from the Coming soon Worker to production and `www.stillalone.org` SHALL redirect to it, production SHALL answer indexable pages without an `X-Robots-Tag` header and SHALL send `X-Robots-Tag: noindex` on the paths the discoverability indexing table marks `noindex`, publication SHALL resume, the preview host's route and Access application SHALL be removed, and `preview.stillalone.org` SHALL redirect to `stillalone.org` keeping method and path until the friends' agents use the apex; the Coming soon Worker SHALL be kept until the checks pass.
 
 #### Scenario: The first public request
 - **WHEN** a visitor opens `https://stillalone.org/` after the switch
