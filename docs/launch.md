@@ -41,7 +41,7 @@ Expected: `verdict … clean` or `clean except accepted` for each repository; `s
 
 **A7. Outsider record** (agent). Row 15's outsider check or row 14 task 7.3's record exists, or Fred defers it (D-8). Expected: the record's path, or his deferral.
 
-**A8. Analytics privacy runs** (Fred and agent, before D3's "Switch to public" carries a real ID). `widen-measured-pages` task 5.4 (row 33 task 6.3: Fred's GA4 and Clarity settings recorded) and task 5.5 (row 33 task 6.4: the local run with the real IDs and the marker pages), then the first pass of 5.6 (row 33 task 6.5) before the ID reaches production. Expected: each recorded in its change. If any is not done, "Switch to public" leaves both IDs empty and they follow in a later pull request once it is. Undo: none (read only).
+**A8. Analytics privacy runs** (Fred and agent, before D3's "Switch to public" carries a real ID). `widen-measured-pages` task 5.4 (row 33 task 6.3: Fred's GA4 and Clarity settings recorded) and task 5.5 (row 33 task 6.4: the local run with the real IDs and the marker pages) here. The first pass of 5.6 (row 33 task 6.5) needs production running: it runs after B6 and before D3.2 (B7). Expected: each recorded in its change. If any of the three is not done, "Switch to public" leaves both IDs empty and they follow in a later pull request once it is. Undo: none (read only).
 
 ## B. Production resources
 
@@ -129,6 +129,8 @@ npx wrangler deploy --env production
 ```
 
 Expected: every migration `0001` to the last on `main` applied; the deploy names `preview.stillalone.org`. An agent checks `npx wrangler d1 migrations list stillalone-production --env production --remote` says none is pending. Undo: `npx wrangler deployments list --env production`, then `npx wrangler rollback --env production`; before the switch, deleting the preview route is enough (nothing public).
+
+**B7. First pass of 5.6** (Fred and agent, after B6, before D3.2; A8). `widen-measured-pages` task 5.6 (row 33 task 6.5) on production through the preview host with the service token: Fred confirms both search console verifications, 5.2 passes on production, and mobile Lighthouse without cookies on `/roadmap` and `/sign-in` scores at least 95 with CLS at most 0.1. Expected: recorded in its change. Undo: none (read only).
 
 ## C. Dress rehearsal on the preview host
 
@@ -247,7 +249,7 @@ while [ "$(gh run list --repo stillaloneorg/site --limit 1 --json databaseId --j
 **D3. Hosts** (Fred, 10 minutes).
 
 1. WAF → Rate limiting rules → `production agents pair`: add `stillalone.org` to the hostnames.
-2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` becomes `[{ "pattern": "stillalone.org", "custom_domain": true }, { "pattern": "preview.stillalone.org", "custom_domain": true }]` (both: a deploy detaches every custom domain its routes do not list, so the friends keep the preview host until D5); `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs only if A8 passed, else they stay empty; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds.
+2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` becomes `[{ "pattern": "stillalone.org", "custom_domain": true }, { "pattern": "preview.stillalone.org", "custom_domain": true }]` (both: a deploy detaches every custom domain its routes do not list, so the friends keep the preview host until D5); `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs only if A8 and B7 passed, else they stay empty; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds.
 3. Workers & Pages → `stillalone-coming-soon` → Settings → Domains & Routes → remove `stillalone.org` and `www.stillalone.org`.
 4. At once:
 
