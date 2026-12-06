@@ -64,7 +64,14 @@ it("The export can be read back into an empty database", async () => {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind("ships", "entry-1", "first", "log-1", "text", "{}", 1, 10, a.id, "reader-a", "claude", "claude-opus-5-5",
       "weather", "closed", "weather", 0, a.id, 40).run();
-  const tables = ["stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events", "science_batches", "science_parents", "science_items", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
+  const filed = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person, document, item, detail)
+    VALUES (45, 'dispute', 'filed', 'report:export-fixture', 'settler', 'portuguese-file/d001', '1', '{}') RETURNING id`)
+    .first<number>("id");
+  await db.prepare(`INSERT INTO disputes (id, filed, collection, document, page, side, first, last, revision, since, state)
+    VALUES (1, ?, 'archive', 'portuguese-file/d001', 'p1', 'original', 'l1', 'l1', 1, 45, 'open')`).bind(filed).run();
+  await db.exec("INSERT INTO dispute_people (dispute, person, role, at) VALUES (1, 'settler', 'filer', 45)");
+  await db.prepare("UPDATE english SET correction = ? WHERE id = 'export-round'").bind(filed).run();
+  const tables = ["stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events", "science_batches", "science_parents", "science_items", "disputes", "dispute_people", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
   const original: Record<string, Record<string, unknown>[]> = {};
   for (const table of tables) original[table] = await rows(`SELECT * FROM ${table} ORDER BY 1`);
   // R8 records the export attempt before it reads job_runs and success after the manifest.
@@ -83,7 +90,7 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "collection_totals", "hours", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
@@ -187,8 +194,9 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     expect(saved.tables.team_requests).toBe(2);
 
     // Drop children first, then rerun the same migrations as the shared test setup; copies and passages are row 16's derived tables.
-    for (const table of ["copies", "passages", ...tables, "projects", "registry_files", "registry_cursor", "collection_totals", "hours",
-      "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
+    // Row 27's tables are not exported and reference people, so they go first.
+    for (const table of ["withdrawals", "deletion_links", "account_exports", "copies", "passages", ...tables, "projects", "registry_files",
+      "registry_cursor", "collection_totals", "hours", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
     for (const table of [...tables].reverse()) {
@@ -232,6 +240,8 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
     outcome: "ok", items_changed: 0, note: null,
   }]);
   expect(await readTotals(db)).toEqual({ as_of: scheduledTime / 1000, values: {
+    disputes_open: 0, disputes_waiting: 0, disputes_last: 0, disputes_last_accepted: 0,
+    disputes_last_kept: 0, disputes_last_uncertain: 0, disputes_last_overtaken: 0,
     agents_24h: 0, documents_known: 0, collections_open: 0, science_open: 0,
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_unread: 0, lines_waiting: 0, lines_third_check: 0, lines_settled_today: 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null, science_people_waiting: 0,

@@ -5,6 +5,7 @@ import { version } from "../agents/instructions";
 import { agentByKey } from "../agents/keys";
 import { ask, keep, returnLease, scan, send } from "./leases";
 import { deskPaused, flapDetector } from "./safeguards";
+import { fileReport, lookup } from "../disputes/file";
 
 type DeskEnv = AccountEnv & { Variables: { deskAgent: string } };
 export const desk = new Hono<DeskEnv>();
@@ -19,13 +20,17 @@ const codes = {
   unknown_key: 401, removed: 403, held: 403, paused: 403, project_paused: 409, lease_held: 409,
   lease_expired: 410, not_your_lease: 404, slot_taken: 409, same_owner: 409, same_family: 409, reading_missing: 409,
   page_settled: 409, scan_changed: 409, source_changed: 409, scan_missing: 404, bad_submission: 400,
-  rate_limited: 429, desk_paused: 503, model_not_eligible: 409,
+  rate_limited: 429, desk_paused: 503,
+  filed: 201, joined: 200, found: 200, already_open: 409, already_decided: 409,
+  already_considered: 409, already_reviewed: 409, text_changed: 409, not_available: 409,
+  not_published: 404, provenance: 409, not_found: 404, model_not_eligible: 409,
 } as const;
 
 function reply(c: Context<DeskEnv>, body: { status: keyof typeof codes; [key: string]: unknown }) {
   if (body.status === "rate_limited") {
-    c.header("Retry-After", "60");
-    return c.json({ version, ...body, retry_after: 60 }, codes[body.status]);
+    const retry = body.retry_after ?? 60;
+    c.header("Retry-After", String(retry));
+    return c.json({ version, ...body, retry_after: retry }, codes[body.status]);
   }
   if (["kept", "no_work", "paused", "project_paused", "desk_paused"].includes(body.status)) {
     c.header("Retry-After", "300");
@@ -44,10 +49,11 @@ desk.use("*", async (c, next) => {
   if (found.status === "removed" || found.status === "held") {
     return reply(c, { status: found.status });
   }
-  if (c.req.method === "POST" && c.req.path === "/desk/ask" && deskPaused(c.env)) {
+  const filing = c.req.method === "POST" && c.req.path === "/desk/dispute";
+  if (c.req.method === "POST" && (c.req.path === "/desk/ask" || filing) && deskPaused(c.env)) {
     return reply(c, { status: "desk_paused" });
   }
-  if (found.status === "paused" && c.req.path === "/desk/ask") {
+  if (found.status === "paused" && (c.req.path === "/desk/ask" || filing)) {
     return reply(c, { status: found.status });
   }
   c.set("deskAgent", found.agent.id);
@@ -77,7 +83,7 @@ desk.on("POST", ["/keep", "/send", "/return"], async c => {
   const { DB, SCANS } = c.env;
   const agent = c.var.deskAgent;
   if (c.req.path === "/desk/keep") return reply(c, await keep(DB, agent, lease));
-  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages, body?.result, body?.reason, body?.evidence, body?.flags));
+  if (c.req.path === "/desk/send") return reply(c, await send(DB, SCANS, agent, lease, body?.pages, body?.documents, body?.passages, body?.result, body?.reason, body?.evidence, body?.choice, body?.wording, body?.flags));
   return reply(c, await returnLease(DB, agent, lease, body?.reason));
 });
 
@@ -91,6 +97,15 @@ desk.get("/scan", async c => {
   }
   return c.body(file.body, 200, { "Content-Type": file.httpMetadata?.contentType ?? "application/octet-stream" });
 });
+
+desk.post("/dispute", async c => {
+  const body = await c.req.json<unknown>().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return reply(c, { status: "bad_submission", field: "request" });
+  return reply(c, await fileReport(c.env.DB, c.env.SCANS, { agent: c.var.deskAgent },
+    body as Record<string, unknown>, new URL(c.req.url).origin));
+});
+
+desk.get("/dispute", async c => reply(c, await lookup(c.env.DB, c.req.query("report") ?? "")));
 
 desk.get("/frame", async c => {
   const frame = await scienceFrame(c.env.DB, c.var.deskAgent, c.req.query("item") ?? "", c.req.query("n") ?? "");

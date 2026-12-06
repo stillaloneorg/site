@@ -131,11 +131,28 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
       .sort((a, b) => a.first - b.first);
     const retired = unique(history.flatMap(c => c.retired.map(last)).filter(id => id !== "d000"))
       .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+    let withdrawals: { document: string; pages: string; date: string; revision: number }[];
+    try {
+      const result = await db.prepare(`SELECT document, pages, date, revision FROM withdrawals
+        WHERE document IN (SELECT DISTINCT document FROM units WHERE file = ?)
+        ORDER BY at, document`).bind(file).all<{ document: string; pages: string; date: string; revision: number }>();
+      if (!result.success) evidence();
+      withdrawals = result.results;
+    } catch { evidence(); }
+    const withdrawnPages = new Set<string>();
+    const marks = withdrawals.map(row => {
+      const pages: unknown = JSON.parse(row.pages);
+      if (!Array.isArray(pages) || pages.some(page => typeof page !== "string")) evidence();
+      for (const page of pages) withdrawnPages.add(page);
+      // The archive's own day, not the merge time: marks.ts needs the entry unchanged.
+      return { document: last(row.document), pages: pages.map(last), date: row.date, revision: row.revision };
+    });
     const fileYaml = {
       file, registry: { repository: repositoryFor(env.ENVIRONMENT), path, commit: registry.commit, blob: registry.blob },
       pages: filePages.map(page => ({ page: last(page.id), position: page.holder_page, scan: page.scan_use,
         address: page.scan_use === "shown" ? "scans/" + page.id : page.scan_use === "holder_link" ? page.holder_url : null,
-        sha256: page.scan_sha256, text: page.text_use })), cut, retired,
+        sha256: page.scan_sha256, text: withdrawnPages.has(page.id) ? "withdrawn" : page.text_use })), cut, retired,
+      ...(marks.length ? { withdrawals: marks } : {}),
     };
 
     const people = new Map<string, Person>();

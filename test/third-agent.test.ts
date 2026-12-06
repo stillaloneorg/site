@@ -862,7 +862,7 @@ function flagAnswers(ids: string[], answer = "arbiter", reason?: string) {
   return ids.map(id => ({ id, answer, ...(reason === undefined ? {} : { reason }) }));
 }
 async function sendFlags(lease: string, flags: unknown) {
-  return send(db, env.SCANS, "reader-c", lease, undefined, undefined, undefined, undefined, undefined, undefined, flags);
+  return send(db, env.SCANS, "reader-c", lease, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flags);
 }
 async function flagUnchanged(lease: string, flags: unknown, expected: object) {
   const tables = ["events", "ledger", "flags", "english", "leases"];

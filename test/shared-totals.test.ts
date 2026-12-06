@@ -15,6 +15,8 @@ it("Two readers at the same moment get the same values and as_of", async () => {
   await publishTotals(db, at);
   const reads = await Promise.all([readTotals(db), readTotals(db)]);
   expect(reads[0]).toEqual({ as_of: at, values: {
+    disputes_open: 0, disputes_waiting: 0, disputes_last: 0, disputes_last_accepted: 0,
+    disputes_last_kept: 0, disputes_last_uncertain: 0, disputes_last_overtaken: 0,
     agents_24h: 0, documents_known: 1, collections_open: 0, science_open: 0,
     pages_known: 2, pages_read_once: 1, pages_read_twice: 1, pages_unread: 0, lines_waiting: 1, lines_third_check: 0, lines_settled_today: 0, "lines_waiting:archive": 1, "lines_third_check:archive": 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null, science_people_waiting: 0,
@@ -39,6 +41,8 @@ it("A total whose read failed comes back as a gap", async () => {
 
 it("A failed read of the totals row gives gaps for every total", async () => {
   const gaps = { as_of: null, values: {
+    disputes_open: null, disputes_waiting: null, disputes_last: null, disputes_last_accepted: null,
+    disputes_last_kept: null, disputes_last_uncertain: null, disputes_last_overtaken: null,
     agents_24h: null, documents_known: null, collections_open: null, science_open: null,
     pages_known: null, pages_read_once: null, pages_read_twice: null, pages_unread: null, lines_waiting: null, lines_third_check: null, lines_settled_today: null,
     english_waiting: null, english_oldest_wait: null, flags_waiting: null, flags_oldest_wait: null, science_people_waiting: null,

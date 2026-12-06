@@ -78,6 +78,7 @@ type UnitRow = {
   document: string;
   scan_use: string;
   scan_sha256: string | null;
+  text_use: string;
   settled_at: number | null;
   reading_a: number | null;
   reading_b: number | null;
@@ -166,11 +167,11 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
   const records: { page: string; body: string; digest: string }[] = [];
   let skipped = 0;
   for (const file of chosen) {
-    const units = await query.all<UnitRow>(`SELECT id, file, document, scan_use, scan_sha256, settled_at, reading_a, reading_b
+    const units = await query.all<UnitRow>(`SELECT id, file, document, scan_use, scan_sha256, text_use, settled_at, reading_a, reading_b
       FROM units WHERE file = ? AND collection = ? ORDER BY id`, file, project);
     if (units.length === 0) refuse(file, "no unit");
     for (const unit of units) {
-      if (unit.settled_at == null) {
+      if (unit.settled_at == null || unit.text_use !== "publish") {
         skipped++;
         continue;
       }

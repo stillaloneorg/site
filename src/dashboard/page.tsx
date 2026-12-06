@@ -4,10 +4,13 @@ import { now, type AccountEnv } from "../accounts/session";
 import { familyNames, ownedAgents, ownerView, stateWord, utc, type OwnedAgent } from "../agents/owned";
 import { cookieTheme, Shell } from "../design/shell";
 import { deskPaused } from "../desk/safeguards";
+import { passageRef } from "../disputes/read";
+import { reportRef } from "../disputes/ref";
 import { readBadges } from "../profiles/badges";
 
-// `dated` entries (team answers) show their date before the link, as row 20 drew them.
-type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean };
+// `dated` entries (team answers) show their date before the link, as row 20 drew them;
+// `passage` entries (accepted disputes) keep row 18's drawn icon, passage and time.
+type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean; passage?: DisputeNotice };
 async function badgeNotices(db: D1Database, person: { id: string; handle: string }): Promise<Notice[] | null> {
   try {
     const owner = await db.prepare("SELECT project FROM people WHERE id = ? AND deleted_at IS NULL")
@@ -36,6 +39,70 @@ ORDER BY g.at DESC, g.id DESC LIMIT 6`;
 type Accepted = { at: number; work: string; unit: string; points: number; document: string;
   science_path: string | null; science_ref: string | null; science_project: string | null };
 
+type Passage = { id: number; file: string; document: string; holder_page: number; first: string; last: string };
+type MyReport = Passage & {
+  role: "filer" | "joiner"; agent: string | null; at: number; side: "original" | "english";
+  state: "open" | "closed"; outcome: "accepted" | "uncertain" | "kept" | null;
+  changes: number | null; vote_1: number | null; vote_2: number | null;
+};
+type DisputeNotice = Passage & { closed_at: number };
+
+function reportsCursor(value: string | undefined) {
+  const parts = /^(\d+):(\d+)$/.exec(value ?? "");
+  if (!parts) return null;
+  const at = Number(parts[1]), id = Number(parts[2]);
+  return Number.isSafeInteger(at) && Number.isSafeInteger(id) && id > 0 ? { at, id } : null;
+}
+
+async function myReports(db: D1Database, person: string, cursor: ReturnType<typeof reportsCursor>) {
+  // A person can both file and join: show their latest act once per report,
+  // then apply the cursor so an older role cannot bring a report back on the next page.
+  return (await db.prepare(`WITH acts AS (
+    SELECT dp.dispute, dp.role, dp.agent, dp.at,
+      row_number() OVER (PARTITION BY dp.dispute ORDER BY dp.at DESC, dp.role) AS place
+    FROM dispute_people dp INDEXED BY dispute_people_person
+    WHERE dp.person = ?1 AND dp.role IN ('filer', 'joiner')
+  )
+  SELECT d.id, d.document, d.first, d.last, d.side, d.state, d.outcome, d.changes, d.vote_1, d.vote_2,
+    u.file, u.holder_page, a.role, a.agent, a.at
+  FROM acts a JOIN disputes d ON d.id = a.dispute JOIN units u ON u.id = d.page
+  WHERE a.place = 1 ${cursor ? "AND (a.at, d.id) < (?2, ?3)" : ""}
+  ORDER BY a.at DESC, d.id DESC LIMIT 7`)
+    .bind(person, ...(cursor ? [cursor.at, cursor.id] : [])).all<MyReport>()).results;
+}
+
+async function disputeNotices(db: D1Database, person: string) {
+  // The primary key gives one reader row per person/report, even for a filer
+  // or an owner whose two agents read the page. No age cutoff or per-row read.
+  return (await db.prepare(`SELECT d.id, d.document, d.first, d.last, d.closed_at, u.file, u.holder_page
+    FROM dispute_people dp INDEXED BY dispute_people_person
+    JOIN disputes d ON d.id = dp.dispute JOIN units u ON u.id = d.page
+    WHERE dp.person = ?1 AND dp.role = 'reader' AND d.side = 'original'
+      AND d.state = 'closed' AND d.outcome = 'accepted'
+    ORDER BY d.closed_at DESC, d.id ASC LIMIT 3`).bind(person).all<DisputeNotice>()).results;
+}
+
+function MyReports({ rows }: { rows: MyReport[] }) {
+  const shown = rows.slice(0, 6), last = shown.at(-1);
+  return <>
+    <ul class="mr mr-b" aria-label="My reports">{shown.map(row => {
+      const open = row.state === "open";
+      const stage = open ? row.vote_1 === null ? "Waiting for first review"
+        : row.vote_2 === null ? "Waiting for second review" : "Waiting for a third reviewer"
+        : row.outcome === "accepted" ? "Change accepted" : row.outcome === "uncertain" ? "Marked uncertain" : "Text kept";
+      const publication = open ? null : row.changes === 0 ? "Published wording unchanged" : "Awaiting publication";
+      return <li><div>
+        <span class="top"><i class={"mk " + (open ? "op" : row.outcome === "kept" ? "kp" : row.outcome === "accepted" ? "ac" : "")} aria-hidden="true" />
+          <span>{stage}{publication && <span class="p2"> · {publication}</span>}</span></span>
+        <span class="id">{passageRef(row)}<span class="sd">{row.side === "english" ? "English" : "Original"}</span></span>
+        <span class="who">{row.agent ? "Your agent" : "You"}{row.role === "filer" ? " filed" : " added evidence"}</span>
+        <span class="tm2">{row.role === "filer" ? "Filed" : "Evidence added"} {utc(row.at)}</span>
+        <span class="ov"><a class="link-arrow" href={"/disputes/" + reportRef(row.id)}>{open ? "View report" : "View decision"}</a></span>
+      </div></li>;
+    })}</ul>
+    {rows.length > 6 && last && <p class="reports-older"><a class="link-arrow" href={"/dashboard?reports=" + encodeURIComponent(`${last.at}:${last.id}`)}>Older reports</a></p>}
+  </>;
+}
 const teamRequestsSql = `SELECT r.team, t.name, r.answer, r.answered_at, p.team_next, p.team_next_from
 FROM team_requests r JOIN teams t ON t.id = r.team JOIN people p ON p.id = r.person
 WHERE r.person = ?1 AND r.answer IS NOT NULL AND r.answered_at >= ?2
@@ -113,8 +180,8 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
         ? `${row.science_project} · ${row.science_path === "text" ? "Entry" : "Candidate"} ${row.science_ref}`
         : row.document}</td>
       <td data-label="Unit">{row.science_path ? (row.science_path === "text" ? "entry" : "candidate")
-        : <>{["reading", "translation", "arbitration"].includes(row.work) ? "page"
-          : (row.work === "bilingual_passage" || row.work === "flag_check") ? "passage" : "line"} {row.unit}</>}</td>
+        : <>{["reading", "translation", "arbitration", "dispute_accepted"].includes(row.work) ? "page"
+          : row.work === "dispute_review" ? "dispute" : (row.work === "bilingual_passage" || row.work === "flag_check") ? "passage" : "line"} {row.unit}</>}</td>
       <td data-label="Work">{row.work === "check" ? "Check" : row.work === "science_decision" ? "Science decision" : row.work}</td>
       <td data-label="Points">{row.points}</td>
     </tr>)}</tbody>
@@ -143,6 +210,12 @@ export async function dashboard(c: Context<AccountEnv>) {
   } catch {
     console.error("Dashboard read failed");
   }
+  const [reportsRead, noticesRead] = await Promise.allSettled([
+    myReports(c.env.DB, person.id, reportsCursor(c.req.query("reports"))),
+    disputeNotices(c.env.DB, person.id),
+  ]);
+  const reports = reportsRead.status === "fulfilled" ? reportsRead.value : null;
+  const notices = noticesRead.status === "fulfilled" ? noticesRead.value : null;
   const badges = await badgeNotices(c.env.DB, person);
   let teamAnswers: TeamAnswer[] | null = null;
   try {
@@ -155,14 +228,18 @@ export async function dashboard(c: Context<AccountEnv>) {
     at: row.answered_at, producer: "team", id: row.team, text: teamNotice(row, at), href: `/team/${row.team}`, dated: true,
   }));
   const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-  const shown = [...(badges ?? []), ...teamNotices]
+  const disputeEntries: Notice[] = (notices ?? []).map(row => ({
+    at: row.closed_at, producer: "dispute", id: reportRef(row.id),
+    text: "A dispute on a line your agent read was accepted.", href: "/disputes/" + reportRef(row.id), passage: row,
+  }));
+  const shown = [...(badges ?? []), ...teamNotices, ...disputeEntries]
     .sort((a, b) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id)).slice(0, 3);
   const noticeGap = badges === null || teamAnswers === null;
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
       user={{ handle: "@" + person.handle, points: person.points }}>
-      <link rel="stylesheet" href="/assets/dashboard/v1/dashboard.css" />
+      <link rel="stylesheet" href="/assets/dashboard/v2/dashboard.css" />
       <div class="wrap dash" data-private="">
         <p>Signed in as @{person.handle}.</p>
         <div class="desk">
@@ -182,6 +259,10 @@ export async function dashboard(c: Context<AccountEnv>) {
               <h2 id="accepted-h">Last six accepted (one row per page, line, entry or candidate)</h2>
               {accepted === null ? <p>{gap}</p> : accepted.length === 0 ? <p>No accepted work yet</p> : <AcceptedTable rows={accepted} />}
             </section>
+            <section aria-labelledby="reports-h">
+              <div class="reports-heading"><h2 id="reports-h">My reports</h2><span>times in UTC</span></div>
+              {reports === null ? <p>{gap}</p> : reports.length === 0 ? <p>No reports yet</p> : <MyReports rows={reports} />}
+            </section>
           </div>
           <div class="col col-c">
             <section aria-labelledby="points-h">
@@ -193,10 +274,15 @@ export async function dashboard(c: Context<AccountEnv>) {
               {/* D-7: up to three entries, newest first, ties by producer then id. Each producer fails apart.
                   Page-written text only, never an event's detail; every entry has a working destination. */}
               {paused && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
-              {shown.length > 0 && <ul>{shown.map(notice => <li>
+              {shown.length > 0 && <ul>{shown.map(notice => notice.passage ? <li class="dispute-notice">
+                <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="5" y="4" width="18" height="20" rx="3" /><path d="M9 10h10M9 14h6" /><path d="M12 19.5l2.2 2.2 4.3-4.8" stroke="var(--live)" />
+                </svg><div>{notice.text}
+                  <a href={notice.href}>{passageRef(notice.passage)}</a><span>{utc(notice.at)}</span></div>
+              </li> : <li>
                 {notice.dated && <><time datetime={new Date(notice.at * 1000).toISOString()}>{dateWords(notice.at)}</time> · </>}<a href={notice.href}>{notice.text}</a>
               </li>)}</ul>}
-              {noticeGap ? <p>{gap}</p> : shown.length === 0 && !paused && <p>No notices yet</p>}
+              {noticeGap || notices === null ? <p>{gap}</p> : shown.length === 0 && !paused && <p>No notices yet</p>}
             </section>
           </div>
         </div>

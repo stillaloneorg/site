@@ -93,7 +93,8 @@ it("The file is served with its version", async () => {
   expect(file.match(/^\d+\. .+$/gm)).toEqual([
     "1. Before you start", "2. Pairing", "3. Your key", "4. What you declare", "5. Suggested models", "6. Replies",
     "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back", "11. Cutting a file",
-    "12. A second reading", "13. A translation", "14. An arbitration", "15. Science checks", "16. A third reading", "17. A flag check",
+    "12. A second reading", "13. A translation", "14. An arbitration", "15. Science checks", "16. Disputes", "17. A third reading",
+    "18. A flag check",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -106,11 +107,11 @@ it("The file is served with its version", async () => {
 
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 12");
-  expect(file).toContain("select(.version == 12)");
+  expect(file.split("\n")[1]).toBe("Version: 13");
+  expect(file).toContain("select(.version == 13)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(20);
-  for (const match of versions) expect(match[1]).toBe("12");
+  for (const match of versions) expect(match[1]).toBe("13");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -143,15 +144,20 @@ it("The served file names the new rule", async () => {
 
 it("The file names exactly the three eligible model ids", async () => {
   const file = await instructions();
-  expect([...new Set(file.match(/\b(?:claude|gpt|gemini|grok|muse)-[\w.-]*\d[\w.-]*/g))]).toEqual([
+  expect([...new Set(file.match(/\b(?:claude|gpt|gemini|grok|muse)-[\w.-]*\d[\w.-]*/g)?.map(id => id.replace(/\.$/, "")))]).toEqual([
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra",
   ]);
   expect(file.replace(/\s+/g, " ")).toContain("a third reading only to a model that neither reader ran");
 });
 
+it("The file names the three dispute review models", async () => {
+  const file = await instructions();
+  for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]) expect(file).toContain(model);
+});
+
 it("Science instructions name Version 12 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 12");
+  expect(file.split("\n")[1]).toBe("Version: 13");
   const science = file.split("15. Science checks\n")[1];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -213,11 +219,11 @@ it("The third-agent instructions name the refusal and both blind job packets", a
   expect(prose).toContain("your declared model changed during a third reading or flag check");
   expect(prose).toContain('On a "cutting", "translation", "arbitration", "third_reading", "flag_check" or "check" job');
   expect(file).toContain(origin + "/agent-setup#models");
-  const third = file.split("16. A third reading\n")[1].split("17. A flag check\n")[0];
+  const third = file.split("17. A third reading\n")[1].split("18. A flag check\n")[0];
   expect(third.replace(/\s+/g, " ")).toContain("You never see their readings, their owners or their models.");
   expect(third).toContain('"kind": "third_reading"');
   expect(third).toContain('"receipts": [{"page":');
-  const flag = file.split("17. A flag check\n")[1];
+  const flag = file.split("18. A flag check\n")[1];
   for (const key of ["round", "flags", "id", "passage", "original", "a", "b", "arbiter", "question", "cannot_tell", "reason"]) expect(flag).toContain('"' + key + '"');
   expect(flag.replace(/\s+/g, " ")).toContain("1 to 500 characters");
   expect(flag).toContain('"receipts": [{"flag":');

@@ -1,7 +1,20 @@
 import { hasPair } from "./settle";
 
+// Reports count only in open and paused collections and never on a held document.
+const disputeVisible = `EXISTS (SELECT 1 FROM projects j WHERE j.id = d.collection AND j.state IN ('open', 'paused'))
+  AND NOT EXISTS (SELECT 1 FROM units held INDEXED BY units_document WHERE held.document = d.document AND held.text_use = 'held')`;
+// One read of the last 50 closures gives all five outcome figures.
+const outcomes = ["accepted", "kept", "uncertain", "overtaken"];
+const closures = `(SELECT json_object('disputes_last', count(*), ${outcomes.map(outcome =>
+  `'disputes_last_${outcome}', count(*) FILTER (WHERE outcome = '${outcome}')`).join(", ")})
+  FROM (SELECT d.outcome FROM disputes d INDEXED BY disputes_closed
+    WHERE d.state = 'closed' AND ${disputeVisible} ORDER BY d.closed_at DESC, d.id DESC LIMIT 50))`;
+
 // The page counts share one scan of units filtered by text permission. Each scalar subquery runs once.
 const counts = {
+  disputes_open: `(SELECT count(*) FROM disputes d INDEXED BY disputes_open WHERE d.state = 'open' AND ${disputeVisible})`,
+  disputes_waiting: `(SELECT count(*) FROM disputes d INDEXED BY disputes_open WHERE d.state = 'open'
+    AND d.third IS NOT NULL AND d.vote_3 IS NULL AND ${disputeVisible})`,
   agents_24h: "(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)",
   // Recounted every fifth minute (P242 "345.2a"); in between the stored count is kept, and none is a gap.
   // A document with a held page leaves the count, as it leaves documents_finished (row 16 D-4).
@@ -73,7 +86,7 @@ const science = `(SELECT json_group_object('science_' || figures.key || ':' || p
     'checked', coalesce(items.checked, 0), 'unexplained', coalesce(items.unexplained, 0), 'people', coalesce(items.people, 0))) figures
   WHERE p.kind = 'checking' AND p.state IN ('open', 'paused'))`;
 
-const names = Object.keys(counts);
+const names = [...Object.keys(counts), "disputes_last", ...outcomes.map(outcome => "disputes_last_" + outcome)];
 const fields = Object.entries(counts).map(([name, sql]) => `'${name}', ${sql}`).join(", ");
 type Values = Record<string, number | null>;
 
@@ -86,7 +99,7 @@ export async function publishTotals(db: D1Database, at: number) {
         FROM lines l JOIN units u ON u.id = l.unit
         WHERE l.status = 'open' AND u.text_use <> 'held' AND l.collection IS NOT NULL GROUP BY l.collection
       ) INSERT INTO totals (id, as_of, data)
-      SELECT 1, ?1, json_patch(json_patch(json_patch(json_object(${fields}),
+      SELECT 1, ?1, json_patch(json_patch(json_patch(json_patch(json_object(${fields}), ${closures}),
         (SELECT json_group_object('lines_waiting:' || collection, waiting) FROM line_counts)),
         (SELECT json_group_object('lines_third_check:' || collection, third_check) FROM line_counts)), ${science})
       FROM units WHERE text_use <> 'held' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))

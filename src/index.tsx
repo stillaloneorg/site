@@ -141,6 +141,12 @@ import { analytics } from "./analytics/page";
 app.get("/analytics", analytics);
 // end row 24
 
+// row 27: removal rule
+import { removalRequests } from "./removals/rule";
+
+app.get("/removal-requests", removalRequests);
+// end row 27
+
 // row 25: static pages
 import { pages, notFoundHandler, errorHandler } from "./pages/routes";
 
@@ -193,8 +199,15 @@ import { flagRoutes } from "./desk/flags";
 import { scienceReviewRoutes } from "./science/review";
 flagRoutes(review);
 scienceReviewRoutes(review);
-app.route("/review", review);
 // end row 11
+
+// row 18: public reports and the people's final dispute review
+import { disputePage } from "./disputes/page";
+import { disputeReviewRoutes } from "./disputes/review-page";
+disputeReviewRoutes(review);
+app.get("/disputes/:ref", disputePage);
+app.route("/review", review);
+// end row 18
 
 // row 30: checking project pages
 import { scienceProject, scienceProjectFrame } from "./science/project";
