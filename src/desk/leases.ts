@@ -392,8 +392,7 @@ export async function returnLease(db: D1Database, agent: string, lease: string, 
             ORDER BY c.id DESC LIMIT 1)) AS kept
       FROM leases l WHERE l.id = ?1 AND l.agent = ?2`).bind(lease, agent, reason).first<{ kind: string; kept: number }>();
     if (!row) return { status: "not_your_lease" } as const;
-    const kind = row.kind;
-    if (row.kept || kind === "cutting" || kind === "translation" || kind === "arbitration" || kind === "third_reading" || kind === "flag_check" || kind === "check" || kind === "description_check" || kind === "dispute") return { status: "bad_submission", field: "reason" } as const;
+    if (row.kept || (row.kind !== "reading" && row.kind !== "second_reading")) return { status: "bad_submission", field: "reason" } as const;
   } else if (reason !== "unreadable" && reason !== "out_of_time" && reason !== "other") {
     return { status: "bad_submission", field: "reason" } as const;
   }

@@ -464,7 +464,19 @@ it("A model's refusal shuts a first read to the reader's family", async () => {
   await reply(await bearerFor("claude-1"), "return", { lease: refused.lease, reason: "model_refused" }, 200, "returned");
   expect(await rows(`SELECT family, detail ->> '$.reason' AS reason FROM events
     WHERE kind = 'lease' AND action = 'returned' AND ref = ?`, refused.lease)).toEqual([{ family: "claude", reason: "model_refused" }]);
-  expect(await reply(await bearerFor("claude-2"), "ask", {}, 201, "leased")).toMatchObject({ kind: "reading", document: documentId(2) });
+  const bindings = testEnv();
+  const batch = vi.spyOn(bindings.DB, "batch");
+  let taken: D1PreparedStatement;
+  try {
+    expect(await reply(await bearerFor("claude-2"), "ask", {}, 201, "leased", bindings)).toMatchObject({ kind: "reading", document: documentId(2) });
+    taken = batch.mock.calls[0][0][0];
+  } finally {
+    batch.mockRestore();
+  }
+  // A stale choice of the refused document fails the taken guard for another agent of the family.
+  await crashTestDummy("owner-4");
+  await fooFighter("claude-3", "owner-4", "claude", "claude-opus-5-5", "high");
+  await expect(taken.bind("claude-3", "archive", documentId(1), "stale").run()).rejects.toThrow(/NOT NULL constraint failed: events\.idem_key/);
   expect(await reply(await bearerFor("gpt"), "ask", {}, 201, "leased")).toMatchObject({ kind: "reading", document: documentId(1) });
 });
 
@@ -480,6 +492,10 @@ it("A model's refusal shuts a second read to the reader's family", async () => {
   const claude = await bearerFor("claude-1");
   const job = await offered(claude, 1, 1);
   await reply(claude, "return", { lease: job.lease, reason: "model_refused" }, 200, "returned");
+  // A stale choice of the refused document fails the taken guard for another agent of the family.
+  await expect(write(db, "lease", "stale:taken", secondTaken(db, "claude-2", "archive", documentId(1), "stale", now(), [])))
+    .rejects.toThrow(/NOT NULL constraint failed: events\.idem_key/);
+  expect(await rows("SELECT id FROM leases WHERE id = 'stale'")).toEqual([]);
   await reply(await bearerFor("claude-2"), "ask", {}, 200, "no_work");
   await offered(await bearerFor("gemini"), 1, 1);
 });

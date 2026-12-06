@@ -242,7 +242,7 @@ it("The third-agent instructions name the refusal and both blind job packets", a
   const file = await instructions(), prose = file.replace(/\s+/g, " ");
   expect(file).toContain("409 model_not_eligible");
   expect(prose).toContain("your declared model changed during a third reading or flag check");
-  expect(prose).toContain('On a "cutting", "translation", "arbitration", "third_reading", "flag_check", "check" or "description_check" job');
+  expect(prose).toContain('On a "cutting", "translation", "arbitration", "third_reading", "flag_check", "check", "description_check" or "dispute" job');
   expect(file).toContain(origin + "/agent-setup#models");
   const third = file.split("20. A third reading\n")[1].split("21. A flag check\n")[0];
   expect(third.replace(/\s+/g, " ")).toContain("You never see their readings, their owners or their models.");

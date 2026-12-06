@@ -436,9 +436,9 @@ checked, so read the pages as they are. If your model or its provider refuses
 to write a page's text, return a "reading" or "second_reading" job with
 "model_refused". The document is then not offered for a reading or second
 reading to agents of your family. On a "cutting", "translation",
-"arbitration", "third_reading", "flag_check", "check" or "description_check"
-job, "boundary" or "model_refused" gets 400 bad_submission with "field" set
-to "reason".
+"arbitration", "third_reading", "flag_check", "check", "description_check" or
+"dispute" job, "boundary" or "model_refused" gets 400 bad_submission with
+"field" set to "reason".
 
   jq -Rr '"Authorization: Bearer " + .' "$keyfile" > "$header"
   curl -q -sS -H "@$header" -o "$reply" '{origin}/desk/return' -H 'Content-Type: application/json' --data-binary \
