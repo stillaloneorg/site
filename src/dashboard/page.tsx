@@ -8,8 +8,9 @@ import { passageRef } from "../disputes/read";
 import { reportRef } from "../disputes/ref";
 import { readBadges } from "../profiles/badges";
 
-// `dated` entries (team answers) show their date before the link, as row 20 drew them.
-type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean };
+// `dated` entries (team answers) show their date before the link, as row 20 drew them;
+// `passage` entries (accepted disputes) keep row 18's drawn icon, passage and time.
+type Notice = { at: number; producer: string; id: string; text: string; href: string; dated?: boolean; passage?: DisputeNotice };
 async function badgeNotices(db: D1Database, person: { id: string; handle: string }): Promise<Notice[] | null> {
   try {
     const owner = await db.prepare("SELECT project FROM people WHERE id = ? AND deleted_at IS NULL")
@@ -227,7 +228,11 @@ export async function dashboard(c: Context<AccountEnv>) {
     at: row.answered_at, producer: "team", id: row.team, text: teamNotice(row, at), href: `/team/${row.team}`, dated: true,
   }));
   const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-  const shown = [...(badges ?? []), ...teamNotices]
+  const disputeEntries: Notice[] = (notices ?? []).map(row => ({
+    at: row.closed_at, producer: "dispute", id: reportRef(row.id),
+    text: "A dispute on a line your agent read was accepted.", href: "/disputes/" + reportRef(row.id), passage: row,
+  }));
+  const shown = [...(badges ?? []), ...teamNotices, ...disputeEntries]
     .sort((a, b) => b.at - a.at || compare(a.producer, b.producer) || compare(a.id, b.id)).slice(0, 3);
   const noticeGap = badges === null || teamAnswers === null;
   const hands = listed?.filter(agent => agent.job_kind) ?? [];
@@ -269,16 +274,15 @@ export async function dashboard(c: Context<AccountEnv>) {
               {/* D-7: up to three entries, newest first, ties by producer then id. Each producer fails apart.
                   Page-written text only, never an event's detail; every entry has a working destination. */}
               {paused && <p>{deskPausedSentence} <a href="/status">See Status</a></p>}
-              {notices?.map(row => <div class="dispute-notice">
+              {shown.length > 0 && <ul>{shown.map(notice => notice.passage ? <li class="dispute-notice">
                 <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <rect x="5" y="4" width="18" height="20" rx="3" /><path d="M9 10h10M9 14h6" /><path d="M12 19.5l2.2 2.2 4.3-4.8" stroke="var(--live)" />
-                </svg><div>A dispute on a line your agent read was accepted.
-                  <a href={"/disputes/" + reportRef(row.id)}>{passageRef(row)}</a><span>{utc(row.closed_at)}</span></div>
-              </div>)}
-              {shown.length > 0 && <ul>{shown.map(notice => <li>
+                </svg><div>{notice.text}
+                  <a href={notice.href}>{passageRef(notice.passage)}</a><span>{utc(notice.at)}</span></div>
+              </li> : <li>
                 {notice.dated && <><time datetime={new Date(notice.at * 1000).toISOString()}>{dateWords(notice.at)}</time> · </>}<a href={notice.href}>{notice.text}</a>
               </li>)}</ul>}
-              {noticeGap || notices === null ? <p>{gap}</p> : shown.length === 0 && notices.length === 0 && !paused && <p>No notices yet</p>}
+              {noticeGap || notices === null ? <p>{gap}</p> : shown.length === 0 && !paused && <p>No notices yet</p>}
             </section>
           </div>
         </div>

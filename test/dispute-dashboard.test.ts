@@ -217,6 +217,25 @@ it("accepted notices show the newest three closures without an age limit", async
   expect(panel.split(notice)).toHaveLength(4);
 });
 
+it("accepted notices share the one list of three with team answers, newest first", async () => {
+  // Mutation: render disputeNotices apart from the shared sort and slice (the slot then holds four entries, oldest first).
+  const t = now();
+  await report(1, { outcome: "accepted", when: t - 2000, closedAt: t - 1000 }); await readingOwners(1);
+  for (const n of [1, 2, 3]) {
+    await db.prepare("INSERT INTO teams (id, name) VALUES (?, ?)").bind("team-" + n, "Team " + n).run();
+    await db.prepare("INSERT INTO team_requests (person, team, asked_at, answer, answered_at) VALUES ('owner', ?, ?, 'declined', ?)")
+      .bind("team-" + n, t - 100, t - 10 + n).run();
+  }
+  let panel = await section(await get(), "notices");
+  expect((await elements(panel, "li")).map(row => row.match(/href="([^"]+)"/)![1])).toEqual(["/team/team-3", "/team/team-2", "/team/team-1"]);
+  expect(panel).not.toContain(notice);
+  await db.prepare("UPDATE team_requests SET answered_at = ? WHERE team = 'team-1'").bind(t - 5000).run();
+  panel = await section(await get(), "notices");
+  const rows = await elements(panel, "li");
+  expect(rows.map(row => row.match(/href="([^"]+)"/)![1])).toEqual(["/team/team-3", "/team/team-2", "/disputes/D-0001"]);
+  expect(rows[2]).toContain(notice); expect(rows[2]).toContain("<svg");
+});
+
 it("the desk pause precedes the accepted notices", async () => {
   environment.DESK_PAUSED = "on";
   await report(1, { outcome: "accepted" }); await readingOwners(1);
