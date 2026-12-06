@@ -166,7 +166,7 @@ function champion(value: Round, pr: number) {
   const result = value.results.find(r => r.pr === pr)!;
   return { kind: "champion" as const, pr, revision: result.revision, entry_sha256: result.official.entry_sha256!, round: value.round };
 }
-function failedOfficial(value: Official, status: "invalid" | "timeout" | "limit" = "invalid", reason = "json"): Official {
+function failedOfficial(value: Official, status: "invalid" | "timeout" | "limit" = "invalid", reason = "not_json"): Official {
   return { ...value, status, reason, units: null, plants: null, recovered: null, candidates: null,
     set_aside: null, score: null, bins: null, bootstrap: null };
 }
@@ -549,7 +549,7 @@ describe("3.5 Entry rows", () => {
   });
   // mutation: substitute 0.0 for an invalid practice result.
   it("Invalid practice output has No score and its remedy", async () => {
-    const result = await practice("invalid", null, "json");
+    const result = await practice("invalid", null, "not_json");
     expect(result.text).toContain("Invalid output · No score");
     expect(result.text).toContain("The program did not produce a valid result. Check the output rules."); expect(result.text).not.toContain("Practice score");
   });

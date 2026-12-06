@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { contestRepositoryFor } from "../src/contests/github";
 import { syncContests } from "../src/contests/sync";
+import { validateEntry } from "../src/contests/validate";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import { runJob } from "../src/desk/jobs";
 import { app } from "../src/index";
@@ -453,6 +454,22 @@ describe("3.2 Import", () => {
     const setup = await createContest(), value = record("entries/1.json");
     value.revisions[0].practice = { status: "waiting", score: null, reason: "entry_too_large" };
     await invalidRecord(setup, entryPath(1), "contest_entries", value);
+  });
+
+  // mutation: keep the earlier invalid list (json, schema, size …) instead of the scorer's codes.
+  it("Every status and reason pair the scorer publishes is accepted, as the round tools accept it", () => {
+    const pairs = record("reasons.json") as Record<"accepted" | "practice_only" | "refused", [string, string | null][]>;
+    const entry = (status: string, reason: string | null) => {
+      const value = record("entries/1.json");
+      value.revisions[0].practice = { status, score: status === "scored" ? 1 : null, reason };
+      return value;
+    };
+    for (const [status, reason] of [...pairs.accepted, ...pairs.practice_only]) {
+      expect(() => validateEntry(entry(status, reason), 1), `${status} ${reason}`).not.toThrow();
+    }
+    for (const [status, reason] of pairs.refused) {
+      expect(() => validateEntry(entry(status, reason), 1), `${status} ${reason}`).toThrow(/^contest_invalid$/);
+    }
   });
 
   // mutation: allow unknown top-level batch fields.
