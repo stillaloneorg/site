@@ -39,7 +39,7 @@ export function readAudit(text: string | undefined, document: string): Audit | n
         || block.question !== undefined && (typeof block.question !== "string"
           || (block.reader === undefined ? typeof block.by !== "string" : block.by !== undefined || !audit.readers[block.reader])
           || (block.check !== undefined && (!audit.readers[block.check.reader] || block.check.answer !== "cannot_tell"
-            || typeof block.check.reason !== "string" || !block.check.reason.length || block.check.reason.length > 500))
+            || typeof block.check.reason !== "string" || !block.check.reason.length || [...block.check.reason].length > 500))
           || !["a", "b", "arbiter", "text"].includes(block.answer ?? "") || typeof block[block.answer!] !== "string")))) return null;
     return audit;
   } catch { return null; }

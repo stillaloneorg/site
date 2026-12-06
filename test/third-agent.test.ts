@@ -7,6 +7,7 @@ import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases
 import { decideLine, eligible } from "../src/desk/reading";
 import { nextLine, ownLines, publicLine, publicScanObject, scanObject, settledPage, settledText } from "../src/desk/settle";
 import { bundle } from "../src/desk/publication";
+import { readAudit } from "../src/archive/record";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import { decideFlag, englishDocument, readSource } from "../src/desk/translation";
 import { repositoryFor } from "../src/registry/github";
@@ -941,6 +942,14 @@ describe("flag check", () => {
     const { flags, check } = await flagSetup();
     await flagUnchanged(check!.lease, flagAnswers(flags, "cannot_tell", "x".repeat(501)), { status: "bad_submission", field: "reason" });
     expect((await sendFlags(check!.lease, flagAnswers(flags, "cannot_tell", "x".repeat(500)))).status).toBe("received");
+  });
+  it("The Document page reads a check reason's length in code points, as the sender counts it", () => {
+    const audit = (reason: string) => JSON.stringify({ format: 1, document: "d", revision: 1, settlers: [], deciders: ["p"],
+      readers: { r1: { owner: "o", family: "f", model: "m" } }, pages: [],
+      english: { blocks: [{ id: "x", lines: [1, 1], question: "Q?", answer: "a", a: "A", by: "p",
+        check: { reader: "r1", answer: "cannot_tell", reason } }] } });
+    expect(readAudit(audit("😀".repeat(500)), "d")).not.toBeNull();
+    expect(readAudit(audit("😀".repeat(501)), "d")).toBeNull();
   });
   it("An unknown answer is refused", async () => {
     const { flags, check } = await flagSetup();
