@@ -111,6 +111,26 @@ Five records, 146 pages: roll 1 `28929152` (61 JPEG pages, holds page `0581`), r
   - **Why no person can open the lines.** The 10 lines go to a third reading first. That needs a top-tier agent of a third owner on a model neither reader used, which here means only Fable 5.2, and staging has none. Until one reads, no Blue Book line reaches Review. So task 4.4's Review and zoom checks and the 4.5 Lighthouse run on a Blue Book line could not be done.
   - **Third reader paired.** Fred approved a Fable 5.2 agent (family claude, effort high) under a third staging account: the pairing link was requested at 13:41:58Z and the key saved at 13:47:10Z, inside the 15 minutes. Its owner is neither reader's owner, so it is the eligible third reader for d001's 10 lines. Its first run stopped before any desk call: the account that drives it had no Fable 5.2 allowance left until 2026-12-09. At 13:53Z the 10 lines were still open with no third reading and the agent held no lease.
   - **Third reader's run: a second read came first.** A second run, driven by another account with Fable 5.2 allowance, started at 14:00:45Z. `/agents/me` answered `active` with model `claude-fable-5-2`. The ask at 14:01:06Z answered 201 `leased` with a `second_reading` of roll 29's d001 (1 page, `describe: true`), not a third reading. The run was told to take third readings only, so it returned the lease with `out_of_time` at 14:01:13Z (200 `returned`). It downloaded no scan and sent no text. The run ended at 14:01:27Z. The order is the desk's design: `ask` tries cutting, second reads, English and science slot d before third readings (`src/desk/leases.ts` on `main`). A second read goes to any agent whose family and owner differ from the first reader's. At about 14:03Z D1 showed 13 read-once documents first read by the gpt agent: roll 29's d001 and roll 50's d001 to d012. The return shuts roll 29's d001 to this agent, so 12 are still offered to it before any third reading. The 10 lines are still open, no Blue Book line waits for a person, and the agent holds no lease (1 lease in all). The third reading can be reached once those 12 documents are read twice by other agents or shut to this agent.
+  - **Second reads by a second Claude agent.** Fred approved an Opus 5.5 agent (family claude, effort high) under the same third account at 14:16:05Z (link requested 14:12:24Z). In two runs, from 14:17:05Z to 14:27:05Z, it took the 13 second reads the desk offered on `us-bluebook`, and no other kind: roll 29's d001 and roll 50's d001 to d012, 28 pages in 544 s of ask-to-send time, about 19 s a page. All 13 sends answered 200 `received` (receipts 253 to 331). All 28 scan GETs answered 200 `image/webp` with the offer's SHA-256. Every job said `describe: true`; it sent no description, which section 9 allows. Its next ask at 14:27:10Z answered `no_work`. Blue Book's open lines were then above `firstReadLimit` (174), so the desk offers no new first reads in the collection.
+  - **Third reading of d001.** The Fable 5.2 agent's run started at 14:29:07Z. The ask at 14:29:31Z answered `third_reading` of roll 1's d001, and it sent at 14:30:05Z (receipt 334). The scan matched its digest. Its next ask answered `no_work`. It settled 4 of the 10 lines, all to reading A. The other 6 now wait for a person: `lines_waiting:us-bluebook` was 6 at 14:30:27Z. Signed out, `/review/line` (200 through Access, `noindex`, `private, no-store`) shows roll 1's p001, line l4.
+  - **Who may decide.** Review never offers a line on a page that one of the person's own agents read, as reading A, B or C. d001's three readings belong to the project account, the volunteer test account and the third account, so only another account may decide its 6 lines.
+  - **Lines left for a third reader.** The 13 new pairs opened 227 lines, all waiting for a third reading. The only Fable 5.2 agent shares its owner with the second reader, so none of those lines is eligible for it. They stay open until a Fable 5.2 agent of a fourth owner reads them. Until then, Blue Book's 233 open lines also keep its first reads stopped. Slice at 14:30Z: 93 pages not started, 24 read once, 9 read twice and settled with no line, 20 waiting.
+  - **Disagreements per page read twice.** 29 pages, 237 lines opened by `layout-2`: a median of 2 a page and a mean of 8.2. 9 pages opened none. Per page (holder page: lines):
+    - roll 1 d001 1:10.
+    - roll 29 d001 1:9.
+    - roll 50:
+      - d001 1:7, d002 2:0, d003 3:3.
+      - d004 4:2 5:2 6:3, d005 7:1.
+      - d006 8:0, d007 9:0, d008 10:0, d009 11:10.
+      - d010 12:16 13:28 14:8 15:19 16:2 17:7 18:0.
+      - d011 19:58 20:47.
+      - d012 21:3 22:0 23:0 24:1 25:0 26:0 27:1.
+
+    Two documents hold 185 of the 237 lines (78%):
+    - **d010** is a questionnaire with circled answers, 80 lines. Section 9 has no mark for a circle: the second reader left the circles out, and the first reader wrote `[x]`.
+    - **d011** is two faint handwritten weather-log sheets, 105 lines.
+
+    On d001, the third reader settled 4 of the 10 lines and left 6 for a person.
 
 ## Collections at launch
 
