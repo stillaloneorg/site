@@ -24,9 +24,9 @@ The loader SHALL treat a PDF page as a stencil page when its embedded images are
 - **THEN** it neither refuses the row nor uploads page 2
 
 #### Scenario: Other layouts stay refused
-- **WHEN** a shown page holds a lone stencil larger than the page, a 1×1 image with a stencil covering half the page, a 1×1 image with a stencil not encoded as CCITT, a stencil beside a JPEG, or a JPEG turned a quarter on a portrait page
+- **WHEN** a shown page holds a lone stencil larger than the page, a 1×1 image with a stencil covering half the page, a 1×1 image with a stencil not encoded as CCITT, a stencil beside a JPEG, a 1×1 image painted after the stencil, or a JPEG turned a quarter on a portrait page
 - **THEN** the loader refuses the row with the same message it gives today and uploads nothing
 
 #### Scenario: Extra drawing on a stencil page is flagged
-- **WHEN** a stencil page also draws a filled box, draws inside the stencil's mask, or paints the 1×1 image after the stencil
+- **WHEN** a stencil page also draws a filled box or draws inside the stencil's mask
 - **THEN** the dry run flags the page, and `--apply` refuses it until it is held or listed as checked

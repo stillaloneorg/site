@@ -57,7 +57,7 @@ Without anti-aliasing, a mask that covers the page lands on the output grid almo
 1. One `<use>` of an `<image>` defined as 1×1, on a page that has the 1×1 image, and nothing on a lone-stencil page.
 2. One `<rect>` whose enclosing `<g>` carries `mask="url(#id)"`, where the `<mask id>` holds a single `<use>` of an `<image>` of the stencil's pixel size and nothing else.
 
-Anything missing, repeated or out of order flags the page. So does any other visible `path`, `rect`, glyph `use` or image `use`, and any extra drawing inside that mask. Pages without the flag are checked exactly as today. Painting order matters because a 1×1 image painted after the stencil would cover it.
+Anything missing, repeated or out of order flags the page. So does any other visible `path`, `rect`, glyph `use` or image `use`, and any extra drawing inside that mask. Pages without the flag are checked exactly as today. Painting order matters because a 1×1 image painted after the stencil would cover it. Such a page is already refused by D-1, because `pdfimages -list` lists images in painting order; the render check keeps the order rule for drawing that `pdfimages` does not list.
 
 ### D-4 Only shown pages are refused
 

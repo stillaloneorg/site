@@ -29,10 +29,10 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
   - a 1×1 image with a stencil covering half the page;
   - a Flate stencil;
   - a stencil beside a JPEG;
-  - a JPEG turned on a portrait page.
+  - a JPEG turned on a portrait page;
+  - the 1×1 image painted after the stencil (`pdfimages` lists it second, so the page is not a stencil page).
 - [ ] 2.4 Each of these is flagged by the dry run; the first is also refused by an unchecked `--apply` and loaded when listed as checked:
   - a stencil page with a drawn box;
-  - the 1×1 image painted after the stencil;
   - drawing inside the mask (exported `visibleDrawing` on the real page's SVG).
 - [ ] 2.5 A page that would be refused loads when it is not shown: a held turned JPEG in a file whose other page is shown, dry run and `--apply`.
 
