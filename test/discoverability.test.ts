@@ -587,6 +587,22 @@ describe("Nightly browse summaries", () => {
     expect(await rows("SELECT DISTINCT snapshot FROM browse_lists")).toEqual([{ snapshot: S + 10 }]);
   });
 
+  // Mutation: rebuildBrowsePages writes every partial list in one final statement, past the bind limit.
+  it("The final partial lists are written under the same bind limit as full ones", async () => {
+    await copy("a");
+    await copy("b", { event_date: "1957", conclusion: "aircraft" });
+    const sizes: number[] = [];
+    const prepare = db.prepare.bind(db);
+    const spy = vi.spyOn(db, "prepare").mockImplementation(sql => {
+      const statement = prepare(sql);
+      if (!sql.includes("INSERT OR REPLACE INTO browse_lists")) return statement;
+      return { bind: (...values: unknown[]) => { sizes.push(JSON.parse(values[1] as string).length); return statement.bind(...values); } } as D1PreparedStatement;
+    });
+    try { await rebuildBrowsePages(db, S, 1); } finally { spy.mockRestore(); }
+    const written = await rows("SELECT count(*) AS n FROM browse_lists");
+    expect(sizes).toEqual(Array(written[0].n as number).fill(1));
+  });
+
   // Mutation: scheduled omits the discovery case, shares it with the minute cron, or wrangler drops an existing cron.
   it("The separate discovery cron records its run and preserves the two existing crons", async () => {
     await copy("a");

@@ -43,7 +43,7 @@ function facets(item: Page) {
   return Object.fromEntries(filterFields[item.kind].map(field => [field, Object.fromEntries(largest(counts[field], 12))]));
 }
 
-export async function rebuildBrowsePages(db: D1Database, S: number): Promise<number> {
+export async function rebuildBrowsePages(db: D1Database, S: number, listBytes = 1_000_000): Promise<number> {
   const existing = await db.prepare("SELECT path, members, lastmod FROM browse_pages")
     .all<{ path: string; members: string; lastmod: number }>();
   const old = new Map(existing.results.map(row => [row.path, row]));
@@ -61,7 +61,7 @@ export async function rebuildBrowsePages(db: D1Database, S: number): Promise<num
     size += entry.path.length + entry.filter.length + documents.length + 20;
   }
   async function flush(all: boolean) {
-    if (!pending.length || (!all && size < 1_000_000)) return;
+    if (!pending.length || (!all && size < listBytes)) return;
     await db.prepare(`INSERT OR REPLACE INTO browse_lists (path, filter, page, snapshot, documents)
       SELECT value ->> 0, value ->> 1, value ->> 2, ?, value ->> 3 FROM json_each(?)`).bind(S, JSON.stringify(pending)).run();
     pending = []; size = 0;
@@ -140,7 +140,7 @@ export async function rebuildBrowsePages(db: D1Database, S: number): Promise<num
     const last = results[results.length - 1];
     after = [last.undated, last.dated, last.document];
   }
-  for (const entry of lists.values()) if (entry.documents.length) write(entry);
+  for (const entry of lists.values()) if (entry.documents.length) { write(entry); await flush(false); }
   await flush(true);
 
   if (pages.size) pages.set(hub.path, hub);
