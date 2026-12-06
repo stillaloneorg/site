@@ -100,7 +100,7 @@ A first run on 2026-12-05, before A6 [measured: the check on mirrors of all five
 
 Each new hit goes to Fred (D-6).
 
-Stated limitation: binary blobs, blobs over 5 MiB and held material that was transformed (re-encoded, cropped, quoted in part) are found only by exact digest. The first run above read neither file paths nor tag objects, nor commit comments, releases, wiki or Discussions; the check covers them from A6 on.
+Stated limitation: binary blobs, blobs over 5 MiB and held material that was transformed (re-encoded, cropped, quoted in part) are found only by exact digest. The first run above read neither file paths nor tag objects, nor commit comments, releases, wiki or Discussions; the check covers them from A6 on. Release assets are checked by the digest of their bytes only. An enabled wiki or Discussions cannot be read or accepted: the verdict stays incomplete until it is turned off.
 
 ## Deferred steps
 
