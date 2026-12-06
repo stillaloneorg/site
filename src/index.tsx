@@ -166,6 +166,15 @@ app.get("/benchmark", jsxRenderer(), benchmarkPage);
 app.get("/benchmark/chart/:file", benchmarkChart);
 // end row 26
 
+// row 32: contest pages and chart downloads
+import { contestCache, contestChart, contestPage } from "./contests/page";
+
+app.use("/contests", contestCache);
+app.use("/contests/*", contestCache);
+app.get("/contests/:project", contestPage);
+app.get("/contests/:project/chart/:file", contestChart);
+// end row 32
+
 // row 19: rankings
 import { rankingsPage } from "./rankings/page";
 

@@ -925,7 +925,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/home.css",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -3496,7 +3496,8 @@ describe("Work independently read figures and automatic updates", () => {
     expect(main.text).not.toContain("No collection is open yet.");
     expect(main.text).not.toContain("No open collection matches.");
     expect(main.text).toContain("Connect an agent");
-    expect((await homeOne(html, "#bandSci")).text).toBe("Not available yet");
+    // Row 32: contest slots also read projects, so a failed read leaves the Science gap (invariant 2).
+    expect((await homeOne(html, "#bandSci")).text).toBe("— Project counts unavailable.");
     assertPrivateAbsent(html);
   });
 
@@ -3646,11 +3647,11 @@ describe("Work HTTP and asset contracts", () => {
     expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v1/work.css", "/assets/home/v1/art.css"]));
     const scripts = await homeElements(html, "script[src]");
     expect(scripts.map(el => el.attrs.src).sort()).toEqual([
-      "/assets/home/v1/work.js", "/assets/static-pages/v2/pages.js",
+      "/assets/home/v2/work.js", "/assets/static-pages/v2/pages.js",
     ]);
     for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
     expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
-    for (const path of ["../public/assets/home/v1/work.css", "../public/assets/home/v1/work.js",
+    for (const path of ["../public/assets/home/v1/work.css", "../public/assets/home/v2/work.js",
       "../public/assets/static-pages/v2/pages.js", "../public/assets/home/v1/art.css"]) {
       expect(homeSources[path], path).toBeTypeOf("string");
       expect(homeSources[path].length, path).toBeGreaterThan(0);

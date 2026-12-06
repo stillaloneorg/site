@@ -237,7 +237,7 @@ async function science(html: string, path: "/" | "/work") {
   const found = await pieces(html, path === "/" ? "#shelfSci" : "#colSci"); expect(found).toHaveLength(1); return found[0];
 }
 
-async function practice(status: Entry["revisions"][number]["practice"]["status"], score: number | null = null, reason: string | null = null) {
+async function practice(status: NonNullable<Entry["revisions"][number]["practice"]>["status"], score: number | null = null, reason: string | null = null) {
   await seed(); const value = entry(); value.revisions[0].practice = { status, score, reason };
   await saveEntry(value); await observe(); return row(await page());
 }
@@ -451,8 +451,20 @@ describe("3.4 Contest strip", () => {
 });
 
 describe("3.5 Entry rows", () => {
-  // Mirror gap: approved-with-no-practice cannot be represented by validateEntry's required practice object.
-  // Its waiting status means operator wait, so it cannot honestly seed the designed Practice queued case.
+  // mutation: treat an approved revision without practice as an operator wait or a score.
+  it("An approved review with null practice is Practice queued without a score", async () => {
+    await seed(); const value = entry(); value.revisions[0].practice = null;
+    await saveEntry(value); await observe(); const result = await row(await page());
+    expect(result.text).toContain("Practice queued"); expect(result.text).not.toContain("Practice score");
+  });
+  // mutation: let null practice hide a refused review.
+  it("A refused review with null practice remains Review refused", async () => {
+    await seed(); const value = entry(); value.revisions[0].practice = null;
+    value.revisions[0].review = { ...value.revisions[0].review, verdict: "refused", reason: "network" };
+    await saveEntry(value); await observe(); const result = await row(await page());
+    expect(result.text).toContain("Review refused"); expect(result.text).not.toContain("Practice queued");
+    expect(result.text).not.toContain("Practice score");
+  });
   // mutation: map the embedded_data review code to another reason phrase.
   it("A refused review explains embedded data", async () => {
     await refusedReview("embedded_data", "Embedded data");

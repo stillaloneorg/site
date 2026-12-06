@@ -284,7 +284,8 @@ describe("row 25: film and pages", () => {
     }
 
     for (const [path, current, reads] of [
-      ["/roadmap", "Roadmap", 1], ["/docs", "Docs", 0], ["/about", "About", 0],
+      // Row 32: the Detector contests state reads the contest projects.
+      ["/roadmap", "Roadmap", 1], ["/docs", "Docs", 1], ["/about", "About", 0],
       ["/terms", "", 0], ["/status", "", 2],
     ] as const) {
       for (const signedIn of [false, true]) {

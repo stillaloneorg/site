@@ -35,7 +35,7 @@ const equal = (a: unknown, b: unknown): boolean => {
     equal((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 };
 const reviewReasons = choices("embedded_data", "obfuscation", "network", "file_access", "processes", "resources", "interface");
-const refusedReasons = choices("changed_after_review", "not_approved", "not_frozen", "limit_unavailable", "private_mounted", "entry_too_large");
+const refusedReasons = choices("changed_after_review", "not_approved", "not_frozen", "limit_unavailable", "private_mounted");
 const invalidReasons = choices("exit_code", "no_result", "not_regular", "json", "schema", "non_finite", "size", "duplicate", "bounds", "order", "type", "fields", "unit", "candidate", "too_many", "encoding");
 const limitReasons = choices("memory", "tasks", "result_bytes", "log_bytes", "scratch_bytes", "cpus");
 const runReason: Check<string> = (v): v is string => refusedReasons(v) || invalidReasons(v) || limitReasons(v) || v === "wall_time";
@@ -71,7 +71,7 @@ export type Round = Value<typeof roundSchema>;
 const entrySchema = object({ schema: choices("entry.v1"), pr: positive, project_entry: bool,
   revisions: array(object({ revision: commit, entry_sha256: hash,
     review: object({ verdict: choices("approved", "refused"), reason: choices("none", "embedded_data", "obfuscation", "network", "file_access", "processes", "resources", "interface"), model: metadata, model_version: metadata }),
-    practice: object({ status: choices("running", "scored", "refused", "invalid", "timeout", "limit", "waiting"), score: nullable(number), reason: nullable(runReason) }) })) });
+    practice: nullable(object({ status: choices("running", "scored", "refused", "invalid", "timeout", "limit", "waiting"), score: nullable(number), reason: nullable(runReason) })) })) });
 export type Entry = Value<typeof entrySchema>;
 const source = object({ name: metadata, release: metadata, licence: metadata, url_pattern: match(/^https:\/\/[^\s@]+$/) });
 const batchSchema = object({ schema: choices("batch.v1"), program: object({ pr: positive, revision: commit, entry_sha256: hash }),
@@ -94,6 +94,7 @@ export function validateEntry(value: unknown, pr: number): Entry {
   requireValid(entry.pr === pr && new Set(entry.revisions.map(r => r.revision)).size === entry.revisions.length);
   for (const revision of entry.revisions) {
     requireValid(revision.review.verdict === "approved" ? revision.review.reason === "none" : reviewReasons(revision.review.reason));
+    if (revision.practice === null) continue;
     requireValid((revision.practice.status === "scored") === (revision.practice.score !== null));
     requireValid(reasonFor(revision.practice.status, revision.practice.reason));
   }

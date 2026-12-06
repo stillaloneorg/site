@@ -288,6 +288,30 @@ describe("3.1 Receipts", () => {
 });
 
 describe("3.2 Import", () => {
+  // mutation: reject null practice before the scoring machine starts a run.
+  it("An approved or refused review imports with no practice yet", async () => {
+    const setup = await createContest();
+    for (const verdict of ["approved", "refused"]) {
+      const value = record("entries/1.json");
+      value.revisions[0].review.verdict = verdict;
+      value.revisions[0].review.reason = verdict === "approved" ? "none" : "network";
+      value.revisions[0].practice = null;
+      await setup.gh.commit({ [entryPath(1)]: JSON.stringify(value) });
+      await sync(setup, close - 60);
+      expect(JSON.parse((await db.prepare("SELECT data FROM contest_entries WHERE project = ? AND pr = 1")
+        .bind(projectId).first<{ data: string }>())!.data)).toEqual(value);
+    }
+  });
+  // mutation: skip the practice object's score and closed-schema checks after making it nullable.
+  it("A non-null practice object still requires its status fields and valid score", async () => {
+    const setup = await createContest();
+    for (const practice of [{ status: "scored", score: null, reason: null },
+      { status: "running", score: 1, reason: null }, { status: "running", score: null, reason: null, extra: true }]) {
+      const value = record("entries/1.json"); value.revisions[0].practice = practice;
+      await invalidRecord(setup, entryPath(1), "contest_entries", value);
+    }
+  });
+
   // mutation: import a tracked file without checking its commit's associated merged pull request.
   it("A direct push cannot import a round record", async () => {
     const setup = await createContest("announced"), before = await mirroredRound();
@@ -413,6 +437,13 @@ describe("3.2 Import", () => {
   it("An entry rejects a practice reason outside its fixed list", async () => {
     const setup = await createContest(), value = record("entries/1.json");
     value.revisions[0].practice = { status: "refused", score: null, reason: "invented_unlisted_reason" };
+    await invalidRecord(setup, entryPath(1), "contest_entries", value);
+  });
+
+  // mutation: accept run.py's entry_too_large as an operator-side practice reason.
+  it("An entry rejects entry_too_large as a waiting practice reason at import", async () => {
+    const setup = await createContest(), value = record("entries/1.json");
+    value.revisions[0].practice = { status: "waiting", score: null, reason: "entry_too_large" };
     await invalidRecord(setup, entryPath(1), "contest_entries", value);
   });
 
