@@ -8,6 +8,7 @@ import {
 } from "../src/desk/describe";
 import { topTier, topTierModels } from "../src/science/rule";
 import { moonDust } from "../src/desk/leases";
+import { descriptionChoiceSql } from "../src/desk/description-check";
 import { copyDocuments } from "../src/archive/copies";
 import { readDescription } from "../src/archive/descriptions";
 import { hash, randomId } from "../src/accounts/session";
@@ -888,7 +889,11 @@ describe("document descriptions: check job", () => {
       ["tier", "check-owner", "claude-sonnet-5-5"],
     ]) {
       const key = await f().agent("ineligible-" + i, owner, "claude", model);
+      const prepare = vi.spyOn(db, "prepare");
       await f().deskReply(key, "ask", { project: collection }, 200, "no_work");
+      const reads = prepare.mock.calls.filter(([sql]) => sql === descriptionChoiceSql).length;
+      prepare.mockRestore();
+      if (topTier(model)) expect(reads).toBeGreaterThan(0); else expect(reads).toBe(0);
     }
     expect(await f().deskReply(checker)).toMatchObject({ kind: "description_check", document });
   });

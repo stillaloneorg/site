@@ -1,3 +1,4 @@
+import { topTier } from "../science/rule";
 import { scienceChoiceSql, sciencePacket, scienceTaken, sendScience, type ScienceChoice } from "../science/desk";
 import { hash, now, randomId } from "../accounts/session";
 import { compare } from "./compare";
@@ -240,7 +241,8 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
         }
       }
     }
-    const description = !cut && !second && !english
+    // Only a top-tier model can take a check, so skip the read for every other ask (P323).
+    const description = !cut && !second && !english && topTier(job.caller.model)
       ? await db.prepare(descriptionChoiceSql).bind(...args).first<{
         collection: string; document: string; pins: string; a_event: number; b_event: number;
       }>() : null;
