@@ -95,15 +95,19 @@ export async function writeCsvs(db: D1Database, bucket: R2Bucket, S: number, env
       catch { notes.push(`csv ${collection.id} lookup failed`); }
     }
   }
-  // A collection with no public document left loses its CSV the same night.
+  // A collection with no public document left loses its CSV the same night; one failed delete stops no other.
+  let failed = false;
   try {
     const kept = new Set(collections.map(collection => `site/data/${collection.id}.csv`));
     let cursor: string | undefined;
     do {
       const listed = await bucket.list({ prefix: "site/data/", cursor });
-      for (const object of listed.objects) if (!kept.has(object.key)) await bucket.delete(object.key);
+      for (const object of listed.objects) if (!kept.has(object.key)) {
+        try { await bucket.delete(object.key); } catch { failed = true; }
+      }
       cursor = listed.truncated ? listed.cursor : undefined;
     } while (cursor);
-  } catch { notes.push("csv cleanup failed"); }
+  } catch { failed = true; }
+  if (failed) notes.push("csv cleanup failed");
   return { keys, written };
 }

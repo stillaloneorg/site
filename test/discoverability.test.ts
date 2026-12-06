@@ -1417,6 +1417,20 @@ describe("Nightly public exports", () => {
     expect((await get("/data/br-records.csv")).status).toBe(200);
   });
 
+  // Mutation: writeCsvs stops deleting stale CSVs at the first failed delete.
+  it("One failed CSV delete leaves the other stale CSVs deleted", async () => {
+    await copy(1);
+    for (const key of ["site/data/a-gone.csv", "site/data/b-gone.csv"]) await bucket().put(key, "stale");
+    const notes: string[] = [], real = bucket();
+    const wrapped = proxyBucket({ delete: async (key: string) => {
+      if (key === "site/data/a-gone.csv") throw new Error("delete failed");
+      return real.delete(key);
+    } });
+    await writeCsvs(db, wrapped, S, "production", notes);
+    expect(await bucket().head("site/data/b-gone.csv")).toBeNull();
+    expect(notes).toEqual(["csv cleanup failed"]);
+  });
+
   // Mutation: csvRows selects old revisions, exposes excerpt, drops a listed column, or reconstructs the archive path.
   it("CSV has the exact header and one ordered row per current public copy", async () => {
     await copy(2); await copy(1); await copy(1, { revision: 2, title: "Revised report" });
