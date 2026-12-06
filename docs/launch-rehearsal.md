@@ -19,10 +19,10 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | 24 `add-analytics-page` | yes | `f6b4c20` (PR 64) | Checked at C1. |
 | 25 `add-static-pages` | yes | `93487ac` (PR 37) | The Terms launch check (gate A2) and the films (D6). |
 | 26 `add-benchmark-page` | yes | `0a7a5d6` (PR 39) | Checked at C1. |
-| 27 `add-removals-and-reports` | no (PR 149 open to `main`) | — | Brazil stays closed (308.2a); deferred by Fred or merged. |
+| 27 `add-removals-and-reports` | yes | `d229aa3` (PR 149) | Brazil stays closed (308.2a) until its HTTPS link exists. |
 | 28 `add-support-and-giving` | yes | `2099e0b` (PR 148) | Gate A5: its owner tasks before launch, done or deferred by Fred; D6's giving steps. |
 | 29 `add-collection-onboarding` | yes | `79381d7` (PR 120) | The runbook of C4. |
-| 30 `add-checking-engine` | no (PR 151 open to `main`) | — | Deferred by Fred or merged. |
+| 30 `add-checking-engine` | yes | `a4f9965` (PR 151) | No checking project is open; C7's `ask` offers no `check` job. |
 | 31 `add-contest-scorer` | built in `contests` (PRs 3, 5) | — | Its site side is row 32. |
 | 32 `add-contest-rounds` | no | — | Gate A4 skipped unless it lands. |
 | 33 `add-tracking-and-consent` | yes | `73a36c2` (PR 72) | The analytics IDs in "Switch to public"; task 6.5 at D4. |
@@ -34,7 +34,7 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | `automate-stamp-merge` (the stamp's self-merge) | no (proposal approved, P244) | — | Fred merges each night's stamp pull request by hand until it lands. |
 | `add-algorand-stamp` | yes | `15d7539` (PR 118) | D2's MainNet key and 10 ALGO, after the TestNet run. |
 | `add-radio-pulses-kit` (in `contests`) | proposal only (`contests` PR 2) | — | Gate A4. |
-| `widen-measured-pages` | yes | `02154ec` (PR 91) | Its task 5.6 at D4. |
+| `widen-measured-pages` | yes | `02154ec` (PR 91) | Its tasks 5.4 and 5.5 at A8, the first pass of 5.6 at B7, again at D4. |
 
 - The loader's production refusals ("Production scan uploads outside Blue Book wait for the launch rehearsal.") are removed by this change; each environment reads its own scan credential.
 - Migrations on `main` (d229aa3): `0001` to `0017`, `0019` and `0020` (`0018` is row 18's, not on `main`). This change adds none. The load generator reads the indexes of every migration on the checkout: `0020` touches no table it writes, and `0019` adds one full index on `events` (`events_person`).
@@ -75,7 +75,7 @@ Expectations are written before the run from `src/desk/leases.ts` and kept with 
 
 ## Load test
 
-Synthetic data generator and its manifest are kept with the rehearsal's records, outside the repository. Its default manifest (200,000 pages, 1,740,000 settled lines, 2,140,000 awards, 2,000 people and agents, one paused collection) writes 6,426,009 rows: 2,340,000 events, 200,000 units, 1,740,000 lines, 2,140,000 ledger rows and the rest small. Counting one write per index entry, including SQLite's automatic and partial indexes, it estimates 34,868,034 rows written [estimated: the generator's manifest, a deliberate over-count], above the design's 29.2 million because today's schema has more indexes than the row-03 schema measured on 2026-12-01. Migration `0019` (on `main` since) adds `events_person`, a full index on `events`; the generator now reads every migration, and its estimate is 37,208,034 [estimated: 2,340,000 more]. With today's partial-index predicates the expected count is about 29.3 million [estimated: about 27 million from the review of PR 153, reached independently by two reviewers, plus 2,340,000]. With staging's month (about 0.54 million) the ceiling stays under the 50 million included. Results: *(at C8)*.
+Synthetic data generator and its manifest are kept with the rehearsal's records, outside the repository. Its default manifest (200,000 pages, 1,740,000 settled lines, 2,140,000 awards, 2,000 people and agents, one paused collection) writes 6,426,009 rows: 2,340,000 events, 200,000 units, 1,740,000 lines, 2,140,000 ledger rows and the rest small. Counting one write per index entry, including SQLite's automatic and partial indexes, it estimates 37,208,034 rows written with `main` at d229aa3 [estimated: the generator's manifest, a deliberate over-count], above the design's 29.2 million because today's schema has more indexes than the row-03 schema measured on 2026-12-01 (migration `0019` adds `events_person`, a full index on `events`). With today's partial-index predicates the expected count is 29,579,026 [estimated: one write per applicable index under the generator's own model, computed in the second review of PR 153]. With staging's month (about 0.54 million) the ceiling stays under the 50 million included. Results: *(at C8)*.
 
 - Month's D1 rows written before the load: *(read at C8)*
 - Rows written by the load: *(measured)*
