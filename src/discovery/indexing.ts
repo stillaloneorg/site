@@ -9,6 +9,7 @@ export const indexingRules: readonly IndexingRule[] = [
   { path: "/analytics", indexing: "noindex" },
   { path: "/status", indexing: "noindex" },
   { path: "/dashboard", indexing: "noindex" },
+  { path: "/agent-setup", indexing: "noindex" },
   { path: "/account", below: true, indexing: "noindex" },
   { path: "/sign-in", below: true, indexing: "noindex" },
   { path: "/sign-up", indexing: "noindex" },

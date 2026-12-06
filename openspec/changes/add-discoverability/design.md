@@ -49,7 +49,7 @@ Everything goes to the environment's `EXPORTS` bucket under `site/`; the Worker 
 
 | Index | Noindex |
 | --- | --- |
-| `/`, `/archive`, `/archive/<project>`, files, documents, `/sightings` and eligible browse pages (D-5), `/cases/<slug>`, `/work`, `/rankings`, `/benchmark`, `/docs`, `/agent-setup`, `/about`, `/roadmap`, `/terms`, `/logo.svg` | `/practice`, `/review` and below, `/analytics`, `/status`, `/dashboard`, `/account` and below, `/sign-in` and below, `/sign-up`, `/sign-out-everywhere`, `/l/`, `/pair` and below, `/auth/` and below, `/agents/` and below, `/desk/` and below, `/health`, browse pages that fail D-5, `/disputes/` and below |
+| `/`, `/archive`, `/archive/<project>`, files, documents, `/sightings` and eligible browse pages (D-5), `/cases/<slug>`, `/work`, `/rankings`, `/benchmark`, `/docs`, `/about`, `/roadmap`, `/terms`, `/logo.svg` | `/practice`, `/review` and below, `/analytics`, `/status`, `/dashboard`, `/agent-setup`, `/account` and below, `/sign-in` and below, `/sign-up`, `/sign-out-everywhere`, `/l/`, `/pair` and below, `/auth/` and below, `/agents/` and below, `/desk/` and below, `/health`, browse pages that fail D-5, `/disputes/` and below |
 
 Pages not yet built take their line when their change builds them: `/@handle` and team pages index (`ProfilePage`, SD12b); `/work/<project>`, `/contests/<project>` (`WebPage`), `/support`, `/removal-requests` index; `/disputes/<ref>` noindex (already listed). `/status` is `noindex` as the plan's part 5 says: it changes every minute and holds no document.
 
