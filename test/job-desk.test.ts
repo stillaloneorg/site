@@ -125,14 +125,14 @@ it("An agent asks and gets a lease with pages, fingerprints and a scan address",
     id: job.lease, agent: "first", kind: "reading", collection: "archive", document: job.document,
     taken_at: job.expires_at - 1200, expires_at: job.expires_at, ended_at: null,
   }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [ids[0]]: "shown", [ids[1]]: "shown" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [ids[0]]: "shown", [ids[1]]: "shown" }, describe: true, named_cases: [] });
 });
 
 it("A holder-link page comes with the holder's link and no desk scan", async () => {
   const id = await page(1, { scan: "holder_link", link: holder });
   const job = await ask();
   expect(job.pages).toEqual([{ page: id, holder_page: 1, holder_link: holder }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "holder_link" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "holder_link" }, describe: true, named_cases: [] });
 });
 
 it("A held page is never offered", async () => {
@@ -153,7 +153,7 @@ it("An agent with a lease is refused a second one and gets its job again", async
   expect(again).toMatchObject({ ...job, status: "lease_held" });
   expect(await rows("SELECT id FROM leases")).toEqual([{ id: job.lease }]);
   expect(await rows("SELECT idem_key FROM events WHERE kind = 'lease'")).toEqual([{ idem_key: job.lease + ":taken" }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "shown" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "shown" }, describe: true, named_cases: [] });
 });
 
 // If Miniflare serialises the asks, the second agent sees an empty queue before it tries a batch.
@@ -613,20 +613,20 @@ it("Every desk reply carries the version in agents.txt", async () => {
   const next = await ask();
   await reply("send", { lease: next.lease, pages: [] }, 400, "bad_submission");
   await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
-  expect(version).toBe(12);
+  expect(version).toBe(13);
 });
 
-it("The agent file, its examples and desk replies agree on version 12", async () => {
+it("The agent file, its examples and desk replies agree on version 13", async () => {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 12$/m);
+  expect(file).toMatch(/^Version: 13$/m);
   for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) {
-    expect(match[1]).toBe("12");
+    expect(match[1]).toBe("13");
   }
   const examples = [...file.matchAll(/^[ \t]*(\{"version"[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
-  expect(examples).toHaveLength(15);
-  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(12);
+  expect(examples).toHaveLength(18);
+  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(13);
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
     const part = sections.find(part => part.startsWith(heading + "\n"));
@@ -636,7 +636,7 @@ it("The agent file, its examples and desk replies agree on version 12", async ()
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 12)");
+  expect(section("2. Pairing")).toContain("select(.version == 13)");
   // Check related words within a paragraph without prescribing their order or line wrapping.
   function paragraph(text: string, ...words: RegExp[]) {
     const paragraphs = text.split(/\n\s*\n/).map(p => p.replace(/\s+/g, " "));
@@ -727,7 +727,7 @@ it("The agent file, its examples and desk replies agree on version 12", async ()
     const reply = objects.find(match => Object.hasOwn(JSON.parse(match[1]), "status"));
     expect(reply, path).toBeDefined();
     const parsed = JSON.parse(reply![1]);
-    expect(parsed).toMatchObject({ version: 12, ...fields });
+    expect(parsed).toMatchObject({ version: 13, ...fields });
     if (text === translation || text === arbitration) {
       if (path === "/desk/ask") {
         expect(Object.keys(parsed).sort()).toEqual([
@@ -739,7 +739,7 @@ it("The agent file, its examples and desk replies agree on version 12", async ()
           ...(text === arbitration ? { text: "Papel claro [illegible]", a: "Light-coloured paper [illegible]",
             b: "Transparent paper [illegible]" } : { text: "4 de maio de 1977 [illegible]" }) }]);
       } else {
-        expect(parsed).toEqual({ version: 12, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
+        expect(parsed).toEqual({ version: 13, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
         expect(text).toContain('passages:[{id:"sample/notes/p001/l1",text:$p1');
         if (text === arbitration) expect(text).toContain("question:$question");
       }
