@@ -4,8 +4,9 @@ import { exports } from "cloudflare:workers";
 import { jsx } from "hono/jsx";
 import { describe, expect, it } from "vitest";
 import { app } from "../src/index";
+import { catalogue } from "../src/archive/catalogue";
 import { Field } from "../src/design/components";
-import { Shell } from "../src/design/shell";
+import { jsonLd, Shell } from "../src/design/shell";
 import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const origin = "https://site.test";
@@ -14,24 +15,33 @@ const css = /^\.\.\/public\/assets\/.*\.css$/, design = /^\.\.\/src\/design\//, 
 const status = /^\.\.\/src\/pages\/status\.tsx$/, analytics = /^\.\.\/src\/analytics\/page\.tsx$/;
 const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-tests\.test\.ts$/;
 const translationTests = /^\.\.\/test\/translation-pipeline\.test\.ts$/;
+const stamps = /^\.\.\/src\/design\/stamps\.tsx$/;
 const eggs: Record<string, RegExp[]> = {
+  "Moonwatch": [/^\.\.\/src\/teams\/views\.tsx$/],
+  "mcminnville-flyby": [/^\.\.\/public\/assets\/home\/.*\.css$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
   "missing-time": [/^\.\.\/src\/desk\/stamps\.ts$/],
   "golden-record": [/^\.\.\/test\/git-publication\.test\.ts$/],
   "venus": [css, design], "lgm-1": [css, design], "angel-hair": [css, design],
   "font-blue-book": [css, design], "motion-go-fast": [css, design], "ice-crystal-halo": [css, design],
   "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],
-  "green-fireball": [css, design, status, analytics, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
+  "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
-  "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/],
-  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests],
-  "fata-morgana": [status, analytics],
+  "washington-1952": [/^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/],
+  "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/],
+  "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/],
+  "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
+  "bentwaters-woodbridge": [/^\.\.\/src\/archive\/document\.tsx$/],
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
   "x-twining": [index],
   "mj12": [hiddenTests],
   "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
+  "sky-lantern": [/^\.\.\/public\/assets\/review\/v2\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
+  "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
+// Registry data, written by whoever maintains the registry, shown as written on /work (P175).
+const workRegistryData = async (html: string) => { const cases = (await elements(html, ".case-chip")).map(el => el.text.trim()); return new HTMLRewriter().on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } }).on('input[name="q"]', { element(el) { if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value"); } }).transform(new Response(html)).text(); };
 const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
 
 function namesInText(text: string) {
@@ -39,7 +49,7 @@ function namesInText(text: string) {
   return Object.keys(eggs).filter(name => squashed.includes(squash(name)));
 }
 
-const menu = ["Archive", "Work", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
+const menu = ["Archive", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
   .map(label => [label, `/${label.toLowerCase()}`]);
 const account = [
   ["Dashboard", "/dashboard"], ["Review", "/review"],
@@ -77,7 +87,12 @@ async function elements(html: string, selector: string) {
 
 type Match = Awaited<ReturnType<typeof elements>>[number];
 
-async function eggsInPage(html: string, svg = false) {
+async function eggsInPage(html: string, svg = false, catalogueNames = false, work = false) {
+  if (work) html = await workRegistryData(html);
+  // Holders’ own catalogue names are not project-chosen eggs.
+  if (catalogueNames) for (const primary of catalogue.collections) for (const name of [primary.english, primary.original, primary.holder]) {
+    if (name) html = html.replaceAll(name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;"), "");
+  }
   const findings: string[] = [];
   const text = (await elements(svg ? `<html>${html}</html>` : html, "html")).map(el => el.text).join("");
   findings.push(...namesInText(text).map(name => `text: ${name}`));
@@ -106,7 +121,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v2/tokens.css", "/assets/v3/site.css",
+    "/assets/v5/tokens.css", "/assets/v3/site.css",
   ]));
   expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
@@ -152,6 +167,43 @@ it("renders the Field email type, the handle attributes and prefix, and the defa
 });
 
 describe("shell render", () => {
+  it("writes optional description, canonical and one safely escaped JSON-LD block after the title", async () => {
+    const structured = { name: '</script><script>alert(1)</script>&<>\u2028\u2029' };
+    const encoded = '{"name":"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\\u0026\\u003c\\u003e\\u2028\\u2029"}';
+    expect(jsonLd(structured)).toBe(encoded);
+    const html = await Shell({
+      title: "Archive", theme: "light", description: 'Published text & "proofs" <checked>',
+      canonical: "https://site.test/archive", structured,
+    }).toString();
+    const head = html.match(/<head>[\s\S]*?<\/head>/)?.[0];
+    expect(head).toContain('<title>Archive · Still Alone</title><meta name="description" content="Published text &amp; &quot;proofs&quot; &lt;checked&gt;"/><link rel="canonical" href="https://site.test/archive"/><script type="application/ld+json">' + encoded + '</script>');
+    expect(await elements(html, 'meta[name="description"]')).toHaveLength(1);
+    expect((await elements(html, 'link[rel="canonical"]')).map(el => el.attrs.href))
+      .toEqual(["https://site.test/archive"]);
+    const scripts = await elements(html, "head script");
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0].attrs.type).toBe("application/ld+json");
+    expect(scripts[0].text).toBe(encoded);
+    expect(JSON.parse(scripts[0].text)).toEqual(structured);
+    expect(await elements(html, "script")).toHaveLength(2);
+  });
+
+  it("keeps the About and Rankings heads byte-identical when no head properties are passed", async () => {
+    const env = testEnv();
+    // Literal heads from the Shell before the optional head slot was added.
+    for (const [path, title] of [["/about", "About"], ["/rankings", "Rankings"]]) {
+      const response = await app.request(origin + path, undefined, env);
+      expect(response.status, path).toBe(200);
+      const html = await response.text();
+      expect(html.match(/<head>[\s\S]*?<\/head>/)?.[0], path).toBe(
+        '<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>' +
+        `<title>${title} · Still Alone</title>` +
+        '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
+        '<link rel="stylesheet" href="/assets/v5/tokens.css"/><link rel="stylesheet" href="/assets/v3/site.css"/></head>',
+      );
+    }
+  });
+
   it("Footer links reach the agreed paths and About anchors", async () => {
     const env = testEnv();
     const html = await Shell({ title: "Home", theme: "light" }).toString();
@@ -179,6 +231,12 @@ describe("shell render", () => {
       expect((await elements(html, "footer .small-print"))[0]?.text).toBe("Scans as released by their holders. Text and translations are open.");
       await checkResources(html);
 
+      const review = await Shell({ title: "Review", theme: "light", current: "Review", user }).toString();
+      for (const selector of [".nav a", ".menu-panel a"]) {
+        const links = await elements(review, selector);
+        expect(links.find(link => link.text === "Review")?.attrs).toMatchObject({ href: "/review", "aria-current": "page" });
+        expect(links.map(linkPair).slice(1, 4)).toEqual([["Work", "/work"], ["Review", "/review"], ["Rankings", "/rankings"]]);
+      }
       const links = await elements(html, "header a");
       const compact = links.find(link => link.panel && link.text.trim() === "Docs")?.panel;
       expect(compact).toBeTruthy();
@@ -207,7 +265,7 @@ describe("shell render", () => {
       expect(chip!.attrs["aria-label"]).toBe("Account menu");
       expect(chip!.panel).not.toBe(compact);
       expect(links.filter(link => link.panel === chip!.panel).map(linkPair)).toEqual([
-        account[0], account[1], ["Profile", "/account"], account[3],
+        account[0], account[1], account[2], ["My public page", "/" + user.handle], account[3],
       ]);
       const buttons = await elements(html, 'form[action="/sign-out"][method="post" i] button');
       expect(buttons.some(el => el.panel === chip!.panel && el.text.trim() === "Sign out"
@@ -215,7 +273,7 @@ describe("shell render", () => {
     }
 
     const html = await Shell({ title: "Agent setup", theme: "dark", current: "Agent setup", user: member }).toString();
-    const row = (await elements(html, "nav a")).filter(link => !link.panel && account.some(([, href]) => href === link.attrs.href));
+    const row = await elements(html, ".subnav a");
     expect(row.map(linkPair)).toEqual(account);
     expect(row.filter(link => link.attrs["aria-current"] === "page").map(linkPair)).toEqual([account[3]]);
     const avatarCurrent = await elements(html, 'details.me a[aria-current="page"]');
@@ -269,15 +327,32 @@ it("Rendered pages and their headers carry no egg", async () => {
   const env = testEnv();
   const browser = device(env);
   await signedInPerson(env, {}, browser);
+  await env.DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES (?, ?, ?, ?, 'fixture', 0)`)
+    .bind("public-records", "collection", "open", JSON.stringify({
+      id: "public-records", kind: "collection", state: "open", title: "Public records",
+      holder: "Public Archive", language: "en", translation: false, unit: "pages",
+      famous_cases: ["Washington 1952"], gate: { criteria: [], thresholds: {} },
+      test_set: { sha256: null, size: 0 },
+    })).run();
+  await env.DB.prepare("INSERT INTO people (id, handle, joined_at) VALUES ('profile-visitor', 'profile_reader', 0)").run();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
+      VALUES (1, 'work', 'reading', 'profile-page-credit', 'profile-visitor', 'public-records', 'file/d001', 'profile-page-credit')`),
+    env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+      SELECT id, id, person, 'reading', collection, item, 10, '1970-01', 1, 'counted'
+      FROM events WHERE idem_key = 'profile-page-credit'`),
+  ]);
   const findings: string[] = [];
   for (const path of [
-    "/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
-    "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/missing", "/health",
+    "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
+    "/", "/work", "/work?q=Washington%201952", "/practice", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
+    "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);
     if (path !== "/health") {
-      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg")))
+      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg"), path === "/archive", new URL(path, origin).pathname === "/work"))
         .map(finding => `${path}: ${finding}`));
     }
     for (const [header, value] of response.headers) {
@@ -335,12 +410,16 @@ it("Eggs live only in the files the table lists", async () => {
   for (const [key, source] of Object.entries(repositoryText)) {
     const path = repositoryPath(key);
     if (knowledge.test(path) || path === "../test/design.test.ts") continue;
+    // The third-party catalogue uses holders' real file names, not project-chosen eggs.
+    if (path === "../src/archive/catalogue.json") continue;
     for (const name of new Set([...namesInText(source), ...namesInText(path)])) {
       if (!eggs[name].some(pattern => pattern.test(path))) findings.push(`${path}: ${name}`);
     }
   }
   const paths = Object.keys(publicFiles);
   expect(paths).toContain("../public/assets/fonts/v1/inter/inter-latin.woff2");
+  expect(paths).toContain("../public/assets/archive/v1/archive.css");
+  expect(paths).toContain("../public/assets/archive/v1/archive.js");
   for (const path of paths) {
     findings.push(...namesInText(path).map(name => `${path}: ${name}`));
   }
@@ -363,13 +442,15 @@ it("Eggs live only in the files the table lists", async () => {
 const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
-const tokensPath = "../public/assets/v2/tokens.css";
+const tokensPath = "../public/assets/v5/tokens.css";
 const sitePath = "../public/assets/v3/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", tokensPath, sitePath, "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/archive/v1/archive.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
+  // The glob feeds every sheet into the existing literal-colour and same-origin resource checks.
+  expect(cssFiles["../public/assets/contests/v1/contests.css"]).toBeDefined();
 }
 
 function stripComments(css: string) {
@@ -432,6 +513,7 @@ function checkContrast(tokens: Record<string, string>, theme: string) {
     for (const bg of ["--page", "--surface", "--band", "--tint"]) check(fg, bg);
   }
   for (const bg of ["--action", "--action-hover", "--action-press"]) check("--on-action", bg);
+  for (const bg of ["--page", "--surface"]) check("--finished-text", bg);
 }
 
 function checkFonts(site: string) {
@@ -538,7 +620,7 @@ describe("raw colour", () => {
     }
     checkFiles();
     for (const [file, css] of Object.entries(cssFiles)) {
-      if (file !== "../public/assets/v1/tokens.css" && file !== tokensPath) expect(rawColours(file, css), file).toEqual([]);
+      if (!/\/v[1-5]\/tokens\.css$/.test(file)) expect(rawColours(file, css), file).toEqual([]);
     }
   });
 });

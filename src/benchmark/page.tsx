@@ -8,7 +8,7 @@ type Measure = number | null;
 type Bounds = Measure[] | null;
 type Part = "reading_real" | "reading_generated" | "faithfulness" | "translation" | "tags" | "form_order";
 type Trap = "gap" | "cutoff" | "spelling" | "label";
-type Row = {
+export type Row = {
   row: string; model: string; effort: string; runs: number;
   combined: Measure; combined_ci95: Bounds; combined_min: Measure; combined_max: Measure;
   parts: Partial<Record<Part, Measure>> | null;
@@ -33,7 +33,7 @@ export type Data = {
   zero_cer: Measure; zero_fail: Measure; rows: Row[]; pairs: Pair[];
 };
 
-const models = new Map<string, [string, string]>([
+export const models = new Map<string, [string, string]>([
   ["claude-fable-5-2", ["Fable 5.2", "Anthropic"]], ["claude-opus-5-5", ["Opus 5.5", "Anthropic"]],
   ["claude-sonnet-5-5", ["Sonnet 5.5", "Anthropic"]], ["claude-haiku-5-5", ["Haiku 5.5", "Anthropic"]],
   ["gpt-6.2-astra", ["GPT-6.2 Astra", "OpenAI"]], ["gpt-6.2-sol", ["GPT-6.2 Sol", "OpenAI"]],
@@ -45,7 +45,7 @@ const missing = "not measured yet";
 const suggestion = "No measured model is free of invented text yet.";
 const geminiNote = "Gemini 4 Neon (medium) declined to transcribe 4 of the 18 real documents in each of its three runs, answering that its output was blocked by content filters as resembling published material. Those answers are scored as readings with 94 to 99% character error and as failed checks: they bring its score for reading real scans to 0.0 and lower its faithfulness. On the other 14 documents its character error is 7 to 8%.";
 const unmarkedSuggestion = "A measured model has no red mark. The project has not chosen how to suggest readers yet.";
-const name = (id: string) => models.get(id)?.[0] ?? id;
+export const name = (id: string) => models.get(id)?.[0] ?? id;
 const provider = (r: Row) => models.get(r.model)?.[1];
 const label = (r: Row) => `${name(r.model)} (${r.effort})`;
 const numeric = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -58,7 +58,7 @@ const complete = (r: Row) => r.per_run.filter(run => run.complete).length;
 const spread = (r: Row) => numeric(r.combined_max) && numeric(r.combined_min) ? r.combined_max - r.combined_min : null;
 const interval = (v?: Bounds): v is [number, number] => !!v && numeric(v[0]) && numeric(v[1]);
 const rangeText = (v: Bounds) => interval(v) ? fixed(v[0]) + "–" + fixed(v[1]) : missing;
-const ranked = (r: Row) => complete(r) >= 3 && numeric(r.combined) && interval(r.combined_ci95);
+export const ranked = (r: Row) => complete(r) >= 3 && numeric(r.combined) && interval(r.combined_ci95);
 const effortOrder = ["low", "medium", "high"];
 const headings = {
   q: "Which two models should read together?", mxH: "Every pair, two numbers", nowBandH: "The board today",
@@ -592,6 +592,7 @@ function imageStyle(css: ChartCss) {
     .frame-note { fill:var(--text-2) }
     .logo-light { fill:var(--band) }
     .logo-name { font:600 40px Georgia,serif }
+    .logo-frame, .logo-frame svg { overflow:visible }
     .grid-cell { fill:var(--surface); stroke:var(--chart-rule) }
     .grid-cell ~ text { fill:currentColor }
     .grid-blank .grid-cell { fill:var(--page) }
@@ -621,7 +622,7 @@ export function chartSvg(data: Data, id: string, params: URLSearchParams, theme:
     width={frameWidth} height={frameHeight} data-theme={theme} class="benchmark" role="img" aria-labelledby="title desc">
     <title id="title">{definition.title}</title><desc id="desc">{desc}</desc>
     <style>{imageStyle(css)}</style><rect class="frame" width={frameWidth} height={frameHeight} />
-    <svg x="24" y="8" width="122" height="46"><Logo /></svg>
+    <svg x="24" y="8" width="122" height="46" class="logo-frame"><Logo /></svg>
     <text x={frameWidth - 24} y="39" text-anchor="end">{data.bench} · preliminary</text>
     <text x="24" y="83" class="frame-title">{definition.title}</text>
     {lines.map((line, i) => <text x="24" y={108 + i * 20} class="frame-note">{line + " "}</text>)}

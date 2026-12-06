@@ -1,4 +1,4 @@
-import { hash } from "../accounts/session";
+import { hash, reviewDocument } from "../accounts/session";
 import { settledText, type Closed, type Item } from "./compare";
 import { readable } from "./leases";
 import { eligible } from "./reading";
@@ -8,27 +8,66 @@ export { settledText, type Closed } from "./compare";
 export type Side = { before: string; span: string; after: string };
 export type OfferedLine = {
   id: string; page: string; document: string; collection: string; title: string;
-  holder_page: number; line_number: number;
-  scan_use: "shown" | "holder_link"; scan_sha256: string | null; holder_url: string | null; scan_ok: boolean;
+  file: string; holder_page: number; line_number: number; line_count: number;
+  kind: "illegible" | "punct" | "word"; page_count: number; progress: { place: number; total: number };
+  scan_use: "shown" | "holder_link"; scan_sha256: string | null; scan_page_sha256: string | null; scan_read_sha256: string | null; holder_url: string | null; scan_ok: boolean;
   a: Side; b: Side;
 };
-export type Offer = { state: "line"; line: OfferedLine } | { state: "own_work" } | { state: "empty"; withheld: string[] };
+export type Offer = ({ state: "line"; line: OfferedLine } | { state: "own_work" }
+  | { state: "empty"; withheld: string[] }) & { own: number };
+export type PublicOffer = { state: "line"; line: OfferedLine } | { state: "empty"; withheld: string[] };
 
 const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND l.comparison IS NOT NULL
   AND l.a_start IS NOT NULL AND l.a_end IS NOT NULL AND l.b_start IS NOT NULL AND l.b_end IS NOT NULL`;
 const scanKey = "'scans/' || u.file || '/p' || printf('%03d', u.holder_page)";
 
-export async function openProjects(db: D1Database): Promise<{ id: string; title: string }[]> {
-  return (await db.prepare(`SELECT id, data ->> '$.title' AS title FROM projects
-    WHERE state = 'open' AND kind = 'collection' ORDER BY title`).all<{ id: string; title: string }>()).results;
+export async function openProjects(db: D1Database): Promise<{ id: string; title: string; holder: string | null }[]> {
+  return (await db.prepare(`SELECT id, data ->> '$.title' AS title, data ->> '$.holder' AS holder FROM projects
+    WHERE state = 'open' AND kind = 'collection' ORDER BY title`).all<{ id: string; title: string; holder: string | null }>()).results;
 }
 
-export async function scanObject(db: D1Database, person: string, page: string, v: string): Promise<string | null> {
-  return db.prepare(`SELECT ${scanKey} AS object FROM units u JOIN projects p ON p.id = u.collection
-    WHERE u.id = ?2 AND u.scan_sha256 = ?3 AND u.scan_use = 'shown' AND u.text_use = 'publish'
+export async function scanObject(db: D1Database, person: string, page: string, v: string, size?: "page"): Promise<string | null> {
+  return db.prepare(`SELECT ${scanKey}${size ? " || '.page'" : ""} AS object FROM units u JOIN projects p ON p.id = u.collection
+    WHERE u.id = ?2 AND u.${size ? "scan_page_sha256" : "scan_sha256"} = ?3 AND u.scan_use = 'shown' AND u.text_use = 'publish'
       AND p.state = 'open' AND p.kind = 'collection' AND ${eligible}
       AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND ${hasPair})`)
     .bind(person, page, v).first<string>("object");
+}
+
+export async function publicScanObject(db: D1Database, page: string, v: string, size?: "page"): Promise<string | null> {
+  return db.prepare(`SELECT ${scanKey}${size ? " || '.page'" : ""} AS object FROM units u JOIN projects p ON p.id = u.collection
+    WHERE u.id = ?1 AND u.${size ? "scan_page_sha256" : "scan_sha256"} = ?2 AND u.scan_use = 'shown' AND u.text_use = 'publish'
+      AND p.state = 'open' AND p.kind = 'collection'
+      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND ${hasPair})`)
+    .bind(page, v).first<string>("object");
+}
+
+export async function ownLines(db: D1Database, person: string, collection: string | null, document?: string): Promise<number> {
+  if (!await db.prepare("SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ? LIMIT 1")
+    .bind(person).first()) return 0;
+  return (await db.prepare(`SELECT count(*) AS n
+    FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
+    JOIN units u ON u.id = l.unit
+    WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2)
+      AND (?3 IS NULL OR u.document = ?3)
+      AND l.status = 'open' AND ${readable} AND ${hasPair} AND NOT (${eligible})`)
+    .bind(person, collection, reviewDocument(document) || null).first<number>("n"))!;
+}
+
+export async function unreadPages(db: D1Database, collection: string): Promise<number> {
+  // UNION ALL streams both seeks through one LIMIT, including the overflow sentinel.
+  // units_second_pair also visits excluded pages: its partial predicate is only read_once.
+  return (await db.prepare(`SELECT count(*) AS n FROM (
+      SELECT 1 FROM projects p CROSS JOIN units u INDEXED BY units_first_read ON u.collection = p.id
+      WHERE p.id = ?1 AND p.kind = 'collection' AND p.state = 'open'
+        AND u.state = 'not_started' AND u.text_use = 'publish' AND u.scan_use <> 'none'
+      UNION ALL
+      SELECT 1 FROM projects p CROSS JOIN units u INDEXED BY units_second_pair ON u.collection = p.id
+      WHERE p.id = ?1 AND p.kind = 'collection' AND p.state = 'open'
+        AND u.state = 'read_once' AND u.text_use = 'publish' AND u.scan_use <> 'none'
+      LIMIT 1001
+    )`)
+    .bind(collection).first<number>("n"))!;
 }
 
 function excerpt(raw: string, start: number, end: number) {
@@ -44,21 +83,23 @@ function excerpt(raw: string, start: number, end: number) {
   return { side: { before, span, after }, line_number };
 }
 
-type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "scan_ok"> & Item & {
+type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "line_count" | "kind" | "page_count" | "progress" | "scan_ok"> & Item & {
   object: string | null; digest: string | null; scan_key: string | null;
 };
 
-async function rawText(scans: R2Bucket, objects: Map<string, unknown>, { object, page, digest }: Pick<Source, "object" | "page" | "digest">) {
+async function rawText(scans: R2Bucket, objects: Map<string, Promise<unknown>>, { object, page, digest }: Pick<Source, "object" | "page" | "digest">) {
   if (!object || !digest) return null;
   if (!objects.has(object)) {
-    const body = await scans.get(object);
-    try {
-      objects.set(object, body ? await body.json() : null);
-    } catch {
-      objects.set(object, null);
-    }
+    objects.set(object, (async () => {
+      const body = await scans.get(object);
+      try {
+        return body ? await body.json() : null;
+      } catch {
+        return null;
+      }
+    })());
   }
-  const entries = objects.get(object);
+  const entries = await objects.get(object);
   if (!Array.isArray(entries) || !entries.every(entry => typeof entry?.page === "string"
     && typeof entry.text === "string" && typeof entry.sha256 === "string")) return null;
   const matches = entries.filter(entry => entry?.page === page);
@@ -67,62 +108,113 @@ async function rawText(scans: R2Bucket, objects: Map<string, unknown>, { object,
 }
 
 export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
-  choice: { collection: string | null; skip: string[] }): Promise<Offer> {
+  choice: { collection: string | null; skip: string[]; document?: string }): Promise<Offer> {
   // Count before filtering. The oldest eligible line ranks its entire current document.
   const { results } = await db.prepare(`WITH pending AS (
       SELECT l.id, l.opened_at, l.a_start, u.document, u.holder_page, (${readable}) AS can_read,
-        (${hasPair}) AS paired, (${eligible}) AS not_own, count(*) OVER (PARTITION BY u.document) AS remaining
+        (${hasPair}) AS paired, CASE WHEN EXISTS (SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ?1)
+          THEN (${eligible}) ELSE 1 END AS not_own, count(*) OVER (PARTITION BY u.document) AS remaining
       FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
       JOIN units u ON u.id = l.unit
       WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2) AND l.status = 'open'
+        AND (?4 IS NULL OR u.document = ?4)
     ), picks AS (
       SELECT id, remaining, document, holder_page, a_start, min(opened_at) OVER (PARTITION BY document) AS oldest FROM pending
       WHERE can_read AND paired AND not_own AND id NOT IN (SELECT value FROM json_each(?3))
+    ), tally AS (
+      SELECT coalesce(sum(can_read AND paired AND NOT not_own), 0) AS own,
+        max(CASE WHEN can_read THEN not_own END) = 0 AS own_work FROM pending
     )
-    SELECT id FROM (SELECT 1) LEFT JOIN picks ON true
-    -- A null id denotes own work. With no readable lines, max is null and there is no row.
-    WHERE id IS NOT NULL OR (SELECT max(not_own) FROM pending WHERE can_read) = 0
+    SELECT id, own, own_work FROM tally LEFT JOIN picks ON true
     ORDER BY remaining, oldest, document, holder_page, a_start, id LIMIT 3`)
-    .bind(person, choice.collection, JSON.stringify(choice.skip.slice(-20))).all<{ id: string | null }>();
+    .bind(person, choice.collection, JSON.stringify(choice.skip.slice(-20)), reviewDocument(choice.document) || null)
+    .all<{ id: string | null; own: number; own_work: number | null }>();
 
-  const objects = new Map<string, unknown>();
+  const own = results[0].own;
+  if (results[0].id === null) return results[0].own_work ? { state: "own_work", own } : { state: "empty", withheld: [], own };
+  return { ...await offerLines(db, scans, results.map(row => row.id!), person), own };
+}
+
+export async function publicLine(db: D1Database, scans: R2Bucket, collection: string | null,
+  skip: string[], document?: string): Promise<PublicOffer> {
+  // LIMIT belongs before the rights and pair filters: a public view walks at most 100 open lines.
+  const { results } = await db.prepare(`SELECT l.id FROM (
+      SELECT l.* FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
+      WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1) AND l.status = 'open'
+        AND (?3 IS NULL OR l.unit IN (SELECT id FROM units WHERE document = ?3))
+      ORDER BY p.id, l.unit LIMIT 100
+    ) l JOIN units u ON u.id = l.unit
+    WHERE ${hasPair} AND ${readable} AND l.id NOT IN (SELECT value FROM json_each(?2))
+    ORDER BY l.collection, l.unit LIMIT 3`)
+    .bind(collection, JSON.stringify(skip.slice(-20)), reviewDocument(document) || null).all<{ id: string }>();
+  return offerLines(db, scans, results.map(row => row.id));
+}
+
+async function offerLines(db: D1Database, scans: R2Bucket, ids: string[], person?: string): Promise<PublicOffer> {
+  const objects = new Map<string, Promise<unknown>>();
   const withheld: string[] = [];
-  for (const { id } of results) {
-    if (id === null) return { state: "own_work" };
-    const pair = await db.prepare(`SELECT l.id, u.id AS page, u.document, u.collection, p.data ->> '$.title' AS title,
-      u.holder_page, u.scan_use, u.scan_sha256, u.holder_url, ${scanKey} AS scan_key,
-      l.a_start, l.a_end, l.b_start, l.b_end, e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> u.id AS digest
-      FROM lines l JOIN units u ON u.id = l.unit JOIN projects p ON p.id = u.collection
-      JOIN events c ON c.id = l.comparison AND c.kind = 'items' AND c.action = 'compared'
-      CROSS JOIN json_each(c.detail) side
-      JOIN events w ON w.id = side.value AND w.kind = 'work' AND w.action = 'reading' AND w.item = u.id
-      JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
-        substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || u.id)) || ':ended'
-      WHERE l.id = ?2 AND l.status = 'open' AND p.state = 'open' AND ${readable} AND ${eligible}
-        AND ((side.key = 'a' AND w.id = u.reading_a) OR (side.key = 'b' AND w.id = u.reading_b))
-      ORDER BY side.key`).bind(person, id).all<Source>();
-    if (pair.results.length === 2) {
-      const [left, right] = pair.results;
-      const a = await rawText(scans, objects, left);
-      const b = await rawText(scans, objects, right);
-      if (a !== null && b !== null) {
-        const { page, document, collection, title, holder_page, scan_use, scan_sha256, holder_url } = left;
-        const scan_ok = scan_use === "holder_link" ||
-          (left.scan_key !== null && (await scans.head(left.scan_key))?.customMetadata?.sha256 === scan_sha256);
-        try {
-          const first = excerpt(a, left.a_start, left.a_end);
-          const second = excerpt(b, left.b_start, left.b_end);
-          return { state: "line", line: { id, page, document, collection, title, holder_page, scan_use, scan_sha256,
-            holder_url, scan_ok, line_number: first.line_number, a: first.side, b: second.side } };
-        } catch {
-          // An offset inside a UTF-8 character withholds this line too.
-        }
-      }
-    }
+  for (const id of ids) {
+    const line = await pairedLine(db, scans, objects, id, person);
+    if (line) return { state: "line", line };
     console.warn(id);
     withheld.push(id);
   }
   return { state: "empty", withheld };
+}
+
+async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, Promise<unknown>>, id: string,
+  person?: string): Promise<OfferedLine | null> {
+  const pair = await db.prepare(`SELECT l.id, u.id AS page, u.document, u.collection, u.file, p.data ->> '$.title' AS title,
+    u.holder_page, u.scan_use, u.scan_sha256, u.scan_page_sha256, u.scan_read_sha256, u.holder_url, ${scanKey} AS scan_key,
+    l.a_start, l.a_end, l.b_start, l.b_end, e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> u.id AS digest
+    FROM lines l JOIN units u ON u.id = l.unit JOIN projects p ON p.id = u.collection
+    JOIN events c ON c.id = l.comparison AND c.kind = 'items' AND c.action = 'compared'
+    CROSS JOIN json_each(c.detail) side
+    JOIN events w ON w.id = side.value AND w.kind = 'work' AND w.action = 'reading' AND w.item = u.id
+    JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
+      substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || u.id)) || ':ended'
+    WHERE l.id = ?2 AND l.status = 'open' AND p.state = 'open' AND p.kind = 'collection'
+      AND ${readable} AND ${hasPair} AND (?1 IS NULL OR (${eligible}))
+      AND ((side.key = 'a' AND w.id = u.reading_a) OR (side.key = 'b' AND w.id = u.reading_b))
+    ORDER BY side.key`).bind(person ?? null, id).all<Source>();
+  if (pair.results.length !== 2) return null;
+  const [left, right] = pair.results;
+  const { page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256, scan_read_sha256, holder_url } = left;
+  const [a, b, scan_ok, page_count, { results: lines }] = await Promise.all([
+    rawText(scans, objects, left),
+    rawText(scans, objects, right),
+    scan_use === "holder_link" ||
+      (left.scan_key !== null && scans.head(left.scan_key + (scan_page_sha256 ? ".page" : ""))
+        .then(scan => scan?.customMetadata?.sha256 === (scan_page_sha256 || scan_sha256))),
+    db.prepare("SELECT count(*) AS n FROM units INDEXED BY units_file WHERE file = ?")
+      .bind(file).first<number>("n"),
+    db.prepare(`SELECT l.id FROM units u INDEXED BY units_document
+    JOIN lines l INDEXED BY lines_unit_status ON l.unit = u.id
+    WHERE u.document = ? AND u.text_use = 'publish' AND l.status IN ('open', 'decided') ORDER BY u.holder_page, l.a_start, l.id`)
+      .bind(document).all<{ id: string }>(),
+  ]);
+  if (a === null || b === null) return null;
+  let first: ReturnType<typeof excerpt>, second: ReturnType<typeof excerpt>;
+  try {
+    first = excerpt(a, left.a_start, left.a_end);
+    second = excerpt(b, left.b_start, left.b_end);
+  } catch {
+    // An offset inside a UTF-8 character withholds this line too.
+    return null;
+  }
+  const spans = [first.side.span.trim(), second.side.span.trim()];
+  const [aPoints, bPoints] = spans.map(span => Array.from(span));
+  let start = 0, end = 0;
+  while (start < aPoints.length && start < bPoints.length && aPoints[start] === bPoints[start]) start++;
+  while (end < aPoints.length - start && end < bPoints.length - start
+    && aPoints[aPoints.length - 1 - end] === bPoints[bPoints.length - 1 - end]) end++;
+  const punctuation = [aPoints, bPoints].map(points => points.slice(start, points.length - end).join("").replace(/\s/gu, ""));
+  const kind = spans.some((span, i) => span === "[illegible]" && spans[1 - i] !== "") ? "illegible"
+    : punctuation.some(span => span !== "") && punctuation.every(span => /^\p{P}*$/u.test(span)) ? "punct" : "word";
+  const line_count = Math.max(1, a.replace(/(?:\r\n|[\r\n])$/, "").split(/\r\n|[\r\n]/).length);
+  return { id, page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256, scan_read_sha256,
+    holder_url, scan_ok, line_number: first.line_number, line_count, kind, page_count: page_count!,
+    progress: { place: lines.findIndex(line => line.id === id) + 1, total: lines.length }, a: first.side, b: second.side };
 }
 
 export async function settledPage(db: D1Database, scans: R2Bucket, page: string) {
@@ -144,7 +236,7 @@ export async function settledPage(db: D1Database, scans: R2Bucket, page: string)
     WHERE u.id = ? AND ((side.key = 'a' AND w.id = u.reading_a) OR (side.key = 'b' AND w.id = u.reading_b))
     ORDER BY side.key`).bind(page).all<Pick<Source, "page" | "object" | "digest"> & { comparison: number; rule: string; event: number }>();
   if (pair.length !== 2) throw new Error(page + ": comparison or submission missing");
-  const objects = new Map<string, unknown>();
+  const objects = new Map<string, Promise<unknown>>();
   const a = await rawText(scans, objects, pair[0]);
   const b = await rawText(scans, objects, pair[1]);
   if (a === null || b === null) throw new Error(page + ": reading text missing or hash differs");
@@ -186,16 +278,28 @@ export async function settledDocument(db: D1Database, scans: R2Bucket, document:
   return pages;
 }
 
-export async function sitting(db: D1Database, person: string, sitting: number): Promise<{ median: number | null; count: number; points: number }> {
+export async function sitting(db: D1Database, person: string, sitting: number): Promise<{ median: number | null; count: number; points: number; seconds: number[] }> {
   const { results } = await db.prepare(`SELECT CASE WHEN (e.detail ->> '$.served_at') BETWEEN ?2 AND e.at
       THEN (e.detail ->> '$.seconds') - (e.detail ->> '$.delay') END AS seconds, coalesce(l.points, 0) AS points
     FROM events e INDEXED BY events_decision_person
     LEFT JOIN ledger l ON l.unit = e.item AND l.work = 'settling' AND l.event = e.id
     WHERE e.person = ?1 AND e.at >= ?2 AND e.kind = 'decision' AND e.detail ->> '$.sitting' = ?2
-    ORDER BY seconds`).bind(person, sitting).all<{ seconds: number | null; points: number }>();
+    ORDER BY e.at, e.id`).bind(person, sitting).all<{ seconds: number | null; points: number }>();
   const times = results.flatMap(({ seconds }) => seconds !== null && seconds >= 0 && seconds <= 3600 ? [seconds] : []);
+  const sorted = [...times].sort((a, b) => a - b);
   const count = times.length;
   const middle = (count - 1) / 2;
-  const median = count ? Number(((times[Math.floor(middle)] + times[Math.ceil(middle)]) / 2).toFixed(1)) : null;
-  return { median, count, points: results.reduce((sum, row) => sum + row.points, 0) };
+  const median = count ? Number(((sorted[Math.floor(middle)] + sorted[Math.ceil(middle)]) / 2).toFixed(1)) : null;
+  return { median, count, seconds: times, points: results.reduce((sum, row) => sum + row.points, 0) };
+}
+
+export async function finishedDocuments(db: D1Database, person: string, sitting: number): Promise<string[]> {
+  const { results } = await db.prepare(`SELECT DISTINCT f.document FROM events f
+    WHERE f.kind = 'finished' AND f.at >= ?2 AND EXISTS (
+      SELECT 1 FROM events e INDEXED BY events_decision_person
+      JOIN lines l ON l.id = e.item JOIN units u ON u.id = l.unit
+      WHERE e.kind = 'decision' AND e.person = ?1 AND e.at >= ?2
+        AND e.detail ->> '$.sitting' = ?2 AND u.document = f.document
+    ) ORDER BY f.document`).bind(person, sitting).all<{ document: string }>();
+  return results.map(row => row.document);
 }

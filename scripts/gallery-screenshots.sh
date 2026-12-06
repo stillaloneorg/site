@@ -109,8 +109,12 @@ if (id && secret) {
   await send("Fetch.enable", { patterns: [{ urlPattern: originPattern + "/*", requestStage: "Request" }] });
 }
 const paths = [
+  ["home", "/"],
+  ["work", "/work"],
+  ["practice", "/practice"],
   ["gallery", "/_gallery"],
   ["roadmap", "/roadmap"],
+  ["support", "/support"],
   ["docs", "/docs"],
   ["about", "/about"],
   ["rankings", "/rankings"],

@@ -1,0 +1,63 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Review</title>
+<style>
+.edit{display:none}#neither:checked~.edit{display:block}
+.scan{position:relative;width:720px;overflow:hidden}.scan-vp{height:300px;overflow:auto}.scan-vp img{width:100%;height:100%;object-fit:cover}.scan-vp.zoomed img{width:200%;height:auto}
+.scan-tag{position:absolute;top:12px;left:12px}.scan-tools{position:absolute;right:12px;bottom:12px}
+:not(.js)>body #zoom,.js #zoom-link{display:none}:not(.js)>body .ins{display:none}
+.pline .lb{display:none}.pline:has(~.fb:is(:hover,:focus)) .lb{display:block}.pline:has(~.fb:is(:hover,:focus)) .la{display:none}
+.toast{animation:gone 0s 5s forwards}@keyframes gone{to{visibility:hidden}}
+.thumb{position:relative;display:block;width:200px}.thumb img{width:100%;height:auto;display:block}
+.thumb i{position:absolute;left:0;right:0;height:calc(100% * 0 + 200px * 300 / 720);top:calc(var(--f) * (100% - 200px * 300 / 720))}
+</style></head><body>
+<header><span class="pts" id="hp" data-f="hp">48,210 pts</span><nav><span id="mp" data-f="mp">@marta_r · 48,210 pts this month</span></nav></header>
+<main id="rv" data-state="line" data-u="/review/line?collection=uk&sitting=1" data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
+  <div class="rv-fig"><div><span>Lines waiting</span><b id="f-wait" data-f="w">6,311</b></div>
+    <div><span>Settled today, everyone</span><b data-f="today">1,958</b></div><div><span>Your rank in settling</span><b data-f="rank">38th</b></div></div>
+  <nav class="tabs"><a href="/review" aria-current="page">Settle <span class="n" id="pill" data-f="pill">6,311</span></a>
+    <a href="/review/flags">Translation flags <span class="n">46</span></a><a href="#disputes">Disputes</a></nav>
+  <aside class="st-left">
+    <div class="sbox" id="take"><h3>Take lines from <span>10 pts a line</span></h3>
+      <a class="wbar" href="/review/line?sitting=1&chosen=1">All open collections</a>
+      <a class="wbar" href="/review/line?collection=uk&sitting=1&chosen=1" aria-current="true">United Kingdom</a>
+      <a class="wbar" href="/review/line?collection=br&sitting=1&chosen=1">Brazil</a></div>
+    <div class="sbox"><h3>This session <span id="s-med" data-f="med">median 9.5 s a line</span></h3>
+      <b id="s-n" data-f="n">12</b><span>lines settled · <span id="s-p" data-f="p">120</span> pts</span>
+      <svg id="spk" data-f="spk" viewBox="0 0 248 56" data-s="8,12,9,30,7"><rect/><rect/><rect/><rect/><rect/></svg></div>
+  </aside>
+  <div class="st-main">
+    <div class="tbar"><a class="ib" href="/dashboard">Back</a><span>uk-tna/DEFE-24 · p007 · l5</span>
+      <span class="counter"><b id="c-n" data-f="cn">12</b> settled · <b id="c-p" data-f="cp">120</b> pts</span>
+      <button type="button" popovertarget="more" aria-label="More">⋯</button>
+      <div popover id="more" class="dd">
+        <a id="pause" aria-keyshortcuts="P" href="/review/done?collection=uk&sitting=1" autofocus>Pause <kbd>P</kbd></a>
+        <a href="#take" id="chg">Change collection</a>
+        <button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button></div></div>
+    <div class="stage" id="stage">
+      <div class="scan"><span class="scan-tag">Scan · p007 · line 5</span>
+        <div class="scan-vp" id="scan" style="--f:.173"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Page scan" width="100" height="141"></div>
+        <div class="scan-tools"><a id="zoom-link" href="/review/scan?page=x">Zoom</a><button type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false">Zoom <kbd>Z</kbd></button>
+        <button type="button" popovertarget="whole" class="tool">Whole page</button></div></div>
+      <form method="post" action="/review/line" id="decide">
+        <input type="hidden" name="line" value="L2"><input type="hidden" name="decision" value="D2aaaaaaaaaaaaaaaaaaaa">
+        <input type="hidden" name="delay" value="0">
+        <div class="readings">
+      <button class="reading" type="submit" name="answer" value="a" aria-keyshortcuts="1" data-t="Settled · <b>+10</b>"><span class="tag">A</span><span class="t">the light was <mark>red</mark></span><kbd>1</kbd></button>
+      <button class="reading" type="submit" name="answer" value="b" aria-keyshortcuts="2" data-t="Settled · <b>+10</b>"><span class="tag">B</span><span class="t">the light was <mark>rod</mark></span><kbd>2</kbd></button></div>
+        <input type="checkbox" id="neither" aria-keyshortcuts="N" class="sr-only">
+        <div class="qrow"><label for="neither" class="qb">Neither <kbd>N</kbd></label>
+          <button class="qb" type="submit" name="answer" value="illegible" aria-keyshortcuts="I" formnovalidate data-t="Recorded as [illegible] · <b>+10</b>">Can't read it <kbd>I</kbd></button>
+          <a class="qb" id="skip" aria-keyshortcuts="S" href="/review/line?collection=uk&sitting=1&skip=L2" data-t="Skipped. The line goes to someone else.">Skip <kbd>S</kbd></a></div>
+        <div class="edit"><label for="text">Write the highlighted part as the page shows it</label>
+          <textarea name="text" id="text" spellcheck="false">red</textarea>
+          <div class="erow"><button type="button" class="ins" id="ins-i">[illegible]</button><button type="button" class="ins" id="ins-q">[?word?]</button>
+            <button type="reset">Cancel</button><button type="submit" name="answer" value="text" data-t="Your text was recorded · <b>+10</b>">Save this line</button></div></div>
+      </form>
+    </div>
+  </div>
+  <aside class="st-right"><button type="button" class="thumb" popovertarget="whole" style="--f:.173"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="" width="100" height="141"><i></i></button></aside>
+  <section id="disputes" class="panel"><p>Not available yet.</p></section>
+</main>
+<div popover id="shortcuts" role="dialog" aria-label="Keyboard shortcuts"><button type="button" popovertarget="shortcuts" popovertargetaction="hide" class="x" autofocus>Close</button><dl class="keys"><dt>1 2</dt><dd>Choose reading A or B</dd></dl></div>
+<div popover id="whole" role="dialog" aria-label="Whole page"><button type="button" popovertarget="whole" popovertargetaction="hide" class="x" autofocus>Close</button><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="" loading="lazy"></div>
+<div id="toast"></div>
+</body></html>

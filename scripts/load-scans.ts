@@ -1,211 +1,841 @@
 import { execFileSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { dirname, join, resolve } from "node:path";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import type { PageList } from "../src/registry/validate.ts";
+import { createRequire } from "node:module";
+import { parseDocument, Scalar } from "yaml";
+import { effectivePage, validatePageList, type PageList, type PageEntry } from "../src/registry/validate.ts";
+import { ACCOUNT_ID, LoaderError, endpointOverride, fail, pageId, runCopies, safeFetch, sha256, stagingClient, scansClient,
+  productionProbes, originalsClient, readCatalogue, readFetchRecords, readCopiesRecord, type Client } from "./blue-book.ts";
+export { LoaderError, stagingClient };
 
-const ACCOUNT_ID = "bce2723632624f142068cc982049c38c";
-const bucket = "stillalone-scans-staging";
-const encodings = new Set(["jpeg", "image", "ccitt"]);
-const context = { repository: "stillaloneorg/index-staging" };
+const root = fileURLToPath(new URL("../", import.meta.url));
+const productionRefusal = "Production scan uploads outside Blue Book wait for the launch rehearsal.";
+type Environment = "staging" | "production";
+type Row = { number: number; file: string; url: string; source: string; pages: string; held: string; checked: string };
+type Image = { page: number; body: Buffer; fingerprint: string; contentType: string; copy?: "page" | "small" };
+function rowFail(row: Row, message: string): never { fail(`row ${row.number} (${row.file}): ${message}`); }
+function repository(env: Environment) { return `stillaloneorg/${env === "staging" ? "index-staging" : "index"}`; }
+function listPath(project: string, file: string) { return `projects/${project}/${file}.yaml`; }
 
-function sha256(bytes: Buffer | string) {
-  return createHash("sha256").update(bytes).digest("hex");
-}
-
-function checkCheckout(index: string) {
-  function git(...args: string[]) {
-    try {
-      return execFileSync("git", ["-C", index, ...args], { encoding: "utf8", stdio: "pipe" }).trim();
-    } catch {
-      throw new Error(`index checkout: git ${args.join(" ")} failed`);
+function argumentsForRun() {
+  let values;
+  try {
+    const parsed = parseArgs({ options: {
+      env: { type: "string" }, project: { type: "string" }, index: { type: "string" },
+      file: { type: "string" }, url: { type: "string" }, source: { type: "string" }, inventory: { type: "string" },
+      scan: { type: "string" }, text: { type: "string" }, apply: { type: "boolean" }, ready: { type: "boolean" },
+      pages: { type: "string" }, originals: { type: "string" }, missing: { type: "string" },
+      "copies-record": { type: "string" }, batch: { type: "string" }, "originals-check": { type: "boolean" },
+      only: { type: "string", multiple: true },
+    }, tokens: true });
+    const seen = new Set<string>();
+    for (const token of parsed.tokens) {
+      if (token.kind !== "option") continue;
+      if (token.name !== "only" && seen.has(token.name)) fail(`Duplicate option --${token.name}`);
+      seen.add(token.name);
     }
+    values = parsed.values;
+  } catch (error) {
+    if (error instanceof LoaderError) throw error;
+    fail("Invalid arguments for load-scans");
   }
-  if (git("rev-parse", "--show-prefix")) throw new Error("--index must be the checkout root");
-  if (git("status", "--porcelain")) throw new Error("index checkout is not clean");
-  const origin = git("remote", "get-url", "origin");
-  if (!/^(?:https:\/\/github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)stillaloneorg\/index-staging(?:\.git)?$/.test(origin)) {
-    throw new Error("origin must name the stillaloneorg/index-staging repository");
+  const { env, project, index, inventory, file, url, source, ready, apply } = values;
+  if (env !== "staging" && env !== "production") fail("--env must be staging or production");
+  if (!project || !/^[a-z0-9-]+$/.test(project)) fail("--project must match [a-z0-9-]+");
+  if (!ready && project.indexOf("-") <= 0) fail("--project must contain a hyphen after its first character; publication refuses a project id without one");
+  if (!index) fail("--index is required");
+  const pages = values.pages, originalsCheck = !!values["originals-check"], copiesRecord = values["copies-record"];
+  const recordFlags = values.originals !== undefined || values.missing !== undefined || copiesRecord !== undefined || values.batch !== undefined || values.only !== undefined || originalsCheck;
+  if (pages !== undefined || recordFlags) {
+    if (!pages || project !== "us-bluebook") fail("Record modes require --project us-bluebook and --pages");
+    if (inventory !== undefined || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined) fail("--pages cannot be combined with inventory or single-file arguments");
+    if (ready) {
+      if (apply || recordFlags) fail("--ready --pages accepts only --env, --project and --index");
+    } else if (originalsCheck) {
+      if (apply || copiesRecord !== undefined || values.batch !== undefined || !values.originals) fail("--originals-check needs --originals and accepts no --apply, --batch or --copies-record");
+    } else if (!values.originals || !copiesRecord || !/^[1-9]\d*$/.test(values.batch ?? "") || !Number.isSafeInteger(Number(values.batch)) || values.only !== undefined) {
+      fail("A record batch needs --originals, --copies-record and a positive --batch");
+    }
+  } else {
+    if (ready && (apply || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined)) fail("--ready accepts only --env, --project, --index and --inventory");
+    if (inventory && (file !== undefined || url !== undefined || source !== undefined)) fail("--inventory cannot be combined with single-file arguments");
+    if (!ready && !inventory && (!file || !url)) fail("--file and --url, or --inventory, are required");
   }
-  git("fetch", "origin", "refs/heads/main:refs/remotes/origin/main");
-  const head = git("rev-parse", "HEAD");
-  if (head !== git("rev-parse", "origin/main")) {
-    throw new Error("index checkout HEAD differs from the fetched origin/main");
+  const scan = values.scan ?? "shown", text = values.text ?? "publish";
+  if (scan !== "shown" && scan !== "holder_link" && scan !== "none") fail("--scan must be shown, holder_link or none");
+  if (text !== "publish" && text !== "held") fail("--text must be publish or held");
+  return { env: env as Environment, project, checkout: resolve(index), inventory, file, url, source, ready: !!ready, apply: !!apply, scan, text,
+    pages, originals: values.originals, missing: values.missing, copiesRecord, batch: Number(values.batch), originalsCheck, only: values.only ?? [] };
+}
+type Options = ReturnType<typeof argumentsForRun>;
+
+function git(checkout: string, ...args: string[]) {
+  try {
+    return execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
+  } catch { fail("index checkout: git command failed"); }
+}
+export function r2Target() {
+  const api = endpointOverride("LOAD_SCANS_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4");
+  const endpoint = endpointOverride("LOAD_SCANS_R2_ENDPOINT", `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`);
+  return { api, endpoint };
+}
+function checkTarget(options: Options) {
+  const { api, endpoint } = r2Target();
+  // Inspect configured names before Git transport rewrites (the tests redirect transport locally).
+  const fetchUrls = git(options.checkout, "config", "--get-all", "remote.origin.url").trim().split("\n");
+  const pushConfig = git(options.checkout, "config", "--get-regexp", "^remote\\.origin\\.(url|pushurl)$");
+  const pushUrls = pushConfig.split("\n").filter(line => line.startsWith("remote.origin.pushurl ")).map(line => line.slice(22));
+  const pattern = new RegExp(`^(?:https://github\\.com/|ssh://git@github\\.com/|git@github\\.com:)${repository(options.env)}(?:\\.git)?$`);
+  if (![...fetchUrls, ...(pushUrls.length ? pushUrls : fetchUrls)].every(url => pattern.test(url))) {
+    fail(`origin fetch and push URLs must name the ${repository(options.env)} repository`);
+  }
+  return { api, endpoint };
+}
+function checkCheckout(checkout: string) {
+  if (git(checkout, "rev-parse", "--show-prefix").trim() || realpathSync(checkout) !== realpathSync(git(checkout, "rev-parse", "--show-toplevel").trim())) {
+    fail("--index must be the checkout root");
+  }
+  git(checkout, "fetch", "origin", "refs/heads/main:refs/remotes/origin/main");
+  const main = git(checkout, "rev-parse", "origin/main").trim();
+  if (git(checkout, "rev-parse", "HEAD").trim() !== main) fail("index checkout HEAD differs from the fetched origin/main");
+  return main;
+}
+function checkChanges(options: Options, rows: Row[]) {
+  const allowed = new Set((options.ready || options.originalsCheck) ? [] : rows.map(row => listPath(options.project, row.file)));
+  const records = git(options.checkout, "status", "--porcelain=v1", "-z", "--untracked-files=all").split("\0");
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i];
+    if (!record) continue;
+    if (!allowed.has(record.slice(3))) fail("index checkout has unrelated uncommitted changes");
+    if (/[RC]/.test(record.slice(0, 2)) && !allowed.has(records[++i])) fail("index checkout has unrelated uncommitted changes");
+  }
+}
+function noSymlink(path: string) {
+  let part = resolve(path);
+  for (;;) {
+    if (lstatSync(part, { throwIfNoEntry: false })?.isSymbolicLink()) fail("Symbolic link in source or page list path");
+    const parent = dirname(part);
+    if (part === parent) return;
+    part = parent;
+  }
+}
+function inventoryRows(options: Options): Row[] {
+  if (options.pages) {
+    const catalogue = readCatalogue(options.pages), groups = new Map<string, typeof catalogue>();
+    for (const page of catalogue) {
+      if (!groups.has(page.record)) groups.set(page.record, []);
+      groups.get(page.record)!.push(page);
+    }
+    const records = [...groups.keys()];
+    const selected = options.ready || options.originalsCheck ? records : records.slice((options.batch - 1) * 199, options.batch * 199);
+    if (!selected.length) fail("No records in the requested batch");
+    return selected.map((record, i) => ({ number: i + 1, file: record, url: `https://catalog.archives.gov/id/${record}`,
+      source: "", pages: String(groups.get(record)!.length), held: "", checked: "" }));
+  }
+  if (!options.inventory) return options.ready ? [] : [{ number: 1, file: options.file!, url: options.url!, source: options.source ?? "", pages: "", held: "", checked: "" }];
+  const path = realpathSync(options.inventory);
+  const within = relative(realpathSync(options.checkout), path);
+  if (!within || (!within.startsWith(".." + sep) && within !== ".." && !isAbsolute(within))) fail("Inventory must stay outside the index checkout");
+  const lines = readFileSync(path, "utf8").replace(/\r\n/g, "\n").split("\n");
+  if (lines.shift() !== "file\turl\tsource\tpages\theld\tchecked") fail("Inventory header must contain exactly six tab-separated columns: file url source pages held checked");
+  if (lines.at(-1) === "") lines.pop();
+  if (!lines.length) fail("Inventory must contain rows");
+  return lines.map((line, index) => {
+    const columns = line.split("\t");
+    const row = { number: index + 1, file: columns[0], url: columns[1], source: columns[2], pages: columns[3], held: columns[4], checked: columns[5] };
+    if (columns.length !== 6) rowFail(row, "Expected exactly six tab-separated columns");
+    if (!options.ready && index >= 199) rowFail(row, "Inventory must have fewer than 200 rows (199 maximum)");
+    return row;
+  });
+}
+// Copied from bundle() in src/desk/publication.ts, without its Worker-only imports.
+function publicationName(name: string) {
+  return !!name && !name.startsWith(".") && !name.includes("..")
+    && !/[\x00-\x1f\x7f\\]/.test(name) && Buffer.byteLength(name) <= 100;
+}
+function holderLink(address: string | null) {
+  // Holder URL predicate from bundle() in src/desk/publication.ts.
+  try {
+    const url = new URL(address!);
+    return !!address?.startsWith("https://") && !url.username && !url.password;
+  } catch { return false; }
+}
+function ranges(value: string, count?: number) {
+  const result: [number, number][] = [];
+  if (!value) return result;
+  for (const range of value.split(";")) {
+    const match = /^(\d+)(?:-(\d+))?$/.exec(range);
+    const first = Number(match?.[1]), last = Number(match?.[2] ?? match?.[1]);
+    if (!match || !Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first < 1 || last < first || (count !== undefined && last > count)) {
+      fail("Invalid page range or page outside page count");
+    }
+    result.push([first, last]);
+  }
+  return result;
+}
+function contains(ranges: [number, number][], page: number) { return ranges.some(([first, last]) => page >= first && page <= last); }
+function withRow<T>(row: Row, action: () => T): T {
+  try { return action(); } catch (error) {
+    if (error instanceof LoaderError) rowFail(row, error.message);
+    rowFail(row, "Could not read or inspect input");
   }
 }
 
-function inspectImages(pdf: string, previous: PageList | null) {
-  // An explicit range makes pdfinfo print the size of each page, including mixed-size dossiers.
-  const info = execFileSync("pdfinfo", ["-f", "1", "-l", "2147483647", pdf], { encoding: "utf8" });
+function prepareLists(options: Options, rows: Row[]) {
+  const folder = join(options.checkout, "projects", options.project);
+  if (rows.length) withRow(rows[0], () => noSymlink(folder));
+  const existing = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith(".yaml")).map(name => name.slice(0, -5)) : [];
+  const seen = new Set<string>();
+  return rows.map(row => withRow(row, () => {
+    if (!publicationName(row.file) || row.file.includes("/")) fail("File name fails publication path rules (1 to 100 bytes, no leading dot, dot-dot, control or backslash)");
+    const lower = row.file.toLowerCase();
+    if (seen.has(lower) || existing.some(name => name !== row.file && name.toLowerCase() === lower)) fail("File names collide by case or duplicate name");
+    seen.add(lower);
+    try { if (!["http:", "https:"].includes(new URL(row.url).protocol)) fail("Holder URL must use HTTP(S)"); }
+    catch { fail("Holder URL must use HTTP(S)"); }
+    const path = listPath(options.project, row.file), destination = join(options.checkout, path);
+    noSymlink(destination);
+    const original = existsSync(destination) ? readFileSync(destination, "utf8") : null;
+    let previous: PageList | null = null;
+    if (original !== null) {
+      const checked = validatePageList(path, original, null, true, { repository: repository(options.env) });
+      if (!checked.ok) fail(checked.error);
+      previous = checked.value;
+    }
+    if (row.pages && (!/^[1-9]\d*$/.test(row.pages) || !Number.isSafeInteger(Number(row.pages)))) fail("pages must be a positive integer count");
+    const count = row.pages ? Number(row.pages) : previous?.page_count;
+    const held = ranges(row.held, count), checked = ranges(row.checked, count);
+    const doc = parseDocument(original ?? "");
+    if (!previous) {
+      for (const [key, value] of Object.entries({ file: row.file, holder_url: row.url, file_sha256: null,
+        page_count: count ?? 1, scan: options.scan, text: options.text, pages: [] })) doc.set(key, value);
+    }
+    const list = (previous ? structuredClone(previous) : doc.toJS()) as PageList;
+    // The inventory's address wins, so a corrected holder link (such as http:// to https://) reaches the list.
+    list.holder_url = row.url;
+    const applyHolds = (count: number) => {
+      ranges(row.held, count); ranges(row.checked, count);
+      list.page_count = count;
+      list.pages = Array.from({ length: count }, (_, i) => ({ ...previous?.pages.find(entry => entry.page === i + 1), page: i + 1 }));
+      for (const entry of list.pages) {
+        if (contains(held, entry.page)) entry.text = "held";
+        // A held page's scan is never uploaded, whether the held column, an exception or the default holds it.
+        const use = effectivePage(list, entry);
+        if (use.text === "held" && use.scan === "shown") entry.scan = "none";
+        if (effectivePage(list, entry).scan !== "shown") {
+          delete entry.sha256;
+          delete entry.read_sha256;
+          delete entry.page_sha256;
+          delete entry.small_sha256;
+        }
+      }
+    };
+    if (count) applyHolds(count);
+    const shown = count ? list.pages.some(entry => effectivePage(list, entry).scan === "shown") : list.scan === "shown";
+    if (!shown && !row.pages) fail("Link-only files require a pages count");
+    if (shown && options.inventory && !row.source) fail("Shown inventory pages require a local source");
+    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], yaml: "", pdf: undefined as string | undefined };
+  }));
+}
+type Plan = ReturnType<typeof prepareLists>[number];
+
+function poppler(command: string, args: string[]) {
+  try { return execFileSync(command, args, { encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 }); }
+  catch { fail(`${command} could not inspect the source`); }
+}
+function inspectImages(pdf: string) {
+  const info = poppler("pdfinfo", ["-f", "1", "-l", "2147483647", pdf]);
   const count = Number(/^Pages:\s+(\d+)$/m.exec(info)?.[1]);
-  if (!Number.isSafeInteger(count) || count < 1) throw new Error("page 1: no valid PDF page count");
-  if (previous && previous.page_count !== count) {
-    throw new Error(`page ${Math.min(count, previous.page_count) + 1}: list has ${previous.page_count} pages, PDF has ${count}`);
-  }
+  if (!Number.isSafeInteger(count) || count < 1) fail("page 1: no valid PDF page count");
   const sizes = new Map<number, [number, number]>();
-  for (const match of info.matchAll(/^Page\s+(\d+) size:\s+([\d.]+) x ([\d.]+) pts/gm)) {
-    sizes.set(Number(match[1]), [Number(match[2]), Number(match[3])]);
-  }
-  const images = new Map<number, string>();
-  const listing = execFileSync("pdfimages", ["-list", pdf], { encoding: "utf8" });
-  for (const line of listing.trimEnd().split("\n").slice(2)) {
+  for (const match of info.matchAll(/^Page\s+(\d+) size:\s+([\d.]+) x ([\d.]+) pts/gm)) sizes.set(Number(match[1]), [Number(match[2]), Number(match[3])]);
+  const images = new Map<number, { name: string; object: string }>();
+  for (const line of poppler("pdfimages", ["-list", pdf]).trimEnd().split("\n").slice(2)) {
     const columns = line.trim().split(/\s+/);
     const [pageString, number, type, width, height, , , , encoding] = columns;
     const page = Number(pageString);
-    if (!Number.isInteger(page) || page < 1 || page > count) throw new Error(`page ${pageString}: outside 1..${count}`);
-    if (images.has(page)) throw new Error(`page ${page}: multiple embedded images`);
-    if (type !== "image" || !encodings.has(encoding)) throw new Error(`page ${page}: unsupported ${type} encoding ${encoding}`);
+    if (!Number.isInteger(page) || page < 1 || page > count) fail(`page ${pageString}: outside 1..${count}`);
+    // A second placement of the same embedded stream is caught by the render check.
+    const object = columns.slice(10, 12).join(" ");
+    if (images.has(page) && images.get(page)!.object !== object) fail(`page ${page}: multiple embedded images`);
+    if (type !== "image" || !["jpeg", "image", "ccitt"].includes(encoding)) fail(`page ${page}: unsupported ${type} encoding ${encoding}`);
+    if (images.has(page)) continue;
     const size = sizes.get(page);
-    if (!size || !size.every(n => n > 0)) throw new Error(`page ${page}: missing page size`);
-    const across = Number(width) / Number(columns.at(-4)) * 72;
-    const down = Number(height) / Number(columns.at(-3)) * 72;
-    if (!(Math.abs(across - size[0]) <= 0.03 * size[0] && Math.abs(down - size[1]) <= 0.03 * size[1])) {
-      throw new Error(`page ${page}: image does not cover its page within 3%`);
-    }
-    images.set(page, `p-${number.padStart(3, "0")}.${encoding === "jpeg" ? "jpg" : "png"}`);
+    if (!size || !size.every(n => n > 0)) fail(`page ${page}: missing page size`);
+    const across = Number(width) / Number(columns.at(-4)) * 72, down = Number(height) / Number(columns.at(-3)) * 72;
+    if (!(Math.abs(across - size[0]) <= .03 * size[0] && Math.abs(down - size[1]) <= .03 * size[1])) fail(`page ${page}: image does not cover its page within 3%`);
+    images.set(page, { name: `p-${number.padStart(3, "0")}.${encoding === "jpeg" ? "jpg" : "png"}`, object });
   }
   return Array.from({ length: count }, (_, i) => {
-    const name = images.get(i + 1);
-    if (!name) throw new Error(`page ${i + 1}: missing embedded image`);
-    return name;
+    const image = images.get(i + 1);
+    if (!image) fail(`page ${i + 1}: missing embedded image`);
+    return image.name;
+  });
+}
+function visibleDrawing(svg: string) {
+  const stack: string[] = [];
+  let images = 0;
+  // Poppler emits XML, with quoted attributes. Ignore definitions but count their visible image uses.
+  const imageIds = new Set([...svg.matchAll(/<image\b[^>]*\bid=["']([^"']+)["']/g)].map(match => match[1]));
+  for (const match of svg.matchAll(/<!--[\s\S]*?-->|<\/?([\w:-]+)\b[^>]*>/g)) {
+    const tag = match[0], name = match[1]?.split(":").at(-1);
+    if (!name) continue;
+    if (tag.startsWith("</")) { stack.pop(); continue; }
+    const hidden = stack.some(parent => ["defs", "symbol", "clipPath", "mask"].includes(parent));
+    const href = /\b(?:xlink:)?href=["']([^"']*)["']/.exec(tag)?.[1];
+    if (!hidden) {
+      if (name === "path" || name === "rect" || (name === "use" && href?.startsWith("#glyph"))) return true;
+      if (name === "image" || (name === "use" && href?.startsWith("#") && imageIds.has(href.slice(1)))) images++;
+    }
+    if (!tag.endsWith("/>")) stack.push(name);
+  }
+  return images > 1;
+}
+
+async function readSource(plan: Plan, options: Options, dir: string) {
+  if (!plan.shown) { plan.list.file_sha256 = null; return; }
+  let extension = extname(plan.row.source).toLowerCase(), bytes: Buffer;
+  if (plan.row.source) {
+    withRow(plan.row, () => noSymlink(plan.row.source));
+    if (![".pdf", ".jpg", ".jpeg", ".png"].includes(extension)) rowFail(plan.row, `Unsupported source type ${extension || "(no extension)"}`);
+    bytes = withRow(plan.row, () => readFileSync(plan.row.source));
+  } else {
+    // Only the historical single-file mode downloads; production apply was refused before reaching here.
+    let response: Response;
+    try { response = await fetch(plan.row.url, { redirect: "error" }); } catch { rowFail(plan.row, "Could not download holder file"); }
+    if (!response.ok) rowFail(plan.row, `Holder returned HTTP ${response.status}`);
+    try { bytes = Buffer.from(await response.arrayBuffer()); } catch { rowFail(plan.row, "Could not read holder response"); }
+    extension = ".pdf";
+  }
+  const fingerprint = sha256(bytes);
+  if (plan.previous?.file_sha256 && plan.previous.file_sha256 !== fingerprint) {
+    fail(`The holder file changed. Check the new copy before loading it.\n${plan.row.file}: list ${plan.previous.file_sha256}, source ${fingerprint}`);
+  }
+  withRow(plan.row, () => {
+    let bodies: { body: Buffer; contentType: string }[];
+    let pdf: string | undefined;
+    if (extension === ".pdf") {
+      pdf = join(dir, "source.pdf");
+      writeFileSync(pdf, bytes);
+      const names = inspectImages(pdf);
+      poppler("pdfimages", ["-j", "-png", pdf, join(dir, "p")]);
+      bodies = names.map(name => ({ body: readFileSync(join(dir, name)), contentType: name.endsWith(".jpg") ? "image/jpeg" : "image/png" }));
+    } else {
+      const png = extension === ".png";
+      if (png ? !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) : !bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) fail(`Invalid ${extension} magic bytes`);
+      bodies = [{ body: bytes, contentType: png ? "image/png" : "image/jpeg" }];
+    }
+    if ((plan.row.pages && Number(plan.row.pages) !== bodies.length) || (plan.previous && plan.previous.page_count !== bodies.length)) fail(`Page count differs: source has ${bodies.length} pages`);
+    plan.applyHolds(bodies.length);
+    plan.list.file_sha256 = fingerprint;
+    for (const entry of plan.list.pages) {
+      const use = effectivePage(plan.list, entry);
+      if (use.scan !== "shown") continue;
+      const { body, contentType } = bodies[entry.page - 1];
+      entry.sha256 = sha256(body);
+      plan.images.push({ page: entry.page, body, contentType, fingerprint: entry.sha256 });
+    }
+    // Rendering follows list validation, in renderChecks().
+    if (pdf) plan.pdf = pdf;
   });
 }
 
-function endpointOverride(name: string, fallback: string) {
-  const value = process.env[name];
-  if (value === undefined) return fallback;
-  const url = new URL(value);
-  if (!["http:", "https:"].includes(url.protocol) || !["127.0.0.1", "localhost"].includes(url.hostname)) {
-    throw new Error(`${name} must use localhost or 127.0.0.1 over HTTP(S)`);
-  }
-  return value;
+function finishList(plan: Plan, options: Options) {
+  withRow(plan.row, () => {
+    const { list, doc, previous } = plan;
+    if (list.pages.some(entry => effectivePage(list, entry).scan === "holder_link") && !holderLink(list.holder_url)) fail("Holder URL must be credential-free HTTPS for holder_link pages");
+    // Set only changed scalars, preserving the parsed nodes, their comments and all per-page exceptions.
+    for (const key of ["holder_url", "file_sha256", "page_count"] as const) {
+      if (doc.get(key) !== list[key]) doc.set(key, list[key]);
+    }
+    if (!previous || options.pages) doc.set("pages", list.pages);
+    else for (const entry of list.pages) {
+      const oldIndex = previous.pages.findIndex(old => old.page === entry.page);
+      if (oldIndex === -1) doc.addIn(["pages"], entry);
+      else for (const key of ["sha256", "scan", "text", "read_sha256", "page_sha256", "small_sha256"] as const) {
+        if (entry[key] === undefined) doc.deleteIn(["pages", oldIndex, key]);
+        else if (doc.getIn(["pages", oldIndex, key]) !== entry[key]) doc.setIn(["pages", oldIndex, key], entry[key]);
+      }
+    }
+    // An untouched document is kept byte for byte, even if the operator used unusual YAML formatting.
+    plan.yaml = plan.original !== null && JSON.stringify(previous) === JSON.stringify(list) ? plan.original : doc.toString();
+    const checked = validatePageList(plan.path, plan.yaml, previous, true, { repository: repository(options.env) });
+    if (!checked.ok) fail(checked.error);
+  });
+}
+function renderChecks(plans: Plan[], options: Options) {
+  for (const plan of plans) withRow(plan.row, () => {
+    if (!plan.pdf) return;
+    for (const image of plan.images) {
+      const entry = plan.list.pages.find(entry => entry.page === image.page)!;
+      if (effectivePage(plan.list, entry).text === "held") continue;
+      const output = join(dirname(plan.pdf), `render-${image.page}.svg`);
+      poppler("pdftocairo", ["-svg", "-f", String(image.page), "-l", String(image.page), plan.pdf, output]);
+      if (!visibleDrawing(readFileSync(output, "utf8")) || contains(plan.checked, image.page)) continue;
+      plan.flagged.push(image.page);
+      if (options.apply) fail(`page ${image.page} is flagged by the render check`);
+    }
+  });
 }
 
-async function stagingClient(api: string) {
-  const { AwsClient } = await import("aws4fetch");
-  let token: string;
+function adoptCopy(stored: Awaited<ReturnType<typeof head>>, plan: Plan, image: Image) {
+  const size = image.copy!, field = size === "page" ? "page_sha256" : "small_sha256";
+  const fingerprint = stored.fingerprint;
+  if (!fingerprint || !/^[0-9a-f]{64}$/.test(fingerprint)) fail(`page ${image.page}: stored ${size} copy has no sha256 metadata`);
+  const expected = plan.previous?.pages.find(entry => entry.page === image.page)?.[field];
+  if (expected !== undefined && fingerprint !== expected) fail(`page ${image.page}: stored ${size} copy ${fingerprint}, list ${expected}`);
+  plan.list.pages.find(entry => entry.page === image.page)![field] = fingerprint;
+}
+async function displayCopies(plans: Plan[], options: Options, dir: string, client: Client | null, endpoint: string) {
+  // Every stored copy is checked before applyPlans can upload anything or write any list.
+  const sizes = [["page", 1000, "page_sha256"], ["small", 240, "small_sha256"]] as const;
+  for (const plan of plans) {
+    const needed: { copy: Image; width: number; field: "page_sha256" | "small_sha256" }[] = [];
+    for (const image of plan.images) {
+      for (const [size, width, field] of sizes) {
+        const copy: Image = { ...image, copy: size };
+        if (client) {
+          const stored = await head(client, objectUrl(options, endpoint, plan.row.file, image.page) + "." + size);
+          if (stored.exists) { adoptCopy(stored, plan, copy); continue; }
+        }
+        needed.push({ copy, width, field });
+      }
+    }
+    const folder = join(dir, String(plan.row.number));
+    try {
+      // One pdftoppm call per size over the pages that need it; its file names carry the page number.
+      const rendered = new Map<string, Buffer>();
+      if (plan.pdf) for (const [size, width] of sizes) {
+        const pages = needed.filter(item => item.copy.copy === size).map(item => item.copy.page);
+        if (pages.length === 0) continue;
+        poppler("pdftoppm", ["-f", String(Math.min(...pages)), "-l", String(Math.max(...pages)), "-jpeg", "-jpegopt", "quality=80,optimize=y",
+          "-scale-to-x", String(width), "-scale-to-y", "-1", plan.pdf, join(folder, `copy-${size}`)]);
+        for (const name of readdirSync(folder)) {
+          const match = new RegExp(`^copy-${size}-(\\d+)\\.jpg$`).exec(name);
+          if (match) rendered.set(`${size}:${Number(match[1])}`, readFileSync(join(folder, name)));
+        }
+      }
+      for (const item of needed) {
+        if (plan.pdf) {
+          const body = rendered.get(`${item.copy.copy}:${item.copy.page}`);
+          if (!body) throw new Error("missing copy");
+          item.copy.body = body;
+        } else {
+          // Reuse Wrangler's installed image decoder; no package is added to the loader or Worker.
+          const require = createRequire(import.meta.url);
+          const sharp = createRequire(require.resolve("wrangler"))("sharp");
+          item.copy.body = await sharp(item.copy.body).flatten({ background: "#ffffff" }).resize({ width: item.width }).jpeg({ quality: 80 }).toBuffer();
+        }
+      }
+    } catch (error) {
+      if (error instanceof LoaderError) rowFail(plan.row, error.message);
+      rowFail(plan.row, "Could not render display copy");
+    }
+    for (const { copy, field } of needed) {
+      copy.fingerprint = sha256(copy.body);
+      copy.contentType = "image/jpeg";
+      plan.list.pages.find(entry => entry.page === copy.page)![field] = copy.fingerprint;
+      plan.copies.push(copy);
+    }
+  }
+}
+function printPlan(plans: Plan[], storedHeads = 0) {
+  const lists = { new: 0, changed: 0, unchanged: 0 };
+  const pages = { shown: 0, holder_link: 0, none: 0, publish: 0, held: 0 };
+  let bytes = 0, uploads = 0, copies = 0, copyBytes = 0;
+  for (const plan of plans) {
+    lists[plan.original === null ? "new" : plan.yaml === plan.original ? "unchanged" : "changed"]++;
+    for (const entry of plan.list.pages) { const use = effectivePage(plan.list, entry); pages[use.scan]++; pages[use.text]++; }
+    for (const image of plan.images) { bytes += image.body.length; uploads++; }
+    for (const image of plan.copies) { copyBytes += image.body.length; copies++; }
+  }
+  console.log(`lists new=${lists.new} changed=${lists.changed} unchanged=${lists.unchanged}`);
+  console.log(`pages shown=${pages.shown} holder_link=${pages.holder_link} none=${pages.none} publish=${pages.publish} held=${pages.held}`);
+  console.log(`upload pages=${uploads} bytes=${bytes} copies=${copies} copy_bytes=${copyBytes}`);
+  console.log(`requests head=${storedHeads + 2 * (uploads + copies)} put=${uploads + copies}`);
+  const seen = new Map<string, string>();
+  for (const plan of plans) {
+    if (!plan.list.pages.some(page => effectivePage(plan.list, page).scan === "shown")) console.log(`link-only ${plan.row.file} pages=${plan.list.page_count}`);
+    for (const page of plan.flagged) console.log(`flagged ${plan.row.file} p${page}`);
+    for (const image of plan.images) {
+      const label = `${plan.row.file} p${image.page}`, first = seen.get(image.fingerprint);
+      if (first) console.log(`repeated ${label} = ${first}`);
+      else seen.set(image.fingerprint, label);
+    }
+    if (plan.yaml !== plan.original) console.log(`write ${plan.path}`);
+  }
+}
+function objectUrl(options: Options, endpoint: string, file: string, page: number) {
+  return `${endpoint.replace(/\/$/, "")}/stillalone-scans-${options.env}/scans/${options.project}/${encodeURIComponent(file)}/${pageId(page)}`;
+}
+export async function head(client: Client, url: string) {
+  const response = await safeFetch(client.fetch.bind(client), url, { method: "HEAD", redirect: "error" });
+  await response.body?.cancel();
+  if (response.status !== 200 && response.status !== 404) fail(`HEAD returned HTTP ${response.status}`);
+  return { exists: response.status === 200, fingerprint: response.headers.get("x-amz-meta-sha256"), holderFingerprint: response.headers.get("x-amz-meta-holder_sha256") };
+}
+export async function put(client: Client, url: string, body: ArrayBuffer, contentType: string, fingerprint: string): Promise<Response> {
+  const response = await safeFetch(client.fetch.bind(client), url, { method: "PUT", redirect: "error", body,
+    headers: { "If-None-Match": "*", "Content-Type": contentType, "x-amz-meta-sha256": fingerprint } });
+  await response.body?.cancel();
+  return response;
+}
+function compareStored(stored: Awaited<ReturnType<typeof head>>, plan: Plan, image: Image) {
+  if (stored.fingerprint !== image.fingerprint) fail(`The saved scan differs. Nothing was replaced.\n${plan.row.file} page ${image.page}: stored ${stored.fingerprint && /^[0-9a-f]{64}$/.test(stored.fingerprint) ? stored.fingerprint : "(missing or invalid sha256)"}, extracted ${image.fingerprint}`);
+}
+function atomicList(plan: Plan) {
+  noSymlink(plan.destination);
+  mkdirSync(dirname(plan.destination), { recursive: true });
+  const pending = plan.destination + "." + randomUUID();
   try {
-    token = execFileSync("cred", ["get", "stillalone/cloudflare-r2/staging/site"], { encoding: "utf8", stdio: "pipe" }).trim();
-  } catch {
-    throw new Error("Could not read the staging R2 credential");
+    writeFileSync(pending, plan.yaml, { flag: "wx" });
+    renameSync(pending, plan.destination);
+  } finally { rmSync(pending, { force: true }); }
+}
+async function applyPlans(plans: Plan[], options: Options, client: Client | null, endpoint: string, start: number) {
+  let uploaded = 0, skipped = 0, bytes = 0, copies = 0, copyBytes = 0;
+  for (const plan of plans) {
+    for (const image of [...plan.images, ...plan.copies]) {
+      const url = objectUrl(options, endpoint, plan.row.file, image.page) + (image.copy ? "." + image.copy : "");
+      if (!image.copy) {
+        const stored = await head(client!, url);
+        if (stored.exists) { compareStored(stored, plan, image); skipped++; continue; }
+      }
+      const response = await put(client!, url, new Uint8Array(image.body).buffer, image.contentType, image.fingerprint);
+      if (response.status === 412) {
+        const raced = await head(client!, url);
+        if (!raced.exists) fail("Conditional PUT lost a race but no stored scan was found");
+        if (image.copy) adoptCopy(raced, plan, image);
+        else { compareStored(raced, plan, image); skipped++; }
+        continue;
+      }
+      if (!response.ok) fail(`page ${image.page}: PUT returned HTTP ${response.status}`);
+      if (image.copy) { copies++; copyBytes += image.body.length; }
+      else { uploaded++; bytes += image.body.length; }
+    }
+    finishList(plan, options);
+    if (plan.yaml !== plan.original) atomicList(plan);
   }
-  if (!token) throw new Error("Empty staging R2 credential");
-  const response = await fetch(`${api}/accounts/${ACCOUNT_ID}/tokens/verify`, {
-    headers: { Authorization: `Bearer ${token}` }, redirect: "error",
+  console.log(`pages=${plans.reduce((n, plan) => n + plan.list.page_count, 0)} bytes=${bytes} uploaded=${uploaded} skipped=${skipped} copies=${copies} copy_bytes=${copyBytes} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
+}
+
+// All callers reach this after the endpoint, origin, fetched-main and checkout checks.
+async function bucketClient(options: Options, api: string, endpoint: string) {
+  const client = await scansClient(api, options.env);
+  if (options.env === "production") await productionProbes(client, endpoint);
+  return client;
+}
+const copyFields = [["", "sha256"], [".read", "read_sha256"], [".page", "page_sha256"], [".small", "small_sha256"]] as const;
+function fetchRecords(options: Options) {
+  return readFetchRecords({ pages: options.pages!, originals: options.originals!, missing: options.missing, only: options.only });
+}
+async function recordLists(options: Options, rows: Row[], api: string, endpoint: string) {
+  const input = fetchRecords(options);
+  const { saved } = readCopiesRecord(options.copiesRecord!, new Map(input.pages.map(page => [page.key, page])));
+  const plans = prepareLists(options, rows);
+  let heads = 0;
+  for (const plan of plans) withRow(plan.row, () => {
+    const pages = input.pages.filter(page => page.record === plan.row.file);
+    plan.list.scan = "shown"; plan.list.text = "publish";
+    plan.doc.set("scan", "shown"); plan.doc.set("text", "publish");
+    plan.list.pages = pages.map((page): PageEntry => {
+      if (!holderLink(page.url)) fail(`Invalid page holder address ${page.key}`);
+      if (input.missing.has(page.key)) return { page: page.position, holder_url: page.url, scan: "none", text: "held" };
+      const copy = saved.get(page.key), original = input.originals.get(page.key);
+      if (!copy || !original) fail(`Page has no fetched copies record ${page.key}`);
+      if (copy.holder_sha256 !== original.sha256) fail(`Copies holder digest differs from manifest ${page.key}`);
+      heads += 4;
+      return { page: page.position, holder_url: page.url, holder_sha256: original.sha256,
+        sha256: copy.sha256, read_sha256: copy.read_sha256, page_sha256: copy.page_sha256, small_sha256: copy.small_sha256 };
+    });
+    plan.list.file_sha256 = sha256(plan.list.pages.map(page => (page.holder_sha256 ?? "-") + "\n").join(""));
+    const file = new Scalar(plan.row.file); file.type = "QUOTE_DOUBLE";
+    plan.doc.set("file", file);
+    finishList(plan, options);
   });
-  if (!response.ok) throw new Error(`Staging token verification returned HTTP ${response.status}`);
-  const verified = await response.json();
-  if (verified.success !== true || typeof verified.result?.id !== "string" || !verified.result.id || verified.result.status !== "active") {
-    throw new Error("Staging token verification did not return an active token id");
+  printPlan(plans, heads);
+  for (const plan of plans) {
+    const pages = input.pages.filter(page => page.record === plan.row.file);
+    console.log(`holders ${plan.row.file} first=${pages[0].key.split("/").at(-1)} last=${pages.at(-1)!.key.split("/").at(-1)}`);
+    for (const page of pages) if (input.missing.has(page.key)) console.log(`404 ${page.key}`);
   }
-  return new AwsClient({ accessKeyId: verified.result.id, secretAccessKey: sha256(token), service: "s3", region: "auto", retries: 0 });
+  if (!options.apply) return;
+  const client = heads ? await bucketClient(options, api, endpoint) : null;
+  // Inspect the entire batch before writing the first list; this mode never uploads.
+  for (const plan of plans) for (const page of plan.list.pages) {
+    if (effectivePage(plan.list, page).scan !== "shown") continue;
+    for (const [suffix, field] of copyFields) {
+      const stored = await head(client!, objectUrl(options, endpoint, plan.row.file, page.page) + suffix);
+      if (!stored.exists || stored.fingerprint !== page[field]) fail(`Stored copy differs ${plan.row.file}/${pageId(page.page)}${suffix}`);
+    }
+  }
+  for (const plan of plans) if (plan.yaml !== plan.original) atomicList(plan);
+}
+
+// R2's LIST response is XML: decode entities only after separating the element text.
+function xmlText(text: string) {
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_, entity: string) => {
+    if (entity.startsWith("#")) return String.fromCodePoint(parseInt(entity.slice(entity[1] === "x" ? 2 : 1), entity[1] === "x" ? 16 : 10));
+    return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as Record<string, string>)[entity];
+  });
+}
+async function originalKeys(client: Client, endpoint: string) {
+  const keys = new Set<string>(), tokens = new Set<string>();
+  let token: string | undefined;
+  do {
+    const query = new URLSearchParams({ "list-type": "2" });
+    if (token !== undefined) query.set("continuation-token", token);
+    const response = await safeFetch(client.fetch.bind(client), `${endpoint}/stillalone-bluebook-originals?${query}`, { method: "GET", redirect: "error" });
+    if (!response.ok) { await response.body?.cancel(); fail(`Originals LIST returned HTTP ${response.status}`); }
+    let xml: string;
+    try { xml = await response.text(); } catch { fail("Could not read originals LIST"); }
+    if (!/<ListBucketResult(?:\s[^>]*)?>/.test(xml) || !/<\/ListBucketResult>/.test(xml)) fail("Invalid originals LIST response");
+    for (const match of xml.matchAll(/<Key>([\s\S]*?)<\/Key>/g)) {
+      const key = xmlText(match[1]);
+      if (key.startsWith("_manifest/")) continue;
+      if (keys.has(key)) fail(`Duplicate originals bucket key ${key}`);
+      keys.add(key);
+    }
+    const next = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(xml);
+    token = next ? xmlText(next[1]) : undefined;
+    if (!token && !/<IsTruncated>\s*false\s*<\/IsTruncated>/.test(xml)) fail("Originals LIST ended without IsTruncated false");
+    if (token !== undefined && (!token || tokens.has(token))) fail("Originals LIST repeated its continuation token");
+    if (token !== undefined) tokens.add(token);
+  } while (token !== undefined);
+  return keys;
+}
+async function originalsCheck(options: Options, main: string, api: string, endpoint: string) {
+  console.log(`index commit ${main} endpoint ${endpoint}`);
+  // A test endpoint can answer the LIST and HEADs itself, so an override never makes a deletion check.
+  const scoped = options.env === "staging" || options.only.length > 0;
+  const partial = scoped || process.env.LOAD_SCANS_R2_ENDPOINT !== undefined || process.env.LOAD_SCANS_CLOUDFLARE_API !== undefined;
+  if (partial) console.log("partial, not a deletion check");
+  const input = fetchRecords(options), failures = new Set<string>();
+  const failure = (cause: string, name: string) => failures.add(`fail ${cause} ${name}`);
+  const pages = input.pages.filter(page => !options.only.length || options.only.includes(page.record));
+  const groups = new Map<string, typeof pages>();
+  for (const page of pages) {
+    if (!groups.has(page.record)) groups.set(page.record, []);
+    groups.get(page.record)!.push(page);
+  }
+  const records = new Set(groups.keys());
+  for (const page of pages) if (!input.originals.has(page.key) && !input.missing.has(page.key)) failure("unrecorded", page.key);
+  const folder = join(options.checkout, "projects", options.project);
+  noSymlink(folder);
+  const blobs = new Map<string, string>(), names = new Set<string>();
+  for (const entry of git(options.checkout, "ls-tree", "-r", "-z", main, "--", `projects/${options.project}/`).split("\0")) {
+    if (!entry) continue;
+    const match = /^(\d+) blob ([0-9a-f]+)\t([\s\S]+)$/.exec(entry);
+    if (!match || !match[3].endsWith(".yaml")) continue;
+    const path = match[3], name = path.slice(`projects/${options.project}/`.length, -5);
+    if (match[1] !== "100644" && match[1] !== "100755") { failure("path", path); continue; }
+    if (!publicationName(name) || name.includes("/") || names.has(name.toLowerCase())) { failure("path", path); continue; }
+    names.add(name.toLowerCase()); blobs.set(name, match[2]);
+  }
+  const lists = new Map<string, PageList>();
+  for (const record of records) {
+    const blob = blobs.get(record);
+    if (!blob) continue;
+    noSymlink(join(folder, record + ".yaml"));
+    const checked = validatePageList(listPath(options.project, record), git(options.checkout, "cat-file", "blob", blob), null, true, { repository: repository(options.env) });
+    if (!checked.ok) { failure("list", `${record} ${checked.error}`); continue; }
+    lists.set(record, checked.value);
+    const expected = groups.get(record)!;
+    if (checked.value.page_count !== expected.length) failure("page-count", record);
+    const digest = sha256(expected.map(page => (input.originals.get(page.key)?.sha256 ?? "-") + "\n").join(""));
+    if (checked.value.file_sha256 !== digest) failure("file-digest", record);
+  }
+  const scans = await bucketClient(options, api, endpoint), originals = await originalsClient();
+  const keys = await originalKeys(originals, endpoint);
+  const expected = new Set(pages.filter(page => input.originals.has(page.key)).map(page => page.key));
+  for (const key of keys) {
+    if (scoped && !records.has(key.split("/")[1])) continue;
+    if (!expected.has(key)) failure("extra-original", key);
+  }
+  for (const key of expected) if (!keys.has(key)) failure("missing-original", key);
+  for (const page of pages) {
+    const list = lists.get(page.record), entry = list?.pages.find(entry => entry.page === page.position);
+    const name = `${page.record}/${pageId(page.position)}`, original = input.originals.get(page.key);
+    if (input.missing.has(page.key)) {
+      console.log(`404 ${page.key}`);
+      if (!list || !entry || !holderLink(page.url) || effectivePage(list, entry).scan !== "none" || effectivePage(list, entry).text !== "held" || entry.holder_url !== page.url || entry.holder_sha256 !== undefined || copyFields.some(([, field]) => entry[field] !== undefined)) failure("404", name);
+      continue;
+    }
+    if (!original) continue;
+    if (!list || !entry) { failure("missing-list", name); continue; }
+    if (effectivePage(list, entry).scan !== "shown") { failure("shown", name); continue; }
+    if (!holderLink(page.url) || entry.holder_url !== page.url) failure("holder-url", name);
+    if (entry.holder_sha256 !== original.sha256) failure("holder-digest", name);
+    for (const [suffix, field] of copyFields) {
+      if (!entry[field]) { failure("digest", name + suffix); continue; }
+      try {
+        const stored = await head(scans, objectUrl(options, endpoint, page.record, page.position) + suffix);
+        if (!stored.exists || stored.fingerprint !== entry[field] || stored.holderFingerprint !== original.sha256) failure("copy", name + suffix);
+      } catch (error) {
+        if (!(error instanceof LoaderError)) throw error;
+        failure("copy", name + suffix);
+      }
+    }
+  }
+  for (const message of failures) console.log(message);
+  console.log(`originals check: ${failures.size ? "FAIL" : partial ? "PARTIAL" : "PASS"}`);
+  if (failures.size || partial) process.exitCode = 1;
+}
+
+// Like scripts/pool.ts: inline values safely, then pass one read-only statement to wrangler.
+function sqlString(value: string) { return "'" + value.replace(/'/g, "''") + "'"; }
+function databaseRows<T>(env: Environment, sql: string): T[] {
+  const wrangler = process.env.LOAD_SCANS_WRANGLER ?? fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
+  try {
+    const output = execFileSync(process.execPath, [wrangler, "d1", "execute", `stillalone-${env}`, "--env", env, "--remote", "--json", "--command", sql], {
+      cwd: root, encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024, env: { ...process.env, WRANGLER_WRITE_LOGS: "false" },
+    });
+    const parsed = JSON.parse(output);
+    if (!Array.isArray(parsed) || parsed[0]?.success === false || !Array.isArray(parsed[0]?.results)) fail("D1 query failed");
+    return parsed[0].results;
+  } catch { fail("D1 query failed"); }
+}
+type Unit = { id: string; file: string; document: string; holder_page: number; scan_use: string; text_use: string; holder_url: string | null; scan_sha256: string | null };
+// JavaScript twin of readable in src/desk/leases.ts.
+function readable(unit: Unit) { return unit.text_use === "publish" && (unit.scan_use === "shown" || (unit.scan_use === "holder_link" && unit.holder_url !== null)); }
+async function readyStatus(options: Options, rows: Row[], main: string, api: string, endpoint: string) {
+  const projectValue = sqlString(options.project), projectPath = `projects/${options.project}.yaml`, prefix = `projects/${options.project}/`;
+  const query = <T>(sql: string) => databaseRows<T>(options.env, sql);
+  const state = query<{ state: string }>(`SELECT state FROM projects WHERE id = ${projectValue}`)[0]?.state ?? "none";
+  const cursor = query<{ commit: string | null }>('SELECT "commit" FROM registry_cursor WHERE id = 1')[0]?.commit ?? null;
+  const accepted = new Map(query<{ path: string; blob: string }>(`SELECT path, blob FROM registry_files WHERE path = ${sqlString(projectPath)} OR substr(path, 1, ${prefix.length}) = ${sqlString(prefix)} ORDER BY path`).map(row => [row.path, row.blob]));
+  const tree = new Map<string, string>();
+  for (const entry of git(options.checkout, "ls-tree", "-r", "-z", main, "--", projectPath, prefix).split("\0")) {
+    if (!entry) continue;
+    const match = /^(\d+) blob ([0-9a-f]+)\t([\s\S]+)$/.exec(entry);
+    if (match && (match[3] === projectPath || /^projects\/[^/]+\/[^/]+\.yaml$/.test(match[3]))) {
+      if (match[1] === "120000") fail("Symbolic link in page list path");
+      tree.set(match[3], match[2]);
+    }
+  }
+  const differs = [...new Set([projectPath, ...tree.keys(), ...accepted.keys()])].filter(path => !tree.has(path) || tree.get(path) !== accepted.get(path));
+  console.log(`state ${state}`);
+  console.log(`cursor ${cursor ?? "none"} main ${main} ${cursor === main ? "equal" : "behind"}`);
+  for (const path of differs) console.log(`differs ${path}`);
+  const last = query<{ action: string; at: number }>(`SELECT action, at FROM events WHERE kind = 'registry' AND collection = ${projectValue} AND action IN ('draft','approved','open','paused') ORDER BY id DESC LIMIT 1`)[0];
+  console.log(`last-state-change ${last?.action ?? "none"} ${last?.at ?? "none"}`);
+  // Each refusal carries its time, so a refusal older than the merge being checked can be told apart.
+  const refusals = query<{ path: string; reason: string; at: number }>(`SELECT detail ->> '$.path' AS path, detail ->> '$.reason' AS reason, at FROM events WHERE kind = 'registry' AND collection = ${projectValue} AND action = 'refused' ORDER BY id`);
+  for (const refusal of refusals) console.log(`refused ${refusal.path} ${refusal.reason} ${refusal.at}`);
+  if (!options.inventory && !options.pages) return;
+
+  const failures = new Set<string>();
+  const failure = (cause: string, name: string) => failures.add(`fail ${cause} ${name}`);
+  if (state !== "approved") failure("state", state);
+  if (cursor !== main) failure("cursor", cursor ?? "none");
+  for (const path of differs) failure("differs", path);
+  const acceptedLists = [...accepted.keys()].filter(path => path.startsWith(prefix) && path.endsWith(".yaml"));
+  const inventory = new Set(rows.map(row => row.file));
+  for (const row of rows) if (!accepted.has(listPath(options.project, row.file))) failure("missing-list", row.file);
+  for (const path of acceptedLists) if (!inventory.has(path.slice(prefix.length, -5))) failure("missing-row", path.slice(prefix.length, -5));
+
+  const files = query<{ id: string; cut_at: number | null }>(`SELECT id, cut_at FROM files WHERE collection = ${projectValue} ORDER BY id`);
+  const units = query<Unit>(`SELECT id, file, document, holder_page, scan_use, text_use, holder_url, scan_sha256 FROM units WHERE collection = ${projectValue} ORDER BY file, holder_page`);
+  const lists = new Map<string, PageList>();
+  const names = [...new Set([...acceptedLists.map(path => path.slice(prefix.length, -5)), ...files.map(file => file.id.slice(options.project.length + 1)), ...rows.map(row => row.file)])];
+  for (const name of names) {
+    if (options.project.indexOf("-") <= 0 || !publicationName(name) || name.includes("/") || names.some(other => other !== name && other.toLowerCase() === name.toLowerCase())) failure("path", name);
+  }
+  for (const path of acceptedLists) {
+    // Read the accepted blob, rather than an unaccepted edit in the working tree.
+    if (tree.get(path) !== accepted.get(path)) continue;
+    noSymlink(join(options.checkout, path));
+    const checked = validatePageList(path, git(options.checkout, "cat-file", "blob", accepted.get(path)!), null, true, { repository: repository(options.env) });
+    if (!checked.ok) { failure("differs", path); continue; }
+    lists.set(checked.value.file, checked.value);
+    if (checked.value.pages.some(page => effectivePage(checked.value, page).scan === "holder_link") && !holderLink(checked.value.holder_url)) failure("url", checked.value.file);
+  }
+  for (const unit of units) if (unit.scan_use === "holder_link" && !holderLink(unit.holder_url)) failure("url", unit.id.slice(options.project.length + 1));
+  for (const file of files) {
+    const pages = units.filter(unit => unit.file === file.id), name = file.id.slice(options.project.length + 1);
+    if (!pages.some(readable)) { console.log(`note no-readable-page ${name}`); continue; }
+    if (file.cut_at === null) failure("uncut", name);
+    if (pages.some(page => page.document === file.id + "/d000")) failure("d000", name);
+  }
+  for (const [name, list] of lists) {
+    const file = `${options.project}/${name}`, pages = units.filter(unit => unit.file === file);
+    if (!files.some(row => row.id === file) || pages.length !== list.page_count) failure("missing-list", name);
+  }
+  const documents = new Set(units.map(unit => unit.document));
+  for (const document of documents) {
+    const pages = units.filter(unit => unit.document === document);
+    if (pages.some(readable) && pages.some(unit => unit.text_use === "held")) console.log(`note mixed-document ${document}`);
+  }
+  const readableCount = units.filter(readable).length;
+  console.log(`pages physical=${units.length} held=${units.filter(unit => unit.text_use === "held").length} readable=${readableCount} documents=${documents.size}`);
+  if (!readableCount) failure("unreadable", options.project);
+
+  const shown = [...lists.values()].flatMap(list => list.pages.filter(page => effectivePage(list, page).scan === "shown").map(page => ({ file: list.file, page: page.page, fingerprint: page.sha256, readFingerprint: page.read_sha256 })));
+  if (state === "approved" && shown.length) {
+    if (options.env === "production" && !options.pages) fail(productionRefusal);
+    const client = await bucketClient(options, api, endpoint);
+    for (const page of shown) {
+      const stored = await head(client, objectUrl(options, endpoint, page.file, page.page));
+      if (!stored.exists || stored.fingerprint !== page.fingerprint) failure("scan", `${page.file}/${pageId(page.page)}`);
+      if (page.readFingerprint) {
+        const read = await head(client, objectUrl(options, endpoint, page.file, page.page) + ".read");
+        if (!read.exists || read.fingerprint !== page.readFingerprint) failure("read", `${page.file}/${pageId(page.page)}`);
+      }
+    }
+  }
+  for (const message of failures) console.log(message);
+  console.log(`opening check: ${failures.size ? "FAIL" : "PASS"}`);
+  if (failures.size) process.exitCode = 1;
 }
 
 async function run() {
-  const args = process.argv.slice(2);
-  const environments = args.flatMap((arg, i) => arg === "--env" ? [args[i + 1]] : arg.startsWith("--env=") ? [arg.slice(6)] : []);
-  if (environments.includes("production")) throw new Error("No production scan token exists before the launch rehearsal.");
-  if (environments.length !== 1 || environments[0] !== "staging") throw new Error("--env staging is required");
-
-  const { values: { project, file, url, index } } = parseArgs({ args, options: {
-    env: { type: "string" }, project: { type: "string" }, file: { type: "string" }, url: { type: "string" }, index: { type: "string" },
-  } });
-  if (!project || !/^[a-z0-9-]+$/.test(project)) throw new Error("--project must match [a-z0-9-]+");
-  if (!file || file.includes("/") || file === "." || file === "..") throw new Error("--file must be a single file reference");
-  if (!url || !["http:", "https:"].includes(new URL(url).protocol)) throw new Error("--url must be an HTTP(S) holder URL");
-  if (!index) throw new Error("--index is required");
-  const api = endpointOverride("LOAD_SCANS_CLOUDFLARE_API", "https://api.cloudflare.com/client/v4");
-  const endpoint = endpointOverride("LOAD_SCANS_R2_ENDPOINT", `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`);
-  const checkout = resolve(index);
-  checkCheckout(checkout);
-  const path = `projects/${project}/${file}.yaml`;
-  const destination = join(checkout, path);
-  for (const part of [join(checkout, "projects"), dirname(destination), destination]) {
-    if (lstatSync(part, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Symlink in page list path: ${part}`);
+  if (process.argv.slice(2).some(arg => arg === "--copies" || arg.startsWith("--copies="))) { await runCopies(process.argv.slice(2)); return; }
+  const start = performance.now(), options = argumentsForRun();
+  const { api, endpoint } = checkTarget(options);
+  const main = checkCheckout(options.checkout);
+  if (options.originalsCheck) {
+    try {
+      checkChanges(options, []);
+      await originalsCheck(options, main, api, endpoint);
+    } catch (error) {
+      if (!(error instanceof LoaderError)) throw error;
+      console.log(`fail input ${error.message}`);
+      console.log("originals check: FAIL");
+      process.exitCode = 1;
+    }
+    return;
   }
-
-  const start = performance.now();
-  const { validatePageList, effectivePage } = await import("../src/registry/validate.ts");
-  const { stringify } = await import("yaml");
-  let previous: PageList | null = null;
-  if (existsSync(destination)) {
-    const result = validatePageList(path, readFileSync(destination, "utf8"), null, true, context);
-    if (!result.ok) throw new Error(result.error);
-    previous = result.value;
-  }
-  const client = await stagingClient(api);
-  const response = await fetch(url, { redirect: "error" });
-  if (!response.ok) throw new Error(`Holder returned HTTP ${response.status}`);
-  const pdf = Buffer.from(await response.arrayBuffer());
-  const hash = sha256(pdf);
-  if (previous?.file_sha256 && previous.file_sha256 !== hash) {
-    throw new Error(`holder file changed: list ${previous.file_sha256}, downloaded ${hash}`);
-  }
-
+  const rows = inventoryRows(options);
+  checkChanges(options, rows);
+  if (options.ready) { await readyStatus(options, rows, main, api, endpoint); return; }
+  if (options.pages) { await recordLists(options, rows, api, endpoint); return; }
+  const plans = prepareLists(options, rows);
+  if (options.apply && options.env === "production" && plans.some(plan => plan.shown)) fail(productionRefusal);
   const dir = mkdtempSync(join(tmpdir(), "load-scans-"));
   try {
-    const source = join(dir, "holder.pdf");
-    writeFileSync(source, pdf);
-    const names = inspectImages(source, previous);
-    execFileSync("pdfimages", ["-j", "-png", source, join(dir, "p")]);
-    const list: PageList = { file, holder_url: url, file_sha256: hash, page_count: names.length,
-      scan: previous?.scan ?? "shown", text: previous?.text ?? "publish", pages: [] };
-    const entries = new Map(previous?.pages.map(entry => [entry.page, entry]));
-    const uploads = [];
-    for (const [i, name] of names.entries()) {
-      const page = i + 1;
-      const entry = { ...entries.get(page), page };
-      const body = readFileSync(join(dir, name));
-      const fingerprint = sha256(body);
-      if (effectivePage(list, entry).scan === "shown") {
-        entry.sha256 = fingerprint;
-        const key = `scans/${project}/${encodeURIComponent(file)}/p${String(page).padStart(3, "0")}`;
-        uploads.push({ page, url: `${endpoint}/${bucket}/${key}`, body, fingerprint,
-          contentType: name.endsWith(".jpg") ? "image/jpeg" : "image/png" });
-      }
-      list.pages.push(entry);
+    for (const plan of plans) {
+      const folder = join(dir, String(plan.row.number));
+      mkdirSync(folder);
+      await readSource(plan, options, folder);
     }
-    const yaml = stringify(list);
-    const checked = validatePageList(path, yaml, previous, true, context);
-    if (!checked.ok) throw new Error(checked.error);
-
-    let uploaded = 0, bytes = 0;
-    for (const image of uploads) {
-      const head = await client.fetch(image.url, { method: "HEAD", redirect: "error" });
-      if (head.status === 200) {
-        const stored = head.headers.get("x-amz-meta-sha256");
-        if (stored !== image.fingerprint) {
-          throw new Error(`page ${image.page}: stored ${stored ?? "(missing sha256)"}, extracted ${image.fingerprint}`);
-        }
-        continue;
-      }
-      if (head.status !== 404) throw new Error(`page ${image.page}: HEAD returned HTTP ${head.status}`);
-      const put = await client.fetch(image.url, { method: "PUT", redirect: "error", body: image.body,
-        headers: { "If-None-Match": "*", "Content-Type": image.contentType, "x-amz-meta-sha256": image.fingerprint } });
-      if (!put.ok) throw new Error(`page ${image.page}: PUT returned HTTP ${put.status}`);
-      uploaded++;
-      bytes += image.body.length;
-    }
-
-    mkdirSync(dirname(destination), { recursive: true });
-    const pending = destination + "." + randomUUID();
-    try {
-      writeFileSync(pending, yaml, { flag: "wx" });
-      renameSync(pending, destination);
-    } finally {
-      rmSync(pending, { force: true });
-    }
-    console.log(`pages=${names.length} bytes=${bytes} uploaded=${uploaded} skipped=${uploads.length - uploaded} seconds=${((performance.now() - start) / 1000).toFixed(2)}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    for (const plan of plans) finishList(plan, options);
+    renderChecks(plans, options);
+    const client = options.apply && plans.some(plan => plan.images.length > 0) ? await stagingClient(api) : null;
+    await displayCopies(plans, options, dir, client, endpoint);
+    for (const plan of plans) finishList(plan, options);
+    printPlan(plans);
+    if (!options.apply) return;
+    await applyPlans(plans, options, client, endpoint, start);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-
-try {
-  await run();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
+if (import.meta.main) {
+  try { await run(); }
+  catch (error) {
+    console.error(error instanceof LoaderError ? error.message : "Could not complete scan loading");
+    process.exitCode = 1;
+  }
 }

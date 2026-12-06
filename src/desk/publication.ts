@@ -130,11 +130,28 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
       .sort((a, b) => a.first - b.first);
     const retired = unique(history.flatMap(c => c.retired.map(last)).filter(id => id !== "d000"))
       .sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+    let withdrawals: { document: string; pages: string; date: string; revision: number }[];
+    try {
+      const result = await db.prepare(`SELECT document, pages, date, revision FROM withdrawals
+        WHERE document IN (SELECT DISTINCT document FROM units WHERE file = ?)
+        ORDER BY at, document`).bind(file).all<{ document: string; pages: string; date: string; revision: number }>();
+      if (!result.success) evidence();
+      withdrawals = result.results;
+    } catch { evidence(); }
+    const withdrawnPages = new Set<string>();
+    const marks = withdrawals.map(row => {
+      const pages: unknown = JSON.parse(row.pages);
+      if (!Array.isArray(pages) || pages.some(page => typeof page !== "string")) evidence();
+      for (const page of pages) withdrawnPages.add(page);
+      // The archive's own day, not the merge time: marks.ts needs the entry unchanged.
+      return { document: last(row.document), pages: pages.map(last), date: row.date, revision: row.revision };
+    });
     const fileYaml = {
       file, registry: { repository: repositoryFor(env.ENVIRONMENT), path, commit: registry.commit, blob: registry.blob },
       pages: filePages.map(page => ({ page: last(page.id), position: page.holder_page, scan: page.scan_use,
         address: page.scan_use === "shown" ? "scans/" + page.id : page.scan_use === "holder_link" ? page.holder_url : null,
-        sha256: page.scan_sha256, text: page.text_use })), cut, retired,
+        sha256: page.scan_sha256, text: withdrawnPages.has(page.id) ? "withdrawn" : page.text_use })), cut, retired,
+      ...(marks.length ? { withdrawals: marks } : {}),
     };
 
     const people = new Map<string, Person>();
@@ -225,7 +242,7 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
         for (const slot of slots) {
           ids.push(await reader({ ...slot, effort: null }));
           if (!translations.has(slot.event)) {
-            const value = await readTranslation(db, env.SCANS, slot.event);
+            const value = await readTranslation(db, env.SCANS, slot.event, round.id, slot === arbiter ? "arbitration" : "translation");
             if (value === null) evidence();
             translations.set(slot.event, value);
           }
@@ -295,8 +312,9 @@ export function archiveFor(environment: string): string {
   throw new Error("unknown environment");
 }
 
-const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
-type PublisherEnvironment = Environment & { GITHUB_APP_KEY: string };
+export const signOff = "Signed-off-by: estantef <2853530+fredestante@users.noreply.github.com>";
+type PublisherEnvironment = Environment & { GITHUB_APP_KEY: string; PUBLICATION_PAUSED?: string };
+export type ArchiveFile = { path: string } & ({ bytes: Uint8Array } | { blob: string });
 type StoredFiles = Record<string, { blob: string; sha256: string }>;
 type Publication = {
   document: string; revision: number; file: string; repository: string; branch: string;
@@ -305,7 +323,7 @@ type Publication = {
 };
 type Pull = {
   number: number; state: "open" | "closed"; merged: boolean; merge_commit_sha: string | null;
-  head: { sha: string }; base: { ref: string; repo: { full_name: string } };
+  head: { sha: string; ref: string | null; repo: string | null }; base: { ref: string; repo: { full_name: string } };
 };
 class GitHubRefusal extends Error {}
 const replyError = () => new Error("Archive GitHub reply");
@@ -329,9 +347,13 @@ function parsePull(value: unknown): Pull {
   const data = object(value);
   if ((data.state !== "open" && data.state !== "closed") || typeof data.merged !== "boolean"
     || (data.merged && (typeof data.merge_commit_sha !== "string" || !data.merge_commit_sha))) throw replyError();
+  const head = object(data.head);
+  const repo = head.repo && typeof head.repo === "object" && !Array.isArray(head.repo)
+    ? (head.repo as Record<string, unknown>).full_name : null;
   return { number: pullNumber(data.number), state: data.state, merged: data.merged,
     merge_commit_sha: data.merged ? nonempty(data.merge_commit_sha) : null,
-    head: { sha: nonempty(object(data.head).sha) },
+    head: { sha: nonempty(head.sha), ref: typeof head.ref === "string" && head.ref.length ? head.ref : null,
+      repo: typeof repo === "string" && repo.length ? repo : null },
     base: { ref: nonempty(object(data.base).ref), repo: { full_name: nonempty(object(object(data.base).repo).full_name) } } };
 }
 function rateLimit(response: Response) {
@@ -343,10 +365,10 @@ function rateLimit(response: Response) {
 }
 
 // One client and one installation token belong to a tick. Only content writes are paced.
-async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, delay: number) {
+export async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch = fetch, delay = 1000) {
   const repository = archiveFor(env.ENVIRONMENT);
   const tokenFetch: typeof fetch = async (input, init) => rateLimit(await fetchFn(input, init));
-  const token = await installationToken(env, repository, { contents: "write", pull_requests: "write" }, "Archive", tokenFetch);
+  const token = await installationToken(env, repository, { contents: "write", pull_requests: "write", actions: "read" }, "Archive", tokenFetch);
   const prefix = `https://api.github.com/repos/${repository}/`;
   const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
     "User-Agent": "stillalone-publisher", Authorization: "Bearer " + token, "Content-Type": "application/json" };
@@ -391,6 +413,38 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
     return { pr: pullNumber(data.number), head: nonempty(object(data.head).sha) };
   };
   const getPull = async (pr: number) => parsePull(await request("GET", "pulls/" + pr));
+  const verifierRun = async (head: string) => {
+    const value = object(await request("GET", "actions/workflows/verify.yml/runs?head_sha=" + encodeURIComponent(head) + "&event=pull_request"));
+    if (!Array.isArray(value.workflow_runs)) throw replyError();
+    const runs = value.workflow_runs.map(item => {
+      const run = object(item);
+      if (!Number.isSafeInteger(run.id) || typeof run.status !== "string"
+        || (run.conclusion !== null && typeof run.conclusion !== "string")) throw replyError();
+      return { id: run.id as number, status: run.status, conclusion: run.conclusion, mine: run.head_sha === head && run.event === "pull_request" };
+    });
+    // The query filters are GitHub's; a run of another head or event never counts even if they are ignored.
+    return runs.filter(run => run.mine).sort((a, b) => b.id - a.id)[0] ?? null;
+  };
+  const brings = async (head: string, files: StoredFiles) => {
+    const value = object(await request("GET", "compare/main..." + encodeURIComponent(head)));
+    if (!Number.isSafeInteger(value.ahead_by) || (value.ahead_by as number) < 0
+      || !Array.isArray(value.commits) || !Array.isArray(value.files)) throw replyError();
+    const commits = value.commits.map(item => nonempty(object(item).sha));
+    const entries = value.files.map(item => {
+      const entry = object(item);
+      return { path: nonempty(entry.filename), status: nonempty(entry.status), sha: nonempty(entry.sha) };
+    });
+    if (value.ahead_by !== 1 || commits.length !== 1 || commits[0] !== head) return false;
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (!Object.hasOwn(files, entry.path) || seen.has(entry.path) || entry.sha !== files[entry.path].blob
+        || (last(entry.path) === "file.yaml" ? !["added", "modified"].includes(entry.status) : entry.status !== "added")) return false;
+      seen.add(entry.path);
+    }
+    return Object.keys(files).every(path => last(path) === "file.yaml" || seen.has(path));
+  };
+  const merge = (pr: number, head: string, title: string) => request("PUT", "pulls/" + pr + "/merge",
+    { merge_method: "merge", sha: head, commit_title: title, commit_message: signOff }, [405, 409]);
   const close = async (pr: number) => {
     const value = await request("PATCH", "pulls/" + pr, { state: "closed" }, [422]);
     // The close can race a merge. Always read again if the close reports it merged.
@@ -426,6 +480,9 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
       + `Verify: ${codeSpan("node scripts/verify.ts '" + (folder + "/" + last(bundle.document)).replace(/'/g, "'\\''") + "'")}\n\n`
       + `Still Alone, ${codeSpan(bundle.document)}, https://github.com/${repository}/tree/${head}/${folder.split("/").map(encodeURIComponent).join("/")}, `
       + "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), first publication (revision 1)";
+    return openPull(branch, head, since, title, body);
+  }
+  async function openPull(branch: string, head: string, since: number, title: string, body: string) {
     const value = await request("POST", "pulls", { head: branch, base: "main", title, body }, [422], true);
     if (value === 422) {
       const existing = await find(branch, since);
@@ -435,25 +492,58 @@ async function archiveClient(env: PublisherEnvironment, fetchFn: typeof fetch, d
     const data = object(value);
     return { pr: pullNumber(data.number), head: nonempty(object(data.head).sha) };
   }
-  async function create(bundle: Bundle, since: number) {
+  async function blob(bytes: Uint8Array): Promise<string> {
+    const content = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+    return nonempty(object(await request("POST", "git/blobs", { content, encoding: "base64" }, [], true)).sha);
+  }
+  async function createCommit(files: ArchiveFile[], branch: string, message: string): Promise<string> {
     const base = (await ref("main"))!;
     const baseTree = nonempty(object(object(await request("GET", "git/commits/" + base)).tree).sha);
     const tree = nonempty(object(await request("POST", "git/trees", { base_tree: baseTree,
-      tree: bundle.files.map(f => ({ path: f.path, mode: "100644", type: "blob", content: new TextDecoder().decode(f.bytes) })),
+      tree: files.map(f => ({ path: f.path, mode: "100644", type: "blob", ...("bytes" in f
+        ? { content: new TextDecoder("utf-8", { ignoreBOM: true, fatal: false }).decode(f.bytes) } : { sha: f.blob }) })),
     }, [], true)).sha);
-    const title = `Publish ${bundle.document} (revision 1)`;
-    const message = `${title}\n\n${bundle.pages.length} pages of ${bundle.collection}.\n\n`
-      + bundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") + signOff;
     let head = nonempty(object(await request("POST", "git/commits", { tree, parents: [base], message }, [], true)).sha);
-    const reference = await request("POST", "git/refs", { ref: "refs/heads/" + bundle.branch, sha: head }, [422], true);
+    const reference = await request("POST", "git/refs", { ref: "refs/heads/" + branch, sha: head }, [422], true);
     if (reference === 422) {
-      const existing = await ref(bundle.branch, true);
+      const existing = await ref(branch, true);
       if (existing === null) throw new GitHubRefusal();
       head = existing;
     } else head = nonempty(object(object(reference).object).sha);
+    return head;
+  }
+  async function create(bundle: Bundle, since: number) {
+    const title = `Publish ${bundle.document} (revision 1)`;
+    const message = `${title}\n\n${bundle.pages.length} pages of ${bundle.collection}.\n\n`
+      + bundle.credits.map(h => `Co-authored-by: ${h} <${h}@users.noreply.stillalone.org>\n`).join("") + signOff;
+    const head = await createCommit(bundle.files, bundle.branch, message);
     return open(bundle, bundle.branch, head, since);
   }
-  return { find, ref, getPull, close, landedFiles, open, create };
+  return { find, ref, getPull, verifierRun, brings, merge, close, landedFiles, open, create, blob, createCommit, openPull };
+}
+
+// Callers own the tick's merge budget. Reserve it only at the merge call; an
+// uncertain reply keeps it reserved, while 405/409 explicitly release it.
+export async function mergeVerified(
+  github: Awaited<ReturnType<typeof archiveClient>>, repository: string, pull: Pull,
+  row: { pr: number; head: string | null; branch: string | null; opened_at: number; files: StoredFiles },
+  at: number, title: string, useMerge: (used: boolean) => void,
+): Promise<"merged" | "waiting"> {
+  if (pull.head.sha !== row.head || pull.head.ref !== row.branch || pull.head.repo !== repository
+    || pull.base.repo.full_name !== repository || pull.base.ref !== "main") throw new Error("Archive head moved");
+  const run = await github.verifierRun(row.head);
+  if (run === null || run.status !== "completed") {
+    if (at - row.opened_at > 3600) throw new Error("Verify archive missing");
+    return "waiting";
+  }
+  if (run.conclusion !== "success") throw new Error("Verify archive failed");
+  if (!await github.brings(row.head, row.files)) throw new Error("Archive head moved");
+  useMerge(true);
+  const result = await github.merge(row.pr, row.head, title);
+  if (result === 405 || result === 409) {
+    useMerge(false); throw new Error(`Archive GitHub HTTP ${result}`);
+  }
+  return "merged";
 }
 
 // Existing publications survive a cleared cut and a paused project.
@@ -476,22 +566,24 @@ function readFiles(row: Publication): StoredFiles {
 }
 const fixedPublicationError = (error: unknown): Error => {
   const message = error instanceof Error ? error.message : "";
-  return new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Unknown archive repository|Archive GitHub reply|rate limited|registry stale|not ready|unknown environment|publication failed)( \(document [0-9a-f]{16}\))?$/.test(message)
+  return new Error(/^(Archive GitHub HTTP [1-5][0-9]{2}|Invalid installation token response|Missing installation token|Unknown archive repository|Archive GitHub reply|Verify archive failed|Verify archive missing|Archive head moved|rate limited|registry stale|not ready|unknown environment|publication failed)( \(document [0-9a-f]{16}\))?$/.test(message)
     ? message : "publication failed");
 };
 
 export async function publish(env: PublisherEnvironment, at: number, fetchFn = fetch, delay = 1000): Promise<number> {
+  const paused = !!env.PUBLICATION_PAUSED;
   try {
     const db = env.DB, repository = archiveFor(env.ENVIRONMENT);
     const { results: live } = await db.prepare(`SELECT * FROM publications INDEXED BY publications_live
-      WHERE state IN ('opening', 'open') AND repository = ? ORDER BY checked_at NULLS FIRST LIMIT 10`).bind(repository).all<Publication>();
-    const nextCandidate = await candidate(db);
+      WHERE state IN ('opening', 'open')${paused ? " AND state = 'open'" : ""} AND repository = ? ORDER BY checked_at NULLS FIRST LIMIT 10`).bind(repository).all<Publication>();
+    const nextCandidate = paused ? null : await candidate(db);
     if (!live.length && !nextCandidate) return 0;
     const registry = await db.prepare("SELECT last_success FROM job_runs WHERE job = 'registry'").first<number>("last_success");
     if (registry !== at) throw new Error("registry stale");
     let clientPromise: ReturnType<typeof archiveClient> | undefined;
     const client = () => clientPromise ??= archiveClient(env, fetchFn, delay);
     let creationUsed = false;
+    let mergeUsed = false;
     let firstError: Error | undefined;
     const changed = new Set<string>();
     async function update(row: Publication, state: string, reason: string | null = null, landed: string | null = null) {
@@ -545,7 +637,15 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
       if (row.pr === null) throw replyError();
       let pull = await github.getPull(row.pr);
       if (pull.state === "open" && !pull.merged) {
-        if (await stillPublishable(db, row.document)) return;
+        if (await stillPublishable(db, row.document)) {
+          if (paused || mergeUsed) return;
+          await mergeVerified(github, repository, pull, {
+            ...row, pr: row.pr,
+            // Validate stored files only after the head and verifier guards, as before.
+            get files() { return readFiles(row); },
+          }, at, `Publish ${row.document} (revision 1) (#${row.pr})`, used => { mergeUsed = used; });
+          return;
+        }
         pull = await github.close(row.pr);
         if (!pull.merged) { await update(row, "withdrawn", "ineligible"); return; }
       }
@@ -617,7 +717,7 @@ export async function publish(env: PublisherEnvironment, at: number, fetchFn = f
         }
       }
     }
-    if (!creationUsed) {
+    if (!paused && !creationUsed) {
       let document: string | undefined;
       try {
         // A confirmation above may have released the next document of the same file.

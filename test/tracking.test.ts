@@ -99,13 +99,26 @@ const reviewedRoutes = [
   ["ALL /agents/*", "Agents middleware; JSON or text only."],
   ["ALL /desk/*", "Desk middleware; JSON only."],
   ["ALL /desk/*", "Desk JSON not-found catch-all."],
-  ["ALL /review/*", "Review sign-in middleware; the Review pages have fixed paths and GA4 gets only the path."],
+  ["ALL /review/*", "Review optional-person middleware; signed-out pages serve public counts, made-up practice lines and published readings and scans, with no secret link, key or email. Paths are fixed and GA4 gets only the path. Science evidence needs an independent signed-in person and is excluded from measurement; no secret link or email is served."],
+  ["GET /:handle{@[A-Za-z0-9_]+}", "Public profile; no secret link or email."],
+  ["GET /:handle{@[A-Za-z0-9_]+}/card-square.svg", "Public profile card download; no secret link or email."],
+  ["GET /:handle{@[A-Za-z0-9_]+}/card-wide.svg", "Public profile card download; no secret link or email."],
+  ["GET /archive/:project", "Public archive collection page; no secret link or email."],
+  ["GET /archive/:project/:file", "Public archive file page; no secret link or email."],
+  ["GET /archive/:project/:file/:document", "Public document metadata and published text only; no reading, reader or proof before publication and no secret link or email."],
+  ["GET /archive/:project/:file/:page/:line", "Public archive line address; no secret link or email."],
+  ["GET /archive/_scan", "Page and small display copies of scans the registry lets the site show; signed-in only on staging, with no secret link or email."],
   ["GET /benchmark/chart/:file", "An SVG or the HTML 404, which sends no path."],
+  ["GET /join/:token", "Only sets the invite cookie and redirects to /join; it renders no page, so no measurement loader runs on it."],
+  ["GET /team/:id", "Public team page: team name, description, member handles and published points; no secret link, key or email."],
+  ["GET /work/:id", "Public checking log; answers appear only after publication. Excluded from measurement by D-12."],
+  ["GET /work/:id/frame", "Published permitted checking images, verified against stored SHA metadata. Excluded from measurement."],
+  ["GET /review/science/:project/:item", "Stored checking evidence for an independent signed-in person, or a refusal or private receipt. No secret link or email; excluded from measurement."],
 ];
 
 function routesForReview(routes: { method: string; path: string }[]): string[] {
   return routes.filter(route =>
-    (route.method === "GET" || route.method === "ALL") && /[:*]/.test(route.path)
+    (route.method === "GET" || route.method === "ALL") && (/[:*]/.test(route.path) || route.path === "/archive/_scan")
     && eligiblePath(route.path),
   ).map(route => route.method + " " + route.path).sort();
 }
@@ -677,10 +690,12 @@ describe("row 33: tracking and consent", () => {
     await expectNotice(await response.text(), ["analytics", "recordings"], path);
   });
 
-  it("Secret-link pages and things that are not pages get nothing", async () => {
+  // mutation: remove /contests from eligiblePath's named exclusions.
+  it("Secret-link pages contests and things that are not pages get nothing", async () => {
     const paths = [
       "/l/abc", "/%6C/abc", "/l/", "/pair?t=abc", "/pair/approve", "/pair/approve?link=expired", "/agents/me", "/desk/scan",
       "/benchmark/chart/pairs.svg", "/health", "/agents.txt", "/auth/github/callback",
+      "/contests", "/contests/radio-fixture?author=80001&page=2", "/contests/radio-fixture/chart/round-001.svg",
     ];
     async function expectNothing(response: Response, label: string) {
       const body = await response.text();
@@ -817,6 +832,23 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
+  it("The signed-in header's points and account menu are masked from recordings", async () => {
+    const env = trackingEnv();
+    const { cookie } = await signedInPerson(env, { handle: "masked_one" });
+    for (const path of ["/roadmap", "/rankings", "/dashboard"]) {
+      const html = await (await app.request(origin + path, { headers: { Cookie: cookie + "; " + grantedBoth } }, env)).text();
+      const marked: string[] = [];
+      await new HTMLRewriter().on("header .pts, header details.me, header .me-line", { element(el) {
+        marked.push(el.tagName + ":" + el.hasAttribute("data-private"));
+      } }).transform(new Response(html)).text();
+      expect(marked, path).toEqual(["span:true", "details:true", "div:true"]);
+      const header = (html.match(/<header[\s\S]*?<\/header>/) ?? [""])[0];
+      const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
+        .transform(new Response(header)).text();
+      expect(masked, path).not.toMatch(/masked_one| pts</);
+    }
+  });
+
   it("Signed-out /agent-setup with test IDs is private and keeps no-store", async () => {
     const response = await get("/agent-setup");
     expect(response.status).toBe(200);
@@ -840,7 +872,7 @@ describe("row 33: tracking and consent", () => {
     for (const cookie of [undefined, grantedBoth]) {
       for (const path of ["/", "/roadmap", "/benchmark", "/sign-in", "/no-such-page"]) {
         const response = await get(path, cookie, { ga4: "", clarity: "" });
-        if (path === "/") expect(response.headers.get("Cache-Control")).toBeNull();
+        if (path === "/") expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
         const body = await response.text();
         expect(body, path).not.toContain('class="consent"');
         expect(await consentNotices(body), path).toHaveLength(0);
@@ -852,8 +884,16 @@ describe("row 33: tracking and consent", () => {
   it("A route with a parameter must be left out or reviewed", () => {
     expect(app.routes.some(route => route.method === "GET" && route.path === "/l/:token")).toBe(true);
     expect(eligiblePath("/l/:token")).toBe(false);
+    expect(eligiblePath("/archive")).toBe(true);
+    expect(routesForReview([{ method: "GET", path: "/archive" }])).toEqual([]);
     expect(routesForReview([{ method: "GET", path: "/l/:token" }])).toEqual([]);
-    const reviewed = reviewedRoutes.map(([registration]) => registration);
+    // D-13 excludes contests by name: author selection and a session's own history must send nothing.
+    // Excluded registrations do not enter reviewedRoutes, which lists only measurement-eligible routes.
+    const contests = app.routes.filter(route => route.method === "GET" && route.path.startsWith("/contests/:"));
+    expect(contests).toHaveLength(2);
+    for (const route of contests) expect(eligiblePath(route.path), route.path).toBe(false);
+    expect(routesForReview(contests)).toEqual([]);
+    const reviewed = reviewedRoutes.filter(([registration]) => eligiblePath(registration.slice(registration.indexOf(" ") + 1))).map(([registration]) => registration);
     expect(routesForReview(app.routes)).toEqual(reviewed);
     for (const extra of [
       new Hono().get("/agents/*", c => c.html("<html><body>x</body></html>")),
@@ -1239,4 +1279,33 @@ describe("row 33: tracking and consent", () => {
     page.fire("visibilitychange");
     expect(page.window.location.reload).toHaveBeenCalledTimes(2);
   });
+});
+
+async function scienceMeasurement(path: string) {
+  const site = new Hono<any>();
+  site.use("*", measurement);
+  site.get("*", c => c.html("<!DOCTYPE html><html><body><main>Sample</main></body></html>"));
+  return (await site.request(origin + path, { headers: { Cookie: grantedBoth } }, trackingEnv())).text();
+}
+it("Project page visit", async () => {
+  for (const path of ["/work/solar-images", "/work/ships/log"]) {
+    expect(eligiblePath(path)).toBe(false);
+    const html = await scienceMeasurement(path);
+    expect(html).not.toContain(measureSrc);
+    expect(await consentNotices(html)).toHaveLength(0);
+  }
+});
+it("Science item and frame pages have no measurement after consent", async () => {
+  for (const path of ["/review/science/ships/entry-1", "/review/science/frame?item=entry-1&n=0"]) {
+    expect(eligiblePath(new URL(path, origin).pathname)).toBe(false);
+    const html = await scienceMeasurement(path);
+    expect(html).not.toContain(measureSrc);
+    expect(await consentNotices(html)).toHaveLength(0);
+  }
+});
+it("Work and Science decisions index pages stay measured", async () => {
+  for (const path of ["/work", "/review/science"]) {
+    expect(eligiblePath(path)).toBe(true);
+    expect(await scienceMeasurement(path)).toContain(measureSrc);
+  }
 });

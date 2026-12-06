@@ -46,7 +46,7 @@ function commitList(data: Commit[]) {
 }
 
 export async function installationToken(env: GitHubEnv, repository: string,
-  permissions: { contents: "read" | "write"; pull_requests?: "read" | "write" },
+  permissions: { contents: "read" | "write"; pull_requests?: "read" | "write"; actions?: "read" },
   label: "Registry" | "Archive", fetchFn = fetch) {
   if (!repository.startsWith("stillaloneorg/")) throw new Error("Unknown archive repository");
   const headers = {
@@ -68,8 +68,7 @@ export async function installationToken(env: GitHubEnv, repository: string,
   return token;
 }
 
-export async function registryClient(env: GitHubEnv, fetchFn = fetch) {
-  const repository = repositoryFor(env.ENVIRONMENT);
+export async function registryClient(env: GitHubEnv, { repository, folder }: { repository: string; folder: string }, fetchFn = fetch) {
   const headers = {
     Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "stillalone-registry",
   };
@@ -102,6 +101,8 @@ export async function registryClient(env: GitHubEnv, fetchFn = fetch) {
 
   return {
     repository,
+    // The contest reader shares this authenticated, read-only transport.
+    read,
     async head() {
       const data = await (await read("git/ref/heads/main")).json<{ object: { sha: string; type: string } }>();
       if (data.object?.type !== "commit" || !nonempty(data.object.sha)) throw new Error("Invalid main ref");
@@ -137,12 +138,12 @@ export async function registryClient(env: GitHubEnv, fetchFn = fetch) {
       }
     },
     async projectsTree(commit: string) {
-      return (await tree(commit, false)).find(e => e.path === "projects" && e.type === "tree")?.sha ?? null;
+      return (await tree(commit, false)).find(e => e.path === folder && e.type === "tree")?.sha ?? null;
     },
     async files(sha: string | null) {
       const files = new Map<string, string>();
       if (sha !== null) {
-        for (const e of await tree(sha, true)) if (e.type === "blob") files.set("projects/" + e.path, e.sha);
+        for (const e of await tree(sha, true)) if (e.type === "blob") files.set(folder + "/" + e.path, e.sha);
       }
       return files;
     },

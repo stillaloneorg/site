@@ -59,12 +59,13 @@ export function dueBlocks(previous: Previous[], current: Block[]) {
   return { due, carried };
 }
 
-export async function readTranslation(db: D1Database, scans: R2Bucket, event: number): Promise<Translation[] | null> {
+export async function readTranslation(db: D1Database, scans: R2Bucket, event: number, round: string,
+  action: "translation" | "arbitration"): Promise<Translation[] | null> {
   const row = await db.prepare(`SELECT s.detail ->> '$.texts' AS object, s.detail -> '$.passages' AS passages
     FROM events w JOIN events s ON s.kind = 'lease' AND s.action = 'submitted'
       AND s.idem_key = substr(w.idem_key, length('attempt:') + 1) || ':ended'
-    WHERE w.id = ? AND w.kind = 'work' AND w.action IN ('translation', 'arbitration')
-      AND w.idem_key LIKE 'attempt:%'`).bind(event).first<{ object: string; passages: string }>();
+    WHERE w.id = ? AND w.kind = 'work' AND w.ref = ? AND w.action = ?
+      AND w.idem_key LIKE 'attempt:%'`).bind(event, round, action).first<{ object: string; passages: string }>();
   if (!row?.object) return null;
   try {
     const body = await scans.get(row.object);
@@ -144,7 +145,7 @@ export async function englishDocument(db: D1Database, scans: R2Bucket, document:
       if (!source || source.document !== document) throw new Error(round);
       const slots = [];
       for (const [index, event] of [pinned.translation_a, pinned.translation_b, pinned.arbitration].entries()) {
-        const texts = event === null ? null : await readTranslation(db, scans, event);
+        const texts = event === null ? null : await readTranslation(db, scans, event, round, index === 2 ? "arbitration" : "translation");
         const row = await db.prepare(`SELECT w.id AS event, w.agent, w.family, w.model, w.person,
             s.detail ->> '$.texts' AS object, s.detail ->> '$.passages' AS hashes
           FROM events w JOIN events s ON s.kind = 'lease' AND s.action = 'submitted'
@@ -204,7 +205,7 @@ export const englishSourceUnchanged = unchangedPages("e.pages");
 const slot = `CASE WHEN e.translation_a IS NOT NULL AND e.translation_b IS NOT NULL THEN 'arbiter'
   WHEN e.translation_a IS NULL THEN 'a' ELSE 'b' END`;
 const slotAllowed = `CASE WHEN e.translation_a IS NOT NULL AND e.translation_b IS NOT NULL
-    THEN a.family <> e.a_family AND a.family <> e.b_family
+    THEN e.translation_a <> e.translation_b AND a.family <> e.a_family AND a.family <> e.b_family
   WHEN e.translation_a IS NULL THEN 1
   ELSE e.translation_b IS NULL AND a.family <> e.a_family AND a.owner <> e.a_owner END`;
 
@@ -294,8 +295,8 @@ export async function englishPassages(db: D1Database, scans: R2Bucket, source: s
   const original = await readSource(scans, source);
   if (!original) throw new Error(round);
   if (slot !== "arbiter") return original.passages.map(({ id, text }) => ({ id, text }));
-  const a = translationA === null ? null : await readTranslation(db, scans, translationA);
-  const b = translationB === null ? null : await readTranslation(db, scans, translationB);
+  const a = translationA === null ? null : await readTranslation(db, scans, translationA, round, "translation");
+  const b = translationB === null ? null : await readTranslation(db, scans, translationB, round, "translation");
   if (!a || !b) throw new Error(round);
   const left = new Map(a.map(p => [p.id, p.text])), right = new Map(b.map(p => [p.id, p.text]));
   if (a.length !== original.passages.length || b.length !== original.passages.length
@@ -317,7 +318,8 @@ function englishSendFailure() {
   WHEN NOT (CASE ${sendSlot}
     WHEN 'a' THEN e.translation_a IS NULL AND e.arbitration IS NULL
     WHEN 'b' THEN e.translation_a IS NOT NULL AND e.translation_b IS NULL AND e.arbitration IS NULL
-    WHEN 'arbiter' THEN e.translation_a IS NOT NULL AND e.translation_b IS NOT NULL AND e.arbitration IS NULL
+    WHEN 'arbiter' THEN e.translation_a IS NOT NULL AND e.translation_b IS NOT NULL
+      AND e.translation_a <> e.translation_b AND e.arbitration IS NULL
     ELSE 0 END) THEN 'slot_taken'
   WHEN ${sendSlot} = 'b' AND (a.owner <> e.a_owner) IS NOT TRUE THEN 'same_owner'
   WHEN (${sendSlot} = 'b' AND (a.family <> e.a_family) IS NOT TRUE)
