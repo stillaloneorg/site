@@ -6,7 +6,7 @@ import { write } from "../desk/write";
 import type { ScienceBatch, ScienceFrame, ScienceImage } from "./batch";
 import { afterFourth, afterThird, afterTwo, topTierSql } from "./rule";
 
-export type ScienceChoice = { collection: string; item: string; slot: "a" | "b" | "c" | "d" };
+export type ScienceChoice = { collection: string; item: string; slot: "a" | "b" | "c" | "d"; opened_at?: number };
 type Packet = Pick<ScienceBatch, "question" | "results" | "tests" | "source"> & {
   ref: string; date: string; limitations?: string; text?: string; context?: string;
   frames?: ScienceFrame[]; known_objects?: string[]; image?: ScienceImage;
@@ -35,7 +35,7 @@ function notReturned(document: string, agent: string) {
 // reads none (review F1). A named project seeks its own partial index (project first); {} walks the
 // site-wide one.
 export function scienceChoiceSql(slot: ScienceChoice["slot"], named: boolean) {
-  return `SELECT i.project AS collection, i.id AS item, '${slot}' AS slot
+  return `SELECT i.project AS collection, i.id AS item, '${slot}' AS slot${slot === "c" ? ", (SELECT at FROM events WHERE id = i.b_event) AS opened_at" : ""}
     FROM science_items i INDEXED BY science_items_${slot}${named ? "_project" : ""} JOIN projects j ON j.id = i.project
     JOIN agents a ON a.id = ?3 JOIN people p ON p.id = a.owner
     WHERE j.kind = 'checking' AND j.state = 'open' AND ${named ? "i.project = ?2" : "?2 IS NULL"}

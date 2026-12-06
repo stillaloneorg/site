@@ -9,7 +9,7 @@ import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
 import { ReportDialog } from "../src/removals/report";
 import { eligiblePath } from "../src/tracking/consent";
-import { db, fileRow, fooFighter, rows as deskRows } from "./desk-fixtures";
+import { db, fileRow, fooFighter, rows as deskRows, thirdChecked } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
 import { translationFixtures } from "./translation-fixtures";
@@ -76,6 +76,7 @@ async function offeredScan() {
       result: "passed_checks", comparison: i ? { reading: first, items: compare(readings[0], readings[1]).open } : undefined });
     first = reading.id;
   }
+  await thirdChecked(page);
   const reviewer = await signedInPerson(env, { handle: "kite_reviewer", email: "reviewer@example.org" });
   return { env, cookie: reviewer.cookie, page, file, reference: file + " · d003 · p007" };
 }

@@ -9,7 +9,7 @@ import {
   buildBoards, clearKept, leader, normaliseHandle, openedKinds, placing, readBoards,
   type Board, type BoardId, type Kind, type Scope,
 } from "../src/rankings/board";
-import { fooFighter, db, first, page, second } from "./desk-fixtures";
+import { fooFighter, db, first, page, second, thirdChecked } from "./desk-fixtures";
 import { countingDb, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const december = Date.UTC(2026, 11, 1) / 1000;
@@ -18,7 +18,7 @@ const choice = { period: "month", collection: null, at } as const;
 const people: Scope = { view: "people", period: "month", collection: null };
 const teams: Scope = { ...people, view: "teams" };
 const everyKind: Kind[] = [
-  "reading", "settling", "translation", "arbitration", "bilingual_passage",
+  "reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check",
   "check", "science_decision", "dispute_review", "dispute_accepted",
 ];
 
@@ -58,7 +58,9 @@ async function readers(teamA: string | null = null, teamB: string | null = null)
   await page();
 }
 
-function settle(line: string, person: string, time = at) {
+async function settle(line: string, person: string, time = at) {
+  const unit = await db.prepare("SELECT unit FROM lines WHERE id = ?").bind(line).first<string>("unit");
+  await thirdChecked(unit!);
   return decideLine(db, { line, decision: line, person, answer: "a", at: time });
 }
 
@@ -365,7 +367,7 @@ it("The finder and You distinguish no place, unknown identity and a failed read"
 it("Only opened kinds contribute to Overall and open their boards", async () => {
   await denmarkExample();
   const kept = await read(at);
-  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage", "check", "science_decision", "dispute_review", "dispute_accepted"]);
+  expect(openedKinds).toEqual(["reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check", "check", "science_decision", "dispute_review", "dispute_accepted"]);
   const launch = buildBoards(kept, people);
   expect(launch.map(b => [b.id, b.title, b.open])).toEqual([
     ["overall", "Overall", true], ["reading", "Reading", true], ["settling", "Settling", true],

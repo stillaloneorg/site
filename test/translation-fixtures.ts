@@ -4,7 +4,7 @@ import { hash, randomId } from "../src/accounts/session";
 import { compare, type Item } from "../src/desk/compare";
 import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
-import { crashTestDummy, db, fileRow, fooFighter, rows } from "./desk-fixtures";
+import { crashTestDummy, db, fileRow, fooFighter, rows, thirdChecked } from "./desk-fixtures";
 import { origin } from "./helpers/sign-in";
 
 const bindings = env as Cloudflare.StagingEnv;
@@ -84,6 +84,7 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
       expect(items).toHaveLength(openCount);
       await read(b, readers[1], at, { reading: first.id, items });
     }
+    await thirdChecked(page.page);
     const lines = await rows("SELECT id, status FROM lines WHERE unit = ? ORDER BY a_start, id", page.page);
     expect(lines.map(l => l.status)).toEqual(Array(openCount).fill("open"));
     return { ...page, lines };
@@ -119,17 +120,23 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
   }
 
   async function flaggedRound({ text = "Papel cobre", owners = [] as string[], collection = "flagged-slips",
-    translations, question = "Which paper colour is written?",
-  }: { text?: string; owners?: string[]; collection?: string; translations?: [string, string, string]; question?: string } = {}) {
+    translations, models, checked = true, question = "Which paper colour is written?",
+  }: { text?: string; owners?: string[]; collection?: string; translations?: [string, string, string]; models?: string[]; checked?: boolean; question?: string } = {}) {
     const source = await project(collection, "pt"), doc = await settled(source, 1, text);
     let job: Job | undefined;
     for (const [n, family] of ["gpt", "claude", "gemini"].entries()) {
       const key = await translator("flag-agent-" + collection + n, family, owners[n] ?? collection + "-owner-" + n);
+      if (models?.[n]) await db.prepare("UPDATE agents SET model = ? WHERE id = ?")
+        .bind(models[n], "flag-agent-" + collection + n).run();
       job = await deskReply(key, "ask", { project: collection });
       await deskReply(key, "send", { lease: job.lease, passages: job.passages.map(({ id, text }) => ({
         id, text: translations?.[n] ?? text + [" A", " B", " English"][n], ...(n === 2 ? { question } : {}),
       })) }, 200, "received");
     }
+    // Older person-facing fixtures already reached a person; the arbitration event is a
+    // placeholder check with no reader evidence, preserving their existing audit bytes.
+    if (checked) await db.prepare("UPDATE flags SET third = (SELECT arbitration FROM english WHERE id = flags.round) WHERE round = ?")
+      .bind(job!.round).run();
     const flags = await rows("SELECT id FROM flags WHERE round = ? ORDER BY opened_at, id", job!.round);
     return { source, doc, job: job!, flags: flags.map(f => String(f.id)) };
   }

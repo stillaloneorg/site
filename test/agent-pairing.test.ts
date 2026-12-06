@@ -9,7 +9,7 @@ import { recordReading } from "../src/desk/reading";
 import { fileReport } from "../src/disputes/file";
 import { app } from "../src/index";
 import { topTierModels } from "../src/science/rule";
-import { crashTestDummy, fileRow, fooFighter } from "./desk-fixtures";
+import { crashTestDummy, fileRow, fooFighter, thirdChecked } from "./desk-fixtures";
 import { published } from "./dispute-fixtures";
 import { readers, translationFixtures } from "./translation-fixtures";
 import { intake } from "./science-fixtures";
@@ -529,6 +529,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   const a = "Fold amber paper", b = "Fold violet paper";
   const first = await read(a, "lantern-agent-a", 100);
   await read(b, "lantern-agent-b", 101, { reading: first.id, items: compare(a, b).open });
+  await thirdChecked(page);
   keep("/review/line", await browser.get("/review/line"));
   for (const [i, reader] of readers.entries()) {
     await crashTestDummy(reader + "-owner");

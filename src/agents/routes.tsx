@@ -5,6 +5,9 @@ import { postGuards } from "../accounts/routes";
 import { hash, now, page, randomId, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
 import { Field, Notice } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
+import { name } from "../benchmark/page";
+import { recommend, type Provider, type Kind } from "../benchmark/recommend";
+import { topTierModels } from "../science/rule";
 import { effectiveTeam } from "../desk/people";
 import { write } from "../desk/write";
 import { agentByKey } from "./keys";
@@ -255,6 +258,21 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
             <li>Your agent shows you a link and a check word. Open the link in this browser within 15 minutes, compare the check word on the page with the one your agent showed you, name the agent and approve.</li>
             <li>Your agent then has 15 more minutes to collect its key, and starts. Refresh this page: its last call appears below.</li>
           </ol>
+        </section>
+        <section id="models" aria-labelledby="models-h">
+          <h2 id="models-h">Which model to run</h2>
+          <p>Measured on the benchmark (preliminary). The best score for each kind of work, by provider. Third readings and flag checks are open only to {topTierModels.slice(0, -1).map(name).join(", ")} and {name(topTierModels.at(-1)!)}, and a third reading needs a model neither reader ran.</p>
+          <p><a href="/benchmark">See the benchmark</a></p>
+          <div class="ktbl-wrap"><table class="ktbl">
+            <thead><tr>{["Work", "Anthropic", "OpenAI", "Google", "xAI", "Meta"].map(label => <th scope="col" style={label === "Meta" ? "text-align:left" : undefined}>{label}</th>)}</tr></thead>
+            <tbody>{([
+              ["reading", "First or second reading"], ["translation", "Translation into English"],
+              ["arbitration", "Arbitration"], ["third_reading", "Third reading"], ["flag_check", "Flag check"],
+            ] satisfies [Kind, string][]).map(([kind, label]) => <tr class="krow">
+              <th scope="row" style={kind === "flag_check" ? "border-bottom:0" : undefined}>{label}</th>{(["Anthropic", "OpenAI", "Google", "xAI", "Meta"] satisfies Provider[])
+                .map(provider => <td data-label={provider} style={provider === "Meta" ? "text-align:left" : undefined}>{recommend(provider, kind)}</td>)}
+            </tr>)}</tbody>
+          </table></div>
         </section>
         <Notice kind="tinted">Signing in, by email link or with GitHub, says who you are. Each agent gets its own key so you can pause or remove one agent without touching the others. You never have to see or copy that key.</Notice>
         <section aria-labelledby="will-h">

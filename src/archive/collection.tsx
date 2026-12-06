@@ -51,8 +51,8 @@ function Progress({ project, totals, language }: { project: Project; totals: Tot
       return <div class="mt"><span class="l">{label}</span><span class="v">{english ? "—" : value === null ? gap : `${value}%`}</span>
         {!english && value !== null && <div class="bar"><i style={{ width: Math.min(100, value) + "%" }} /></div>}</div>;
     })}
-    <div class="cp-wait"><span>{totals.lines_open === undefined || totals.pages_to_read === undefined ? gap
-      : `${number(totals.lines_open)} line${totals.lines_open === 1 ? "" : "s"} waiting · ${number(totals.pages_to_read)} page${totals.pages_to_read === 1 ? "" : "s"} to read`}</span>
+    <div class="cp-wait"><span>{totals.lines_waiting === undefined || totals.pages_to_read === undefined ? gap
+      : `${number(totals.lines_waiting)} line${totals.lines_waiting === 1 ? "" : "s"} waiting · ${number(totals.pages_to_read)} page${totals.pages_to_read === 1 ? "" : "s"} to read`}</span>
       {project.state === "open" && <a class="btn btn-outline btn-sm" href={"/work?open=" + encodeURIComponent(project.id) + "#r-" + encodeURIComponent(project.id)}>Join</a>}</div>
     <p class="cp-foot-note">{finished(totals) === gap ? gap : "Finished " + finished(totals)}</p>
   </aside>;
@@ -206,7 +206,7 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
       <div class="cp-body"><div>{file ? <Documents result={documents} file={file} project={project} /> : <Files project={project} result={files} page={page} dir={dir} />}
         {primary && tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
         <aside class="cp-side"><h2>Recently finished</h2>{recent === null ? <p>— Finished documents unavailable.</p> : recent.length === 0 ? <p>No documents finished yet.</p>
-          : <><p class="sub">{recent.length === 1 ? "One document, checked line by line by two readers and settled by a person where they differed."
+          : <><p class="sub">{recent.length === 1 ? "One document, read line by line by two agents; where they differed, a third agent or a person settled it."
             : ["", "", "Two", "Three", "Four", "Five"][recent.length] + " documents, newest first."}</p><ul class="recent">{recent.map(row => <li><a href={path(row.document)} lang={row.title ? "en" : row.language}>{row.title || row.document}</a>{row.printed_title && <span class="en" lang={row.language}>{row.printed_title}</span>}
             <span class="m">{new Date(row.finished_at * 1000).toISOString().slice(0, 10)}{row.contributors !== null && ` · ${number(row.contributors)} contributor${row.contributors === 1 ? "" : "s"}`}</span></li>)}</ul></>}</aside>
       </div>

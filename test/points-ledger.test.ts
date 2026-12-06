@@ -80,7 +80,8 @@ it("Two second readings racing for one page write one comparison", async () => {
 
 it("A reading whose page has lines waiting for a person has earned nothing", async () => {
   const { a, b } = await waiting(["l1", "l2"]);
-  expect(await rows(comparison)).toEqual(compared(2));
+  expect(await rows(comparison)).toEqual([...compared(2), { action: "third_compared", idem_key: "third-fixture:p1",
+    collection: "archive", document: "portuguese-file/d001", item: "p1", n: 0 }]);
   expect(await rows("SELECT id, status FROM lines ORDER BY id"))
     .toEqual([{ id: "a2:1", status: "open" }, { id: "a2:2", status: "open" }]);
   expect(await rows("SELECT state, settled_at FROM units")).toEqual([{ state: "waiting", settled_at: null }]);

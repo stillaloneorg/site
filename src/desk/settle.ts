@@ -17,7 +17,7 @@ export type Offer = ({ state: "line"; line: OfferedLine } | { state: "own_work" 
   | { state: "empty"; withheld: string[] }) & { own: number };
 export type PublicOffer = { state: "line"; line: OfferedLine } | { state: "empty"; withheld: string[] };
 
-const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND l.comparison IS NOT NULL
+export const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND l.comparison IS NOT NULL
   AND l.a_start IS NOT NULL AND l.a_end IS NOT NULL AND l.b_start IS NOT NULL AND l.b_end IS NOT NULL`;
 const scanKey = "'scans/' || u.file || '/p' || printf('%03d', u.holder_page)";
 
@@ -30,7 +30,7 @@ export async function scanObject(db: D1Database, person: string, page: string, v
   return db.prepare(`SELECT ${scanKey}${size ? " || '.page'" : ""} AS object FROM units u JOIN projects p ON p.id = u.collection
     WHERE u.id = ?2 AND u.${size ? "scan_page_sha256" : "scan_sha256"} = ?3 AND u.scan_use = 'shown' AND u.text_use = 'publish'
       AND p.state = 'open' AND p.kind = 'collection' AND ${eligible}
-      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND ${hasPair})`)
+      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND l.third IS NOT NULL AND ${hasPair})`)
     .bind(person, page, v).first<string>("object");
 }
 
@@ -38,7 +38,7 @@ export async function publicScanObject(db: D1Database, page: string, v: string, 
   return db.prepare(`SELECT ${scanKey}${size ? " || '.page'" : ""} AS object FROM units u JOIN projects p ON p.id = u.collection
     WHERE u.id = ?1 AND u.${size ? "scan_page_sha256" : "scan_sha256"} = ?2 AND u.scan_use = 'shown' AND u.text_use = 'publish'
       AND p.state = 'open' AND p.kind = 'collection'
-      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND ${hasPair})`)
+      AND EXISTS (SELECT 1 FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND l.third IS NOT NULL AND ${hasPair})`)
     .bind(page, v).first<string>("object");
 }
 
@@ -46,11 +46,11 @@ export async function ownLines(db: D1Database, person: string, collection: strin
   if (!await db.prepare("SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ? LIMIT 1")
     .bind(person).first()) return 0;
   return (await db.prepare(`SELECT count(*) AS n
-    FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
+    FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
     JOIN units u ON u.id = l.unit
     WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2)
       AND (?3 IS NULL OR u.document = ?3)
-      AND l.status = 'open' AND ${readable} AND ${hasPair} AND NOT (${eligible})`)
+      AND l.status = 'open' AND l.third IS NOT NULL AND ${readable} AND ${hasPair} AND NOT (${eligible})`)
     .bind(person, collection, reviewDocument(document) || null).first<number>("n"))!;
 }
 
@@ -114,9 +114,9 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
       SELECT l.id, l.opened_at, l.a_start, u.document, u.holder_page, (${readable}) AS can_read,
         (${hasPair}) AS paired, CASE WHEN EXISTS (SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ?1)
           THEN (${eligible}) ELSE 1 END AS not_own, count(*) OVER (PARTITION BY u.document) AS remaining
-      FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
+      FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
       JOIN units u ON u.id = l.unit
-      WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2) AND l.status = 'open'
+      WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2) AND l.status = 'open' AND l.third IS NOT NULL
         AND (?4 IS NULL OR u.document = ?4)
     ), picks AS (
       SELECT id, remaining, document, holder_page, a_start, min(opened_at) OVER (PARTITION BY document) AS oldest FROM pending
@@ -139,8 +139,8 @@ export async function publicLine(db: D1Database, scans: R2Bucket, collection: st
   skip: string[], document?: string): Promise<PublicOffer> {
   // LIMIT belongs before the rights and pair filters: a public view walks at most 100 open lines.
   const { results } = await db.prepare(`SELECT l.id FROM (
-      SELECT l.* FROM projects p CROSS JOIN lines l INDEXED BY lines_open_collection ON l.collection = p.id
-      WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1) AND l.status = 'open'
+      SELECT l.* FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
+      WHERE p.kind = 'collection' AND p.state = 'open' AND (?1 IS NULL OR p.id = ?1) AND l.status = 'open' AND l.third IS NOT NULL
         AND (?3 IS NULL OR l.unit IN (SELECT id FROM units WHERE document = ?3))
       ORDER BY p.id, l.unit LIMIT 100
     ) l JOIN units u ON u.id = l.unit
@@ -173,7 +173,7 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     JOIN events w ON w.id = side.value AND w.kind = 'work' AND w.action = 'reading' AND w.item = u.id
     JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
       substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || u.id)) || ':ended'
-    WHERE l.id = ?2 AND l.status = 'open' AND p.state = 'open' AND p.kind = 'collection'
+    WHERE l.id = ?2 AND l.status = 'open' AND l.third IS NOT NULL AND p.state = 'open' AND p.kind = 'collection'
       AND ${readable} AND ${hasPair} AND (?1 IS NULL OR (${eligible}))
       AND ((side.key = 'a' AND w.id = u.reading_a) OR (side.key = 'b' AND w.id = u.reading_b))
     ORDER BY side.key`).bind(person ?? null, id).all<Source>();
@@ -190,7 +190,9 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
       .bind(file).first<number>("n"),
     db.prepare(`SELECT l.id FROM units u INDEXED BY units_document
     JOIN lines l INDEXED BY lines_unit_status ON l.unit = u.id
-    WHERE u.document = ? AND u.text_use = 'publish' AND l.status IN ('open', 'decided') ORDER BY u.holder_page, l.a_start, l.id`)
+    WHERE u.document = ? AND u.text_use = 'publish' AND l.third IS NOT NULL AND l.status IN ('open', 'decided')
+      AND NOT EXISTS (SELECT 1 FROM events t, json_each(t.detail, '$.settled') settled
+        WHERE t.id = l.third AND settled.key = l.id) ORDER BY u.holder_page, l.a_start, l.id`)
       .bind(document).all<{ id: string }>(),
   ]);
   if (a === null || b === null) return null;
@@ -218,10 +220,10 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
 }
 
 export async function settledPage(db: D1Database, scans: R2Bucket, page: string) {
-  const unit = await db.prepare(`SELECT document, reading_b, settled_at FROM units
+  const unit = await db.prepare(`SELECT document, reading_b, reading_c, settled_at FROM units
     WHERE id = ? AND settled_at IS NOT NULL AND text_use = 'publish'
       AND NOT EXISTS (SELECT 1 FROM lines WHERE unit = units.id AND status = 'open')`)
-    .bind(page).first<{ document: string; reading_b: number; settled_at: number }>();
+    .bind(page).first<{ document: string; reading_b: number; reading_c: number | null; settled_at: number }>();
   if (!unit) return null;
 
   const { results: pair } = await db.prepare(`SELECT u.id AS page, c.id AS comparison, c.detail ->> '$.rule' AS rule,
@@ -241,27 +243,53 @@ export async function settledPage(db: D1Database, scans: R2Bucket, page: string)
   const b = await rawText(scans, objects, pair[1]);
   if (a === null || b === null) throw new Error(page + ": reading text missing or hash differs");
 
-  const { results: lines } = await db.prepare(`SELECT l.a_start, l.a_end, l.b_start, l.b_end, l.status,
-      e.id AS event, e.person, e.detail ->> '$.answer' AS answer, e.detail ->> '$.text' AS text
+  const raw = (["a", "b"] as const).map((side, i) => ({ side: side as "a" | "b" | "c", event: pair[i].event,
+    object: pair[i].object!, sha256: pair[i].digest!, text: i === 0 ? a : b }));
+  if (unit.reading_c !== null) {
+    const third = await db.prepare(`SELECT w.item AS page, w.id AS event,
+        e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> w.item AS digest
+      FROM events w JOIN events e ON e.kind = 'lease' AND e.action = 'submitted' AND e.idem_key =
+        substr(w.idem_key, length('attempt:') + 1, length(w.idem_key) - length('attempt::' || w.item)) || ':ended'
+      WHERE w.id = ? AND w.item = ? AND w.kind = 'work' AND w.action = 'reading' AND w.detail ->> '$.slot' = 'c'`)
+      .bind(unit.reading_c, page).first<Pick<Source, "page" | "object" | "digest"> & { event: number }>();
+    const c = third && await rawText(scans, objects, third);
+    if (c == null) throw new Error(page + ": reading text missing or hash differs");
+    raw.push({ side: "c", event: third!.event, object: third!.object!, sha256: third!.digest!, text: c });
+  }
+
+  const { results: decisions } = await db.prepare(`SELECT l.a_start, l.a_end, l.b_start, l.b_end, l.status,
+      d.event AS event, e.id AS person_decision, e.person, e.detail ->> '$.answer' AS answer, e.detail ->> '$.text' AS text,
+      t.id AS third_event, t.detail ->> '$.c' AS reader,
+      (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer
     FROM lines l INDEXED BY lines_unit_status
     LEFT JOIN ledger d ON d.unit = l.id AND d.work = 'settling'
     LEFT JOIN events e ON e.id = d.event AND e.kind = 'decision' AND e.action = 'line_settled' AND e.item = l.id
+    LEFT JOIN events t ON t.id = l.third AND t.kind = 'items' AND t.action = 'third_compared' AND t.item = l.unit
     WHERE l.unit = ? AND l.status IN ('decided', 'returned') AND l.comparison = ? ORDER BY l.a_start, l.id`)
-    .bind(page, pair[0].comparison).all<Closed & { event: number | null; person: string | null }>();
-  if (lines.some(line => line.event === null || line.person === null)) throw new Error(page + ": line decision missing");
+    .bind(page, pair[0].comparison).all<Closed & { event: number | null; person_decision: number | null; person: string | null;
+      third_event: number | null; reader: number | null; third_answer: string | null }>();
+  const lines = decisions.map(line => {
+    if (line.third_answer !== null) {
+      if (line.person_decision !== null || line.status !== "decided" || !["a", "b"].includes(line.third_answer)
+        || line.reader === null || line.reader !== unit.reading_c) throw new Error(page + ": line decision missing");
+      return { ...line, answer: line.third_answer as "a" | "b", text: null, event: line.third_event! };
+    }
+    if (line.event === null || line.person === null) throw new Error(page + ": line decision missing");
+    return line;
+  });
   const { text, passages } = settledText(a, b, pair[0].rule, lines);
   const revision = lines.reduce((latest, line) => Math.max(latest, line.event!), lines.length ? 0 : unit.reading_b);
   return { page, document: unit.document, revision, rule: pair[0].rule, text,
     passages: passages.map(p => ({ id: page + "/l" + p.line, text: p.text })),
     evidence: {
       settled_at: unit.settled_at,
-      raw: (["a", "b"] as const).map((side, i) => ({ side, event: pair[i].event,
-        object: pair[i].object!, sha256: pair[i].digest!, text: i === 0 ? a : b })),
+      raw,
       choices: lines.filter(line => line.status === "decided").map(line => ({
         a: [line.a_start, line.a_end] as [number, number], b: [line.b_start, line.b_end] as [number, number],
-        answer: line.answer as "a" | "b" | "text", text: line.text, person: line.person!,
+        answer: line.answer as "a" | "b" | "text", text: line.text,
+        ...(line.third_answer !== null ? { reader: line.reader! } : { person: line.person! }),
       })),
-      settlers: [...new Set(lines.map(line => line.person!))].sort(),
+      settlers: [...new Set(lines.flatMap(line => line.person === null ? [] : [line.person]))].sort(),
     } };
 }
 

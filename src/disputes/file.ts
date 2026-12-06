@@ -120,11 +120,12 @@ export async function fileReport(db: D1Database, scans: R2Bucket, filer: Filer, 
     WHERE u.id = ? AND u.document = ? AND ${publishedRights}`).bind(page, document).first();
   if (!unit) return { status: "not_published" } as const;
   const { results: readers } = await db.prepare(`SELECT e.person, e.agent, p.id AS owner
-    FROM units u CROSS JOIN json_each(json_array(u.reading_a, u.reading_b)) slot
+    FROM units u CROSS JOIN json_each(json_array(u.reading_a, u.reading_b, u.reading_c)) slot
     LEFT JOIN events e ON e.id = slot.value AND e.kind = 'work' AND e.action = 'reading'
-    LEFT JOIN people p ON p.id = e.person WHERE u.id = ?`)
+    LEFT JOIN people p ON p.id = e.person WHERE u.id = ? AND (slot.key < 2 OR slot.value IS NOT NULL)`)
     .bind(page).all<{ person: string | null; agent: string | null; owner: string | null }>();
-  if (readers.length !== 2 || readers.some(r => r.person === null || r.owner === null)) return { status: "provenance" } as const;
+  // A third reading (row 29) makes its owner a reader too.
+  if (readers.length < 2 || readers.some(r => r.person === null || r.owner === null)) return { status: "provenance" } as const;
   const reports = await reportsOn(db, document, page, side);
   const highest = reports.length ? reports[reports.length - 1].id : null;
   const passage = await publishedPassage(db, scans, { document, page, side, first: input.first as string, last: input.last as string });
@@ -170,7 +171,15 @@ export async function fileReport(db: D1Database, scans: R2Bucket, filer: Filer, 
       const evidence = block.evidence;
       for (const worker of [evidence.a, evidence.b, evidence.arbiter, ...(evidence.decision ? [evidence.decision] : [])]) {
         if (!worker.person) return { status: "provenance" } as const;
-        people.push({ person: worker.person, role: "worked", agent: "agent" in worker ? worker.agent : null });
+        people.push({ person: worker.person, role: "worked", agent: worker.agent ?? null });
+      }
+      // A flag check that could not tell (row 29) worked on the block too; its event names the owner.
+      const check = evidence.decision?.check;
+      if (check) {
+        const checker = await db.prepare("SELECT person FROM events WHERE id = ? AND kind = 'work' AND action = 'flag_check'")
+          .bind(check.event).first<string>("person");
+        if (!checker) return { status: "provenance" } as const;
+        people.push({ person: checker, role: "worked", agent: check.agent });
       }
     }
     for (const previous of earlierReports) {

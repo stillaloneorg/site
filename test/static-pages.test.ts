@@ -703,12 +703,13 @@ describe("Docs points", () => {
         "A translated page: 5 points.",
         "An arbitrated page: 3 points.",
         "A bilingual passage: 20 points.",
+        "A flag check: 3 points.",
         "Only accepted work earns points.",
       ];
       expect(pageText(points)).toBe("Points " + lines.join(" "));
       const rail = await fragment(html, "nav.contents-rail");
       expect((await elements(rail, 'a[href="#points"]')).map(el => el.text)).toEqual(["Points"]);
-      const kinds: Work[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage"];
+      const kinds: Work[] = ["reading", "settling", "translation", "arbitration", "bilingual_passage", "flag_check"];
       for (const [i, kind] of kinds.entries()) {
         expect(Number(lines[i].match(/: (\d+) points/)![1]), kind).toBe(pointsPerUnit(kind));
       }

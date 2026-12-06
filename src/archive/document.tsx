@@ -105,11 +105,11 @@ function Reader({ original, english, audit, comparisons, language, mode }: { ori
         const decisions = comparisons?.filter(row => row.page === page.page && row.line === line.n) ?? [];
         return <tr class="ln" id={address}><td class="line-number">
           {decisions.length > 0 && <a class="settled-dot" href={"#decision-" + address} aria-label="Lines settled by a person"
-            title={decisions.map(row => `Reading A: ${row.a}\nReading B: ${row.b}\n${row.choice.answer === "text" ? row.choice.text : row.choice.answer.toUpperCase()}\nDecided by ${handle(row.choice.by)}`).join("\n")} />}
+            title={decisions.map(row => `Reading A: ${row.a}\nReading B: ${row.b}\n${row.choice.answer === "text" ? row.choice.text : row.choice.answer.toUpperCase()}\nDecided by ${handle(row.choice.by!)}`).join("\n")} />}
           <a class="ln-n" href={"#" + address} data-line-link={address}>{line.n}</a></td>
           <td class="ln-t o" lang={language}><MarkedText text={line.text} /></td>
           {(!block || block.first === line.n) && <td class="ln-t e" lang="en" rowspan={block ? page.lines.filter(line => line.n >= block.first && line.n <= block.last).length : 1}>
-            {block && (flag ? <span class="flag" tabindex={0} title={`Flagged passage\n${flag.question}\nKept “${kept(flag)}”\nDecided by ${handle(flag.by!)}`}><MarkedText text={block.text} /></span> : <MarkedText text={block.text} />)}</td>}
+            {block && (flag ? <span class="flag" tabindex={0} title={`Flagged passage\n${flag.question}\nKept “${kept(flag)}”\nDecided by ${flag.reader ? `agent of ${handle(audit!.readers[flag.reader].owner)}` : handle(flag.by!)}`}><MarkedText text={block.text} /></span> : <MarkedText text={block.text} />)}</td>}
         </tr>;
       })}</tbody></table></section>)}
   </div>;
@@ -305,9 +305,10 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const size = [primary?.pages.measured, primary?.pages.stated, primary?.pages.claimed].find(Boolean)?.as_written;
   const stampFragment = proof.failed ? "— Bitcoin stamp unavailable." : proof.stamp?.state === "stamped" ? `stamped in Bitcoin block ${count(proof.stamp.height)}`
     : proof.stamp?.state === "pending" ? proof.stamp.reason === "nightly" ? "waiting for the nightly stamp" : "waiting for Bitcoin" : null;
-  const choices = audit?.pages.flatMap(page => page.choices) ?? [];
+  const choices = audit?.pages.flatMap(page => page.choices).filter(choice => choice.by !== undefined) ?? [];
+  // Reader ids are one agent with one model, so an agent that changed model counts once per model: a run, not an agent.
   const readers = new Set(audit?.pages.flatMap(page => page.raw.map(raw => raw.reader)) ?? []);
-  const recordLine = audit ? [`Read by ${count(readers.size)} ${readers.size === 1 ? "agent" : "agents"}`, choices.length ? `${count(choices.length)} ${choices.length === 1 ? "line" : "lines"} settled by ${count(audit.settlers.length)} ${audit.settlers.length === 1 ? "person" : "people"}` : null,
+  const recordLine = audit ? [`Read by ${count(readers.size)} ${readers.size === 1 ? "agent run" : "agent runs"}`, choices.length ? `${count(choices.length)} ${choices.length === 1 ? "line" : "lines"} settled by ${count(audit.settlers.length)} ${audit.settlers.length === 1 ? "person" : "people"}` : null,
     inEnglish ? "written in English" : "translated and checked", stampFragment].filter(Boolean).join(" · ") : ["— Document record unavailable.", stampFragment].filter(Boolean).join(" · ");
   const origin = new URL(c.req.url).origin;
   const country = project.id.split("-")[0];

@@ -1,3 +1,5 @@
+import { hasPair } from "./settle";
+
 // Reports count only in open and paused collections and never on a held document.
 const disputeVisible = `EXISTS (SELECT 1 FROM projects j WHERE j.id = d.collection AND j.state IN ('open', 'paused'))
   AND NOT EXISTS (SELECT 1 FROM units held INDEXED BY units_document WHERE held.document = d.document AND held.text_use = 'held')`;
@@ -29,15 +31,17 @@ const counts = {
   pages_read_twice: "count(*) FILTER (WHERE state IN ('read_twice', 'waiting', 'finished'))",
   pages_unread: `count(*) FILTER (WHERE state IN ('not_started', 'read_once') AND text_use = 'publish' AND scan_use <> 'none'
     AND collection IN (SELECT id FROM projects WHERE kind = 'collection' AND state = 'open'))`,
-  lines_waiting: "(SELECT count(*) FROM lines JOIN units ON units.id = lines.unit WHERE status = 'open' AND text_use <> 'held')",
+  lines_waiting: "(SELECT count(*) FROM lines JOIN units ON units.id = lines.unit WHERE status = 'open' AND lines.third IS NOT NULL AND text_use <> 'held')",
+  lines_third_check: `(SELECT count(*) FROM lines l JOIN units u ON u.id = l.unit
+    WHERE l.status = 'open' AND l.third IS NULL AND u.text_use <> 'held' AND ${hasPair})`,
   lines_settled_today: "(SELECT count(*) FROM lines INDEXED BY lines_settled WHERE status = 'decided' AND closed_at >= ?1 - (?1 % 86400))",
   english_waiting: `(SELECT count(*) FROM english e WHERE e.ready_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   english_oldest_wait: `(SELECT ?1 - min(e.opened_at) FROM english e WHERE e.ready_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
-  flags_waiting: `(SELECT count(*) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open'
+  flags_waiting: `(SELECT count(*) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open' AND f.third IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
-  flags_oldest_wait: `(SELECT ?1 - min(f.opened_at) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open'
+  flags_oldest_wait: `(SELECT ?1 - min(f.opened_at) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open' AND f.third IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   documents_finished: `(SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
     AND EXISTS (SELECT 1 FROM units WHERE document = e.document)
@@ -89,10 +93,16 @@ type Values = Record<string, number | null>;
 export async function publishTotals(db: D1Database, at: number) {
   const [previous, published] = await db.batch<{ data: string }>([
     db.prepare("SELECT data FROM totals WHERE id = 1"),
-    db.prepare(`INSERT INTO totals (id, as_of, data)
-      SELECT 1, ?1, json_patch(json_patch(json_patch(json_object(${fields}), ${closures}), (SELECT json_group_object('lines_waiting:' || collection, n)
-        FROM (SELECT lines.collection, count(*) AS n FROM lines JOIN units ON units.id = lines.unit
-          WHERE lines.status = 'open' AND units.text_use <> 'held' AND lines.collection IS NOT NULL GROUP BY lines.collection))), ${science}) FROM units WHERE text_use <> 'held' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
+    db.prepare(`WITH line_counts AS MATERIALIZED (
+        SELECT l.collection, count(*) FILTER (WHERE l.third IS NOT NULL) AS waiting,
+          count(*) FILTER (WHERE l.third IS NULL AND ${hasPair}) AS third_check
+        FROM lines l JOIN units u ON u.id = l.unit
+        WHERE l.status = 'open' AND u.text_use <> 'held' AND l.collection IS NOT NULL GROUP BY l.collection
+      ) INSERT INTO totals (id, as_of, data)
+      SELECT 1, ?1, json_patch(json_patch(json_patch(json_patch(json_object(${fields}), ${closures}),
+        (SELECT json_group_object('lines_waiting:' || collection, waiting) FROM line_counts)),
+        (SELECT json_group_object('lines_third_check:' || collection, third_check) FROM line_counts)), ${science})
+      FROM units WHERE text_use <> 'held' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
       RETURNING data`).bind(at),
   ]);

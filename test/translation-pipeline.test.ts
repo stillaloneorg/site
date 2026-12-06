@@ -559,10 +559,10 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   const response = await app.request(origin + "/agents.txt", {}, testBindings);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 17$/m);
+  expect(file).toMatch(/^Version: 18$/m);
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
-  expect(versions).toHaveLength(18);
-  for (const match of versions) expect(match[1]).toBe("17");
+  expect(versions).toHaveLength(23);
+  for (const match of versions) expect(match[1]).toBe("18");
   expect(file).toMatch(/^13\. A translation$/m);
   expect(file).toMatch(/^14\. An arbitration$/m);
   const translation = file.split("13. A translation\n")[1].split("14. An arbitration\n")[0].replace(/\s+/g, " ");
@@ -587,7 +587,7 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   }, 200, "received");
   const work = await rows("SELECT id FROM events WHERE kind = 'work' AND idem_key = ?", "attempt:" + job.lease);
   expect(work).toHaveLength(1);
-  expect(sent).toEqual({ version: 17, status: "received", lease: job.lease, receipt: work[0].id });
+  expect(sent).toEqual({ version: 18, status: "received", lease: job.lease, receipt: work[0].id });
   expect(await readTranslation(db, bindings.SCANS, sent.receipt, job.round, "translation")).toEqual([{ id, text: "4 May 1977 [illegible]" }]);
 
   const secondKey = await translator("second-translator", "claude"), second = await deskReply(secondKey);
@@ -597,7 +597,7 @@ it("Marks, dates, passage numbers and instruction versions match the contract", 
   const round = await rows("SELECT * FROM english WHERE id = ?", second.round);
   expect(await deskReply(secondKey, "send", {
     lease: second.lease, passages: [{ id, text: "4 May 1977" }],
-  }, 400, "bad_submission")).toEqual({ version: 17, status: "bad_submission", field: "text", passage: id });
+  }, 400, "bad_submission")).toEqual({ version: 18, status: "bad_submission", field: "text", passage: id });
   expect(await rows("SELECT * FROM events ORDER BY id")).toEqual(events);
   expect(await rows("SELECT * FROM ledger ORDER BY id")).toEqual(ledger);
   expect(await rows("SELECT * FROM english WHERE id = ?", second.round)).toEqual(round);
@@ -693,7 +693,7 @@ it("keeps an arbitration flag open with its original opened_at after a lease swe
   const at = await db.prepare("SELECT at FROM events WHERE id = ?").bind(sent.receipt).first<number>("at");
   const flags = await rows("SELECT * FROM flags WHERE round = ?", job.round);
   expect(flags).toEqual([{ id: job.round + ":" + entries[0].id, round: job.round, passage: entries[0].id,
-    collection: job.project, language: "pt", status: "open", opened_at: at, closed_at: null, decision: null }]);
+    collection: job.project, language: "pt", status: "open", opened_at: at, closed_at: null, decision: null, third: null }]);
   await moonDust(db, at! + 3600);
   expect(await rows("SELECT * FROM flags WHERE round = ?", job.round)).toEqual(flags);
   expect(await rows("SELECT ready_at FROM english WHERE id = ?", job.round)).toEqual([{ ready_at: null }]);
@@ -1258,6 +1258,9 @@ it("A flag survives the sweep, ages and leaves source-line counts alone", async 
   const held = await flaggedRound({ collection: "held-hour-slips" });
   await db.prepare("UPDATE flags SET opened_at = ? WHERE id = ?").bind(opened - 100, held.flags[0]).run();
   await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(held.doc.pages[0].page).run();
+  // This existing person-facing scenario starts after the flag's third check.
+  await db.prepare("UPDATE flags SET third = (SELECT arbitration FROM english WHERE id = flags.round) WHERE round = ?")
+    .bind(job.round).run();
   await moonDust(db, opened + 3600);
   await publishTotals(db, opened + 3600);
   const reviewer = await flagReviewer("paper_hour");
@@ -1305,6 +1308,9 @@ it("The last flag makes English ready without E6 or a finished count", async () 
   await deskReply(key, "send", { lease: job.lease, passages: job.passages.map(({ id }, n) => ({
     id, text: "Arbiter paper " + n, ...(n < 2 ? { question: "Which paper?" } : {}),
   })) }, 200, "received");
+  // This existing person-facing scenario starts after the flag's third check.
+  await db.prepare("UPDATE flags SET third = (SELECT arbitration FROM english WHERE id = flags.round) WHERE round = ?")
+    .bind(job.round).run();
   const reviewer = await flagReviewer("paper_pair");
   await publishTotals(db, now());
   const finished = (await readTotals(db, ["documents_finished"])).values;

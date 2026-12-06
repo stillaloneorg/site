@@ -32,7 +32,7 @@ export const documentWords = {
 
 type DeskRow = {
   document: string; pages: number; held: number; shown: number; settled: number;
-  once: number; started: number; untouched: number; finished: number; lines: number;
+  once: number; started: number; untouched: number; finished: number; lines: number; people: number;
   project_state: string; project_kind: string; language: string | null; cut_at: number | null;
   publication: string | null; english_rounds: number; english_ready: number;
   copy_state: string | null;
@@ -54,7 +54,7 @@ function stateOf(document: string, row: DeskRow | null, publication: string | nu
   if (row?.held) return { ...set("held", documentWords.held), found: false };
   if (failed || !row) return result;
   const settled = row.settled === row.pages;
-  result.chip = row.lines ? documentWords.settling(row.lines) : settled ? documentWords.settledChip
+  result.chip = row.people ? documentWords.settling(row.people) : settled ? documentWords.settledChip
     : row.untouched === row.pages ? documentWords.notStarted : documentWords.readingChip;
   if (publication === "published") return { ...set("published", row.copy_state === "ready" ? "" : documentWords.copyUnavailable,
     documentWords.published), copyState: row.copy_state };
@@ -65,8 +65,9 @@ function stateOf(document: string, row: DeskRow | null, publication: string | nu
   if (settled && row.cut_at === null) return set("recut", documentWords.recut);
   if (publication === "english_pending") return set("english_pending", documentWords.english, documentWords.englishChip);
   if (row.project_state === "paused") return set("paused", documentWords.paused);
-  if (row.lines) return { ...set("settling", documentWords.settling(row.lines)),
-    review: "/review/line?document=" + encodeURIComponent(document), person: documentWords.person(row.lines) };
+  if (row.people) return { ...set("settling", documentWords.settling(row.people)),
+    review: "/review/line?document=" + encodeURIComponent(document), person: documentWords.person(row.people) };
+  if (row.lines) return set("reading", documentWords.reading, documentWords.readingChip);
   if (row.once === row.pages) return set("read_once", documentWords.once);
   if (row.started) return set("reading", documentWords.reading);
   if (row.untouched === row.pages) return { ...set("not_started", documentWords.unread),
@@ -78,7 +79,8 @@ const aggregate = `count(*) AS pages, max(u.text_use = 'held') AS held,
   max(u.scan_use = 'shown') AS shown, sum(u.settled_at IS NOT NULL) AS settled,
   sum(u.state = 'read_once') AS once, sum(u.state IN ('read_once', 'read_twice', 'finished')) AS started,
   sum(u.state = 'not_started') AS untouched, sum(u.state = 'finished') AS finished,
-  sum((SELECT count(*) FROM lines l WHERE l.unit = u.id AND l.status = 'open')) AS lines`;
+  sum((SELECT count(*) FROM lines l WHERE l.unit = u.id AND l.status = 'open')) AS lines,
+  sum((SELECT count(*) FROM lines l WHERE l.unit = u.id AND l.status = 'open' AND l.third IS NOT NULL)) AS people`;
 
 export async function documentState(db: D1Database, document: string): Promise<DocumentState> {
   if (!/\/d\d{3,}$/.test(document) || document.endsWith("/d000")) return stateOf(document, null, null);

@@ -182,7 +182,7 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
       <td data-label="Unit">{row.science_path ? (row.science_path === "text" ? "entry" : "candidate")
         : <>{["reading", "translation", "arbitration", "dispute_accepted"].includes(row.work) ? "page"
           : row.work === "description_check" ? "document" : row.work === "dispute_review" ? "dispute"
-          : row.work === "bilingual_passage" ? "passage" : "line"} {row.unit}</>}</td>
+          : (row.work === "bilingual_passage" || row.work === "flag_check") ? "passage" : "line"} {row.unit}</>}</td>
       <td data-label="Work">{row.work === "check" ? "Check" : row.work === "science_decision" ? "Science decision" : row.work}</td>
       <td data-label="Points">{row.points}</td>
     </tr>)}</tbody>

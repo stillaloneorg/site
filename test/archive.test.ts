@@ -12,7 +12,7 @@ import { publishTotals, readTotals } from "../src/desk/totals";
 import { catalogue, kindLabels } from "../src/archive/catalogue";
 import { descriptionColumns, readDescription } from "../src/archive/descriptions";
 import projects from "../src/archive/projects.json";
-import { crashTestDummy, db, fooFighter, page, rows } from "./desk-fixtures";
+import { crashTestDummy, db, fooFighter, page, rows, thirdChecked } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
 import { translationFixtures } from "./translation-fixtures";
@@ -189,6 +189,14 @@ describe("Document page", () => {
     const first = html.slice(html.indexOf('id="p001-l1"'), html.indexOf('id="p001-l2"'));
     expect(first).toContain("Kept wording."); expect(first).toContain("Which wording?"); expect(first).toContain("willow");
     expect(html).toContain("?view=original"); expect(html).toContain("?view=english"); expect(html).toContain("?view=both");
+    const contents = files(), audit = JSON.parse(contents["d001.audit.json"]), flag = audit.english.blocks[0];
+    flag.reader = "r3"; delete flag.by;
+    contents["d001.audit.json"] = JSON.stringify(audit);
+    await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
+    const checked = await (await get("?view=both")).text();
+    expect(words(checked)).toContain("agent of @moss");
+    expect(checked).not.toContain("Document record unavailable");
+    expect(checked).not.toContain("@undefined");
   });
   it("D12 Raw spans use audited UTF-8 byte lengths across CRLF and marker-like lines", async () => {
     await publish(); const html = await (await get()).text();
@@ -214,6 +222,19 @@ describe("Document page", () => {
     expect(html).toContain("Écho &lt;b&gt;"); expect(words(html)).toContain("No lines needed a person.");
     expect(words(html)).toContain("Written in English: no translation needed."); expect(words(html)).toContain("Written in English. No translation.");
     expect(html).not.toContain("?view=both");
+    // A third agent's audit choice is accepted and never credited as a person's line.
+    audit.pages[0].raw.push({ reader: "r3", bytes: byte("Private third reading") });
+    audit.pages[0].choices = [{ a: [0, byte(rawA)], b: [0, byte(rawB)], answer: "b", reader: "r3" }];
+    contents["d001.audit.json"] = JSON.stringify(audit);
+    Object.assign(contents, { "d001.raw-3.md": "=== p001 ===\nPrivate third reading\n" });
+    await environment.SCANS.put("published/" + document + "/r1.json", JSON.stringify({ document, revision: 1, commit, files: contents }));
+    const third = await (await get()).text();
+    expect(words(third)).toContain("Read by 3 agent runs");
+    expect(words(third)).toContain("Reading C");
+    expect(words(third)).toContain("No lines needed a person.");
+    expect(words(third)).not.toMatch(/\d+ lines? settled by \d+/);
+    expect(third).not.toContain("Document record unavailable");
+    expect(third).not.toContain("Private third reading");
   });
   it("D15 No descriptions yet and a description filled later use the same header places", async () => {
     await publish(); let html = await (await get()).text();
@@ -277,6 +298,7 @@ describe("Document page", () => {
   it("D21 Open lines link to scoped Review and show Source while credits and proof stay hidden", async () => {
     await db.prepare(`INSERT INTO lines (id, unit, status, a_start, a_end, b_start, b_end, opened_at)
       VALUES ('invented-open', ?, 'open', 0, 1, 0, 1, 1)`).bind(file + "/p001").run();
+    await thirdChecked(file + "/p001");
     const html = await (await get()).text(); expect(html).toContain("/review/line?document=" + encodeURIComponent(document));
     expect(words(html)).toContain("Open this document in Review"); expect(html).not.toContain("Reading A"); expect(html).not.toContain("Proof");
     expect(html).toContain('<span class="st st-set"><i aria-hidden="true"></i>Being settled: 1 line waiting</span>');
@@ -1025,7 +1047,7 @@ describe("Archive Browse and results", () => {
     expect(shelf).toContain("PLAIN TEXT · BR-AN"); expect(shelf).toContain('class="thair"');
   });
   it("B08 one and two shelf leads count the available copies", async () => {
-    await copy(); expect(text(await request())).toContain("One document, checked");
+    await copy(); expect(text(await request())).toContain("One document, read line by line by two agents; where they differed, a third agent or a person settled it.");
     await copy(2); expect(text(await request())).toContain("Two documents, newest first.");
   });
   it("B09 citation reads the first original line and keeps the full attribution", async () => {
@@ -1313,7 +1335,7 @@ describe("Archive collection, file and document states", () => {
     await db.prepare("INSERT OR REPLACE INTO collection_totals VALUES (?, ?, ?)").bind(collection, time, JSON.stringify(data)).run();
   }
   const totals = { pages_known: 10, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0, pages_to_read: 10,
-    pages_translated: 0, lines_open: 0, documents_known: 2, documents_finished: 0 };
+    pages_translated: 0, lines_open: 0, lines_waiting: 0, documents_known: 2, documents_finished: 0 };
   beforeEach(async () => {
     environment = testEnv();
     vi.spyOn(Date, "now").mockReturnValue(at * 1000);
@@ -1351,6 +1373,10 @@ describe("Archive collection, file and document states", () => {
     expect((await documentState(db, document)).chip).toBe("Being read");
     await unit(2); await check("reading", "Reading is in progress.");
     await db.prepare("INSERT INTO lines (id, unit, status, opened_at) VALUES ('invented-line', ?, 'open', 4)").bind(file + "/p001").run();
+    await check("reading", "Reading is in progress.");
+    expect((await documentState(db, document)).review).toBeNull();
+    expect((await documentState(db, document)).person).toBeNull();
+    await thirdChecked(file + "/p001");
     await check("settling", "Being settled: 1 line waiting");
     expect((await documentState(db, document)).review).toBe("/review/line?document=" + encodeURIComponent(document));
     await db.prepare("UPDATE projects SET state = 'paused'").run();
@@ -1422,6 +1448,10 @@ describe("Archive collection, file and document states", () => {
     let words = plain(await (await get()).text());
     expect(words).toContain("Open: 0% settled"); expect(words).toContain("Finished 0 of 2 documents");
     expect(words).toContain("0 lines waiting · 10 pages to read"); expect(words).toContain("Join");
+    await progress({ ...totals, lines_open: 12, lines_waiting: 3 });
+    words = plain(await (await get()).text());
+    expect(words).toContain("3 lines waiting · 10 pages to read");
+    expect(words).not.toContain("12 lines waiting");
     await progress({ ...totals, documents_known: undefined, documents_finished: undefined });
     words = plain(await (await get()).text());
     expect(words).not.toContain("Finished 0 of"); expect(words).toContain("— Collection progress unavailable.");

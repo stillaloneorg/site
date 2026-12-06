@@ -18,7 +18,7 @@ import {
   bestPlace, documents, placeWords, placings, profilePerson, publicAgents, teamName, weeks,
 } from "../src/profiles/reads";
 import { boards, buildBoards, clearKept, readBoards } from "../src/rankings/board";
-import { db, first, fooFighter, page, second } from "./desk-fixtures";
+import { db, first, fooFighter, page, second, thirdChecked } from "./desk-fixtures";
 
 const december = Date.UTC(2026, 11, 1) / 1000;
 const at = december + 3600;
@@ -108,6 +108,7 @@ describe("Accepted pages cross each badge threshold once; held, replayed and pro
     expect(await earned("volunteer", "reader_10000")).toMatchObject({ at: at + 9999 });
     await readers();
     await accepted("decisions", at, Array<string>(100).fill("line"));
+    await thirdChecked("decisions");
     for (let i = 1; i <= 100; i++) await settle("second-decisions:" + i, at + i - 1, "volunteer");
     expect(await earned("volunteer", "settler_100")).toMatchObject({ at: at + 99 });
     expect(await earned("volunteer", "settler_1000")).toBeUndefined();
@@ -196,6 +197,7 @@ describe("UTC booking and release preserve the season; no test scores enter eith
     await page("late");
     const a = await first(december - 60, "late", "late-first");
     await second(a.id, ["disagreement"], december - 30, "late", "late-second");
+    await thirdChecked("late");
     expect(await earned("reader-a", "three_seasons")).toBeUndefined();
     await settle("late-second:1", december + 60);
     expect(await earned("reader-a", "three_seasons")).toMatchObject({ at: december + 60 });

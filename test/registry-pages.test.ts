@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import { syncRegistry } from "../src/registry/sync";
-import { db, rows } from "./desk-fixtures";
+import { db, rows, thirdChecked } from "./desk-fixtures";
 import { FakeGitHub, pages, project, registryEnv } from "./registry-github-fake";
 
 function blueBookList() {
@@ -39,6 +39,7 @@ it("A held PURSUE item adds nothing to pages known", async () => {
   const id = "pursue/A/p001";
   await db.prepare("UPDATE units SET state = 'waiting', document = 'pursue/A/d002' WHERE id = ?").bind(id).run();
   await db.prepare("INSERT INTO lines (id, unit, status, opened_at) VALUES ('l1', ?, 'open', 101)").bind(id).run();
+  await thirdChecked(id);
   const totals = async (at: number) => {
     await publishTotals(db, at);
     return (await readTotals(db, ["pages_known", "lines_waiting", "pages_read_once", "pages_read_twice"])).values;

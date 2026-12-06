@@ -26,6 +26,9 @@ export async function published(environment: ReturnType<typeof testEnv>, languag
         passages: job.passages.map(({ id }) => ({ id, text: id.endsWith("l1") ? "Paper translated. Colour blue." : "Final translated line.",
           ...(n === 2 ? { question: "Which colour is written?" } : {}) })) }, 200, "received");
     }
+    // Flags reach a person only after their check; the arbitration event is a placeholder, as in flaggedRound.
+    await db.prepare("UPDATE flags SET third = (SELECT arbitration FROM english WHERE id = flags.round) WHERE collection = ?")
+      .bind(collection).run();
     for (const flag of await rows("SELECT id FROM flags WHERE collection = ?", collection)) {
       expect(await decideFlag(db, { flag: String(flag.id), decision: randomId(16),
         person: "settler", lang: language, answer: "arbiter", at: 120 })).toMatchObject({ status: "decided" });

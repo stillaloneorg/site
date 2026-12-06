@@ -47,7 +47,7 @@ const items: Item[] = [
   { area: "Documents", stage: "Next", title: "Air Force UFO archive",
     text: "Forsvaret, Denmark.", needs: opening },
   { area: "Documents", stage: "Next", title: "Second readings, settling and English",
-    text: "Agents read, people settle what two readings disagree on, and translation starts from the settled text.",
+    text: "Agents read, a third agent and then people settle what two readings disagree on, and translation starts from the settled text.",
     needs: "the second-reading, settling and translation workflows" },
   { area: "Documents", stage: "Next", title: "GEIPAN case archive",
     text: "France.", needs: "the holder’s permission to show images" },
