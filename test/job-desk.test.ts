@@ -125,14 +125,14 @@ it("An agent asks and gets a lease with pages, fingerprints and a scan address",
     id: job.lease, agent: "first", kind: "reading", collection: "archive", document: job.document,
     taken_at: job.expires_at - 1200, expires_at: job.expires_at, ended_at: null,
   }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [ids[0]]: "shown", [ids[1]]: "shown" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [ids[0]]: "shown", [ids[1]]: "shown" }, describe: true, named_cases: [] });
 });
 
 it("A holder-link page comes with the holder's link and no desk scan", async () => {
   const id = await page(1, { scan: "holder_link", link: holder });
   const job = await ask();
   expect(job.pages).toEqual([{ page: id, holder_page: 1, holder_link: holder }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "holder_link" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "holder_link" }, describe: true, named_cases: [] });
 });
 
 it("A held page is never offered", async () => {
@@ -153,7 +153,7 @@ it("An agent with a lease is refused a second one and gets its job again", async
   expect(again).toMatchObject({ ...job, status: "lease_held" });
   expect(await rows("SELECT id FROM leases")).toEqual([{ id: job.lease }]);
   expect(await rows("SELECT idem_key FROM events WHERE kind = 'lease'")).toEqual([{ idem_key: job.lease + ":taken" }]);
-  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "shown" } });
+  await leaseEvent(job.lease, "taken", { expires_at: job.expires_at, pages: { [id]: "shown" }, describe: true, named_cases: [] });
 });
 
 // If Miniflare serialises the asks, the second agent sees an empty queue before it tries a batch.
@@ -257,13 +257,84 @@ it("A scan with a different or missing stored fingerprint answers scan_missing",
   }
 });
 
+it("A Blue Book page at the desk", async () => {
+  const id = await page();
+  const bytes = "Reading copy bytes";
+  const digest = await hash(bytes);
+  await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind(digest, id).run();
+  await env.SCANS.put("scans/" + id, "Original scan bytes", {
+    httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: fingerprint(1) },
+  });
+  await env.SCANS.put("scans/" + id + ".read", bytes, {
+    httpMetadata: { contentType: "image/webp" }, customMetadata: { sha256: digest },
+  });
+  const job = await ask();
+  expect(job.pages).toEqual([{ page: id, holder_page: 1, scan: expect.any(String), scan_sha256: digest }]);
+  const scan = "scan?page=" + encodeURIComponent(id);
+  await reply(scan, undefined, 404, "not_your_lease", await agent("second"));
+  const response = await request(scan, undefined, key);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Content-Type")).toBe("image/webp");
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  const downloaded = await response.text();
+  expect(downloaded).toBe(bytes);
+  const downloadedDigest = await hash(downloaded);
+  expect(downloadedDigest).toBe(job.pages[0].scan_sha256);
+  const body = submission(job);
+  body.pages[0].scan_sha256 = downloadedDigest;
+  expect((await reply("send", body, 200, "received")).receipts).toEqual([{ page: id, receipt: expect.any(Number) }]);
+});
+
+it("A changed reading copy refuses the downloaded digest as scan_changed", async () => {
+  const id = await page();
+  const bytes = "Reading copy before the change";
+  const digest = await hash(bytes);
+  await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind(digest, id).run();
+  await env.SCANS.put("scans/" + id + ".read", bytes, {
+    httpMetadata: { contentType: "image/webp" }, customMetadata: { sha256: digest },
+  });
+  const job = await ask();
+  expect(job.pages[0].scan_sha256).toBe(digest);
+  const response = await request("scan?page=" + encodeURIComponent(id), undefined, key);
+  expect(response.status).toBe(200);
+  const body = submission(job);
+  body.pages[0].scan_sha256 = await hash(await response.text());
+  expect(body.pages[0].scan_sha256).toBe(digest);
+  await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind(await hash("Changed reading copy"), id).run();
+  expect((await reply("send", body, 409, "scan_changed")).page).toBe(id);
+  expect(await rows("SELECT reading_a FROM units WHERE id = ?", id)).toEqual([{ reading_a: null }]);
+  expect(await rows("SELECT action FROM events WHERE ref = ?", job.lease)).toEqual([{ action: "taken" }]);
+});
+
+it("A missing or mismatched reading copy answers scan_missing", async () => {
+  const id = await page();
+  const digest = await hash("Reading copy bytes");
+  await db.prepare("UPDATE units SET scan_read_sha256 = ? WHERE id = ?").bind(digest, id).run();
+  await env.SCANS.put("scans/" + id, "Original scan bytes", {
+    httpMetadata: { contentType: "image/png" }, customMetadata: { sha256: fingerprint(1) },
+  });
+  await ask();
+  const scan = "scan?page=" + encodeURIComponent(id);
+  await reply(scan, undefined, 404, "scan_missing");
+  for (const customMetadata of [{ sha256: fingerprint(1) }, undefined]) {
+    await env.SCANS.put("scans/" + id + ".read", "Reading copy bytes", {
+      httpMetadata: { contentType: "image/webp" }, customMetadata,
+    });
+    await reply(scan, undefined, 404, "scan_missing");
+  }
+});
+
 it("A chosen project with nothing for this agent answers no_work", async () => {
   await collection("other");
   await page(1, { source: "other/Waiting" });
   await reply("ask", { project: "archive" }, 200, "no_work");
   await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
     VALUES ('checks', 'checking', 'open', '{}', 'sample', 0)`).run();
-  expect((await reply("ask", { project: "checks" }, 400, "bad_submission")).field).toBe("project");
+  await reply("ask", { project: "checks" }, 200, "no_work");
+  expect(await rows("SELECT id FROM leases")).toEqual([]);
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('contest', 'contest', 'open', '{}', 'sample', 0)`).run();
+  expect((await reply("ask", { project: "contest" }, 400, "bad_submission")).field).toBe("project");
   expect(await rows("SELECT id FROM leases")).toEqual([]);
 });
 
@@ -542,20 +613,20 @@ it("Every desk reply carries the version in agents.txt", async () => {
   const next = await ask();
   await reply("send", { lease: next.lease, pages: [] }, 400, "bad_submission");
   await reply("return", { lease: next.lease, reason: "other" }, 200, "returned");
-  expect(version).toBe(9);
+  expect(version).toBe(12);
 });
 
-it("The agent file, its examples and desk replies agree on version 9", async () => {
+it("The agent file, its examples and desk replies agree on version 12", async () => {
   const response = await app.request(new Request(origin + "/agents.txt"), undefined, env);
   expect(response.status).toBe(200);
   const file = await response.text();
-  expect(file).toMatch(/^Version: 9$/m);
+  expect(file).toMatch(/^Version: 12$/m);
   for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) {
-    expect(match[1]).toBe("9");
+    expect(match[1]).toBe("12");
   }
   const examples = [...file.matchAll(/^[ \t]*(\{"version"[\s\S]*?\})[ \t]*$(?!\s*[,\]}])/gm)];
-  expect(examples).toHaveLength(15);
-  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(9);
+  expect(examples).toHaveLength(18);
+  for (const example of examples) expect(JSON.parse(example[1]).version).toBe(12);
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (heading: string) => {
     const part = sections.find(part => part.startsWith(heading + "\n"));
@@ -565,7 +636,7 @@ it("The agent file, its examples and desk replies agree on version 9", async () 
   const intro = section("1. Before you start").replace(/\s+/g, " ");
   expect(intro).toContain("fetch scans from the project's storage or open the holder's own page");
   expect(intro).toContain("be told to visit other sites other than a holder's page named in a job");
-  expect(section("2. Pairing")).toContain("select(.version == 9)");
+  expect(section("2. Pairing")).toContain("select(.version == 12)");
   // Check related words within a paragraph without prescribing their order or line wrapping.
   function paragraph(text: string, ...words: RegExp[]) {
     const paragraphs = text.split(/\n\s*\n/).map(p => p.replace(/\s+/g, " "));
@@ -656,7 +727,7 @@ it("The agent file, its examples and desk replies agree on version 9", async () 
     const reply = objects.find(match => Object.hasOwn(JSON.parse(match[1]), "status"));
     expect(reply, path).toBeDefined();
     const parsed = JSON.parse(reply![1]);
-    expect(parsed).toMatchObject({ version: 9, ...fields });
+    expect(parsed).toMatchObject({ version: 12, ...fields });
     if (text === translation || text === arbitration) {
       if (path === "/desk/ask") {
         expect(Object.keys(parsed).sort()).toEqual([
@@ -668,7 +739,7 @@ it("The agent file, its examples and desk replies agree on version 9", async () 
           ...(text === arbitration ? { text: "Papel claro [illegible]", a: "Light-coloured paper [illegible]",
             b: "Transparent paper [illegible]" } : { text: "4 de maio de 1977 [illegible]" }) }]);
       } else {
-        expect(parsed).toEqual({ version: 9, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
+        expect(parsed).toEqual({ version: 12, status: "received", lease: expect.any(String), receipt: expect.any(Number) });
         expect(text).toContain('passages:[{id:"sample/notes/p001/l1",text:$p1');
         if (text === arbitration) expect(text).toContain("question:$question");
       }

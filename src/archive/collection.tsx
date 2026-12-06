@@ -1,0 +1,230 @@
+import type { Context } from "hono";
+import { html } from "hono/html";
+import { now, type AccountEnv } from "../accounts/session";
+import { cookieTheme, Shell } from "../design/shell";
+import { catalogue } from "./catalogue";
+import mappings from "./projects.json";
+import cases from "./cases.json";
+import { archiveProject } from "./guard";
+import { documentState, documentWords, fileDocuments } from "./state";
+import { parseOriginal } from "./text";
+import { Band, languageName } from "./browse";
+
+type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
+type Totals = Record<string, number | undefined>;
+type FileRow = { id: string; documents: number; pages: number; held: number; readable: number; started: number; settled: number; changed: number };
+type Recent = { document: string; commit: string; title: string | null; printed_title: string | null; language: string; finished_at: number; contributors: number | null };
+const number = (n: number) => n.toLocaleString("en-US");
+export const path = (id: string) => "/archive/" + id.split("/").map(encodeURIComponent).join("/");
+const gap = "— Collection progress unavailable.";
+
+async function readProgress(db: D1Database, collection: string): Promise<Totals> {
+  try {
+    const row = await db.prepare("SELECT as_of, data FROM collection_totals WHERE collection = ?")
+      .bind(collection).first<{ as_of: number; data: string }>();
+    if (!row || now() - row.as_of > 900) return {};
+    const values = JSON.parse(row.data);
+    if (!values || typeof values !== "object" || Array.isArray(values)) return {};
+    const totals: Totals = {};
+    for (const [field, value] of Object.entries(values)) {
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0) totals[field] = value;
+    }
+    return totals;
+  } catch { return {}; }
+}
+
+function finished(totals: Totals) {
+  return totals.documents_finished === undefined || totals.documents_known === undefined ? gap
+    : `${number(totals.documents_finished)} of ${number(totals.documents_known)} documents`;
+}
+
+function Progress({ project, totals, language }: { project: Project; totals: Totals; language: string }) {
+  const share = (field: string) => totals[field] === undefined || totals.pages_known === undefined ? null
+    : totals.pages_known === 0 ? 0 : Math.round(100 * totals[field]! / totals.pages_known);
+  const settled = share("pages_settled");
+  return <aside class="cp-prog" aria-labelledby="pgrH">
+    <h2 id="pgrH">{project.state === "paused" ? documentWords.paused : settled === null ? gap : <><i class="dot" aria-hidden="true" />{`Open: ${settled}% settled`}</>}</h2>
+    {[["Read once", "pages_read_once"], ["Read twice", "pages_read_twice"], ["Settled", "pages_settled"], ["Translated", "pages_translated"]].map(([label, field]) => {
+      const value = share(field), english = field === "pages_translated" && /^en(?:-|$)/i.test(language);
+      return <div class="mt"><span class="l">{label}</span><span class="v">{english ? "—" : value === null ? gap : `${value}%`}</span>
+        {!english && value !== null && <div class="bar"><i style={{ width: Math.min(100, value) + "%" }} /></div>}</div>;
+    })}
+    <div class="cp-wait"><span>{totals.lines_open === undefined || totals.pages_to_read === undefined ? gap
+      : `${number(totals.lines_open)} line${totals.lines_open === 1 ? "" : "s"} waiting · ${number(totals.pages_to_read)} page${totals.pages_to_read === 1 ? "" : "s"} to read`}</span>
+      {project.state === "open" && <a class="btn btn-outline btn-sm" href={"/work?open=" + encodeURIComponent(project.id) + "#r-" + encodeURIComponent(project.id)}>Join</a>}</div>
+    <p class="cp-foot-note">{finished(totals) === gap ? gap : "Finished " + finished(totals)}</p>
+  </aside>;
+}
+
+async function filesPage(db: D1Database, collection: string, page: number, dir: "asc" | "desc") {
+  try {
+    const total = await db.prepare("SELECT count(*) AS n FROM files WHERE collection = ?").bind(collection).first<number>("n");
+    if (total === null) return null;
+    // Limit first. Each document is counted once before any file aggregation;
+    // held documents contribute neither figures nor unit change times.
+    const { results } = await db.prepare(`WITH selected AS (
+        SELECT * FROM files WHERE collection = ?1 ORDER BY id ${dir === "asc" ? "ASC" : "DESC"} LIMIT 8 OFFSET ?2
+      ), documents AS (
+        SELECT u.file, u.document, count(*) AS pages, max(u.text_use = 'held') AS held,
+          sum(u.state <> 'not_started') AS started, sum(u.settled_at IS NOT NULL) AS settled, max(u.changed_at) AS changed
+        FROM selected f CROSS JOIN units u ON u.file = f.id GROUP BY u.file, u.document
+      ) SELECT f.id,
+        sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN 1 ELSE 0 END) AS documents,
+        sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN d.pages ELSE 0 END) AS pages,
+        coalesce(sum(d.held), 0) AS held, count(CASE WHEN d.held = 0 THEN 1 END) AS readable,
+        coalesce(sum(CASE WHEN d.held = 0 THEN d.started ELSE 0 END), 0) AS started,
+        coalesce(sum(CASE WHEN d.held = 0 AND d.document <> f.id || '/d000' THEN d.settled ELSE 0 END), 0) AS settled,
+        max(f.opened_at, coalesce(f.cut_at, (SELECT max(e.at) FROM events e WHERE e.kind = 'work'
+          AND e.document = f.id AND e.idem_key GLOB 'cut:*'), f.opened_at),
+          coalesce(max(CASE WHEN d.held = 0 THEN d.changed END), f.opened_at)) AS changed
+      FROM selected f LEFT JOIN documents d ON d.file = f.id GROUP BY f.id ORDER BY f.id ${dir === "asc" ? "ASC" : "DESC"}`)
+      .bind(collection, (page - 1) * 8).all<FileRow>();
+    return { total, rows: results };
+  } catch { return null; }
+}
+
+function Files({ project, result, page, dir }: {
+  project: Project; result: Awaited<ReturnType<typeof filesPage>>; page: number; dir: "asc" | "desc";
+}) {
+  const address = (n: number, direction = dir) => path(project.id) + "?" + new URLSearchParams({ page: String(n), dir: direction });
+  return <section aria-labelledby="flH"><h2 id="flH">Files</h2>
+    {!result ? <p>— Files unavailable.</p> : !result.total ? <p>No files listed yet.</p> : <>
+      <p class="sub">The first eight of {number(result.total)}. Click a heading to sort.</p>
+      <div class="ft-wrap"><table class="ft" id="fileTable"><thead><tr>
+        <th scope="col" aria-sort={dir === "asc" ? "ascending" : "descending"}><a class="sortb" href={address(1, dir === "asc" ? "desc" : "asc")}>File reference</a></th>
+        {["Documents", "Pages", "State", "Last change"].map((label, index) => <th scope="col"><button class="sortb" type="button" data-file-sort={index + 1} title="Sorts this page.">{label}</button></th>)}
+      </tr></thead><tbody>{result.rows.map(row => {
+        const held = row.held > 0 && row.readable === 0;
+        const share = row.pages ? Math.round(100 * row.settled / row.pages) : 0;
+        return <tr class="row"><td class="cn" data-label="File"><a class="ref mono" href={path(row.id)}>{row.id}</a></td>
+          <td data-label="Documents" data-sort={held ? -1 : row.documents}>{held ? "—" : number(row.documents)}</td>
+          <td data-label="Pages" data-sort={held ? -1 : row.pages}>{held ? "—" : number(row.pages)}</td>
+          <td data-label="State" data-sort={held ? -1 : share}><span class={"state-b " + (held || !row.started ? "none" : share === 100 ? "fin" : "prog")}>
+            {held ? documentWords.held : !row.started ? documentWords.notStarted : share === 100 ? documentWords.published : `In progress · ${share}%`}</span></td>
+          <td data-label="Last change" data-sort={row.changed}><span class="m">{new Date(row.changed * 1000).toISOString().slice(0, 10)}</span></td></tr>;
+      })}</tbody></table></div>
+      <nav class="file-paging">{page > 1 && <a href={address(page - 1)}>Previous</a>}{page * 8 < result.total && <a href={address(page + 1)}>Next</a>}</nav>
+    </>}
+  </section>;
+}
+
+function Documents({ result, file, project }: { result: Awaited<ReturnType<typeof fileDocuments>>; file: string; project: Project }) {
+  return <section aria-labelledby="flH"><h2 id="flH">Documents in {file.slice(project.id.length + 1)}</h2>
+    <div class="ft-wrap"><table class="ft"><thead><tr>{["Document", "Pages", "State"].map(label => <th scope="col">{label}</th>)}</tr></thead><tbody>
+      {!result ? <tr><td colspan={3}>— Document list unavailable.</td></tr> : result.uncut ?
+        <tr><td colspan={3}>Waiting for the file to be divided into documents.</td></tr> : <>
+          {result.cutAt === null && <tr><td colspan={3}>Waiting for the file to be divided again.</td></tr>}
+          {result.documents.map(row => !row.found ? <tr class="row"><td colspan={3}>{documentWords.held}</td></tr> : <tr class="row"><td data-label="Document">
+            <a href={path(row.document)}>{row.document.split("/").at(-1)}</a></td>
+            <td data-label="Pages">{number(row.pages)}</td><td data-label="State">
+              {row.chip && <span class="state-b">{row.chip}</span>}{row.message && row.message !== row.chip && <span class="sub">{row.message}</span>}
+            </td></tr>)}
+        </>}
+    </tbody></table></div><p class="cp-foot-note"><a href={path(project.id)}>Back to collection</a></p>
+  </section>;
+}
+
+async function collectionPage(c: Context<AccountEnv>, project: Project, file?: string, documents?: Awaited<ReturnType<typeof fileDocuments>>) {
+  const data = JSON.parse(project.data) as { title: string; holder: string; language: string; holder_units?: string };
+  const primary = catalogue.collections.find(item => item.id === (mappings as Record<string, string>)[project.id]);
+  const country = project.id.split("-")[0];
+  const countryName = catalogue.countries[country.toUpperCase()]?.name ?? country;
+  const otherName = primary && (/^en(?:-|$)/i.test(data.language) ? primary.original : primary.english);
+  const tiers = [["measured", primary?.pages.measured], ["stated by the holder", primary?.pages.stated], ["claimed by others", primary?.pages.claimed]] as const;
+  const tier = tiers.find(([, pages]) => pages);
+  const size = tier?.[1]?.as_written || data.holder_units;
+  const totals = await readProgress(c.env.DB, project.id);
+  const requested = Number(c.req.query("page") ?? 1);
+  const page = Number.isSafeInteger(requested) && requested > 0 && requested <= Math.floor(Number.MAX_SAFE_INTEGER / 8) ? requested : 1;
+  const dir = c.req.query("dir") === "desc" ? "desc" : "asc";
+  const files = file ? null : await filesPage(c.env.DB, project.id, page, dir);
+  let recent: Recent[] | null;
+  try {
+    recent = (await c.env.DB.prepare(`SELECT document, "commit", title, printed_title, language, finished_at, contributors FROM copies c
+      WHERE c.collection = ? AND c.revision = 1 AND c.state = 'ready'
+        AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = c.document AND h.text_use = 'held')
+      ORDER BY c.finished_at DESC, c.document DESC LIMIT 5`).bind(project.id).all<Recent>()).results;
+  } catch { recent = null; }
+  const band = await Band({ c, newest: recent?.[0], failed: recent === null });
+  const named = (cases as { name: string; year: number | string; query: string; collections: string[] }[]).filter(item => item.collections.includes(project.id) || !!primary && item.collections.includes(primary.id));
+  const canonical = new URL(path(file ?? project.id), c.req.url).href;
+  const structured = { "@context": "https://schema.org", "@type": "Collection", name: file ?? data.title,
+    holdingArchive: data.holder, identifier: file ?? project.id, inLanguage: data.language,
+    numberOfPages: file ? documents?.documents.filter(row => row.found).reduce((sum, row) => sum + row.pages, 0) : tier?.[1]?.value ?? data.holder_units };
+  return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
+    user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
+    description={data.title} canonical={canonical} structured={structured}>
+    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/archive">Archive</a><span class="sep" aria-hidden="true">›</span>
+      <a href={"/archive?" + new URLSearchParams({ country })}>{countryName}</a><span class="sep" aria-hidden="true">›</span>
+      {file ? <><a href={path(project.id)}>{data.title}</a><span class="sep" aria-hidden="true">›</span><span aria-current="page">{file.slice(project.id.length + 1)}</span></>
+        : <span aria-current="page">{data.title}</span>}</nav>
+      <header class="cp-head"><div><h1>{data.title}</h1>{otherName && otherName !== data.title && <p class="en">{otherName}</p>}
+        <dl class="cp-facts"><dt>Holder</dt><dd>{data.holder}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
+          {primary?.years && <><dt>Years</dt><dd class="mono">{primary.years}</dd></>}
+          {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
+          <dt>Finished</dt><dd class="mono">{finished(totals)}</dd></dl>
+        {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
+      </div><Progress project={project} totals={totals} language={data.language} /></header>
+      <div class="cp-body"><div>{file ? <Documents result={documents} file={file} project={project} /> : <Files project={project} result={files} page={page} dir={dir} />}
+        {primary && tier?.[1] && <p class="cp-foot-note">Pages here are the holder's count for this fonds: {number(tier[1].value)} {tier[0]}.</p>}</div>
+        <aside class="cp-side"><h2>Recently finished</h2>{recent === null ? <p>— Finished documents unavailable.</p> : recent.length === 0 ? <p>No documents finished yet.</p>
+          : <><p class="sub">{recent.length === 1 ? "One document, checked line by line by two readers and settled by a person where they differed."
+            : ["", "", "Two", "Three", "Four", "Five"][recent.length] + " documents, newest first."}</p><ul class="recent">{recent.map(row => <li><a href={path(row.document)} lang={row.title ? "en" : row.language}>{row.title || row.document}</a>{row.printed_title && <span class="en" lang={row.language}>{row.printed_title}</span>}
+            <span class="m">{new Date(row.finished_at * 1000).toISOString().slice(0, 10)}{row.contributors !== null && ` · ${number(row.contributors)} contributor${row.contributors === 1 ? "" : "s"}`}</span></li>)}</ul></>}</aside>
+      </div>
+    </div>{band}</div>
+  </Shell>}`);
+}
+
+export async function archiveNotFound(c: Context<AccountEnv>) {
+  const response = await c.notFound();
+  response.headers.set("Cache-Control", "private, no-cache");
+  return response;
+}
+
+export async function archiveCollection(c: Context<AccountEnv>) {
+  c.header("Cache-Control", "private, no-cache");
+  const project = await archiveProject(c.env.DB, c.req.param("project") ?? "");
+  return project ? collectionPage(c, project) : archiveNotFound(c);
+}
+
+export async function archiveFile(c: Context<AccountEnv>) {
+  c.header("Cache-Control", "private, no-cache");
+  const project = await archiveProject(c.env.DB, c.req.param("project") ?? "");
+  if (!project) return archiveNotFound(c);
+  const file = project.id + "/" + c.req.param("file");
+  const documents = await fileDocuments(c.env.DB, file);
+  return documents === undefined ? archiveNotFound(c) : collectionPage(c, project, file, documents);
+}
+
+export async function archiveLine(c: Context<AccountEnv>) {
+  c.header("Cache-Control", "private, no-cache");
+  const project = await archiveProject(c.env.DB, c.req.param("project") ?? "");
+  const page = c.req.param("page") ?? "", line = c.req.param("line") ?? "";
+  if (!project || !/^p\d{3,}$/.test(page) || !/^l\d+$/.test(line) || !Number.isSafeInteger(Number(line.slice(1))) || Number(line.slice(1)) < 1) return archiveNotFound(c);
+  const file = project.id + "/" + c.req.param("file");
+  const unit = await c.env.DB.prepare(`SELECT document FROM units WHERE id = ? AND file = ? AND collection = ?
+    AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = units.document AND h.text_use = 'held')`)
+    .bind(file + "/" + page, file, project.id).first<{ document: string }>();
+  if (!unit) return archiveNotFound(c);
+  if (unit.document === file + "/d000") return c.redirect(path(file), 302);
+  const state = await documentState(c.env.DB, unit.document);
+  if (!state.found) return archiveNotFound(c);
+  if (state.state === "published" && state.copyState === "ready") {
+    try {
+      const object = await c.env.SCANS.get(`published/${unit.document}/r1.json`);
+      if (object) {
+        const copy = await object.json<{ document: string; revision: number; files: Record<string, string> }>();
+        if (copy.document === unit.document && copy.revision === 1) {
+          const original = copy.files[unit.document.split("/").at(-1)! + ".md"];
+          if (typeof original === "string") {
+            const last = parseOriginal(original).find(item => item.page === page)?.lines.at(-1)?.n ?? 0;
+            if (Number(line.slice(1)) > last) return archiveNotFound(c);
+          }
+        }
+      }
+    } catch { /* A missing or failed copy cannot establish a line's upper bound. */ }
+  }
+  return c.redirect(path(unit.document) + "#" + page + "-" + line, 302);
+}
