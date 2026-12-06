@@ -10,10 +10,10 @@ This runbook takes one collection from its rights record to open work, and throu
   | `--env` | Index repository | Bucket | Database | Scan credential (`cred` name) |
   | --- | --- | --- | --- | --- |
   | `staging` | `stillaloneorg/index-staging` | `stillalone-scans-staging` | `stillalone-staging` | `stillalone/cloudflare-r2/staging/site` |
-  | `production` | `stillaloneorg/index` | `stillalone-scans-production` | `stillalone-production` | none before the launch rehearsal |
+  | `production` | `stillaloneorg/index` | `stillalone-scans-production` | `stillalone-production` | `stillalone/cloudflare-r2/prod/site` |
 
   After every index merge: `git -C <checkout> switch main` and `git -C <checkout> pull --ff-only`.
-- **Production** has no database yet (its id is all zeros in `wrangler.jsonc`) and no scan credential. Production scan uploads stay refused in code ("No production scan token exists before the launch rehearsal."). The launch rehearsal (row 34) creates the database and a bucket-only key and lifts the refusal in one small reviewed change. Until then production takes link-only lists only.
+- **Production** reads the production scans token `stillalone/cloudflare-r2/prod/site` (Object Read & Write on `stillalone-scans-production` only, P254 "359.3a") after the target checks, as staging reads its own; a missing or inactive token stops the run before any request. Its database is created at the launch rehearsal (`docs/launch.md`, step B1); until its id replaces the zeros in `wrangler.jsonc`, the opening check cannot read production's mirror.
 - **The inventory** is a tab-separated file kept outside the index checkout (it holds private paths; the loader refuses one inside the checkout). Header, exactly:
 
   ```

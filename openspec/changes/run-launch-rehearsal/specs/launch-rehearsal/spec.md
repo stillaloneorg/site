@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Production scan uploads use the production credential
-The loader SHALL read the scan credential of the target environment (`stillalone/cloudflare-r2/staging/site` for staging, `stillalone/cloudflare-r2/prod/site` for production) only after its target checks pass, SHALL stop before any request when that credential is missing, empty or not active, and SHALL NOT refuse a production apply or opening check for lack of a token. A dry run and a link-only list SHALL read no credential in either environment.
+The loader SHALL read the scan credential of the target environment (`stillalone/cloudflare-r2/staging/site` for staging, `stillalone/cloudflare-r2/prod/site` for production) only after its target checks pass, SHALL stop before any bucket request when that credential is missing, empty or not active, and SHALL NOT refuse a production apply or opening check for lack of a token. A dry run and a link-only list SHALL read no credential in either environment.
 
 #### Scenario: A production apply reads only the production credential
 - **WHEN** an apply or an opening check targets production with a shown page and every target check passes
