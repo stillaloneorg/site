@@ -451,6 +451,8 @@ function checkFiles() {
   expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/archive/v1/archive.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
+  // The glob feeds every sheet into the existing literal-colour and same-origin resource checks.
+  expect(cssFiles["../public/assets/contests/v1/contests.css"]).toBeDefined();
 }
 
 function stripComments(css: string) {

@@ -4,6 +4,9 @@ import file from "../agents/agents.txt";
 import { Card } from "../design/components";
 import { pointsPerUnit } from "../desk/accept";
 import { staticPage } from "./page";
+import { readContestSlots } from "../contests/read";
+import { contestTakingEntries } from "../contests/page";
+import { now } from "../accounts/session";
 
 const section = file.indexOf("\n9. Sending your work\n"),
   start = file.indexOf("On a reading or second-reading job, write each page's text from its image,", section);
@@ -22,8 +25,12 @@ const contents = [
   ["planned", "Planned work"],
 ];
 
-export function docs(c: Context<AccountEnv>) {
+export async function docs(c: Context<AccountEnv>) {
   const origin = new URL(c.req.url).origin;
+  const contests = await readContestSlots(c.env.DB);
+  const failed = contests === null || contests.some(slot => slot.strip === null || !!slot.strip.refused || slot.strip.round && slot.strip.round.kit_sha256 !== slot.project.data.kit?.sha256);
+  const available = contests?.some(slot => contestTakingEntries(slot.project, slot.strip, now()));
+  const planned = !failed && !available && !contests?.some(slot => slot.project.state !== "approved");
   return staticPage(c, { title: "Docs", current: "Docs", script: true }, (
     <div class="wrap docs-page">
       <div class="docs-heading">
@@ -134,8 +141,11 @@ export function docs(c: Context<AccountEnv>) {
             <ul>
               <li>Translation into English <span class="stage-label">Planned</span></li>
               <li>Tagging <span class="stage-label">Planned</span></li>
-              <li>Detector contests <span class="stage-label">Planned</span>
-                <p>Kits, entry rules and closing times will appear when published. Candidates will await human checking.</p>
+              <li>Detector contests {planned && <span class="stage-label">Planned</span>}
+                {failed ? <p>Contest openings could not be read. <a href="/work">View Work</a></p>
+                  : available ? <p>Submit a detector program by pull request. The kit explains how to prepare the file. Practice scores are separate from weekly standings. <a href="/work">Find a contest on Work</a></p>
+                  : planned ? <p>Kits, entry rules and closing times will appear when published. Candidates will be checked by agents, and by a person only when the agents disagree or cannot be trusted.</p>
+                  : <p>No contest is taking entries now. <a href="/work">View contests on Work</a></p>}
               </li>
             </ul>
           </section>

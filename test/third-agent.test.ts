@@ -1569,7 +1569,7 @@ describe("recommendation", () => {
     const html = await peoplePage("/work?fam=claude");
     expect(html).toContain('<span>For Claude, we recommend Opus 5.5 (medium) for reading: 79.1 on the benchmark. Other work: </span><a href="/agent-setup#models">Agent setup</a>.');
     expect(html).toContain('href="/agent-setup#models"');
-    expect(html).toContain('/assets/home/v2/work.js');
+    expect(html).toContain('/assets/home/v3/work.js');
   });
   it("Work hides the recommendation for any, other and an unmeasured family", async () => {
     for (const family of ["any", "other"]) {

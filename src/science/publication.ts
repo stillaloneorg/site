@@ -1,5 +1,5 @@
 import { archiveClient, archiveFor, mergeVerified, signOff, type ArchiveFile } from "../desk/publication";
-import { registryClient } from "../registry/github";
+import { registryClient, repositoryFor } from "../registry/github";
 import type { ScienceBatch, ScienceFrame } from "./batch";
 import { afterFourth, afterThird, afterTwo } from "./rule";
 
@@ -204,7 +204,7 @@ export async function publishScience(env: Environment, at: number, fetchFn = fet
         let head = next.head;
         if (!head) {
           // Intake keeps the immutable Git blob id, not the input's original bytes.
-          const input = await (await registryClient(env, fetchFn)).blob(next.blob);
+          const input = await (await registryClient(env, { repository: repositoryFor(env.ENVIRONMENT), folder: "projects" }, fetchFn)).blob(next.blob);
           const output = await results(db, next);
           const contents: ArchiveFile[] = [{ path: folder + "batch.yaml", bytes: input }, { path: folder + "results.yaml", bytes: output }];
           for (const entry of contents) if ("bytes" in entry) files[entry.path] = await fileIds(entry.bytes);
