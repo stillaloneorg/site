@@ -128,7 +128,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Sitemap writers, llms.txt, IndexNow comparison and pings | `src/discovery/sitemap.ts`, `src/discovery/llms.ts`, `src/discovery/indexnow.ts` |
 | Exact public export routes and the public IndexNow key route | `src/discovery/serve.ts`, the `// add-discoverability` block of `src/index.tsx` |
 | Description column contract, public-copy predicate and place codes | `src/discovery/fields.ts`, `src/discovery/places.ts` |
-| Browse summary schema and tests | `migrations/0019_discoverability.sql`, `test/discoverability.test.ts` |
+| Browse summary schema and tests | `migrations/0021_discoverability.sql`, `test/discoverability.test.ts` |
 | Temporary description columns in test databases | `test/helpers/description-columns.ts`, `test/apply-migrations.ts` |
 | Sightings hub, browse and case pages | `src/discovery/pages.tsx`, the `// add-discoverability` block of `src/index.tsx` |
 | Sightings stylesheet | `public/assets/sightings/v2/sightings.css` (`v1` stays for cached pages) |
