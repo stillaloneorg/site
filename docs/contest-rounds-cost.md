@@ -20,11 +20,11 @@ One open contest project with round 1 `open`, the radio fixture kit, and N entry
 
 The signed-in view adds the session read and one Your entries lookup by author id (`contest_prs_author`). Every contest statement searches an index: `projects`, `contest_rounds`, `contest_entries`, `contest_kits` and `contest_batches` by key, and observations through `contest_heads_pr`. The exception is `contest_prs`. The strip's received count and the entries read scan it whole (`SCAN p`), about one row per pull request ever seen in the `contests` repository. With 50 entries and 2,000 other pull requests, that is 2,103 rows for the strip and 2,450 for the entries. Home, Work and Docs pay the strip's share once per contest. At hundreds of pull requests the scan costs a few hundred rows per view. If the repository's pull requests reach the thousands, the fix is one index, `contest_prs(project, pr)`, in a new migration. It is not added now: the design names two indexes, and nothing measured needs a third yet.
 
-HTML grows by about 1.9 KB per entry (32 KB with 10 entries, 107 KB with 50). The design estimated 25 to 45 KB with ten entries and about 1.5 KB per further entry. The two chart drawings appear only on a scored round.
+HTML grows by about 1.9 KB per entry (32 KB with 10 entries, 107 KB with 50; measured before the screenshot check's fixes, which add a few count lines and tags). The design estimated 25 to 45 KB with ten entries and about 1.5 KB per further entry. The two chart drawings appear only on a scored round.
 
 ## Stylesheet
 
-`public/assets/contests/v1/contests.css`: 13,243 bytes raw, 3,699 bytes with `gzip -9`. The design estimated about 12 KB raw and 3 KB gzip. Home and Work load it only while a contest exists. No contest script: the copy button uses row 23's `public/assets/static-pages/v2/pages.js`.
+`public/assets/contests/v1/contests.css`: 14,805 bytes raw, 4,085 bytes with `gzip -9`, after the screenshot check's fixes to match the drawing (13,243 and 3,699 before). The design estimated about 12 KB raw and 3 KB gzip. Home and Work load it only while a contest exists. No contest script: the copy button uses row 23's `public/assets/static-pages/v2/pages.js`.
 
 ## Minute job
 

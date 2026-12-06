@@ -14,12 +14,14 @@ const roundFile = (round: Round) => `rounds/${round.project}/round-${String(roun
 const recordLink = (saved: SavedRound) => `${repository}/blob/${saved.commit}/${roundFile(saved.value)}`;
 const entryLink = (round: Round) => `${repository}/new/main?filename=${encodeURIComponent(`entries/${round.kit}/detect.py`)}`;
 export const contestUrl = (id: string) => `/contests/${id}`;
-export function contestDate(seconds: number) {
-  return new Date(seconds * 1000).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric",
+export function contestDate(seconds: number, weekday = true) {
+  const date = new Date(seconds * 1000);
+  const value = date.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric",
     hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).replace(/ at /, ", ") + " UTC";
+  return (weekday ? date.toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" }) + " " : "") + value;
 }
-function DateLine({ seconds }: { seconds: number | null }) {
-  return seconds === null ? <>—</> : <time datetime={new Date(seconds * 1000).toISOString()}>{contestDate(seconds)}</time>;
+function DateLine({ seconds, weekday = false }: { seconds: number | null; weekday?: boolean }) {
+  return seconds === null ? <>—</> : <time datetime={new Date(seconds * 1000).toISOString()}>{contestDate(seconds, weekday)}</time>;
 }
 export function signedScore(value: number, others: number[] = []) {
   let digits = 1;
@@ -59,7 +61,7 @@ export function ContestClose({ strip, at }: { strip: StripRead | null; at: numbe
   if (!strip || strip.refused) return <>—</>;
   if (!round) return <>Opening date pending.</>;
   if (round.phase === "announced") return <>Coming in a few days</>;
-  return <>{round.phase === "open" && Date.parse(round.close!) / 1000 > at ? "Closes " : "Closed "}<DateLine seconds={Date.parse(round.close!) / 1000} /></>;
+  return <>{round.phase === "open" && Date.parse(round.close!) / 1000 > at ? "Closes " : "Closed "}<DateLine seconds={Date.parse(round.close!) / 1000} weekday /></>;
 }
 function Chevron() {
   return <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5l6 6 6-6" /></svg>;
@@ -135,7 +137,8 @@ function Weekly({ row, round, revision, kit, full = true }: { row: EntryRow; rou
   return null;
 }
 export function ContestEntries({ rows, round, kit, selectedEntry }: { rows: EntryRow[] | null; round: Round | null; kit: PublicKit | null; selectedEntry?: number }) {
-  return <section class="csec" id="entries"><div class="cs-h"><h2>Entries</h2></div><div class="bd ent">
+  return <section class="csec" id="entries"><div class="cs-h"><div class="cs-hl"><h2>Entries</h2>
+    {round && !!rows?.length && <p class="cs-sub">Round {round.round} · {rows.length} {rows.length === 1 ? "entry" : "entries"}</p>}</div></div><div class="bd ent">
     {rows === null ? <p class="cs-msg">— Entry information is unavailable.</p> : !rows.length ? <p class="cs-msg">No entries yet.</p> : <>
       <div class="br-h" aria-hidden="true">{["Pull request", "Submitted by", "Received", "Practice", "Weekly round"].map(word => <span>{word}</span>)}</div>
       {rows.map(row => {
@@ -194,13 +197,13 @@ function Champion({ saved }: { saved: SavedRound }) {
   const comparison = comparator?.status === "scored" && top?.official.bootstrap?.conclusion !== "no_champion";
   const range = top?.official.bootstrap?.interval;
   const unique = changed || ranked.filter(row => row.place === ranked[0]?.place).length === 1;
-  return <div class="chl"><p class="chl-1"><b>{changed ? "New champion" : "Champion retained"}</b> · {championText(saved)}</p>
+  return <div class="chl"><p class="chl-1"><span class="tag t-contest">{changed ? "New champion" : "Champion retained"}</span><span><b>{championText(saved)}</b></span></p>
+    <p class="chl-2"><span>{r.incumbent.kind === "kit" ? <>Kit baseline <b>{r.incumbent_result?.score == null ? "—" : signedScore(r.incumbent_result.score)}</b></>
+      : <>Previous champion <b>{authorFor(saved, r.incumbent.pr)} · #{r.incumbent.pr}</b></>}</span>
+      {range && unique && comparison && <span>Difference from the program to beat · <b class="mono">Range {signedScore(range[0])} to {signedScore(range[1])}</b></span>}</p>
     {!changed && <p>{!ranked.length ? "No qualifying challenger." : !comparison ? "No comparison available." : "Challenger did not show a clear improvement."}</p>}
-    <p class="chl-2">{r.incumbent.kind === "kit" ? <>Kit baseline {r.incumbent_result?.score == null ? "—" : signedScore(r.incumbent_result.score)}</>
-      : <>Previous champion {authorFor(saved, r.incumbent.pr)} · #{r.incumbent.pr}</>}</p>
     {r.incumbent.kind === "champion" && r.incumbent_result?.status !== "scored" && <p>The champion did not score on this set; challengers were compared with the kit baseline.</p>}
     {!comparison && !!ranked.length && changed && <p>No comparison available.</p>}
-    {range && unique && comparison && <p>Difference from the program to beat · <b class="mono">Range {signedScore(range[0])} to {signedScore(range[1])}</b></p>}
   </div>;
 }
 export function ContestChart({ saved, phone = false }: { saved: SavedRound; phone?: boolean }) {
@@ -208,14 +211,15 @@ export function ContestChart({ saved, phone = false }: { saved: SavedRound; phon
   const baseline = round.incumbent.kind === "kit" ? round.incumbent_result?.score : round.kit_result?.score;
   const values = [...scores, baseline ?? 0, 0];
   const span = Math.max(...values) - Math.min(...values) || 1;
-  const step = Math.pow(10, Math.floor(Math.log10(span))) / 2;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(span))), step = span < magnitude * 2 ? magnitude / 5 : magnitude;
   const lo = Math.floor(Math.min(...values, -step) / step) * step, hi = Math.ceil(Math.max(...values, step) / step) * step;
   const width = phone ? 326 : 1120, left = phone ? 72 : 230, right = width - (phone ? 60 : 90), height = 46 + rows.length * 34;
   const x = (value: number) => left + (value - lo) / (hi - lo) * (right - left);
-  const ticks = [...new Set([lo, 0, hi])];
+  const ticks = Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => Number((lo + i * step).toPrecision(12)));
   return <svg xmlns="http://www.w3.org/2000/svg" class={phone ? "contest-chart phone" : "contest-chart wide"} viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={`Official score · Round ${round.round}`}>
     <title>Official score · Round {round.round}</title>
-    {ticks.map(tick => <><line class={tick === 0 ? "c-axis" : "c-grid"} x1={x(tick)} x2={x(tick)} y1={26} y2={height - 4} /><text class="c-tick" x={x(tick)} y={14} text-anchor="middle">{tick === 0 ? "0" : signedScore(tick)}</text></>)}
+    {ticks.map(tick => <><line class={tick === 0 ? "c-axis" : "c-grid"} x1={x(tick)} x2={x(tick)} y1={26} y2={height - 4} />
+      {(!phone || Math.round(tick / step) % 2 === 0 || tick === lo) && <text class="c-tick" x={x(tick)} y={14} text-anchor="middle">{tick === 0 ? "0" : signedScore(tick).replace(/\.0$/, "")}</text>}</>)}
     {baseline !== null && baseline !== undefined && <><line class="c-base" x1={x(baseline)} x2={x(baseline)} y1={26} y2={height - 4} /><text class="c-basel" x={left} y={height - 1}>Kit baseline {signedScore(baseline)}</text></>}
     {rows.map((row, i) => {
       const y = 42 + i * 34, champion = round.standings?.champion;
@@ -230,17 +234,20 @@ export function ContestStandings({ saved, kit, title, selected = false }: { save
   const projects = r.results.filter(row => r.received.find(item => item.pr === row.pr)?.project_entry && row.official.status === "scored");
   const baseline = r.incumbent.kind === "kit" ? r.incumbent_result : r.kit_result;
   return <section class="csec" id="standings"><div class="st-top"><div class="cs-hl"><h2>Standings</h2><p class="cs-sub">{selected ? "" : "Current round · "}Round {r.round} · closed {contestDate(Date.parse(r.close!) / 1000)}</p></div><Champion saved={saved} /></div>
-    <div class="rkb"><table class="ctbl"><caption>{selected ? "" : "Current round · "}Round {r.round}</caption><thead><tr>{["Place", "Program", "PR author", "Official score", ""].map(label => <th scope="col">{label}</th>)}</tr></thead>
+    <div class="rkb"><div class="bd-h"><div class="bd-top"><h3>{selected ? `Round ${r.round}` : "Current round"}</h3><span class="cnt">{ranked.length} {ranked.length === 1 ? "ranked entry" : "ranked entries"}</span></div>
+      <p class="bd-rule">Contest entries earn no site points or badges.</p></div>
+      <table class="ctbl"><caption class="sr-only">{selected ? "" : "Current round · "}Round {r.round}</caption><thead><tr>{["Place", "Program", "PR author", "Official score", ""].map(label => <th scope="col">{label}</th>)}</tr></thead>
       <tbody>{ranked.map(row => <tr class={r.standings!.champion.kind === "champion" && r.standings!.champion.pr === row.pr ? "champion" : ""}>
         <td class="rk">{row.place}</td><th scope="row"><a href={`#pr-${row.pr}`}>#{row.pr}</a> <span class="rv">{short(row.revision, 7)}</span>
+          {r.standings!.champion.kind === "champion" && r.standings!.champion.pr === row.pr && <span class="tag t-contest">Champion</span>}
           {ranked.filter(other => other.place === row.place).length > 1 && <span class="tag t-paused">Shared place {row.place}</span>}</th>
-        <td>{authorFor(saved, row.pr)}</td><td class="ps">{signedScore(row.score, scores)}</td><td><a href={`?round=${r.round}&entry=${row.pr}#pr-${row.pr}`}>View result</a></td></tr>)}</tbody></table>
-      {!ranked.length && <p class="cs-msg">{projects.length ? "Only project entries scored this round." : "No ranked entries this round."}</p>}
-      <h3 class="bdiv">Project entries</h3><table class="ctbl"><caption class="sr-only">Project entries</caption><tbody>{projects.map(row => <tr><th scope="row">#{row.pr} <span class="rv">{short(row.revision, 7)}</span> <span class="tag t-paused">Project entry · unranked</span></th><td>{authorFor(saved, row.pr)}</td><td class="ps">{signedScore(row.official.score!)}</td></tr>)}
-        <tr><th scope="row">Kit baseline</th><td></td><td class="ps">{baseline?.score == null ? "—" : signedScore(baseline.score)}</td></tr></tbody></table>
-      <p class="bd-foot">Contest entries earn no site points or badges.</p></div>
+        <td>{authorFor(saved, row.pr)}</td><td class="ps">{signedScore(row.score, scores)}</td><td><a href={`?round=${r.round}&entry=${row.pr}#pr-${row.pr}`}>View result</a></td></tr>)}
+        {!ranked.length && <tr><td class="cs-msg" colspan={5}>{projects.length ? "Only project entries scored this round." : "No ranked entries this round."}</td></tr>}</tbody>
+      <tbody><tr><th class="bdiv" scope="rowgroup" colspan={5}>Project entries</th></tr>
+        {projects.map(row => <tr class="un"><td></td><th scope="row">#{row.pr} <span class="rv">{short(row.revision, 7)}</span> <span class="tag t-paused">Project entry · unranked</span></th><td>{authorFor(saved, row.pr)}</td><td class="ps">{signedScore(row.official.score!)}</td><td></td></tr>)}
+        <tr class="un"><td></td><th scope="row">Kit baseline</th><td></td><td class="ps">{baseline?.score == null ? "—" : signedScore(baseline.score)}</td><td></td></tr></tbody></table></div>
     {ranked.length > 0 && <figure class="cf st-chart"><div class="cf-h"><div><h3 class="cf-t">Official score</h3><p class="cf-s">Round {r.round} · closed {contestDate(Date.parse(r.close!) / 1000)}</p></div>
-      <a class="cf-save" href={`${contestUrl(r.project)}/chart/round-${String(r.round).padStart(3, "0")}.svg`}>Save as image</a></div>
+      <a class="cf-save" href={`${contestUrl(r.project)}/chart/round-${String(r.round).padStart(3, "0")}.svg`}><svg class="ic-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" /></svg><span class="lbl">Save as image</span></a></div>
       <ContestChart saved={saved} /><ContestChart saved={saved} phone /><p class="cf-key"><span><i class="k-bar" />Official score</span><span><i class="k-dot2" />Kit baseline</span></p>
       <figcaption class="cf-foot">{title} · stillalone.org{contestUrl(r.project)} · Round {r.round} · closed {contestDate(Date.parse(r.close!) / 1000)}</figcaption></figure>}
     <p class="publication"><a href={recordLink(saved)}>{r.earlier.length ? "Corrected result" : "Published result"}</a>{r.earlier.map(commit => <> · <a href={`${repository}/blob/${commit}/${roundFile(r)}`}>Earlier publication</a></>)}</p>
@@ -280,7 +287,8 @@ export function ContestChecking({ batches }: { batches: Batch[] | null }) {
 function PastRounds({ rounds, pinned }: { rounds: SavedRound[] | null; pinned: boolean }) {
   const scored = rounds?.filter(saved => saved.value.phase === "scored" && !saved.refused).sort((a, b) => a.value.round - b.value.round);
   const groups = [...new Set(scored?.map(saved => saved.value.kit_sha256))];
-  return <section class="csec" id="past"><div class="cs-h"><h2>Past rounds</h2></div><div class="bd">
+  return <section class="csec" id="past"><div class="cs-h"><div class="cs-hl"><h2>Past rounds</h2>
+    {scored && <p class="cs-sub">{scored.length} {scored.length === 1 ? "past round" : "past rounds"}</p>}</div></div><div class="bd">
     {rounds === null ? <p class="cs-msg">Standings unavailable.</p> : !scored?.length ? <div class="cs-msg"><p>No official rounds yet.</p><p>No public champion yet.{pinned && <> <a href="#kit">Kit baseline</a></>}</p></div>
       : groups.map(kit => <><h3 class="bdiv kit">Scored with kit {short(kit)}. Scores compare only within one kit.</h3>{scored.filter(saved => saved.value.kit_sha256 === kit).map(saved => <div class="pr-row"><div><p class="pr-t">Round {saved.value.round} · closed {contestDate(Date.parse(saved.value.close!) / 1000)}</p>
         <p class="pr-s">{saved.value.standings?.champion.kind === "kit" ? "No public champion yet." : <>Champion {championText(saved)}</>} · <a href={recordLink(saved)}>{saved.value.earlier.length ? "Corrected result" : "Published result"}</a>{saved.value.earlier.map(commit => <> · <a href={`${repository}/blob/${commit}/${roundFile(saved.value)}`}>Earlier publication</a></>)}</p></div>
@@ -303,8 +311,8 @@ function KitRules({ kit, round, champion }: { kit: PublicKit; round: Round; cham
     {[["Read the rules", `${base}/RULES.md`], ["Practice data", `${repository}/tree/${round.kit_commit}/kits/${round.kit}/practice`],
       ["Injection tool", `${base}/inject.py`], ["Scoring code", `${repository}/blob/${round.scorer_commit}/scorer/score.py`],
       [current?.kind === "champion" ? "Current champion" : "Kit baseline", current?.kind === "champion" ? `${repository}/blob/${current.revision}/entries/${round.kit}/detect.py` : `${base}/incumbent/detect.py`]].map(([label, href]) => <a class="case" href={href}>{label}</a>)}
-    </p><table class="ptab kxt"><caption class="sr-only">Kit and rules</caption><tbody><tr><th scope="row">Kit fingerprint</th><td class="mono">{short(round.kit_sha256)}</td></tr><tr><th scope="row">Match rule</th><td>{kit.match_rule_text}</td></tr><tr><th scope="row">Candidate penalty (λ)</th><td>{kit.lambda}</td></tr>
-      <tr class="grp"><th scope="rowgroup" colspan={2}>Limits per unit</th></tr>{Object.entries(kit.limits).map(([key, value]) => <tr><th scope="row">{kit.limit_labels[key]}</th><td class="mono">{limitValue(key, value)}</td></tr>)}</tbody></table></div>
+    </p><table class="ptab kxt"><caption class="sr-only">Kit and rules</caption><tbody><tr><th scope="row">Kit fingerprint</th><td class="r m">{short(round.kit_sha256)}</td></tr><tr><th scope="row">Match rule</th><td class="r">{kit.match_rule_text}</td></tr><tr><th scope="row">Candidate penalty (λ)</th><td class="r v">{kit.lambda}</td></tr>
+      <tr class="grp"><th scope="rowgroup" colspan={2}>Limits per unit</th></tr>{Object.entries(kit.limits).map(([key, value]) => <tr><th scope="row">{kit.limit_labels[key]}</th><td class="r v">{limitValue(key, value)}</td></tr>)}</tbody></table></div>
     <div class="kx-side"><p class="dry-line">Score = plants recovered − {kit.lambda} × average counted candidates per unit.</p>{["Plants are test objects added to the hidden data so the score can count what a program finds.", "Known objects are counted separately.", "The official test set is made after entries close.", "Practice scores do not set places.", "Contest entries earn no site points or badges."].map(words => <p class="dry-sub">{words}</p>)}</div></div></section>;
 }
 export function ContestBody({ project, strip, kit, rows, rounds, history, batches, at, selectedRound, selectedEntry, page = 1, heading: Heading = "h1" }: {

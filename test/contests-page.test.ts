@@ -186,7 +186,7 @@ async function boardRows(html: string) {
   const block = await standings(html), tables = await pieces(block.html, "table");
   const table = tables.find(t => /<caption\b/.test(t.html) && text(t.html.match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/)![1]).includes("Current round"));
   expect(table, "captioned current-round standings").toBeDefined();
-  return pieces(table!.html, "tbody tr");
+  return pieces(table!.html, "tbody:first-of-type tr");
 }
 async function fourth(value: Round, score: number, place: number) {
   const file = entry(4); file.revisions[0].revision = "4".repeat(40); await saveEntry(file);
@@ -294,10 +294,10 @@ describe("3.4 Contest strip", () => {
     expect(await rows("SELECT * FROM events")).toEqual(before);
     expect(await db.prepare("SELECT phase, close FROM contest_rounds").first()).toEqual({ phase: "announced", close: null });
   });
-  // mutation: omit the open phase's entry action when there are no receipts.
+  // mutation: omit the open phase's entry action or put a comma after the close's weekday.
   it("B open intake with no entries shows a real zero and the UTC close", async () => {
     await seed(); const html = await page(), state = await strip(html);
-    expect(state.text).toContain("Open for entries"); expect(state.text).toMatch(/Closes .*6 December 2026,? 23:59 UTC/);
+    expect(state.text).toContain("Open for entries"); expect(state.text).toContain("Closes Sunday 6 December 2026, 23:59 UTC");
     expect(state.text).toContain("The official test set is made after entries close.");
     figure(state.html, "Entries received", 0); expect((await section(html, "Entries")).text).toContain("No entries yet.");
     await link(state.html, "Enter on GitHub");
@@ -319,11 +319,11 @@ describe("3.4 Contest strip", () => {
     await observe(2, { when: close + 60 * 86400 }); await observe(3, { eligible: false }); at(close + 61 * 86400);
     figure((await strip(await page())).html, "Entries received", 2);
   });
-  // mutation: leave an open file accepting entries after its close.
+  // mutation: leave an open file accepting entries after its close or put a comma after the weekday.
   it("E an open file closes from the request clock while the operator is away", async () => {
     await seed(); at(close + 1); const html = await page(), state = await strip(html);
     expect(state.text).toContain("Closed to entries"); expect(state.text).toContain("Preparing the round");
-    expect(state.text).toMatch(/Closed .*6 December 2026,? 23:59 UTC/); await link(state.html, "View round record"); await noEntryAction(html);
+    expect(state.text).toContain("Closed Sunday 6 December 2026, 23:59 UTC"); await link(state.html, "View round record"); await noEntryAction(html);
   });
   // mutation: keep intake open exactly at the published closing instant.
   it("E closes at the exact close rather than one second later", async () => {
@@ -420,10 +420,10 @@ describe("3.4 Contest strip", () => {
     expect((await section(html, "Kit and rules")).text).toContain("Practice data");
     expect((await section(html, "Candidates for checking")).text).toContain("Waiting for the checking queue.");
   });
-  // mutation: label the request time Updated instead of the last successful mirror observation.
+  // mutation: label the request time Updated instead of the mirror observation or include its weekday.
   it("Updated names the mirror observation even when a later request reads the page", async () => {
     await seed("scored"); at(close + 2 * 86400);
-    const state = await strip(await page()); expect(state.text).toMatch(/Updated .*6 December 2026,? 23:58 UTC/);
+    const state = await strip(await page()); expect(state.text).toContain("Updated 6 December 2026, 23:58 UTC");
   });
   // mutation: serve a draft contest using its private registry title.
   it("J a draft contest returns the shared 404 without its title", async () => {
@@ -669,11 +669,15 @@ describe("3.5 Entry rows", () => {
 });
 
 describe("3.6 Standings and past rounds", () => {
-  // mutation: suppress standings unless at least two volunteers scored.
+  // mutation: suppress a single volunteer's board, split it into two tables or omit the champion tag or entry counts.
   it("One scored volunteer has a captioned board and its real place", async () => {
     await seed("scored"); await only([1]); const html = await page(), ranked = await boardRows(html);
     expect(ranked.filter(r => /#1(?!\d)/.test(r.text))).toHaveLength(1);
     expect(ranked.find(r => /#1(?!\d)/.test(r.text))!.text).toMatch(/\b1\b.*#1.*\+3\.0/);
+    expect((await pieces(ranked[0].html, ".tag.t-contest")).map(tag => tag.text)).toEqual(["Champion"]);
+    const board = await standings(html); expect(await pieces(board.html, "table")).toHaveLength(1);
+    expect((await pieces(board.html, ".bd-h")).map(head => head.text)).toEqual(["Current round 1 ranked entry Contest entries earn no site points or badges."]);
+    expect((await pieces((await section(html, "Entries")).html, ".cs-sub")).map(p => p.text)).toEqual(["Round 1 · 3 entries"]);
   });
   // mutation: read standings from practice scores rather than the published official board.
   it("Many volunteers follow the published board rather than their practice order", async () => {
@@ -730,7 +734,7 @@ describe("3.6 Standings and past rounds", () => {
     const ranked = await boardRows(await page()); expect(ranked[0].text).toContain("+3.0004"); expect(ranked[1].text).toContain("+3.0003");
     expect(ranked.map(r => r.text).join(" ")).not.toMatch(/[+−-]\d+\.\d{5}/);
   });
-  // mutation: number or chart project entries alongside volunteer entries.
+  // mutation: number or chart project entries, or separate their rows from the ranked table.
   it("Project entries score unranked and are excluded from the chart", async () => {
     await scored(value => {
       value.received[2].project_entry = true; value.standings!.ranked = value.standings!.ranked.filter(r => r.pr !== 3);
@@ -740,6 +744,10 @@ describe("3.6 Standings and past rounds", () => {
     for (const svg of await pieces(board.html, "svg")) expect(svg.text).not.toMatch(/#3(?!\d)|invented-author-3/);
     const projectRows = (await pieces(board.html, "tbody tr")).filter(r => r.text.includes("#3"));
     expect(projectRows).toHaveLength(1); expect(projectRows[0].text).toContain("Project entry · unranked");
+    const table = (await pieces(board.html, "table"))[0]; expect(await pieces(board.html, "table")).toHaveLength(1);
+    expect((await pieces(table.html, '[scope="rowgroup"]')).map(group => group.text)).toEqual(["Project entries"]);
+    const bodies = await pieces(table.html, "tbody");
+    expect((await pieces(bodies[bodies.length - 1].html, "tr")).map(r => r.text)).toEqual(["Project entries", projectRows[0].text, "Kit baseline +0.0"]);
     expect((await strip(html)).text).not.toContain("@invented-author-3");
   });
   // mutation: claim there are no scored results when only project accounts scored.
@@ -765,11 +773,13 @@ describe("3.6 Standings and past rounds", () => {
     expect(board.text).toContain("New champion"); expect(board.text).toContain("Kit baseline"); expect(board.text).not.toContain("Previous champion");
     expect(board.text).toMatch(/Difference from the program to beat (?:· )?Range \+1\.0 to \+3\.0/);
   });
-  // mutation: replace the previous champion paragraph with "Previous champion unavailable".
+  // mutation: replace the previous champion with unavailable, omit the chip or move the range out of the second line.
   it("A new champion names the previous volunteer champion", async () => {
     await scored(value => { value.incumbent = champion(value, 2); value.incumbent_result = value.results[1].official; value.kit_result = round("scored").incumbent_result; });
     const board = await standings(await page()); expect(board.text).toContain("New champion");
-    expect((await pieces(board.html, ".chl-2")).map(p => p.text)).toEqual(["Previous champion @invented-author-2 · #2"]);
+    expect((await pieces(board.html, ".chl-1 .tag")).map(tag => tag.text)).toEqual(["New champion"]);
+    expect((await pieces(board.html, ".chl-1")).map(p => p.text)).toEqual(["New champion @invented-author-1 · #1"]);
+    expect((await pieces(board.html, ".chl-2")).map(p => p.text)).toEqual(["Previous champion @invented-author-2 · #2 Difference from the program to beat · Range +1.0 to +3.0"]);
   });
   // mutation: treat every positive score as sufficient to replace a champion.
   it("A retained champion explains a challenger without clear improvement", async () => {
@@ -810,11 +820,12 @@ describe("3.6 Standings and past rounds", () => {
     });
     const board = await standings(await page()); expect(board.text).toContain("No comparison available."); expect(board.text).not.toContain("New champion");
   });
-  // mutation: group all past scores under the registry's current kit fingerprint.
+  // mutation: group all past scores under the current kit fingerprint or omit the past-round count.
   it("Past rounds under two kits are grouped separately and remain selectable", async () => {
     await seed("scored"); const old = round("scored"), current = { ...round("scored"), round: 2, kit_sha256: "8".repeat(64) };
     current.standings!.champion = champion(current, 1); await saveRound(current); await project("open", "contest", projectId, current.kit_sha256);
     const html = await page(), past = await section(html, "Past rounds");
+    expect((await pieces(past.html, ".cs-sub")).map(p => p.text)).toEqual(["2 past rounds"]);
     for (const fingerprint of [old.kit_sha256, current.kit_sha256]) expect(text(html)).toContain(`Scored with kit ${fingerprint.slice(0, 12)}. Scores compare only within one kit.`);
     expect(await link(past.html, "View this round")).toContain("round=1");
     const selected = await page(`${url}?round=1`); expect((await standings(selected)).text).toContain("Round 1");
@@ -827,14 +838,18 @@ describe("3.6 Standings and past rounds", () => {
     expect(await link(html, "Earlier publication")).toContain(value.earlier[0]);
     expect(await link(html, "Corrected result")).toContain(commit);
   });
-  // mutation: draw the chart on the client or omit one responsive server drawing.
+  // mutation: draw the chart on the client, omit a responsive drawing, skip regular ticks or omit the download glyph.
   it("The scored page serves two accessible chart sizes and a same-origin SVG download", async () => {
     await seed("scored"); const html = await page(), board = await standings(html), charts = await pieces(board.html, "svg[role=img]");
     expect(charts).toHaveLength(2); expect(new Set(charts.map(c => c.attrs.viewBox ?? c.attrs.viewbox ?? c.attrs.width)).size).toBe(2);
     for (const chart of charts) {
       expect(chart.attrs["aria-label"] || chart.attrs["aria-labelledby"]).toBeTruthy(); expect(chart.text).toContain("+3.0");
       expect(chart.html).toMatch(/<text\b[^>]*>0<\/text>/);
+      const ticks = (await pieces(chart.html, ".c-tick")).map(tick => Number(tick.text.replace("−", "-")));
+      expect(ticks.length).toBeGreaterThan(chart.attrs.class.includes("wide") ? 3 : 2);
+      if (chart.attrs.class.includes("wide")) for (let i = 2; i < ticks.length; i++) expect(ticks[i] - ticks[i - 1]).toBeCloseTo(ticks[1] - ticks[0]);
     }
+    expect(await pieces(board.html, ".cf-save svg[aria-hidden=true]")).toHaveLength(1);
     const href = await link(board.html, "Save as image"); expect(href).toBe(chartUrl);
     const response = await request(href); expect(response.status).toBe(200); expect(response.headers.get("Content-Type")).toContain("image/svg+xml");
     expect(response.headers.get("Content-Disposition")).toMatch(/^attachment;.*round-001\.svg/);
