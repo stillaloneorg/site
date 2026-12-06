@@ -81,6 +81,7 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
   const conditionals: string[] = [];
   const races = new Set<string>();
   const failures = new Set<string>();
+  const verification = { status: "active" };
   const server = createServer(async (req, res) => {
     const path = req.url!;
     requests.push(`${req.method} ${path}`);
@@ -89,7 +90,7 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
     } else if (req.method === "GET" && path === "/accounts/bce2723632624f142068cc982049c38c/tokens/verify" &&
         [token, productionToken].some(value => req.headers.authorization === `Bearer ${value}`)) {
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({
-        success: true, result: { id: "invented-id", status: "active" },
+        success: true, result: { id: "invented-id", status: verification.status },
       }));
     } else if (req.method === "GET" && path.startsWith("/stillalone-bluebook-originals?")) {
       originalRequests.push(`${req.method} ${path}`);
@@ -133,7 +134,7 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
   await once(server, "listening");
   t.after(() => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }));
   const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { endpoint, holder, originals, originalRequests, listing, probes, wrongEtags, holds, objects, requests, conditionals, races, failures };
+  return { endpoint, holder, originals, originalRequests, listing, probes, wrongEtags, holds, objects, requests, conditionals, races, failures, verification };
 }
 
 export async function fixture(t: TestContext, environment = "staging", project = "br-an", objectDirectory = "scans") {

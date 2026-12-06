@@ -13,7 +13,6 @@ import { ACCOUNT_ID, LoaderError, endpointOverride, fail, pageId, runCopies, saf
 export { LoaderError, stagingClient };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const productionRefusal = "Production scan uploads outside Blue Book wait for the launch rehearsal.";
 type Environment = "staging" | "production";
 type Row = { number: number; file: string; url: string; source: string; pages: string; held: string; checked: string };
 type Image = { page: number; body: Buffer; fingerprint: string; contentType: string; copy?: "page" | "small" };
@@ -304,7 +303,7 @@ async function readSource(plan: Plan, options: Options, dir: string) {
     if (![".pdf", ".jpg", ".jpeg", ".png"].includes(extension)) rowFail(plan.row, `Unsupported source type ${extension || "(no extension)"}`);
     bytes = withRow(plan.row, () => readFileSync(plan.row.source));
   } else {
-    // Only the historical single-file mode downloads; production apply was refused before reaching here.
+    // Only the historical single-file mode downloads; inventory rows use local sources.
     let response: Response;
     try { response = await fetch(plan.row.url, { redirect: "error" }); } catch { rowFail(plan.row, "Could not download holder file"); }
     if (!response.ok) rowFail(plan.row, `Holder returned HTTP ${response.status}`);
@@ -776,7 +775,6 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
 
   const shown = [...lists.values()].flatMap(list => list.pages.filter(page => effectivePage(list, page).scan === "shown").map(page => ({ file: list.file, page: page.page, fingerprint: page.sha256, readFingerprint: page.read_sha256 })));
   if (state === "approved" && shown.length) {
-    if (options.env === "production" && !options.pages) fail(productionRefusal);
     const client = await bucketClient(options, api, endpoint);
     for (const page of shown) {
       const stored = await head(client, objectUrl(options, endpoint, page.file, page.page));
@@ -814,7 +812,6 @@ async function run() {
   if (options.ready) { await readyStatus(options, rows, main, api, endpoint); return; }
   if (options.pages) { await recordLists(options, rows, api, endpoint); return; }
   const plans = prepareLists(options, rows);
-  if (options.apply && options.env === "production" && plans.some(plan => plan.shown)) fail(productionRefusal);
   const dir = mkdtempSync(join(tmpdir(), "load-scans-"));
   try {
     for (const plan of plans) {
@@ -824,7 +821,7 @@ async function run() {
     }
     for (const plan of plans) finishList(plan, options);
     renderChecks(plans, options);
-    const client = options.apply && plans.some(plan => plan.images.length > 0) ? await stagingClient(api) : null;
+    const client = options.apply && plans.some(plan => plan.images.length > 0) ? await bucketClient(options, api, endpoint) : null;
     await displayCopies(plans, options, dir, client, endpoint);
     for (const plan of plans) finishList(plan, options);
     printPlan(plans);
