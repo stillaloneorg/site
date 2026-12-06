@@ -7,7 +7,8 @@ The Worker SHALL decide on the server, from Cloudflare's `request.cf.country`, w
 - EU regions with a code of their own: AX, GF, GP, MF, MQ, RE, YT;
 - the rest of the EEA: IS, LI, NO;
 - the United Kingdom: GB;
-- Switzerland: CH.
+- Switzerland: CH;
+- Svalbard and Jan Mayen: SJ, because Jan Mayen is in the EEA and the code cannot tell the two apart.
 
 A request SHALL count as from a consent region when its country is in that constant, and also when the country is missing, is not two capital letters, or is `XX`; so `T1` (Tor) and a request without `cf` are consent regions. No other location source (an IP lookup, `Accept-Language`, a time zone) SHALL be used. In this capability's scenarios a request that names no country carries no `cf`, and so comes from a consent region.
 
@@ -17,6 +18,8 @@ The HTML differs by country, so caching SHALL stay per visitor:
 - every eligible page keeps `Cache-Control` containing `private`, so no shared cache stores it;
 - the Worker SHALL NOT put an eligible page in the Cache API;
 - no `Vary` header is added for the country.
+
+A page restored from the browser's back/forward cache keeps the decision of the request that loaded it; every new request is decided afresh.
 
 With both IDs empty, the country SHALL change nothing.
 
@@ -28,7 +31,7 @@ With both IDs empty, the country SHALL change nothing.
 
 #### Scenario: Consent regions and unknown countries are asked first
 - **GIVEN** both vars hold test values
-- **WHEN** `/about` is requested with no choice cookie and `cf.country` set in turn to `DE`, `FR`, `GB`, `CH`, `NO`, `RE`, `XX` and `T1`, and once with no `cf`
+- **WHEN** `/about` is requested with no choice cookie and `cf.country` set in turn to `DE`, `FR`, `GB`, `CH`, `NO`, `RE`, `SJ`, `XX` and `T1`, and once with no `cf`
 - **THEN** each response carries one `aside.consent` offering both tools and no loader
 - **AND** with both cookies `granted`, each carries one `v3` loader with `data-ga` and `data-clarity` and without `data-default`
 
@@ -53,12 +56,12 @@ With both IDs empty, the country SHALL change nothing.
 #### Scenario: No IDs, no country effect
 - **GIVEN** both vars are empty
 - **WHEN** `/` and `/about` are requested with `cf.country` `BR` and with `DE`
-- **THEN** no response contains the notice or `measure.js`, and `/` carries no `Cache-Control`
+- **THEN** no response contains the notice or `measure.js`, and `/` carries the same `Cache-Control` in both countries as with no `cf`
 
 ## MODIFIED Requirements
 
 ### Requirement: Every page a person browses can carry measurement, except the secret-link pages
-A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either followed by `/`, or is exactly `/sign-in/confirm`; no other path SHALL be left out by name. The Worker SHALL add the consent notice or the measurement loader only to a response to a GET request on an eligible path whose content type is HTML and whose status is 200, 404 or 500, and only when `GA4_MEASUREMENT_ID` or `CLARITY_PROJECT_ID` is a non-empty string; such a response is an *eligible page*. Every other response SHALL pass unchanged. Signed-in and signed-out requests SHALL be treated alike. The notice SHALL appear only on an eligible page with status 200, requested from a consent region (requirement "The notice is asked only in consent regions"), that is not `/terms` and does not send `Referrer-Policy: no-referrer`; every other eligible page SHALL carry at most the loader. The notice's hidden `back` SHALL be the request path with its query. On a 200 page the loader's `data-route` SHALL be the request path. On a 404 or 500 page the loader SHALL be added only when GA4 is on, with `data-label` equal to `/404` or `/500`, `data-ga`, `data-default="on"` only outside the consent regions, and no `data-route` or `data-clarity`, and the response SHALL hold the requested path or query nowhere. Every eligible page, whatever the cookies and the country, SHALL carry `Cache-Control` containing `private`, and SHALL keep any `no-store` already set. Every route registered for GET or for all methods whose path has a parameter or a wildcard SHALL either be left out by name or be named, with its reason, in the test suite's reviewed list, so that a route carrying a secret in its address cannot be measured by default.
+A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either followed by `/`, or is exactly `/sign-in/confirm`, or is left out by another capability's requirement (the left-out lists of `eligiblePath()` in `src/tracking/consent.tsx`), in every country. The Worker SHALL add the consent notice or the measurement loader only to a response to a GET request on an eligible path whose content type is HTML and whose status is 200, 404 or 500, and only when `GA4_MEASUREMENT_ID` or `CLARITY_PROJECT_ID` is a non-empty string; such a response is an *eligible page*. Every other response SHALL pass unchanged. Signed-in and signed-out requests SHALL be treated alike. The notice SHALL appear only on an eligible page with status 200, requested from a consent region (requirement "The notice is asked only in consent regions"), that is not `/terms` and does not send `Referrer-Policy: no-referrer`; every other eligible page SHALL carry at most the loader. The notice's hidden `back` SHALL be the request path with its query. On a 200 page the loader's `data-route` SHALL be the request path. On a 404 or 500 page the loader SHALL be added only when GA4 is on, with `data-label` equal to `/404` or `/500`, `data-ga`, `data-default="on"` only outside the consent regions, and no `data-route` or `data-clarity`, and the response SHALL hold the requested path or query nowhere. Every eligible page, whatever the cookies and the country, SHALL carry `Cache-Control` containing `private`, and SHALL keep any `no-store` already set. Every route registered for GET or for all methods whose path has a parameter or a wildcard SHALL either be left out by name or be named, with its reason, in the test suite's reviewed list, so that a route carrying a secret in its address cannot be measured by default.
 
 #### Scenario: Pages a person browses carry measurement
 - **GIVEN** both vars hold test values
@@ -72,7 +75,8 @@ A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either fo
 - **GIVEN** both vars hold test values and both choice cookies are `granted`
 - **WHEN** `/l/abc`, `/l/`, `/pair?t=abc`, `/pair/approve`, `/pair/approve?link=expired`, `/agents/me`, `/desk/scan`, `/benchmark/chart/pairs.svg`, `/health`, `/agents.txt` and `/auth/github/callback` are requested, `/sign-in/confirm` is requested with a valid sign-in link cookie and answers 200 HTML, and POSTs are sent to `/sign-in`, `/sign-up` and `/agent-setup`
 - **THEN** no response contains `measure.js`, an `aside.consent` element or either test value
-- **AND** the same holds with no choice cookie
+- **AND** the same holds with no choice cookie, and with `cf.country` `BR` and no choice cookie
+- **AND** `/account`, which another capability leaves out, requested signed in with `cf.country` `BR` and no choice cookie, contains no `measure.js` and no `aside.consent`
 
 #### Scenario: Error pages are counted under a fixed label, without the path or a notice
 - **GIVEN** both vars hold test values
@@ -103,16 +107,16 @@ A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either fo
 - **GIVEN** both vars are empty
 - **WHEN** `/`, `/roadmap`, `/benchmark`, `/sign-in` and `/no-such-page` are requested with no cookie and again with both cookies `granted`
 - **THEN** no response contains the notice or `measure.js`
-- **AND** `/` carries no `Cache-Control`, as without this capability
+- **AND** `/` carries the `Cache-Control` its own route sets (`private, no-cache`), unchanged by this capability
 
 #### Scenario: A route with a parameter must be left out or reviewed
 - **GIVEN** the routes registered on the app for GET or for all methods
 - **WHEN** the route check runs
-- **THEN** every route whose path has `:` or `*` is either left out by name (`/l/:token`) or in the reviewed list (`/*`, `/agents/*`, `/desk/*`, `/benchmark/chart/:file`)
+- **THEN** every route whose path has `:` or `*` is either left out by name (`/l/:token`) or in the reviewed list of `test/tracking.test.ts`, each with its reason
 - **AND** the same check, given the registered routes plus a GET route `/x/:token`, fails and names `/x/:token`
 
 ### Requirement: Each tool follows only its own choice
-Each tool SHALL be offered and loaded only when its own var is set, and SHALL be loaded only when it is on (requirement "The notice is asked only in consent regions"), which in a consent region means only when its own cookie reads `granted`: GA4 with `GA4_MEASUREMENT_ID` and `__Host-sa_analytics`, Clarity with `CLARITY_PROJECT_ID` and `__Host-sa_recordings`. A missing or unknown cookie value SHALL count as no choice. On an eligible page where the notice may appear, requested from a consent region, the notice SHALL show when at least one configured tool has no choice, and SHALL offer only the configured tools that have no choice. The loader SHALL be added once when at least one configured tool is on, with `data-ga` only when GA4 is on and `data-clarity` only when Clarity is on. One tool's var or cookie SHALL NOT change what the other tool gets. The HTML of an eligible page SHALL reference no other origin: no element with a `src` naming another origin, and no stylesheet, preload, preconnect or DNS-prefetch `link` naming another origin, and no vendor's address. Ordinary links to other sites, which the visitor must click, are allowed. No request to a tool's vendor SHALL start unless that tool is on.
+Each tool SHALL be offered and loaded only when its own var is set, and SHALL be loaded only when it is on (requirement "The notice is asked only in consent regions"), which in a consent region means only when its own cookie reads `granted`: GA4 with `GA4_MEASUREMENT_ID` and `__Host-sa_analytics`, Clarity with `CLARITY_PROJECT_ID` and `__Host-sa_recordings`. A missing or unknown cookie value SHALL count as no choice. On an eligible page where the notice may appear, requested from a consent region, the notice SHALL show when at least one configured tool has no choice, and SHALL offer only the configured tools that have no choice. On a 200 page the loader SHALL be added once when at least one configured tool is on, with `data-ga` only when GA4 is on and `data-clarity` only when Clarity is on; a 404 or 500 page follows the page rule (GA4 only). One tool's var or cookie SHALL NOT change what the other tool gets. The HTML of an eligible page SHALL reference no other origin: no element with a `src` naming another origin, and no stylesheet, preload, preconnect or DNS-prefetch `link` naming another origin, and no vendor's address. Ordinary links to other sites, which the visitor must click, are allowed. No request to a tool's vendor SHALL start unless that tool is on.
 
 #### Scenario: Every combination of the two choices
 - **GIVEN** both test values
@@ -151,7 +155,7 @@ Each tool SHALL be offered and loaded only when its own var is set, and SHALL be
 `/terms` SHALL contain, inside `section#privacy`, an element with `id="cookie-choices"`. Beside it the page SHALL state the saved choice of each configured tool (allowed, declined, or with no saved choice "you have not chosen" in a consent region and "on until you decline" elsewhere) and hold, for each configured tool, its own form offering that tool alone with an "Allow" and a "Decline" button, which works without JavaScript. With no tool configured it SHALL say that the site measures no visits now. `/terms`, when it answers 200, SHALL NOT send `Referrer-Policy: no-referrer`, so that its forms pass the origin check; the notice appears only on pages that do not send it. The privacy text SHALL:
 
 - list `__Host-sa_analytics`, `__Host-sa_recordings`, Google Analytics's cookies and Microsoft Clarity's cookies, with their lifetimes and the condition that each vendor's are set only while its own tool is on;
-- say, in one paragraph that is the same for every visitor, that in the European Union, Iceland, Liechtenstein, Norway, the United Kingdom and Switzerland, and wherever the site cannot tell the country, each tool stays off until the visitor allows it, and that elsewhere each is on until the visitor declines it;
+- say, when at least one tool is configured, in one paragraph that is the same for every visitor, that in the European Union, Iceland, Liechtenstein, Norway, the United Kingdom and Switzerland, and wherever the site cannot tell the country, each tool stays off until the visitor allows it, and that elsewhere each is on until the visitor declines it;
 - say what a page view sends to Google and what a recording sends to Microsoft, that all text and inputs are hidden from recordings, and what is never sent;
 - say who is responsible for the data, as decision 208 records it;
 - state each tool's retention and that Google and Microsoft process the data outside Brazil;

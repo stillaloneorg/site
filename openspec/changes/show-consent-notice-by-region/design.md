@@ -21,7 +21,7 @@ Non-goals:
 ### D-1. `request.cf.country`, read once per response, on the server
 
 ```ts
-const consentCountries = new Set(["AT","BE","BG","CY","CZ","DE","DK","EE","ES","FI","FR","GR","HR","HU","IE","IT","LT","LU","LV","MT","NL","PL","PT","RO","SE","SI","SK","AX","GF","GP","MF","MQ","RE","YT","IS","LI","NO","GB","CH"]);
+const consentCountries = new Set(["SJ","AT","BE","BG","CY","CZ","DE","DK","EE","ES","FI","FR","GR","HR","HU","IE","IT","LT","LU","LV","MT","NL","PL","PT","RO","SE","SI","SK","AX","GF","GP","MF","MQ","RE","YT","IS","LI","NO","GB","CH"]);
 function consentRegion(c: Context) {
   const country = c.req.raw.cf?.country;
   return typeof country !== "string" || !/^[A-Z]{2}$/.test(country) || country === "XX" || consentCountries.has(country);
@@ -30,7 +30,7 @@ function consentRegion(c: Context) {
 
 Cloudflare sets `cf.country` on every request at no cost. It is ISO 3166-1 alpha-2, `XX` when unknown and `T1` for Tor. Anything the Worker cannot place counts as a consent region, so the costly mistake (no notice where one is owed) needs a positive, known, non-listed country.
 
-The EU's outermost regions and Åland are in the EU, but ISO gives them their own codes, so they are listed. The Canary Islands, Ceuta, Melilla, the Azores and Madeira come under ES and PT.
+The EU's outermost regions and Åland are in the EU, but ISO gives them their own codes, so they are listed. The Canary Islands, Ceuta, Melilla, the Azores and Madeira come under ES and PT. `SJ` covers Svalbard (outside the EEA) and Jan Mayen (inside), so it asks. Jersey, Guernsey, the Isle of Man and Gibraltar are not in Fred's words and are left out (proposal → What Fred should know).
 
 Rejected: a country file or a wrangler var (Fred: one constant, no flag); `Accept-Language` or time zone (not location); a client-side check (the notice must be in the server HTML, with no script before a choice).
 
@@ -74,7 +74,7 @@ Today, whenever an ID is set, every eligible page carries `Cache-Control: privat
 - Cloudflare does not cache a Worker's own responses unless the Worker uses the Cache API, and none does.
 - `no-cache` makes the visitor's browser revalidate every time.
 
-So HTML that differs by country cannot reach another visitor, or the same visitor after a move. This change restates that as a requirement tied to the country. No `Vary` is added: `Vary: CF-IPCountry` names a header browsers never send, so it would change nothing.
+So HTML that differs by country cannot reach another visitor, and every new request from the same visitor is decided afresh. A page restored from the back/forward cache keeps its first decision until the next request; accepted, as for any page state. This change restates that as a requirement tied to the country. No `Vary` is added: `Vary: CF-IPCountry` names a header browsers never send, so it would change nothing.
 
 With both IDs empty the middleware returns before reading the country, so nothing depends on it and caching is untouched.
 
@@ -84,7 +84,9 @@ The privacy text changes only where it says counting waits for consent: four sen
 
 ### D-6. Other capabilities' "allowed at least one tool" exception
 
-`design-system`, `benchmark-page`, `rankings`, `analytics-page` and `dashboard` allow the loader "for a visitor who allowed at least one measurement tool". The added requirement says that a tool that is on counts as allowed for those exceptions. That one sentence replaces copying five long requirements to change one word each. `static-pages` is modified in full, because it also names the `v2` path.
+`design-system`, `benchmark-page`, `rankings`, `analytics-page` and `dashboard` allow the loader "for a visitor who allowed at least one measurement tool". The added requirement says that a tool that is on counts as allowed for those exceptions. That one sentence replaces copying five long requirements to change one word each. `static-pages` is modified in full: "Static pages in the shell" names the `v2` path, and "Privacy" says vendor cookies are set only after the visitor allows them, which the new text contradicts.
+
+The `design-system` scenario "The measurement loader appears only after consent" names no country. A request without `cf` is a consent region under the rule itself, not only under a test convention, so that scenario stays true and is not copied.
 
 ### D-7. Tests
 
@@ -94,5 +96,5 @@ Existing tests use `app.request` without `cf`. Under D-1 that is a consent regio
 
 - [Legal: LGPD and some US states lean toward consent or a clear opt-out] → Fred accepted counting by default outside the consent regions (510a); "Your choice" is the opt-out.
 - [A VPN or a wrong geolocation places a European outside the list] → accepted. Cloudflare's country is the best signal the Worker has at no cost; "unknown" already falls on the safe side.
-- [Crown dependencies and Gibraltar are not in Fred's words] → Open Question 1 in `proposal.md`.
+- [Crown dependencies and Gibraltar are not in Fred's words] → left out; four codes if Fred asks.
 - [A counted visitor's speed] → GA4 and Clarity start after paint as today, but most visitors are now counted; row 33 task 6.4 measures it before any ID is set.

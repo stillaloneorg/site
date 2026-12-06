@@ -12,7 +12,7 @@ Writer: the executor the integrator names at build time. Every commit carries `S
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves the proposal, answers Open Question 1 and approves the exact `/terms` text in `proposal.md`; the answer is recorded in `design.md`
+- [ ] 2.1 Fred approves the proposal and approves the exact `/terms` text in `proposal.md`; the answer is recorded in `design.md`
 - [ ] 2.2 Carry the approved artifacts onto `feat/show-consent-notice-by-region`
 
 ## 3. Tests first
@@ -28,12 +28,12 @@ Writer: the executor the integrator names at build time. Every commit carries `S
 
 - [ ] 4.1 Add the country constant and `consentRegion()` (D-1); the *on* rule in the middleware's loop; `data-default="on"` on both loader tags outside the consent regions; the tag points to `v3` (D-2)
 - [ ] 4.2 Write `v3/measure.js` as `v2` plus `on()` used by `beginGa`, `beginClarity` and `withdraw` (D-3); record its raw and gzip bytes against `v2`
-- [ ] 4.3 `CookieChoices`: the region paragraph and the "on until you decline" state line; `terms.tsx`: the four sentences, exactly as approved
+- [ ] 4.3 `CookieChoices`: the region paragraph (only when a tool is configured) and the "on until you decline" state line; `terms.tsx`: the four sentences, exactly as approved
 - [ ] 4.4 `npm run typecheck`, `npm test` (through the lock wrapper), `openspec validate show-consent-notice-by-region --strict`
 
 ## 5. Knowledge layer and checks
 
-- [ ] 5.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("State": the notice only in consent regions; "Where things live": the country constant in `src/tracking/consent.tsx`), `docs/decisions.md` (510a, Open Question 1's answer)
+- [ ] 5.1 `README.md`, `CLAUDE.md`, `AGENTS.md` ("State": the notice only in consent regions; "Where things live": the country constant in `src/tracking/consent.tsx`), `docs/decisions.md` (510a)
 - [ ] 5.2 Self-review of the diff against `main`; pull request with the check results
 
 ## 6. After merge (staging, owed with row 33's tasks)
