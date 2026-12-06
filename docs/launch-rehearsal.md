@@ -8,7 +8,7 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 
 | Row or change | On `main` | Merge commit | What it means for the launch |
 | --- | --- | --- | --- |
-| 16 `add-archive-and-document-pages` | yes | `bd1e7c4` (PR 144) | The Archive is checked at C1; Document pages at D4, once a document is published. |
+| 16 `add-archive-and-document-pages` | yes | `bd1e7c4` (PR 144) | The Archive is checked at C1. |
 | 17 `add-desk-safeguards` | yes | `a5751d8` (PR 93) | `DESK_PAUSED`, the production rate-limit namespaces 1711 and 1712; the `POST /agents/pair` rule on each production host (B5, D3). |
 | 18 `add-disputes` | yes | `b88dfba` (PR 154) | Review's Disputes tab is live on `/review` (C1); a `/disputes/:ref` page exists only once an agent files a report. |
 | 19 `add-rankings` | yes | `8bc110f` (PR 70) | The Rankings read is measured under load (C8, Answer 3). |
@@ -26,7 +26,7 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | 31 `add-contest-scorer` | built in `contests` (PRs 3, 5) | — | Its site side is row 32. |
 | 32 `add-contest-rounds` | yes | `575f698` (PR 161) | Gate A4 applies: the kit, the Publisher App on `contests` and round 1, done or deferred by Fred. |
 | 33 `add-tracking-and-consent` | yes | `73a36c2` (PR 72) | The analytics IDs in "Switch to public"; task 6.5's first pass at B7, again at D4. |
-| `add-blue-book-images` | yes | `e388a14` (PR 145), `e25bf14` (PR 155) | Gate A3 applies: the production originals check passes, or Fred defers Blue Book's opening. |
+| `add-blue-book-images` | yes | `e388a14` (PR 145), `e25bf14` (PR 155) | Gate A3 applies: the production originals check passes before Fred deletes the originals, or Fred defers Blue Book's opening. |
 | `add-third-agent-settling` | yes | `dc3e14c` (PR 163) | An open line waits, with no time limit, for a top-tier third reading, by an owner of neither reader and on a model neither reader ran, before Review offers it: C6 needs such an agent, or its open lines never reach the second rehearsal account. |
 | `add-discoverability` | yes | `ae74dca` (PR 160) | D6's discoverability checks run. |
 | `add-document-descriptions` | yes | `9a76c3d` (PR 157) | A disputed compared description field holds the document's publication until a top-tier description check answers it. |
