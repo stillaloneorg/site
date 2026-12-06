@@ -16,7 +16,7 @@ async function run() {
   } catch { throw new LoaderError("Invalid arguments for load-science"); }
   if (options.env !== "staging") {
     throw new LoaderError(options.env === "production" ?
-      "Science frames are staging only: no production scan token exists before the launch rehearsal." : "--env must be staging");
+      "Science frames are staging only." : "--env must be staging");
   }
   if (!options.project || !/^[a-z0-9-]+$/.test(options.project)) throw new LoaderError("--project must match [a-z0-9-]+");
   if (!options.batch || !options.frames) throw new LoaderError("--batch and --frames are required");
