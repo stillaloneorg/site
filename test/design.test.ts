@@ -697,6 +697,8 @@ it("Case names from data are allowed in page identities and links while card tit
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(address, kind, value, 1, 1, JSON.stringify({ first: 1952, last: 1952, unidentified: 1, places: [], facets: {} }), "fixture", S, S).run();
   }
+  await db.prepare("INSERT INTO browse_lists (path, filter, page, snapshot, documents) VALUES (?, ?, ?, ?, ?)")
+    .bind(path, "", 1, S, JSON.stringify([document])).run();
   const item = { name: "Washington", year: "1952", query: "capital report", collections: [collection], checked: "2026-12-04" };
   const mutable = archiveCases as typeof item[];
   mutable.push(item);
