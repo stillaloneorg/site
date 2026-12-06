@@ -89,7 +89,7 @@ function checkEmail(c: Ctx, email: string, next: string, wait?: number) {
   </>);
 }
 
-// The copy of design D-2 in openspec/changes/improve-sign-in-email. Both "15 minutes" follow the link lifetime (900 seconds).
+// The copy of design D-2 in openspec/changes/archive/2026-12-05-improve-sign-in-email. Both "15 minutes" follow the link lifetime (900 seconds).
 // The link is an origin, "/l/" and a base64url token, so it needs no escaping. No colour: clients keep their own.
 const mailText = (link: string) => `Hello,
 
