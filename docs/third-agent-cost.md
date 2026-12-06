@@ -30,7 +30,7 @@ Fixture: four open collections, 1,000 or 10,000 open lines in all, every page wi
 | Signed out, `/review/line` | 621 | 1,741 |
 | Minute totals (`publishTotals`) | 6,893 | 68,543 |
 
-- **The signed-in offer** reads about 13 rows per line waiting for a person, as before this row (`docs/settle-queue-cost.md`); lines waiting for a third check add nothing, because the walks read `lines_people_collection`, a partial index on open lines whose third check is done (migration `0022`). Without it the walk over `lines_open_collection` would read every unchecked line too, and the signed-out walk's 100-line bound would count lines a person cannot see.
+- **The signed-in offer** reads about 13 rows per line waiting for a person, as before this row (`docs/settle-queue-cost.md`); lines waiting for a third check add nothing, because the walks read `lines_people_collection`, a partial index on open lines whose third check is done (migration `0024`). Without it the walk over `lines_open_collection` would read every unchecked line too, and the signed-out walk's 100-line bound would count lines a person cannot see.
 - **Signed out** the walk stays bounded: 1,741 rows at 10,000 open lines, most of them the document's lines and the fixture's file page count.
 - **The minute totals** read about 7 rows per open line, one pass over open lines grouped by collection for both `lines_waiting` and `lines_third_check`.
 
@@ -40,7 +40,7 @@ A document with a third reading publishes one more file, `dNNN.raw-3.md`, with s
 
 ## Rollout
 
-Apply migration `0022_third_agent.sql` before the merge to `main` deploys this Worker: list first with `npx wrangler d1 migrations list stillalone-staging --env staging --remote`, then `npx wrangler d1 migrations apply stillalone-staging --env staging --remote`; production takes it by hand before its manual deploy. `deploy-staging.yml` applies no migration. Review's walks name `lines_people_collection` (`INDEXED BY`) and SQLite refuses a statement whose named index is missing, and the desk and the minute totals read `lines.third`, `units.reading_c` and `flags.third`, so without the migration Review, the desk and every total fail.
+Apply migration `0024_third_agent.sql` before the merge to `main` deploys this Worker: list first with `npx wrangler d1 migrations list stillalone-staging --env staging --remote`, then `npx wrangler d1 migrations apply stillalone-staging --env staging --remote`; production takes it by hand before its manual deploy. `deploy-staging.yml` applies no migration. Review's walks name `lines_people_collection` (`INDEXED BY`) and SQLite refuses a statement whose named index is missing, and the desk and the minute totals read `lines.third`, `units.reading_c` and `flags.third`, so without the migration Review, the desk and every total fail.
 
 ## Owed on staging (task 7.2)
 

@@ -76,4 +76,4 @@ Measured on 2026-12-04 in the local Workers test pool with a throwaway test that
 
 ## Third checks (row 29)
 
-Since row 29 Review offers only lines whose third check is done (`third IS NOT NULL`), through the partial index `lines_people_collection` (migration `0022`). With half of the open lines still waiting for a third check, a signed-in offer over all collections reads 6,553 rows at 1,000 open lines and 64,373 at 10,000, about 13 rows per line waiting for a person as above; signed out the walk reads 621 and 1,741 rows [measured: `docs/third-agent-cost.md`]. Lines waiting for a third check add no rows to these walks.
+Since row 29 Review offers only lines whose third check is done (`third IS NOT NULL`), through the partial index `lines_people_collection` (migration `0024`). With half of the open lines still waiting for a third check, a signed-in offer over all collections reads 6,553 rows at 1,000 open lines and 64,373 at 10,000, about 13 rows per line waiting for a person as above; signed out the walk reads 621 and 1,741 rows [measured: `docs/third-agent-cost.md`]. Lines waiting for a third check add no rows to these walks.

@@ -7,7 +7,7 @@
 
 ## 2. Schema
 
-- [ ] 2.1 `migrations/0022_third_agent.sql` (the next free number): `units.reading_c`, `lines.third`, `flags.third`, `lines_third_waiting`, `flags_third_waiting` (Migration Plan). Apply to staging before the merge.
+- [ ] 2.1 `migrations/0024_third_agent.sql` (the next free number): `units.reading_c`, `lines.third`, `flags.third`, `lines_third_waiting`, `flags_third_waiting` (Migration Plan). Apply to staging before the merge.
 
 ## 3. Third reading (D-2, D-4)
 

@@ -271,7 +271,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Third reading: choice, take, send and how a line maps through it (`thirdOutcome`) | `src/desk/third.ts` |
 | Flag check: choice, take, packet and send | `src/desk/flag-check.ts` |
 | Recommended model per provider and kind of work (`recommend`) | `src/benchmark/recommend.ts` |
-| Third agent schema | `migrations/0022_third_agent.sql` |
+| Third agent schema | `migrations/0024_third_agent.sql` |
 | Third agent tests | `test/third-agent.test.ts` |
 | Third agent cost | `docs/third-agent-cost.md` |
 | English rounds: passages, pin, English choice, sends, flag decisions and row 13's pair | `src/desk/translation.ts` |
