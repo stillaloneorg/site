@@ -39,6 +39,10 @@
     "production": {
       "name": "stillalone-site-production",
       "vars": { "ENVIRONMENT": "production", "INDEXNOW_KEY": "abe6c28bdc4f7dba695e0d88648fd6e0", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "" },
+      // row 34: the rehearsal and the friends' soft launch use this hidden host, behind Cloudflare Access (docs/launch.md)
+      "routes": [{ "pattern": "preview.stillalone.org", "custom_domain": true }],
+      "send_email": [{ "name": "EMAIL" }],
+      // end row 34
       // row 17: desk safeguards
       "ratelimits": [
         { "name": "DESK_LIMIT", "namespace_id": "1711", "simple": { "limit": 300, "period": 60 } },
