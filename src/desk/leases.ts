@@ -241,16 +241,19 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
         }
       }
     }
+    // Science slots d and c come before a description check, and b after it (spec: after third checks).
+    let science: ScienceChoice | null = null;
+    if (!cut && !second && !english) {
+      science = await db.prepare(scienceChoiceSql("d", project != null)).bind(...args).first<ScienceChoice>()
+        ?? await db.prepare(scienceChoiceSql("c", project != null)).bind(...args).first<ScienceChoice>();
+    }
     // Only a top-tier model can take a check, so skip the read for every other ask (P323).
-    const description = !cut && !second && !english && topTier(job.caller.model)
+    const description = !cut && !second && !english && !science && topTier(job.caller.model)
       ? await db.prepare(descriptionChoiceSql).bind(...args).first<{
         collection: string; document: string; pins: string; a_event: number; b_event: number;
       }>() : null;
-    let science: ScienceChoice | null = null;
-    if (!cut && !second && !english && !description) {
-      science = await db.prepare(scienceChoiceSql("d", project != null)).bind(...args).first<ScienceChoice>()
-        ?? await db.prepare(scienceChoiceSql("c", project != null)).bind(...args).first<ScienceChoice>()
-        ?? await db.prepare(scienceChoiceSql("b", project != null)).bind(...args).first<ScienceChoice>();
+    if (!cut && !second && !english && !science && !description) {
+      science = await db.prepare(scienceChoiceSql("b", project != null)).bind(...args).first<ScienceChoice>();
     }
     const reading = cut || second || english || description || science ? null
       : await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();

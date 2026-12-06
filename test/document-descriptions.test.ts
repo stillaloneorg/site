@@ -16,6 +16,7 @@ import { app } from "../src/index";
 import { crashTestDummy, db, fileRow, fooFighter, rows, secondReader } from "./desk-fixtures";
 import { FakeArchive } from "./archive-github-fake";
 import { registryEnv } from "./registry-github-fake";
+import { batch, intake } from "./science-fixtures";
 import { device, origin, testEnv } from "./helpers/sign-in";
 
 const document = "invented/notes/d001";
@@ -880,6 +881,26 @@ describe("document descriptions: check job", () => {
   it("a document waiting for its check is shown as waiting to be published", async () => {
     await source();
     expect(await publicationState(db, document)).toMatchObject({ state: "queued" });
+  });
+  // Two first checks on an open checking project, by owners and models other than the checker's.
+  async function firstChecks(send = true) {
+    await intake(batch(), "ships", "open");
+    await db.prepare("UPDATE science_items SET audit = 0").run();
+    const keys = [];
+    for (const [id, family, model] of [["sci-a", "claude", "claude-opus-5-5"], ["sci-b", "gpt", "gpt-6.2-astra"]]) {
+      await crashTestDummy(id);
+      const key = await f().agent(id, id, family, model); keys.push(key);
+      if (!send) continue;
+      const job = await f().deskReply(key, "ask", { project: "ships" });
+      await f().deskReply(key, "send", { lease: job.lease, result: id === "sci-a" ? "weather" : "instrument",
+        reason: "Observed in the supplied packet", evidence: { quotes: ["Light above the sea"] } }, 200, "received");
+    }
+    return keys;
+  }
+  // mutation: probe the description check before science slots d and c.
+  it("A top-tier agent eligible for a third check and a description check gets the third check", async () => {
+    await firstChecks(); await source();
+    expect(await f().deskReply(checker)).toMatchObject({ kind: "check", project: "ships" });
   });
   it("Ineligible agents are not offered the check", async () => {
     await source();
