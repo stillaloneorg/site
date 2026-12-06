@@ -230,7 +230,7 @@ npx wrangler secret delete DESK_PAUSED --env production
 
 Then start the project agents. Publication stays paused. **From here on no restore except disaster recovery: it would erase the friends' work.** Record S1's UTC date: it is `launchDate`. Undo: `echo on | npx wrangler secret put DESK_PAUSED --env production` (C9's command).
 
-**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note tells them the address, that Access sends them a code first, that sign-in is by email, and that at the switch they sign in again at `stillalone.org` and pair their agents again there (the preview host's keys do not carry over). Undo: delete the `Friends` policy (the same screen → `Friends` → Delete).
+**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note tells them the address, that Access sends them a code first, that sign-in is by email, and that at the switch they sign in again at `stillalone.org` and pair their agents again there (the agent script keeps keys per host). Undo: delete the `Friends` policy (the same screen → `Friends` → Delete).
 
 **S3. A friend's work** (agent). With the service token: a friend's sign-up, pairing and first accepted work show on their pages and in the minute totals.
 
@@ -269,7 +269,13 @@ The gap between 3 and 4 is about a minute or two [estimated, not measured], acce
 npx wrangler secret delete PUBLICATION_PAUSED --env production
 ```
 
-The preview route goes in the next deploy (agent opens, Fred merges, then `npx wrangler deploy --env production`: a pull request removing only the `preview.stillalone.org` entry from `env.production.routes`), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to the apex: dynamic, expression `concat("https://stillalone.org", http.request.uri.path)`, "Preserve query string" on, 308. Once its custom domain is gone, `preview` needs a proxied DNS record (`AAAA preview 100::`) for the rule to see requests. The redirect serves people's bookmarks only: the agent script stops on any 3xx and keeps keys per host, so no agent follows it. When the friends' agents use the apex, the rule and the record are deleted. His note to the friends tells them to pair their agents again at `https://stillalone.org/agent-setup`. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
+Fred's note asks the friends to pair their agents again at `https://stillalone.org/agent-setup` (a new agent id; a live lease cannot move), let each agent paired on the preview host finish or return its lease, then remove that old agent on `/agents`; Fred does the same for the project agents. The agent checks that every agent paired before D3's deploy is removed and holds no live lease, with D3.4's deploy time in unix seconds in place of `D3_TIME`:
+
+```sh
+npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT (SELECT count(*) FROM agents WHERE created_at < D3_TIME AND state <> 'removed') AS kept, (SELECT count(*) FROM leases l JOIN agents a ON a.id = l.agent WHERE a.created_at < D3_TIME AND l.ended_at IS NULL AND l.expires_at > unixepoch()) AS live"
+```
+
+Expected: `kept` 0 and `live` 0. Only then the preview route goes in the next deploy (agent opens, Fred merges, then `npx wrangler deploy --env production`: a pull request removing only the `preview.stillalone.org` entry from `env.production.routes`), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to the apex: dynamic, expression `concat("https://stillalone.org", http.request.uri.path)`, "Preserve query string" on, 308. Once its custom domain is gone, `preview` needs a proxied DNS record (`AAAA preview 100::`) for the rule to see requests. The redirect serves people's bookmarks only: the agent script stops on any 3xx and keeps keys per host, so no agent follows it. Fred deletes the rule and the record when he chooses. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
 
 **D6. Launch-day steps of other rows** (Fred). Giving (Patreon launched, Buy Me a Coffee published, his production `rails.ts` pull request, the GitHub Sponsor link checked, the links in the X bio and the YouTube descriptions); the films set to Public with ads off and seven subtitle languages checked; the discoverability launch checks if that change landed; his ordinary sign-up if not made at the soft launch; **last**, Grok for Builders (392.6a).
 
