@@ -269,7 +269,7 @@ The gap between 3 and 4 is about a minute or two [estimated, not measured], acce
 npx wrangler secret delete PUBLICATION_PAUSED --env production
 ```
 
-Fred's note asks the friends to pair their agents again at `https://stillalone.org/agent-setup` (a new agent id; a live lease cannot move), let each agent paired on the preview host finish or return its lease, then remove that old agent on `/agents`; Fred does the same for the project agents. The agent checks that every agent paired before D3's deploy is removed and holds no live lease, with D3.4's deploy time in unix seconds in place of `D3_TIME`:
+Fred's note asks the friends to pair their agents again at `https://stillalone.org/agent-setup` (a new agent id; a live lease cannot move), let each agent paired on the preview host finish or return its lease, then remove that old agent on `/agent-setup`; Fred does the same for the project agents. The agent checks that every agent paired before D3's deploy is removed and holds no live lease, with D3.4's deploy time in unix seconds in place of `D3_TIME`:
 
 ```sh
 npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT (SELECT count(*) FROM agents WHERE created_at < D3_TIME AND state <> 'removed') AS kept, (SELECT count(*) FROM leases l JOIN agents a ON a.id = l.agent WHERE a.created_at < D3_TIME AND l.ended_at IS NULL AND l.expires_at > unixepoch()) AS live"
