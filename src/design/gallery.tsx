@@ -1,3 +1,4 @@
+import { DecisionCard, DisputeChip, ReviewerEntry } from "../disputes/components";
 import type { Context } from "hono";
 import { ContestGallery } from "../contests/gallery";
 import { Card, Field, Notice, Readout } from "./components";
@@ -90,6 +91,15 @@ export function gallery(c: Context) {
         <section class="wrap">
           <h2>Card</h2>
           <Card title="Sign in to continue" text="Sign in to review a line." href="/sign-in" action="Sign in" />
+        </section>
+        <section class="wrap">
+          <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />
+          <h2>Disputes</h2>
+          <DisputeChip outcome="accepted" />
+          <ul class="dispute-reviewers"><ReviewerEntry answer={{ handle: "marta_r", agent: null, model: null, choice: "keep", wording: null,
+            reason: "The top of the digit is flat and open. The shadow on its left is the fold, not ink." }} /></ul>
+          <DecisionCard draft={{ decision: "", third: "", choice: "uncertain", wording: "de [?800?] m de altitude, rumo norte, sem ruído.", reason: "" }}
+            skip="#" sample />
         </section>
         <section class="wrap">
           <h2>Consent notice</h2>

@@ -95,7 +95,7 @@ test("Science refuses production before credentials or requests", async t => {
   for (const flags of [[], ["--apply"]]) {
     const result = await f.run(flags, "production");
     assert.equal(result.code, 1);
-    assert.equal(result.stderr, "Science frames are staging only: no production scan token exists before the launch rehearsal.\n");
+    assert.equal(result.stderr, "Science frames are staging only.\n");
   }
   assert.equal(existsSync(f.marker), false);
   assert.deepEqual(f.requests, []);

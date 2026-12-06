@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { test } from "node:test";
@@ -9,14 +9,53 @@ import { effectivePage, validatePageList } from "../src/registry/validate.ts";
 import { editDatabase, file, fixture, fixturePdf, header, jpeg, listPath, objectPrefix, pageList, ready,
   readyDatabase, root, sha256, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
 
-test("The production bucket stays empty during the slice", async t => {
+test("A production apply with a shown page asks for the production credential only", async t => {
   const f = await fixture(t, "production", "sample-collection");
-  const result = await f.run();
-  assert.equal(result.code, 1);
-  assert.equal(result.stderr, "Production scan uploads outside Blue Book wait for the launch rehearsal.\n");
-  assert.equal(result.stdout, "");
+  ok(await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }], ["--apply"]));
+  assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/prod/site\n");
+  assert.equal(f.requests[0], "GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify");
+  const paths = [f.key("shown"), f.key("shown") + ".page", f.key("shown") + ".small"];
+  assert.deepEqual(f.requests.filter(r => r.startsWith("PUT ")).sort(), paths.map(path => "PUT " + path).sort());
+  assert.deepEqual(f.requests.slice(1, 3), ["HEAD /stillalone-scans-staging", "HEAD /stillalone-scans-production"]);
+  assert.ok(f.requests.slice(3).every(r => /^(HEAD|PUT) \/stillalone-scans-production\/scans\//.test(r)));
+});
+
+test("Staging asks for the staging credential only", async t => {
+  const f = await fixture(t);
+  ok(await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }], ["--apply"]));
+  assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/staging/site\n");
+});
+
+test("A production dry run and a production link-only list read no credential", async t => {
+  const f = await fixture(t, "production", "sample-collection");
+  ok(await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }]));
   assert.equal(existsSync(f.marker), false);
   assert.deepEqual(f.requests, []);
+  assert.equal(existsSync(join(f.checkout, f.path("shown"))), false);
+  ok(await f.batch([{ file: "links", pages: 1 }], ["--scan", "holder_link", "--apply"]));
+  assert.equal(existsSync(f.marker), false);
+  assert.deepEqual(f.requests, []);
+});
+
+test("A missing production credential stops before any request", async t => {
+  const f = await fixture(t, "production", "sample-collection");
+  writeFileSync(join(f.dir, "cred"), '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$TMPDIR/cred-ran"\nexit 1\n', { mode: 0o755 });
+  const before = readdirSync(f.checkout).filter(name => name !== ".git");
+  const result = await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }], ["--apply"]);
+  assert.equal(result.code, 1);
+  assert.equal(result.stderr, "Could not read the production R2 credential\n");
+  assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/prod/site\n");
+  assert.deepEqual(f.requests, []);
+  assert.deepEqual(readdirSync(f.checkout).filter(name => name !== ".git"), before);
+});
+
+test("An inactive production credential stops before any bucket request", async t => {
+  const f = await fixture(t, "production", "sample-collection");
+  f.verification.status = "disabled";
+  const result = await f.batch([{ file: "shown", source: f.source("shown.jpg", jpeg), pages: 1 }], ["--apply"]);
+  assert.equal(result.code, 1);
+  assert.equal(result.stderr, "Production token verification did not return an active token id\n");
+  assert.deepEqual(f.requests, ["GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify"]);
 });
 
 test("Endpoint overrides outside loopback stop before checkout or credential access", t => {
@@ -397,14 +436,15 @@ test("All supported origin URL spellings target the staging repository", async t
   }
 });
 
-test("Production scans stay refused", async t => {
+test("A production opening check asks for the production credential only", async t => {
   const f = await fixture(t, "production", "sample-collection");
-  const result = await f.batch([{ file: "links", pages: 2, held: "1-2" }, { file: "shown", source: f.source("shown.pdf") }], ["--apply"]);
-  assert.equal(result.code, 1);
-  assert.equal(result.stderr, "Production scan uploads outside Blue Book wait for the launch rehearsal.\n");
-  assert.equal(existsSync(f.marker), false);
-  assert.deepEqual(f.requests, []);
-  assert.equal(existsSync(join(f.checkout, f.path("links"))), false);
+  readyDatabase(f, [pageList("shown", "shown", 2), pageList("links")]);
+  const result = await ready(f, f.inventory([{ file: "shown", pages: 2 }, { file: "links", pages: 1 }]));
+  ok(result);
+  line(result, "opening check: PASS");
+  assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/prod/site\n");
+  assert.deepEqual(f.requests, ["GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify",
+    "HEAD /stillalone-scans-staging", "HEAD /stillalone-scans-production", "HEAD " + f.key("shown", 1), "HEAD " + f.key("shown", 2)]);
 });
 
 test("A link-only list", async t => {
