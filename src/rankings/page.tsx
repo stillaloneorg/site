@@ -6,6 +6,7 @@ import {
   boards, buildBoards, leader, normaliseHandle, openedKinds, placing, readBoards, rankingsUrl,
   type Board, type BoardId, type Entry, type Kind, type Part, type Placing, type Scope,
 } from "./board";
+import { descriptions } from "../discovery/site";
 
 const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const collectionPattern = /^[a-z0-9-]+$/;
@@ -328,7 +329,13 @@ export async function rankingsPage(c: Context) {
   const lines = leaderLines(built);
   const byId = new Map(built?.map(board => [board.id, board]) ?? []);
 
-  return c.render(<Shell title="Rankings" theme={cookieTheme(c)} current="Rankings"
+  const canonical = new URL(c.req.url).origin + "/rankings";
+  const description = descriptions.rankings;
+  const structured = {
+    "@context": "https://schema.org", "@type": "WebPage", name: "Rankings",
+    url: canonical, description, inLanguage: "en",
+  };
+  return c.render(<Shell title="Rankings" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)} current="Rankings"
     user={person && { handle: "@" + person.handle, points: person.points }}>
     <link rel="stylesheet" href="/assets/rankings/v2/rankings.css" />
     <div class="wrap rk-page">

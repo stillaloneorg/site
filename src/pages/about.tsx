@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import type { AccountEnv } from "../accounts/session";
 import { archiveFor } from "../desk/publication";
 import { staticPage } from "./page";
+import { descriptions } from "../discovery/site";
 
 const contents = [
   ["what", "What this is"], ["question", "The question"], ["method", "How a page becomes text"],
@@ -84,7 +85,15 @@ function IllustratedExample() {
 
 export function about(c: Context<AccountEnv>) {
   const archive = archiveFor(c.env.ENVIRONMENT);
-  return staticPage(c, { title: "About", current: "About" }, (
+  const origin = new URL(c.req.url).origin;
+  const canonical = origin + "/about";
+  const description = descriptions.about;
+  return staticPage(c, { title: "About", current: "About", description, canonical,
+    structured: {
+      "@context": "https://schema.org", "@type": "AboutPage", name: "About",
+      url: canonical, description, inLanguage: "en", about: { "@id": origin + "/#project" },
+    },
+  }, (
     <div class="wrap about-page">
       <h1>About</h1>
       <div class="docs-layout">

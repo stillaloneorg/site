@@ -4,6 +4,7 @@ import file from "../agents/agents.txt";
 import { Card } from "../design/components";
 import { pointsPerUnit } from "../desk/accept";
 import { staticPage } from "./page";
+import { descriptions } from "../discovery/site";
 import { readContestSlots } from "../contests/read";
 import { contestTakingEntries } from "../contests/page";
 import { now } from "../accounts/session";
@@ -31,7 +32,14 @@ export async function docs(c: Context<AccountEnv>) {
   const failed = contests === null || contests.some(slot => slot.strip === null || !!slot.strip.refused || slot.strip.round && slot.strip.round.kit_sha256 !== slot.project.data.kit?.sha256);
   const available = contests?.some(slot => contestTakingEntries(slot.project, slot.strip, now()));
   const planned = !failed && !available && !contests?.some(slot => slot.project.state !== "approved");
-  return staticPage(c, { title: "Docs", current: "Docs", script: true }, (
+  const canonical = origin + "/docs";
+  const description = descriptions.docs;
+  return staticPage(c, { title: "Docs", current: "Docs", script: true, description, canonical,
+    structured: {
+      "@context": "https://schema.org", "@type": "WebPage", name: "Docs",
+      url: canonical, description, inLanguage: "en",
+    },
+  }, (
     <div class="wrap docs-page">
       <div class="docs-heading">
         <h1>Docs</h1>

@@ -1,3 +1,5 @@
+import { descriptionColumns as discoveryColumns, type DescriptionRow as DiscoveryRow } from "../discovery/fields";
+import { caseSlug, countryName, usStates } from "../discovery/places";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { parse as yaml } from "yaml";
@@ -16,7 +18,7 @@ import { catalogue } from "./catalogue";
 import mappings from "./projects.json";
 import { copyIcon } from "./art";
 
-type PageRow = DescriptionRow & { id: string; holder_page: number; scan_use: string; holder_url: string | null;
+type PageRow = DescriptionRow & DiscoveryRow & { id: string; holder_page: number; scan_use: string; holder_url: string | null;
   scan_page_sha256: string | null; scan_small_sha256: string | null;
   copy_state: string | null; copy_commit: string | null; ref: string | null; at: number | null; detail: string | null };
 type Event = { ref: string; at: number; pr: number | null };
@@ -234,7 +236,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const state = await documentState(c.env.DB, document);
   if (!state.found) return archiveNotFound(c);
   const { results: pages } = await c.env.DB.prepare(`SELECT u.id, u.holder_page, u.scan_use, u.holder_url, u.scan_page_sha256, u.scan_small_sha256,
-    c.title, c.printed_title, c.date, c.issuer, c.tags, c.summary, c.summary_source, c.facts_sentence, c.summary_reported_at,
+    ${discoveryColumns.map(column => "c." + column).join(", ")}, c.tags, c.summary_source,
     c.state AS copy_state, c."commit" AS copy_commit, e.ref, e.at, e.detail
     FROM units u LEFT JOIN copies c ON c.document = u.document AND c.revision = 1
     LEFT JOIN events e ON e.kind = 'finished' AND e.idem_key = 'publication:' || u.document || ':1'
@@ -244,6 +246,24 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const metadata = JSON.parse(project.data) as { title: string; holder: string; language: string };
   const published = state.state === "published", row = pages[0];
   const canonical = new URL(path(document), c.req.url).href;
+  const year = row.event_date?.match(/^\d{4}/)?.[0];
+  const yearPath = year ? "/sightings/year/" + year : "";
+  const countryPath = row.sighting_country ? "/sightings/place/" + row.sighting_country.toLowerCase() : "";
+  const statePath = row.sighting_country === "US" && /^US-[A-Z]{2}$/.test(row.region ?? "")
+    ? "/sightings/place/us/" + row.region!.slice(3).toLowerCase() : "";
+  const casePath = row.named_case ? "/cases/" + caseSlug(row.named_case) : "";
+  // The third path chooses the state when it exists, otherwise its country.
+  let browsePaths = new Set<string>();
+  try {
+    browsePaths = new Set((await c.env.DB.prepare(`SELECT path FROM browse_pages WHERE path IN
+      (?, ?, coalesce((SELECT path FROM browse_pages WHERE path = ?), ?))`)
+      .bind(yearPath, casePath, statePath, countryPath).all<{ path: string }>()).results.map(row => row.path));
+  } catch { /* A failed read leaves the chips unlinked. */ }
+  const tagLink = (kind: string, text: string) => {
+    if (kind === "organisation" || kind === "person") return "/archive?" + new URLSearchParams({ q: text });
+    const target = kind === "date" ? yearPath : kind === "case" ? casePath : browsePaths.has(statePath) ? statePath : countryPath;
+    return browsePaths.has(target) ? target : null;
+  };
   let event: Event | null = null;
   if (published && row.ref && row.at !== null) {
     let pr: number | null = null;
@@ -290,18 +310,38 @@ export async function archiveDocument(c: Context<AccountEnv>) {
   const readers = new Set(audit?.pages.flatMap(page => page.raw.map(raw => raw.reader)) ?? []);
   const recordLine = audit ? [`Read by ${count(readers.size)} ${readers.size === 1 ? "agent run" : "agent runs"}`, choices.length ? `${count(choices.length)} ${choices.length === 1 ? "line" : "lines"} settled by ${count(audit.settlers.length)} ${audit.settlers.length === 1 ? "person" : "people"}` : null,
     inEnglish ? "written in English" : "translated and checked", stampFragment].filter(Boolean).join(" · ") : ["— Document record unavailable.", stampFragment].filter(Boolean).join(" · ");
-  const structured = { "@context": "https://schema.org", "@type": "ArchiveComponent", name: title, identifier: document,
-    holdingArchive: metadata.holder, isPartOf: new URL(path(project.id), c.req.url).href, inLanguage: language, numberOfPages: pages.length,
-    license: "https://creativecommons.org/licenses/by/4.0/",
-    ...(description.title ? { ...(description.printed_title ? { alternateName: description.printed_title } : {}),
-      ...(description.summary ? { description: description.summary } : {}), ...(description.date ? { dateCreated: description.date } : {}) } : {}),
-    ...(event ? { url: `https://github.com/${repository}/commit/${event.ref}` } : {}) };
+  const origin = new URL(c.req.url).origin;
+  const country = project.id.split("-")[0];
+  const crumbs = [{ name: "Archive", path: "/archive" },
+    { name: catalogue.countries[country.toUpperCase()]?.name ?? country, path: "/archive?" + new URLSearchParams({ country }) },
+    { name: metadata.title, path: path(project.id) }, { name: last(file), path: path(file) }, { name: number }];
+  // add-document-descriptions shows the summary; the WebPage description must then use that same visible text.
+  const stateName = row.sighting_country === "US" && /^US-[A-Z]{2}$/.test(row.region ?? "")
+    ? usStates[row.region!.slice(3).toLowerCase()] : null;
+  const placeName = stateName ? stateName + ", United States" : row.sighting_country ? countryName(row.sighting_country) : null;
+  const structured = { "@context": "https://schema.org", "@type": "WebPage", name: title, url: canonical, inLanguage: "en",
+    breadcrumb: { "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, i) => ({
+      "@type": "ListItem", position: i + 1, name: crumb.name, ...("path" in crumb ? { item: origin + crumb.path } : {}),
+    })) },
+    ...(description.summary ? { description: description.summary } : {}),
+    mainEntity: { "@type": "ArchiveComponent", name: title, ...(description.summary ? { description: description.summary } : {}),
+      ...(description.title && description.printed_title ? { alternateName: description.printed_title } : {}),
+      identifier: document, inLanguage: language, ...(description.title && description.date ? { dateCreated: description.date } : {}),
+      holdingArchive: { "@type": "ArchiveOrganization", name: metadata.holder }, isPartOf: origin + path(project.id),
+      materialExtent: `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`, license: "https://creativecommons.org/licenses/by/4.0/",
+      ...(event ? { url: `https://github.com/${repository}/commit/${event.ref}` } : {}),
+      // description.title is set only for a ready copy of the published commit, as main's description gate requires.
+      ...(description.title && row.sightings === "one" ? {
+        ...(placeName ? { spatialCoverage: { "@type": "Place", name: placeName } } : {}),
+        ...(row.event_date ? { temporalCoverage: row.event_date } : {}),
+      } : {}),
+    } };
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }} description={description.summary || title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/document.js" />
-    <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/archive">Archive</a><span aria-hidden="true">›</span>
-      <a href={"/archive?" + new URLSearchParams({ country: project.id.split("-")[0] })}>{catalogue.countries[project.id.split("-")[0].toUpperCase()]?.name ?? project.id.split("-")[0]}</a><span aria-hidden="true">›</span>
-      <a href={path(project.id)}>{metadata.title}</a><span aria-hidden="true">›</span><a href={path(file)}>{last(file)}</a><span aria-hidden="true">›</span><span aria-current="page">{number}</span></nav>
+    <link rel="stylesheet" href="/assets/archive/v3/archive.css" /><script defer src="/assets/archive/v1/document.js" />
+    <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
+      {i > 0 && <span aria-hidden="true">›</span>}{"path" in crumb
+        ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
       <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={description.title ? "en" : language}>{title}</h1>{description.printed_title && <p class="h1-en">Original title: <span lang={language}>{description.printed_title}</span></p>}
         <div class="facts"><span class="mono">{[description.date, description.issuer, metadata.holder, `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`,
           languageName(language), state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
@@ -312,7 +352,10 @@ export async function archiveDocument(c: Context<AccountEnv>) {
         <div class="addr-box"><span class="addr-l" id="addrL">Permanent address</span><div class="addr"><code id="addrCode" tabindex={0} aria-labelledby="addrL">{canonical}</code>
           <button class="copy-ico" id="addrCopy" type="button" aria-label="Copy the address">{raw(copyIcon)}</button></div><p class="addr-note">Every page and line has its own address. Click a line number to copy it.</p>
           <p id="copyStatus" role="status" /></div></div>
-      {!!description.tags?.length && <div class="tags" id="tags">{description.tags.map(tag => <a class="tg" href={"/archive?" + new URLSearchParams({ q: tag.text })}><small>{tag.kind}</small>{tag.text}</a>)}</div>}</header>
+      {!!description.tags?.length && <div class="tags" id="tags">{description.tags.map(tag => {
+        const href = tagLink(tag.kind, tag.text), inner = <><small>{tag.kind}</small>{tag.text}</>;
+        return href ? <a class="tg" href={href}>{inner}</a> : <span class="tg">{inner}</span>;
+      })}</div>}</header>
       {published && <div class="wrap"><details class="record"><summary><span class="rec-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6zM8.6 12.2l2.4 2.4 4.4-4.6" /></svg></span>
         <span class="rec-line">{recordLine}</span><span class="rec-more"><span class="rm-t">How this text was made</span> <span aria-hidden="true">⌄</span></span></summary>
         <div class="rec-body"><div class="rec-cols"><div><RecordDetails audit={audit} comparisons={comparisons} english={inEnglish} /></div>

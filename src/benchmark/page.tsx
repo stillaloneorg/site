@@ -3,6 +3,7 @@ import type { Child } from "hono/jsx";
 import { Logo } from "../design/logo";
 import { cookieTheme, Shell, type Theme } from "../design/shell";
 import data from "./data.json";
+import { descriptions } from "../discovery/site";
 
 type Measure = number | null;
 type Bounds = Measure[] | null;
@@ -787,10 +788,41 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
   </>;
 }
 
+export function benchmarkHead(origin: string) {
+  const canonical = origin + "/benchmark";
+  const description = descriptions.benchmark;
+  const structured = {
+    "@context": "https://schema.org", "@type": "Dataset", name: headings.q,
+    description, url: canonical, inLanguage: "en", creator: { "@id": origin + "/#project" },
+    measurementTechnique: data.bench + ": " + data.basis,
+    variableMeasured: [...Object.keys(data.weights), "combined"],
+    distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + "/benchmark/scoreboard.csv" }],
+  };
+  return { description, canonical, structured };
+}
+
 export function benchmarkPage(c: Context) {
   const person = c.var.person;
-  return c.render(<Shell title="Benchmark" theme={cookieTheme(c)} current="Benchmark"
+  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="Benchmark" theme={cookieTheme(c)} current="Benchmark"
     user={person && { handle: "@" + person.handle, points: person.points }}>
     <BenchmarkContent data={data as Data} params={new URL(c.req.url).searchParams} />
   </Shell>);
+}
+
+export function csvField(value: string | number | boolean | null | undefined): string {
+  const text = value == null ? "" : String(value);
+  return /[,"\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+}
+
+export function scoreboardCsv(c: Context) {
+  const header = "row,model,effort,runs,combined,combined_ci95_low,combined_ci95_high,reading_real,reading_generated,faithfulness,translation,tags,form_order,invents_text,usd_reported_per_run,minutes_per_page_median";
+  const rows = (data.rows as Row[]).map(row => [
+    row.row, row.model, row.effort, row.runs, row.combined, row.combined_ci95?.[0], row.combined_ci95?.[1],
+    row.parts?.reading_real, row.parts?.reading_generated, row.parts?.faithfulness,
+    row.parts?.translation, row.parts?.tags, row.parts?.form_order, row.invents_text,
+    row.usd_reported_per_run, row.minutes_per_page_median,
+  ].map(csvField).join(","));
+  return c.text([header, ...rows].join("\r\n"), 200, {
+    "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "public, max-age=3600",
+  });
 }

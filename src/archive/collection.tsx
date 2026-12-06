@@ -9,6 +9,8 @@ import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments } from "./state";
 import { parseOriginal } from "./text";
 import { Band, languageName } from "./browse";
+import { archiveFor, needsEnglish } from "../desk/publication";
+import { exportIsFresh } from "../discovery/serve";
 
 type Project = NonNullable<Awaited<ReturnType<typeof archiveProject>>>;
 type Totals = Record<string, number | undefined>;
@@ -148,22 +150,57 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const band = await Band({ c, newest: recent?.[0], failed: recent === null });
   const named = (cases as { name: string; year: number | string; query: string; collections: string[] }[]).filter(item => item.collections.includes(project.id) || !!primary && item.collections.includes(primary.id));
   const canonical = new URL(path(file ?? project.id), c.req.url).href;
-  const structured = { "@context": "https://schema.org", "@type": "Collection", name: file ?? data.title,
-    holdingArchive: data.holder, identifier: file ?? project.id, inLanguage: data.language,
-    numberOfPages: file ? documents?.documents.filter(row => row.found).reduce((sum, row) => sum + row.pages, 0) : tier?.[1]?.value ?? data.holder_units };
+  const origin = new URL(c.req.url).origin;
+  const crumbs = [{ name: "Archive", path: "/archive" },
+    { name: countryName, path: "/archive?" + new URLSearchParams({ country }) },
+    ...(file ? [{ name: data.title, path: path(project.id) }] : []),
+    { name: file ? file.slice(project.id.length + 1) : data.title }];
+  const breadcrumb = { "@type": "BreadcrumbList", itemListElement: crumbs.map((crumb, i) => ({
+    "@type": "ListItem", position: i + 1, name: crumb.name, ...("path" in crumb ? { item: origin + crumb.path } : {}),
+  })) };
+  const published = totals.documents_finished;
+  const paragraph = !file && published !== undefined && published > 0
+    ? `Still Alone's transcriptions of the ${published === 1 ? "one published document" : number(published) + " published documents"} from this collection${needsEnglish(data.language) ? ", with checked English translations" : ""}. Each page was read by two independent agents of different owners; people settled the lines they disagreed on. Our transcriptions and descriptions are free to reuse under CC BY 4.0.` : null;
+  let csv = false, coverage: string | undefined;
+  if (paragraph) {
+    try {
+      const object = await c.env.EXPORTS.head(`site/data/${project.id}.csv`);
+      csv = !!object && exportIsFresh(object);
+      // The nightly job stores the collection's coverage on its CSV.
+      if (csv) coverage = object!.customMetadata?.coverage;
+    } catch { /* An unavailable export has no download link and no coverage. */ }
+  }
+  const shownDocuments = documents?.documents.filter(row => row.found) ?? [];
+  const structured = { "@context": "https://schema.org", "@type": "CollectionPage", name: data.title,
+    url: canonical, inLanguage: "en", breadcrumb, ...(file ? {
+      mainEntity: { "@type": "ArchiveComponent", name: data.title, identifier: file,
+        holdingArchive: { "@type": "ArchiveOrganization", name: data.holder }, isPartOf: origin + path(project.id) },
+      hasPart: { "@type": "ItemList", numberOfItems: shownDocuments.length,
+        itemListElement: shownDocuments.map((row, i) => ({ "@type": "ListItem", position: i + 1, url: origin + path(row.document) })) },
+    } : {
+      about: { "@type": "Collection", name: data.title, holdingArchive: data.holder,
+        identifier: project.id, inLanguage: data.language, numberOfPages: tier?.[1]?.value ?? data.holder_units },
+      ...(paragraph ? { mainEntity: { "@type": "Dataset", "@id": origin + path(project.id) + "#dataset", name: data.title,
+        description: paragraph, license: "https://creativecommons.org/licenses/by/4.0/", creator: { "@id": origin + "/#project" },
+        url: `https://github.com/${archiveFor(c.env.ENVIRONMENT)}/tree/main/${encodeURIComponent(country)}/${encodeURIComponent(project.id)}`,
+        ...(primary?.landing ? { isBasedOn: primary.landing } : {}),
+        ...(coverage ? { temporalCoverage: coverage } : {}),
+        ...(csv ? { distribution: [{ "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: origin + `/data/${project.id}.csv` }] } : {}),
+      } } : {}),
+    }) };
   return c.html(html`<!DOCTYPE html>${<Shell title={file ? file.slice(project.id.length + 1) : data.title} current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
     description={data.title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v2/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
-    <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="/archive">Archive</a><span class="sep" aria-hidden="true">›</span>
-      <a href={"/archive?" + new URLSearchParams({ country })}>{countryName}</a><span class="sep" aria-hidden="true">›</span>
-      {file ? <><a href={path(project.id)}>{data.title}</a><span class="sep" aria-hidden="true">›</span><span aria-current="page">{file.slice(project.id.length + 1)}</span></>
-        : <span aria-current="page">{data.title}</span>}</nav>
+    <link rel="stylesheet" href="/assets/archive/v3/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <div class="archive-page"><div class="collection-page wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
+      {i > 0 && <span class="sep" aria-hidden="true">›</span>}{"path" in crumb
+        ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
       <header class="cp-head"><div><h1>{data.title}</h1>{otherName && otherName !== data.title && <p class="en">{otherName}</p>}
         <dl class="cp-facts"><dt>Holder</dt><dd>{data.holder}</dd><dt>Reference</dt><dd class="mono">{project.id}</dd>
           {primary?.years && <><dt>Years</dt><dd class="mono">{primary.years}</dd></>}
           {size && <><dt>Size</dt><dd class="mono">{size} · {languageName(data.language)}</dd></>}
           <dt>Finished</dt><dd class="mono">{finished(totals)}</dd></dl>
+        {paragraph && <><p class="cp-data">{paragraph}</p>{csv && <p class="cp-csv"><a href={`/data/${project.id}.csv`}>Download the document list (CSV)</a></p>}</>}
         {named.length > 0 && <div class="cp-cases"><h2>Named cases inside</h2><ul>{named.map(item => <li><a class="case" href={"/archive?" + new URLSearchParams({ q: item.query, collection: project.id })}>{item.name} <span class="mono">{item.year}</span></a></li>)}</ul></div>}
       </div><Progress project={project} totals={totals} language={data.language} /></header>
       <div class="cp-body"><div>{file ? <Documents result={documents} file={file} project={project} /> : <Files project={project} result={files} page={page} dir={dir} />}

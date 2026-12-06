@@ -17,6 +17,7 @@ import { supporters, type Supporter } from "../support/supporters";
 import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { descriptions, webSite } from "../discovery/site";
 
 const gap = "Not available right now";
 const unavailable = "Not available yet";
@@ -399,7 +400,8 @@ export async function home(c: Context<AccountEnv>) {
     { label: "Finished", value: value("documents_finished"), unit: "document", fin: true },
   ];
   const person = c.var.person;
-  return c.html(html`<!DOCTYPE html>${<Shell title="Open science on UAP" theme={cookieTheme(c)}
+  const origin = new URL(c.req.url).origin;
+  return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
     user={person && { handle: "@" + person.handle, points: person.points }}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v2/home.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />

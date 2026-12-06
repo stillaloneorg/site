@@ -2343,7 +2343,7 @@ describe("Home Copy, film and resource contracts", () => {
         "/assets/static-pages/v2/pages.js", "/assets/home/v1/shelf.js",
       ]);
       expect(html).not.toMatch(/\/assets\/static-pages\/v[0-9]+\/pages\.css/);
-      const inline = await homeElements(html, "script:not([src])");
+      const inline = await homeElements(html, 'script:not([src]):not([type="application/ld+json"])');
       expect(inline).toHaveLength(1);
       const source = inline[0].html.replace(/^<script\b[^>]*>|<\/script>$/g, "");
       expect(new TextEncoder().encode(source).byteLength).toBeLessThanOrEqual(1024);
@@ -3318,7 +3318,8 @@ describe("Work second-read words from independent benchmark fixtures", () => {
     for (const query of ["", "?effort=low&model=grok&sort=minutes&dir=asc"]) {
       const content = workBenchmark.BenchmarkContent({ data: benchmarkData as WorkBenchmarkData,
         params: new URLSearchParams(query) });
-      const before = "<!DOCTYPE html>" + await WorkShell({ title: "Benchmark", theme: "light", current: "Benchmark", children: content }).toString();
+      const before = "<!DOCTYPE html>" + await WorkShell({ ...workBenchmark.benchmarkHead(homeOrigin),
+        title: "Benchmark", theme: "light", current: "Benchmark", children: content }).toString();
       const response = await app.request(homeOrigin + "/benchmark" + query, undefined, testEnv());
       expect(response.status).toBe(200);
       expect(await response.text()).toBe(before);
