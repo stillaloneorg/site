@@ -683,6 +683,22 @@ describe("3.2 Import", () => {
     }
   });
 
+  // mutation: ignore the window start at import (drop the receipt-before-start check in validateRelations).
+  it("Round 2 refuses a revision whose receipt falls before round 1's close", async () => {
+    const setup = await createContest(), pull = await addEntry(setup, close - 60), first = (await heads())[0];
+    const earlier = { pr: 1, revision: first.head, received_at: first.observed_at, author_id: pull.user.id, project_entry: false, outcome: "not_reviewed" };
+    await putRound(setup, "empty", value => { value.received = [earlier]; });
+    expect(await mirroredRound()).toMatchObject({ phase: "empty", refused: null });
+    const second = (received: unknown[]) => ({ [roundPath.replace("round-001", "round-002")]:
+      JSON.stringify({ ...roundFile(setup, "empty"), round: 2, close: "2026-12-13T23:59:00Z", received }) });
+    const after = close + 7 * 86400 + 120;
+    await setup.gh.commit(second([earlier]));
+    await expect(sync(setup, after)).rejects.toThrow(/^contest_invalid$/);
+    await setup.gh.commit(second([]));
+    await sync(setup, after + 60);
+    expect(await rows("SELECT phase, refused FROM contest_rounds WHERE project = ? AND round = 2", projectId)).toEqual([{ phase: "empty", refused: null }]);
+  });
+
   // mutation: allow announced to transition directly to empty.
   it("A phase transition cannot freeze an announced round", async () => {
     const setup = await createContest("announced");
