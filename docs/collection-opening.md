@@ -88,6 +88,13 @@ The fetch ended on 2026-12-05 with all 128,733 catalogue pages in the originals 
 
 For Blue Book, the archive's `file.yaml` `sha256` of a page is our full-size copy's digest, not the holder file's; the page list's `holder_sha256` is the holder's.
 
+### Blue Book's staging slice (design D-10)
+
+Five records, 146 pages: roll 1 `28929152` (61 JPEG pages, holds page `0581`), roll 29 `28972252` (23 JPEG), roll 50 `302531944` (27 JPEG 2000), roll 71 `302564351` (20 JPEG 2000) and series 23857152 `446391411` (15 JPEG 2000).
+
+- **Copies (2026-12-06).** Step 1's command with `--env staging` and `--only` each of the five records, under `/usr/bin/time -l`. 146 pages (84 JPEG, 62 JPEG 2000), none refused, in 410.5 s with two workers: 2.81 s a page. CPU 399.3 s user and 14.4 s system, about one core for the two workers on a Mac already busy with other jobs; peak memory footprint 2.62 GB. Stored: F 203.7 MB, R 77.4 MB, page 24.0 MB, small 1.8 MB, 307.0 MB in all, 2.10 MB a page (JPEG 2.31 MB: F 1,622 KB, R 528 KB, page 153 KB, small 11 KB; JPEG 2000 1.82 MB: F 1,088 KB, R 534 KB, page 181 KB, small 14 KB). Requests: 146 GETs of originals, 584 PUTs to the staging bucket and one token verification. R2 transfer time was not measured on its own: of the two workers' 821 s, 414 s were CPU, so at most about 2.8 s a page went to the GET, the four PUTs and waiting for a core [estimated]. The run printed a projected storage of 266.58 GB, $4.00 a month, inside the 306 GB ceiling. At this rate production's 128,733 pages take about 100 hours [estimated].
+- **Lists.** Step 2's batch mode has no `--only`, so it was given `pages.jsonl` and the fetch manifest filtered to the five records' lines, in their order, which makes them batch 1 with unchanged positions and counts. The dry run planned 5 new lists and 584 HEADs; `--apply` HEADed the 584 objects one at a time in 135.6 s (0.23 s each), checked every digest and wrote the 5 lists (1,057 lines); the index check passed. At that pace production's 54 batches, 4 HEADs a page, take about 33 hours of HEADs [estimated].
+
 ## Collections at launch
 
 | Collection | Evidence before opening |
