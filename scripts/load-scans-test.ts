@@ -16,7 +16,8 @@ test("A production apply with a shown page asks for the production credential on
   assert.equal(f.requests[0], "GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify");
   const paths = [f.key("shown"), f.key("shown") + ".page", f.key("shown") + ".small"];
   assert.deepEqual(f.requests.filter(r => r.startsWith("PUT ")).sort(), paths.map(path => "PUT " + path).sort());
-  assert.ok(f.requests.slice(1).every(r => /^(HEAD|PUT) \/stillalone-scans-production\/scans\//.test(r)));
+  assert.deepEqual(f.requests.slice(1, 3), ["HEAD /stillalone-scans-staging", "HEAD /stillalone-scans-production"]);
+  assert.ok(f.requests.slice(3).every(r => /^(HEAD|PUT) \/stillalone-scans-production\/scans\//.test(r)));
 });
 
 test("Staging asks for the staging credential only", async t => {
@@ -443,7 +444,7 @@ test("A production opening check asks for the production credential only", async
   line(result, "opening check: PASS");
   assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/prod/site\n");
   assert.deepEqual(f.requests, ["GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify",
-    "HEAD " + f.key("shown", 1), "HEAD " + f.key("shown", 2)]);
+    "HEAD /stillalone-scans-staging", "HEAD /stillalone-scans-production", "HEAD " + f.key("shown", 1), "HEAD " + f.key("shown", 2)]);
 });
 
 test("A link-only list", async t => {
@@ -1025,4 +1026,17 @@ test("Dry-run list counts distinguish new changed and unchanged files", async t 
   line(result, `write ${f.path("changed")}`);
   line(result, `write ${f.path("new")}`);
   assert.equal(result.stdout.split("\n").includes(`write ${f.path("unchanged")}`), false);
+});
+
+// Mutations: remove delete entry.read_sha256 from applyHolds; omit read_sha256 from finishList's key loop.
+test("Holding a shown page removes its reading and display digests and preserves a valid list", async t => {
+  const f = await fixture(t);
+  const list = pageList("read-copy", "shown");
+  Object.assign(list.pages[0], { read_sha256: sha256("read"), page_sha256: sha256("page"), small_sha256: sha256("small") });
+  f.write(f.path(list.file), stringify(list)); f.commit();
+  ok(await f.batch([{ file: list.file, pages: 1, held: "1" }], ["--apply"]));
+  const held = validList(f, list.file);
+  assert.deepEqual(held.pages, [{ page: 1, scan: "none", text: "held" }]);
+  assert.deepEqual(f.requests, []);
+  assert.equal(existsSync(f.marker), false);
 });

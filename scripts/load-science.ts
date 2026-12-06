@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { validateBatch } from "../src/science/batch.ts";
-import { head, LoaderError, put, r2Target, scanClient } from "./load-scans.ts";
+import { head, LoaderError, put, r2Target, stagingClient } from "./load-scans.ts";
 
 // Prepared files in --frames are named by SHA-256, without an extension.
 async function run() {
@@ -39,7 +39,7 @@ async function run() {
   console.log(`frames=${frames.length} bytes=${frames.reduce((n, frame) => n + frame.body.length, 0)}`);
   if (!options.apply) return;
   const { api, endpoint } = r2Target();
-  const client = frames.length ? await scanClient(api, "staging") : null;
+  const client = frames.length ? await stagingClient(api) : null;
   let uploaded = 0, skipped = 0;
   for (const frame of frames) {
     const url = `${endpoint}/stillalone-scans-staging/${frame.key}`;
