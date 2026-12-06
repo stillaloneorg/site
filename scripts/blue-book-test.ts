@@ -435,7 +435,8 @@ test("Production list batches check the origin before the token and refuse a key
 
 // Mutations: delete `if (token !== undefined) query.set("continuation-token", token);`;
 // delete `if (key.startsWith("_manifest/")) continue;`;
-// replace originalsCheck's `git(options.checkout, "cat-file", "blob", blob)` with `readFileSync(join(folder, record + ".yaml"), "utf8")`.
+// replace originalsCheck's `git(options.checkout, "cat-file", "blob", blob)` with `readFileSync(join(folder, record + ".yaml"), "utf8")`;
+// drop the endpoint override term from originalsCheck's `partial`.
 test("Originals check reconciles paged keys, prints its commit and 404s, and only reads Git and buckets", async t => {
   const missing = "597821/100/5-missing.jpg";
   const f = await recordFixture(t, "production", [firstKey, missing, "597821/100/9-last.jpg"], [missing]);
@@ -444,10 +445,13 @@ test("Originals check reconciles paged keys, prints its commit and 404s, and onl
   // Even a working-tree edit hidden from status cannot replace the committed evidence.
   f.git(f.checkout, "update-index", "--assume-unchanged", f.path("100"));
   f.write(f.path("100"), "invalid working-tree list\n");
-  const result = await f.invoke(f.check); success(result);
-  assert.match(result.stdout, new RegExp(commit));
+  const result = await f.invoke(f.check);
+  // The fixture's localhost endpoints are overrides, so even a whole production check is partial.
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.ok(result.stdout.split("\n").includes(`index commit ${commit} endpoint ${f.endpoint}`), result.stdout);
   assert.match(result.stdout, /^404 597821\/100\/5-missing.jpg$/m);
-  assert.match(result.stdout, /^originals check: PASS$/m);
+  assert.match(result.stdout, /^partial, not a deletion check$/m);
+  assert.match(result.stdout, /^originals check: PARTIAL$/m); assert.doesNotMatch(result.stdout, /PASS|^fail /m);
   assert.equal(f.requests.filter(r => r.startsWith("HEAD ") && r.includes("/scans/")).length, 8);
   assert.equal(f.originalRequests.filter(r => r.includes("list-type=2")).length, 2);
   assert.ok(f.originalRequests.some(r => r.includes("continuation-token=")));

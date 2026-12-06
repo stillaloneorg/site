@@ -609,8 +609,10 @@ async function originalKeys(client: Client, endpoint: string) {
   return keys;
 }
 async function originalsCheck(options: Options, main: string, api: string, endpoint: string) {
-  console.log(`index commit ${main}`);
-  const partial = options.env === "staging" || options.only.length > 0;
+  console.log(`index commit ${main} endpoint ${endpoint}`);
+  // A test endpoint can answer the LIST and HEADs itself, so an override never makes a deletion check.
+  const scoped = options.env === "staging" || options.only.length > 0;
+  const partial = scoped || process.env.LOAD_SCANS_R2_ENDPOINT !== undefined || process.env.LOAD_SCANS_CLOUDFLARE_API !== undefined;
   if (partial) console.log("partial, not a deletion check");
   const input = fetchRecords(options), failures = new Set<string>();
   const failure = (cause: string, name: string) => failures.add(`fail ${cause} ${name}`);
@@ -651,7 +653,7 @@ async function originalsCheck(options: Options, main: string, api: string, endpo
   const keys = await originalKeys(originals, endpoint);
   const expected = new Set(pages.filter(page => input.originals.has(page.key)).map(page => page.key));
   for (const key of keys) {
-    if (partial && !records.has(key.split("/")[1])) continue;
+    if (scoped && !records.has(key.split("/")[1])) continue;
     if (!expected.has(key)) failure("extra-original", key);
   }
   for (const key of expected) if (!keys.has(key)) failure("missing-original", key);
