@@ -155,7 +155,7 @@ it("The served file names the new rule", async () => {
   expect(file.split("\n")[1]).toBe("Version: " + (await reply.json<{ version: number }>()).version);
 });
 
-it("Science instructions name Version 11 evidence third models and model_not_eligible", async () => {
+it("Science instructions name evidence third models and model_not_eligible", async () => {
   const file = await instructions();
   expect(file.split("\n")[1]).toBe("Version: 15");
   const science = file.split("15. Science checks\n")[1];
