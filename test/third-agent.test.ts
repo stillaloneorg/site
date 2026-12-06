@@ -680,7 +680,7 @@ async function publicationMetadata(s: Awaited<ReturnType<typeof setup>>, doc: { 
 async function published(document: string) {
   const result = await bundle(env, document);
   expect(result).not.toHaveProperty("refused");
-  if ("refused" in result) throw new Error("Fixture publication refused");
+  if ("refused" in result || "waiting" in result) throw new Error("Fixture publication refused");
   const files = Object.fromEntries(result.files.map(f => [f.path.slice(f.path.lastIndexOf("/") + 1), new TextDecoder().decode(f.bytes)]));
   return { result, files, audit: JSON.parse(files["d001.audit.json"]) };
 }
@@ -862,7 +862,7 @@ function flagAnswers(ids: string[], answer = "arbiter", reason?: string) {
   return ids.map(id => ({ id, answer, ...(reason === undefined ? {} : { reason }) }));
 }
 async function sendFlags(lease: string, flags: unknown) {
-  return send(db, env.SCANS, "reader-c", lease, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flags);
+  return send(db, env.SCANS, "reader-c", lease, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flags);
 }
 async function flagUnchanged(lease: string, flags: unknown, expected: object) {
   const tables = ["events", "ledger", "flags", "english", "leases"];
@@ -1155,6 +1155,7 @@ describe("flag check", () => {
     const packed = await bundle(env, doc.document);
     expect(packed).not.toHaveProperty("refused");
     if ("refused" in packed) throw new Error(packed.refused);
+    if ("waiting" in packed) throw new Error("Fixture publication waiting");
     const audit = JSON.parse(new TextDecoder().decode(packed.files.find(f => f.path.endsWith(".audit.json"))!.bytes));
     const checker = Object.keys(audit.readers).find(id => audit.readers[id].model === "claude-opus-5-5")!;
     const blocks = audit.english.blocks;

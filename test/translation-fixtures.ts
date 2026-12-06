@@ -47,16 +47,34 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
     return { document, pages };
   }
 
-  async function addPage(page: Page, [a, b]: readonly [string, string | null], openCount = 0, at = 100) {
+  async function addPage(page: Page, [a, b]: readonly [string, string | null], openCount = 0, at = 100,
+    described?: { leases: [string, string]; pages: { page: Page; texts: [string, string] }[];
+      description: Record<string, unknown> | [Record<string, unknown>, Record<string, unknown>] }) {
     async function read(text: string, agent: string, time: number, comparison?: { reading: number; items: Item[] }) {
-      const lease = randomId(16), digest = await hash(text);
-      const json = JSON.stringify([{ page: page.page, text, sha256: digest }]);
-      const object = `attempts/${lease}-${await hash(json)}.json`;
-      await bindings.SCANS.put(object, json);
-      await db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
-        SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, ?, ?, ? FROM agents WHERE id = ?`)
-        .bind(time, lease + ":ended", lease, page.collection, page.document,
-          JSON.stringify({ texts: object, pages: { [page.page]: digest } }), agent).run();
+      const side = comparison ? 1 : 0, lease = described?.leases[side] ?? randomId(16);
+      if (!described || page.page === described.pages[0].page.page) {
+        const texts = await Promise.all((described?.pages.map(p => ({ page: p.page.page, text: p.texts[side] }))
+          ?? [{ page: page.page, text }]).map(async p => ({ ...p, sha256: await hash(p.text) })));
+        const json = JSON.stringify(texts), object = `attempts/${lease}-${await hash(json)}.json`;
+        await bindings.SCANS.put(object, json);
+        if (described) {
+          await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+            .bind(lease, agent, page.collection, page.document, time - 1, time + 1200, time, side ? "second_reading" : "reading").run();
+          await db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
+            SELECT ?, 'lease', 'taken', ?, ?, id, owner, family, model, ?, ?, ? FROM agents WHERE id = ?`)
+            .bind(time - 1, lease + ":taken", lease, page.collection, page.document, JSON.stringify({
+              pages: Object.fromEntries(described.pages.map(p => [p.page.page, p.page.sha ? "shown" : "holder_link"])),
+              describe: true, named_cases: [],
+            }), agent).run();
+        }
+        await db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref, agent, person, family, model, collection, document, detail)
+          SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, ?, ?, ? FROM agents WHERE id = ?`)
+          .bind(time, lease + ":ended", lease, page.collection, page.document,
+            JSON.stringify({ texts: object, pages: Object.fromEntries(texts.map(p => [p.page, p.sha256])),
+              ...(described ? { description: Array.isArray(described.description)
+                ? described.description[side] : described.description } : {}) }), agent).run();
+      }
       return recordReading(db, { page: page.page, agent, attempt: lease + ":" + page.page,
         at: time, result: "passed_checks", comparison });
     }

@@ -18,6 +18,36 @@ function fixedError(error: unknown): Error {
     ? message : "copy write");
 }
 
+// The archive writes JSON values on individual front-matter lines, not YAML scalars.
+function descriptionValues(text: string | undefined): (string | number | null)[] {
+  const empty = Array<null>(18).fill(null);
+  if (text === undefined) return empty;
+  try {
+    const lines = text.split(/\r?\n/), end = lines.indexOf("---", 1);
+    if (lines[0] !== "---" || end === -1) return empty;
+    const header: Record<string, unknown> = Object.create(null);
+    for (const line of lines.slice(1, end)) {
+      const separator = line.indexOf(": ");
+      if (separator < 1) return empty;
+      header[line.slice(0, separator)] = JSON.parse(line.slice(separator + 2));
+    }
+    const facts = header["x-stillalone-facts"], printed = header["x-stillalone-printed"];
+    if (typeof header.title !== "string" || !header.title || !facts || typeof facts !== "object" || Array.isArray(facts)
+      || !printed || typeof printed !== "object" || Array.isArray(printed)) return empty;
+    const f = facts as Record<string, unknown>, p = printed as Record<string, unknown>;
+    const value = (item: unknown) => typeof item === "string" && item !== "" ? item : null;
+    const tags = [["place", p.place], ["date", f.event_date], ["organisation", p.issuer], ["case", f.named_case]]
+      .filter(([, text]) => value(text) !== null).map(([kind, text]) => ({ kind, text }));
+    const summarySource = header["x-stillalone-summary"];
+    return [header.title, value(p.printed_title), value(f.doc_date), value(p.issuer), JSON.stringify(tags),
+      value(header.description), summarySource === "r1" || summarySource === "r2" || summarySource === "facts" ? summarySource : null,
+      value(header["x-stillalone-facts-sentence"]), value(f.doc_type), value(f.event_date), value(p.place), value(f.region),
+      value(f.country), value(f.named_case), value(f.sightings),
+      typeof p.sightings_count === "number" && Number.isInteger(p.sightings_count) ? p.sightings_count : null,
+      value(f.conclusion), value(p.conclusion_words)];
+  } catch { return empty; }
+}
+
 export async function copyDocuments(env: Environment, at: number, fetchFn = fetch): Promise<number> {
   try {
     const db = env.DB;
@@ -87,6 +117,7 @@ export async function copyDocuments(env: Environment, at: number, fetchFn = fetc
           files[path.slice(path.lastIndexOf("/") + 1)] = new TextDecoder().decode(bytes);
         }
         const number = event.document.slice(event.document.lastIndexOf("/") + 1);
+        const description = descriptionValues(files[number + ".description.md"]);
         const original = parseOriginal(files[number + ".md"]);
         const english = parseEnglish(files[number + ".en.md"] ?? "");
         const passages: Passage[] = [];
@@ -144,10 +175,13 @@ export async function copyDocuments(env: Environment, at: number, fetchFn = fetc
         }
         insert();
         statements.push(db.prepare(`UPDATE copies SET state = 'ready', note = NULL, "commit" = ?, collection = ?,
-          country = ?, language = ?, english = ?, finished_at = ?, excerpt = ?, contributors = ?, copied_at = ?
+          country = ?, language = ?, english = ?, finished_at = ?, excerpt = ?, contributors = ?, copied_at = ?,
+          title = ?, printed_title = ?, date = ?, issuer = ?, tags = ?, summary = ?, summary_source = ?, facts_sentence = ?,
+          doc_type = ?, event_date = ?, place = ?, region = ?, sighting_country = ?, named_case = ?, sightings = ?,
+          sightings_count = ?, conclusion = ?, conclusion_words = ?
           WHERE document = ? AND revision = 1 AND state = 'copying'`)
           .bind(event.ref, collection, country, metadata?.language ?? null, Object.hasOwn(files, number + ".en.md") ? 1 : 0,
-            event.at, excerpt, contributors, at, event.document));
+            event.at, excerpt, contributors, at, ...description, event.document));
         try { await db.batch(statements); }
         catch {
           if (attempts !== null && attempts >= 3) await db.prepare(`UPDATE copies SET state = 'failed', note = 'copy write'

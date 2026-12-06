@@ -38,11 +38,14 @@ export type Kept = { month: string; asOf: number; rows: GroupedRow[] };
 // Decision F-27 refreshes boards each minute.
 let keptRows: Kept | null = null;
 
+// P305: a description check's points count with reading; its units stay pages. GROUP BY repeats the CASE
+// because SQLite reads a bare `work` there as the column g.work, not the alias.
 const groupedSql = `SELECT g.person, p.handle, p.deleted_at IS NOT NULL AS deleted, g.team, t.name AS team_name,
-       g.work, g.collection, g.month = ?1 AS this_month, sum(g.points) AS points, count(*) AS units
+       CASE g.work WHEN 'description_check' THEN 'reading' ELSE g.work END AS work, g.collection,
+       g.month = ?1 AS this_month, sum(g.points) AS points, sum(g.work <> 'description_check') AS units
 FROM ledger g JOIN people p ON p.id = g.person LEFT JOIN teams t ON t.id = g.team
 WHERE g.status IN ('counted', 'released') AND p.project = 0
-GROUP BY g.person, g.team, g.work, g.collection, this_month`;
+GROUP BY g.person, g.team, CASE g.work WHEN 'description_check' THEN 'reading' ELSE g.work END, g.collection, this_month`;
 
 export function clearKept(): void {
   keptRows = null;

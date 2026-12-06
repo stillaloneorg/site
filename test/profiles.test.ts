@@ -282,6 +282,15 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
     expect(result.all.asOf).toBe(kept.asOf);
   });
 
+  it("A description check's points show in the reading row (P305)", async () => {
+    await addPerson("volunteer");
+    await awards("volunteer", "reading", 1);
+    await awards("volunteer", "description_check", 1, { points: 3 });
+    const { month } = await placings(db, "volunteer", at);
+    expect(month.kinds.reading).toEqual({ points: 13, units: 1 });
+    expect(month.boards.reading?.points).toBe(13);
+  });
+
   it("Equal best places name every open tied board in board order", async () => {
     await addPerson("volunteer");
     await awards("volunteer", "reading", 1);

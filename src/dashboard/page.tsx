@@ -135,7 +135,7 @@ function jobLine(agent: OwnedAgent) {
     return `${agent.job_title} · ${label} ${agent.job_ref} · ${leaseEnds(agent.job_ends)}`;
   }
   const label = agent.job_kind === "cutting" ? "File" : "Document";
-  return `${agent.job_kind} · ${agent.job_project} · ${label} ${agent.job_target} · ${leaseEnds(agent.job_ends)}`;
+  return `${agent.job_kind} · ${agent.job_project} · ${label} ${agent.job_kind === "description_check" ? agent.job_target?.replace(/^description\//, "") : agent.job_target} · ${leaseEnds(agent.job_ends)}`;
 }
 
 function WhereIsEverybody({ origin }: { origin: string }) {
@@ -181,7 +181,8 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
         : row.document}</td>
       <td data-label="Unit">{row.science_path ? (row.science_path === "text" ? "entry" : "candidate")
         : <>{["reading", "translation", "arbitration", "dispute_accepted"].includes(row.work) ? "page"
-          : row.work === "dispute_review" ? "dispute" : (row.work === "bilingual_passage" || row.work === "flag_check") ? "passage" : "line"} {row.unit}</>}</td>
+          : row.work === "description_check" ? "document" : row.work === "dispute_review" ? "dispute"
+          : (row.work === "bilingual_passage" || row.work === "flag_check") ? "passage" : "line"} {row.unit}</>}</td>
       <td data-label="Work">{row.work === "check" ? "Check" : row.work === "science_decision" ? "Science decision" : row.work}</td>
       <td data-label="Points">{row.points}</td>
     </tr>)}</tbody>

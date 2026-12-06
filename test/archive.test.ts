@@ -239,9 +239,9 @@ describe("Document page", () => {
   it("D15 No descriptions yet and a description filled later use the same header places", async () => {
     await publish(); let html = await (await get()).text();
     expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>'); expect(html).not.toContain('id="tags"');
-    await db.prepare(`UPDATE copies SET title = 'Invented title', title_en = 'English title', date = '1977-10-12', issuer = 'Invented issuer', tags = ? WHERE document = ?`)
+    await db.prepare(`UPDATE copies SET title = 'Invented title', printed_title = 'English title', date = '1977-10-12', issuer = 'Invented issuer', tags = ? WHERE document = ?`)
       .bind(JSON.stringify([{ kind: "place", text: "Invented place" }, { kind: "case", text: "Invented case" }]), document).run();
-    html = await (await get()).text(); expect(words(html)).toContain("Invented title English title");
+    html = await (await get()).text(); expect(words(html)).toContain("Invented title Original title: English title");
     expect(words(html)).toContain("1977-10-12 · Invented issuer · Invented office · 2 pages · Portuguese");
     expect(html).toContain('id="tags"'); expect(html).toContain("Invented place"); expect(html).toContain("Invented case");
   });
@@ -498,7 +498,10 @@ describe("migration 0014", () => {
       document, revision: 1, event: 1, state: "copying", claimed_at: 20, attempts: 1,
       note: null, commit: null, collection: null, country: null, language: null, english: null,
       finished_at: null, excerpt: null, contributors: null, copied_at: null,
-      title: null, title_en: null, date: null, issuer: null, tags: null,
+      title: null, printed_title: null, date: null, issuer: null, tags: null,
+      summary: null, summary_source: null, facts_sentence: null, summary_reported_at: null,
+      doc_type: null, event_date: null, place: null, region: null, sighting_country: null,
+      named_case: null, sightings: null, sightings_count: null, conclusion: null, conclusion_words: null,
     });
     await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES (?, ?, ?, ?)")
       .bind("Operação Prato", document, "p001/l1", "original").run();
@@ -527,19 +530,22 @@ it("The committed catalogue totals match its 56 countries and project mappings r
   ]);
 });
 
-it("Description columns preserve the five empty places and valid values", () => {
-  expect(descriptionColumns).toEqual(["title", "title_en", "date", "issuer", "tags"]);
-  const empty = { title: null, title_en: null, date: null, issuer: null, tags: null };
-  expect(readDescription(empty)).toEqual(empty);
+it("Description columns preserve empty places and valid values", () => {
+  expect(descriptionColumns).toEqual(["title", "printed_title", "date", "issuer", "tags", "summary", "summary_source", "facts_sentence", "summary_reported_at"]);
+  const empty = { title: null, printed_title: null, date: null, issuer: null, tags: null,
+    summary: null, summary_source: null, facts_sentence: null, summary_reported_at: null };
+  const { summary_source, facts_sentence, summary_reported_at, ...shown } = empty;
+  expect(readDescription(empty)).toEqual({ ...shown, summaryLine: null });
   const tags = ["date", "place", "organisation", "case", "person"].map(kind => ({ kind, text: "Invented label" }));
   for (const date of ["1977", "1977-10", "1977-10-12"]) {
-    const row = { title: "Invented record", title_en: "Invented English title", date, issuer: "Invented office" };
-    expect(readDescription({ ...row, tags: JSON.stringify(tags) })).toEqual({ ...row, tags });
+    const row = { title: "Invented record", printed_title: "Invented English title", date, issuer: "Invented office" };
+    expect(readDescription({ ...empty, ...row, tags: JSON.stringify(tags) })).toEqual({ ...row, tags: tags.filter(tag => tag.kind !== "person"), summary: null, summaryLine: null });
   }
 });
 
 it("Malformed description dates and tag JSON read as null", () => {
-  const empty = { title: null, title_en: null, date: null, issuer: null, tags: null };
+  const empty = { title: null, printed_title: null, date: null, issuer: null, tags: null,
+    summary: null, summary_source: null, facts_sentence: null, summary_reported_at: null };
   for (const date of ["77", "1977-1", "1977-10-1", "1977-10-12x", "x1977", ""]) {
     expect(readDescription({ ...empty, date }).date).toBeNull();
   }
@@ -648,7 +654,10 @@ describe("checked publication copies", () => {
       note: null, commit: event.ref, collection, country: "br", language: "en", english: 0, finished_at: 501,
       excerpt: JSON.stringify({ page: "p011", lines: [{ n: 1, text: "Copper" }, { n: 3, text: "Silver" },
         { n: 4, text: "Ochre" }, { n: 5, text: "Pearl" }], english: [] }), contributors: 2, copied_at: 600,
-      title: null, title_en: null, date: null, issuer: null, tags: null });
+      title: null, printed_title: null, date: null, issuer: null, tags: null,
+      summary: null, summary_source: null, facts_sentence: null, summary_reported_at: null,
+      doc_type: null, event_date: null, place: null, region: null, sighting_country: null,
+      named_case: null, sightings: null, sightings_count: null, conclusion: null, conclusion_words: null });
     expect(await indexed()).toHaveLength(4);
     expect(await rows("SELECT line, lang FROM passages WHERE passages MATCH 'copper'"))
       .toEqual([{ line: "p011-l1", lang: "original" }]);
@@ -774,11 +783,11 @@ describe("checked publication copies", () => {
     await tick();
     expect(await indexed(sibling)).toHaveLength(1);
     expect(deletes).toHaveLength(0);
-    await db.prepare(`UPDATE copies SET state = 'copying', claimed_at = 0, title = 'Invented slip', title_en = 'Invented subtitle',
+    await db.prepare(`UPDATE copies SET state = 'copying', claimed_at = 0, title = 'Invented slip', printed_title = 'Invented subtitle',
       date = '1977', issuer = 'Invented office', tags = '[]' WHERE document = ?`).bind(document).run();
     expect(await copyDocuments(environment, 1202, archive.fetch)).toBe(1); expect(await indexed()).toHaveLength(4);
     expect(deletes).toHaveLength(1);
-    expect(await copy()).toMatchObject({ title: "Invented slip", title_en: "Invented subtitle", date: "1977", issuer: "Invented office", tags: "[]" });
+    expect(await copy()).toMatchObject({ title: null, printed_title: null, date: null, issuer: null, tags: null });
   });
 
   it("A tick that re-claims a slow first copy does not duplicate its passages", async () => {
@@ -1057,7 +1066,7 @@ describe("Archive Browse and results", () => {
     await copy(1, { held: true, date: "1977-10-12" });
     expect(text(await request())).toContain("Three ways in.");
     await copy(2, { date: "1977-10-12" });
-    await db.prepare(`UPDATE copies SET title = 'Invented title', title_en = 'Invented subtitle', issuer = 'Invented office', tags = '[{"kind":"case","text":"Invented case"}]' WHERE document = 'br-an/paper/d002'`).run();
+    await db.prepare(`UPDATE copies SET title = 'Invented title', printed_title = 'Invented subtitle', issuer = 'Invented office', tags = '[{"kind":"case","text":"Invented case"}]' WHERE document = 'br-an/paper/d002'`).run();
     const html = await request("/archive?by=year");
     expect(text(html)).toContain("Four ways in."); expect(html).toContain('href="/archive?by=year"');
     expect(text(html)).toContain("1977"); expect(html).not.toContain("Undated");
@@ -1502,7 +1511,7 @@ describe("Archive collection, file and document states", () => {
     for (let n = 1; n <= 7; n++) {
       const doc = file + "/d" + String(n).padStart(3, "0");
       await unit(n, doc); await finished(doc, at + n);
-      await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, finished_at, title, title_en, contributors)
+      await db.prepare(`INSERT INTO copies (document, revision, event, state, claimed_at, collection, finished_at, title, printed_title, contributors)
         VALUES (?, 1, ?, 'ready', 0, ?, ?, ?, 'Invented English title', ?)`)
         .bind(doc, n, collection, at + n, "Invented title " + n, n === 6 ? null : 2).run();
     }

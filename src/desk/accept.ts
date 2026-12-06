@@ -4,6 +4,7 @@ const rates = {
   translation: 5,
   arbitration: 3,
   flag_check: 3,
+  description_check: 3,
   bilingual_passage: 20,
   dispute_review: 10,
   dispute_accepted: 10,
@@ -25,6 +26,7 @@ export function acceptance(work: Work, event: WorkEvent): "on_settlement" | "now
     case "reading":
     case "translation":
     case "arbitration":
+    case "description_check":
     case "check":
     case "flag_check":
       if (event.kind !== "work" || event.action !== work || event.result !== "passed_checks") return "none";

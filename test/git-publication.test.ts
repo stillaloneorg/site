@@ -3,7 +3,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import comparisonSource from "../src/desk/compare.ts?raw";
-import { hash } from "../src/accounts/session";
+import { hash, randomId } from "../src/accounts/session";
 import { archiveFor, bundle, candidate, needsEnglish, publicationState, publish, ready, type Bundle } from "../src/desk/publication";
 import { decideLine } from "../src/desk/reading";
 import { settledPage } from "../src/desk/settle";
@@ -32,7 +32,7 @@ function goldenRecord() {
   return new Map(Object.entries(fixtureFiles).map(([path, text]) => [path.slice(prefix.length), text]));
 }
 
-async function sourceDocument({ blank = false, neither = false, pending = false } = {}) {
+async function sourceDocument({ blank = false, neither = false, pending = false, described = false } = {}) {
   const environment = testEnv();
   const { project, addPage, translator, deskReply } = translationFixtures(() => environment);
   await project(collection, "pt");
@@ -58,7 +58,7 @@ async function sourceDocument({ blank = false, neither = false, pending = false 
     .bind(collection, file, JSON.stringify({ documents: { [document]: [1, 2] }, retired: [] })).run();
   await db.prepare(`INSERT INTO registry_files (path, blob, "commit") VALUES (?, ?, ?)`)
     .bind("projects/" + file + ".yaml", "b".repeat(40), "c".repeat(40)).run();
-  const pages = [];
+  const pages: { page: string; collection: string; document: string; file: string; sha: string }[] = [];
   for (const n of [1, 2]) {
     const page = file + "/p00" + n;
     await db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at,
@@ -68,7 +68,13 @@ async function sourceDocument({ blank = false, neither = false, pending = false 
         n === 1 ? "1".repeat(64) : null, n === 2 ? "https://example.org/invented.pdf" : null).run();
     pages.push({ page, collection, document, file, sha: n === 1 ? "1".repeat(64) : "" });
   }
-  const first = await addPage(pages[0], blank ? ["\n\n", "\n\n"] : [rawA, rawB], blank ? 0 : 1, 100);
+  const wholeDocument = described ? {
+    leases: [randomId(16), randomId(16)] as [string, string],
+    pages: [{ page: pages[0], texts: [rawA, rawB] as [string, string] },
+      { page: pages[1], texts: ["", ""] as [string, string] }],
+    description: { doc_type: "report", sightings: "none", summary: "Copper paper. Silver colour." },
+  } : undefined;
+  const first = await addPage(pages[0], blank ? ["\n\n", "\n\n"] : [rawA, rawB], blank ? 0 : 1, 100, wholeDocument);
   if (neither) {
     await decideLine(db, { line: String(first.lines[0].id), decision: "fixture-return", person: "returner", answer: "neither", at: 105 });
     first.lines = await rows("SELECT id, status FROM lines WHERE unit = ? AND status = 'open'", pages[0].page);
@@ -77,7 +83,7 @@ async function sourceDocument({ blank = false, neither = false, pending = false 
     await decideLine(db, { line: String(first.lines[0].id), decision: "fixture-choice", person: "settler",
       answer: "text", text: "prata", at: 110 });
   }
-  await addPage(pages[1], ["", ""], 0, 120);
+  await addPage(pages[1], ["", ""], 0, 120, wholeDocument);
   if (pending) return { pages, first };
   const keys = [];
   for (const [id, family, owner] of [
@@ -109,7 +115,8 @@ async function sourceDocument({ blank = false, neither = false, pending = false 
 
 function rendered(value: Awaited<ReturnType<typeof bundle>>): Bundle {
   expect(value).not.toHaveProperty("refused");
-  if ("refused" in value) throw new Error("Fixture bundle refused");
+  expect(value).not.toHaveProperty("waiting");
+  if ("refused" in value || "waiting" in value) throw new Error("Fixture bundle refused");
   return value;
 }
 
@@ -119,10 +126,11 @@ function audit(value: Bundle) {
 }
 
 it("The rendered files match the shared fixture", async () => {
-  await sourceDocument();
+  await sourceDocument({ described: true });
   const result = rendered(await bundle(bindings, document)), fixture = goldenRecord();
   expect(await hash(comparisonSource)).toBe("6ad09a937185871354b7c7b5386fff75b5ff957f0dc73348c9730ef1b9ca9b26");
   expect(audit(result).pages.every((page: { rule: string }) => page.rule === "layout-2")).toBe(true);
+  expect(result.files.find(f => f.path === root + "d001.description.md")).toBeDefined();
   expect(result.files.map(f => f.path)).toEqual([...fixture.keys()].filter(p => p !== "SHA256SUMS").sort());
   for (const entry of result.files) {
     expect(entry.bytes, entry.path).toEqual(new TextEncoder().encode(fixture.get(entry.path)!));
