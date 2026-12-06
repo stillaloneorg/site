@@ -217,6 +217,17 @@ it("accepted notices show the newest three closures without an age limit", async
   expect(panel.split(notice)).toHaveLength(4);
 });
 
+it("accepted notices closed in the same second keep the shared tie order, first three by id", async () => {
+  // Mutation: limit disputeNotices by `d.id DESC` (the list then shows D-0002..D-0004).
+  for (let id = 1; id <= 4; id++) {
+    await report(id, { outcome: "accepted", when: 60, closedAt: 120 });
+    await readingOwners(id);
+  }
+  const panel = await section(await get(), "notices");
+  expect((await elements(panel, "a")).map(row => row.match(/href="([^"]+)"/)![1]))
+    .toEqual([1, 2, 3].map(n => "/disputes/" + reportRef(n)));
+});
+
 it("accepted notices share the one list of three with team answers, newest first", async () => {
   // Mutation: render disputeNotices apart from the shared sort and slice (the slot then holds four entries, oldest first).
   const t = now();

@@ -79,7 +79,7 @@ async function disputeNotices(db: D1Database, person: string) {
     JOIN disputes d ON d.id = dp.dispute JOIN units u ON u.id = d.page
     WHERE dp.person = ?1 AND dp.role = 'reader' AND d.side = 'original'
       AND d.state = 'closed' AND d.outcome = 'accepted'
-    ORDER BY d.closed_at DESC, d.id DESC LIMIT 3`).bind(person).all<DisputeNotice>()).results;
+    ORDER BY d.closed_at DESC, d.id ASC LIMIT 3`).bind(person).all<DisputeNotice>()).results;
 }
 
 function MyReports({ rows }: { rows: MyReport[] }) {
