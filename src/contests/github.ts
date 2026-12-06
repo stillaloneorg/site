@@ -43,11 +43,13 @@ export async function contestClient(env: Environment, fetchFn = fetch) {
     },
     async compare(base: string, head: string) {
       const response = await client.read(`compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`);
-      const data = await response.json<{ files: { filename: string }[]; truncated?: boolean }>();
-      if (!Array.isArray(data.files) || !data.files.every(f => text(f?.filename))) throw new Error("contest_github");
+      const data = await response.json<{ files?: { filename: string }[]; truncated?: boolean }>();
       // GitHub caps this endpoint's files at 300, even when commits are paginated. An entry changes one file,
-      // so a capped or truncated compare is observed as not eligible rather than stopping every receipt.
-      if (data.truncated || response.headers.get("Link")?.includes('rel="next"') || data.files.length >= 300) return [];
+      // so a capped or truncated compare is observed as not eligible rather than stopping every receipt;
+      // the truncation signals come first, since such a response may carry no file list at all.
+      if (data.truncated || response.headers.get("Link")?.includes('rel="next"')) return [];
+      if (!Array.isArray(data.files) || !data.files.every(f => text(f?.filename))) throw new Error("contest_github");
+      if (data.files.length >= 300) return [];
       return data.files.map(f => f.filename);
     },
     async file(commit: string, path: string) {

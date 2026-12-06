@@ -86,6 +86,19 @@ describe("3.1 Receipts", () => {
     expect(await heads(2)).toEqual([expect.objectContaining({ head: hostile.head.sha, project: null, kit: null, author_id: 80002 })]);
   });
 
+  // mutation: assert the compare's file list before reading its truncation signal.
+  it("A truncated compare without a file list is observed as ineligible and the honest entry still arrives", async () => {
+    const setup = await createContest(), honest = setup.gh.addPull(1), hostile = setup.gh.addPull(2);
+    const fetchFn: typeof fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.pathname.endsWith(`/compare/${hostile.base.sha}...${hostile.head.sha}`)) return Response.json({ truncated: true });
+      return setup.gh.fetch(input, init);
+    };
+    await syncContests(setup.env, close - 60, fetchFn, () => (close - 60) * 1000);
+    expect(await heads(1)).toEqual([expect.objectContaining({ head: honest.head.sha, project: projectId, kit: kitId })]);
+    expect(await heads(2)).toEqual([expect.objectContaining({ head: hostile.head.sha, project: null, kit: null })]);
+  });
+
   // mutation: remove the base.ref === main eligibility check.
   it("A base branch other than main makes a head ineligible", async () => {
     const setup = await createContest(), pull = setup.gh.addPull(1);
