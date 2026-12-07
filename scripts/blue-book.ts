@@ -82,7 +82,7 @@ export function copiesArguments(args: string[]) {
   try {
     const parsed = parseArgs({ args, options: { copies: { type: "boolean" }, apply: { type: "boolean" },
       env: { type: "string" }, project: { type: "string" }, pages: { type: "string" }, originals: { type: "string" },
-      missing: { type: "string" }, only: { type: "string", multiple: true } }, tokens: true });
+      missing: { type: "string" }, only: { type: "string", multiple: true }, parallel: { type: "string" } }, tokens: true });
     const seen = new Set<string>();
     for (const token of parsed.tokens) if (token.kind === "option") {
       if (token.name !== "only" && seen.has(token.name)) fail(`Duplicate option --${token.name}`);
@@ -91,14 +91,17 @@ export function copiesArguments(args: string[]) {
     values = parsed.values;
   } catch (error) {
     if (error instanceof LoaderError) throw error;
-    fail("Invalid arguments for --copies; it accepts only --apply, --env, --project, --pages, --originals, --missing and --only");
+    if (error instanceof Error && error.message.includes("--parallel")) fail("--parallel must be a whole number from 1 to 16");
+    fail("Invalid arguments for --copies; it accepts only --apply, --env, --project, --pages, --originals, --missing, --only and --parallel");
   }
   if (!values.apply) fail("--copies sends copies, so it needs --apply; there is no dry run");
   if (values.env !== "staging" && values.env !== "production") fail("--env must be staging or production");
   if (values.env === "staging" && !values.only?.length) fail("On staging the copies run needs --only");
   if (values.project !== "us-bluebook") fail("--copies requires --project us-bluebook");
   if (!values.pages || !values.originals) fail("--copies needs --pages and --originals");
-  return { env: values.env as Environment, pages: values.pages, originals: values.originals, missing: values.missing, only: values.only ?? [] };
+  if (values.parallel !== undefined && !/^([1-9]|1[0-6])$/.test(values.parallel)) fail("--parallel must be a whole number from 1 to 16");
+  return { env: values.env as Environment, pages: values.pages, originals: values.originals, missing: values.missing, only: values.only ?? [],
+    parallel: Number(values.parallel ?? 2) };
 }
 
 function inputLines(path: string, label: string): { value: any; line: number }[] {
@@ -344,9 +347,9 @@ export async function runCopies(args: string[]) {
       }
     } finally { send({ kind: "exit" }); }
   }
-  const workers = [worker(), worker()];
+  const workers = Array.from({ length: options.parallel }, () => worker());
   try {
-    let active = 2;
+    let active = workers.length;
     while (active) {
       if (!queue.length) await new Promise<void>(resolve => { wake = resolve; });
       const event = queue.shift()!;

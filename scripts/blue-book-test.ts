@@ -169,6 +169,27 @@ test("Exactly two workers keep pages in catalogue order while the writer waits",
   assert.deepEqual(new Set(f.saved().map(row => row.key)), new Set(keys));
 });
 
+// Mutation: ignore --parallel, or start one worker more or fewer than it asks.
+test("--parallel 3 starts exactly three workers and records every page", async t => {
+  const f = await blueBookFixture(t);
+  const keys = [1, 2, 3, 4].map(n => `597821/100/${n}-page.jpg`);
+  f.inputs(keys.map(key => ({ key, body: jpeg })));
+  let arrived = 0, three!: () => void, release!: () => void;
+  const started = new Promise<void>(resolve => { three = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  t.after(() => release());
+  for (const key of keys) f.holds.set("/stillalone-bluebook-originals/" + key, () => {
+    if (++arrived === 3) three();
+    return gate;
+  });
+  const running = f.invoke([...f.args, "--parallel", "3"]);
+  await Promise.race([started, running.then(result => assert.fail(result.stderr))]);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(f.originalRequests.length, 3);
+  release(); success(await running);
+  assert.deepEqual(f.saved().map(row => row.key).sort(), keys);
+});
+
 // Mutation: skip the ceiling, check it after uploading, or omit the candidate bytes.
 test("Projection admits encoded bytes before uploads and stops above the fixed ceiling", async t => {
   const { projectStorage, emptyTotals, makeCheckedCopies, STORAGE_CEILING } = await module();
@@ -211,6 +232,7 @@ test("Copies argument guards reject dry runs, broad staging, extra flags and dup
     [f.args.map(value => value === "us-bluebook" ? "br-an" : value), /us-bluebook/],
     ...["--index", "--inventory", "--file", "--ceiling"].map(flag => [[...f.args, flag, "ignored"], /Invalid arguments|accepts only/] as const),
     [[...f.args, "--env", "staging"], /Duplicate option --env/],
+    ...[["0"], ["17"], ["2.5"], ["x"], [""], ["-1"], []].map(n => [[...f.args, "--parallel", ...n], /--parallel must be a whole number from 1 to 16/] as const),
   ] as const) {
     const result = await f.invoke([...args], { LOAD_SCANS_R2_ENDPOINT: "https://outside.invalid" });
     assert.equal(result.code, 1);
