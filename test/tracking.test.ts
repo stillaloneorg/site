@@ -88,7 +88,8 @@ type ToolName = keyof typeof toolFields;
 const choiceStates = ["absent", "granted", "denied", "maybe"] as const;
 type ChoiceState = (typeof choiceStates)[number];
 const grantedBoth = "__Host-sa_analytics=granted; __Host-sa_recordings=granted";
-const measureSrc = "/assets/tracking/v2/measure.js";
+const measureSrc = "/assets/tracking/v3/measure.js";
+const regionParagraph = "In the European Union, Iceland, Liechtenstein, Norway, the United Kingdom and Switzerland, and wherever the site cannot tell your country, each tool listed below stays off until you allow it. Elsewhere each is on until you decline it here.";
 
 // Review every GET or ALL registration, including repeated middleware.
 // A fixed-path page that shows a secret or email address from a cookie or session (like /sign-in/confirm) has no : or *, so this check cannot see it; it must join eligiblePath's left-out paths.
@@ -134,11 +135,17 @@ function routesForReview(routes: { method: string; path: string }[]): string[] {
   ).map(route => route.method + " " + route.path).sort();
 }
 
-async function get(path: string, cookie?: string, vars: { ga4?: string; clarity?: string } = {}) {
-  const env = trackingEnv(vars.ga4 ?? "G-TEST123", vars.clarity ?? "clarity-test");
+// No country means no cf, which the consent rule treats as a consent region.
+function requestFrom(path: string, country?: string, cookie?: string) {
   const headers = new Headers();
   if (cookie) headers.set("Cookie", cookie);
-  return app.request(new URL(path, origin).href, { headers }, env);
+  const init = country === undefined ? { headers } : { headers, cf: { country } };
+  return new Request(new URL(path, origin).href, init as RequestInit);
+}
+
+async function get(path: string, cookie?: string, vars: { ga4?: string; clarity?: string; country?: string } = {}) {
+  const env = trackingEnv(vars.ga4 ?? "G-TEST123", vars.clarity ?? "clarity-test");
+  return app.request(requestFrom(path, vars.country, cookie), undefined, env);
 }
 
 async function elements(html: string, selector: string) {
@@ -261,7 +268,7 @@ async function expectNotice(html: string, offers: readonly ToolName[], back: str
   expect(await elements(block.html, "style"), label).toHaveLength(1);
 }
 
-async function expectLoader(html: string, route: string, ga?: string, clarity?: string) {
+async function expectLoader(html: string, route: string, ga?: string, clarity?: string, defaultOn = false) {
   const scripts = await measureScripts(html);
   expect(scripts, route).toHaveLength(1);
   expect(html.split('src="' + measureSrc + '"').length - 1, route).toBe(1);
@@ -272,6 +279,7 @@ async function expectLoader(html: string, route: string, ga?: string, clarity?: 
   expect(script.attrs).not.toHaveProperty("data-label");
   expect(script.attrs["data-ga"], route).toBe(ga);
   expect(script.attrs["data-clarity"], route).toBe(clarity);
+  expect(script.attrs["data-default"], route).toBe(defaultOn ? "on" : undefined);
   // Home is the placeholder with no main until row 23.
   if (route !== "/") {
     expect(html.lastIndexOf("</main>"), route).toBeGreaterThan(-1);
@@ -279,7 +287,7 @@ async function expectLoader(html: string, route: string, ga?: string, clarity?: 
   }
 }
 
-async function expectLabelLoader(html: string, label: string, ga: string) {
+async function expectLabelLoader(html: string, label: string, ga: string, defaultOn = false) {
   const scripts = await measureScripts(html);
   expect(scripts, label).toHaveLength(1);
   expect(html.split('src="' + measureSrc + '"').length - 1, label).toBe(1);
@@ -288,6 +296,7 @@ async function expectLabelLoader(html: string, label: string, ga: string) {
   expect(script.attrs.src, label).toBe(measureSrc);
   expect(script.attrs["data-label"], label).toBe(label);
   expect(script.attrs["data-ga"], label).toBe(ga);
+  expect(script.attrs["data-default"], label).toBe(defaultOn ? "on" : undefined);
   expect(script.attrs).not.toHaveProperty("data-route");
   expect(script.attrs).not.toHaveProperty("data-clarity");
 }
@@ -322,7 +331,7 @@ function wantFromRow(row: (typeof stated)[number]) {
   return { offers: offersFromLabel(row[2]), loader: row[3] === "yes", ga: row[4] === "yes", clarity: row[5] === "yes" };
 }
 
-const loadMeasure = import.meta.glob("../public/assets/tracking/v2/measure.js")["../public/assets/tracking/v2/measure.js"];
+const loadMeasure = import.meta.glob("../public/assets/tracking/v3/measure.js")["../public/assets/tracking/v3/measure.js"];
 
 function fakePage(input: {
   url: string;
@@ -333,6 +342,7 @@ function fakePage(input: {
   cookie: string;
   ids?: readonly string[];
   referrer?: string;
+  defaultOn?: boolean;
 }) {
   const parsed = new URL(input.url);
   const log: string[] = [];
@@ -347,6 +357,7 @@ function fakePage(input: {
   if (input.label !== undefined) dataset.label = input.label;
   if (input.ga !== undefined) dataset.ga = input.ga;
   if (input.clarity !== undefined) dataset.clarity = input.clarity;
+  if (input.defaultOn) dataset.default = "on";
   const attrs: Record<string, string> = {};
   let dataLayer: any;
   let clarity: any;
@@ -361,12 +372,14 @@ function fakePage(input: {
   };
   const window: any = {
     location,
+    get self() { return window; },
     addEventListener(type: string, fn: (event?: unknown) => void) { (onWindow[type] ??= []).push(fn); },
     requestAnimationFrame(fn: (time: number) => void) {
       frames.push(fn);
       return frames.length;
     },
   };
+  window.top = window;
   Object.defineProperty(window, "dataLayer", {
     configurable: true,
     enumerable: true,
@@ -459,7 +472,7 @@ function fakePage(input: {
 async function runMeasure(page: ReturnType<typeof fakePage>) {
   (globalThis as any).window = page.window;
   (globalThis as any).document = page.document;
-  expect(loadMeasure, "../public/assets/tracking/v2/measure.js does not exist").toBeTypeOf("function");
+  expect(loadMeasure, "../public/assets/tracking/v3/measure.js does not exist").toBeTypeOf("function");
   vi.resetModules();
   await loadMeasure();
 }
@@ -645,6 +658,14 @@ describe("row 33: tracking and consent", () => {
       expect(pageText(html)).toContain("The page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool.");
       expect(pageText(html)).toContain("On an error page Google receives only “/404” or “/500”, never the address you typed, and nothing is recorded.");
       expect(pageText(html)).not.toContain("this page and error pages send nothing");
+      expect(pageText(html)).toContain(regionParagraph);
+      for (const sentence of [
+        "Set by Google Analytics, only while page counting is on:",
+        "Set by Microsoft Clarity, only while recordings are on:",
+        "While page counting is on, this site counts page views with Google Analytics 4 (Google).",
+        "While recordings are on, Microsoft Clarity records how the page is laid out and where you click, move and scroll.",
+      ]) expect(pageText(html)).toContain(sentence);
+      expect(pageText(html)).not.toMatch(/if you allow (page counting|recordings)/i);
       const forms = await pieces(html, 'section#privacy form[method="post"][action="/terms"]');
       expect(forms).toHaveLength(2);
       const offers = forms.map(form => {
@@ -718,6 +739,13 @@ describe("row 33: tracking and consent", () => {
     for (const cookie of [grantedBoth, undefined]) {
       const env = trackingEnv();
       for (const path of paths) await expectNothing(await get(path, cookie), path);
+      if (!cookie) {
+        for (const path of paths) await expectNothing(await get(path, undefined, { country: "BR" }), path + " BR");
+        const { cookie: session } = await signedInPerson(env);
+        const account = await app.request(requestFrom("/account", "BR", session), undefined, env);
+        expect(account.status).toBe(200);
+        await expectNothing(account, "/account BR");
+      }
 
       const browser = device(env);
       if (cookie) {
@@ -731,6 +759,11 @@ describe("row 33: tracking and consent", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
       await expectNothing(response, "/sign-in/confirm");
+      if (!cookie) {
+        const fromBrazil = await app.request(requestFrom(confirm, "BR", browser.cookie("__Host-sa_link")), undefined, env);
+        expect(fromBrazil.status).toBe(200);
+        await expectNothing(fromBrazil, "/sign-in/confirm BR");
+      }
 
       const pairing = await app.request(origin + "/agents/pair", {
         method: "POST",
@@ -764,6 +797,12 @@ describe("row 33: tracking and consent", () => {
           expect(posted.headers.get("Content-Type")).toMatch(/^text\/html\b/i);
         }
         await expectNothing(posted, "POST " + path);
+        if (!cookie) {
+          const fromBrazil = await app.request(new Request(origin + path, {
+            method: "POST", headers, body: new URLSearchParams({ email: "x@example.org" }), cf: { country: "BR" },
+          } as RequestInit), undefined, env);
+          await expectNothing(fromBrazil, "POST " + path + " BR");
+        }
       }
     }
   });
@@ -1022,6 +1061,7 @@ describe("row 33: tracking and consent", () => {
     expect(termsNone.status).toBe(200);
     const noneHtml = await termsNone.text();
     expect(noneHtml).toContain("This site measures no visits now.");
+    expect(pageText(noneHtml)).not.toContain(regionParagraph);
     expect(await elements(noneHtml, 'form[action="/terms"]')).toHaveLength(0);
   });
 
@@ -1319,4 +1359,162 @@ it("Work and Science decisions index pages stay measured", async () => {
     expect(eligiblePath(path)).toBe(true);
     expect(await scienceMeasurement(path)).toContain(measureSrc);
   }
+});
+
+describe("consent regions", () => {
+  afterEach(() => {
+    delete (globalThis as any).window;
+    delete (globalThis as any).document;
+  });
+
+  it("Outside the consent regions both tools start without a notice", async () => {
+    for (const country of ["BR", "US", "IN"]) {
+      const response = await get("/about", undefined, { country });
+      expect(response.status, country).toBe(200);
+      expect(response.headers.get("Cache-Control"), country).toBe("private, no-cache");
+      expect(response.headers.get("Vary") ?? "", country).not.toMatch(/country/i);
+      const html = await response.text();
+      expect(await consentNotices(html), country).toHaveLength(0);
+      await expectLoader(html, "/about", "G-TEST123", "clarity-test", true);
+    }
+  });
+
+  it("Consent regions and unknown countries are asked first", async () => {
+    // The approved list, spelled out, so dropping a code fails here.
+    const consentCountries = [
+      "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT",
+      "NL", "PL", "PT", "RO", "SE", "SI", "SK", "AX", "GF", "GP", "MF", "MQ", "RE", "YT", "IS", "LI", "NO", "GB", "CH", "SJ",
+    ];
+    for (const country of [...consentCountries, "XX", "T1", "de", undefined]) {
+      const label = country ?? "no cf";
+      const asked = await (await get("/about", undefined, { country })).text();
+      await expectNotice(asked, ["analytics", "recordings"], "/about");
+      expect(asked, label).not.toContain("measure.js");
+      const granted = await (await get("/about", grantedBoth, { country })).text();
+      expect(await consentNotices(granted), label).toHaveLength(0);
+      await expectLoader(granted, "/about", "G-TEST123", "clarity-test", false);
+    }
+  });
+
+  it("A saved choice holds in every country", async () => {
+    const page = async (cookie: string) => (await get("/about", cookie, { country: "BR" })).text();
+    const analyticsDenied = await page("__Host-sa_analytics=denied");
+    expect(await consentNotices(analyticsDenied)).toHaveLength(0);
+    await expectLoader(analyticsDenied, "/about", undefined, "clarity-test", true);
+    const bothDenied = await page("__Host-sa_analytics=denied; __Host-sa_recordings=denied");
+    expect(await consentNotices(bothDenied)).toHaveLength(0);
+    expect(bothDenied).not.toContain("measure.js");
+    const unknownAndGranted = await page("__Host-sa_analytics=maybe; __Host-sa_recordings=granted");
+    expect(await consentNotices(unknownAndGranted)).toHaveLength(0);
+    await expectLoader(unknownAndGranted, "/about", "G-TEST123", "clarity-test", true);
+  });
+
+  it("Error pages outside the consent regions", async () => {
+    const undecided = await get("/no-such-page", undefined, { country: "BR" });
+    expect(undecided.status).toBe(404);
+    const body = await undecided.text();
+    await expectLabelLoader(body, "/404", "G-TEST123", true);
+    expect(await consentNotices(body)).toHaveLength(0);
+    const declined = await (await get("/no-such-page", "__Host-sa_analytics=denied", { country: "BR" })).text();
+    expect(declined).not.toContain("measure.js");
+    expect(await consentNotices(declined)).toHaveLength(0);
+  });
+
+  it("The privacy page states the default where the visitor is", async () => {
+    const brazil = await (await get("/terms", undefined, { country: "BR" })).text();
+    expect(pageText(brazil)).toContain("Counting page views: on until you decline.");
+    expect(pageText(brazil)).toContain("Recording visits: on until you decline.");
+    await expectLoader(brazil, "/terms", "G-TEST123", "clarity-test", true);
+    expect(await consentNotices(brazil)).toHaveLength(0);
+    const germany = await (await get("/terms", undefined, { country: "DE" })).text();
+    expect(pageText(germany)).toContain("Counting page views: you have not chosen.");
+    expect(pageText(germany)).toContain("Recording visits: you have not chosen.");
+    expect(germany).not.toContain("measure.js");
+    expect(await consentNotices(germany)).toHaveLength(0);
+    for (const html of [brazil, germany]) expect(pageText(html)).toContain(regionParagraph);
+  });
+
+  it("No IDs, no country effect", async () => {
+    const home = (await get("/", undefined, { ga4: "", clarity: "" })).headers.get("Cache-Control");
+    for (const country of ["BR", "DE"]) {
+      for (const path of ["/", "/about"]) {
+        const response = await get(path, undefined, { ga4: "", clarity: "", country });
+        if (path === "/") expect(response.headers.get("Cache-Control"), country).toBe(home);
+        const body = await response.text();
+        expect(await consentNotices(body), path + " " + country).toHaveLength(0);
+        expect(body, path + " " + country).not.toContain("measure.js");
+      }
+    }
+  });
+
+  const undecidedAbout = {
+    url: "https://example.test/about",
+    route: "/about",
+    ga: "G-TEST123",
+    clarity: "clarity-test",
+    referrer: "",
+    cookie: "",
+    defaultOn: true,
+  };
+
+  it("Outside the consent regions a tool starts unless declined", async () => {
+    const both = await start(fakePage(undecidedAbout));
+    expect(layerRows(both.window.dataLayer).filter(row => row[0] === "config")).toHaveLength(1);
+    expect(both.appended.map(el => el.src)).toEqual([
+      "https://www.googletagmanager.com/gtag/js?id=G-TEST123",
+      "https://www.clarity.ms/tag/clarity-test",
+    ]);
+    expect(both.log.indexOf("mask")).toBeGreaterThanOrEqual(0);
+    expect(both.log.indexOf("append:https://www.clarity.ms/tag/clarity-test")).toBeGreaterThan(both.log.indexOf("mask"));
+
+    const analyticsDenied = fakePage(undecidedAbout);
+    await runMeasure(analyticsDenied);
+    analyticsDenied.fire("load");
+    analyticsDenied.frame();
+    analyticsDenied.jar = "__Host-sa_analytics=denied";
+    analyticsDenied.frame();
+    expect(analyticsDenied.window.dataLayer ?? []).toHaveLength(0);
+    expectClarity(analyticsDenied);
+
+    for (const page of [
+      fakePage({ ...undecidedAbout, cookie: "__Host-sa_analytics=denied; __Host-sa_recordings=denied" }),
+      fakePage({ ...undecidedAbout, defaultOn: false }),
+    ]) {
+      await start(page);
+      expect(page.window.dataLayer ?? []).toHaveLength(0);
+      expect(page.window.clarity).toBeUndefined();
+      expect(page.appended).toHaveLength(0);
+      expect(page.log).toEqual([]);
+    }
+  });
+
+  it("A framed page outside the consent regions starts nothing by default", async () => {
+    const framed = fakePage(undecidedAbout);
+    framed.window.top = {};
+    await start(framed);
+    expect(framed.appended).toHaveLength(0);
+    expect(framed.log).toEqual([]);
+    const granted = fakePage({ ...undecidedAbout, cookie: grantedBoth });
+    granted.window.top = {};
+    await start(granted);
+    expect(granted.appended.map(el => el.src)).toEqual([
+      "https://www.googletagmanager.com/gtag/js?id=G-TEST123",
+      "https://www.clarity.ms/tag/clarity-test",
+    ]);
+  });
+
+  it("An undecided tab outside the consent regions is not reloaded", async () => {
+    const page = await start(fakePage(undecidedAbout));
+    expect(page.appended.map(el => el.src)).toContain("https://www.clarity.ms/tag/clarity-test");
+    page.document.visibilityState = "visible";
+    page.fire("visibilitychange");
+    page.fire("pageshow");
+    expect(page.window.location.reload).not.toHaveBeenCalled();
+    expect(page.writes).toEqual([]);
+
+    page.jar = "__Host-sa_recordings=denied";
+    page.fire("visibilitychange");
+    expect(page.window.location.reload).toHaveBeenCalledTimes(1);
+    expectCleared(page.writes);
+  });
 });
