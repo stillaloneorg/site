@@ -107,7 +107,7 @@ For GA4 it SHALL configure GA4 once and only then append Google's `gtag.js` for 
 
 - `page_location` = origin + `data-route`, `page_title` = `data-route`, an empty `page_referrer`;
 - host-only cookies of 180 days;
-- Google signals and ad personalisation off.
+- Google signals on and ad personalisation off (decision 538a).
 
 For Clarity it SHALL skip when the address has a `?` before any fragment, or when `location.hash` is not empty and names no element `id` on the page. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`.
 

@@ -88,7 +88,7 @@ type ToolName = keyof typeof toolFields;
 const choiceStates = ["absent", "granted", "denied", "maybe"] as const;
 type ChoiceState = (typeof choiceStates)[number];
 const grantedBoth = "__Host-sa_analytics=granted; __Host-sa_recordings=granted";
-const measureSrc = "/assets/tracking/v3/measure.js";
+const measureSrc = "/assets/tracking/v4/measure.js";
 const regionParagraph = "In the European Union, Iceland, Liechtenstein, Norway, the United Kingdom and Switzerland, and wherever the site cannot tell your country, each tool listed below stays off until you allow it. Elsewhere each is on until you decline it here.";
 
 // Review every GET or ALL registration, including repeated middleware.
@@ -331,7 +331,7 @@ function wantFromRow(row: (typeof stated)[number]) {
   return { offers: offersFromLabel(row[2]), loader: row[3] === "yes", ga: row[4] === "yes", clarity: row[5] === "yes" };
 }
 
-const loadMeasure = import.meta.glob("../public/assets/tracking/v3/measure.js")["../public/assets/tracking/v3/measure.js"];
+const loadMeasure = import.meta.glob("../public/assets/tracking/v4/measure.js")["../public/assets/tracking/v4/measure.js"];
 
 function fakePage(input: {
   url: string;
@@ -472,7 +472,7 @@ function fakePage(input: {
 async function runMeasure(page: ReturnType<typeof fakePage>) {
   (globalThis as any).window = page.window;
   (globalThis as any).document = page.document;
-  expect(loadMeasure, "../public/assets/tracking/v3/measure.js does not exist").toBeTypeOf("function");
+  expect(loadMeasure, "../public/assets/tracking/v4/measure.js does not exist").toBeTypeOf("function");
   vi.resetModules();
   await loadMeasure();
 }
@@ -499,7 +499,7 @@ function expectGa(page: ReturnType<typeof fakePage>) {
       page_referrer: "",
       cookie_domain: "none",
       cookie_expires: 15552000,
-      allow_google_signals: false,
+      allow_google_signals: true,
       allow_ad_personalization_signals: false,
     }],
   ]);
@@ -1136,7 +1136,7 @@ describe("row 33: tracking and consent", () => {
           page_referrer: "",
           cookie_domain: "none",
           cookie_expires: 15552000,
-          allow_google_signals: false,
+          allow_google_signals: true,
           allow_ad_personalization_signals: false,
         }],
       ]);
@@ -1174,7 +1174,7 @@ describe("row 33: tracking and consent", () => {
           page_referrer: "",
           cookie_domain: "none",
           cookie_expires: 15552000,
-          allow_google_signals: false,
+          allow_google_signals: true,
           allow_ad_personalization_signals: false,
         }],
       ]);

@@ -26,7 +26,7 @@ With both IDs empty, the country SHALL change nothing.
 #### Scenario: Outside the consent regions both tools start without a notice
 - **GIVEN** both vars hold test values
 - **WHEN** `/about` is requested with no choice cookie and `cf.country` set in turn to `BR`, `US` and `IN`
-- **THEN** each response has no `aside.consent` and one `<script defer src="/assets/tracking/v3/measure.js"` with `data-route="/about"`, `data-ga`, `data-clarity` and `data-default="on"`
+- **THEN** each response has no `aside.consent` and one `<script defer src="/assets/tracking/v4/measure.js"` with `data-route="/about"`, `data-ga`, `data-clarity` and `data-default="on"`
 - **AND** each carries `Cache-Control: private, no-cache` and no `Vary` naming a country header
 
 #### Scenario: Consent regions and unknown countries are asked first
@@ -66,7 +66,7 @@ A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either fo
 #### Scenario: Pages a person browses carry measurement
 - **GIVEN** both vars hold test values
 - **WHEN** `/`, `/roadmap`, `/docs`, `/about`, `/terms`, `/status`, `/benchmark`, `/analytics`, `/rankings`, `/sign-in`, `/dashboard` and `/agent-setup` are requested signed out with `__Host-sa_analytics=granted` and `__Host-sa_recordings=granted`, `/sign-up` with a pending sign-up and the same cookies, and `/sign-out-everywhere` signed in with the same cookies
-- **THEN** each response is 200 with one `<script defer src="/assets/tracking/v3/measure.js"` whose `data-route` is the request path, with `data-ga` and `data-clarity`, no `data-label` and no notice
+- **THEN** each response is 200 with one `<script defer src="/assets/tracking/v4/measure.js"` whose `data-route` is the request path, with `data-ga` and `data-clarity`, no `data-label` and no notice
 - **AND** the same requests with no choice cookie each carry one `aside.consent` whose hidden `back` is the request path, except `/terms`, which carries no notice
 - **AND** `/sign-in?next=%2Fpair%2Fapprove` with no choice cookie carries a notice whose hidden `back` is `/sign-in?next=%2Fpair%2Fapprove`
 - **AND** none of these responses sends `Referrer-Policy: no-referrer`
@@ -182,7 +182,7 @@ For GA4 it SHALL configure GA4 once and only then append Google's `gtag.js` for 
 
 - `page_location` = origin + `data-label` if present, else origin + `data-route`; `page_title` = the same label or route; an empty `page_referrer`;
 - host-only cookies of 180 days;
-- Google signals and ad personalisation off.
+- Google signals on and ad personalisation off (decision 538a).
 
 For Clarity it SHALL skip when the address has a `?` before any fragment, when `location.hash` is not empty and names no element `id` on the page, or when `document.referrer` contains `?` or `#`. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`.
 

@@ -383,7 +383,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
 | Analytics tests | `test/analytics.test.ts` |
 | Visit measurement: left-out paths, consent regions, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (left-out paths in `eligiblePath()`, consent countries in `consentCountries`), the `// row 33` block of `src/index.tsx` |
-| Measurement loader | `public/assets/tracking/v3/measure.js` (`v1` and `v2` stay for cached pages) |
+| Measurement loader | `public/assets/tracking/v4/measure.js` (`v1`, `v2` and `v3` stay for cached pages) |
 | Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
 | Tracking and consent tests | `test/tracking.test.ts` |
 | Desk and sign-in limits, desk pause flag and network key | `src/desk/safeguards.ts`, the `ratelimits` of each environment in `wrangler.jsonc` |
