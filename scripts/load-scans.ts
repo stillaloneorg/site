@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -273,9 +273,10 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
   const stencil = rows.at(-1), fill = rows.length === 2 && rows[0][2] === "image" && rows[0][3] === "1" && rows[0][4] === "1" && ["jpeg", "image", "ccitt"].includes(rows[0][8]);
   if (size?.every(n => n > 0) && stencil?.[2] === "stencil" && stencil[8] === "ccitt" && (rows.length === 1 || fill)) {
     const [width, height] = [Number(stencil[3]), Number(stencil[4])], swapped: [number, number] = [size[1], size[0]];
-    const turn = covers(extent(stencil), size) ? "direct" : covers(extent(stencil), swapped) ? "swapped" : null;
+    // The pairing must hold for every row, so a near-square page cannot pick one the 1×1 image fails.
+    const turn = ([["direct", size], ["swapped", swapped]] as const).find(([, box]) => rows.every(columns => covers(extent(columns), box)))?.[0];
     const fits = [size, swapped].some(([w, h]) => extent(stencil)[0] <= 1.03 * w && extent(stencil)[1] <= 1.03 * h);
-    if (fill ? turn && covers(extent(rows[0]), turn === "direct" ? size : swapped) : turn || fits) {
+    if (turn || (!fill && fits)) {
       // A covering stencil lands sample for sample at its own size; a smaller one keeps its page at its resolution.
       const render = turn ? ["-scale-to-x", String(turn === "direct" ? width : height), "-scale-to-y", String(turn === "direct" ? height : width)]
         : ["-r", String(Math.max(Number(stencil.at(-4)), Number(stencil.at(-3))))];
@@ -308,21 +309,25 @@ function visibleDrawing(svg: string, stencil?: Stencil) {
     if (!name) continue;
     if (tag.startsWith("</")) { stack.pop(); continue; }
     const href = /\b(?:xlink:)?href=["']([^"']*)["']/.exec(tag)?.[1];
-    const item = name === "path" || name === "rect" || (name === "use" && href?.startsWith("#glyph")) ? "draw"
+    const item = name === "path" || (name === "use" && href?.startsWith("#glyph")) ? "draw" : name === "rect" ? "rect"
       : name === "image" ? `image ${sizes.get(/\bid=["']([^"']+)["']/.exec(tag)?.[1]) ?? "?"}`
-      : name === "use" && href?.startsWith("#") && sizes.has(href.slice(1)) ? `image ${sizes.get(href.slice(1))}` : null;
+      : name === "use" && href?.startsWith("#") && sizes.has(href.slice(1)) ? `image ${sizes.get(href.slice(1))}` : name === "use" ? "use" : null;
     const mask = stack.findLast(parent => parent.name === "mask")?.mask;
     if (item && mask !== undefined) masks.set(mask, [...masks.get(mask) ?? [], item]);
     else if (item && !stack.some(parent => ["defs", "symbol", "clipPath"].includes(parent.name))) {
-      const masked = stack.findLast(parent => parent.mask !== undefined && parent.name !== "mask")?.mask;
-      drawn.push(masked !== undefined && item === "draw" ? `masked ${masked}` : item);
+      const masked = stack.filter(parent => parent.mask !== undefined && parent.name !== "mask").map(parent => parent.mask).join(",");
+      drawn.push(masked ? `masked ${masked} ${item}` : item);
     }
     if (!tag.endsWith("/>")) stack.push({ name, mask: name === "mask" ? /\bid=["']([^"']+)["']/.exec(tag)?.[1] ?? "" : /\bmask=["']url\(#([^)"']+)\)["']/.exec(tag)?.[1] });
   }
-  if (!stencil) return drawn.some(item => !item.startsWith("image ")) || drawn.length > 1;
-  // A stencil page draws its 1×1 image, if it has one, then one fill whose mask draws only the stencil.
-  const fill = drawn.at(-1)?.startsWith("masked ") ? drawn.at(-1)!.slice(7) : "";
-  return drawn.join("|") !== [...stencil.fill ? ["image 1x1"] : [], `masked ${fill}`].join("|")
+  // As before for other pages: any drawing, or a second image. A `use` of anything else is not counted there.
+  if (!stencil) {
+    const seen = drawn.map(item => item.replace(/^masked \S+ /, "")).filter(item => item !== "use");
+    return seen.some(item => !item.startsWith("image ")) || seen.length > 1;
+  }
+  // A stencil page draws its 1×1 image, if it has one, then one rectangle under exactly one mask that draws only the stencil.
+  const fill = /^masked ([^ ,]+) rect$/.exec(drawn.at(-1) ?? "")?.[1] ?? "";
+  return drawn.join("|") !== [...stencil.fill ? ["image 1x1"] : [], `masked ${fill} rect`].join("|")
     || masks.get(fill)?.join("|") !== `image ${stencil.width}x${stencil.height}`;
 }
 
@@ -358,7 +363,9 @@ async function readSource(plan: Plan, options: Options, dir: string) {
         if (scan instanceof LoaderError) throw scan;
         if ("name" in scan) return { body: readFileSync(join(dir, scan.name)), contentType: scan.name.endsWith(".jpg") ? "image/jpeg" : "image/png" };
         const page = String(i + 1), output = join(dir, `stencil-${page}`);
-        poppler("pdftoppm", ["-f", page, "-l", page, "-png", "-aa", "no", "-aaVector", "no", "-singlefile", ...scan.render, pdf!, output]);
+        // Render the crop box pdfinfo measured. Poppler exits 0 on a damaged CCITT stream and paints it blank, so any message refuses.
+        const result = spawnSync("pdftoppm", ["-f", page, "-l", page, "-png", "-aa", "no", "-aaVector", "no", "-cropbox", "-singlefile", ...scan.render, pdf!, output], { encoding: "utf8" });
+        if (result.status !== 0 || result.stderr.trim()) fail(`page ${page}: pdftoppm reported an error rendering the stencil`);
         return { body: readFileSync(output + ".png"), contentType: "image/png" };
       });
     } else {

@@ -693,12 +693,18 @@ test("Turned, rotated and lone stencils are stored at the mask's resolution alon
     ["rotate-90", white("144 0 0 288 0 0") + "0 g q 144 0 0 288 0 0 cm /M Do Q", { rotate: 90, mask: [8, 16] }, [16, 8]],
     ["turned-rotate-90", stencilPage, { rotate: 90 }, [16, 8]],
     ["lone", `0 g q ${turned} cm /M Do Q`, {}, [8, 16]],
-    ["lone-half", "0 g q 72 0 0 72 36 108 cm /M Do Q", { mask: [8, 8] }, [16, 32]],
+    // 8 x 16 samples on one inch: 8 and 16 ppi, so the page renders at 16 ppi.
+    ["lone-half", "0 g q 72 0 0 72 36 108 cm /M Do Q", { mask: [8, 16], ink: true }, [32, 64]],
   ] as const;
   const result = await f.batch(cases.map(([name, content, options]) => ({ file: name, source: f.source(name + ".pdf", stencilPdf(content, options)), pages: 1 })), ["--apply"]);
   ok(result);
   assert.doesNotMatch(result.stdout, /^flagged /m);
   for (const [name, , , size] of cases) assert.deepEqual(pngSize(f.objects.get(f.key(name))!.body), size, name);
+  // The stencil paints one colour inside its inch and the margin stays white.
+  const sharp = createRequire(createRequire(import.meta.url).resolve("wrangler"))("sharp");
+  const { data } = await sharp(f.objects.get(f.key("lone-half"))!.body).greyscale().raw().toBuffer({ resolveWithObject: true });
+  assert.equal(data[0], 255, "margin");
+  assert.notEqual(data[32 * 32 + 16], 255, "inside the stencil");
 });
 
 test("Other stencil layouts stay refused with today's messages", async t => {
@@ -710,6 +716,7 @@ test("Other stencil layouts stay refused with today's messages", async t => {
     ["beside-jpeg", `0 g q ${turned} cm /M Do Q q 144 0 0 288 0 0 cm /J Do Q`, {}, "unsupported stencil encoding ccitt"],
     ["turned-jpeg", `q ${turned} cm /J Do Q`, {}, "image does not cover its page within 3%"],
     ["late-fill", `0 g q ${turned} cm /M Do Q ` + white(turned), {}, "unsupported stencil encoding ccitt"],
+    ["damaged", stencilPage, { damaged: true }, "pdftoppm reported an error rendering the stencil"],
   ] as const) {
     refused(f, await f.batch([{ file: name, source: f.source(name + ".pdf", stencilPdf(content, options)), pages: 1 }]), name, new RegExp(`^row 1 \\(${name}\\): page 1: ${reason}\\n$`));
   }
@@ -729,6 +736,12 @@ test("Extra drawing on a stencil page is flagged", async t => {
   assert.equal(visibleDrawing(svg), true, "without the stencil rule the page is flagged, as before");
   assert.equal(visibleDrawing(svg.replace("</mask>", '<path d="M 0 0 L 9 9 Z"/></mask>'), stencil), true);
   assert.equal(visibleDrawing(svg, { ...stencil, fill: false }), true);
+  const fill = /<rect [^>]*\/>/.exec(svg)![0];
+  for (const [label, edited] of [
+    ["masked path", svg.replace(fill, '<path d="M 0 0 L 9 9 Z"/>')],
+    ["second mask", svg.replace('<g mask="url(#mask-0)">', '<g mask="url(#mask-9)"><g mask="url(#mask-0)">').replace(fill, fill + "</g>")],
+    ["other use", svg.replace("</svg>", '<use xlink:href="#group-1"/></svg>')],
+  ]) assert.equal(visibleDrawing(edited, stencil), true, label);
 });
 
 test("A page that is not shown is not refused for its images", async t => {

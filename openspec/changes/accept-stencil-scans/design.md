@@ -24,7 +24,7 @@ Before the existing per-row loop, `inspectImages` groups the `pdfimages -list` r
 
 A page is a stencil page when its rows are exactly one of these:
 
-- two rows, in this order: one `image` row of 1×1 pixels, with an encoding the loader already accepts (`image`, `jpeg` or `ccitt`), then one `stencil` row encoded `ccitt`. Both rows must cover the page within 3% under the same axis pairing;
+- two rows, in this order: one `image` row of 1×1 pixels, with an encoding the loader already accepts (`image`, `jpeg` or `ccitt`), then one `stencil` row encoded `ccitt`. Both rows must cover the page within 3% under the same axis pairing, tried direct then swapped, so a near-square page cannot settle on a pairing only the stencil passes;
 - one `stencil` row encoded `ccitt` that covers the page under either pairing, or fits inside it: `across` and `down` at most 103% of the page's sides under either pairing.
 
 Covering is checked under two axis pairings. The direct pairing compares `(across, down)` against `(width, height)`. The swapped pairing compares it against `(height, width)`. Here `across = width / x-ppi * 72`, as today.
@@ -37,7 +37,7 @@ Alternative rejected: decoding polarity and turn from the content stream, then r
 
 ### D-2 The stored scan of a stencil page
 
-For each shown stencil page whose stencil covers the page, the loader runs `pdftoppm -f p -l p -png -aa no -aaVector no -singlefile -scale-to-x W -scale-to-y H` on the source PDF. `W×H` is the mask's `width×height`, swapped when D-1 matched the swapped pairing. For a lone stencil that only fits inside the page, it runs the same command with `-r R` instead of the scale, where `R` is the larger of the stencil's two ppi: the whole page at the scan's resolution, margins white. `pdfimages` cannot tell which way such a stencil is turned, and its two ppi are equal on every Danish page, so the larger one is used. `/Rotate` is not read. Poppler 26.06.0 applies `-scale-to-x/-y` in the unrotated media box and turns the output by `/Rotate` itself. Measured on 8×16 pt synthetic pages:
+For each shown stencil page whose stencil covers the page, the loader runs `pdftoppm -f p -l p -png -aa no -aaVector no -cropbox -singlefile -scale-to-x W -scale-to-y H` on the source PDF. `-cropbox` renders the box `pdfinfo` measured (equal to the media box on every Danish page). Poppler 26.06.0 exits 0 on a damaged CCITT stream and paints it blank, so any output on its stderr refuses the page; the four Danish files render with an empty stderr. `W×H` is the mask's `width×height`, swapped when D-1 matched the swapped pairing. For a lone stencil that only fits inside the page, it runs the same command with `-r R` instead of the scale, where `R` is the larger of the stencil's two ppi: the whole page at the scan's resolution, margins white. `pdfimages` cannot tell which way such a stencil is turned, and its two ppi are equal on every Danish page, so the larger one is used. `/Rotate` is not read. Poppler 26.06.0 applies `-scale-to-x/-y` in the unrotated media box and turns the output by `/Rotate` itself. Measured on 8×16 pt synthetic pages:
 
 | Page | Requested | Output |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ Without anti-aliasing, a mask that covers the page lands on the output grid almo
 `visibleDrawing` gets a stencil-page flag. When it is set, the visible drawing must be exactly these, in order:
 
 1. One `<use>` of an `<image>` defined as 1×1, on a page that has the 1×1 image, and nothing on a lone-stencil page.
-2. One `<rect>` whose enclosing `<g>` carries `mask="url(#id)"`, where the `<mask id>` holds a single `<use>` of an `<image>` of the stencil's pixel size and nothing else.
+2. One `<rect>` with exactly one enclosing `<g mask="url(#id)">`, where the `<mask id>` holds a single `<use>` of an `<image>` of the stencil's pixel size and nothing else. A masked `<path>` or glyph, a second mask around the fill, and a visible `<use>` of anything but an image flag the page.
 
 Anything missing, repeated or out of order flags the page. So does any other visible `path`, `rect`, glyph `use` or image `use`, and any extra drawing inside that mask. Pages without the flag are checked exactly as today. Painting order matters because a 1×1 image painted after the stencil would cover it. Such a page is already refused by D-1, because `pdfimages -list` lists images in painting order; the render check keeps the order rule for drawing that `pdfimages` does not list.
 
