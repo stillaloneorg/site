@@ -42,7 +42,7 @@ if (state.raw?.[path] !== undefined) {
     answer(args.includes("--paginate") && args.includes("--slurp") ? pages : pages[0]);
   } else if (tree) {
     answer(state.trees[tree[1]]);
-  } else if (route === "contents/projects/us-bluebook.yaml?ref=main") {
+  } else if (/^contents\/projects\/[a-z0-9-]+\.yaml\?ref=main$/.test(route)) {
     const texts = state.projectTexts;
     const text = texts[Math.min(state.reads[path] - 1, texts.length - 1)];
     for (const value of Object.values(state.pulls)) {

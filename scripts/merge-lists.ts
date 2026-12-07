@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { parseDocument } from "yaml";
 
-const project = "us-bluebook";
 const repositories = { staging: "stillaloneorg/index-staging", production: "stillaloneorg/index" };
 const approver = 2853530;
 const workflow = "check.yml";
@@ -25,10 +24,12 @@ function argumentsForRun(argv: string[]) {
   let values;
   try {
     const parsed = parseArgs({ args: argv, options: {
-      env: { type: "string" }, pr: { type: "string", multiple: true },
+      env: { type: "string" }, project: { type: "string" }, pr: { type: "string", multiple: true },
     }, tokens: true });
-    if (parsed.tokens.filter(token => token.kind === "option" && token.name === "env").length !== 1) {
-      fail("--env must be given once");
+    for (const name of ["env", "project"]) {
+      if (parsed.tokens.filter(token => token.kind === "option" && token.name === name).length !== 1) {
+        fail(`--${name} must be given once`);
+      }
     }
     values = parsed.values;
   } catch (error) {
@@ -36,10 +37,15 @@ function argumentsForRun(argv: string[]) {
     fail("Invalid arguments for merge-lists");
   }
   if (values.env !== "staging" && values.env !== "production") fail("--env must be staging or production");
+  // As the loader: publication refuses an id without a hyphen after its first character.
+  const project = values.project ?? "";
+  if (!/^[a-z0-9-]+$/.test(project) || project.indexOf("-") <= 0) {
+    fail("--project must match [a-z0-9-]+ with a hyphen after its first character");
+  }
   if (!values.pr?.length || values.pr.some(value => !/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value)))) {
     fail("--pr requires a positive pull request number");
   }
-  return { repository: repositories[values.env], prs: values.pr };
+  return { repository: repositories[values.env], project, prs: values.pr };
 }
 
 export async function mergeLists(argv: string[], env: NodeJS.ProcessEnv, out: (line: string) => void): Promise<number> {
@@ -65,13 +71,13 @@ export async function mergeLists(argv: string[], env: NodeJS.ProcessEnv, out: (l
   }
   function checkProject() {
     guard = "project";
-    const content = api<{ encoding: string; content: string }>(`${prefix}/contents/projects/${project}.yaml?ref=main`);
+    const content = api<{ encoding: string; content: string }>(`${prefix}/contents/projects/${options.project}.yaml?ref=main`);
     if (content.encoding !== "base64" || typeof content.content !== "string") fail("Project content must be base64");
     const document = parseDocument(Buffer.from(content.content, "base64").toString("utf8"));
     if (document.errors.length) fail("Invalid project YAML");
     const value = document.toJS();
-    if (value?.kind !== "collection" || !["draft", "approved"].includes(value?.state)) {
-      fail("Project must be a draft or approved collection");
+    if (value?.kind !== "collection" || !["draft", "approved", "open", "paused"].includes(value?.state)) {
+      fail("Project must be a draft, approved, open or paused collection");
     }
   }
   try {
@@ -96,8 +102,9 @@ export async function mergeLists(argv: string[], env: NodeJS.ProcessEnv, out: (l
       if (files.length !== pull.changed_files || files.length < 1 || files.length > maxFiles) {
         fail("Expected all changed files, from 1 to 199 entries");
       }
-      if (files.some(file => file.status !== "added" || !/^projects\/us-bluebook\/[^/]+\.yaml$/.test(file.filename))) {
-        fail("Only added page lists of us-bluebook are allowed");
+      const listPath = new RegExp(`^projects/${options.project}/[^/]+\\.yaml$`);
+      if (files.some(file => file.status !== "added" || !listPath.test(file.filename))) {
+        fail(`Only added page lists of ${options.project} are allowed`);
       }
       const tree = api<Tree>(`${prefix}/git/trees/${head}?recursive=1`);
       if (tree.truncated !== false || !Array.isArray(tree.tree)) fail("Expected a complete Git tree");

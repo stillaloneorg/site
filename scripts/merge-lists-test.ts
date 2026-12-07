@@ -27,22 +27,22 @@ type State = {
 type Call = { argv: string[]; tokenMatches: boolean; host: string | null };
 type Result = { code: number | null; stdout: string; stderr: string; calls: Call[]; merged: NonNullable<State["merges"]> };
 
-function list(name = "first"): File { return { filename: `projects/us-bluebook/${name}.yaml`, status: "added" }; }
-function commands(repo: string, number = "11", head = firstHead) {
+function list(name = "first", project = "us-bluebook"): File { return { filename: `projects/${project}/${name}.yaml`, status: "added" }; }
+function commands(repo: string, number = "11", head = firstHead, project = "us-bluebook") {
   const prefix = `repos/${repo}`;
   return [
     ["api", `${prefix}/pulls/${number}`],
     ["api", "--paginate", "--slurp", `${prefix}/pulls/${number}/files?per_page=100`],
     ["api", `${prefix}/git/trees/${head}?recursive=1`],
-    ["api", `${prefix}/contents/projects/us-bluebook.yaml?ref=main`],
+    ["api", `${prefix}/contents/projects/${project}.yaml?ref=main`],
     ["api", `${prefix}/actions/workflows/check.yml/runs?event=pull_request&head_sha=${head}&status=completed&per_page=1`],
     ["api", `${prefix}/pulls/${number}`],
-    ["api", `${prefix}/contents/projects/us-bluebook.yaml?ref=main`],
+    ["api", `${prefix}/contents/projects/${project}.yaml?ref=main`],
     ["pr", "merge", number, "--repo", repo, "--merge", "--match-head-commit", head],
   ];
 }
 
-function fixture(t: TestContext, environment = "staging") {
+function fixture(t: TestContext, environment = "staging", project = "us-bluebook") {
   const dir = mkdtempSync(join(root, ".merge-lists-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   // Resolve the fake relative to the repository, never invoking the installed gh.
@@ -53,8 +53,8 @@ function fixture(t: TestContext, environment = "staging") {
     projectTexts: ["kind: collection\nstate: draft\n"] };
   for (const [number, head] of [["11", firstHead], ["22", secondHead]]) {
     state.pulls[number] = { pull: { state: "open", base: { repo: { full_name: repo }, ref: "main" },
-      head: { repo: { full_name: repo }, sha: head }, changed_files: 1 }, pages: [[list(number)]] };
-    state.trees[head] = { truncated: false, tree: [{ path: list(number).filename, type: "blob", mode: "100644" }] };
+      head: { repo: { full_name: repo }, sha: head }, changed_files: 1 }, pages: [[list(number, project)]] };
+    state.trees[head] = { truncated: false, tree: [{ path: list(number, project).filename, type: "blob", mode: "100644" }] };
     state.runs[head] = [{ id: Number(number) + 1000, head_sha: head, event: "pull_request",
       path: ".github/workflows/check.yml", conclusion: "success" }];
   }
@@ -79,8 +79,8 @@ function fixture(t: TestContext, environment = "staging") {
     }
     return { code: result.status, stdout: result.stdout, stderr: result.stderr, calls, merged: saved.merges ?? [] };
   }
-  return { state, repo, env, commands: commands(repo), invoke,
-    run: (prs = ["11"]) => invoke(["--env", environment, ...prs.flatMap(number => ["--pr", number])]) };
+  return { state, repo, env, commands: commands(repo, "11", firstHead, project), invoke,
+    run: (prs = ["11"]) => invoke(["--env", environment, "--project", project, ...prs.flatMap(number => ["--pr", number])]) };
 }
 type Fixture = ReturnType<typeof fixture>;
 function recorded(result: Result, expected: string[][]) { assert.deepEqual(result.calls.map(call => call.argv), expected); }
@@ -151,7 +151,7 @@ test("A pull request that changes an existing list", t => {
 });
 
 test("Project files, outside paths and lists of another project are refused", t => {
-  for (const filename of ["projects/us-bluebook.yaml", "outside.yaml", "projects/another-project/list.yaml",
+  for (const filename of ["projects/us-bluebook.yaml", "outside.yaml", "projects/us-pursue/list.yaml",
     "projects/us-bluebook/nested/list.yaml", "projects/us-bluebook/list.json"]) {
     const f = fixture(t);
     files(f, [[list(), { filename, status: "added" }]]);
@@ -196,18 +196,50 @@ test("199 added lists across two pages merge", t => {
   recorded(result, [...auth, ...f.commands]);
 });
 
-test("A collection already open or not a collection", t => {
-  for (const text of ["kind: collection\nstate: open", "kind: collection\nstate: paused",
-    "kind: checking\nstate: draft", "kind: collection\nstate: [", "kind: collection\nstate: draft\nstate: open"]) {
+test("A list-only addition to an open collection of another project merges", t => {
+  const f = fixture(t, "staging", "us-pursue");
+  f.state.projectTexts = ["kind: collection\nstate: open"];
+  const result = f.run();
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, `merge #11 head ${firstHead} lists 1 check run 1011\nmerged 1 pull requests\n`);
+  assert.deepEqual(result.merged, [{ number: "11", repo: f.repo, head: firstHead }]);
+  recorded(result, [...auth, ...f.commands]);
+});
+
+test("A list-only addition to a paused collection merges", t => {
+  const f = fixture(t);
+  f.state.projectTexts = ["kind: collection\nstate: paused"];
+  const result = f.run();
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(result.merged, [{ number: "11", repo: f.repo, head: firstHead }]);
+  recorded(result, [...auth, ...f.commands]);
+});
+
+test("An open collection still refuses a changed or removed list and a project file change", t => {
+  for (const change of [{ ...list("existing", "us-pursue"), status: "modified" }, { ...list("existing", "us-pursue"), status: "removed" },
+    { filename: "projects/us-pursue.yaml", status: "modified" }]) {
+    for (const pages of [[[change]], [[list("new", "us-pursue"), change]]]) {
+      const f = fixture(t, "staging", "us-pursue");
+      f.state.projectTexts = ["kind: collection\nstate: open"];
+      files(f, pages);
+      refused(f, f.run(), "added paths", 2);
+    }
+  }
+});
+
+test("Not a collection, or no allowed state, is refused", t => {
+  for (const text of ["kind: checking\nstate: draft", "kind: checking\nstate: open", "kind: collection\nstate: closed",
+    "kind: collection\nstate: [", "kind: collection\nstate: draft\nstate: open"]) {
     const f = fixture(t);
     f.state.projectTexts = [text];
     refused(f, f.run(), "project", 4);
   }
 });
 
-test("A project that opens after the checks is refused immediately before merging", t => {
+test("A project that stops being a collection after the checks is refused immediately before merging", t => {
   const f = fixture(t);
-  f.state.projectTexts.push("kind: collection\nstate: open");
+  f.state.projectTexts.push("kind: checking\nstate: open");
   const result = f.run();
   refused(f, result, "project", 7);
   assert.equal(result.stdout, `merge #11 head ${firstHead} lists 1 check run 1011\n`);
@@ -269,20 +301,34 @@ test("A later refusal keeps an earlier merge and stops the run", t => {
   recorded(result, [...auth, ...f.commands, ...commands(f.repo, "22", secondHead).slice(0, 5)]);
 });
 
-test("Invalid environments, missing or nonnumeric PRs and unknown flags make no gh calls", t => {
-  for (const args of [[], ["--env", "other", "--pr", "11"], ["--env", "staging"],
+test("Invalid environments, project ids, missing or nonnumeric PRs and unknown flags make no gh calls", t => {
+  const pr = ["--env", "staging", "--pr", "11"];
+  for (const args of [[], ["--env", "other", "--project", "us-bluebook", "--pr", "11"], ["--env", "staging", "--project", "us-bluebook"],
+    pr, [...pr, "--project", "us-bluebook", "--project", "us-pursue"], [...pr, "--project", "us-bluebook", "--project", "us-bluebook"],
+    [...pr, "--project", "bluebook"], [...pr, "--project", "-a-b"], [...pr, "--project", "us_bluebook"],
+    [...pr, "--project", ""], [...pr, "--project"], ...[
     ["--env", "staging", "--pr"], ["--env", "staging", "--pr", "wrong"],
     ["--env", "staging", "--pr", "11", "--pr", "wrong"],
     ["--env", "staging", "--pr", "0"], ["--env", "staging", "--pr", "-1"],
     ["--env", "staging", "--pr", "1.2"], ["--env", "staging", "--pr", "9007199254740992"],
     ["--env", "staging", "--pr", "11", "--unknown"],
     ["--env", "staging", "--env", "production", "--pr", "11"],
-    ["--env", "staging", "--pr", "11", "extra"]]) {
+    ["--env", "staging", "--pr", "11", "extra"]].map(args => ["--project", "us-bluebook", ...args])]) {
     const f = fixture(t), result = f.invoke(args);
     assert.equal(result.code, 1);
     assert.notEqual(result.stderr, "");
     assert.equal(result.stdout, "");
     assert.deepEqual(result.merged, []);
+    recorded(result, []);
+  }
+});
+
+test("Project ids outside [a-z0-9-] or without a hyphen after the first character are refused by the id check", t => {
+  for (const id of ["-a-b", "bluebook", "us_bluebook", "us-blue.book", "us-Bluebook", "us-blue/book", "us-.*"]) {
+    const f = fixture(t), result = f.invoke(["--env", "staging", `--project=${id}`, "--pr", "11"]);
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr, "--project must match [a-z0-9-]+ with a hyphen after its first character\n");
+    assert.equal(result.stdout, "");
     recorded(result, []);
   }
 });
