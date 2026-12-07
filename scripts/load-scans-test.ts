@@ -716,7 +716,7 @@ test("Other stencil layouts stay refused with today's messages", async t => {
     ["beside-jpeg", `0 g q ${turned} cm /M Do Q q 144 0 0 288 0 0 cm /J Do Q`, {}, "unsupported stencil encoding ccitt"],
     ["turned-jpeg", `q ${turned} cm /J Do Q`, {}, "image does not cover its page within 3%"],
     ["late-fill", `0 g q ${turned} cm /M Do Q ` + white(turned), {}, "unsupported stencil encoding ccitt"],
-    ["damaged", stencilPage, { damaged: true }, "pdftoppm reported an error rendering the stencil"],
+    ["damaged", stencilPage, { damaged: true }, "pdftoppm reported an error rendering the stencil: Syntax Error \\(\\d+\\): CCITTFax row is wrong length \\(\\d+\\)"],
   ] as const) {
     refused(f, await f.batch([{ file: name, source: f.source(name + ".pdf", stencilPdf(content, options)), pages: 1 }]), name, new RegExp(`^row 1 \\(${name}\\): page 1: ${reason}\\n$`));
   }
@@ -741,6 +741,7 @@ test("Extra drawing on a stencil page is flagged", async t => {
     ["masked path", svg.replace(fill, '<path d="M 0 0 L 9 9 Z"/>')],
     ["second mask", svg.replace('<g mask="url(#mask-0)">', '<g mask="url(#mask-9)"><g mask="url(#mask-0)">').replace(fill, fill + "</g>")],
     ["other use", svg.replace("</svg>", '<use xlink:href="#group-1"/></svg>')],
+    ["mask inside the mask", svg.replace('<g filter="url(#filter-remove-color)">', '<g filter="url(#filter-remove-color)" mask="url(#mask-9)">')],
   ]) assert.equal(visibleDrawing(edited, stencil), true, label);
 });
 

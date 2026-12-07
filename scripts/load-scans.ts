@@ -314,11 +314,10 @@ function visibleDrawing(svg: string, stencil?: Stencil) {
       : name === "image" ? `image ${sizes.get(/\bid=["']([^"']+)["']/.exec(tag)?.[1]) ?? "?"}`
       : name === "use" && href?.startsWith("#") && sizes.has(href.slice(1)) ? `image ${sizes.get(href.slice(1))}` : name === "use" ? "use" : null;
     const mask = stack.findLast(parent => parent.name === "mask")?.mask;
-    if (item && mask !== undefined) masks.set(mask, [...masks.get(mask) ?? [], item]);
-    else if (item && !stack.some(parent => ["defs", "symbol", "clipPath"].includes(parent.name))) {
-      const masked = stack.filter(parent => parent.mask !== undefined && parent.name !== "mask").map(parent => parent.mask).join(",");
-      drawn.push(masked ? `masked ${masked} ${item}` : item);
-    }
+    const masked = stack.filter(parent => parent.mask !== undefined && parent.name !== "mask").map(parent => parent.mask).join(",");
+    // Inside a mask, a group carrying its own mask is recorded too, so it cannot hide ink.
+    if (item && mask !== undefined) masks.set(mask, [...masks.get(mask) ?? [], masked ? `masked ${masked} ${item}` : item]);
+    else if (item && !stack.some(parent => ["defs", "symbol", "clipPath"].includes(parent.name))) drawn.push(masked ? `masked ${masked} ${item}` : item);
     if (!tag.endsWith("/>")) stack.push({ name, mask: name === "mask" ? /\bid=["']([^"']+)["']/.exec(tag)?.[1] ?? "" : /\bmask=["']url\(#([^)"']+)\)["']/.exec(tag)?.[1] });
   }
   // As before for other pages: any drawing, or a second image. A `use` of anything else is not counted there.
@@ -366,7 +365,7 @@ async function readSource(plan: Plan, options: Options, dir: string) {
         const page = String(i + 1), output = join(dir, `stencil-${page}`);
         // Render the crop box pdfinfo measured. Poppler exits 0 on a damaged CCITT stream and paints it blank, so any message refuses.
         const result = spawnSync("pdftoppm", ["-f", page, "-l", page, "-png", "-aa", "no", "-aaVector", "no", "-cropbox", "-singlefile", ...scan.render, pdf!, output], { encoding: "utf8" });
-        if (result.status !== 0 || result.stderr.trim()) fail(`page ${page}: pdftoppm reported an error rendering the stencil`);
+        if (result.status !== 0 || result.stderr.trim()) fail(`page ${page}: pdftoppm reported an error rendering the stencil${result.stderr.trim() ? ": " + result.stderr.trim().split("\n")[0] : ""}`);
         return { body: readFileSync(output + ".png"), contentType: "image/png" };
       });
     } else {
