@@ -29,6 +29,8 @@
   function beginGa() {
     if (!labelled && window.location.pathname !== route) return;
     if (ga && on("__Host-sa_analytics")) {
+      // Google's tag sends its own page_view with the real address; on an error page that address becomes the label.
+      if (labelled) window.history.replaceState(window.history.state, "", label);
       window.dataLayer = window.dataLayer || [];
       function gtag() { window.dataLayer.push(arguments); }
       gtag("js", new Date());
@@ -63,6 +65,8 @@
   function withdraw() {
     try {
       if (on("__Host-sa_recordings")) return;
+      // Otherwise Clarity writes its cookies again as the page unloads.
+      window.clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "denied" });
       var names = ["_clck", "_clsk"];
       for (var i = 0; i < names.length; i++) {
         document.cookie = names[i] + "=; Max-Age=0; Path=/";

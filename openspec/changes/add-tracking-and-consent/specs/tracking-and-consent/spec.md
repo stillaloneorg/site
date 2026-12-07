@@ -109,9 +109,13 @@ For GA4 it SHALL configure GA4 once and only then append Google's `gtag.js` for 
 - host-only cookies of 180 days;
 - Google signals on and ad personalisation off (decision 538a).
 
-For Clarity it SHALL skip when the address has a `?` before any fragment, or when `location.hash` is not empty and names no element `id` on the page. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`.
+Google's tag MAY also send what it sends by default for a visitor who allowed counting (decision 362, P341), whatever the configuration above asks: its automatic `page_view`, `scroll` and enhanced-measurement events with the page's real address and query, `document.title` and the referrer; Google signals and ad requests (`npa=0`, `stats.g.doubleclick.net`, `ga-audiences`); and `_ga` cookies of the lifetime Google sets.
 
-After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, expire `_clck` and `_clsk` and reload the page when the recordings cookie no longer reads `granted`. `measure.js` itself SHALL push no other command or event, apart from gtag's `js` start command, which carries only the time; what each vendor's script sends on its own is checked on real requests (design D-5). The page SHALL work unchanged when any of these scripts fails to load.
+For Clarity it SHALL skip when the address has a `?` before any fragment, or when `location.hash` is not empty and names no element `id` on the page. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`. Clarity MAY send the page's title, full address and referrer, as it does by default (decision 362).
+
+After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, give Clarity's consent call with analytics storage denied (so that Clarity does not write its cookies again as the page unloads), expire `_clck` and `_clsk` and reload the page when the recordings cookie no longer reads `granted`. `measure.js` itself SHALL push no other command or event, apart from gtag's `js` start command, which carries only the time; what each vendor's script sends on its own is checked on real requests (design D-5). The page SHALL work unchanged when any of these scripts fails to load.
+
+Whatever either vendor sends, on its own or from this configuration, SHALL carry no key, pairing token or link, sign-in link or token, session id or email address, in any field (GA4's `dl`, `dt` and `dr`, Clarity's address, title and referrer, or a request body); this rests on the secret-link pages being left out, on the `Referrer-Policy` of those pages and of error pages, on no measured page title holding a handle or an email (`/sign-in/confirm`, whose title holds the email, is left out) and on the label of error pages, and is checked on real requests (task 5.5).
 
 #### Scenario: GA4 gets only the fixed route, once, and rechecks its own choice
 - **GIVEN** `measure.js` run against a fake `document` and `window` at `https://example.test/benchmark?model=x#top` with `data-route="/benchmark"`, `data-ga` set, no `data-clarity`, a referrer, and `load` and `requestAnimationFrame` driven by the test
@@ -129,5 +133,5 @@ After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, e
 #### Scenario: Withdrawal stops a running tool in an open or restored tab
 - **GIVEN** the loader has started Clarity
 - **WHEN** the recordings cookie changes to `denied` and the test fires `visibilitychange` with the page visible, and again a `pageshow` with `persisted`
-- **THEN** each time `_clck` and `_clsk` are expired and the page is reloaded
+- **THEN** each time Clarity's consent call with analytics storage denied is queued, `_clck` and `_clsk` are expired and the page is reloaded
 - **AND** when only the analytics cookie changes, the page is not reloaded

@@ -372,6 +372,7 @@ function fakePage(input: {
   };
   const window: any = {
     location,
+    history: { state: null, replaceState(_state: unknown, _title: string, url: string) { log.push("replace:" + url); } },
     get self() { return window; },
     addEventListener(type: string, fn: (event?: unknown) => void) { (onWindow[type] ??= []).push(fn); },
     requestAnimationFrame(fn: (time: number) => void) {
@@ -656,7 +657,7 @@ describe("row 33: tracking and consent", () => {
         expect(html).toContain(needle);
       }
       expect(pageText(html)).toContain("The page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool.");
-      expect(pageText(html)).toContain("On an error page Google receives only “/404” or “/500”, never the address you typed, and nothing is recorded.");
+      expect(pageText(html)).toContain("On an error page Google receives “/404” or “/500” as the address, never the address you typed, and nothing is recorded.");
       expect(pageText(html)).not.toContain("this page and error pages send nothing");
       expect(pageText(html)).toContain(regionParagraph);
       for (const sentence of [
@@ -1146,6 +1147,8 @@ describe("row 33: tracking and consent", () => {
       }
       expect(page.appended, label).toHaveLength(1);
       expect(page.appended[0].src, label).toBe("https://www.googletagmanager.com/gtag/js?id=G-TEST123");
+      expect(page.log.filter(step => step.startsWith("replace:") || step.startsWith("append:")), label)
+        .toEqual(["replace:" + label, "append:https://www.googletagmanager.com/gtag/js?id=G-TEST123"]);
       expect(page.appended.some(script => String(script.src).startsWith("https://www.clarity.ms/tag/")), label).toBe(false);
       expect(page.document.documentElement.getAttribute("data-clarity-mask"), label).toBeNull();
       expect(page.window.clarity, label).toBeUndefined();
@@ -1320,6 +1323,7 @@ describe("row 33: tracking and consent", () => {
     page.fire("visibilitychange");
     expect(page.window.location.reload).toHaveBeenCalledTimes(1);
     expectCleared(page.writes);
+    expect(Array.from(page.window.clarity.q.at(-1))).toEqual(["consentv2", { ad_Storage: "denied", analytics_Storage: "denied" }]);
 
     page.writes.length = 0;
     page.fire("pageshow", { persisted: true });

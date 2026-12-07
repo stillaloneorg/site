@@ -132,7 +132,7 @@ Each tool SHALL be offered and loaded only when its own var is set, and SHALL be
 - say who is responsible for the data, as decision 208 records it;
 - state each tool's retention and that Google and Microsoft process the data outside Brazil;
 - say that declining stops that tool's future measurement but does not recall what was already sent;
-- say that the page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool, and that an error page gives Google only `/404` or `/500`, never the typed address, and is not recorded;
+- say that the page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool, and that an error page gives Google `/404` or `/500` as its address, never the typed address, and is not recorded;
 - name the contact address for requests.
 
 It SHALL keep the film paragraph, which says the poster is local and Play loads YouTube whatever the measurement choices. The accepted Terms text and its version SHALL NOT change.
@@ -144,7 +144,7 @@ It SHALL keep the film paragraph, which says the poster is local and Play loads 
 - **AND** each tool has its own form posting to `/terms` with one `offer` of that tool, an "Allow" and a "Decline" button
 - **AND** each contains `id="cookie-choices"`, a form posting to `/terms`, both cookie names, `_ga`, `_clck` and "YouTube", and the first contains no `measure.js`
 - **AND** the second contains one loader with `data-ga` and `data-clarity` and no `aside.consent`
-- **AND** each says that the page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool, and that an error page gives Google only “/404” or “/500”
+- **AND** each says that the page an emailed sign-in link opens, agent pairing and the desk send nothing to either tool, and that an error page gives Google “/404” or “/500” as its address
 
 ### Requirement: The loader starts each granted tool after paint
 `measure.js` SHALL wait for the page's `load` event and two animation frames, which do not run in a hidden tab, and SHALL run once. It SHALL stop if `location.pathname` differs from `data-route`. When the loader carries `data-label` and no `data-route`, it SHALL skip that check, GA4 SHALL receive the label in place of a route, and Clarity SHALL NOT start. For each tool with an attribute, it SHALL recheck that tool's own cookie in `document.cookie` immediately before starting it, and skip that tool unless it reads `granted`.
@@ -155,9 +155,15 @@ For GA4 it SHALL configure GA4 once and only then append Google's `gtag.js` for 
 - host-only cookies of 180 days;
 - Google signals on and ad personalisation off (decision 538a).
 
-For Clarity it SHALL skip when the address has a `?` before any fragment, when `location.hash` is not empty and names no element `id` on the page, or when `document.referrer` contains `?` or `#`. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`.
+On a page with `data-label` it SHALL first replace the page's address with the label (`history.replaceState`), and only then configure GA4, so that every hit Google's tag sends carries the label as the address.
 
-After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, expire `_clck` and `_clsk` and reload the page when the recordings cookie no longer reads `granted`. `measure.js` itself SHALL push no other command or event, apart from gtag's `js` start command, which carries only the time; what each vendor's script sends on its own is checked on real requests (design D-5). The page SHALL work unchanged when any of these scripts fails to load.
+Google's tag MAY also send what it sends by default for a visitor who allowed counting (decision 362, P341), whatever the configuration above asks: its automatic `page_view`, `scroll` and enhanced-measurement events with the page's real address and query, `document.title` and the referrer; Google signals and ad requests (`npa=0`, `stats.g.doubleclick.net`, `ga-audiences`); and `_ga` cookies of the lifetime Google sets.
+
+For Clarity it SHALL skip when the address has a `?` before any fragment, when `location.hash` is not empty and names no element `id` on the page, or when `document.referrer` contains `?` or `#`. Otherwise it SHALL first set `data-clarity-mask="true"` on the root element and give Clarity's consent call, and only then append Clarity's tag for `data-clarity`. Clarity MAY send the page's title, full address and referrer, as it does by default (decision 362).
+
+After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, give Clarity's consent call with analytics storage denied (so that Clarity does not write its cookies again as the page unloads), expire `_clck` and `_clsk` and reload the page when the recordings cookie no longer reads `granted`. `measure.js` itself SHALL push no other command or event, apart from gtag's `js` start command, which carries only the time; what each vendor's script sends on its own is checked on real requests (design D-5). The page SHALL work unchanged when any of these scripts fails to load.
+
+Whatever either vendor sends, on its own or from this configuration, SHALL carry no key, pairing token or link, sign-in link or token, session id or email address, in any field (GA4's `dl`, `dt` and `dr`, Clarity's address, title and referrer, or a request body); this rests on the secret-link pages being left out, on the `Referrer-Policy` of those pages and of error pages, on no measured page title holding a handle or an email (`/sign-in/confirm`, whose title holds the email, is left out) and on the label of error pages, and is checked on real requests (task 5.5).
 
 #### Scenario: GA4 gets only the fixed route, once, and rechecks its own choice
 - **GIVEN** `measure.js` run against a fake `document` and `window` at `https://example.test/benchmark?model=x#top` with `data-route="/benchmark"`, `data-ga` set, no `data-clarity`, a referrer, and `load` and `requestAnimationFrame` driven by the test
@@ -175,14 +181,22 @@ After starting Clarity it SHALL, on `pageshow` or on the tab becoming visible, e
 #### Scenario: Withdrawal stops a running tool in an open or restored tab
 - **GIVEN** the loader has started Clarity
 - **WHEN** the recordings cookie changes to `denied` and the test fires `visibilitychange` with the page visible, and again a `pageshow` with `persisted`
-- **THEN** each time `_clck` and `_clsk` are expired and the page is reloaded
+- **THEN** each time Clarity's consent call with analytics storage denied is queued, `_clck` and `_clsk` are expired and the page is reloaded
 - **AND** when only the analytics cookie changes, the page is not reloaded
 
 #### Scenario: An error page gives GA4 only its label and starts no recording
 - **GIVEN** `measure.js` at `https://example.test/no-such-page/marta@example.org` with `data-label="/404"`, no `data-route`, `data-ga` and `data-clarity` set, and both choice cookies `granted`
 - **WHEN** `load` fires and two frames pass
 - **THEN** `dataLayer` holds one `config` call whose `page_location` is `https://example.test/404` and `page_title` is `/404`, and no value pushed contains `no-such-page` or `marta`
+- **AND** the address is replaced with `/404` before Google's tag is appended
 - **AND** no Clarity script is appended and the root carries no mask attribute
+
+#### Scenario: Real requests carry no secret, and an error page sends Google only its label
+- **GIVEN** a local run with the real IDs and both tools allowed, with marker values in a query, a fragment, a referrer, a 404 address holding an email, an email typed at `/sign-in`, a pending sign-up's hidden email, page text, an input, a hidden field, a link target and an attribute, a sign-in link and a pairing trip (task 5.5)
+- **WHEN** every request to Google and Microsoft is recorded with its headers and body, Clarity's uploads decompressed
+- **THEN** no request carries the pairing token, the sign-in link's token, the session id or either email
+- **AND** every GA4 hit from the 404 has `/404` as its address and carries neither the marker path nor the email, and Clarity sends nothing from it
+- **AND** Clarity's uploads carry no marker from page text, an input, a hidden field, a link target or an attribute
 
 #### Scenario: Clarity does not start after a page whose address had a query
 - **GIVEN** `measure.js` with `data-route="/about"`, `data-clarity` and `data-ga` set, at `https://example.test/about`, both choice cookies `granted`, and `document.referrer` equal to `https://example.test/rankings?find=marta_r`
