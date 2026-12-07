@@ -297,6 +297,18 @@ test("W3 whole document and every-page selection delete every document file", ()
   }
 });
 
+test("W20 each page is rebuilt with the rule its audit names", () => {
+  const withRules = (rules: string[]) => {
+    const files = archiveFiles(), audit = JSON.parse(files["d001.audit.json"].toString());
+    audit.pages.forEach((page: { rule: string }, i: number) => { page.rule = rules[i]; });
+    files["d001.audit.json"] = Buffer.from(json(audit));
+    return files;
+  };
+  const mixed = buildWithdrawal(withRules(["layout-2", "layout-3", "layout-3"]), "pages", ["p002"], 2, date);
+  assert.deepEqual(JSON.parse(mixed.files["d001.audit.json"]!.toString()).pages.map((p: any) => p.rule), ["layout-2", "layout-3"]);
+  assert.throws(() => buildWithdrawal(withRules(["layout-2", "layout-9", "layout-2"]), "pages", ["p002"], 2, date));
+});
+
 // mutation: drop .description.md from the withdrawn suffixes.
 test("W18 a whole-document withdrawal deletes its description file", () => {
   const files = { ...archiveFiles(), "d001.description.md": Buffer.from("Invented description\n") };

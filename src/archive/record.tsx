@@ -1,4 +1,3 @@
-import { agreedText } from "../desk/compare";
 import { ruleNamed } from "../desk/rules";
 
 type Reader = { owner: string; family: string; model: string };
@@ -65,7 +64,8 @@ export function readingComparisons(audit: Audit, files: Record<string, string>, 
         return decoder.decode(body.subarray(start, end));
       });
       const bytes = texts.map(text => encoder.encode(text));
-      const automatic = ruleNamed(page.rule).compare(texts[0], texts[1]).fromB.map(span => ({ span, side: "B" as const }));
+      const { compare, agreedText } = ruleNamed(page.rule);
+      const automatic = compare(texts[0], texts[1]).fromB.map(span => ({ span, side: "B" as const }));
       for (const choice of page.choices) {
         const spans = [choice.a, choice.b];
         const readings = bytes.map((body, side) => {

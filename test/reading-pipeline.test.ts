@@ -1493,6 +1493,14 @@ describe("layout-3", () => {
     expect(layout2.compare("A➜", "a➜")).toEqual(settled);
   });
 
+  it("A nested doubt lasts until its outer mark closes, and [? must stand in one reading", () => {
+    // Only the nested side doubts c, so it covers the other side and keeps that doubt in either order.
+    expect(layout3.compare("[?ab?]c", "[?a[?b?]c?]")).toEqual({ open: [], fromB: [item(0, 7, 0, 11)] });
+    expect(layout3.compare("[?a[?b?]c?]", "[?ab?]c")).toEqual({ open: [], fromB: [] });
+    // Neither reading holds [?; joining them must not make one.
+    expect(layout3.compare("x[", "?]x[").open).toHaveLength(1);
+  });
+
   it("Outside the three changes the outcome is layout-2's", () => {
     const glyphs = /[‘’‚‛“”„‟‐‑‒–—―•∙⋅●◦▪‣·⟶➔➝➞➜⇾⟵⟹]|->|<-|=>/;
     const cases = comparisons.flatMap(c => c.pages).filter(({ a, b }) => !/\[\?/.test(a + b) && !glyphs.test(a + b)

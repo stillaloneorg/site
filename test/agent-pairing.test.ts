@@ -516,7 +516,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   await crashTestDummy("lantern-reader-b");
   await fooFighter("lantern-agent-a", "lantern-reader-a", "grok");
   await fooFighter("lantern-agent-b", "lantern-reader-b", "gemini");
-  async function read(text: string, reader: string, at: number, comparison?: { reading: number; items: Item[] }) {
+  async function read(text: string, reader: string, at: number, comparison?: { reading: number; items: Item[]; rule: string }) {
     const lease = randomId(16), digest = await hash(text);
     const json = JSON.stringify([{ page, text, sha256: digest }]);
     const object = `attempts/${lease}-${await hash(json)}.json`;
@@ -528,7 +528,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
   }
   const a = "Fold amber paper", b = "Fold violet paper";
   const first = await read(a, "lantern-agent-a", 100);
-  await read(b, "lantern-agent-b", 101, { reading: first.id, items: compare(a, b).open });
+  await read(b, "lantern-agent-b", 101, { reading: first.id, items: compare(a, b).open, rule: "layout-2" });
   await thirdChecked(page);
   keep("/review/line", await browser.get("/review/line"));
   for (const [i, reader] of readers.entries()) {

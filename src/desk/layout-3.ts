@@ -7,7 +7,7 @@ type Edit = "=" | "-" | "+";
 
 // layout-3 C2: every test reads token text through this fold. Raw texts, spans and the agreed text are untouched.
 // Its patterns hold no space, tab or line break, so folding a page and folding each token agree.
-export function glyph(text: string): string {
+function glyph(text: string): string {
   return text.replace(/[‘’‚‛]/g, "'").replace(/[“”„‟]/g, '"')
     .replace(/[‐‑‒–—―]/g, "-")
     .replace(/[•∙⋅●◦▪‣·]/g, "•")
@@ -199,8 +199,9 @@ const checkbox = /[☐☑☒✓✔✗✘]|\[[ \t]*(?:[xX][ \t]*)?\]|\([ \t]*(?:[
 type Passage = { part: Token[]; previous?: Token; excluded: boolean; checkbox: boolean; mark: boolean };
 
 function hasExcludedSign(raw: string, from: number, text: string): boolean {
-  // Through the glyph fold. It maps signs to signs and never adds or drops a digit, so a sign is beside a
-  // digit in the folded text exactly when it is in the raw text; only the sign classes change.
+  // Through the glyph fold. Spans end between whole tokens, and the fold maps signs to signs, keeping a sign
+  // at each edge of a run it shortens and never adding or dropping a digit, so a span has a sign beside a
+  // digit in the folded text exactly when it has one in the raw text; only the sign classes change.
   if (/[\p{Sm}\p{Sc}]/u.test(glyph(text))) return true;
   // At the sign's position, look left or consume the sign and look right in the full page.
   const besideDigit = /(?<=\p{Nd}[ \t]*)|.[ \t]*\p{Nd}/uy;
@@ -312,14 +313,14 @@ function mergedWords(part: Token[]): string[] {
 function doubt(a: Passage, b: Passage): "A" | "B" | "open" {
   const joined = (part: Token[]) => part.filter(t => !t.brk).map(t => t.text).join(" ");
   const ja = joined(a.part), jb = joined(b.part), plain = (j: string) => j.replace(/\[\?|\?\]/g, "");
-  if (!/\[\?/.test(ja + jb) || plain(ja) !== plain(jb)) return "open";
+  if (!ja.includes("[?") && !jb.includes("[?") || plain(ja) !== plain(jb)) return "open";
   const flags = (j: string) => {
     const f: boolean[] = [];
-    let marked = false;
+    let depth = 0;
     for (let i = 0; i < j.length; i++) {
-      if (j.startsWith("[?", i)) { marked = true; i++; continue; }
-      if (j.startsWith("?]", i)) { marked = false; i++; continue; }
-      f.push(marked);
+      if (j.startsWith("[?", i)) { depth++; i++; continue; }
+      if (j.startsWith("?]", i)) { depth = Math.max(0, depth - 1); i++; continue; }
+      f.push(depth > 0);
     }
     return f;
   };
