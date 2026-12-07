@@ -388,17 +388,27 @@ describe("row 28: money surface", () => {
 
   it("The shipped file is consistent", () => {
     expect(railsProblems(rails, hosts)).toEqual([]);
-    for (const block of [rails.staging, rails.production]) {
-      for (const entry of values(block)) expect(entry).toBe(UNSET);
-    }
-    expect(hosts).toEqual({ stripe: [], patreon: ["patreon.com", "www.patreon.com"], buymeacoffee: ["buymeacoffee.com"] });
-    expect(source.match(/PLACEHOLDER — UNSET/g)).toHaveLength(24);
+    for (const entry of values(rails.staging)) expect(entry).toBe(UNSET);
+    for (const entry of Object.values(rails.production.addresses)) expect(entry).toBe(UNSET);
+    expect(hosts).toEqual({ stripe: ["buy.stripe.com"], patreon: ["patreon.com", "www.patreon.com"], buymeacoffee: ["buymeacoffee.com"] });
+    expect(source.match(/PLACEHOLDER — UNSET/g)).toHaveLength(21);
     expect(railsProblems({ staging: allUnset(), production: withRails({ stripe: { url: "https://pay.example/x", donorTypesAmount: true } }) }, hosts))
       .toEqual(["production.stripe: invalid link"]);
     expect(railsProblems({ staging: withRails({ addresses: { btc } }), production: withRails({ addresses: { btc } }) }, hosts))
       .toEqual([`staging and production share a value: ${btc.address}`]);
     expect(railsProblems({ staging: withRails({ patreon: { url: "https://www.give.example/project", projectPage: true } }), production: allUnset() }, testHosts))
       .toEqual(["staging.patreon: must stay UNSET"]);
+  });
+
+  it("Production's three links are ready and staging's stay UNSET", () => {
+    expect(readyRails(rails.production, hosts)).toEqual({
+      stripe: "https://buy.stripe.com/8x228s2qv19t1C0fvMbAs00",
+      patreon: "https://www.patreon.com/stillaloneorg",
+      buymeacoffee: "https://buymeacoffee.com/stillaloneorg",
+      coins: [],
+    });
+    expect(readyRails(rails.staging, hosts)).toEqual({ stripe: null, patreon: null, buymeacoffee: null, coins: [] });
+    for (const key of ["stripe", "patreon", "buymeacoffee"] as const) expect(rails.staging[key]).toBe(UNSET);
   });
 
   it("railsFor selects only the named environment", () => {

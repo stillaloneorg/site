@@ -44,7 +44,7 @@ export type Rails = {
 export type Hosts = { stripe: readonly string[]; patreon: readonly string[]; buymeacoffee: readonly string[] };
 // Stripe's host is written from Fred's first Payment Link, in the same pull request that sets it.
 export const hosts: Hosts = {
-  stripe: [],
+  stripe: ["buy.stripe.com"],
   patreon: ["patreon.com", "www.patreon.com"],
   buymeacoffee: ["buymeacoffee.com"],
 };
@@ -67,9 +67,9 @@ export const rails: { staging: Rails; production: Rails } = {
     },
   },
   production: {
-    stripe: UNSET, // PLACEHOLDER — UNSET
-    patreon: UNSET, // PLACEHOLDER — UNSET
-    buymeacoffee: UNSET, // PLACEHOLDER — UNSET
+    stripe: { url: "https://buy.stripe.com/8x228s2qv19t1C0fvMbAs00", donorTypesAmount: true },
+    patreon: { url: "https://www.patreon.com/stillaloneorg", projectPage: true },
+    buymeacoffee: { url: "https://buymeacoffee.com/stillaloneorg", projectPage: true },
     addresses: {
       btc: UNSET, // PLACEHOLDER — UNSET
       eth: UNSET, // PLACEHOLDER — UNSET
