@@ -71,15 +71,15 @@ export const rails: { staging: Rails; production: Rails } = {
     patreon: { url: "https://www.patreon.com/stillaloneorg", projectPage: true },
     buymeacoffee: { url: "https://buymeacoffee.com/stillaloneorg", projectPage: true },
     addresses: {
-      btc: UNSET, // PLACEHOLDER — UNSET
-      eth: UNSET, // PLACEHOLDER — UNSET
-      sol: UNSET, // PLACEHOLDER — UNSET
-      algo: UNSET, // PLACEHOLDER — UNSET
-      sui: UNSET, // PLACEHOLDER — UNSET
-      ada: UNSET, // PLACEHOLDER — UNSET
-      night: UNSET, // PLACEHOLDER — UNSET
-      xmr: UNSET, // PLACEHOLDER — UNSET
-      zec: UNSET, // PLACEHOLDER — UNSET
+      btc: { address: "bc1qqxxmjfm08rt62707e225uptr57dhdd85fvhfwz", receivesOnNetwork: true },
+      eth: { address: "0x5e3da484Fc9dE89ebB0730CD40D9Ff4E8f0D9B79", receivesOnNetwork: true },
+      sol: { address: "HE4BwtFUJBuf2XJt3hkXjA1PpHNJr2kPuHbrzrJYFht3", receivesOnNetwork: true },
+      algo: { address: "EE6JHRTIIPUY4QYQQRIV673KOMVHO6YX7WP63SCHGOL2TUALGSS5TXM4HY", receivesOnNetwork: true, optedInToUsdc: true },
+      sui: { address: "0xef0dd671e733a1824ccd6c621b929bae7722d439444e7ff32fe027e80856cd9e", receivesOnNetwork: true },
+      ada: { address: "addr1qy7t77sq8e207dnw3prl59gzc4fkfx2djs6jhsujteq0fd3uhaaqq0j5lumxazz8lg2s932nvjv5m9p490peyhjq7jmq40cup4", receivesOnNetwork: true },
+      night: UNSET, // PLACEHOLDER — UNSET (no address yet)
+      xmr: { address: "41o6ciheheEhDDAtTqiymdFK2kvVPgdFjBNg4dLj3uGULEXiMArhs76TkkZwkdGS6X1xZP5ZBHnBUVG3jpTMtygsBwxkzVT", receivesOnNetwork: true },
+      zec: UNSET, // PLACEHOLDER — UNSET (shielded address only; a transparent t1 address is refused)
     },
   },
 };

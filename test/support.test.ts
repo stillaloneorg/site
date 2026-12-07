@@ -389,9 +389,10 @@ describe("row 28: money surface", () => {
   it("The shipped file is consistent", () => {
     expect(railsProblems(rails, hosts)).toEqual([]);
     for (const entry of values(rails.staging)) expect(entry).toBe(UNSET);
-    for (const entry of Object.values(rails.production.addresses)) expect(entry).toBe(UNSET);
+    expect(rails.production.addresses.night).toBe(UNSET);
+    expect(rails.production.addresses.zec).toBe(UNSET);
     expect(hosts).toEqual({ stripe: ["buy.stripe.com"], patreon: ["patreon.com", "www.patreon.com"], buymeacoffee: ["buymeacoffee.com"] });
-    expect(source.match(/PLACEHOLDER — UNSET/g)).toHaveLength(21);
+    expect(source.match(/PLACEHOLDER — UNSET/g)).toHaveLength(14);
     expect(railsProblems({ staging: allUnset(), production: withRails({ stripe: { url: "https://pay.example/x", donorTypesAmount: true } }) }, hosts))
       .toEqual(["production.stripe: invalid link"]);
     expect(railsProblems({ staging: withRails({ addresses: { btc } }), production: withRails({ addresses: { btc } }) }, hosts))
@@ -400,12 +401,21 @@ describe("row 28: money surface", () => {
       .toEqual(["staging.patreon: must stay UNSET"]);
   });
 
-  it("Production's three links are ready and staging's stay UNSET", () => {
+  it("Production's three links and seven addresses are ready, NIGHT and ZEC are hidden and staging stays empty", () => {
+    const production: Record<string, string> = {
+      btc: "bc1qqxxmjfm08rt62707e225uptr57dhdd85fvhfwz",
+      eth: "0x5e3da484Fc9dE89ebB0730CD40D9Ff4E8f0D9B79",
+      sol: "HE4BwtFUJBuf2XJt3hkXjA1PpHNJr2kPuHbrzrJYFht3",
+      algo: "EE6JHRTIIPUY4QYQQRIV673KOMVHO6YX7WP63SCHGOL2TUALGSS5TXM4HY",
+      sui: "0xef0dd671e733a1824ccd6c621b929bae7722d439444e7ff32fe027e80856cd9e",
+      ada: "addr1qy7t77sq8e207dnw3prl59gzc4fkfx2djs6jhsujteq0fd3uhaaqq0j5lumxazz8lg2s932nvjv5m9p490peyhjq7jmq40cup4",
+      xmr: "41o6ciheheEhDDAtTqiymdFK2kvVPgdFjBNg4dLj3uGULEXiMArhs76TkkZwkdGS6X1xZP5ZBHnBUVG3jpTMtygsBwxkzVT",
+    };
     expect(readyRails(rails.production, hosts)).toEqual({
       stripe: "https://buy.stripe.com/8x228s2qv19t1C0fvMbAs00",
       patreon: "https://www.patreon.com/stillaloneorg",
       buymeacoffee: "https://buymeacoffee.com/stillaloneorg",
-      coins: [],
+      coins: coins.filter(coin => coin.id !== "night" && coin.id !== "zec").map(coin => ({ coin, address: production[coin.id] })),
     });
     expect(readyRails(rails.staging, hosts)).toEqual({ stripe: null, patreon: null, buymeacoffee: null, coins: [] });
     for (const key of ["stripe", "patreon", "buymeacoffee"] as const) expect(rails.staging[key]).toBe(UNSET);
