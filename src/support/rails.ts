@@ -79,7 +79,7 @@ export const rails: { staging: Rails; production: Rails } = {
       ada: { address: "addr1qy7t77sq8e207dnw3prl59gzc4fkfx2djs6jhsujteq0fd3uhaaqq0j5lumxazz8lg2s932nvjv5m9p490peyhjq7jmq40cup4", receivesOnNetwork: true },
       night: UNSET, // PLACEHOLDER — UNSET (no address yet)
       xmr: { address: "41o6ciheheEhDDAtTqiymdFK2kvVPgdFjBNg4dLj3uGULEXiMArhs76TkkZwkdGS6X1xZP5ZBHnBUVG3jpTMtygsBwxkzVT", receivesOnNetwork: true },
-      zec: UNSET, // PLACEHOLDER — UNSET (shielded address only; a transparent t1 address is refused)
+      zec: { address: "u1zugunvt85twh65d4jqw7jekr85jr6jezxcsxyz3f3vwh0mgtzh3jpel7m3tkaquj520yu27vww2zcc8xs47h02dtsudqne3jcpv8tt9hvafez5hmudeuz7qs0ha8tzcrzyhnz964qx0572h5vfptpfye8a3ug2sxpkcz329nugzuknzd", receivesOnNetwork: true, noTransparentReceiver: true },
     },
   },
 };
