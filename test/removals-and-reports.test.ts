@@ -73,7 +73,7 @@ async function offeredScan() {
       .bind(99 + i, lease + ":ended", lease, collection, document,
         JSON.stringify({ texts: object, pages: { [page]: digest } }), agent).run();
     const reading = await recordReading(db, { page, agent, attempt: lease + ":" + page, at: 99 + i,
-      result: "passed_checks", comparison: i ? { reading: first, items: compare(readings[0], readings[1]).open } : undefined });
+      result: "passed_checks", comparison: i ? { reading: first, items: compare(readings[0], readings[1]).open, rule: "layout-2" } : undefined });
     first = reading.id;
   }
   await thirdChecked(page);

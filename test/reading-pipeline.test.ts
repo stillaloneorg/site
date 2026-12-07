@@ -2,6 +2,9 @@ import { createExecutionContext, createScheduledController, waitOnExecutionConte
 import { describe, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import { agreedText, align, compare, excluded, normalize, rule, script, tokens, W, type Choice, type Item, type Token } from "../src/desk/compare";
+import * as layout2 from "../src/desk/compare";
+import * as layout3 from "../src/desk/layout-3";
+import { current } from "../src/desk/rules";
 import { queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
@@ -622,8 +625,8 @@ it("A neither decision opens a replacement and keeps the passage waiting", async
   const [e4] = await rows(`SELECT id, n, detail FROM events
     WHERE kind = 'items' AND action = 'compared' AND idem_key = 'comparison:p1:a2'`);
   expect(e4.n).toBe(1);
-  expect(rule).toBe("layout-2");
-  expect(JSON.parse(String(e4.detail))).toEqual({ rule, a: a.id, b: b.id });
+  expect(current.rule).toBe("layout-3");
+  expect(JSON.parse(String(e4.detail))).toEqual({ rule: current.rule, a: a.id, b: b.id });
 
   const lines = "SELECT id, status, unit, collection, comparison, a_start, a_end, b_start, b_end FROM lines ORDER BY status";
   const passage = { unit: "p1", collection: "archive", comparison: e4.id, ...item };
@@ -754,7 +757,7 @@ async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof rea
     expect(events).toHaveLength(1);
     const [e4] = events;
     expect(e4.n).toBe(expected.length);
-    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-2", a, b });
+    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-3", a, b });
     const { results: lines } = await db.prepare(`SELECT id, status, comparison, a_start, a_end, b_start, b_end
       FROM lines WHERE unit = ? ORDER BY id`).bind(page).all<Item & { id: string; status: string; comparison: number }>();
     expect(lines).toHaveLength(expected.length);
@@ -766,7 +769,7 @@ async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof rea
       expect(decoder.decode(encoder.encode(rawB.text).slice(line.b_start, line.b_end))).toBe(right);
     }
     // D-7 only persists open spans. Recompute automatic B choices from the two stored originals.
-    const { fromB } = compare(rawA.text, rawB.text);
+    const { fromB } = layout3.compare(rawA.text, rawB.text);
     expect(fromB).toHaveLength(example.fromB ?? 0);
     expect(agreedText(rawA.text, rawB.text, [
       ...lines.map((span): Choice => ({ span, side: example.choose ?? "A" })),
@@ -856,6 +859,31 @@ const comparisons: { title: string; pages: PageCase[] }[] = [
     title: "A layout difference that comes with a different word goes to a person",
     pages: [{ a: "Intelligence Office\n61st Troop", b: "Intelligence Officer 61st Troop",
       spans: [[12, 20, 12, 21, " Office\n", " Officer "]] }],
+  }, {
+    title: "A doubt mark on text both readings agree on settles to the marked side",
+    pages: [{ a: "I am here\n24 333487.\nfiled 2[?1?] May", b: "I [?am?] here\n24 [?333487?].\nfiled [?21?] May",
+      fromB: 3, agreed: "I [?am?] here\n24 [?333487?].\nfiled [?21?] May" }],
+  }, {
+    title: "Neither the doubt test nor the glyph fold settles a different letter, digit or case, or doubts that only overlap",
+    pages: [{ a: "[?Smith?] signed\nform 24 [?333487?]\n[?Sighting?] seen\n[?Smi?]th wrote\nArnold’s – 1952",
+      b: "Smyth signed\nform 24 333489\nsighting seen\nSm[?ith?] wrote\nArnald's - 1953",
+      spans: [[0, 10, 0, 6, "[?Smith?] ", "Smyth "], [24, 35, 20, 27, " [?333487?]", " 333489"],
+        [36, 49, 28, 37, "[?Sighting?] ", "sighting "], [54, 64, 42, 52, "[?Smi?]th ", "Sm[?ith?] "],
+        [70, 89, 58, 73, "Arnold’s – 1952", "Arnald's - 1953"]] }],
+  }, {
+    title: "Quote, dash, bullet and arrow differences settle with the first reading's text",
+    pages: [{ a: "Arnold’s report — 3 lights\n• Item one\nA -> B\n[handwritten: – only of lights]",
+      b: "Arnold's report - 3 lights\n· Item one\nA → B\n[handwritten: - only of lights]" }],
+  }, {
+    title: "⊕, ◑ and other symbols never fold",
+    pages: [{ a: "Mark ⊕ here\nPhase ◑ seen\nStar ★ one", b: "Mark ● here\nPhase ● seen\nStar * one",
+      spans: [[4, 9, 4, 9, " ⊕ ", " ● "], [19, 24, 19, 24, " ◑ ", " ● "], [33, 38, 33, 36, " ★ ", " * "]] }],
+  }, {
+    title: "The work bound is 4,000,000",
+    pages: [500, 700].map(capitals => {
+      const a = Array(1500).fill("a").join(" "), b = [...Array(capitals).fill("A"), ...Array(1500 - capitals).fill("a")].join(" ");
+      return capitals === 500 ? { a, b } : { a, b, spans: [[0, bytes(a), 0, bytes(b), a, b] as ExpectedSpan] };
+    }),
   },
 ];
 
@@ -1445,5 +1473,39 @@ describe("compare", () => {
     const alone = item(0, 0, 2, bytes(one) - 2);
     expect(align(" \n", one)).toEqual([alone]);
     expect(compare(" \n", one)).toEqual({ open: [alone], fromB: [] });
+  });
+});
+
+describe("layout-3", () => {
+  const settled = { open: [], fromB: [] };
+
+  it("The fold is for comparison only: spans count raw bytes and the agreed text keeps raw glyphs", () => {
+    expect(layout3.compare("-> cat", "→ dog")).toEqual({ open: [item(2, 6, 3, 7)], fromB: [] });
+    expect(layout3.compare("RE—\nPORT", "REPORT")).toEqual(settled);
+    expect(layout3.agreedText("RE—\nPORT", "REPORT", [])).toBe("RE—\nPORT");
+    expect(layout2.compare("RE—\nPORT", "REPORT").open).toHaveLength(1);
+  });
+
+  it("Exclusions read the folded text", () => {
+    expect(layout3.compare("A⋅", "a•")).toEqual(settled);
+    expect(layout3.compare("A➜", "a➜")).toEqual({ open: [item(0, 4, 0, 4)], fromB: [] });
+    expect(layout2.compare("A⋅", "a•").open).toHaveLength(1);
+    expect(layout2.compare("A➜", "a➜")).toEqual(settled);
+  });
+
+  it("A nested doubt lasts until its outer mark closes, and [? must stand in one reading", () => {
+    // Only the nested side doubts c, so it covers the other side and keeps that doubt in either order.
+    expect(layout3.compare("[?ab?]c", "[?a[?b?]c?]")).toEqual({ open: [], fromB: [item(0, 7, 0, 11)] });
+    expect(layout3.compare("[?a[?b?]c?]", "[?ab?]c")).toEqual({ open: [], fromB: [] });
+    // Neither reading holds [?; joining them must not make one.
+    expect(layout3.compare("x[", "?]x[").open).toHaveLength(1);
+  });
+
+  it("Outside the three changes the outcome is layout-2's", () => {
+    const glyphs = /[‘’‚‛“”„‟‐‑‒–—―•∙⋅●◦▪‣·⟶➔➝➞➜⇾⟵⟹]|->|<-|=>/;
+    const cases = comparisons.flatMap(c => c.pages).filter(({ a, b }) => !/\[\?/.test(a + b) && !glyphs.test(a + b)
+      && layout2.script(layout2.tokens(a), layout2.tokens(b)) !== null);
+    expect(cases.length).toBeGreaterThan(10);
+    for (const { a, b } of cases) expect(layout3.compare(a, b), JSON.stringify([a, b])).toEqual(layout2.compare(a, b));
   });
 });

@@ -1,7 +1,9 @@
 import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 import { hash, randomId } from "../src/accounts/session";
-import { compare, type Item } from "../src/desk/compare";
+import * as layout2 from "../src/desk/compare";
+import { type Item } from "../src/desk/compare";
+import { type Rule } from "../src/desk/rules";
 import { recordReading } from "../src/desk/reading";
 import { app } from "../src/index";
 import { crashTestDummy, db, fileRow, fooFighter, rows, thirdChecked } from "./desk-fixtures";
@@ -49,8 +51,10 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
 
   async function addPage(page: Page, [a, b]: readonly [string, string | null], openCount = 0, at = 100,
     described?: { leases: [string, string]; pages: { page: Page; texts: [string, string] }[];
-      description: Record<string, unknown> | [Record<string, unknown>, Record<string, unknown>] }) {
-    async function read(text: string, agent: string, time: number, comparison?: { reading: number; items: Item[] }) {
+      description: Record<string, unknown> | [Record<string, unknown>, Record<string, unknown>] },
+    // Pages keep layout-2, the rule of the shared archive fixture, unless a test names another.
+    { rule = layout2, third = true }: { rule?: Rule; third?: boolean } = {}) {
+    async function read(text: string, agent: string, time: number, comparison?: { reading: number; items: Item[]; rule: string }) {
       const side = comparison ? 1 : 0, lease = described?.leases[side] ?? randomId(16);
       if (!described || page.page === described.pages[0].page.page) {
         const texts = await Promise.all((described?.pages.map(p => ({ page: p.page.page, text: p.texts[side] }))
@@ -80,11 +84,11 @@ export function translationFixtures(environment: () => Cloudflare.StagingEnv) {
     }
     const first = await read(a, readers[0], at - 1);
     if (b !== null) {
-      const items = compare(a, b).open;
+      const items = rule.compare(a, b).open;
       expect(items).toHaveLength(openCount);
-      await read(b, readers[1], at, { reading: first.id, items });
+      await read(b, readers[1], at, { reading: first.id, items, rule: rule.rule });
     }
-    await thirdChecked(page.page);
+    if (third) await thirdChecked(page.page);
     const lines = await rows("SELECT id, status FROM lines WHERE unit = ? ORDER BY a_start, id", page.page);
     expect(lines.map(l => l.status)).toEqual(Array(openCount).fill("open"));
     return { ...page, lines };

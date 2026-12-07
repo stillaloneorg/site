@@ -28,7 +28,7 @@ function confirmStaging() {
 const desk = new URL("../src/desk/", import.meta.url).href;
 registerHooks({
   resolve(specifier, context, next) {
-    if (context.parentURL?.startsWith(desk) && /^\.\/\w+$/.test(specifier)) specifier += ".ts";
+    if (context.parentURL?.startsWith(desk) && /^\.\/[\w-]+$/.test(specifier)) specifier += ".ts";
     return next(specifier, context);
   },
 });
@@ -88,7 +88,8 @@ async function run(db: D1Database) {
     ...secondStatements.statements,
     db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, item, n, detail)
       SELECT ?, 'items', 'third_compared', ?, collection, document, id, 0,
-        json_object('rule', 'layout-2', 'a', reading_a, 'b', reading_b, 'c', NULL,
+        json_object('rule', (SELECT c.detail ->> '$.rule' FROM events c WHERE c.kind = 'items' AND c.action = 'compared'
+            AND c.item = units.id), 'a', reading_a, 'b', reading_b, 'c', NULL,
           'settled', json('{}'), 'open', json_array(?)) FROM units WHERE id = ?`).bind(at, thirdKey, line, page),
     db.prepare(`UPDATE lines SET third = (SELECT id FROM events WHERE kind = 'items' AND idem_key = ?)
       WHERE id = ?`).bind(thirdKey, line),

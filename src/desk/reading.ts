@@ -1,5 +1,6 @@
 import { acceptance, pointsPerUnit } from "./accept";
-import { rule, type Item } from "./compare";
+import { type Item } from "./compare";
+import { current } from "./rules";
 import { effectiveTeam } from "./people";
 import { write } from "./write";
 
@@ -40,7 +41,8 @@ type Reading = {
   attempt: string;
   agent: string;
   result: "passed_checks" | "failed_checks" | "failed_test" | "rejected";
-  comparison?: { reading: number; items: Item[] };
+  // rule: the rule that made items, the current one unless a fixture says otherwise.
+  comparison?: { reading: number; items: Item[]; rule?: string };
   at?: number;
 };
 
@@ -89,7 +91,7 @@ export function readingStatements(db: D1Database, { page, attempt, agent, result
       db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, item, n, detail)
         SELECT at, 'items', 'compared', ?, collection, document, item, ?, json_object('rule', ?, 'a', ?, 'b', id)
         FROM events WHERE kind = 'work' AND idem_key = ?`)
-        .bind(comparisonKey, comparison.items.length, rule, comparison.reading, key),
+        .bind(comparisonKey, comparison.items.length, comparison.rule ?? current.rule, comparison.reading, key),
       db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, a_start, a_end, b_start, b_end)
         SELECT ? || ':' || (j.key + 1), e.item, 'open', e.at, e.collection, e.id,
           json_extract(j.value, '$.a_start'), json_extract(j.value, '$.a_end'),

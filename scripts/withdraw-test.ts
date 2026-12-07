@@ -297,6 +297,28 @@ test("W3 whole document and every-page selection delete every document file", ()
   }
 });
 
+test("W20 each page is rebuilt with the rule its audit names", () => {
+  const withRules = (rules: string[]) => {
+    const files = archiveFiles(), audit = JSON.parse(files["d001.audit.json"].toString());
+    audit.pages.forEach((page: { rule: string }, i: number) => { page.rule = rules[i]; });
+    files["d001.audit.json"] = Buffer.from(json(audit));
+    return files;
+  };
+  const mixed = buildWithdrawal(withRules(["layout-2", "layout-3", "layout-3"]), "pages", ["p002"], 2, date);
+  assert.deepEqual(JSON.parse(mixed.files["d001.audit.json"]!.toString()).pages.map((p: any) => p.rule), ["layout-2", "layout-3"]);
+  // p002 under layout-3: the second reading doubts "meio", which layout-3 settles to that reading with no
+  // choice and layout-2 would leave open, so rebuilding it under layout-2 would throw.
+  const files = withRules(["layout-2", "layout-3", "layout-3"]), audit = JSON.parse(files["d001.audit.json"].toString());
+  const doubted = "Página do [?meio?]\n";
+  files["d001.raw-2.md"] = Buffer.from(files["d001.raw-2.md"].toString().replace("=== p002 ===\nPágina do meio\n", "=== p002 ===\n" + doubted));
+  audit.pages[1].raw[1] = { ...audit.pages[1].raw[1], bytes: Buffer.byteLength(doubted), sha256: hash(doubted) };
+  files["d001.audit.json"] = Buffer.from(json(audit));
+  files["d001.md"] = Buffer.from(files["d001.md"].toString().replace("Página do meio  <!-- l1 -->", "Página do [?meio?]  <!-- l1 -->"));
+  const kept = buildWithdrawal(files, "pages", ["p003"], 2, date);
+  assert.ok(kept.files["d001.md"]!.toString().includes("=== p002 ===\nPágina do [?meio?]  <!-- l1 -->\n"));
+  assert.throws(() => buildWithdrawal(withRules(["layout-2", "layout-9", "layout-2"]), "pages", ["p002"], 2, date));
+});
+
 // mutation: drop .description.md from the withdrawn suffixes.
 test("W18 a whole-document withdrawal deletes its description file", () => {
   const files = { ...archiveFiles(), "d001.description.md": Buffer.from("Invented description\n") };

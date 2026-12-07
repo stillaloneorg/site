@@ -1,8 +1,8 @@
-import { agreedText, compare } from "../desk/compare";
+import { ruleNamed } from "../desk/rules";
 
 type Reader = { owner: string; family: string; model: string };
 type Choice = { a: [number, number]; b: [number, number]; answer: "a" | "b" | "text"; text?: string; by?: string; reader?: string };
-type AuditPage = { page: string; raw: { reader: string; bytes: number }[]; choices: Choice[] };
+type AuditPage = { page: string; rule: string; raw: { reader: string; bytes: number }[]; choices: Choice[] };
 type Flag = { id: string; lines: [number, number]; question?: string; answer?: "a" | "b" | "arbiter" | "text";
   a?: string; b?: string; arbiter?: string; text?: string; by?: string; reader?: string;
   check?: { reader: string; answer: "cannot_tell"; reason: string } };
@@ -64,6 +64,7 @@ export function readingComparisons(audit: Audit, files: Record<string, string>, 
         return decoder.decode(body.subarray(start, end));
       });
       const bytes = texts.map(text => encoder.encode(text));
+      const { compare, agreedText } = ruleNamed(page.rule);
       const automatic = compare(texts[0], texts[1]).fromB.map(span => ({ span, side: "B" as const }));
       for (const choice of page.choices) {
         const spans = [choice.a, choice.b];

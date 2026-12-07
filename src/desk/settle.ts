@@ -1,9 +1,11 @@
 import { hash, reviewDocument } from "../accounts/session";
-import { settledText, type Closed, type Item } from "./compare";
+import { type Closed, type Item } from "./compare";
+import { settledText } from "./rules";
 import { readable } from "./leases";
 import { eligible } from "./reading";
 
-export { settledText, type Closed } from "./compare";
+export { type Closed } from "./compare";
+export { settledText } from "./rules";
 
 export type Side = { before: string; span: string; after: string };
 export type OfferedLine = {

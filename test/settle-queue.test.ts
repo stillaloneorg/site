@@ -60,7 +60,7 @@ async function addPage(n: number, [a, b]: readonly [string, string | null], open
     scan_use, scan_sha256, text_use, holder_url) VALUES (?, ?, ?, ?, ?, 'not_started', 0, 0, ?, ?, 'publish', ?)`)
     .bind(page, collection, document, file, n, holder ? "holder_link" : "shown", holder ? null : sha, holder || null).run();
 
-  async function read(text: string, reader: string, time: number, comparison?: { reading: number; items: Item[] }) {
+  async function read(text: string, reader: string, time: number, comparison?: { reading: number; items: Item[]; rule: string }) {
     const lease = randomId(16), digest = await hash(text);
     const json = JSON.stringify([{ page, text, sha256: digest }]);
     const object = `attempts/${lease}-${await hash(json)}.json`;
@@ -74,7 +74,7 @@ async function addPage(n: number, [a, b]: readonly [string, string | null], open
   if (b !== null) {
     const items = compare(a, b).open;
     expect(items).toHaveLength(openCount);
-    await read(b, agents[1], at, { reading: first.id, items });
+    await read(b, agents[1], at, { reading: first.id, items, rule: "layout-2" });
   }
   await thirdChecked(page);
   const lines = await pageLines(page);

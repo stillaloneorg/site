@@ -40,10 +40,10 @@ describe("Document page", () => {
       "d001.audit.json": JSON.stringify({ format: 1, document, revision: 1, language: "pt",
         readers: { r1: { owner: "reed", family: "claude", model: "invented-a" }, r2: { owner: "former volunteer", family: "gpt", model: "invented-b" },
           r3: { owner: "moss", family: "gemini", model: "invented-c" } },
-        pages: [{ page: "p001", raw: [{ reader: "r1", bytes: byte(rawA) }, { reader: "r2", bytes: byte(rawB) }],
+        pages: [{ page: "p001", rule: "layout-2", raw: [{ reader: "r1", bytes: byte(rawA) }, { reader: "r2", bytes: byte(rawB) }],
           choices: [{ a: [byte(rawA.slice(0, rawA.indexOf("café"))), byte(rawA.slice(0, rawA.indexOf("last")))],
             b: [byte(rawB.slice(0, rawB.indexOf("café"))), byte(rawB.slice(0, rawB.indexOf("last")))], answer: "text", text: "café kept\nnext", by: "linen" }] },
-        { page: "p002", raw: [{ reader: "r2", bytes: 0 }, { reader: "r1", bytes: 0 }], choices: [] }],
+        { page: "p002", rule: "layout-2", raw: [{ reader: "r2", bytes: 0 }, { reader: "r1", bytes: 0 }], choices: [] }],
         settlers: ["linen"], deciders: ["willow"], english: { translators: ["r1", "r2"], arbiter: "r3",
           blocks: [{ id: file + "/p001/l1", lines: [1, 4], question: "Which wording?", answer: "text", text: "Kept wording.", by: "willow" }] } }),
     };

@@ -60,7 +60,8 @@ export async function thirdChecked(unit = "p1") {
   await db.batch([
     db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, document, item, n, detail)
       SELECT u.changed_at, 'items', 'third_compared', 'third-fixture:' || u.id, u.collection, u.document, u.id, 0,
-        json_object('rule', 'layout-2', 'a', u.reading_a, 'b', u.reading_b, 'c', NULL,
+        json_object('rule', (SELECT c.detail ->> '$.rule' FROM events c WHERE c.kind = 'items' AND c.action = 'compared'
+            AND c.item = u.id ORDER BY c.id DESC LIMIT 1), 'a', u.reading_a, 'b', u.reading_b, 'c', NULL,
           'settled', json('{}'), 'open', json((SELECT json_group_array(id) FROM lines WHERE unit = u.id AND status = 'open')))
       FROM units u WHERE u.id = ? AND EXISTS (SELECT 1 FROM lines WHERE unit = u.id AND status = 'open' AND third IS NULL)`)
       .bind(unit),

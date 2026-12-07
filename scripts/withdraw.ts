@@ -5,8 +5,19 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { settledText, type Closed } from "../src/desk/compare.ts";
+import { registerHooks } from "node:module";
+import type { Closed } from "../src/desk/compare.ts";
 import { validatePageList, type PageList } from "../src/registry/validate.ts";
+
+// The Worker bundler resolves the desk's extensionless imports. Node 24 needs their .ts suffix.
+const desk = new URL("../src/desk/", import.meta.url).href;
+registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.startsWith(desk) && /^\.\/[\w-]+$/.test(specifier)) specifier += ".ts";
+    return next(specifier, context);
+  },
+});
+const { settledText } = await import("../src/desk/rules.ts");
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const targets = {

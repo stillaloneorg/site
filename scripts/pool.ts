@@ -27,7 +27,7 @@ const targets = {
 const desk = new URL("../src/desk/", import.meta.url).href;
 registerHooks({
   resolve(specifier, context, next) {
-    if (context.parentURL?.startsWith(desk) && /^\.\/\w+$/.test(specifier)) specifier += ".ts";
+    if (context.parentURL?.startsWith(desk) && /^\.\/[\w-]+$/.test(specifier)) specifier += ".ts";
     return next(specifier, context);
   },
 });
