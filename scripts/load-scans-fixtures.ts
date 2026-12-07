@@ -34,33 +34,51 @@ export function sha256(bytes: Buffer | string) {
 
 // Each numbered gray image is different; matching numbers extract byte-identically.
 export function fixturePdf(images: (number | "jpeg")[] = ["jpeg", 127], drawing = "") {
-  const parts = [Buffer.from("%PDF-1.4\n")];
-  const offsets = [0];
-  let length = parts[0].length;
-  function object(body: string | Buffer) {
-    offsets.push(length);
-    const part = Buffer.concat([Buffer.from(`${offsets.length - 1} 0 obj\n`), Buffer.from(body), Buffer.from("\nendobj\n")]);
-    parts.push(part);
-    length += part.length;
-  }
-  function stream(dictionary: string, bytes: Buffer) {
-    object(Buffer.concat([Buffer.from(`<< ${dictionary} /Length ${bytes.length} >>\nstream\n`), bytes, Buffer.from("\nendstream")]));
-  }
-  object("<< /Type /Catalog /Pages 2 0 R >>");
-  object(`<< /Type /Pages /Kids [${images.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] /Count ${images.length} >>`);
+  const objects: (string | Buffer)[] = ["<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${images.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] /Count ${images.length} >>`];
   const font = 3 + images.length * 3;
   for (const [i, image] of images.entries()) {
     const page = 3 + i * 3;
-    object(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 8 8] /Contents ${page + 1} 0 R /Resources << /XObject << /Im ${page + 2} 0 R >> /Font << /F1 ${font} 0 R >> >> >>`);
-    stream("", Buffer.from("q 8 0 0 8 0 0 cm /Im Do Q\n" + drawing));
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 8 8] /Contents ${page + 1} 0 R /Resources << /XObject << /Im ${page + 2} 0 R >> /Font << /F1 ${font} 0 R >> >> >>`);
+    objects.push(stream("", Buffer.from("q 8 0 0 8 0 0 cm /Im Do Q\n" + drawing)));
     const dictionary = "/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8";
-    stream(dictionary + (image === "jpeg" ? " /Filter /DCTDecode" : " /Filter /FlateDecode"),
-      image === "jpeg" ? jpeg : deflateSync(Buffer.alloc(64, image)));
+    objects.push(stream(dictionary + (image === "jpeg" ? " /Filter /DCTDecode" : " /Filter /FlateDecode"),
+      image === "jpeg" ? jpeg : deflateSync(Buffer.alloc(64, image))));
   }
-  object("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-  const entries = offsets.slice(1).map(offset => String(offset).padStart(10, "0") + " 00000 n \n").join("");
-  parts.push(Buffer.from(`xref\n0 ${offsets.length}\n0000000000 65535 f \n${entries}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${length}\n%%EOF\n`));
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  return pdfFile(objects);
+}
+function stream(dictionary: string, bytes: Buffer) {
+  return Buffer.concat([Buffer.from(`<< ${dictionary} /Length ${bytes.length} >>\nstream\n`), bytes, Buffer.from("\nendstream")]);
+}
+function pdfFile(objects: (string | Buffer)[]) {
+  const parts = [Buffer.from("%PDF-1.4\n")], offsets: number[] = [];
+  let length = parts[0].length;
+  for (const [i, body] of objects.entries()) {
+    offsets.push(length);
+    const part = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), Buffer.from(body), Buffer.from("\nendobj\n")]);
+    parts.push(part);
+    length += part.length;
+  }
+  const entries = offsets.map(offset => String(offset).padStart(10, "0") + " 00000 n \n").join("");
+  parts.push(Buffer.from(`xref\n0 ${offsets.length + 1}\n0000000000 65535 f \n${entries}trailer\n<< /Size ${offsets.length + 1} /Root 1 0 R >>\nstartxref\n${length}\n%%EOF\n`));
   return Buffer.concat(parts);
+}
+// A white 1×1 inline image stretched by the matrix, as on Forsvaret's pages.
+export const white = (matrix: string) => `q ${matrix} cm BI /CS /G /W 1 /H 1 /BPC 8 ID \xff EI Q `;
+// One page of `box` points with an all-white stencil /M of `mask` pixels (CCITT G4: one 1 bit per row, then the end of block),
+// or a Flate one, or damaged CCITT bytes (white samples paint nothing; `ink` inverts them), and the JPEG fixture as /J. `content` places them; it is written as Latin-1 for the inline image byte.
+export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask = [16, 8], flate = false, damaged = false, ink = false } = {}) {
+  const [width, height] = mask;
+  const bits = "1".repeat(height) + "000000000001".repeat(2), g4 = Buffer.alloc(Math.ceil(bits.length / 8));
+  for (let i = 0; i < bits.length; i++) if (bits[i] === "1") g4[i >> 3] |= 128 >> (i & 7);
+  const encoded = flate ? ` /Filter /FlateDecode` : ` /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns ${width} /Rows ${height} >>`;
+  return pdfFile(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box.join(" ")}] /Rotate ${rotate} /Contents 4 0 R /Resources << /XObject << /M 5 0 R /J 6 0 R >> >> >>`,
+    stream("", Buffer.from(content, "latin1")),
+    stream(`/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ImageMask true /BitsPerComponent 1${ink ? " /Decode [1 0]" : ""}${encoded}`,
+      flate ? deflateSync(Buffer.alloc(Math.ceil(width / 8) * height, 255)) : damaged ? Buffer.alloc(g4.length, 0x0f) : g4),
+    stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", jpeg)]);
 }
 
 export type Stored = { body: Buffer; hash: string; contentType: string; holderHash?: string };

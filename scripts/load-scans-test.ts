@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { parse, stringify } from "yaml";
 import { effectivePage, validatePageList } from "../src/registry/validate.ts";
 import { editDatabase, file, fixture, fixturePdf, header, jpeg, listPath, objectPrefix, pageList, ready,
-  readyDatabase, root, sha256, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
+  readyDatabase, root, sha256, stencilPdf, white, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
+import { visibleDrawing } from "./load-scans.ts";
 
 test("A production apply with a shown page asks for the production credential only", async t => {
   const f = await fixture(t, "production", "sample-collection");
@@ -650,6 +651,110 @@ test("A box drawn over the image", async t => {
   ok(checked);
   assert.doesNotMatch(checked.stdout, /^flagged /m);
   assert.ok(f.objects.has(f.key("checked")));
+});
+
+// Forsvaret's layout on a 144 x 288 pt page: a white 1×1 image, then the black stencil, both turned a quarter.
+const turned = "0 288 -144 0 144 0", stencilPage = white(turned) + `0 g q ${turned} cm /M Do Q `;
+function pngSize(body: Buffer) { return [body.readUInt32BE(16), body.readUInt32BE(20)]; }
+
+test("A Forsvaret stencil page loads black on white and upright", async t => {
+  const f = await fixture(t);
+  const row = { file: "dk", source: f.source("dk.pdf", readFileSync(join(root, "test/fixtures/scans/dk-forsvaret-del-2-p10.pdf"))), pages: 1 };
+  const dry = await f.batch([row]);
+  f.cleanDryRun("");
+  ok(dry);
+  assert.doesNotMatch(dry.stdout, /^flagged /m);
+  ok(await f.batch([row], ["--apply"]));
+  const stored = f.objects.get(f.key("dk"))!;
+  assert.equal(stored.contentType, "image/png");
+  assert.equal(f.list("dk").pages[0].sha256, sha256(stored.body));
+  assert.ok(f.objects.has(f.key("dk") + ".page") && f.objects.has(f.key("dk") + ".small"));
+  const sharp = createRequire(createRequire(import.meta.url).resolve("wrangler"))("sharp");
+  const { data, info } = await sharp(stored.body).greyscale().raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height], [2482, 3510]);
+  const ink = (x: number, y: number) => {
+    let black = 0;
+    for (let row = y; row < y + 32; row++) for (let column = x; column < x + 32; column++) if (data[row * info.width + column] < 128) black++;
+    return black;
+  };
+  assert.ok(ink(1280, 544) > 100, "ink near the top");
+  assert.equal(ink(1170, 2934), 0, "white at the opposite position");
+  f.commit();
+  f.requests.length = 0;
+  ok(await f.batch([row], ["--apply"]));
+  assert.equal(f.requests.some(r => r.startsWith("PUT ")), false);
+});
+
+test("Turned, rotated and lone stencils are stored at the mask's resolution along the displayed page", async t => {
+  const f = await fixture(t);
+  const cases = [
+    ["turned-90", stencilPage, {}, [8, 16]],
+    ["turned-270", white("0 -288 144 0 0 288") + "0 g q 0 -288 144 0 0 288 cm /M Do Q", {}, [8, 16]],
+    ["rotate-90", white("144 0 0 288 0 0") + "0 g q 144 0 0 288 0 0 cm /M Do Q", { rotate: 90, mask: [8, 16] }, [16, 8]],
+    ["turned-rotate-90", stencilPage, { rotate: 90 }, [16, 8]],
+    ["lone", `0 g q ${turned} cm /M Do Q`, {}, [8, 16]],
+    // 8 x 16 samples on one inch: 8 and 16 ppi, so the page renders at 16 ppi.
+    ["lone-half", "0 g q 72 0 0 72 36 108 cm /M Do Q", { mask: [8, 16], ink: true }, [32, 64]],
+  ] as const;
+  const result = await f.batch(cases.map(([name, content, options]) => ({ file: name, source: f.source(name + ".pdf", stencilPdf(content, options)), pages: 1 })), ["--apply"]);
+  ok(result);
+  assert.doesNotMatch(result.stdout, /^flagged /m);
+  for (const [name, , , size] of cases) assert.deepEqual(pngSize(f.objects.get(f.key(name))!.body), size, name);
+  // The stencil paints one colour inside its inch and the margin stays white.
+  const sharp = createRequire(createRequire(import.meta.url).resolve("wrangler"))("sharp");
+  const { data } = await sharp(f.objects.get(f.key("lone-half"))!.body).greyscale().raw().toBuffer({ resolveWithObject: true });
+  assert.equal(data[0], 255, "margin");
+  assert.notEqual(data[32 * 32 + 16], 255, "inside the stencil");
+});
+
+test("Other stencil layouts stay refused with today's messages", async t => {
+  const f = await fixture(t);
+  for (const [name, content, options, reason] of [
+    ["lone-large", "0 g q 0 576 -288 0 288 0 cm /M Do Q", {}, "unsupported stencil encoding ccitt"],
+    ["half-with-fill", white("144 0 0 288 0 0") + "0 g q 0 144 -72 0 72 0 cm /M Do Q", {}, "multiple embedded images"],
+    ["flate", white(turned) + `0 g q ${turned} cm /M Do Q`, { flate: true }, "image does not cover its page within 3%"],
+    ["beside-jpeg", `0 g q ${turned} cm /M Do Q q 144 0 0 288 0 0 cm /J Do Q`, {}, "unsupported stencil encoding ccitt"],
+    ["turned-jpeg", `q ${turned} cm /J Do Q`, {}, "image does not cover its page within 3%"],
+    ["late-fill", `0 g q ${turned} cm /M Do Q ` + white(turned), {}, "unsupported stencil encoding ccitt"],
+    ["damaged", stencilPage, { damaged: true }, "pdftoppm reported an error rendering the stencil: Syntax Error \\(\\d+\\): CCITTFax row is wrong length \\(\\d+\\)"],
+  ] as const) {
+    refused(f, await f.batch([{ file: name, source: f.source(name + ".pdf", stencilPdf(content, options)), pages: 1 }]), name, new RegExp(`^row 1 \\(${name}\\): page 1: ${reason}\\n$`));
+  }
+});
+
+test("Extra drawing on a stencil page is flagged", async t => {
+  const f = await fixture(t);
+  const row = { file: "boxed", source: f.source("boxed.pdf", stencilPdf(stencilPage + "0 0 10 10 re f")), pages: 1 };
+  line(await f.batch([row]), "flagged boxed p1");
+  refused(f, await f.batch([row], ["--apply"]), "boxed", /^row 1 \(boxed\): page 1 is flagged by the render check\n$/);
+  ok(await f.batch([{ ...row, checked: "1" }], ["--apply"]));
+  assert.ok(f.objects.has(f.key("boxed")));
+  // A CCITT stencil cannot carry drawing inside its mask, so the real page's SVG is edited.
+  execFileSync("pdftocairo", ["-svg", join(root, "test/fixtures/scans/dk-forsvaret-del-2-p10.pdf"), join(f.dir, "dk.svg")]);
+  const svg = readFileSync(join(f.dir, "dk.svg"), "utf8"), stencil = { width: 3510, height: 2482, fill: true, render: [] };
+  assert.equal(visibleDrawing(svg, stencil), false);
+  assert.equal(visibleDrawing(svg), true, "without the stencil rule the page is flagged, as before");
+  assert.equal(visibleDrawing(svg.replace("</mask>", '<path d="M 0 0 L 9 9 Z"/></mask>'), stencil), true);
+  assert.equal(visibleDrawing(svg, { ...stencil, fill: false }), true);
+  const fill = /<rect [^>]*\/>/.exec(svg)![0];
+  for (const [label, edited] of [
+    ["masked path", svg.replace(fill, '<path d="M 0 0 L 9 9 Z"/>')],
+    ["second mask", svg.replace('<g mask="url(#mask-0)">', '<g mask="url(#mask-9)"><g mask="url(#mask-0)">').replace(fill, fill + "</g>")],
+    ["other use", svg.replace("</svg>", '<use xlink:href="#group-1"/></svg>')],
+    ["mask inside the mask", svg.replace('<g filter="url(#filter-remove-color)">', '<g filter="url(#filter-remove-color)" mask="url(#mask-9)">')],
+  ]) assert.equal(visibleDrawing(edited, stencil), true, label);
+});
+
+test("A page that is not shown is not refused for its images", async t => {
+  const f = await fixture(t);
+  writeFileSync(join(f.dir, "a.pdf"), fixturePdf(["jpeg"]));
+  writeFileSync(join(f.dir, "b.pdf"), stencilPdf(`q ${turned} cm /J Do Q`));
+  execFileSync("pdfunite", [join(f.dir, "a.pdf"), join(f.dir, "b.pdf"), join(f.dir, "mixed.pdf")]);
+  const row = { file: "mixed", source: join(f.dir, "mixed.pdf"), pages: 2 };
+  refused(f, await f.batch([row]), "mixed", /^row 1 \(mixed\): page 2: image does not cover its page within 3%\n$/);
+  ok(await f.batch([{ ...row, held: "2" }], ["--apply"]));
+  assert.ok(f.objects.has(f.key("mixed", 1)));
+  assert.equal(f.objects.has(f.key("mixed", 2)), false);
 });
 
 test("Stroked paths and visible glyphs flag while invisible OCR and plain images pass", async t => {

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { parseDocument, Scalar } from "yaml";
 import { effectivePage, validatePageList, type PageList, type PageEntry } from "../src/registry/validate.ts";
 import { ACCOUNT_ID, LoaderError, endpointOverride, fail, pageId, runCopies, safeFetch, sha256, stagingClient, scansClient,
   productionProbes, originalsClient, readCatalogue, readFetchRecords, readCopiesRecord, type Client } from "./blue-book.ts";
-export { LoaderError, stagingClient };
+export { LoaderError, stagingClient, visibleDrawing };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 type Environment = "staging" | "production";
@@ -238,7 +238,7 @@ function prepareLists(options: Options, rows: Row[]) {
     const shown = count ? list.pages.some(entry => effectivePage(list, entry).scan === "shown") : list.scan === "shown";
     if (!shown && !row.pages) fail("Link-only files require a pages count");
     if (shown && options.inventory && !row.source) fail("Shown inventory pages require a local source");
-    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], yaml: "", pdf: undefined as string | undefined };
+    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
   }));
 }
 type Plan = ReturnType<typeof prepareLists>[number];
@@ -247,53 +247,88 @@ function poppler(command: string, args: string[]) {
   try { return execFileSync(command, args, { encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 }); }
   catch { fail(`${command} could not inspect the source`); }
 }
-function inspectImages(pdf: string) {
+type Stencil = { width: number; height: number; fill: boolean; render: string[] };
+type PageScan = { name: string } | Stencil;
+// Whole-file problems stop at once; each page gets its scan or the refusal, raised only for a shown page (readSource).
+function inspectImages(pdf: string): (PageScan | LoaderError)[] {
   const info = poppler("pdfinfo", ["-f", "1", "-l", "2147483647", pdf]);
   const count = Number(/^Pages:\s+(\d+)$/m.exec(info)?.[1]);
   if (!Number.isSafeInteger(count) || count < 1) fail("page 1: no valid PDF page count");
   const sizes = new Map<number, [number, number]>();
   for (const match of info.matchAll(/^Page\s+(\d+) size:\s+([\d.]+) x ([\d.]+) pts/gm)) sizes.set(Number(match[1]), [Number(match[2]), Number(match[3])]);
-  const images = new Map<number, { name: string; object: string }>();
+  const rows = new Map<number, string[][]>();
   for (const line of poppler("pdfimages", ["-list", pdf]).trimEnd().split("\n").slice(2)) {
-    const columns = line.trim().split(/\s+/);
-    const [pageString, number, type, width, height, , , , encoding] = columns;
-    const page = Number(pageString);
-    if (!Number.isInteger(page) || page < 1 || page > count) fail(`page ${pageString}: outside 1..${count}`);
-    // A second placement of the same embedded stream is caught by the render check.
-    const object = columns.slice(10, 12).join(" ");
-    if (images.has(page) && images.get(page)!.object !== object) fail(`page ${page}: multiple embedded images`);
-    if (type !== "image" || !["jpeg", "image", "ccitt"].includes(encoding)) fail(`page ${page}: unsupported ${type} encoding ${encoding}`);
-    if (images.has(page)) continue;
-    const size = sizes.get(page);
-    if (!size || !size.every(n => n > 0)) fail(`page ${page}: missing page size`);
-    const across = Number(width) / Number(columns.at(-4)) * 72, down = Number(height) / Number(columns.at(-3)) * 72;
-    if (!(Math.abs(across - size[0]) <= .03 * size[0] && Math.abs(down - size[1]) <= .03 * size[1])) fail(`page ${page}: image does not cover its page within 3%`);
-    images.set(page, { name: `p-${number.padStart(3, "0")}.${encoding === "jpeg" ? "jpg" : "png"}`, object });
+    const columns = line.trim().split(/\s+/), page = Number(columns[0]);
+    if (!Number.isInteger(page) || page < 1 || page > count) fail(`page ${columns[0]}: outside 1..${count}`);
+    rows.set(page, [...rows.get(page) ?? [], columns]);
   }
   return Array.from({ length: count }, (_, i) => {
-    const image = images.get(i + 1);
-    if (!image) fail(`page ${i + 1}: missing embedded image`);
-    return image.name;
+    try { return inspectPage(i + 1, rows.get(i + 1) ?? [], sizes.get(i + 1)); }
+    catch (error) { if (error instanceof LoaderError) return error; throw error; }
   });
 }
-function visibleDrawing(svg: string) {
-  const stack: string[] = [];
-  let images = 0;
-  // Poppler emits XML, with quoted attributes. Ignore definitions but count their visible image uses.
-  const imageIds = new Set([...svg.matchAll(/<image\b[^>]*\bid=["']([^"']+)["']/g)].map(match => match[1]));
+function inspectPage(page: number, rows: string[][], size: [number, number] | undefined): PageScan {
+  // Extent in points along the image's own axes; a quarter turn shows as the swapped pairing.
+  const extent = (columns: string[]) => [Number(columns[3]) / Number(columns.at(-4)) * 72, Number(columns[4]) / Number(columns.at(-3)) * 72];
+  const covers = ([across, down]: number[], [width, height]: number[]) => Math.abs(across - width) <= .03 * width && Math.abs(down - height) <= .03 * height;
+  const stencil = rows.at(-1), fill = rows.length === 2 && rows[0][2] === "image" && rows[0][3] === "1" && rows[0][4] === "1" && ["jpeg", "image", "ccitt"].includes(rows[0][8]);
+  if (size?.every(n => n > 0) && stencil?.[2] === "stencil" && stencil[8] === "ccitt" && (rows.length === 1 || fill)) {
+    const [width, height] = [Number(stencil[3]), Number(stencil[4])], swapped: [number, number] = [size[1], size[0]];
+    // The pairing must hold for every row, so a near-square page cannot pick one the 1×1 image fails.
+    const turn = ([["direct", size], ["swapped", swapped]] as const).find(([, box]) => rows.every(columns => covers(extent(columns), box)))?.[0];
+    const fits = [size, swapped].some(([w, h]) => extent(stencil)[0] <= 1.03 * w && extent(stencil)[1] <= 1.03 * h);
+    if (turn || (!fill && fits)) {
+      // A covering stencil lands sample for sample at its own size; a smaller one keeps its page at its resolution.
+      const render = turn ? ["-scale-to-x", String(turn === "direct" ? width : height), "-scale-to-y", String(turn === "direct" ? height : width)]
+        : ["-r", String(Math.max(Number(stencil.at(-4)), Number(stencil.at(-3))))];
+      return { width, height, fill, render };
+    }
+  }
+  let image: { name: string; object: string } | undefined;
+  for (const columns of rows) {
+    const [, number, type, width, height, , , , encoding] = columns;
+    // A second placement of the same embedded stream is caught by the render check.
+    const object = columns.slice(10, 12).join(" ");
+    if (image && image.object !== object) fail(`page ${page}: multiple embedded images`);
+    if (type !== "image" || !["jpeg", "image", "ccitt"].includes(encoding)) fail(`page ${page}: unsupported ${type} encoding ${encoding}`);
+    if (image) continue;
+    if (!size || !size.every(n => n > 0)) fail(`page ${page}: missing page size`);
+    if (!covers(extent(columns), size)) fail(`page ${page}: image does not cover its page within 3%`);
+    image = { name: `p-${number.padStart(3, "0")}.${encoding === "jpeg" ? "jpg" : "png"}`, object };
+  }
+  if (!image) fail(`page ${page}: missing embedded image`);
+  return { name: image.name };
+}
+function visibleDrawing(svg: string, stencil?: Stencil) {
+  const stack: { name: string; mask?: string }[] = [];
+  // Poppler emits XML, with quoted attributes. Ignore definitions but list visible drawing in order, and each mask's drawing.
+  const sizes = new Map([...svg.matchAll(/<image\b[^>]*>/g)].map(match => [/\bid=["']([^"']+)["']/.exec(match[0])?.[1],
+    `${/\bwidth=["']([^"']+)["']/.exec(match[0])?.[1]}x${/\bheight=["']([^"']+)["']/.exec(match[0])?.[1]}`]));
+  const drawn: string[] = [], masks = new Map<string, string[]>();
   for (const match of svg.matchAll(/<!--[\s\S]*?-->|<\/?([\w:-]+)\b[^>]*>/g)) {
     const tag = match[0], name = match[1]?.split(":").at(-1);
     if (!name) continue;
     if (tag.startsWith("</")) { stack.pop(); continue; }
-    const hidden = stack.some(parent => ["defs", "symbol", "clipPath", "mask"].includes(parent));
     const href = /\b(?:xlink:)?href=["']([^"']*)["']/.exec(tag)?.[1];
-    if (!hidden) {
-      if (name === "path" || name === "rect" || (name === "use" && href?.startsWith("#glyph"))) return true;
-      if (name === "image" || (name === "use" && href?.startsWith("#") && imageIds.has(href.slice(1)))) images++;
-    }
-    if (!tag.endsWith("/>")) stack.push(name);
+    const item = name === "path" || (name === "use" && href?.startsWith("#glyph")) ? "draw" : name === "rect" ? "rect"
+      : name === "image" ? `image ${sizes.get(/\bid=["']([^"']+)["']/.exec(tag)?.[1]) ?? "?"}`
+      : name === "use" && href?.startsWith("#") && sizes.has(href.slice(1)) ? `image ${sizes.get(href.slice(1))}` : name === "use" ? "use" : null;
+    const mask = stack.findLast(parent => parent.name === "mask")?.mask;
+    const masked = stack.filter(parent => parent.mask !== undefined && parent.name !== "mask").map(parent => parent.mask).join(",");
+    // Inside a mask, a group carrying its own mask is recorded too, so it cannot hide ink.
+    if (item && mask !== undefined) masks.set(mask, [...masks.get(mask) ?? [], masked ? `masked ${masked} ${item}` : item]);
+    else if (item && !stack.some(parent => ["defs", "symbol", "clipPath"].includes(parent.name))) drawn.push(masked ? `masked ${masked} ${item}` : item);
+    if (!tag.endsWith("/>")) stack.push({ name, mask: name === "mask" ? /\bid=["']([^"']+)["']/.exec(tag)?.[1] ?? "" : /\bmask=["']url\(#([^)"']+)\)["']/.exec(tag)?.[1] });
   }
-  return images > 1;
+  // As before for other pages: any drawing, or a second image. A `use` of anything else is not counted there.
+  if (!stencil) {
+    const seen = drawn.map(item => item.replace(/^masked \S+ /, "")).filter(item => item !== "use");
+    return seen.some(item => !item.startsWith("image ")) || seen.length > 1;
+  }
+  // A stencil page draws its 1×1 image, if it has one, then one rectangle under exactly one mask that draws only the stencil.
+  const fill = /^masked ([^ ,]+) rect$/.exec(drawn.at(-1) ?? "")?.[1] ?? "";
+  return drawn.join("|") !== [...stencil.fill ? ["image 1x1"] : [], `masked ${fill} rect`].join("|")
+    || masks.get(fill)?.join("|") !== `image ${stencil.width}x${stencil.height}`;
 }
 
 async function readSource(plan: Plan, options: Options, dir: string) {
@@ -316,18 +351,27 @@ async function readSource(plan: Plan, options: Options, dir: string) {
     fail(`The holder file changed. Check the new copy before loading it.\n${plan.row.file}: list ${plan.previous.file_sha256}, source ${fingerprint}`);
   }
   withRow(plan.row, () => {
-    let bodies: { body: Buffer; contentType: string }[];
+    // Read lazily, so a page that is not shown is never refused or rendered.
+    let bodies: (() => { body: Buffer; contentType: string })[];
     let pdf: string | undefined;
     if (extension === ".pdf") {
       pdf = join(dir, "source.pdf");
       writeFileSync(pdf, bytes);
-      const names = inspectImages(pdf);
+      plan.scans = inspectImages(pdf);
       poppler("pdfimages", ["-j", "-png", pdf, join(dir, "p")]);
-      bodies = names.map(name => ({ body: readFileSync(join(dir, name)), contentType: name.endsWith(".jpg") ? "image/jpeg" : "image/png" }));
+      bodies = plan.scans.map((scan, i) => () => {
+        if (scan instanceof LoaderError) throw scan;
+        if ("name" in scan) return { body: readFileSync(join(dir, scan.name)), contentType: scan.name.endsWith(".jpg") ? "image/jpeg" : "image/png" };
+        const page = String(i + 1), output = join(dir, `stencil-${page}`);
+        // Render the crop box pdfinfo measured. Poppler exits 0 on a damaged CCITT stream and paints it blank, so any message refuses.
+        const result = spawnSync("pdftoppm", ["-f", page, "-l", page, "-png", "-aa", "no", "-aaVector", "no", "-cropbox", "-singlefile", ...scan.render, pdf!, output], { encoding: "utf8" });
+        if (result.status !== 0 || result.stderr.trim()) fail(`page ${page}: pdftoppm reported an error rendering the stencil${result.stderr.trim() ? ": " + result.stderr.trim().split("\n")[0] : ""}`);
+        return { body: readFileSync(output + ".png"), contentType: "image/png" };
+      });
     } else {
       const png = extension === ".png";
       if (png ? !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) : !bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))) fail(`Invalid ${extension} magic bytes`);
-      bodies = [{ body: bytes, contentType: png ? "image/png" : "image/jpeg" }];
+      bodies = [() => ({ body: bytes, contentType: png ? "image/png" : "image/jpeg" })];
     }
     if ((plan.row.pages && Number(plan.row.pages) !== bodies.length) || (plan.previous && plan.previous.page_count !== bodies.length)) fail(`Page count differs: source has ${bodies.length} pages`);
     plan.applyHolds(bodies.length);
@@ -335,7 +379,7 @@ async function readSource(plan: Plan, options: Options, dir: string) {
     for (const entry of plan.list.pages) {
       const use = effectivePage(plan.list, entry);
       if (use.scan !== "shown") continue;
-      const { body, contentType } = bodies[entry.page - 1];
+      const { body, contentType } = bodies[entry.page - 1]();
       entry.sha256 = sha256(body);
       plan.images.push({ page: entry.page, body, contentType, fingerprint: entry.sha256 });
     }
@@ -375,7 +419,8 @@ function renderChecks(plans: Plan[], options: Options) {
       if (effectivePage(plan.list, entry).text === "held") continue;
       const output = join(dirname(plan.pdf), `render-${image.page}.svg`);
       poppler("pdftocairo", ["-svg", "-f", String(image.page), "-l", String(image.page), plan.pdf, output]);
-      if (!visibleDrawing(readFileSync(output, "utf8")) || contains(plan.checked, image.page)) continue;
+      const scan = plan.scans[image.page - 1];
+      if (!visibleDrawing(readFileSync(output, "utf8"), scan && "render" in scan ? scan : undefined) || contains(plan.checked, image.page)) continue;
       plan.flagged.push(image.page);
       if (options.apply) fail(`page ${image.page} is flagged by the render check`);
     }
