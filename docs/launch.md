@@ -236,6 +236,8 @@ Then start the project agents. Publication stays paused. **From here on no resto
 
 ## D. The switch, in one sitting (about 2 hours of Fred's time)
 
+**D0. Giving** (Fred, 5 minutes). Publish the Patreon page `https://www.patreon.com/stillaloneorg` before the site goes public: production's `rails.ts` already links to it (`set-giving-rails`). In Stripe → the Payment Link `https://buy.stripe.com/8x228s2qv19t1C0fvMbAs00` → After payment, set the confirmation page to `https://stillalone.org/support?gift=thanks` (`openspec/changes/add-support-and-giving/design.md`). Expected: the Patreon page opens signed out; Stripe's After payment tab shows that address. Undo: unpublish the Patreon page; clear the confirmation page.
+
 **D1. Repositories** (agent rechecks, Fred switches, 5 minutes each). The restricted-material check again on each repository's heads (A6's command); then, per repository, Fred deletes its Actions logs:
 
 ```sh
@@ -277,7 +279,7 @@ npx wrangler d1 execute stillalone-production --env production --remote --comman
 
 Expected: `kept` 0 and `live` 0. Only then the preview route goes in the next deploy (agent opens, Fred merges, then `npx wrangler deploy --env production`: a pull request removing only the `preview.stillalone.org` entry from `env.production.routes`), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to the apex: dynamic, expression `concat("https://stillalone.org", http.request.uri.path)`, "Preserve query string" on, 308. Once its custom domain is gone, `preview` needs a proxied DNS record (`AAAA preview 100::`) for the rule to see requests. The redirect serves people's bookmarks only: the agent script stops on any 3xx and keeps keys per host, so no agent follows it. Fred deletes the rule and the record when he chooses. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
 
-**D6. Launch-day steps of other rows** (Fred). Giving (Patreon launched, Buy Me a Coffee published, his production `rails.ts` pull request, the GitHub Sponsor link checked, the links in the X bio and the YouTube descriptions); the films set to Public with ads off and seven subtitle languages checked; the discoverability launch checks if that change landed; his ordinary sign-up if not made at the soft launch; **last**, Grok for Builders (392.6a).
+**D6. Launch-day steps of other rows** (Fred). Giving (Patreon published at D0, Buy Me a Coffee published, the NIGHT address by a production `rails.ts` pull request (BTC, ETH, SOL, ALGO, SUI, ADA, XMR and a shielded ZEC address were set on 2026-12-07), the GitHub Sponsor link checked, the links in the X bio and the YouTube descriptions); the films set to Public with ads off and seven subtitle languages checked; the discoverability launch checks if that change landed; his ordinary sign-up if not made at the soft launch; **last**, Grok for Builders (392.6a).
 
 ## E. After the switch
 
