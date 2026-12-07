@@ -70,4 +70,4 @@ None.
   - A doubt-marked word settles with no person when both readings agree on it. The published text keeps the `[?…?]`, so the doubt stays visible to a reader.
   - A line-end en or em dash after a letter counts as a hyphen break, because the fold makes it `-`. The lab measured this. It keeps the dashed side's lines and never rejoins a word.
   - Exclusions read the folded text, as the lab did, so a few lines move both ways. `A⋅` against `a•` settles by case because `⋅`, a mathematical sign, folds to `•`. `A➜` against `a➜` now opens because `➜` folds to `→`, a mathematical sign, while `layout-2` settled it. No saved pair had more open lines under `layout-3`.
-  - The case fold is `layout-2`'s. A character that lowercases to the same letter, such as the Kelvin sign `K` and `K`, still settles. Once an apostrophe differs as well, such a line can now settle (`K’s` against `K's`).
+  - The case fold is `layout-2`'s. A character that lowercases to the same letter, such as the Kelvin sign (U+212A) against the letter K (U+004B), still settles. Once an apostrophe differs as well, such a line can now settle: Kelvin sign, then `’s`, against `K's`.
