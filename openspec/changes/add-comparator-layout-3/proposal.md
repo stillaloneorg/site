@@ -27,13 +27,13 @@ The lab's sched log line of 11:05 says "fallbacks 40->0". The per-pair file coun
   - **W 4M.** The work bound W goes from 2,000,000 to 4,000,000. A page falls back to line pairs only when the shortest edit script length D times N + M exceeds 4,000,000. The Myers trace holds about D²/2 integers, so the worst case moves from about 4 MB to about 8 MB of Worker memory, with at most 4,000,000 steps.
   - **C2 glyph fold.** Every step that compares token text compares it through one fixed fold. It maps curly quotes to straight quotes, the hyphen and dash family to `-`, eight bullet dots to `•`, and `->`, `-->`, `<-`, `=>` and their arrow glyphs to `→`, `←` and `⇒`. Nothing else is folded: `⊕`, `◑`, every other symbol, every letter and every digit are compared as written.
   - **C1 doubt test.** An item still open after the layout test settles when either side holds `[?` and the two sides are exactly equal once `[?` and `?]` are removed. It settles to the side whose doubt covers every character the other side doubts. A letter, digit or case difference stays open, and so do two doubts that only overlap.
-- **The fold is for comparison only.** Raw texts, byte spans and the agreed text are untouched, and a settled item takes its chosen side's raw span. This differs from the lab, which folded the raw texts before comparing. That is fine for counting lines but would publish folded glyphs. The built rule must give the lab's open-line counts on the same pairs, as task 1.6 checks.
+- **The fold is for comparison only.** Every test reads the folded text, the exclusions included. Raw texts, byte spans and the agreed text are untouched, and a settled item takes its chosen side's raw span. This differs from the lab, which folded the raw texts before comparing. That is fine for counting lines but would publish folded glyphs. The built rule must give the lab's open-line counts on the same pairs, as task 1.6 checks pair by pair.
 - **Pages already compared under `layout-2` keep `layout-2`. Nothing is recompared.** Every later step on such a page uses the rule its E4 event names: the third reading's mapping, settlement, the pool export, publication, the Archive record and withdrawal. Today all of these call `compare.ts`'s functions directly.
 - **Code layout for the build.**
   - `src/desk/compare.ts` stays byte for byte as it is. It is `layout-2`, pinned by SHA-256 in `test/git-publication.test.ts` and copied as the archives' `scripts/rules/layout-2.ts`.
   - The new `src/desk/layout-3.ts` is a self-contained copy with the three changes, about 30 lines more than `compare.ts`.
   - A small `src/desk/rules.ts` maps a rule name to its module and names `layout-3` as current.
-  - Callers that move to it: `src/desk/reading.ts` and `src/desk/leases.ts` (new comparisons, current rule), `src/desk/third.ts`, `src/desk/settle.ts`, `src/desk/pool.ts`, `src/archive/record.tsx` and `scripts/withdraw.ts` (the page's rule).
+  - Callers that move to it: `src/desk/reading.ts` and `src/desk/leases.ts` (new comparisons, current rule), `src/desk/third.ts` (both of its comparisons and the rule in its `third_compared` event), `src/desk/settle.ts`, `src/desk/pool.ts`, `src/archive/record.tsx`, `scripts/withdraw.ts` and `scripts/staging-run.ts`, which today writes `layout-2` literally (the page's rule, read from its E4 event).
 - **Archives.** One pull request each to `stillaloneorg/archive-staging` and `stillaloneorg/archive` adds `scripts/rules/layout-3.ts` as a byte copy, with its line in `scripts/rules/SHA256SUMS`. It must land before the first `layout-3` document is published. Without it, the verifier exits 2 on the unknown rule and the publication job does not merge, so nothing wrong is published. Fred merges both.
 - **Benchmark pair table: no change.** `src/desk/pairs.ts` and `test/fixtures/pairs.json` come from the UAP-Bench scoreboard ("real pages with truth, loose words"), which does not use `compare.ts`.
 - **Words.** The README, `CLAUDE.md` and `AGENTS.md` State lines say `layout-3`. One row goes in `docs/decisions.md`.
@@ -63,9 +63,11 @@ None.
 ## Impact
 
 - **Code:** new `src/desk/layout-3.ts` and `src/desk/rules.ts`. Rule-by-page in `reading.ts`, `leases.ts`, `third.ts`, `settle.ts`, `pool.ts`, `src/archive/record.tsx` and `scripts/withdraw.ts`. `compare.ts` is unchanged.
-- **Tests:** one test per new scenario. A pin of `layout-3.ts`'s SHA-256 beside `layout-2`'s. A carry-over test with a stored `layout-2` page.
+- **Tests:** one test per new scenario. A pin of `layout-3.ts`'s SHA-256 beside `layout-2`'s. A carry-over test with a two-page document, one page under each rule.
 - **Archives:** two pull requests, each adding `scripts/rules/layout-3.ts` and its sum.
 - **Data, routes, bindings, agent instructions:** none.
 - **Risk, accepted:**
   - A doubt-marked word settles with no person when both readings agree on it. The published text keeps the `[?…?]`, so the doubt stays visible to a reader.
   - A line-end en or em dash after a letter counts as a hyphen break, because the fold makes it `-`. The lab measured this. It keeps the dashed side's lines and never rejoins a word.
+  - Exclusions read the folded text, as the lab did, so a few lines move both ways. `A⋅` against `a•` settles by case because `⋅`, a mathematical sign, folds to `•`. `A➜` against `a➜` now opens because `➜` folds to `→`, a mathematical sign, while `layout-2` settled it. No saved pair had more open lines under `layout-3`.
+  - The case fold is `layout-2`'s. A character that lowercases to the same letter, such as the Kelvin sign `K` and `K`, still settles. Once an apostrophe differs as well, such a line can now settle (`K’s` against `K's`).

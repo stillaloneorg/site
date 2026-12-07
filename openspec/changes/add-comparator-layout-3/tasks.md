@@ -2,15 +2,14 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 
 ## 1. Build
 
-- [ ] 1.1 Write the seven new scenarios' tests in `test/reading-pipeline.test.ts` and record the red run against `layout-2`.
-- [ ] 1.2 Add `src/desk/layout-3.ts`: a self-contained copy of `compare.ts` with `rule = "layout-3"`, `W = 4_000_000`, the glyph fold on token text wherever text is compared (raw text for spans, exclusions and the agreed text), and the doubt test after the layout test.
-- [ ] 1.3 Add `src/desk/rules.ts` (rule name to module, `layout-3` current). Move new comparisons in `reading.ts` and `leases.ts` to the current rule, and `third.ts`, `settle.ts`, `pool.ts`, `src/archive/record.tsx` and `scripts/withdraw.ts` to the page's rule. Leave `compare.ts` byte for byte.
-- [ ] 1.4 Carry-over test: a page stored under `layout-2` with a `[?am?]`/`am` open line still opens it, settles, exports and publishes under `layout-2`.
-- [ ] 1.5 Pin `layout-3.ts`'s SHA-256 in `test/git-publication.test.ts` beside `layout-2`'s.
-- [ ] 1.6 Replay the lab's 1,976 stage 0 pairs with the built `layout-3`. The open lines must equal the local `layout-3`'s per pair (18,989 in all), or every difference is listed. Also check that no settlement changes a letter or digit (letters and digits of the two sides equal on every item `layout-2` opened and `layout-3` settled).
+- [ ] 1.1 Write the new scenarios' tests in `test/reading-pipeline.test.ts` and record the red run against `layout-2`. Add two byte assertions: `-> cat` against `→ dog` keeps raw span starts 2 and 3, and `RE—\nPORT` against `REPORT` settles with the raw `—`.
+- [ ] 1.2 Add `src/desk/layout-3.ts`: a self-contained copy of `compare.ts` with `rule = "layout-3"` and `W = 4_000_000`. Every test reads token text through the glyph fold, the exclusions included. Spans and the agreed text use the raw bytes. The doubt test runs after the layout test.
+- [ ] 1.3 Add `src/desk/rules.ts` (rule name to module, `layout-3` current). Move new comparisons in `reading.ts` and `leases.ts` to the current rule. Move `third.ts` (both comparisons and its event's `rule`), `settle.ts`, `pool.ts`, `src/archive/record.tsx`, `scripts/withdraw.ts` and `scripts/staging-run.ts` to the page's rule, read from its E4 event. Leave `compare.ts` byte for byte.
+- [ ] 1.4 One carry-over test: a two-page document whose page 1 is stored under `layout-2`, with a `[?am?]`/`am` open line, and whose page 2 is under `layout-3`. Each page keeps its rule through the third reading, settlement, publication (the audit names each page's rule), the Archive record and withdrawal.
+- [ ] 1.5 Pin `layout-3.ts`'s SHA-256 in `test/git-publication.test.ts` beside `layout-2`'s. The shared archive fixture stays `layout-2`.
+- [ ] 1.6 Replay the lab's 1,976 stage 0 pairs with the built `layout-3`. The open lines must equal the local `layout-3`'s on every pair (18,989 in all), and any difference must be explained before the pull request. On every item `layout-2` opened and `layout-3` settled, the two sides' letters and digits must be equal.
 - [ ] 1.7 Measure the slowest and largest comparison under W 4,000,000 in the Workers test pool, and record its time and memory in the pull request.
-- [ ] 1.8 Mutations, each turning a test red: the fold applied to `⊕` or `◑`; the doubt test settling to the unmarked side; the doubt test ignoring case; W left at 2,000,000; a `layout-2` page settled under `layout-3`.
-- [ ] 1.9 README, `CLAUDE.md` and `AGENTS.md` State lines; one row in `docs/decisions.md`.
-- [ ] 1.10 `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh` green.
-- [ ] 1.11 Pull requests to `stillaloneorg/archive-staging` and `stillaloneorg/archive` adding `scripts/rules/layout-3.ts` and its `SHA256SUMS` line. Fred merges them before the first `layout-3` document is published.
-- [ ] 1.12 Fred merges the site pull request.
+- [ ] 1.8 README, `CLAUDE.md` and `AGENTS.md` State lines; one row in `docs/decisions.md`.
+- [ ] 1.9 `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh` green.
+- [ ] 1.10 Pull requests to `stillaloneorg/archive-staging` and `stillaloneorg/archive` adding `scripts/rules/layout-3.ts` and its `SHA256SUMS` line. Fred merges them before the first `layout-3` document is published.
+- [ ] 1.11 Fred merges the site pull request.
