@@ -281,7 +281,7 @@ test("report refuses bad periods before Wrangler and prints empty periods with b
 async function seedFixture(t: TestContext) {
   const desk = new URL("../src/desk/", import.meta.url).href;
   const hook = registerHooks({ resolve(specifier, context, next) {
-    if (context.parentURL?.startsWith(desk) && /^\.\/\w+$/.test(specifier)) specifier += ".ts";
+    if (context.parentURL?.startsWith(desk) && /^\.\/[\w-]+$/.test(specifier)) specifier += ".ts";
     return next(specifier, context);
   } });
   t.after(() => hook.deregister());

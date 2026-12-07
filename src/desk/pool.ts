@@ -1,4 +1,6 @@
-import { clause, rule, settledText, type Closed, type Item } from "./compare";
+// clause() reads only boxes and marks, which no rule folds, so layout-2's serves every page.
+import { clause, type Closed, type Item } from "./compare";
+import { ruleOf } from "./rules";
 
 export type Query = { all<T = Record<string, unknown>>(sql: string, ...args: unknown[]): Promise<T[]> };
 export type Store = {
@@ -181,7 +183,9 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
       const compared = await query.all<{ id: number; rule: string | null }>(`SELECT id, detail ->> '$.rule' AS rule FROM events
         WHERE kind = 'items' AND action = 'compared' AND item = ?1
           AND detail ->> '$.b' = ?2 AND detail ->> '$.a' = ?3`, page, unit.reading_b, unit.reading_a);
-      if (compared.length !== 1 || compared[0].rule !== rule) refuse(page, compared.length === 0 ? "comparison missing" : "comparison rule");
+      const use = ruleOf(compared[0]?.rule);
+      if (compared.length !== 1 || !use) refuse(page, compared.length === 0 ? "comparison missing" : "comparison rule");
+      const rule = use.rule;
       const decisions = await query.all<LineRow>(`SELECT l.id, l.status, l.a_start, l.a_end, l.b_start, l.b_end,
         d.id AS decision, d.detail ->> '$.answer' AS answer, d.person AS decider, d.at AS at,
         (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer,
@@ -218,7 +222,7 @@ export async function seedSet(query: Query, scans: Store, output: Store, project
       const body = canonical({
         page, file: unit.file, document: unit.document, scan_use: unit.scan_use,
         scan_sha256: unit.scan_sha256 ?? null, rule, settled_at: unit.settled_at,
-        text: settledText(slotA.text, slotB.text, rule, lineRows).text,
+        text: use.settledText(slotA.text, slotB.text, rule, lineRows).text,
         readings: [slotA, slotB], lines,
       });
       records.push({ page, body, digest: await sha256(body) });

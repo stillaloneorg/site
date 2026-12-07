@@ -1,7 +1,7 @@
 import { scienceChoiceSql, sciencePacket, scienceTaken, sendScience, type ScienceChoice } from "../science/desk";
 import { hash, now, randomId } from "../accounts/session";
 import { topTier } from "../science/rule";
-import { compare } from "./compare";
+import { current } from "./rules";
 import { validDescription } from "./describe";
 import { descriptionChoiceSql, descriptionPacket, descriptionTaken, sendDescriptionCheck } from "./description-check";
 import { key, partners, projectWinners } from "./pairs";
@@ -623,7 +623,7 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     const a = first.get(page);
     return readingStatements(db, {
       page, attempt: lease + ":" + page, agent, result: "passed_checks", at,
-      comparison: a && { reading: a.reading, items: compare(a.text, text).open },
+      comparison: a && { reading: a.reading, items: current.compare(a.text, text).open },
     }).statements;
   });
   const json = JSON.stringify(texts);

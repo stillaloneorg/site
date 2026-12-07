@@ -54,7 +54,7 @@ async function addPage(file: string, n: number, a: string, b: string | null = a,
       SELECT ?, 'lease', 'submitted', ?, ?, id, owner, family, model, 'sample', ?, ? FROM agents WHERE id = ?`)
       .bind(at, lease + ":ended", lease, document, JSON.stringify({ texts: object, pages: { [page]: digest } }), reader).run();
     const { id } = await recordReading(db, { page, agent: reader, attempt: lease + ":" + page, at, result: "passed_checks",
-      comparison: first === undefined ? undefined : { reading: first, items: compare(a, text).open } });
+      comparison: first === undefined ? undefined : { reading: first, items: compare(a, text).open, rule: "layout-2" } });
     return { id, object, digest };
   }
   const first = await read(a);

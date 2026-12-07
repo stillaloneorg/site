@@ -1,6 +1,7 @@
 import { hash, now } from "../accounts/session";
 import { thirdAgentSql, topTierSql } from "../science/rule";
-import { rule, tokens, script, compare, type Item, type Token } from "./compare";
+import { type Item, type Token } from "./compare";
+import { current, ruleNamed, type Rule } from "./rules";
 import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live,
   readable, readingTextSource, refusedGuard, scanChanged } from "./leases";
 import { settlePage } from "./reading";
@@ -9,7 +10,7 @@ import { write } from "./write";
 
 type Edit = "=" | "-" | "+";
 
-export function thirdOutcome(a: string, b: string, c: string, lines: Item[]): ("a" | "b" | null)[] {
+export function thirdOutcome(a: string, b: string, c: string, lines: Item[], { tokens, script, compare }: Rule = current): ("a" | "b" | null)[] {
   const left = tokens(a), right = tokens(b), third = tokens(c);
   const sAC = script(left, third), sBC = script(right, third);
   if (sAC === null || sBC === null) return lines.map(() => null);
@@ -159,7 +160,10 @@ export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string,
     if (a === null || b === null) return { status: "reading_missing", page } as const;
     const { results: lines } = await db.prepare(`SELECT id, a_start, a_end, b_start, b_end FROM lines
       WHERE unit = ? AND status = 'open' AND third IS NULL ORDER BY id`).bind(page).all<Line>();
-    const outcomes = thirdOutcome(a, b, text, lines);
+    // The page keeps the rule its E4 event names.
+    const rule = (await db.prepare("SELECT detail ->> '$.rule' AS rule FROM events WHERE id = ? AND kind = 'items' AND action = 'compared'")
+      .bind(pin.comparison).first<string>("rule"));
+    const outcomes = thirdOutcome(a, b, text, lines, ruleNamed(rule));
     const settled: Record<string, "a" | "b"> = {}, open: string[] = [];
     for (const [i, line] of lines.entries()) {
       const answer = outcomes[i];
