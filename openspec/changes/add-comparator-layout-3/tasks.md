@@ -10,6 +10,6 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 - [x] 1.6 Replay the lab's 1,976 stage 0 pairs with the built `layout-3`. The open lines must equal the local `layout-3`'s on every pair (18,989 in all), and any difference must be explained before the pull request. On every item `layout-2` opened and `layout-3` settled, the two sides' digits must be equal exactly. Their letters must be equal after `layout-2`'s case fold, and any letter that differs before that fold is listed apart.
 - [x] 1.7 Measure the slowest and largest comparison under W 4,000,000 in the Workers test pool, and record its time and memory in the pull request.
 - [x] 1.8 README, `CLAUDE.md` and `AGENTS.md` State lines; one row in `docs/decisions.md`.
-- [ ] 1.9 `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh` green.
+- [x] 1.9 `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh` green.
 - [ ] 1.10 Pull requests to `stillaloneorg/archive-staging` and `stillaloneorg/archive` adding `scripts/rules/layout-3.ts` and its `SHA256SUMS` line. Fred merges them before the first `layout-3` document is published.
 - [ ] 1.11 Fred merges the site pull request.
