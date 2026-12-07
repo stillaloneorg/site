@@ -592,7 +592,7 @@ describe("row 25: film and pages", () => {
     expect(clarity).toContain("_clck");
     expect(clarity).toContain("_clsk");
     expect(clarity).not.toContain("_ga");
-    for (const detail of ["2 months", "outside Brazil", "does not recall", "responsible", "firstcontact@stillalone.org"]) {
+    for (const detail of ["14 months", "outside Brazil", "does not recall", "responsible", "firstcontact@stillalone.org"]) {
       expect(text).toContain(detail);
     }
     expect(text).toMatch(/play(?:ing)?[^.]*loads? YouTube \(Google\)/i);

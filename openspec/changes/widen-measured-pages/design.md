@@ -20,7 +20,7 @@ Sources read besides the code: `openspec/changes/add-tracking-and-consent/` (pro
 
 ## Goals / Non-Goals
 
-Goals: every page a person can browse is measured after a yes, with no list a new page must join; the secret-link pages are never measured; no tool ever receives a typed address, a query, a fragment, a token or an email; the notice never sits on a page where its form would fail; nothing changes before a yes.
+Goals: every page a person can browse is measured after a yes, with no list a new page must join; the secret-link pages are never measured; no tool ever receives a typed address, a query, a fragment, a token or an email; the notice never sits on a page where its form would fail; nothing changes before a yes. Decision 362 (P341) later lets each vendor send its default address and query, title and referrer; keys, tokens, sign-in links, session ids and email addresses stay out.
 
 Non-goals: new vendor settings, IDs, events, labels for person pages (rows 20 and 21 decide), a run-time token detector, changes to consent, to the notice's text or to the choice cookies.
 

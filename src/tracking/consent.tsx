@@ -157,7 +157,7 @@ export function ConsentNotice({ offer, back, sample }: { offer: ToolName[]; back
 }
 
 function measureScript(path: string, ga: string | undefined, clarity: string | undefined, byDefault: boolean) {
-  return html`<script defer src="/assets/tracking/v3/measure.js" data-route="${path}"${ga ? html` data-ga="${ga}"` : ""}${clarity ? html` data-clarity="${clarity}"` : ""}${byDefault ? html` data-default="on"` : ""}></script>`;
+  return html`<script defer src="/assets/tracking/v4/measure.js" data-route="${path}"${ga ? html` data-ga="${ga}"` : ""}${clarity ? html` data-clarity="${clarity}"` : ""}${byDefault ? html` data-default="on"` : ""}></script>`;
 }
 
 export const measurement: MiddlewareHandler<AccountEnv> = async (c, next) => {
@@ -186,7 +186,7 @@ export const measurement: MiddlewareHandler<AccountEnv> = async (c, next) => {
   let markup: string;
   if (c.res.status !== 200) {
     if (ga === undefined) return;
-    markup = String(html`<script defer src="/assets/tracking/v3/measure.js" data-label="${"/" + c.res.status}" data-ga="${ga}"${asked ? "" : html` data-default="on"`}></script>`);
+    markup = String(html`<script defer src="/assets/tracking/v4/measure.js" data-label="${"/" + c.res.status}" data-ga="${ga}"${asked ? "" : html` data-default="on"`}></script>`);
   } else {
     const noReferrer = c.res.headers.get("Referrer-Policy")?.split(",").some(token => token.trim().toLowerCase() === "no-referrer");
     const noticeAllowed = c.req.path !== "/terms" && !noReferrer;

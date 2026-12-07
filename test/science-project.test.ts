@@ -194,7 +194,7 @@ it("Project page excludes the measurement loader after the visitor allowed both 
   await seed();
   const bindings = Object.assign(testEnv(), { GA4_MEASUREMENT_ID: "G-TEST123", CLARITY_PROJECT_ID: "clarity-test" });
   const response = await app.request(origin + projectPath, { headers: { Cookie: "__Host-sa_analytics=granted; __Host-sa_recordings=granted" } }, bindings);
-  expect(await response.text()).not.toContain("/assets/tracking/v3/measure.js");
+  expect(await response.text()).not.toContain("/assets/tracking/v4/measure.js");
 });
 it("Older results appears only beyond 25 parents and its cursor visits the next indexed window", async () => {
   await seed("text", "open", 25);
