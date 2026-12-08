@@ -89,6 +89,18 @@ Synthetic data generator and its manifest are kept with the rehearsal's records,
 
 Counts and commit ids only, never the matched text. Accepted hits (P272) apart. Results: *(at A6 and again at D1)*.
 
+A6 on 2026-12-08 [measured: all five repositories with their pull refs and GitHub texts; the digest list holds 98 digests, and neither exports bucket holds a `pool/` object]: PASS, exit 0. Wiki and Discussions are off on all five.
+
+| Repository | Commits | Verdict | New hits | Accepted | Actions runs to delete |
+| --- | ---: | --- | --- | ---: | ---: |
+| `site` | 1146 | clean except accepted | none | 276 | 550 |
+| `archive` | 17 | clean except accepted | none | 12 | 6 |
+| `index` | 13 | clean except accepted | none | 8 | 6 |
+| `contests` | 59 | clean except accepted | none | 13 | 0 |
+| `benchmark` | 1 | clean | none | 0 | 0 |
+
+D1 runs the check again on each repository's heads.
+
 A first run on 2026-12-05, before A6 [measured: the check on mirrors of all five repositories with their pull refs, and their GitHub texts; no digest list yet]:
 
 | Repository | Commits | New hits | Accepted (proposed reading of P272) | Actions runs to delete |
