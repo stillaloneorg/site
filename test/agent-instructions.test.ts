@@ -1,6 +1,7 @@
 import { env as bindings } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { compare } from "../src/desk/compare";
+import { current } from "../src/desk/rules";
 import { app } from "../src/index";
 import { countingDb } from "./helpers/sign-in";
 
@@ -14,8 +15,9 @@ as they are. Do not translate, correct, summarise, explain or comment. Never
 complete a word, number or line from knowledge: text you cannot see is a gap.
 If a line runs off the edge of the page, stop where the ink stops.
 Use only these marks, in English and exactly in this form:
-  [illegible]           a word or stretch you cannot read, one per stretch
-  [?word?]              a word you can partly read, with your best reading
+  [illegible]           a stretch where you can read nothing, one per stretch
+  [?word?]              a word or number you can partly read, with your best
+                        reading
   [redacted]            text blacked out, whited out or cut away
   [redacted: label]     the same, with the label printed on or beside the bar
   [handwritten: text]   handwriting; the other marks apply inside it
@@ -23,8 +25,9 @@ Use only these marks, in English and exactly in this form:
   [folio: text]         a sheet or page number added to the page; see (a)
   [signature]           a signature whose name you cannot read; write a
                         readable one as [handwritten: name]
-  [image: description]  a photograph, drawing, map or diagram, with its labels
-  [x] and [ ]           a ticked or crossed box, and an empty box
+  [image: kind]         a photograph, drawing, map or diagram, in one or two
+                        words; each label on it follows on its own line
+  [x]                   a ticked or crossed box; an empty box is not written
   [blank page]          a page with nothing left to write but sheet numbers
 Put nothing else in square brackets: no position, colour, size, ink or comment.
 On a form, write [x] before a printed choice that is circled, ticked or
@@ -32,14 +35,43 @@ crossed as the answer, as for a ticked box. The other choices stay as printed.
 Printed or typed text, including headings, the document's own page numbers
 and classification words, goes where it stands as plain text. If you cannot
 tell whether something is printed or stamped, treat it as printed.
+Classification words are plain text, even when stamped.
 The document's own handwriting, such as a handwritten letter, a filled-in
 field, a signature, a correction or an insertion, goes where it stands, even
 in a margin, each line as [handwritten: text] (an unreadable signature is
 [signature]). A stamp that fills in a field, such as a date after "Date:",
 goes there as [stamp: text].
-Tables: one row per line, cells separated by " | ". No | at the start or
-end of a row, and no ruling row. Write a word printed with spaces between
-its letters as one word.
+A table is rows that all have the same columns, such as a log, a list or a
+roster, with or without a printed heading row. Write one row per line with
+" | " between cells. Every row keeps all its cells: an empty cell is
+nothing between its separators, so a row may start or end with " | ".
+Never drop or shift a cell; leave out a row with no writing in it. No
+ruling row.
+Everything else made of boxes or fields, a questionnaire included, is a
+form. Write one box at a time: its printed label, then what is in it, with
+line breaks as on the page, before the next box. Never put two boxes on
+one line and never use " | " on a form. Take numbered boxes in their
+printed number order, even across columns, and a question's lettered
+choices in letter order, one per line, even across columns. Take
+unnumbered boxes by their top edge, top to bottom, and boxes level with
+each other left to right. A box inside another box goes with it. A
+question keeps its answer and its printed choices. A blank with a caption
+printed under it, such as Day, Month or Year, is a box: its caption, then
+what is written on it. An empty box is its label alone. Text outside the
+boxes, such as the form's title or number, goes where it stands.
+For example, a card with boxes 1. DATE and 2. LOCATION side by
+side and 3. SOURCE under box 1 is written:
+  1. DATE
+  3 May 52
+  2. LOCATION
+  Dayton, Ohio
+  3. SOURCE
+  Military
+Write a word printed with spaces between its letters as one word.
+Omit printed fill-in lines.
+Write a slashed zero as 0.
+[redacted] stands alone: a space before it, and after it unless
+punctuation follows.
 Then apply these rules, in this order, to additions: things on the page
 that are not the document's own text. Every other mark stays where it stands.
   (a) A number added in a margin or corner to count the sheets or pages of
@@ -112,11 +144,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 19");
-  expect(file).toContain("select(.version == 19)");
+  expect(file.split("\n")[1]).toBe("Version: 20");
+  expect(file).toContain("select(.version == 20)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(23);
-  for (const match of versions) expect(match[1]).toBe("19");
+  for (const match of versions) expect(match[1]).toBe("20");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -180,9 +212,9 @@ it("The file names the three dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 19 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 20 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 19");
+  expect(file.split("\n")[1]).toBe("Version: 20");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -269,7 +301,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 19");
+  expect(file.split("\n")[1]).toBe("Version: 20");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -292,4 +324,11 @@ it("The same chosen answer from two readers settles without a person", () => {
   expect(open).toHaveLength(1);
   // The item lies on A's second line.
   expect(open[0].a_start).toBeGreaterThanOrEqual(a.indexOf("\n") + 1);
+});
+
+// mutation: make the current rule settle a card written row across against one written box by box.
+it("A form written box by box by both readers opens no line", () => {
+  const a = "1. DATE\n3 May 52\n2. LOCATION\nDayton, Ohio\n3. SOURCE\nMilitary\n";
+  expect(current.compare(a, a).open).toEqual([]);
+  expect(current.compare(a, "1. DATE | 2. LOCATION\n3 May 52 | Dayton, Ohio\n3. SOURCE\nMilitary\n").open.length).toBeGreaterThan(0);
 });
