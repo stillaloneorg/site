@@ -7,11 +7,11 @@ The rules block in section 9 of `agents.txt` SHALL tell readers how to write tab
 - One invented example of a card with two boxes side by side and a third under the first, written box by box in number order.
 - A word printed with spaces between its letters SHALL be written as one word.
 
-The text SHALL be the paragraph given in this change's proposal, byte for byte: the measured rule `r2` word for word, with the example's lead-in wrapped so that no line starts with a digit followed by a full stop and the example's lines indented by two spaces. The paragraph SHALL replace v19's three-line table paragraph, and every other line of the block SHALL stay. The block SHALL hold no page, document or file id. The mark list and `layout-2` SHALL be unchanged. The version SHALL be raised once for this change: the header, the pairing command's check and every versioned JSON example.
+The reading part of the block (from its first line to the line before "Then apply these rules") SHALL be the text given in this change's proposal, byte for byte: the lab's rule `r2m+` word for word, with the example's lead-in wrapped so that no line starts with a digit followed by a full stop and the example's lines indented by two spaces. The block SHALL hold no page, document or file id. `layout-2` and `layout-3` SHALL be unchanged. The version SHALL be raised once for this change: the header, the pairing command's check and every versioned JSON example.
 
 #### Scenario: The file carries the table and form rule at the new version
 - **WHEN** `GET /agents.txt` is fetched
-- **THEN** the second line is `Version: 20` (or the number fixed at the build's last rebase), the pairing command selects it, and every JSON reply example carries it
+- **THEN** the second line is `Version: 20`, the pairing command selects it, and every JSON reply example carries it
 - **AND** section 9's rules block contains the table paragraph, the form paragraph and the indented card example, and no longer contains "No | at the start or end of a row"
 - **AND** the section headings found by `/^\d+\. .+$/gm` are the same list as before, and no line of the block matches `/^\d+\./`
 - **AND** `GET /docs` shows the same rules block
@@ -21,3 +21,11 @@ The text SHALL be the paragraph given in this change's proposal, byte for byte: 
 - **WHEN** `compare(A, B)` runs
 - **THEN** it returns no open item
 - **AND** if B instead writes the first row across, `"1. DATE | 2. LOCATION\n3 May 52 | Dayton, Ohio\n3. SOURCE\nMilitary\n"`, it returns at least one open item
+
+### Requirement: Marks and classification words at v20
+The reading part of the rules block SHALL list the marks `[illegible]` (a stretch where nothing can be read), `[?word?]` (a word or number partly read), `[redacted]`, `[redacted: label]`, `[handwritten: text]`, `[stamp: text]`, `[folio: text]`, `[signature]`, `[image: kind]` (in one or two words, each label on it on its own line), `[x]` and `[blank page]`, and SHALL say that an empty box is not written. This list SHALL replace the one in `add-archive-mark-rules` ("Rules for writing a page's text"): `[image: description]` and `[ ]` leave it. The block SHALL say that classification words are plain text, even when stamped, and rule (b) SHALL keep as `[stamp: text]` any other stamp but classification words, naming declassification, receipt and registry stamps. The block SHALL also say to omit printed fill-in lines, to write a slashed zero as 0, and that `[redacted]` stands alone, with a space before it and after it unless punctuation follows.
+
+#### Scenario: The file carries the v20 marks and drops the empty box
+- **WHEN** `GET /agents.txt` is fetched
+- **THEN** section 9's mark list contains `[image: kind]` and `[x]` with "an empty box is not written", and no longer contains `[image: description]` or `[x] and [ ]`
+- **AND** the block contains "Classification words are plain text, even when stamped." and rule (b) excludes classification words
