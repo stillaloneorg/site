@@ -524,7 +524,7 @@ it("The committed catalogue totals match its 56 countries and project mappings r
     expect(catalogue.meta.totals[tier]).toBe(Object.values(catalogue.countries).reduce((sum, country) => sum + country[tier], 0));
   }
   const ids = catalogue.collections.map(c => c.id);
-  for (const id of Object.values(projects)) expect(ids).toContain(id);
+  for (const id of Object.values(projects).flat()) expect(ids).toContain(id);
   expect(kindLabels).toEqual([
     "National archives and presidential libraries", "Universities and museums", "Parliaments and courts",
     "Armed forces and defence ministries", "Space and science agencies", "Regional governments", "Police",
@@ -1623,6 +1623,16 @@ describe("Archive collection, file and document states", () => {
     const structured = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1];
     expect(structured.length).toBeLessThan(1024); expect(structured).not.toContain("</script>");
     expect(JSON.parse(structured)).toMatchObject({ "@type": "CollectionPage", about: { "@type": "Collection", identifier: "br-an", numberOfPages: 3300 } });
+  });
+
+  it("A collection mapped to several catalogue entries takes the first as its primary", async () => {
+    await db.prepare("UPDATE projects SET id = 'us-bluebook', data = ?").bind(JSON.stringify({
+      title: "Invented Blue Book", holder: "Invented office", language: "en", holder_units: "10 pages",
+    })).run();
+    const html = await (await device(environment).get("/archive/us-bluebook")).text();
+    const entry = (id: string) => catalogue.collections.find(row => row.id === id)!;
+    expect(html).toContain(entry("C0586").original);
+    expect(html).not.toContain(entry("C0579").original);
   });
 
   it("S14 collection and file pages carry the shared band and the drawn held row", async () => {

@@ -19,7 +19,9 @@ type Project = { id: string; state: string; title: string; holder: string; langu
 type NamedCase = { name: string; year: string | number; query: string; collections: string[]; checked: string };
 type ShelfCopy = CopyRow & { pages: number; shown: number; scan: string | null; digest: string | null };
 type Progress = Record<string, number>;
-const projectMappings: Record<string, string> = mappings;
+// A project maps to one catalogue id or to several, the first being its primary; every id it lists counts as mapped.
+const projectMappings: Record<string, string | string[]> = mappings;
+const catalogueIds = (project: string) => [projectMappings[project] ?? []].flat();
 const number = (n: number) => n.toLocaleString("en-US");
 const count = (n: number, noun: string) => `${number(n)} ${noun}${n === 1 ? "" : "s"}`;
 export const countryCount = Object.keys(catalogue.countries).filter(code => code !== "INT").length;
@@ -31,8 +33,8 @@ export function languageName(code: string) {
 const path = (document: string) => "/archive/" + document.split("/").map(encodeURIComponent).join("/");
 const query = (values: Record<string, string>) => "/archive?" + new URLSearchParams(values);
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);
+export const primaryOf = (project: string) => catalogue.collections.find(primary => primary.id === catalogueIds(project)[0]);
 export const pagesOf = (primary?: Primary) => primary && (primary.pages.measured ?? primary.pages.stated ?? primary.pages.claimed);
-const primaryOf = (project: string) => catalogue.collections.find(primary => primary.id === projectMappings[project]);
 const countryOf = (project: string) => primaryOf(project)?.country.toLowerCase() ?? project.split("-")[0];
 
 function Examples() {
@@ -101,7 +103,7 @@ export function rankedCatalogue(excluded: Set<string>) {
 }
 
 function CollectionRows({ projects, progress, failed }: { projects: Project[]; progress: Map<string, Progress>; failed: boolean }) {
-  const matched = new Set(projects.flatMap(project => projectMappings[project.id] ? [projectMappings[project.id]] : []));
+  const matched = new Set(projects.flatMap(project => catalogueIds(project.id)));
   // As drawn: the open and paused collections, then only the largest of the rest; the atlas and the country list name them all.
   const largestRest = rankedCatalogue(matched).slice(0, 6);
   const row = ({ project, primary }: { primary?: Primary; project?: Project }) => {
