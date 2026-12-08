@@ -10,6 +10,7 @@ import { bundle } from "../src/desk/publication";
 import { readAudit, readingComparisons } from "../src/archive/record";
 import * as layout2 from "../src/desk/compare";
 import * as layout3 from "../src/desk/layout-3";
+import * as layout4 from "../src/desk/layout-4";
 import { inline, seedSet, type Query, type Store } from "../src/desk/pool";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import { decideFlag, englishDocument, readSource } from "../src/desk/translation";
@@ -1604,32 +1605,44 @@ describe("recommendation", () => {
 });
 
 describe("rule carry-over", () => {
-  it("A page compared under layout-2 keeps its rule through the third reading, settlement, export, publication, record and withdrawal", async () => {
-    const s = await setup(), doc = await fixtures.document(s.source, 1, 2), [one, two] = doc.pages;
-    const texts = [["I [?am?] here", "I am here"], ["I am there\nsky red", "I [?am?]\nthere\nsky blue"]];
-    // Page 1 is stored under layout-2 with its doubt line open; page 2 is compared under layout-3.
+  it("Pages compared under layout-2 and layout-3 keep their rule through the third reading, settlement, export, publication, record and withdrawal", async () => {
+    const s = await setup(), doc = await fixtures.document(s.source, 1, 3), [one, two, three] = doc.pages;
+    const texts = [["I [?am?] here", "I am here"], ["[stamp: JUN.] here", "[stamp: Jun.] here"],
+      ["I am there\n[stamp: Jun.]\nsky red", "I [?am?]\nthere\n[stamp: JUN.]\nsky blue"]];
+    // Page 1 is stored under layout-2 with its doubt line open, page 2 under layout-3 with its capitals line
+    // open; page 3 is compared under layout-4, which settles its doubt and capitals lines.
     await fixtures.addPage(one, texts[0] as [string, string], 1, 100, undefined, { third: false });
-    const lineTwo = await fixtures.addPage(two, texts[1] as [string, string], 1, 120, undefined, { rule: layout3 });
-    await decideLine(db, { line: String(lineTwo.lines[0].id), decision: "carry-final", person: "person", answer: "b", at: 130 });
+    await fixtures.addPage(two, texts[1] as [string, string], 1, 110, undefined, { rule: layout3, third: false });
+    const lineThree = await fixtures.addPage(three, texts[2] as [string, string], 1, 120, undefined, { rule: layout4 });
+    await decideLine(db, { line: String(lineThree.lines[0].id), decision: "carry-final", person: "person", answer: "b", at: 130 });
     const compared = await rows("SELECT item, detail ->> '$.rule' AS rule FROM events WHERE action = 'compared' ORDER BY item");
-    expect(compared).toEqual([{ item: one.page, rule: "layout-2" }, { item: two.page, rule: "layout-3" }]);
+    expect(compared).toEqual([{ item: one.page, rule: "layout-2" }, { item: two.page, rule: "layout-3" },
+      { item: three.page, rule: "layout-4" }]);
 
-    // Third reading: under layout-2 C agrees with B only; under layout-3 it would agree with both and settle nothing.
+    // Third reading: under each page's rule C agrees with B only; under a later rule it would agree with both
+    // and settle nothing.
     const job = await fixtures.deskReply(s.c);
-    expect(job.pages!.map(p => p.page)).toEqual([one.page]);
-    await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: submission(job, "I am here") }, 200, "received");
-    const [third] = await rows("SELECT detail FROM events WHERE action = 'third_compared' AND item = ? AND n = 1", one.page);
-    expect(JSON.parse(String(third.detail))).toMatchObject({ rule: "layout-2", settled: { [`${(await rows("SELECT id FROM lines WHERE unit = ?", one.page))[0].id}`]: "b" } });
+    expect(job.pages!.map(p => p.page)).toEqual([one.page, two.page]);
+    const thirdTexts: Record<string, string> = { [one.page]: "I am here", [two.page]: "[stamp: Jun.] here" };
+    await fixtures.deskReply(s.c, "send", { lease: job.lease, pages: job.pages!.map(p => ({ ...p, text: thirdTexts[p.page] })) }, 200, "received");
+    for (const [page, rule] of [[one.page, "layout-2"], [two.page, "layout-3"]]) {
+      const [third] = await rows("SELECT detail FROM events WHERE action = 'third_compared' AND item = ? AND n = 1", page);
+      expect(JSON.parse(String(third.detail))).toMatchObject({ rule, settled: { [`${(await rows("SELECT id FROM lines WHERE unit = ?", page))[0].id}`]: "b" } });
+    }
 
     // Settlement.
     const settledOne = (await settledPage(db, env.SCANS, one.page))!, settledTwo = (await settledPage(db, env.SCANS, two.page))!;
+    const settledThree = (await settledPage(db, env.SCANS, three.page))!;
     expect([settledOne.rule, settledOne.text]).toEqual(["layout-2", "I am here"]);
-    expect([settledTwo.rule, settledTwo.text]).toEqual(["layout-3", "I [?am?]\nthere\nsky blue"]);
-    const [line] = await rows("SELECT a_start, a_end, b_start, b_end FROM lines WHERE unit = ?", one.page);
-    expect(line).toEqual({ a_start: 1, a_end: 9, b_start: 1, b_end: 5 });
-    const closed = [{ ...(line as { a_start: number; a_end: number; b_start: number; b_end: number }),
-      status: "decided" as const, answer: "b" as const, text: null }];
-    expect(() => settledText(texts[0][0], texts[0][1], "layout-3", closed)).toThrow("decision matches no open item");
+    expect([settledTwo.rule, settledTwo.text]).toEqual(["layout-3", "[stamp: Jun.] here"]);
+    expect([settledThree.rule, settledThree.text]).toEqual(["layout-4", "I [?am?]\nthere\n[stamp: JUN.]\nsky blue"]);
+    for (const [i, page, later] of [[0, one.page, "layout-3"], [1, two.page, "layout-4"]] as const) {
+      const [line] = await rows("SELECT a_start, a_end, b_start, b_end FROM lines WHERE unit = ?", page);
+      expect(line).toEqual(i ? { a_start: 7, a_end: 14, b_start: 7, b_end: 14 } : { a_start: 1, a_end: 9, b_start: 1, b_end: 5 });
+      const closed = [{ ...(line as { a_start: number; a_end: number; b_start: number; b_end: number }),
+        status: "decided" as const, answer: "b" as const, text: null }];
+      expect(() => settledText(texts[i][0], texts[i][1], later, closed)).toThrow("decision matches no open item");
+    }
 
     // Pool export.
     const query: Query = { all: async (sql, ...args) => (await db.prepare(inline(sql, args)).all()).results as never };
@@ -1639,25 +1652,26 @@ describe("rule carry-over", () => {
     const set = await (await env.EXPORTS.get(`pool/${s.source.collection}/sets/${seed.digest}.json`))!.json<{ pages: { record: string }[] }>();
     const records = await Promise.all(set.pages.map(async p =>
       (await env.EXPORTS.get(`pool/${s.source.collection}/pages/${p.record}.json`))!.json<Record<string, unknown>>()));
-    expect(records.map(r => [r.page, r.rule, r.text])).toEqual([
-      [one.page, "layout-2", "I am here"], [two.page, "layout-3", "I [?am?]\nthere\nsky blue"]]);
+    expect(records.map(r => [r.page, r.rule, r.text])).toEqual([[one.page, "layout-2", "I am here"],
+      [two.page, "layout-3", "[stamp: Jun.] here"], [three.page, "layout-4", "I [?am?]\nthere\n[stamp: JUN.]\nsky blue"]]);
     expect(records[0].lines).toMatchObject([{ a: [1, 9], b: [1, 5], answer: "b" }]);
 
     // Publication.
     await publicationMetadata(s, doc);
     const { files, audit } = await published(doc.document);
-    expect(audit.pages.map((p: { rule: string }) => p.rule)).toEqual(["layout-2", "layout-3"]);
-    expect(files["d001.md"]).toBe("=== p011 ===\nI am here  <!-- l1 -->\n=== p012 ===\nI [?am?]  <!-- l1 -->\nthere  <!-- l2 -->\nsky blue  <!-- l3 -->\n");
+    expect(audit.pages.map((p: { rule: string }) => p.rule)).toEqual(["layout-2", "layout-3", "layout-4"]);
+    expect(files["d001.md"]).toBe("=== p011 ===\nI am here  <!-- l1 -->\n=== p012 ===\n[stamp: Jun.] here  <!-- l1 -->\n"
+      + "=== p013 ===\nI [?am?]  <!-- l1 -->\nthere  <!-- l2 -->\n[stamp: JUN.]  <!-- l3 -->\nsky blue  <!-- l4 -->\n");
 
-    // Archive record: the automatic layout-3 choice adds a line before the person's choice.
+    // Archive record: the automatic layout-4 choices add a line before the person's choice.
     expect(readingComparisons(readAudit(files["d001.audit.json"], audit.document)!, files, "d001"))
-      .toMatchObject([{ page: "p012", line: 3, a: " red", b: " blue" }]);
+      .toMatchObject([{ page: "p013", line: 4, a: " red", b: " blue" }]);
 
     // Withdrawal rebuilds each page's text with the rule its audit names.
     audit.pages.forEach((page: { rule: string; choices: { a: [number, number]; b: [number, number]; answer: "a" | "b" }[] }, i: number) => {
       const choices = page.choices.map(c => ({ a_start: c.a[0], a_end: c.a[1], b_start: c.b[0], b_end: c.b[1],
         status: "decided" as const, answer: c.answer, text: null }));
-      expect(settledText(texts[i][0], texts[i][1], page.rule, choices).text).toBe([settledOne, settledTwo][i].text);
+      expect(settledText(texts[i][0], texts[i][1], page.rule, choices).text).toBe([settledOne, settledTwo, settledThree][i].text);
     });
   });
 });

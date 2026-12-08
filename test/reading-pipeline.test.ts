@@ -4,7 +4,8 @@ import { hash, now, randomId } from "../src/accounts/session";
 import { agreedText, align, compare, excluded, normalize, rule, script, tokens, W, type Choice, type Item, type Token } from "../src/desk/compare";
 import * as layout2 from "../src/desk/compare";
 import * as layout3 from "../src/desk/layout-3";
-import { current } from "../src/desk/rules";
+import * as layout4 from "../src/desk/layout-4";
+import { current, ruleNamed, settledText } from "../src/desk/rules";
 import { queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
@@ -625,7 +626,7 @@ it("A neither decision opens a replacement and keeps the passage waiting", async
   const [e4] = await rows(`SELECT id, n, detail FROM events
     WHERE kind = 'items' AND action = 'compared' AND idem_key = 'comparison:p1:a2'`);
   expect(e4.n).toBe(1);
-  expect(current.rule).toBe("layout-3");
+  expect(current.rule).toBe("layout-4");
   expect(JSON.parse(String(e4.detail))).toEqual({ rule: current.rule, a: a.id, b: b.id });
 
   const lines = "SELECT id, status, unit, collection, comparison, a_start, a_end, b_start, b_end FROM lines ORDER BY status";
@@ -757,7 +758,7 @@ async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof rea
     expect(events).toHaveLength(1);
     const [e4] = events;
     expect(e4.n).toBe(expected.length);
-    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-3", a, b });
+    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-4", a, b });
     const { results: lines } = await db.prepare(`SELECT id, status, comparison, a_start, a_end, b_start, b_end
       FROM lines WHERE unit = ? ORDER BY id`).bind(page).all<Item & { id: string; status: string; comparison: number }>();
     expect(lines).toHaveLength(expected.length);
@@ -769,7 +770,7 @@ async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof rea
       expect(decoder.decode(encoder.encode(rawB.text).slice(line.b_start, line.b_end))).toBe(right);
     }
     // D-7 only persists open spans. Recompute automatic B choices from the two stored originals.
-    const { fromB } = layout3.compare(rawA.text, rawB.text);
+    const { fromB } = layout4.compare(rawA.text, rawB.text);
     expect(fromB).toHaveLength(example.fromB ?? 0);
     expect(agreedText(rawA.text, rawB.text, [
       ...lines.map((span): Choice => ({ span, side: example.choose ?? "A" })),
@@ -820,9 +821,9 @@ const comparisons: { title: string; pages: PageCase[] }[] = [
         [47, 60, 46, 47, " [illegible] ", " "]] }],
   }, {
     title: "A difference after a mark inside a mark goes to a person",
-    pages: [{ a: "[stamp: [illegible] FILE COPY]\n[handwritten: [?Smith?] noted, filed]\nsee note] Received here",
+    pages: [{ a: "[stamp: [illegible] File COPY]\n[handwritten: [?Smith?] noted, filed]\nsee note] Received here",
       b: "[stamp: [illegible] file COPY]\n[handwritten: [?Smith?] noted filed]\nsee note] received here",
-      spans: [[19, 25, 19, 25, " FILE ", " file "], [54, 62, 54, 61, " noted, ", " noted "]] }],
+      spans: [[19, 25, 19, 25, " File ", " file "], [54, 62, 54, 61, " noted, ", " noted "]] }],
   }, {
     title: "A number that differs only by a separator goes to a person",
     pages: [{ a: "time 21.40 hrs\ndated 31/05/1998\nin 1952.\ncost $25",
@@ -870,6 +871,16 @@ const comparisons: { title: string; pages: PageCase[] }[] = [
       spans: [[0, 10, 0, 6, "[?Smith?] ", "Smyth "], [24, 35, 20, 27, " [?333487?]", " 333489"],
         [36, 49, 28, 37, "[?Sighting?] ", "sighting "], [54, 64, 42, 52, "[?Smi?]th ", "Sm[?ith?] "],
         [70, 89, 58, 73, "Arnold’s – 1952", "Arnald's - 1953"]] }],
+  }, {
+    title: "A capitals-only difference inside a mark settles to the capitals",
+    pages: [{ a: "[handwritten: received JUN. 1952]\n[stamp: dark band.]", b: "[handwritten: received Jun. 1952]\n[stamp: DARK BAND.]",
+      fromB: 1, agreed: "[handwritten: received JUN. 1952]\n[stamp: DARK BAND.]" }],
+  }, {
+    title: "A mixed-case difference inside a mark stays open",
+    pages: [{ a: "[handwritten: Ref.]\n[handwritten: seen.]\n[stamp: Copy here]\n[handwritten: [?Lima?] 3 May [?1952?]]",
+      b: "[handwritten: ref.]\n[handwritten: Seen.]\n[stamp: copy here]\n[handwritten: [?lima?] 3 May 1952]",
+      spans: [[13, 19, 13, 19, " Ref.]", " ref.]"], [33, 40, 33, 40, " seen.]", " Seen.]"], [48, 54, 48, 54, " Copy ", " copy "],
+        [73, 98, 73, 94, " [?Lima?] 3 May [?1952?]]", " [?lima?] 3 May 1952]"]] }],
   }, {
     title: "Quote, dash, bullet and arrow differences settle with the first reading's text",
     pages: [{ a: "Arnold’s report — 3 lights\n• Item one\nA -> B\n[handwritten: – only of lights]",
@@ -1507,5 +1518,85 @@ describe("layout-3", () => {
       && layout2.script(layout2.tokens(a), layout2.tokens(b)) !== null);
     expect(cases.length).toBeGreaterThan(10);
     for (const { a, b } of cases) expect(layout3.compare(a, b), JSON.stringify([a, b])).toEqual(layout2.compare(a, b));
+  });
+});
+
+describe("layout-4", () => {
+  // Made-up lines in the shape of the measured pairs; the hold-out's own words stay out of Git (invariant 5).
+  const settle = (caps: string, other: string) => {
+    expect(layout3.compare(caps, other).open, "layout-3 leaves it open").toHaveLength(1);
+    const [back] = layout3.compare(other, caps).open;
+    expect(layout4.compare(caps, other), JSON.stringify([caps, other])).toEqual({ open: [], fromB: [] });
+    expect(layout4.compare(other, caps), JSON.stringify([other, caps])).toEqual({ open: [], fromB: [back] });
+    expect(layout4.agreedText(other, caps, [{ span: back, side: "B" }])).toBe(caps);
+  };
+  const open = (a: string, b: string) => {
+    for (const [x, y] of [[a, b], [b, a]]) expect(layout4.compare(x, y), JSON.stringify([x, y])).toEqual(layout3.compare(x, y));
+    expect(layout4.compare(a, b).open, JSON.stringify([a, b])).toHaveLength(1);
+  };
+
+  it("A capitals-only difference inside a mark settles to the capitals on either reading", () => {
+    settle("[stamp: FEB.]", "[stamp: Feb.]");
+    settle("[handwritten: NOTED]", "[handwritten: Noted]");
+    settle("[handwritten: THE LIGHT TURNED]", "[handwritten: the light turned]");
+    settle("[handwritten: A.M. ÉTÉ]", "[handwritten: a.m. été]");
+  });
+
+  it("Mixed case, or case that comes with a doubt mark, a letter or punctuation, stays open", () => {
+    open("[stamp: Ref.]", "[stamp: ref.]");
+    open("[handwritten: Noted]", "[handwritten: noted]");
+    open("[handwritten: Noted]", "[handwritten: nOTED]");
+    open("[handwritten: [?NOTED?]]", "[handwritten: noted]");
+    open("[handwritten: [?NOTED?]]", "[handwritten: [?noted]");
+    open("[stamp: FILED]", "[stamp: filled]");
+    open("[stamp: FILED]", "[stamp: filed.]");
+    open("[stamp: 1952]", "[stamp: 1953]");
+  });
+
+  it("The capitals test reaches every excluded item, not only marks", () => {
+    settle("[X]", "[x]");
+    expect(layout4.compare("JUN. 1952", "Jun. 1952")).toEqual({ open: [], fromB: [] });
+    expect(layout3.compare("JUN. 1952", "Jun. 1952").open).toHaveLength(1);
+  });
+
+  it("The line-pair fallback settles nothing by capitals", () => {
+    const a = Array(1500).fill("[a]").join(" "), b = a.toUpperCase();
+    expect(layout4.compare(a, b)).toEqual({ open: [whole(a, b)], fromB: [] });
+  });
+
+  it("Outside the capitals test the outcome is layout-3's", () => {
+    const words = (s: string) => s.split(/[ \t\r\n]+/).filter(Boolean).join(" ");
+    const lower = (s: string) => Array.from(s, p => Array.from(p.toLowerCase()).length === 1 ? p.toLowerCase() : p).join("");
+    const capitalsSide = (a: string, b: string) => lower(a) === lower(b)
+      && (/\p{L}/u.test(a) && !/\p{Ll}/u.test(a) && /\p{Ll}/u.test(b) ? "A" : /\p{L}/u.test(b) && !/\p{Ll}/u.test(b) && /\p{Ll}/u.test(a) ? "B" : null);
+    let same = 0, settled = 0;
+    for (const { a, b } of comparisons.flatMap(c => c.pages)) {
+      const three = layout3.compare(a, b), four = layout4.compare(a, b);
+      const sides = three.open.map(i => capitalsSide(words(decoder.decode(encoder.encode(a).slice(i.a_start, i.a_end))),
+        words(decoder.decode(encoder.encode(b).slice(i.b_start, i.b_end)))));
+      if (sides.every(side => !side)) {
+        expect(four, JSON.stringify([a, b])).toEqual(three);
+        same++;
+        continue;
+      }
+      // Every item layout-3 opened and layout-4 settled takes the side with no lowercase letter.
+      expect(four.open).toEqual(three.open.filter((_, i) => !sides[i]));
+      expect(four.fromB).toEqual([...three.fromB, ...three.open.filter((_, i) => sides[i] === "B")]
+        .sort((x, y) => x.a_start - y.a_start));
+      settled++;
+    }
+    expect(same).toBeGreaterThan(10);
+    expect(settled).toBe(1);
+  });
+
+  it("New comparisons use layout-4 and older pages keep their rule", () => {
+    expect([current.rule, ruleNamed("layout-4").rule, ruleNamed("layout-3").rule, ruleNamed("layout-2").rule])
+      .toEqual(["layout-4", "layout-4", "layout-3", "layout-2"]);
+    const a = "[stamp: JUN.] filed", b = "[stamp: Jun.] filed", { open: [line], fromB } = layout3.compare(a, b);
+    expect([line, fromB]).toEqual([item(7, 14, 7, 14), []]);
+    const closed = [{ ...line, status: "decided" as const, answer: "b" as const, text: null }];
+    expect(settledText(a, b, "layout-3", closed).text).toBe(b);
+    expect(() => settledText(a, b, "layout-4", closed)).toThrow("decision matches no open item");
+    expect(settledText(a, b, "layout-4", []).text).toBe(a);
   });
 });
