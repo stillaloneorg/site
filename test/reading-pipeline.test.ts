@@ -524,7 +524,9 @@ it("A collection over its limit refuses new first reads and resumes at the limit
   await waiting(Array(175).fill("line"));
   await page("held");
   await db.exec("UPDATE units SET text_use = 'held' WHERE id = 'held'");
-  await db.exec("INSERT INTO lines (id, unit, collection, status, opened_at) VALUES ('held-line', 'held', 'archive', 'open', 0)");
+  // A person line on a held page: counted, it would keep the collection over the limit after the decision below.
+  await db.prepare(`INSERT INTO lines (id, unit, collection, status, opened_at, third)
+    VALUES ('held-line', 'held', 'archive', 'open', 0, (SELECT max(third) FROM lines))`).run();
   await openCollection();
   await shownPage(1).run();
   await readOnce(2, "agent-a", now() - hour);
@@ -555,6 +557,16 @@ it("A collection over its limit refuses new first reads and resumes at the limit
   await decide("a2:1", "close-one", "third");
   const resumed = await reply(await bearerFor("third-agent"), "ask", { project: "archive" }, 201, "leased");
   expect(resumed).toMatchObject({ kind: "reading", project: "archive", document: documentId(1) });
+});
+
+it("Lines waiting for a third reading do not slow first reads", async () => {
+  await waiting(Array(175).fill("line"), { third: false });
+  await openCollection();
+  await shownPage(1).run();
+  await crashTestDummy("fourth");
+  await fooFighter("plain-agent", "fourth", "grok", "grok-5");
+  expect(await reply(await bearerFor("plain-agent"), "ask", { project: "archive" }, 201, "leased"))
+    .toMatchObject({ kind: "reading", project: "archive", document: documentId(1) });
 });
 
 it("Minute totals show waiting pages, oldest wait and mean send-to-send time by family, with a gap on read failure", async () => {
@@ -604,7 +616,7 @@ it("The second-read choice, the throttle and lines per document use indexes", as
     WHERE u.document = ? AND l.unit = u.id AND l.status = 'open'`, documentId(1));
   expect(document).toMatch(/\bSEARCH\b.*\bunits_document\b/i);
   expect(document).toMatch(/\bSEARCH\b.*\blines_unit_status\b/i);
-  expect(await explain(queueChoiceSql, at, null, "astra")).toMatch(/\bSEARCH\b.*\blines_open_collection\b/i);
+  expect(await explain(queueChoiceSql, at, null, "astra")).toMatch(/\bSEARCH\b.*\blines_people_collection\b/i);
 });
 
 it("A neither decision opens a replacement and keeps the passage waiting", async () => {

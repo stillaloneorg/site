@@ -64,7 +64,7 @@ const collectionSql = `WITH page_counts AS MATERIALIZED (
   LEFT JOIN line_counts ln ON ln.collection = u.collection
   WHERE u.state = 'not_started' AND ${openCollection} AND ${readable} AND u.scan_use <> 'none'
     AND EXISTS (SELECT 1 FROM files c WHERE c.id = u.file AND c.cut_at IS NOT NULL)
-    AND ${noLiveLease} AND coalesce(ln.lines_open, 0) <= ${firstReadLimit}
+    AND ${noLiveLease} AND coalesce(ln.lines_waiting, 0) <= ${firstReadLimit}
     AND NOT EXISTS (SELECT 1 FROM second_documents s WHERE s.document = u.document)
   GROUP BY u.collection, u.document
 ), waiting AS (

@@ -10,11 +10,13 @@ import { readingStatements } from "./reading";
 import { englishChoiceSql, englishPassages, englishSourceUnchanged, englishTaken, prepareEnglish, sendEnglish, type EnglishChoice, type EnglishPin } from "./translation";
 import { write } from "./write";
 
+// Lines waiting for a person (`third` set); lines still waiting for the third agent do not slow first reads.
 export const firstReadLimit = 174;
 
 function firstReadAllowed(collection: "p.id" | "?2") {
   return `NOT EXISTS (SELECT 1 FROM lines ln JOIN units w ON w.id = ln.unit
-    WHERE ln.collection = ${collection} AND ln.status = 'open' AND w.text_use <> 'held' LIMIT 1 OFFSET ${firstReadLimit})`;
+    WHERE ln.collection = ${collection} AND ln.status = 'open' AND ln.third IS NOT NULL AND w.text_use <> 'held'
+    LIMIT 1 OFFSET ${firstReadLimit})`;
 }
 
 export const queueChoiceSql = `SELECT u.collection, u.document

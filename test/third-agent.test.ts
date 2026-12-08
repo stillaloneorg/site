@@ -1411,6 +1411,29 @@ describe("what people see", () => {
     expect(analytics).not.toContain("Lines waiting for a person 2");
   });
 
+  it("Lines waiting for a third reading leave first reads open until they wait for a person", async () => {
+    const s = await setup(), doc = await readPage(s);
+    // 175 more lines on the read page, each still waiting for its third reading.
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 175)
+      INSERT INTO lines (id, unit, collection, status, opened_at) SELECT 'extra-' || i, ?1, ?2, 'open', 1 FROM n`)
+      .bind(doc.page.page, s.source.collection).run();
+    const next = await fixtures.document(s.source, 2, 1), last = await fixtures.document(s.source, 3, 1);
+    await crashTestDummy("owner-d");
+    const d = await fixtures.agent("reader-d", "owner-d", "grok", "grok-5");
+    const firsts = async () => {
+      await writeCollectionTotals(db, now());
+      forgetKept();
+      const row = (await readCollectionTotals(db, now()))!.find(r => r.collection === s.source.collection)!;
+      return (row.data.oldest as { document: string; read: string }[]).filter(o => o.read === "first").map(o => o.document);
+    };
+    expect(await firsts()).toEqual([next.document, last.document]);
+    expect(await fixtures.deskReply(d, "ask", { project: s.source.collection }))
+      .toMatchObject({ kind: "reading", document: next.document });
+    await thirdChecked(doc.page.page);
+    expect(await firsts()).toEqual([]);
+    await fixtures.deskReply(s.a, "ask", { project: s.source.collection }, 200, "no_work");
+  });
+
   it("A stored collection row without person lines shows a gap on Home and Work", async () => {
     await setup();
     await writeCollectionTotals(db, now());

@@ -77,6 +77,13 @@ async function line(id: string, unit: string, status = "open") {
     SELECT ?, id, collection, ?, 1 FROM units WHERE id = ?`).bind(id, status, unit).run();
 }
 
+// Open lines wait for a person once the third agent has checked them; only those count towards the first-read limit.
+async function forPerson() {
+  const third = await db.prepare(`INSERT INTO events (at, kind, action, idem_key)
+    VALUES (1, 'items', 'third_compared', 'home-third:' || (SELECT count(*) FROM events)) RETURNING id`).first<number>("id");
+  await db.prepare("UPDATE lines SET third = ? WHERE status = 'open' AND third IS NULL").bind(third).run();
+}
+
 async function collectionRow(id = "archive") {
   const row = await db.prepare("SELECT collection, as_of, data FROM collection_totals WHERE collection = ?")
     .bind(id).first<{ collection: string; as_of: number; data: string }>();
@@ -481,12 +488,14 @@ describe("counts", () => {
     await addPage("second", { document: "archive/file/d003", family: "claude", opened: 20 });
     await db.batch(Array.from({ length: 174 }, (_, n) => db.prepare(`INSERT INTO lines
       (id, unit, collection, status, opened_at) VALUES (?, 'waiting', 'archive', 'open', 1)`).bind("line-" + n)));
+    await forPerson();
     await writeCollectionTotals(db, at);
     expect((await collectionRow()).data.oldest).toEqual([
       { document: "archive/file/d002", pages: 1, read: "first", barred: [] },
       { document: "archive/file/d003", pages: 1, read: "second", barred: ["claude"] },
     ]);
     await line("limit", "waiting");
+    await forPerson();
     await writeCollectionTotals(db, at + 300);
     expect((await collectionRow()).data.oldest).toEqual([
       { document: "archive/file/d003", pages: 1, read: "second", barred: ["claude"] },
@@ -1739,12 +1748,14 @@ describe("Home document ticket", () => {
     }
   });
 
-  it("Ticket throttle offers 174 open lines and refuses 175", async () => {
+  it("Ticket throttle offers 174 person lines and refuses 175", async () => {
     await homeCollection();
     await addPage("throttled", { collection: "fresh-records", document: "fresh-records/file/d041" });
     for (let n = 0; n < 174; n++) await line("throttle-" + n, "throttled");
+    await forPerson();
     expect((await homeTicket((await getHome()).html)).text).toContain("1 page · Spanish");
     await line("throttle-174", "throttled");
+    await forPerson();
     await clearHome();
     expect((await homeTicket((await getHome()).html)).text).toBe(`Next document job ${noTicket}`);
   });
