@@ -154,7 +154,7 @@ function WorkRow({ project, counts, family, at, open, index, asOf }: { project: 
 let catalogued: { rows: ReturnType<typeof rankedCatalogue>; more: number; countries: number; bodies: boolean } | undefined;
 function cataloguedList() {
   if (catalogued) return catalogued;
-  const ranked = rankedCatalogue(new Set(Object.values(mappings as Record<string, string>))), rest = ranked.slice(9);
+  const ranked = rankedCatalogue(new Set(Object.values(mappings).flat())), rest = ranked.slice(9);
   const codes = new Set(rest.map(primary => primary.country));
   return catalogued = { rows: ranked.slice(0, 9), more: rest.length, countries: [...codes].filter(code => code !== "INT").length, bodies: codes.has("INT") };
 }

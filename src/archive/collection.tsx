@@ -3,12 +3,11 @@ import { html } from "hono/html";
 import { now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { catalogue } from "./catalogue";
-import mappings from "./projects.json";
 import cases from "./cases.json";
 import { archiveProject } from "./guard";
 import { documentState, documentWords, fileDocuments } from "./state";
 import { parseOriginal } from "./text";
-import { Band, languageName } from "./browse";
+import { Band, languageName, primaryOf } from "./browse";
 import { archiveFor, needsEnglish } from "../desk/publication";
 import { exportIsFresh } from "../discovery/serve";
 
@@ -130,7 +129,7 @@ function Documents({ result, file, project }: { result: Awaited<ReturnType<typeo
 
 async function collectionPage(c: Context<AccountEnv>, project: Project, file?: string, documents?: Awaited<ReturnType<typeof fileDocuments>>) {
   const data = JSON.parse(project.data) as { title: string; holder: string; language: string; holder_units?: string };
-  const primary = catalogue.collections.find(item => item.id === (mappings as Record<string, string>)[project.id]);
+  const primary = primaryOf(project.id);
   const country = project.id.split("-")[0];
   const countryName = catalogue.countries[country.toUpperCase()]?.name ?? country;
   const otherName = primary && (/^en(?:-|$)/i.test(data.language) ? primary.original : primary.english);

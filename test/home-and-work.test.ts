@@ -2922,31 +2922,31 @@ describe("Work shell and shipped state", () => {
     expect((await homeOne(html, "#docsDiv")).text).toBe("Catalogued, not yet open");
     const list = await homeOne(html, "#docsComing");
     const rows = await homeElements(list.html, "li.crow");
-    const titles = ["C0197", "C0303", "C0106", "C0283", "C0579", "C0587", "C0290", "C0607", "C0019"]
+    const titles = ["C0197", "C0303", "C0106", "C0283", "C0587", "C0290", "C0607", "C0019", "C0562"]
       .map(id => catalogue.collections.find(primary => primary.id === id)!.english);
     expect(await Promise.all(rows.map(async row => (await homeOne(row.html, ".cn")).text))).toEqual(titles);
     for (const row of rows) expect((await homeOne(row.html, ".cs")).text).toBe("catalogued");
     expect(rows[0].text).toBe("France GEIPAN case archive (CNES) CNES – GEIPAN · about 100,000 pages catalogued");
-    expect((await homeOne(rows[4].html, ".cf")).text).toBe("NARA · 8,984 digital objects");
+    expect((await homeOne(rows[8].html, ".cf")).text).toBe("NARA · 7,388 digital objects");
     expect(list.text).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.english);
     const more = await homeElements(list.html, "li");
     expect(more.at(-1)!.attrs.class).toBe("bmore");
-    expect(more.at(-1)!.text).toBe("+ 657 more collections in 55 countries and international bodies Open the catalogue");
+    expect(more.at(-1)!.text).toBe("+ 655 more collections in 55 countries and international bodies Open the catalogue");
     expect((await homeOne(more.at(-1)!.html, "a")).attrs.href).toBe("/archive");
     expect(await homeElements(html, ".bmore")).toHaveLength(1);
     expect(list.text).not.toContain("Not available yet");
   });
 
   it("A collection in the registry is not listed as catalogued", async () => {
-    // us-bluebook maps to C0586, the largest entry; it stays out whatever the collection's state, as do its children.
+    // us-bluebook maps to C0586, the largest entry, then C0579 and C0592 (P367); they stay out whatever the collection's state, as do children.
     const { html } = await getWork();
     const list = (await homeOne(html, "#docsComing")).text;
-    expect(mappings).toMatchObject({ "br-an": "C0047", "us-bluebook": "C0586" });
-    expect(list).not.toContain(catalogue.collections.find(primary => primary.id === "C0586")!.english);
-    const kept = new Set(rankedCatalogue(new Set(Object.values(mappings))).map(primary => primary.id));
+    expect(mappings).toMatchObject({ "br-an": "C0047", "us-bluebook": ["C0586", "C0579", "C0592"] });
+    for (const id of ["C0586", "C0579", "C0592"]) expect(list).not.toContain(catalogue.collections.find(primary => primary.id === id)!.english);
+    const kept = new Set(rankedCatalogue(new Set(Object.values(mappings).flat())).map(primary => primary.id));
     const children = catalogue.collections.filter(primary => primary.parent === "C0047").map(primary => primary.id);
     expect(children.length).toBeGreaterThan(0);
-    for (const id of ["C0586", "C0047", ...children]) expect(kept.has(id), id).toBe(false);
+    for (const id of ["C0586", "C0579", "C0592", "C0047", ...children]) expect(kept.has(id), id).toBe(false);
   });
 
   it("A search hides the catalogued list", async () => {
