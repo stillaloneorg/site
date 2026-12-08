@@ -91,7 +91,9 @@ function Files({ project, result, page, dir }: {
   const address = (n: number, direction = dir) => path(project.id) + "?" + new URLSearchParams({ page: String(n), dir: direction });
   return <section aria-labelledby="flH"><h2 id="flH">Files</h2>
     {!result ? <p>— Files unavailable.</p> : !result.total ? <p>No files listed yet.</p> : <>
-      <p class="sub">The first eight of {number(result.total)}. Click a heading to sort.</p>
+      <p class="sub">{!result.rows.length ? "No files on this page." : result.total === 1 ? "One file."
+        : result.total <= 8 ? `All ${number(result.total)} files. Click a heading to sort.` : page === 1 ? `The first eight of ${number(result.total)}. Click a heading to sort.`
+        : `Files ${number(8 * (page - 1) + 1)} to ${number(Math.min(8 * page, result.total))} of ${number(result.total)}. Click a heading to sort.`}</p>
       <div class="ft-wrap"><table class="ft" id="fileTable"><thead><tr>
         <th scope="col" aria-sort={dir === "asc" ? "ascending" : "descending"}><a class="sortb" href={address(1, dir === "asc" ? "desc" : "asc")}>File reference</a></th>
         {["Documents", "Pages", "State", "Last change"].map((label, index) => <th scope="col"><button class="sortb" type="button" data-file-sort={index + 1} title="Sorts this page.">{label}</button></th>)}

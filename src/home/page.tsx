@@ -18,6 +18,8 @@ import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, StepIcon, type ArtP
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions, webSite } from "../discovery/site";
+import { countryCount, HolderBar, WorldMap } from "../archive/browse";
+import { catalogue } from "../archive/catalogue";
 
 const gap = "Not available right now";
 const unavailable = "Not available yet";
@@ -403,7 +405,7 @@ export async function home(c: Context<AccountEnv>) {
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
     user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v2/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v3/home.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
       <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>
@@ -441,10 +443,13 @@ export async function home(c: Context<AccountEnv>) {
         <svg viewBox="0 0 640 360" aria-hidden="true" focusable="false"><circle class="vp-halo" cx="58" cy="306" r="32" /><g class="vp-btn"><circle cx="58" cy="306" r="30" fill="var(--surface)" fill-opacity=".94" /><path d="M49 291L73 306L49 321Z" fill="var(--text)" /></g></svg>
       </a><p class="v-cap" id="vCap"><span>1 min 07 s. Plays from YouTube after you press Play.</span></p>
     </section>
-    <section class="atlas wrap" aria-labelledby="atlasH"><div class="sec-head"><h2 id="atlasH">Where the work is, on Earth and off it.</h2></div>
-      <div class="atlas-grid">{["The archive atlas", "The sky atlas"].map((title, i) => <figure class="apanel" id={i ? "skyPanel" : "earthPanel"}>
-        <div class="ap-head"><h3>{title}</h3></div><div class="na-fill na-grow"><NA /></div></figure>)}</div>
-      <div class="holders"><div class="holders-head"><h3>Who holds the files</h3><p>Catalogued collections, by kind of holder</p></div><Fill /></div>
+    <section class="atlas wrap" aria-labelledby="atlasH"><div class="sec-head"><h2 id="atlasH">Where the files are.</h2></div>
+      <div class="atlas-grid"><figure class="apanel" id="earthPanel"><div class="ap-head"><div><h3>The archive atlas</h3></div>
+        <div class="ap-key" aria-hidden="true"><span><i class="k-open" />open now</span><span><i class="k-cat" />catalogued</span></div></div>
+        <div class="ap-map"><WorldMap open={projects && projects.map(project => project.id)} /></div>
+        <figcaption class="ap-strip"><span class="mono">{n(catalogue.meta.primaries)} collections · {countryCount} countries · international bodies · {value("collections_open") === null ? gap : `${n(value("collections_open")!)} open now`}</span>
+          <a class="link-arrow" href="/archive">Browse the archive</a></figcaption></figure></div>
+      <div class="holders"><div class="holders-head"><h3>Who holds the files</h3><p>Catalogued collections, by kind of holder</p></div><HolderBar /></div>
     </section>
     <section class="shelves" aria-labelledby="shelvesH"><div class="wrap shelves-head"><h2 id="shelvesH">Two shelves. Take anything down.</h2><p class="shelves-lead">{shelfLead(value("collections_open"), value("science_open"))}</p></div>
       <Shelf count={value("collections_open")}>{projects === null ? <Fill text={gap} /> : projects.length === 0 ? <Fill text="No collection is open yet." /> : projects.map(project => <Card project={project} counts={counts(project.id)} at={at} />)}

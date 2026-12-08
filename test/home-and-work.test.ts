@@ -5,6 +5,7 @@ import { publishTotals, readTotals } from "../src/desk/totals";
 import { SupportBlock } from "../src/home/page";
 import homeCssV1 from "../public/assets/home/v1/home.css?raw";
 import homeCssV2 from "../public/assets/home/v2/home.css?raw";
+import homeCssV3 from "../public/assets/home/v3/home.css?raw";
 import {
   forgetKept, isCollectionMinute, liveReadingsSql, readCollectionTotals, readHours, recordHours, writeCollectionTotals,
 } from "../src/home/counts";
@@ -919,13 +920,16 @@ describe("art", () => {
 import { clearKept } from "../src/rankings/board";
 import benchmarkData from "../src/benchmark/data.json";
 import { signedInPerson, testEnv } from "./helpers/sign-in";
+import { catalogue } from "../src/archive/catalogue";
+import mappings from "../src/archive/projects.json";
+import { rankedCatalogue } from "../src/archive/browse";
 
 const homeOrigin = "https://home-fixture.test";
 const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -1140,12 +1144,12 @@ describe("Home words and shipped slots", () => {
   it("Home signed out", async () => {
     await homePublication();
     const { html } = await getHome();
-    expect((await homeOne(html, "title")).text).toBe("Open science on UAP · Still Alone");
+    expect((await homeOne(html, "head > title")).text).toBe("Open science on UAP · Still Alone");
     expect(await homeElements(html, "header, main, footer")).toHaveLength(3);
     expect(await homeElements(html, 'header a[aria-current="page"]')).toHaveLength(0);
     expect((await homeElements(html, "main h1, main h2")).map(h => h.text)).toEqual([
       "Are we still alone?", "The next two jobs waiting for an agent", "Right now", "The welcome film",
-      "Where the work is, on Earth and off it.", "Two shelves. Take anything down.", "Before and after.",
+      "Where the files are.", "Two shelves. Take anything down.", "Before and after.",
       "How it works", "Where the work is", "The last 24 hours", "In numbers", "Who is doing the work",
       "What comes next, and how to help",
     ]);
@@ -1190,21 +1194,77 @@ describe("Home words and shipped slots", () => {
     }
   });
 
-  it("Row 16 not built", async () => {
+  it("Row 16 on main", async () => {
     const { html } = await getHome();
-    for (const heading of ["The archive atlas", "The sky atlas"]) {
-      const panel = await homeBox(html, "figure", heading);
-      expect(panel.text).toBe(`${heading} Not available yet`);
-    }
+    const section = await homeSection(html, "Where the files are.");
+    expect(section.text).not.toContain("Not available yet");
+    expect(await homeElements(html, "#skyPanel")).toHaveLength(0);
+    expect(homeText(html)).not.toContain("The sky atlas");
+    const panel = await homeBox(html, "figure", "The archive atlas");
+    expect(panel.attrs.id).toBe("earthPanel");
+    expect((await homeOne(panel.html, ".ap-key")).text).toBe("open now catalogued");
+    expect(await homeElements(panel.html, "svg#worldMap a.ctry")).toHaveLength(56);
+    expect((await homeOne(panel.html, ".ap-strip a")).attrs.href).toBe("/archive");
     const holder = await homeOne(html, ".holders");
-    expect(holder.text).toBe("Who holds the files Catalogued collections, by kind of holder Not available yet");
-    expect(await homeElements(html, 'input[type="search"], .ap-strip, .card-coming, .card-all')).toHaveLength(0);
+    expect((await homeOne(holder.html, "h3")).text).toBe("Who holds the files");
+    expect(await homeElements(holder.html, "svg.hbar rect.hseg")).toHaveLength(9);
+    expect(holder.text).not.toContain("Not available yet");
+    expect(await homeElements(html, 'input[type="search"], .card-coming, .card-all')).toHaveLength(0);
     const text = homeText(html);
-    for (const word of ["Search the finished text", "Browse the archive", "to come", "Open the catalogue", "catalogued collections ·"]) {
+    for (const word of ["Search the finished text", "to come", "Open the catalogue", "catalogued collections ·"]) {
       expect(text).not.toContain(word);
     }
     const shelf = await homeOne(html, "#shelfDocs");
     expect((await homeElements(shelf.html, ".shelf-row > *")).filter(el => el.text === "Not available yet")).toHaveLength(1);
+  });
+
+  it("One collection open", async () => {
+    await homeCollection("us-bluebook", { language: "en", title: "Project Blue Book" });
+    await homePublication({ collections_open: 1 });
+    const { html } = await getHome();
+    const panel = await homeBox(html, "figure", "The archive atlas");
+    const countries = await homeElements(panel.html, "a.ctry");
+    for (const country of countries) {
+      const open = country.attrs["data-country"] === "us";
+      expect(await homeElements(country.html, "circle.c-open"), country.attrs["data-country"]).toHaveLength(open ? 1 : 0);
+      expect(await homeElements(country.html, "circle.c-cat"), country.attrs["data-country"]).toHaveLength(open ? 0 : 1);
+    }
+    const us = countries.find(country => country.attrs["data-country"] === "us")!;
+    expect(us.attrs.href).toBe("/archive?country=us");
+    expect(us.text).toContain("Open now · 1 of ");
+    expect((await homeOne(panel.html, ".ap-strip")).text).toBe("676 collections · 55 countries · international bodies · 1 open now Browse the archive");
+  });
+
+  it("Failed read of the open collections", async () => {
+    await homeCollection("us-bluebook", { language: "en", title: "Project Blue Book" });
+    await homePublication({ collections_open: 1 });
+    const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/p\.state = 'open' ORDER BY opened/) });
+    const panel = await homeBox(html, "figure", "The archive atlas");
+    expect(await homeElements(panel.html, "circle.c-open")).toHaveLength(0);
+    const titles = await homeElements(panel.html, "a.ctry > title");
+    expect(titles).toHaveLength(56);
+    for (const title of titles) expect(title.text).toMatch(/— Collection status unavailable\.$/);
+    expect((await homeOne(panel.html, ".ap-strip .mono")).text).toMatch(/· 1 open now$/);
+  });
+
+  it("No publication", async () => {
+    await homeCollection("us-bluebook", { language: "en", title: "Project Blue Book" });
+    const { html } = await getHome();
+    const panel = await homeBox(html, "figure", "The archive atlas");
+    const strip = (await homeOne(panel.html, ".ap-strip .mono")).text;
+    expect(strip).toBe(`676 collections · 55 countries · international bodies · ${gap}`);
+    expect(strip).not.toMatch(/\b0 open/);
+    expect(await homeElements(panel.html, 'a.ctry[data-country="us"] circle.c-open')).toHaveLength(1);
+  });
+
+  it("Holders as on the archive", async () => {
+    const { html } = await getHome();
+    const archive = await (await app.request(homeOrigin + "/archive", undefined, testEnv())).text();
+    const labels = async (page: string) => (await homeElements((await homeOne(page, ".holders")).html, ".hlabels .hl")).map(label => label.text);
+    const home = await labels(html);
+    expect(home).toEqual(await labels(archive));
+    expect(home).toHaveLength(9);
+    expect(home[0]).toBe("193 National archives and presidential libraries");
   });
 
   it("Every later-row Home slot keeps its heading and unavailable words", async () => {
@@ -1299,7 +1359,9 @@ describe("Home words and shipped slots", () => {
       const numbers = figure.text.match(/\d[\d,]*/g)?.map(word => Number(word.replaceAll(",", ""))) ?? [];
       expect(numbers, figure.text).not.toContain(n);
     }
-    const visibleNumbers = homeText(html).match(/\d[\d,]*/g)?.map(word => Number(word.replaceAll(",", ""))) ?? [];
+    // The atlas section's figures are the committed catalogue's (fill-home-and-work-panels), real data even where a sample matches.
+    const outsideAtlas = await new HTMLRewriter().on("section.atlas", { element(el) { el.remove(); } }).transform(new Response(html)).text();
+    const visibleNumbers = homeText(outsideAtlas).match(/\d[\d,]*/g)?.map(word => Number(word.replaceAll(",", ""))) ?? [];
     for (const n of sampleNumbers.filter(n => n > 30)) expect(visibleNumbers).not.toContain(n);
     const samples = ["@marta_r", "@jk_obs", "@hollowmoon", "@t_arvidsson", "@quietsignal", "@northern_owl",
       "es-mde-expovni/38411", "br-an/ARX.0.0.197", "us-nara/597821/302549634", "br-an/ARX.0.0.184",
@@ -2206,7 +2268,7 @@ describe("Home Copy, film and resource contracts", () => {
   it("Copy reserves its width without script and leaves the command selectable", async () => {
     const { html } = await getHome();
     const button = await homeOne(html, "[data-copy-line]");
-    const css = homeSources["../public/assets/home/v2/home.css"];
+    const css = homeSources["../public/assets/home/v3/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const buttonRules = rules.filter(rule => /\.connect|\[data-copy-line\]/.test(rule.head));
@@ -2237,7 +2299,7 @@ describe("Home Copy, film and resource contracts", () => {
 
   it("Copy with reduced motion", async () => {
     const { html } = await getHome();
-    const css = homeSources["../public/assets/home/v2/home.css"];
+    const css = homeSources["../public/assets/home/v3/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const matching = rules.filter(rule => rule.head.includes("mcminnville-flyby"));
@@ -2277,7 +2339,7 @@ describe("Home Copy, film and resource contracts", () => {
     const { html } = await getHome();
     const headings = (await homeElements(html, "main h2")).map(el => el.text);
     const index = headings.indexOf("The welcome film");
-    expect(headings.slice(index - 1, index + 2)).toEqual(["Right now", "The welcome film", "Where the work is, on Earth and off it."]);
+    expect(headings.slice(index - 1, index + 2)).toEqual(["Right now", "The welcome film", "Where the files are."]);
     const film = await homeSection(html, "The welcome film");
     const link = await homeOne(film.html, "a[data-film]");
     expect(link.attrs).toMatchObject({ href: "https://www.youtube.com/watch?v=PUubltjigYo", "data-film": "PUubltjigYo",
@@ -2336,9 +2398,10 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v5/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v2/home.css",
+        "/assets/v5/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v3/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
+      expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
       expect((await homeElements(html, "script[src]")).map(el => el.attrs.src)).toEqual([
         "/assets/static-pages/v2/pages.js", "/assets/home/v1/shelf.js",
       ]);
@@ -2358,6 +2421,21 @@ describe("Home Copy, film and resource contracts", () => {
     expect(homeCssV2).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgb|hsl)\s*\(/i);
   });
 
+  it("Home's v3 stylesheet adds the archive map and bar rules and one atlas column", () => {
+    const rules = homeCssRules(homeCssV3);
+    const declares = (head: string, pattern: RegExp, phone = false) => rules.some(rule => rule.head === head && pattern.test(rule.body)
+      && (phone ? rule.parents.some(parent => /max-width\s*:\s*820px/.test(parent)) : rule.parents.length === 0));
+    expect(rules.filter(rule => rule.head === ".atlas-grid").every(rule => !/1fr\s+1fr/.test(rule.body))).toBe(true);
+    expect(declares(".atlas-grid", /grid-template-columns\s*:\s*1fr\b/)).toBe(true);
+    expect(declares(".ap-map svg", /width\s*:\s*100%/)).toBe(true);
+    expect(declares(".c-open", /fill\s*:\s*var\(--action\)/)).toBe(true);
+    expect(declares(".hbar", /height\s*:\s*28px/)).toBe(true);
+    expect(declares(".phone-label", /display\s*:\s*none/)).toBe(true);
+    expect(declares(".phone-label", /display\s*:\s*block/, true)).toBe(true);
+    expect(rules.some(rule => rule.head.split(",").some(head => head.trim() === ".ap-key") && /display\s*:\s*none/.test(rule.body))).toBe(false);
+    expect(homeCssV3).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgb|hsl)\s*\(/i);
+  });
+
   it("Home styles and scripts keep colours in tokens and add no polling", async () => {
     await getHome();
     for (const [path, source] of Object.entries(homeSources)) {
@@ -2365,7 +2443,7 @@ describe("Home Copy, film and resource contracts", () => {
       expect(source, path).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\s*\(/i);
       if (path.endsWith(".js")) expect(source, path).not.toMatch(/\b(?:setInterval|fetch|WebSocket|EventSource)\s*\(/);
     }
-    for (const path of ["../public/assets/home/v2/home.css", "../public/assets/home/v1/shelf.js", "../public/assets/static-pages/v2/pages.js"]) {
+    for (const path of ["../public/assets/home/v3/home.css", "../public/assets/home/v1/shelf.js", "../public/assets/static-pages/v2/pages.js"]) {
       expect(homeSources[path], path).toBeTruthy();
     }
   });
@@ -2831,23 +2909,60 @@ describe("Work shell and shipped state", () => {
     expect(html).not.toContain("Who fills what");
     expect(html).not.toContain("Row 23 alone");
     expect(html).not.toContain("Mockup");
-    const rules = homeCssRules(homeSources["../public/assets/home/v1/work.css"]);
+    const rules = homeCssRules(homeSources["../public/assets/home/v2/work.css"]);
     const bandRules = rules.filter(rule => /#bandSci|\.sband/.test(rule.head));
     expect(bandRules.some(rule => !rule.parents.length && /(?:^|;)\s*(?:min-)?height\s*:\s*176px/.test(rule.body))).toBe(true);
     expect(bandRules.some(rule => rule.parents.some(parent => /max-width\s*:\s*820px/.test(parent))
       && /(?:^|;)\s*(?:min-)?height\s*:\s*128px/.test(rule.body))).toBe(true);
   });
 
-  it("The catalogue slot keeps its divider and unavailable row without sample counts", async () => {
-    await homeCollection("closed", { title: "Private paused title" });
-    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = 'closed'").run();
+  it("Launch with one open collection", async () => {
+    await homeCollection("br-an", { language: "pt", title: "Brazil records" });
     const { html } = await getWork();
     expect((await homeOne(html, "#docsDiv")).text).toBe("Catalogued, not yet open");
-    expect((await homeOne(html, "#docsComing")).text).toBe("Not available yet");
-    const main = await homeOne(html, "main");
-    for (const sample of ["Private paused title", "670 to come", "56 countries", "652", "Open the catalogue",
-      "@marta_r", "@hollowmoon", "3,412", "1,470", "1,204"]) expect(main.text).not.toContain(sample);
-    expect(await homeElements(main.html, ".bmore")).toHaveLength(0);
+    const list = await homeOne(html, "#docsComing");
+    const rows = await homeElements(list.html, "li.crow");
+    const titles = ["C0197", "C0303", "C0106", "C0283", "C0579", "C0587", "C0290", "C0607", "C0019"]
+      .map(id => catalogue.collections.find(primary => primary.id === id)!.english);
+    expect(await Promise.all(rows.map(async row => (await homeOne(row.html, ".cn")).text))).toEqual(titles);
+    for (const row of rows) expect((await homeOne(row.html, ".cs")).text).toBe("catalogued");
+    expect(rows[0].text).toBe("France GEIPAN case archive (CNES) CNES – GEIPAN · about 100,000 pages catalogued");
+    expect((await homeOne(rows[4].html, ".cf")).text).toBe("NARA · 8,984 digital objects");
+    expect(list.text).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.english);
+    const more = await homeElements(list.html, "li");
+    expect(more.at(-1)!.attrs.class).toBe("bmore");
+    expect(more.at(-1)!.text).toBe("+ 657 more collections in 55 countries and international bodies Open the catalogue");
+    expect((await homeOne(more.at(-1)!.html, "a")).attrs.href).toBe("/archive");
+    expect(await homeElements(html, ".bmore")).toHaveLength(1);
+    expect(list.text).not.toContain("Not available yet");
+  });
+
+  it("A collection in the registry is not listed as catalogued", async () => {
+    // us-bluebook maps to C0586, the largest entry; it stays out whatever the collection's state, as do its children.
+    const { html } = await getWork();
+    const list = (await homeOne(html, "#docsComing")).text;
+    expect(mappings).toMatchObject({ "br-an": "C0047", "us-bluebook": "C0586" });
+    expect(list).not.toContain(catalogue.collections.find(primary => primary.id === "C0586")!.english);
+    const kept = new Set(rankedCatalogue(new Set(Object.values(mappings))).map(primary => primary.id));
+    const children = catalogue.collections.filter(primary => primary.parent === "C0047").map(primary => primary.id);
+    expect(children.length).toBeGreaterThan(0);
+    for (const id of ["C0586", "C0047", ...children]) expect(kept.has(id), id).toBe(false);
+  });
+
+  it("A search hides the catalogued list", async () => {
+    await homeCollection("br-an", { language: "pt", title: "Brazil records" });
+    for (const query of ["?q=prato", "?lang=Danish"]) {
+      const { html } = await getWork(query);
+      expect((await homeOne(html, "#docsDiv")).attrs, query).toHaveProperty("hidden");
+      expect((await homeOne(html, "#docsComing")).attrs, query).toHaveProperty("hidden");
+    }
+    const { html } = await getWork();
+    // The "+ N more" line sits inside the list the script hides while typing and shows again when cleared.
+    const list = await homeOne(html, "#docsComing");
+    expect(list.attrs).not.toHaveProperty("hidden");
+    expect(await homeElements(list.html, ".bmore")).toHaveLength(1);
+    expect(await homeElements(html, ".bmore, .crow")).toHaveLength((await homeElements(list.html, ".bmore, .crow")).length);
+    expect(homeSources["../public/assets/home/v3/work.js"]).toContain("e(`docsDiv`).hidden=e(`docsComing`).hidden=!!a.value.trim()");
   });
 
   it("An empty unfiltered board uses N7 and the zero collection count", async () => {
@@ -3648,14 +3763,14 @@ describe("Work HTTP and asset contracts", () => {
       for (const url of urls) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v1/work.css", "/assets/home/v1/art.css"]));
+    expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v2/work.css", "/assets/home/v1/art.css"]));
     const scripts = await homeElements(html, "script[src]");
     expect(scripts.map(el => el.attrs.src).sort()).toEqual([
       "/assets/home/v3/work.js", "/assets/static-pages/v2/pages.js",
     ]);
     for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
     expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
-    for (const path of ["../public/assets/home/v1/work.css", "../public/assets/home/v3/work.js",
+    for (const path of ["../public/assets/home/v2/work.css", "../public/assets/home/v3/work.js",
       "../public/assets/static-pages/v2/pages.js", "../public/assets/home/v1/art.css"]) {
       expect(homeSources[path], path).toBeTypeOf("string");
       expect(homeSources[path].length, path).toBeGreaterThan(0);
@@ -3664,7 +3779,7 @@ describe("Work HTTP and asset contracts", () => {
 
   it("Work's own CSS and rendered paints use tokens and reserve copy controls without script", async () => {
     const { html } = await getWork();
-    const css = homeSources["../public/assets/home/v1/work.css"];
+    const css = homeSources["../public/assets/home/v2/work.css"];
     expect(css).toBeTypeOf("string");
     for (const source of [css, homeSources["../public/assets/home/v1/art.css"]]) {
       const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -3719,8 +3834,8 @@ describe("Home look", () => {
       return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
         .every(value => declarations.split(";").includes(value));
     };
-    expect(hasHiddenUtility(homeSources["../public/assets/home/v2/home.css"])).toBe(true);
-    const workCss = homeSources["../public/assets/home/v1/work.css"] ?? "";
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v3/home.css"])).toBe(true);
+    const workCss = homeSources["../public/assets/home/v2/work.css"] ?? "";
     const { html } = await getWork();
     const linkedHome = await homeElements(html, 'link[rel~="stylesheet"][href="/assets/home/v1/home.css"]');
     expect(hasHiddenUtility(workCss) || linkedHome.length === 1).toBe(true);
