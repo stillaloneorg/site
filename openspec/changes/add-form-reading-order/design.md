@@ -22,9 +22,9 @@ Rejected: `r2` (the proposal's text), which the lab measured as less steady; `ca
 
 The words are the lab's, byte for byte, except the card example: its lead-in is rewrapped and its six lines are indented by two spaces. Lines `1. DATE` and `3. SOURCE` at the start of a line would read as section headings, which `add-archive-mark-rules` forbids and the section splits in the tests rely on. Indenting only the three numbered labels would restore the value lines but give one box two indents; all six stay indented, as in the approved proposal. The staging run checks that readers do not copy the indent.
 
-### D3. Rule (b) no longer names classification stamps
+### D3. Rule (b) stays as on `main`
 
-`r2m+` says "Classification words are plain text, even when stamped." Rule (b) kept classification stamps as `[stamp: text]`. The lab sent readers only the reading part, so it never measured rule (b). The build changes (b)'s opening to "Any other stamp but classification words, including declassification,": one line, so readers get what the lab measured and a classification stamp added later is not read as falling under (b). Declassification, receipt and registry stamps stay `[stamp: text]`.
+`r2m+` says "Classification words are plain text, even when stamped." Rule (b) still names classification stamps among those kept as `[stamp: text]`, so the two lines contradict each other. Fred chose to ship the lab-tested text exactly as tested, with rule (b) unchanged at v20 (574a). The contradiction is known and owed to v21, with a test (P370).
 
 ## Risks
 

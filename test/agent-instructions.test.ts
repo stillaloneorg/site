@@ -89,7 +89,7 @@ that are not the document's own text. Every other mark stays where it stands.
       If more than one number counts the sheets, or one is crossed out,
       write each as its own [folio: text] line, top to bottom and then
       left to right. Do not say that a number is crossed out.
-  (b) Any other stamp but classification words, including declassification,
+  (b) Any other stamp, including classification, declassification,
       receipt and registry stamps: keep it as [stamp: text]. Inside it,
       use only [illegible] and [?word?], copy handwriting as part of its
       text, and leave out an unreadable signature. A stamp you cannot read
