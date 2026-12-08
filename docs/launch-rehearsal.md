@@ -4,7 +4,7 @@ This file records what the launch rehearsal (row 34, `openspec/changes/run-launc
 
 ## Landed state
 
-Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the same evening [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. Rows 27 and 30 were read again against `main` at `d229aa3` the next night. The whole table was read again on 2026-12-06 against `main` at `e81f156` with step A1's loop, `contests`' merged pull requests and `ls migrations/`. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
+Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the same evening [read: `gh pr list --repo stillaloneorg/site --base main --state merged`, `git ls-tree origin/main openspec/changes/`]. Rows 27 and 30 were read again against `main` at `d229aa3` the next night. The whole table was read again on 2026-12-06 against `main` at `e81f156` with step A1's loop, `contests`' merged pull requests and `ls migrations/`, and again on 2026-12-08 against `main` at `a4e6241` with the same commands: no row changed. It is read again at the cutoff with the command in [`docs/launch.md`](launch.md), step A1.
 
 | Row or change | On `main` | Merge commit | What it means for the launch |
 | --- | --- | --- | --- |
@@ -37,7 +37,8 @@ Read on 2026-12-05 against `main` at `88a843d`, row 28 added at `2099e0b` the sa
 | `widen-measured-pages` | yes | `02154ec` (PR 91) | Its tasks 5.4 and 5.5 at A8, the first pass of 5.6 at B7, again at D4. |
 
 - The loader's production refusals ("Production scan uploads outside Blue Book wait for the launch rehearsal.") are removed by this change; each environment reads its own scan credential.
-- Migrations on `main` (e81f156): `0001` to `0024`. This change adds none. Not on `main`: `automate-stamp-merge` and the `contests` kit.
+- Migrations on `main` (a4e6241): `0001` to `0024`. This change adds none. Not on `main`: `automate-stamp-merge` and the `contests` kit.
+- Merged since `e81f156` that later steps use [read: `git log --first-parent e81f156..origin/main`]: Terms version 2 (PR 168, `2658583`) for A2; the Blue Book staging trial, its fixes and `--parallel` copies (PRs 162, 166, 170) for A3; the measurement settings and task 5.5's run (PR 175, `32499d3`) for A8; production's Stripe, Patreon and Buy Me a Coffee links (PR 179, `6e3a1a0`) for A5 and D6; production's D1 database id (PR 167, `a5c9483`) for B2. None adds a migration.
 - Every row not on `main` goes to Fred at the cutoff as passed, failed or deferred (D-2); nothing is skipped silently.
 
 ## Allowances and recovery
