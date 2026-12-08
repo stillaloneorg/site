@@ -22,7 +22,7 @@ type Progress = Record<string, number>;
 const projectMappings: Record<string, string> = mappings;
 const number = (n: number) => n.toLocaleString("en-US");
 const count = (n: number, noun: string) => `${number(n)} ${noun}${n === 1 ? "" : "s"}`;
-const countryCount = Object.keys(catalogue.countries).filter(code => code !== "INT").length;
+export const countryCount = Object.keys(catalogue.countries).filter(code => code !== "INT").length;
 const countryName = (code: string) => catalogue.countries[code.toUpperCase()]?.name ?? code;
 // The registry validator accepts any non-empty language, so a tag Intl rejects shows as written instead of failing the page.
 export function languageName(code: string) {
@@ -31,7 +31,7 @@ export function languageName(code: string) {
 const path = (document: string) => "/archive/" + document.split("/").map(encodeURIComponent).join("/");
 const query = (values: Record<string, string>) => "/archive?" + new URLSearchParams(values);
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);
-const pagesOf = (primary?: Primary) => primary && (primary.pages.measured ?? primary.pages.stated ?? primary.pages.claimed);
+export const pagesOf = (primary?: Primary) => primary && (primary.pages.measured ?? primary.pages.stated ?? primary.pages.claimed);
 const primaryOf = (project: string) => catalogue.collections.find(primary => primary.id === projectMappings[project]);
 const countryOf = (project: string) => primaryOf(project)?.country.toLowerCase() ?? project.split("-")[0];
 
@@ -94,11 +94,16 @@ function OpenRows({ projects, selected, progress, failed }: { projects: Project[
     <Tiers /></div>;
 }
 
+// The catalogue's entries by page figure, largest first, leaving out an excluded entry and the children of one; /archive and Work rank with it.
+export function rankedCatalogue(excluded: Set<string>) {
+  return catalogue.collections.filter(primary => !excluded.has(primary.id) && !(primary.parent && excluded.has(primary.parent)))
+    .sort((a, b) => (pagesOf(b)?.value ?? 0) - (pagesOf(a)?.value ?? 0));
+}
+
 function CollectionRows({ projects, progress, failed }: { projects: Project[]; progress: Map<string, Progress>; failed: boolean }) {
   const matched = new Set(projects.flatMap(project => projectMappings[project.id] ? [projectMappings[project.id]] : []));
   // As drawn: the open and paused collections, then only the largest of the rest; the atlas and the country list name them all.
-  const largestRest = catalogue.collections.filter(primary => !matched.has(primary.id))
-    .sort((a, b) => (pagesOf(b)?.value ?? 0) - (pagesOf(a)?.value ?? 0)).slice(0, 6);
+  const largestRest = rankedCatalogue(matched).slice(0, 6);
   const row = ({ project, primary }: { primary?: Primary; project?: Project }) => {
     const finished = project && progress.get(project.id);
     return <tr class="row">
@@ -128,26 +133,31 @@ function largest(code: string) {
   return ranked[0] ? ranked[0].primary.english + " · " + ranked[0].pages.as_written : "named in the full catalogue";
 }
 
-function Atlas({ projects, selected, failed }: { projects: Project[]; selected: string; failed: boolean }) {
-  const open = (code: string) => projects.filter(project => project.state === "open" && countryOf(project.id) === code.toLowerCase()).length;
-  return <figure class="apanel" id="earthPanel"><div class="ap-head"><div><h3>The archive atlas</h3>
-    <p>One circle per country, sized by its number of collections.</p></div><div class="ap-key"><span><i class="k-open" />open</span><span><i class="k-cat" />catalogued</span></div></div>
-    <div class="ap-map"><svg id="worldMap" viewBox="0 0 630 300" role="group" aria-label={`World map of the ${number(catalogue.meta.primaries)} catalogued collections, one circle per country`}>
+// The world map of the catalogue, one circle per country; `open` holds the open collections' ids, or null when they could not be read. /archive and Home draw it.
+export function WorldMap({ open, selected = "" }: { open: string[] | null; selected?: string }) {
+  return <svg id="worldMap" viewBox="0 0 630 300" role="group" aria-label={`World map of the ${number(catalogue.meta.primaries)} catalogued collections, one circle per country`}>
       {raw(atlasPlate)}<g id="circles">{Object.entries(catalogue.countries).map(([code, country]) => {
         const [lon, lat, label] = positions[code];
         const x = (lon + 169) * 1.75, y = (84 - lat) * 2.1;
         const r = Math.max(2.3, 30 * Math.sqrt(country.collections / 203));
-        const opened = open(code);
+        const opened = open?.filter(id => countryOf(id) === code.toLowerCase()).length ?? 0;
         const phone = ({ US: [["United", "States"], x - r - 4, y - 3, "end"], GB: [["United", "Kingdom"], x - r - 4, y - 14, "end"], BR: [["Brazil"], x + r + 4, y + 5, "start"], FR: [["France"], x - 36, y + 14, "end"], ES: [["Spain"], x - 24, y + 20, "end"], INT: [["International", "bodies"], 2, y + r + 14, "start"] } as Record<string, [string[], number, number, string]>)[code];
         return <a href={query({ country: code.toLowerCase() })} class={"ctry" + (selected === code.toLowerCase() ? " on" : "")} data-country={code.toLowerCase()}>
-          <title>{country.name}, {count(country.collections, "collection")} catalogued. Largest: {largest(code)}. {failed ? "— Collection status unavailable." : `Open now · ${opened} of ${country.collections}`}</title>
+          <title>{country.name}, {count(country.collections, "collection")} catalogued. Largest: {largest(code)}. {open === null ? "— Collection status unavailable." : `Open now · ${opened} of ${country.collections}`}</title>
           <circle class="hit" cx={x} cy={y} r={Math.max(r, 7)} /><circle class="ring" cx={x} cy={y} r={r + 3.5} />
           <circle class={"c " + (opened ? "c-open" : "c-cat")} cx={x} cy={y} r={r} />
           {opened > 0 && <circle class="livedot" cx={x + r * .72} cy={y - r * .72} r={3} />}
           {(label || code === "INT") && <text class="wl wide-label" x={label ? x + label[0] : x} y={label ? y + label[1] : y + r + 12} text-anchor={label?.[2] ?? "middle"}>{country.name}</text>}
           {phone && <text class="wl phone-label" x={phone[1]} y={phone[2]} text-anchor={phone[3]}>{phone[0].map((line, index) => <tspan x={phone[1]} dy={index ? 15 : 0}>{line}</tspan>)}</text>}
         </a>;
-      })}</g></svg></div>
+      })}</g></svg>;
+}
+
+function Atlas({ projects, selected, failed }: { projects: Project[]; selected: string; failed: boolean }) {
+  const open = (code: string) => projects.filter(project => project.state === "open" && countryOf(project.id) === code.toLowerCase()).length;
+  return <figure class="apanel" id="earthPanel"><div class="ap-head"><div><h3>The archive atlas</h3>
+    <p>One circle per country, sized by its number of collections.</p></div><div class="ap-key"><span><i class="k-open" />open</span><span><i class="k-cat" />catalogued</span></div></div>
+    <div class="ap-map"><WorldMap open={failed ? null : projects.filter(project => project.state === "open").map(project => project.id)} selected={selected} /></div>
     {Object.entries(catalogue.countries).map(([code, country]) => <div class="ap-card" data-atlas-card={code.toLowerCase()}>
       <p class="cd-k">{country.name}</p><p class="cd-n">{count(country.collections, "collection")} catalogued</p>
       <p class="cd-p">Largest: {largest(code)}</p><p class="cd-s">{failed ? "— Collection status unavailable." : `Open now · ${open(code)} of ${country.collections}`}</p></div>)}
@@ -219,19 +229,24 @@ function queryScan(page: string, digest: string) {
   return "/archive/_scan?" + new URLSearchParams({ page, size: "small", v: digest });
 }
 
-function Holders() {
+// The stacked bar of catalogued collections by kind of holder, entries without a kind left out; /archive and Home draw it.
+export function HolderBar() {
   const kinds = kindLabels.map(label => ({ label, n: catalogue.collections.filter(primary => primary.kind === label).length }));
   const total = kinds.reduce((sum, kind) => sum + kind.n, 0);
   let x = 0;
-  return <section class="rr wrap" aria-labelledby="holdH"><div class="holders"><div class="holders-head"><h2 id="holdH">Who holds the files</h2><p>Catalogued collections, by kind of holder</p></div>
-    <svg class="hbar" viewBox="0 0 1000 28" preserveAspectRatio="none" role="img" aria-label={kinds.map(kind => kind.label + " " + kind.n).join(", ")}>{kinds.map((kind, i) => {
+  return <><svg class="hbar" viewBox="0 0 1000 28" preserveAspectRatio="none" role="img" aria-label={kinds.map(kind => kind.label + " " + kind.n).join(", ")}>{kinds.map((kind, i) => {
       const width = kind.n / total * 1000, start = x; x += width;
       return <rect class="hseg" x={start} y={0} width={Math.max(0, width - 2)} height={28} style={{ "--mix": (90 - i * 8) + "%" }}><title>{kind.label}: {kind.n}</title></rect>;
     })}</svg><svg class="hlead" viewBox="0 0 1000 30" preserveAspectRatio="none" aria-hidden="true">{kinds.map((kind, index) => {
       const before = kinds.slice(0, index).reduce((sum, item) => sum + item.n, 0);
       // As drawn: from the middle of the segment to the start of its label column (nine columns, 12 px gaps at about 1,100 px wide).
       return <path d={`M${(before + kind.n / 2) / total * 1000} 0V6L${index * (1000 + 11) / kinds.length + .5} 24V30`} vector-effect="non-scaling-stroke" />;
-    })}</svg><div class="hlabels">{kinds.map(kind => <span class="hl"><b>{kind.n}</b><span class="hn">{kind.label}</span></span>)}</div></div></section>;
+    })}</svg><div class="hlabels">{kinds.map(kind => <span class="hl"><b>{kind.n}</b><span class="hn">{kind.label}</span></span>)}</div></>;
+}
+
+function Holders() {
+  return <section class="rr wrap" aria-labelledby="holdH"><div class="holders"><div class="holders-head"><h2 id="holdH">Who holds the files</h2><p>Catalogued collections, by kind of holder</p></div>
+    <HolderBar /></div></section>;
 }
 
 function Years({ years, url }: { years: Map<string, number>; url: URL }) {

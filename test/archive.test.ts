@@ -1492,6 +1492,27 @@ describe("Archive collection, file and document states", () => {
     expect(desc.indexOf('href="/archive/' + file + '"')).toBeLessThan(desc.indexOf('href="/archive/' + collection + '/paper-9"'));
   });
 
+  it("The files line counts the files shown: one, seven, first and second page of many, past the last", async () => {
+    const files = (count: number, prefix: string) => db.prepare(`INSERT INTO files (id, collection, opened_at, cut_at)
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+      SELECT ?2 || '/' || ?3 || printf('%04d', i), ?2, 1, 2 FROM n`).bind(count, collection, prefix).run();
+    const line = async (suffix = "") => {
+      const html = await (await get(suffix)).text();
+      return { html, line: plain(html.slice(html.indexOf('id="flH"')).match(/<p class="sub">(.*?)<\/p>/)?.[1] ?? "").trim() };
+    };
+    expect((await line()).line).toBe("One file.");
+    await files(6, "a");
+    expect((await line()).line).toBe("All 7 files. Click a heading to sort.");
+    await files(2, "b");
+    const past = await line("?page=3");
+    expect(past.line).toBe("No files on this page.");
+    expect(past.html).toContain(">Previous</a>");
+    await db.prepare("DELETE FROM files WHERE id <> ?").bind(file).run();
+    await files(911, "c");
+    expect((await line()).line).toBe("The first eight of 912. Click a heading to sort.");
+    expect((await line("?page=2")).line).toBe("Files 9 to 16 of 912. Click a heading to sort.");
+  });
+
   it("S07 empty, uncut, recut and held files keep their own rows and last change", async () => {
     expect(plain(await (await get()).text())).toContain("slips");
     await unit(1, file + "/d000");

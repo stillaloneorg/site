@@ -77,11 +77,33 @@ Budget: `openspec/specs/site-shell/spec.md` "Performance budget" and the per-pag
 - **Gate.** Lighthouse mobile on Home and Work before the pull request and again on staging; the command and values go in the pull request. A miss before the pull request stops it and goes to Fred with the figure; a miss on staging, after the merge, goes to Fred with the figure and keeps the change from being archived until a follow-up fixes it.
 - **Other rules.** No new script, no other origin. Colours only from tokens: the copied rules use `var(--…)` only. Changed stylesheets get new versioned paths. No easter egg is added; the atlas and the holders are figures (invariant 8). The indexing table is unchanged: no route is added or changed.
 
+## Build measurements
+
+Fred approved the proposal on 2026-12-08 as "570a: approve, budget wins": the build passes the page budget or drops the Home map. It passes, so the map stays.
+
+- **Local set-up [measured, 2026-12-08]:** `wrangler dev --local --env staging` on this Mac with a scratch D1 (all migrations, `br-an` open, a publication with `collections_open` 1); `gzip -c` for the compressed sizes; machine load average 24 to 45 during the runs.
+- **HTML:** Home 33,859 B raw and 8,929 B gzip at `d8a9090`, 83,504 B and 17,021 B after (+49,645 B raw, +8,092 B gzip), under the 90 KB raw target. Work 22,567 B and 6,338 B before, 25,094 B and 6,980 B after.
+- **Stylesheets:** `home/v3/home.css` 32,153 B raw (7,222 B gzip; `v2` 29,815 B), over the 30 KB target by 2,153 B; `home/v2/work.css` 23,718 B (`v1` 23,136 B).
+- **Worker bundle** (`wrangler deploy --dry-run`): `index.js` 2,832,408 B before, 2,836,361 B after (+3,953 B); upload 2,816.70 KiB to 2,820.56 KiB (gzip 583.19 to 584.06 KiB).
+- **Render:** the map and the holders bar take 1.5 ms per render in Node on this Mac (esbuild bundle of `WorldMap` and `HolderBar`, 500 runs); Work's ranking 0.07 ms, once per isolate. Local time to first byte was too noisy under the machine's load to separate a difference of this size. Whole-page CPU for Home and Work waits for staging's Workers metrics (task 5.6).
+- **Lighthouse 13.7.0 mobile** (performance only, simulated throttling, headless Chrome, three runs, median): Home 98, LCP 2.25 s, CLS 0 (runs 98/2.25 s, 97/2.40 s, 100/1.27 s); Work 100, LCP 0.94 s, CLS 0 (100/0.94 s, 100/0.94 s, 99/2.00 s). Both meet the release gate (at least 95, LCP at most 2.5 s, CLS at most 0.1). Staging values stay owed (task 5.6).
+- **`/archive` unchanged by the refactor:** with `br-an` and `us-bluebook` open and `uk-paper` paused, `/archive` and `/archive?by=collection` were byte-identical before and after task 1.1 (122,460 B and 66,784 B); the parent rule removed no row there, since no child of `C0047` is among the six largest. The new mappings then take `C0586` out of "Catalogued, not open" when `us-bluebook` is open.
+- **Mappings (task 1.2):** the staging registry (`stillaloneorg/index-staging`, `projects/`) holds `br-an` (kept at `C0047`), `us-bluebook` and `us-bluebook-load` (a draft load test of the same records). Both Blue Book collections map to `C0586`, the sanitized case files (series 597821, ≈128,700 pages measured; the registry's 128,733 pages). `us-bluebook` also draws on series 595175 (`C0592`, administrative files, no page figure) and 23857152 (`C0579`, OSI records, 8,984 digital objects): one entry per collection is all `projects.json` holds, so those two stay listed as catalogued; `C0579` is fifth on Work's list.
+
+## Build review
+
+One read-only review by GPT-6.2 Astra (high, account C) of the build diff; output in the job's `build-fill-home-and-work-panels.astra.out.md`.
+
+- Accepted: test the exclusion of mapped entries and their children against the whole ranking, not the nine shown (6); check the copied map rules by their declarations and breakpoints, not as strings (7); task 5.4 stays open until whole-page render CPU is read on staging, since the build measured the added parts alone (8); keep the file table on a page past the last, so its "File reference" sort link stays (9).
+- Diff-only re-read: 6 and 9 resolved, declines 1 and 2 judged sound; 7 tightened after it (the desktop rules must sit outside every breakpoint) and 8 left task 5.4 open. It held its view on 3 to 5; they stay declined for the reasons below and go to Fred as findings.
+- Declined: `/archive` ranking with every mapping (1): `/archive` reads the registry and lists a draft or approved collection's entry as "Catalogued, not open", which is true, and task 1.1 keeps `/archive` byte-identical; Work uses every mapping only because it makes no read. Page 2 of a collection with no files (2): "No files listed yet." stays as the unchanged zero-files state. Count and rows in one batch (3): a file landing between two reads is rare and a reload corrects it, the same as before. `work.js` with contests present or a failed project read (4, 5): those paths are unchanged since `add-home-and-work`, the server hides the list on a submitted search, and the design changes no script; the test proves what this change adds, that the rows and the "+ N more" line sit inside the list the script hides.
+
 ## Risks / Trade-offs
 
 - [Home's raw HTML grows about 50 KB] → about 5 KB gzip, below the fold, fixed heights; Lighthouse decides, and a miss goes to Fred before merge.
 - [Without the hover card, a pointer user sees the circle's native title, not the drawn card] → accepted; the circle's link leads to `/archive`'s full card.
 - [A collection added to the registry without a `projects.json` mapping is listed as catalogued on Work and `/archive`] → visible, recoverable by adding the mapping; recorded here.
+- [A registry collection drawn from several catalogue entries keeps all but one listed as catalogued (`us-bluebook`: `C0579` and `C0592`)] → accepted for this change; a list-valued mapping is a follow-up for Fred.
 - [The 19 entries without a kind are not in the bar] → same as `/archive`; the bar's aria label lists the nine counts it draws.
 
 ## Review

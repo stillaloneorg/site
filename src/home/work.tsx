@@ -16,6 +16,9 @@ import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, type ArtPlacement }
 import { readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions } from "../discovery/site";
+import { pagesOf, rankedCatalogue } from "../archive/browse";
+import { catalogue } from "../archive/catalogue";
+import mappings from "../archive/projects.json";
 
 const gap = "Not available right now";
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
@@ -146,6 +149,20 @@ function WorkRow({ project, counts, family, at, open, index, asOf }: { project: 
   </li>;
 }
 
+// Catalogued, not yet open: the nine largest entries that neither are nor sit under a mapped registry collection, whatever its
+// state, then the rest as a count. It depends only on the committed catalogue and projects.json, so it is built once per isolate.
+let catalogued: { rows: ReturnType<typeof rankedCatalogue>; more: number; countries: number; bodies: boolean } | undefined;
+function cataloguedList() {
+  if (catalogued) return catalogued;
+  const ranked = rankedCatalogue(new Set(Object.values(mappings as Record<string, string>))), rest = ranked.slice(9);
+  const codes = new Set(rest.map(primary => primary.country));
+  return catalogued = { rows: ranked.slice(0, 9), more: rest.length, countries: [...codes].filter(code => code !== "INT").length, bodies: codes.has("INT") };
+}
+function sizeLine(primary: ReturnType<typeof rankedCatalogue>[number]) {
+  const written = pagesOf(primary)?.as_written;
+  return [primary.holder, written && (/[\d+]$/.test(written) ? written + " pages" : written)].filter(Boolean).join(" · ");
+}
+
 export async function work(c: Context<AccountEnv>) {
   const at = now(), db = c.env.DB, person = c.var.person;
   let publication: Awaited<ReturnType<typeof readPublication>> | null = null;
@@ -188,13 +205,14 @@ export async function work(c: Context<AccountEnv>) {
     at={at} open={open} index={all.indexOf(project)} asOf={asOf(project.id)} />;
   const filterMiss = projects !== null && selected.length === 0 && (lang !== "any" || q.trim() !== "" || family !== "any");
   const canonical = new URL(c.req.url).origin + "/work";
+  const list = cataloguedList();
   const description = descriptions.work;
   const structured = {
     "@context": "https://schema.org", "@type": "WebPage", name: "Work",
     url: canonical, description, inLanguage: "en",
   };
   return c.html(html`<!DOCTYPE html>${<Shell title="Work" description={description} canonical={canonical} structured={structured} current="Work" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v1/work.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v2/work.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="wrap" aria-labelledby="workH"><div class="phead"><div><h1 id="workH">Work</h1>
       <p class="mission">Everything that needs a reader, a checker or a decision, right now.</p>
@@ -230,7 +248,9 @@ export async function work(c: Context<AccountEnv>) {
             {projects === null ? <li class="empty na">{gap}</li> : !all.length && !filterMiss ? <li class="empty na" id="docsNone">No collection is open yet.</li> : null}</ul>
           <p class="empty" id="docsEmpty" hidden={!filterMiss}>{(all.length > 0 || filterMiss) && <><b>No open collection matches.</b> <a href="/work" data-clear>Clear the filters</a></>}</p>
           <h3 class="bdiv" id="docsDiv" hidden={q.trim() !== "" || filterMiss}>Catalogued, not yet open</h3>
-          <ul class="rows" id="docsComing" aria-label="Catalogued collections, not yet open" hidden={q.trim() !== "" || filterMiss}><li class="crow na-li"><p class="na">Not available yet</p></li></ul></div>
+          <ul class="rows" id="docsComing" aria-label="Catalogued collections, not yet open" hidden={q.trim() !== "" || filterMiss}>{list.rows.map(primary => <li class="crow"><span class="cc">{catalogue.countries[primary.country]?.name ?? primary.country}</span>
+            <span><span class="cn">{primary.english}</span><span class="cf">{sizeLine(primary)}</span></span><span class="cs">catalogued</span></li>)}
+            <li class="bmore"><span><span class="mono">+ {n(list.more)}</span> more collections in {list.countries} countries{list.bodies ? " and international bodies" : ""}</span><a class="link-arrow" href="/archive">Open the catalogue</a></li></ul></div>
       </section><section class="col contest-science" id="colSci" aria-labelledby="sciH"><header class="th"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="science" /></span><div><h2 id="sciH">Science</h2><p class="sub mono">{scienceOpen == null ? "—" : <><b>{n(scienceOpen)}</b> open</>}</p></div></header>
         <div class="sband" id="bandSci">{contests === null ? <p class="na">— Project counts unavailable.</p> : <>{scienceOpen === 0 && <p class="na">No detector contests are open yet.</p>}{contestRows?.map(slot => <ContestSlotCard slot={slot} at={at} />)}</>}</div><div class="tplank" aria-hidden="true" />
         {(contests === null || contests.length > 0) && <div class="bd" id="bdSci"><p class="bdiv">Detector contests · {contestRows?.filter(slot => slot.project.state === "open").length ?? "—"} of {scienceOpen ?? "—"} open projects</p><ul class="rows">{contests === null ? <li class="empty">— Project counts unavailable.</li> : !contestRows?.length ? <li class="empty">{q.trim() || lang !== "any" ? "No matches." : "No detector contests are open yet."}</li> : contestRows.map(slot => <ContestWorkRow slot={slot} at={at} open={slot.project.id === (params.get("open") ?? contestRows[0]?.project.id)} />)}</ul></div>}</section></div>
