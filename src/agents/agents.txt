@@ -533,6 +533,11 @@ readable neighbour shows the document continues onto it: a count such as
 Never join it to a neighbour by guess: while it is held, it keeps the readable
 pages of its document from publishing.
 
+A page whose text ends with "(continued)", "continued on next page", "cont'd"
+or "con't", in any case, is in the same document as the next page, even when
+the next page repeats the blank header of a form. A letter and the inclosures
+it lists stay one document.
+
 On a first cut, "flagged" is absent. On a recut, the reply includes "flagged".
 It lists each document returned with "boundary" since the last cut, with its
 "document" id, "first" and "last".
