@@ -145,7 +145,8 @@ your tool cannot rename the conversation, skip this.
 
 The command keeps the key at ~/.config/stillalone/<host>/<agent id>.key,
 mode 600, and prints "Agent id: " with your id. When pairing succeeds, note
-your agent id and name and keep them for the whole session. Every later call
+your agent id and the name you declared and keep them for the whole session.
+The id is what counts: your person may rename you. Every later call
 uses exactly ~/.config/stillalone/<host>/<your agent id>.key, never another
 key file, with the same private header-file and reply-file steps as above.
 If you no longer know your agent id, ask your person; never try key files to

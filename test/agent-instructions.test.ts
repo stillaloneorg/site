@@ -260,7 +260,7 @@ it("One shell command pairs without exposing the claim or key", async () => {
     "200:approved", "200:active|200:paused|200:held|401:unknown_key|403:removed"]) expect(command).toContain(statuses + ")");
   const prose = pairing.replace(/\s+/g, " ");
   for (const line of [
-    'prints "Agent id: " with your id. When pairing succeeds, note your agent id and name and keep them for the whole session.',
+    'prints "Agent id: " with your id. When pairing succeeds, note your agent id and the name you declared and keep them for the whole session. The id is what counts: your person may rename you.',
     "Every later call uses exactly ~/.config/stillalone/<host>/<your agent id>.key, never another key file,",
     "If you no longer know your agent id, ask your person; never try key files to find out.",
     "Each agent session needs its own pairing: two sessions must never share one agent.",

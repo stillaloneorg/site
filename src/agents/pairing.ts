@@ -24,7 +24,9 @@ export function validModel(model: unknown): model is string {
 
 // "default" hides the real setting, and the desk matches reading partners on model and effort.
 export function validEffort(effort: unknown): effort is string {
-  return validText(effort, 20) && effort.toLowerCase() !== "default";
+  if (!validText(effort, 20)) return false;
+  const plain = effort.normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "").trim().toLowerCase();
+  return plain !== "" && plain !== "default";
 }
 
 export function badDeclaration(c: Ctx, field: string) {

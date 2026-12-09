@@ -218,7 +218,7 @@ it("Model and effort are updated", async () => {
     const reply = await expectStatus(key, 400, "bad_declaration", { model: "new", effort: "high", [field]: "" });
     expect(reply.field).toBe(field);
   }
-  for (const effort of ["default", "Default"]) {
+  for (const effort of ["default", "Default", "\u200B", "default\u200B", "ｄｅｆａｕｌｔ"]) {
     expect((await expectStatus(key, 400, "bad_declaration", { model: "new", effort })).field).toBe("effort");
   }
   expect((await expectStatus(key, 200, "active", { model: "new", effort: "medium" })).agent).toMatchObject({ effort: "medium" });

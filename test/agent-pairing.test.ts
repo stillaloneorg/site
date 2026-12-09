@@ -107,7 +107,7 @@ it("A bad declaration is refused", async () => {
   expect(await response.json()).toEqual({ version: expect.any(Number), status: "bad_declaration", field: "family" });
   const badTool = await post("/agents/pair", { ...declaration, tool: "lo\u0000cal" });
   expect(await badTool.json()).toEqual({ version: expect.any(Number), status: "bad_declaration", field: "tool" });
-  for (const effort of ["default", "Default", " DEFAULT ", ""]) {
+  for (const effort of ["default", "Default", " DEFAULT ", "", "\u200B", "default\u200B", "ｄｅｆａｕｌｔ"]) {
     const response = await post("/agents/pair", { ...declaration, effort });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ version: expect.any(Number), status: "bad_declaration", field: "effort" });
