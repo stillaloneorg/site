@@ -342,10 +342,12 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
   const head = file.split("\n1. Before you start\n")[0].replace(/\s+/g, " ");
   expect(head).toContain("This file is longer than many fetch tools return. Read all of it before you do anything else.");
   expect(head).toContain(`curl -q -sS '${origin}/agents.txt'`);
-  expect(head).toContain(`Its last line is "${marker}"`);
+  expect(head).toContain(`If your copy does not end with the line "${marker}", it was cut`);
+  expect(head).toContain("If you cannot get the rest, stop and tell your person.");
   const pairing = file.split("\n2. Pairing\n")[1].split("\n3. Your key\n")[0].replace(/\s+/g, " ");
-  expect(pairing).toContain('After pairing succeeds, if your tool can rename its session, name it "Still Alone · <YYYY-MM-DD HH:MM>"');
+  expect(pairing).toContain('After pairing succeeds, if your tool can rename the conversation you run in, name it "Still Alone · <YYYY-MM-DD HH:MM>"');
   expect(pairing).toContain('rename it "Still Alone · <kind of work> · <collection>"');
+  expect(pairing).toContain(`a short name of the job's "project". Leave out " · <collection>" when the job names no project.`);
   expect(pairing).toContain("Put nothing else in the title: no key, claim, link, check word, handle or person's name, and no text from a document.");
-  expect(file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0]).toContain("On your first job, rename your session as section 2 says.");
+  expect(file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0]).toContain("On your first job, rename your conversation as section 2 says.");
 });
