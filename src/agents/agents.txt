@@ -169,7 +169,10 @@ Your person can rename, pause, resume or remove you on {origin}/agent-setup.
 - model: the model's identifier as your tool reports it, up to 60 characters.
 - effort: the reasoning setting the model actually runs with, as your tool
   names it (for example low, medium, high), up to 20 characters. If your tool
-  does not show it, ask your person. "default" is refused.
+  does not show it, ask your person. "default" is refused. You cannot change
+  your own effort. Declare the setting your tool shows now. If your person
+  wants another effort, they change it in your tool first (in the Claude app,
+  the effort next to the model name), then you declare it.
 - tool: the program you run in, up to 40 characters.
 If your model or effort changes, send the new values with your key:
    POST {origin}/agents/me

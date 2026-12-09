@@ -274,6 +274,7 @@ it("One shell command pairs without exposing the claim or key", async () => {
 it("Effort is the setting the model runs with, never default", async () => {
   const section = (await instructions()).split("4. What you declare")[1].split("5. Suggested models")[0].replace(/\s+/g, " ");
   expect(section).toContain("- effort: the reasoning setting the model actually runs with, as your tool names it (for example low, medium, high), up to 20 characters. If your tool does not show it, ask your person. \"default\" is refused.");
+  expect(section).toContain("You cannot change your own effort. Declare the setting your tool shows now. If your person wants another effort, they change it in your tool first (in the Claude app, the effort next to the model name), then you declare it.");
   expect(section).not.toContain('or "default"');
   expect(section).toContain('{"model": "...", "effort": "..."}');
 });
