@@ -3,7 +3,7 @@
 import type { Context } from "hono";
 import { expect, expectTypeOf, it, vi } from "vitest";
 import { buildData, refresh } from "../scripts/import-benchmark";
-import type { Data } from "../src/benchmark/page";
+import { chartSvg, name, type Data } from "../src/benchmark/page";
 import committed from "../src/benchmark/data.json";
 import { Shell } from "../src/design/shell";
 import { app } from "../src/index";
@@ -120,59 +120,51 @@ it("Benchmark colours come from the v2 tokens", async () => {
   expect(html).not.toContain('href="/assets/v1/tokens.css"');
 });
 
-const bench = "UAP-Bench v1";
-function run(run: number, missing_parts: string[] = []) {
-  return { run, combined: 67.9, missing_parts };
+const bench = "UAP-Bench v2";
+type BoardRun = { run: number; combined: number | null; complete: boolean };
+function boardRun(run: number, combined: number | null = 70, complete = true): BoardRun {
+  return { run, combined, complete };
 }
-function row(group: string, model: string, effort: string, per_run: ReturnType<typeof run>[]) {
-  return { bench, row: `${group}/${model}/${effort}`, model, effort, runs: per_run.length, per_run };
+function boardRow(model: string, effort: string, per_run: BoardRun[] = [boardRun(1)]) {
+  return {
+    row: `project/${model}/${effort}`, model, effort, runs: per_run.length,
+    combined: 70, combined_ci95: [66, 74], combined_min: 70, combined_max: 70,
+    kinds: { form: 71, typed: 72, teletype: 69, handwritten: 60, other: null },
+    errors: { words: 10, punctuation: 8, omitted: 3, added: 0 },
+    minutes_per_page_median: 0.2, usd_reported_per_run: null, per_run,
+  };
 }
-const highA = row("project", "m-a", "high", [run(1), run(2), run(3)]);
-const highB = row("project", "m-b", "high", [run(1, ["translation"]), run(2), run(3)]);
-const lowA = row("project", "m-a", "low", [run(1)]);
-const smoke = row("smoke", "m-a", "high", [run(1)]);
-const rows = {
-  bench, weights: { reading_real: 41.25, reading_generated: 13.75, faithfulness: 45 },
-  zero_cer: 0.12, zero_fail: 0.4, rows: [highB, smoke, lowA, highA],
+const opusLow = boardRow("claude-opus-5-5", "low");
+const sonnetHigh = boardRow("claude-sonnet-5-5", "high");
+const astraHigh = boardRow("gpt-6.2-astra", "high", [boardRun(1), boardRun(2, 71)]);
+function boardPair(a: { row: string }, b: { row: string }) {
+  return {
+    a: a.row, b: b.row, third: "claude-fable-5-2",
+    run1: { person: 6.5, wrong: 19.4, pages: 54, documents: 18 },
+    mean_over_run_pairs: { person: 6.5, wrong: 19.4 },
+    range_over_run_pairs: { person: [6.5, 6.5], wrong: [19.4, 19.4] }, run_pairs: 1,
+  };
+}
+const scoreboard = {
+  bench, basis: "fixture scans with a checked answer key", pages_scored: 54, documents_scored: 18, written: "2026-12-09",
+  rows: [sonnetHigh, astraHigh, opusLow], pairs: [boardPair(sonnetHigh, astraHigh), boardPair(opusLow, astraHigh)],
 };
-const pairs = {
-  bench, basis: "real pages with truth, loose words; run 1 vs run 1",
-  pairs: [{ a: highA.row, b: highB.row }, { a: highA.row, b: lowA.row }, { a: smoke.row, b: highB.row }],
-};
-const status = `# Benchmark run status
 
-Written 2026-12-02 by the benchmark session.
-
-| Model | Effort | Run | Transcribed | Translated | Still empty |
-|---|---|---|---|---|---|
-| m-a | high | 1 | 42 of 42 | 28 of 28 | 0 |
-| m-a | high | 2 | 41 of 42 | 28 of 28 | 0 |
-| m-b | high | 1 | 42 of 42 | 28 of 28 | 0 |
-| m-b | high | 2 | 42 of 42 | 28 of 28 | 0 |
-| m-b | high | 3 | 42 of 42 | 28 of 28 | 0 |
-| m-a | low | 1 | 42 of 42 | 28 of 28 | 0 |
-`;
-
-function sources() {
-  return [
-    { name: "rows.json", bytes: encoder.encode(JSON.stringify(rows)) },
-    { name: "pairs.json", bytes: encoder.encode(JSON.stringify(pairs)) },
-    { name: "status.md", bytes: encoder.encode(status) },
-  ];
-}
-
-it("Imports reproduce both hashes and failed refreshes preserve the copy", async () => {
-  const inputs = sources();
+it("Imports reproduce the hash and failed refreshes preserve the copy", async () => {
+  const bytes = encoder.encode(JSON.stringify(scoreboard));
+  const inputs = [{ name: "scoreboard.json", bytes }];
   const data = await buildData(inputs);
   expect(await buildData(inputs)).toBe(data);
-  expect(JSON.parse(data).sources).toEqual([
-    { name: "rows.json", sha256: "5b93540bcd177163b4a4d3d0a884e582400d8e60899283adcfd21cec8b6b9f17" },
-    { name: "pairs.json", sha256: "52d51e362a85bec420b8c01b5acac6e0e7a511011959a3b70d7ae75db335282f" },
-    { name: "status.md", sha256: "47af77e2a87ab7dcba8c3ea23069d3e3e07ed26585ee671b8f38554c2eb9dd42" },
+  const built: Data = JSON.parse(data);
+  expect(built.bench).toBe(bench);
+  expect(built.sources).toEqual([
+    { name: "scoreboard.json", sha256: "2459efe9d8f112f28f2398d123bf613c62c9f77079e7889f11118fc009f6fede" },
   ]);
+  expect(built.rows.map(row => row.row)).toEqual([opusLow.row, sonnetHigh.row, astraHigh.row]);
+  expect(built.pairs.map(pairKey)).toEqual([pairKey(boardPair(opusLow, astraHigh)), pairKey(boardPair(sonnetHigh, astraHigh))]);
 
-  const paths = { scoreboard: "/in", status: "/in/status.md", out: "/out/data.json" };
-  const files = new Map<string, Uint8Array | string>([[paths.out, "previous copy\n"]]);
+  const paths = { scoreboard: "/in/scoreboard.json", out: "/out/data.json" };
+  const files = new Map<string, Uint8Array | string>([[paths.out, "previous copy\n"], [paths.scoreboard, bytes]]);
   const io = {
     async read(path: string) {
       const value = files.get(path);
@@ -187,83 +179,43 @@ it("Imports reproduce both hashes and failed refreshes preserve the copy", async
       files.delete(from);
     }),
   };
-  for (const { name, bytes } of inputs) files.set(`/in/${name}`, bytes);
   await refresh(io, paths);
   expect(io.write.mock.calls).toEqual([[`${paths.out}.tmp`, data]]);
   expect(io.rename.mock.calls).toEqual([[`${paths.out}.tmp`, paths.out]]);
   expect(files.get(paths.out)).toBe(data);
 
-  const dangling = { ...pairs, pairs: [...pairs.pairs, { a: smoke.row, b: "project/absent/high" }] };
-  const mixed = { ...rows, rows: [highB, { ...smoke, bench: "another bench" }, lowA, highA] };
-  const duplicate = { ...rows, rows: [highB, smoke, lowA, { ...highA, per_run: [run(1), run(1), run(3)] }] };
+  const absent = { ...boardPair(opusLow, astraHigh), b: "project/gpt-6.2-sol/high" };
+  const invalid = [
+    [{ ...scoreboard, pairs: [...scoreboard.pairs, absent] }, /unknown row/],
+    [{ ...scoreboard, pairs: [...scoreboard.pairs, boardPair(opusLow, sonnetHigh)] }, /one family/],
+    [{ ...scoreboard, rows: [sonnetHigh, astraHigh, { ...opusLow, runs: 2, per_run: [boardRun(1), boardRun(1)] }] }, /Invalid runs/],
+    [{ ...scoreboard, rows: [sonnetHigh, astraHigh, { ...opusLow, pages: 54 }] }, /unexpected key pages/],
+  ] as const;
   io.write.mockClear();
   io.rename.mockClear();
-  for (const [name, invalid] of [["pairs.json", dangling], ["rows.json", mixed], ["rows.json", duplicate]] as const) {
-    for (const input of inputs) files.set(`/in/${input.name}`, input.bytes);
-    files.set(`/in/${name}`, encoder.encode(JSON.stringify(invalid)));
-    await expect(refresh(io, paths)).rejects.toThrow();
+  for (const [board, reason] of invalid) {
+    files.set(paths.scoreboard, encoder.encode(JSON.stringify(board)));
+    await expect(refresh(io, paths)).rejects.toThrow(reason);
     expect(files.get(paths.out)).toBe(data);
     expect(io.write).not.toHaveBeenCalled();
     expect(io.rename).not.toHaveBeenCalled();
   }
 });
 
-it("Smoke rows contribute to no figure", async () => {
-  const data: Data = JSON.parse(await buildData(sources()));
-  expect(data.rows).toMatchObject([
-    { row: highA.row, per_run: [{ run: 1, complete: true }, { run: 2, complete: false }, { run: 3, complete: false }] },
-    { row: lowA.row, per_run: [{ run: 1, complete: true }] },
-    { row: highB.row, per_run: [{ run: 1, complete: false }, { run: 2, complete: true }, { run: 3, complete: true }] },
-  ]);
-  expect(data.pairs).toMatchObject([{ a: highA.row, b: highB.row }]);
-  const html = await render(data);
-  expect(html).not.toContain(smoke.row);
-  expect(await oneText(`<main>${html}</main>`, "main")).not.toContain(smoke.row);
-  expect((await rowIds(html, fullRows)).sort()).toEqual([highA.row, lowA.row, highB.row].sort());
-  const board = section("nowBandH");
-  expect(await oneText(html, board + ' [data-count="ranked"]')).toBe("0");
-  expect(await oneText(html, board + ' [data-count="models"]')).toBe("2");
-
-  const { chartSvg } = await pageModule["../src/benchmark/page.tsx"]();
-  expectTypeOf(chartSvg).toEqualTypeOf<(data: Data, id: string, params: URLSearchParams, theme: "light" | "dark",
-    css: { tokens: string; chart: string }) => string | null>();
-  const css = { tokens: styles["../public/assets/v2/tokens.css"], chart: styles["../public/assets/v1/benchmark.css"] };
-  // No fixture row is ranked. Select high to exercise the effort-dependent charts as well.
-  const params = new URLSearchParams({ effort: "high" });
-  const plotted = await pageMarks(await render(data, params.toString()));
-  expect(chartSvg(data, "unknown", params, "light", css)).toBeNull();
-  for (const [id, expected] of plotted) {
-    const svg = chartSvg(data, id, params, "light", css);
-    expect(svg, id).toBeTypeOf("string");
-    expect(svg, id).not.toContain(smoke.row);
-    const actual = await downloadMarks(svg!);
-    expect(actual, id).toEqual(expected);
-    if (id === "index-all") expect([...actual["data-row"]].sort()).toEqual([highA.row, highB.row, lowA.row].sort());
-    if (id === "pair-heatmap-high") expect(actual["data-pair"]).toEqual([pairKey({ a: highA.row, b: highB.row })]);
-  }
-});
-
 /*
- * Section 4 markup hooks
+ * Page markup hooks
  * Sections use aria-labelledby with their heading id. .subhead precedes #q.
- * .suggestion and .partners hold the two pair sentences. .partners names each
- * partner in [data-row]. Hall cards and the worked example are <article>s.
+ * .suggestion and .partners hold the two pair sentences; .partners names each partner in [data-row].
  * [data-count="ranked|models"] holds the corresponding board count.
- * [data-chart] wraps the SVG and values table (just the table for a grid).
- * Its value is the D-7 chart id. Named SVG rows, table rows, and each of the
- * two labels in a pairs table row carry data-row with the imported row id.
- * Each row label contains one .mark.red or .mark.untestable when applicable.
- * In a ladder SVG row, .rank holds rank text, .median and .range are the
- * plotted marks, and ticks have data-run and data-value (index points).
- * Incomplete ticks and untestable marks carry .dashed. SVG numeric axes
- * use .axis with tick labels in text.tick, in value order.
- * Scatter dots carry data-i, the index in data.pairs. Pairs table rows and matrix/heat
- * cells have data-pair="a b" (imported row ids). The frontier path/polyline has data-points="x,y x,y …"
- * listing the measured vertices in words per 1,000, omitting step corners.
- * Value cells use data-col: form_order, label, tags, list_price, tool_reported,
- * price_per_page, run_date, returned_model_id, producing_commit, raw_files,
- * language codes or real_pages. Price column headers also carry data-col.
- * Sort links sit in th. Forms have named controls.
+ * [data-chart] wraps the SVG and values table (just the table for a grid); its value is the D-4 chart id.
+ * Named SVG rows, table rows, and each of the two labels in a pairs table row carry data-row with the imported row id.
+ * In a ladder SVG row, .rank holds rank text, .median and .range are the plotted marks, and ticks have
+ * data-run and data-value (index points). Incomplete ticks carry .dashed. SVG numeric axes use .axis with
+ * tick labels in text.tick, in value order.
+ * Scatter dots carry data-i, the index in data.pairs. Pairs table rows and matrix/heat cells have data-pair="a b"
+ * (imported row ids). The frontier path has data-points="x,y x,y …" listing the measured vertices, omitting step corners.
+ * Value cells use data-col: a kind of page, a kind of error, tool_reported, price_per_page, run_date,
+ * returned_model_id, producing_commit or raw_files. Sort links sit in th. Forms have named controls.
  */
 
 const origin = "https://staging.stillalone.org";
@@ -334,23 +286,24 @@ function href(link: Match) {
   return new URL(link.attrs.href.replaceAll("&amp;", "&"), origin);
 }
 
-const firstRuns = "first runs · 9,263 word positions, 18 documents";
-const rowRuns = "3 complete runs per row";
+const firstRuns = `first runs · ${committed.pages_scored} pages, ${committed.documents_scored} documents`;
+const runPairs = [...new Set(committed.pairs.map(p => p.run_pairs))].join(", ");
+const rowRunCounts = [...new Set(committed.rows.map(row => row.per_run.filter(run => run.complete).length))]
+  .sort((a, b) => a - b).join(", ");
+const rowRuns = rowRunCounts + (rowRunCounts === "1" ? " complete run per row" : " complete runs per row");
 const chartLabels = {
-  pairs: ["per 1,000 words", firstRuns],
-  "pair-matrix": ["per 1,000 words", firstRuns],
-  "pair-heatmap-high": ["per 1,000 words", "mean over 9 run pairs"],
-  "index-best": ["index", rowRuns],
-  "index-all": ["index", rowRuns],
-  "real-generated": ["12% character error = 0", rowRuns],
-  traps: ["failures out of opportunities", rowRuns],
-  translation: ["percent of facts correct", rowRuns],
-  "index-cost": ["dollars per page", rowRuns],
+  pairs: ["lines left to a person per 100 lines", "wrong lines published per 100 lines", firstRuns],
+  "pair-matrix": ["per 100 lines", firstRuns],
+  "pair-heatmap-high": ["wrong lines published per 100 lines", `mean over ${runPairs} run pairs`],
+  "index-best": ["index", "95% range, resampled documents", rowRuns],
+  "index-all": ["index", "95% range, resampled documents", rowRuns],
+  kinds: ["index on each kind of page", rowRuns],
+  errors: ["lines wrong per 100 lines", rowRuns],
   "index-time": ["minutes per page", rowRuns],
 };
 type ChartId = keyof typeof chartLabels;
 const chartIds = Object.keys(chartLabels) as ChartId[];
-const grids = new Set<ChartId>(["pair-matrix", "pair-heatmap-high", "translation"]);
+const grids = new Set<ChartId>(["pair-matrix", "pair-heatmap-high", "kinds"]);
 
 // For a plot, ignore its separate HTML values table. For a grid, the table is the chart.
 function collectMarks(reader: HTMLRewriter, scope: string) {
@@ -410,24 +363,22 @@ async function saveLinks(html: string, selection: URLSearchParams) {
 type PageRow = Data["rows"][number];
 type PagePair = Data["pairs"][number];
 
-function pageRow(model: string, median = 60, scores = [median, median, median], effort = "high"): PageRow {
+function pageRow(model: string, median: number | null = 60, scores: (number | null)[] = [median], effort = "high"): PageRow {
+  const measured = scores.filter((n): n is number => n !== null);
   return {
     row: `project/${model}/${effort}`, model, effort, runs: scores.length,
-    combined: median, combined_ci95: [median - 3, median + 3],
-    combined_min: Math.min(...scores), combined_max: Math.max(...scores),
-    parts: { reading_real: 40, reading_generated: 70, faithfulness: 80, translation: 95, tags: 90, form_order: 100 },
-    invents_text: true, trap_failures_by_kind: { gap: [1, 20], cutoff: [1, 10], spelling: [2, 15], label: [1, 12] },
-    usd_list_price_per_run: null, usd_reported_per_run: null, minutes_per_page_median: 1,
-    per_run: scores.map((combined, i) => ({
-      run: i + 1, combined, complete: true, missing_parts: [],
-      translation: { fact_pass_rate_by_lang: { fr: 0.95 } }, cost: { price_source: null },
-    })),
+    combined: median, combined_ci95: median === null ? null : [median - 3, median + 3],
+    combined_min: measured.length ? Math.min(...measured) : null, combined_max: measured.length ? Math.max(...measured) : null,
+    kinds: { form: 61, typed: 62, teletype: 63, handwritten: 50, other: 40 },
+    errors: { words: 20, punctuation: 10, omitted: 5, added: 2 },
+    usd_reported_per_run: null, minutes_per_page_median: 1,
+    per_run: scores.map((combined, i) => ({ run: i + 1, combined, complete: true })),
   };
 }
 
 function fixture(rows: PageRow[], pairs: PagePair[] = []): Data {
-  return { bench, sources: [], weights: { reading_real: 41.25, reading_generated: 13.75, faithfulness: 45 },
-    zero_cer: 0.12, zero_fail: 0.4, basis: "real pages with truth, loose words; run 1 vs run 1", rows, pairs };
+  return { bench, basis: "fixture scans with a checked answer key", sources: [], pages_scored: 54, documents_scored: 18,
+    written: null, rows, pairs };
 }
 
 it("The served agent link opens /benchmark as HTML with status 200", async () => {
@@ -512,12 +463,9 @@ const headings = {
   mxH: "Every pair, two numbers",
   nowBandH: "The board today",
   ladH: "And one model at a time",
-  dbH: "Clean generated pages flatter every model. Real scans separate them.",
-  ledH: "Every model writes into gaps it should leave empty.",
-  stH: "Three things every model does well",
-  trH: "Translation into English, language by language",
-  costH: "What a good reading costs, in money and in minutes",
-  hallH: "The hall of invented words",
+  dbH: "By kind of page",
+  ledH: "What goes wrong",
+  costH: "What a good reading costs, in minutes",
   tbH: "Every number",
   runH: "Run it yourself",
   cantH: "What this cannot tell you",
@@ -528,20 +476,23 @@ it("Sections follow the approved order under the preliminary label", async () =>
   const sequence = await elements(html, [".subhead", ...Object.keys(headings).map(id => "#" + id)].join(", "));
   const [subhead, ...titles] = sequence;
   expect(subhead.attrs.class.split(/\s+/)).toContain("subhead");
-  expect(subhead.text).toContain("UAP-Bench v1 · preliminary");
+  expect(subhead.text).toContain("UAP-Bench v2 · preliminary");
   for (const effort of new Set(committed.rows.map(row => row.effort))) expect(subhead.text).toContain(effort);
-  for (const label of ["human-checked pages", "run date"]) {
-    expect(subhead.text.toLowerCase()).toContain(label + ": not measured yet");
-  }
+  const runs = [...new Set(committed.rows.flatMap(row => row.per_run.map(run => run.run)))].sort((a, b) => a - b);
+  expect(subhead.text).toContain("runs: " + runs.join(", "));
   expect(titles.map(el => [el.attrs.id, el.text])).toEqual(Object.entries(headings));
   for (const el of titles) expect(el.tag).toMatch(/^h[1-6]$/);
   expect(await elements(html, section("q") + " h1#q")).toHaveLength(1);
   expect(await elements(html, section("q") + " h2#mxH")).toHaveLength(1);
-  expect(await oneText(html, "body")).not.toMatch(/official/i);
-  for (const [id, count] of [["hallH", 6], ["ledH", 1]] as const) {
-    const examples = await elements(html, section(id) + " article");
-    expect(examples).toHaveLength(count);
-    for (const card of examples) expect(card.text).toMatch(/illustration/i);
+  expect(await elements(html, "#stH, #trH, #hallH")).toHaveLength(0);
+  const body = await oneText(html, "body");
+  expect(body).not.toMatch(/official/i);
+  expect(body).not.toMatch(/controls only|invented words/i);
+  expect(await oneText(html, section("ladH"))).toContain("100 minus the lines wrong per 100 lines of the checked answer key");
+  for (const id of ["index-best", "index-all"]) {
+    const caption = await oneText(html, chart(id) + " figcaption");
+    expect(caption, id).toContain("100 minus lines wrong per 100 lines against the checked answer key");
+    expect(caption, id).toContain("95% range, resampled documents");
   }
   expect(await oneText(html, section("runH"))).toMatch(/pending/i);
   for (const link of await elements(html, section("runH") + " a")) expect(link.attrs.href).toMatch(/^#.+/);
@@ -549,44 +500,17 @@ it("Sections follow the approved order under the preliminary label", async () =>
   const ticks = await elements(html, "text.tick", "main svg .axis");
   expect(axes.length).toBeGreaterThan(0);
   axes.forEach((_, i) => expect(ticks.find(tick => tick.group === i)?.text).toBe("0"));
-  for (const id of ["pairs", "index-best", "index-all", "real-generated", "index-cost", "index-time"]) {
+  for (const id of ["pairs", "index-best", "index-all", "index-time"]) {
     expect((await elements(html, chart(id) + " svg .axis")).length, id).toBeGreaterThan(0);
   }
-  for (const id of ["index-best", "index-all"]) {
-    expect.soft(await oneText(html, chart(id) + " figcaption"), id)
-      .toContain("Reading: weighted mean of the real and generated medians.");
-  }
-  expect(await oneText(html, chart("real-generated"))).toContain("12% character error = 0");
-});
-
-it("Gemini 4 Neon is named and its refusals are explained", async () => {
-  const neon = committed.rows.find(row => row.row === "project/gemini-4-neon/medium");
-  expect(neon?.parts?.reading_real).toBe(0);
-
-  const html = await served();
-  const explained = "Gemini 4 Neon (medium) declined to transcribe 4 of the 18 real documents "
-    + "in each of its three runs, answering that its output was blocked by content filters "
-    + "as resembling published material. Those answers are scored as readings with 94 to 99% "
-    + "character error and as failed checks: they bring its score for reading real scans "
-    + "to 0.0 and lower its faithfulness. On the other 14 documents its "
-    + "character error is 7 to 8%.";
-  expect((await oneText(html, section("ladH"))).replace(/\s+/g, " ")).toContain(explained);
-
-  const header = section("tbH") + ' tr[data-row="project/gemini-4-neon/medium"] th';
-  const label = await oneText(html, header);
-  expect(label).toContain("Gemini 4 Neon (medium) · Google");
-  expect(label).not.toContain("Provider unknown");
-  expect(await oneText(html, "body")).not.toContain("gemini-4-neon (medium)");
-
-  const plain = await render(fixture([pageRow("claude-opus-5-5")]));
-  expect(await oneText(plain, section("ladH"))).not.toContain("declined to transcribe");
 });
 
 it("Overlaps tie and run ticks show actual coverage", async () => {
-  const ranked = [
-    [80, 70, 90, 2], [75, 68, 82, 1], [60, 50, 71, 2], [40, 30, 52, 0.5],
-  ].map(([median, lower, upper, spread], i) => {
-    const row = pageRow("reader-" + i, median, [median + spread / 2, median - spread / 2, median]);
+  const table: [number, number, number, number[]][] = [
+    [82, 78, 86, [83, 81, 82]], [80, 76, 84, [80.75, 79.25, 80]], [75, 71, 79, [75]], [60, 55, 65, [60]],
+  ];
+  const ranked = table.map(([median, lower, upper, scores], i) => {
+    const row = pageRow("reader-" + i, median, scores);
     row.combined_ci95 = [lower, upper];
     return row;
   });
@@ -596,109 +520,55 @@ it("Overlaps tie and run ticks show actual coverage", async () => {
   expect((await elements(html, ".rank", ladder)).map(el => [el.group, el.text]))
     .toEqual([[0, "1–3"], [1, "1–3"], [2, "1–3"], [3, "4"]]);
   const ticks = await elements(html, "[data-run]", ladder);
-  const dashed = await elements(html, "[data-run].dashed", ladder);
-  expect(dashed).toHaveLength(0);
+  expect(await elements(html, "[data-run].dashed", ladder)).toHaveLength(0);
   ranked.forEach((row, i) => {
     const values = ticks.filter(tick => tick.group === i)
       .map(({ attrs }) => [Number(attrs["data-run"]), Number(attrs["data-value"])])
       .sort(([a], [b]) => a - b);
-    expect(values).toEqual(row.per_run.map(({ run, combined }: PageRow["per_run"][number]) => [run, combined]));
-    expect(shown[i].text.includes("unstable")).toBe(i === 0 || i === 2);
+    expect(values).toEqual(row.per_run.map(({ run, combined }) => [run, combined]));
+    expect(values).toHaveLength([3, 3, 1, 1][i]);
+    expect(shown[i].text.includes("unstable"), row.row).toBe(i === 0);
   });
 });
 
-it("Incomplete rows stay unranked", async () => {
-  const two = pageRow("two", 85, [84, 86]);
-  const incomplete = pageRow("incomplete", 80);
-  incomplete.per_run[2].complete = false;
-  incomplete.per_run[2].missing_parts = ["translation"];
-  const absent = pageRow("absent");
-  absent.combined = absent.per_run[2].combined = null;
-  absent.per_run[2].complete = false;
+it("Rows without a complete run stay unranked", async () => {
   const ranked = pageRow("ranked", 40);
-  const html = await render(fixture([two, absent, ranked, incomplete]));
+  const incomplete = pageRow("incomplete", 80);
+  incomplete.per_run[0].complete = false;
+  const absent = pageRow("absent", null, [null]);
+  absent.per_run[0].complete = false;
+  const html = await render(fixture([absent, incomplete, ranked]));
   const shown = await elements(html, ladder);
-  expect(shown).toHaveLength(4);
-  expect(shown[0].attrs["data-row"]).toBe(ranked.row);
-  expect(shown.slice(1).map(el => el.attrs["data-row"]).sort()).toEqual([two.row, incomplete.row, absent.row].sort());
-  for (const el of shown.slice(1)) expect(el.text).toContain("2 of 3 complete runs, not ranked yet");
+  expect(shown.map(el => el.attrs["data-row"])).toEqual([ranked.row, incomplete.row, absent.row]);
+  for (const el of shown.slice(1)) expect(el.text).toContain("not ranked yet");
   expect((await elements(html, ".rank", ladder)).map(el => [el.group, el.text])).toEqual([[0, "1"]]);
-  const third = ladder + `[data-row="${incomplete.row}"] [data-run="3"]`;
-  expect(await elements(html, third)).toHaveLength(1);
-  expect(await elements(html, third + ".dashed")).toHaveLength(1);
+  const tick = ladder + `[data-row="${incomplete.row}"] [data-run="1"]`;
+  expect(await elements(html, tick)).toHaveLength(1);
+  expect(await elements(html, tick + ".dashed")).toHaveLength(1);
   const missing = ladder + `[data-row="${absent.row}"]`;
   const text = await oneText(html, missing);
-  expect(text).toContain("run 3: no score");
+  expect(text).toContain("run 1: no score");
   expect(text).toContain("index not measured yet");
-  expect((await elements(html, "[data-run]", missing)).map(el => el.attrs["data-run"]).sort()).toEqual(["1", "2"]);
+  expect(await elements(html, "[data-run]", missing)).toHaveLength(0);
   expect(await elements(html, ".median, .range", missing)).toHaveLength(0);
 });
 
-function expectRedMarks(labels: Match[], marks: Match[], scope: string) {
-  expect(marks.map(mark => mark.group), scope).toEqual(labels.map((_, i) => i));
-  for (const mark of marks) {
-    expect(mark.attrs.class.split(/\s+/)).toContain("red");
-    expect(mark.attrs.class.split(/\s+/)).not.toContain("untestable");
-  }
-}
-
-it("Every current reader is marked and none is recommended", async () => {
-  for (const effort of [undefined, "best", ...new Set(committed.rows.map(row => row.effort))]) {
-    const params = new URLSearchParams();
-    if (effort) params.set("effort", effort);
-    const html = await served(effort ? "?" + params : "");
-    const scopes = [fullRows, pairRows + " [data-row]", chart("pairs") + " svg [data-row]"];
-    for (const id of ["index-best", "index-all", "real-generated", "traps", "translation", "index-time"]) {
-      if (id !== "translation") scopes.push(chart(id) + " svg [data-row]");
-      scopes.push(chart(id) + " table tr[data-row]");
-    }
-    const reader = new HTMLRewriter();
-    const groups = scopes.map(scope => ({ scope, labels: collect(reader, scope), marks: collect(reader, ".mark", scope) }));
-    await reader.transform(new Response(html)).text();
-    for (const { scope, labels, marks } of groups) {
-      expect(labels.length, scope).toBeGreaterThan(0);
-      expectRedMarks(labels, marks, scope);
-    }
-    const pairs = await elements(html, pairRows);
-    const ends = await elements(html, "[data-row]", pairRows);
-    pairs.forEach((pair, i) => {
-      expect(ends.filter(el => el.group === i).map(el => el.attrs["data-row"]).sort())
-        .toEqual(pair.attrs["data-pair"].split(" ").sort());
-    });
-    expect(await oneText(html, section("q") + " .suggestion")).toBe("No measured model is free of invented text yet.");
-    expect(await oneText(html, "body")).not.toMatch(/recommended|we recommend|best model/i);
-
-    const plotted = await pageMarks(html);
-    for (const [id, url] of await saveLinks(html, params)) {
-      const response = await request(url);
-      expect(response.status, id).toBe(200);
-      const svg = await response.text();
-      const reader = new HTMLRewriter();
-      const labels = collect(reader, "svg [data-row]");
-      const marks = collect(reader, ".mark", "svg [data-row]");
-      const text = collect(reader, "main");
-      await reader.transform(new Response(`<main>${svg}</main>`)).text();
-      expect(labels.map(label => label.attrs["data-row"]), id).toEqual(plotted.get(id)!["data-row"]);
-      expectRedMarks(labels, marks, id);
-      expect(text[0].text.replace(/\s+/g, " "), id).not.toMatch(/recommended|we recommend|best model/i);
-    }
-  }
-  const two = pageRow("two", 80, [79, 81]);
-  const html = await render(fixture([two]));
-  const label = ladder + `[data-row="${two.row}"]`;
-  expect(await oneText(html, label)).toMatch(/not yet testable/i);
-  expect(await elements(html, label + " .mark.untestable.dashed")).toHaveLength(1);
-  expect(await elements(html, label + " .mark.red")).toHaveLength(0);
+it("The page points to Agent setup and recommends nothing itself", async () => {
+  const html = await served();
+  const order = await elements(html, `${section("q")} .suggestion, ${chart("pairs")}`);
+  expect(order.map(el => el.attrs["data-chart"] ?? "suggestion")).toEqual(["suggestion", "pairs"]);
+  expect(order[0].text).toBe("Agent setup suggests a model for each kind of work.");
+  const links = await elements(html, section("q") + " .suggestion a");
+  expect(links.map(link => link.attrs.href)).toEqual(["/agent-setup#models"]);
+  expect(await oneText(html, "body")).not.toMatch(/recommended|we recommend|best model/i);
 });
 
-function pagePair(a: PageRow, b: PageRow, x: number, y: number, positions = 3000, documents = 10): PagePair {
-  const disagree = x / 1000;
-  const both_wrong_same = y / 1000;
+function pagePair(a: PageRow, b: PageRow, x: number, y: number, pages = 50, documents = 10, third = "claude-fable-5-2"): PagePair {
   return {
-    a: a.row, b: b.row, run1: { disagree, both_wrong_same, positions, documents },
-    mean_over_run_pairs: { disagree, both_wrong_same },
-    range_over_run_pairs: { disagree: [disagree, disagree], both_wrong_same: [both_wrong_same, both_wrong_same] },
-    run_pairs: 9,
+    a: a.row, b: b.row, third, run1: { person: x, wrong: y, pages, documents },
+    mean_over_run_pairs: { person: x, wrong: y },
+    range_over_run_pairs: { person: [x, x], wrong: [y, y] },
+    run_pairs: 1,
   };
 }
 
@@ -706,60 +576,81 @@ function pairKey(pair: { a: string; b: string }) {
   return pair.a + " " + pair.b;
 }
 
-it("Pair labels distinguish first runs, cross-run means and ranges", async () => {
+const committedRows = new Map(committed.rows.map(row => [row.row, row]));
+
+it("Pair labels name the measure, the runs and the third reader", async () => {
   const html = await served();
-  for (const selector of ["svg", "table"]) {
-    const text = (await oneText(html, chart("pairs") + " " + selector)).toLowerCase();
-    for (const label of ["first runs", "9,263 word positions", "18 documents"]) expect(text).toContain(label);
-  }
+  const svg = (await oneText(html, chart("pairs") + " svg")).toLowerCase();
+  for (const label of chartLabels.pairs) expect(svg).toContain(label);
+  const values = (await oneText(html, chart("pairs") + " table")).toLowerCase();
+  for (const label of [firstRuns, "third reader"]) expect(values).toContain(label);
   const heat = chart("pair-heatmap-high");
   const heatText = await oneText(html, heat);
-  expect(heatText).toMatch(/mean over 9 run pairs/i);
-  expect(heatText).toMatch(/observed range over 9 run pairs/i);
-  expect(await oneText(html, section("mxH"))).toMatch(/document-resampled interval: not measured yet/i);
+  expect(heatText).toContain(`Mean over ${runPairs} run pairs`);
+  expect(heatText).toContain(`Observed range over ${runPairs} run pairs`);
   const high = committed.pairs.filter(p => p.a.endsWith("/high") && p.b.endsWith("/high"));
-  const cells = await elements(html, heat + " td[data-pair]");
-  expect.soft(cssValues(styles["../public/assets/v1/benchmark.css"], ".benchmark td[data-pair]", "white-space"))
-    .toContain("pre-line");
   const highByPair = new Map(high.map(p => [pairKey(p), p]));
+  const cells = await elements(html, heat + " td[data-pair]");
   expect(new Set(cells.map(el => el.attrs["data-pair"]))).toEqual(new Set(highByPair.keys()));
   for (const cell of cells) {
     const p = highByPair.get(cell.attrs["data-pair"])!;
-    const range = p.range_over_run_pairs.both_wrong_same.map(rate => (rate * 1000).toFixed(1));
-    const title = cell.attrs.title ?? "";
-    for (const label of [title, cell.text]) {
-      for (const value of range) expect(label, pairKey(p)).toContain(value);
+    for (const value of p.range_over_run_pairs.wrong.map(rate => rate.toFixed(1))) {
+      expect(cell.attrs.title, pairKey(p)).toContain(value);
+      expect(cell.text, pairKey(p)).toContain(value);
     }
   }
 
-  const opus = pageRow("claude-opus-5-5", 60, [60, 60, 60], "low");
+  // Following one model's link lists every pair of that model, with both efforts, both figures, the third reader and the support.
+  const opusLink = (await elements(html, section("q") + " a")).find(el => el.text === "List the pairs of Opus 5.5");
+  expect(opusLink).toBeDefined();
+  const opusPage = await served(href(opusLink!).search);
+  const opusPairs = committed.pairs.filter(p => [p.a, p.b].some(id => committedRows.get(id)!.model === "claude-opus-5-5"));
+  expect(opusPairs.length).toBeGreaterThan(0);
+  const listed = await elements(opusPage, pairRows);
+  expect(listed.map(el => el.attrs["data-pair"]).sort()).toEqual(opusPairs.map(pairKey).sort());
+  for (const p of opusPairs) {
+    const text = await oneText(opusPage, pairRows + `[data-pair="${pairKey(p)}"]`);
+    for (const id of [p.a, p.b]) {
+      const row = committedRows.get(id)!;
+      expect(text).toContain(`${name(row.model)} (${row.effort})`);
+    }
+    for (const value of [name(p.third), p.run1.person.toFixed(1), p.run1.wrong.toFixed(1),
+      p.run1.pages.toLocaleString("en-US"), p.run1.documents.toLocaleString("en-US")]) expect(text, pairKey(p)).toContain(value);
+  }
+
+  const opus = pageRow("claude-opus-5-5", 60, [60], "low");
   const sonnet = pageRow("claude-sonnet-5-5");
   const sol = pageRow("gpt-6.2-sol");
   const astra = pageRow("gpt-6.2-astra");
   const grok = pageRow("grok");
-  const frontier = [pagePair(opus, sonnet, 5, 11), pagePair(opus, sol, 8, 8), pagePair(sonnet, astra, 12, 3)];
-  const hidden = pagePair(opus, astra, 10.4, 9.6);
-  const measured = [...frontier, hidden, pagePair(sonnet, sol, 20, 20), pagePair(astra, sol, 15, 13)];
-  const small = [pagePair(opus, grok, 2, 1, 2999, 10), pagePair(sonnet, grok, 1, 2, 3000, 9)];
-  const data = fixture([opus, sonnet, sol, astra, grok], [...small, ...measured]);
+  const spark = pageRow("muse-spark-1.3");
+  const frontier = [pagePair(opus, grok, 5, 11), pagePair(opus, sol, 8, 8), pagePair(sonnet, astra, 12, 3)];
+  const hidden = pagePair(opus, astra, 10.4, 9.6, 50, 10, "claude-fable-5-2");
+  const measured = [...frontier, hidden, pagePair(sonnet, sol, 20, 20), pagePair(grok, astra, 15, 13)];
+  const small = [pagePair(opus, spark, 2, 1, 49, 10), pagePair(sonnet, spark, 1, 2, 50, 9)];
+  const data = fixture([opus, sonnet, sol, astra, grok, spark], [...small, ...measured]);
   const all = await render(data);
   const scatter = chart("pairs") + " svg";
-  const plotted = await elements(all, scatter + " use");
-  const keys = plotted.map(({ attrs }) => {
+  const keys = (await elements(all, scatter + " use")).map(({ attrs }) => {
     expect(attrs).not.toHaveProperty("data-pair");
-    const i = attrs["data-i"];
-    expect(i).toMatch(/^\d+$/);
-    return pairKey(data.pairs[Number(i)]);
+    expect(attrs["data-i"]).toMatch(/^\d+$/);
+    return pairKey(data.pairs[Number(attrs["data-i"])]);
   });
   expect(keys.sort()).toEqual(measured.map(pairKey).sort());
   for (const p of small) {
-    expect(await oneText(all, chart("pair-matrix") + ` td[data-pair="${pairKey(p)}"]`)).toMatch(/too few words yet/i);
+    expect(await oneText(all, chart("pair-matrix") + ` td[data-pair="${pairKey(p)}"]`)).toBe("too few pages yet");
   }
+  // Matrix rows run Anthropic (Opus, Sonnet), Meta (Spark), OpenAI (Astra, Sol), xAI (Grok); a row's cells face the rows above it.
+  // A cell without a pair reads "same family" for two rows of one provider, and "not measured yet" across families.
+  const matrix = await elements(all, "td", chart("pair-matrix") + " table tbody tr");
+  const rowCells = (i: number) => matrix.filter(cell => cell.group === i);
+  expect(rowCells(1)[0]).toMatchObject({ text: "same family" });
+  expect(rowCells(1)[0].attrs).not.toHaveProperty("data-pair");
+  expect(rowCells(4).slice(2, 4).map(cell => cell.text)).toEqual(["not measured yet", "same family"]);
+  expect(rowCells(5).map(cell => cell.text).filter(text => text === "same family")).toEqual([]);
   const line = await elements(all, scatter + " [data-points]");
   expect(line).toHaveLength(1);
-  expect(["path", "polyline"]).toContain(line[0].tag);
   const points = line[0].attrs["data-points"].trim().split(/\s+/).map(point => point.split(",").map(Number));
-  if (points[0][0] > points[points.length - 1][0]) points.reverse();
   expect(points).toEqual([[5, 11], [8, 8], [12, 3]]);
   const labelled = (await elements(all, pairRows)).map(el => el.attrs["data-pair"]);
   for (const p of frontier) expect(labelled).toContain(pairKey(p));
@@ -771,11 +662,14 @@ it("Pair labels distinguish first runs, cross-run means and ranges", async () =>
   expect(target.pathname).toBe("/benchmark");
   expect(target.searchParams.get("model")).toBe(opus.model);
   const selected = await render(data, target.search);
+  expect((await elements(selected, pairRows)).map(el => el.attrs["data-pair"]).sort())
+    .toEqual([...small, ...measured].filter(p => p.a === opus.row || p.b === opus.row).map(pairKey).sort());
   const detail = pairRows + `[data-pair="${pairKey(hidden)}"]`;
   const text = await oneText(selected, detail);
-  for (const name of ["Opus 5.5 (low)", "GPT-6.2 Astra (high)"]) expect(text).toContain(name);
-  const values = (await elements(selected, detail + " td")).map(cell => cell.text).join(" ");
-  for (const value of [/\b10\.4\b/, /\b9\.6\b/, /\b3,000\b/, /\b10\b(?!\.\d)/]) expect(values).toMatch(value);
+  for (const label of ["Opus 5.5 (low)", "GPT-6.2 Astra (high)", "Fable 5.2"]) expect(text).toContain(label);
+  const figures = (await elements(selected, detail + " td")).map(cell => cell.text).join(" ");
+  for (const value of [/\b10\.4\b/, /\b9\.6\b/, /\b50\b/, /\b10\b(?!\.\d)/]) expect(figures).toMatch(value);
+  expect(await oneText(selected, pairRows + `[data-pair="${pairKey(small[0])}"]`)).toContain("too few pages yet");
 });
 
 function cellText(html: string, scope: string, row: PageRow, col: string) {
@@ -784,50 +678,33 @@ function cellText(html: string, scope: string, row: PageRow, col: string) {
 
 it("Missing values differ from measured zero", async () => {
   const zero = pageRow("zero");
-  zero.parts!.form_order = 0;
-  zero.trap_failures_by_kind!.label = [0, 174];
-  zero.usd_list_price_per_run = 2.75;
-  for (const run of zero.per_run) run.cost = { price_source: "fixture price sheet" };
-  const absent = pageRow("absent");
-  absent.parts!.tags = null;
-  absent.usd_reported_per_run = 6.16;
-  const html = await render(fixture([zero, absent]));
+  zero.errors = { ...zero.errors, added: 0 };
+  zero.kinds = { ...zero.kinds, other: null };
+  const reported = pageRow("reported", 50);
+  reported.usd_reported_per_run = 6.16;
+  const data = fixture([zero, reported]);
+  const html = await render(data);
   const table = section("tbH");
-  expect(await cellText(html, table, zero, "form_order")).toMatch(/^0(?:\.0+)?$/);
-  expect(await cellText(html, chart("traps"), zero, "label")).toBe("0 of 174");
-  expect(await cellText(html, table, absent, "tags")).toBe("not measured yet");
-  const cost = section("costH");
-  expect(await oneText(html, cost + ' th[data-col="list_price"]')).toMatch(/list price per run/i);
-  expect(await oneText(html, cost + ' th[data-col="tool_reported"]')).toMatch(/tool[ -]reported/i);
-  expect(await cellText(html, cost, absent, "list_price")).toBe("not measured yet");
-  expect(await cellText(html, cost, absent, "tool_reported")).toMatch(/\b6\.16\b/);
-  const priced = await cellText(html, cost, zero, "list_price");
-  expect(priced).toContain("2.75");
-  expect(priced).toContain("fixture price sheet");
-  for (const row of [zero, absent]) {
+  for (const scope of [table, chart("errors")]) expect(await cellText(html, scope, zero, "added")).toMatch(/^0(?:\.0+)?$/);
+  expect(await cellText(html, chart("kinds"), zero, "other")).toBe("not measured yet");
+  expect(await cellText(html, chart("kinds"), reported, "other")).toBe("40.0");
+  expect(await oneText(html, table + ' th[data-col="tool_reported"]')).toMatch(/tool[ -]reported/i);
+  expect(await cellText(html, table, reported, "tool_reported")).toMatch(/\b6\.16\b/);
+  expect(await cellText(html, table, zero, "tool_reported")).toBe("not measured yet");
+  const cells = await elements(html, table + ` tr[data-row="${reported.row}"] td`);
+  expect(cells.filter(el => el.text.includes("6.16")).map(el => el.attrs["data-col"])).toEqual(["tool_reported"]);
+  for (const row of [zero, reported]) {
     for (const col of ["price_per_page", "run_date", "returned_model_id", "producing_commit", "raw_files"]) {
       expect(await cellText(html, table, row, col)).toBe("not measured yet");
     }
   }
-  const reported = await elements(html, cost + ` tr[data-row="${absent.row}"] td`);
-  expect(reported.filter(el => el.text.includes("6.16")).map(el => el.attrs["data-col"])).toEqual(["tool_reported"]);
-});
+  expect(await oneText(`<main>${html}</main>`, "main")).not.toMatch(/list price/i);
 
-it("Generated language cells say controls only", async () => {
-  const html = await served();
-  const rows = chart("translation") + " table tr[data-row]";
-  const shown = await rowIds(html, rows);
-  expect(shown.length).toBeGreaterThan(0);
-  const cells = await elements(html, "td[data-col]", rows);
-  shown.forEach((id, i) => {
-    const row = committed.rows.find(row => row.row === id)!;
-    const languages = new Set(row.per_run.flatMap(run => Object.keys(run.translation.fact_pass_rate_by_lang)));
-    const values = cells.filter(cell => cell.group === i);
-    for (const lang of languages) {
-      expect(values.find(cell => cell.attrs["data-col"] === lang)?.text, id + " " + lang).toMatch(/controls only/i);
-    }
-    expect(values.find(cell => cell.attrs["data-col"] === "real_pages")?.text).toBe("not measured yet");
-  });
+  const css = { tokens: styles["../public/assets/v2/tokens.css"], chart: styles["../public/assets/v1/benchmark.css"] };
+  const kinds = chartSvg(data, "kinds", new URLSearchParams(), "light", css)!;
+  expect(await oneText(kinds, `[data-row="${zero.row}"] [data-col="other"]`)).toBe("not measured yet");
+  const errors = chartSvg(data, "errors", new URLSearchParams(), "light", css)!;
+  expect(await oneText(errors, `[data-row="${zero.row}"] [data-col="added"]`)).toMatch(/^0(?:\.0+)?$/);
 });
 
 it("Sorting and effort selection work without JavaScript", async () => {
@@ -836,26 +713,20 @@ it("Sorting and effort selection work without JavaScript", async () => {
   const html = await served("?" + new URLSearchParams(selections));
   const ordered = await rowIds(html, fullRows);
   expect([...ordered].sort()).toEqual(committed.rows.map(row => row.row).sort());
-  const minutes = ordered.map(id => committed.rows.find(row => row.row === id)!.minutes_per_page_median);
+  const minutes = ordered.map(id => committedRows.get(id)!.minutes_per_page_median);
   expect(minutes).toEqual([...minutes].sort((a, b) => a - b));
-  const translation = chart("translation") + " tr[data-row]";
-  expect((await rowIds(html, translation)).sort())
+  const kinds = chart("kinds") + " table tr[data-row]";
+  expect((await rowIds(html, kinds)).sort())
     .toEqual(committed.rows.filter(row => row.effort === "low").map(row => row.row).sort());
 
   const models = new Map(committed.rows.map(row => [row.row, row.model]));
   const pairs = committed.pairs.filter(p => models.get(p.a) === model || models.get(p.b) === model);
   const other = (p: typeof pairs[number]) => models.get(models.get(p.a) === model ? p.b : p.a)!;
-  const byError = [...pairs].sort((p, q) => p.run1.both_wrong_same - q.run1.both_wrong_same
-    || p.run1.disagree - q.run1.disagree || other(p).localeCompare(other(q)));
+  const byError = [...pairs].sort((p, q) => p.run1.wrong - q.run1.wrong || p.run1.person - q.run1.person
+    || name(other(p)).localeCompare(name(other(q))) || pairKey(p).localeCompare(pairKey(q)));
   const expected = [...new Set(byError.map(other))].slice(0, 3);
   const partners = await elements(html, section("q") + " .partners [data-row]");
   expect(partners.map(el => models.get(el.attrs["data-row"]))).toEqual(expected);
-  const modelLinks = await elements(html, section("q") + " a");
-  partners.forEach((partner, i) => {
-    const link = modelLinks.find(el => el.text.startsWith("List the pairs of ") && href(el).searchParams.get("model") === expected[i]);
-    expect(link).toBeDefined();
-    expect(partner.text).toContain(link!.text.slice("List the pairs of ".length));
-  });
   const listed = await elements(html, pairRows);
   expect(listed.map(el => el.attrs["data-pair"]).sort()).toEqual(pairs.map(pairKey).sort());
 
@@ -877,10 +748,9 @@ it("Sorting and effort selection work without JavaScript", async () => {
       }
     }
   }
-  for (const choice of ["#q/model", "#ledH/effort", "#stH/effort", "#trH/effort"]) expect(offered).toContain(choice);
+  expect([...offered].sort()).toEqual(["#dbH/effort", "#ledH/effort", "#q/model"]);
   const links = await elements(html, section("tbH") + " th a");
-  const sortKeys = ["model", "effort", "runs", "index", "real", "generated", "faithfulness",
-    "translation", "tags", "form_order", "spread", "minutes"];
+  const sortKeys = ["model", "effort", "runs", "index", "words", "punctuation", "omitted", "added", "spread", "minutes"];
   expect(links.map(el => href(el).searchParams.get("sort")).sort()).toEqual(sortKeys.sort());
   for (const link of links) {
     const url = href(link);
@@ -905,7 +775,7 @@ it("Sorting and effort selection work without JavaScript", async () => {
   const defaults = await served();
   const invalid = await served("?sort=bogus&effort=max");
   expect(await rowIds(invalid, fullRows)).toEqual(await rowIds(defaults, fullRows));
-  expect(await rowIds(invalid, translation)).toEqual(await rowIds(defaults, translation));
+  expect(await rowIds(invalid, kinds)).toEqual(await rowIds(defaults, kinds));
 });
 
 const namedColours = new Set(`
@@ -973,7 +843,7 @@ it("Each save link returns its own labelled SVG", async () => {
       const response = await request(url, env, cookie);
       expect(response.status, id).toBe(200);
       expect(response.headers.get("Content-Type"), id).toMatch(/^image\/svg\+xml(?:\s*;|$)/i);
-      expect(response.headers.get("Content-Disposition"), id).toBe(`attachment; filename="uap-bench-v1-${id}.svg"`);
+      expect(response.headers.get("Content-Disposition"), id).toBe(`attachment; filename="uap-bench-v2-${id}.svg"`);
       expect(response.headers.get("X-Content-Type-Options"), id).toBe("nosniff");
       const svg = await response.text();
       expect(svg, id).toMatch(/^\s*(?:<\?xml\b[^?]*\?>\s*)?<svg\b/);
@@ -982,7 +852,7 @@ it("Each save link returns its own labelled SVG", async () => {
       expect(root.attrs, id).toMatchObject({ xmlns: "http://www.w3.org/2000/svg", "data-theme": theme });
       expect(await elements(body, 'polygon[points="26,40 62,40 78,106 10,106"]'), id).toHaveLength(1);
       const text = await oneText(`<main>${body}</main>`, "main");
-      expect(text, id).toContain("UAP-Bench v1");
+      expect(text, id).toContain("UAP-Bench v2");
       for (const label of ["preliminary", "stillalone.org/benchmark", ...chartLabels[id]]) {
         expect(text.toLowerCase(), id).toContain(label);
       }

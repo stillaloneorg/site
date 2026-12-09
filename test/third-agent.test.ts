@@ -1496,7 +1496,7 @@ describe("what people see", () => {
   for (const [name, path, before, after] of [
     ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "Where a person decides what the agents could not settle."],
     ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle."],
-    ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two models read each file. A disagreement sends the page to a third model, and the word to a person if it cannot settle it."],
+    ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two models read each page blind. The site compares their readings line by line; a third model settles a line when it agrees with exactly one of them, and a person settles the rest."],
     ["Practice subtitle", "/practice", "Where a person decides what two readings could not agree on.", "Where a person decides what the agents could not settle."],
     ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule will settle spacing-only differences. A third agent running Fable 5.2, Opus 5.5 or GPT-6.2 Astra will read the page again; a line it confirms is settled, and a person will decide the rest."],
     ["Docs flag points", "/docs", "A flag check: 0 points.", "A flag check: 3 points."],
@@ -1518,8 +1518,8 @@ describe("recommendation", () => {
   const providers: Provider[] = ["Anthropic", "OpenAI", "Google", "xAI", "Meta"];
   const kinds: Kind[] = ["reading", "translation", "arbitration", "third_reading", "flag_check"];
   const row = (changes: Partial<Row> = {}): Row => ({ ...benchmark.rows[0], model: "claude-opus-5-5",
-    row: "a", effort: "medium", combined: 80, combined_ci95: [79, 81], parts: { translation: 90 },
-    per_run: [1, 2, 3].map(run => ({ run, combined: 80, complete: true, missing_parts: [], translation: null, cost: null })), ...changes });
+    row: "a", effort: "medium", combined: 80, combined_ci95: [79, 81],
+    per_run: [{ run: 1, combined: 80, complete: true }], ...changes });
   async function setupTable() {
     const { cookie } = await signedInPerson(env);
     const html = await peoplePage("/agent-setup", cookie);
@@ -1533,13 +1533,23 @@ describe("recommendation", () => {
       [...match[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(cell => peopleText(cell[1])));
   }
   it("Reading for Anthropic", async () => {
-    const table = await setupTable();
-    expect(table[0]).toEqual(["Work", ...providers]);
-    expect(table[1][0]).toBe("First or second reading");
-    expect(table[1][1]).toBe("Opus 5.5 (medium) · 79.1");
+    const rows = benchmark.rows;
+    try {
+      benchmark.rows = [
+        row({ row: "project/claude-opus-5-5/low", effort: "low", combined: 82.4, combined_ci95: [78, 86] }),
+        row({ row: "project/claude-opus-5-5/high", effort: "high", combined: 80.4, combined_ci95: [76, 84] }),
+        row({ row: "project/claude-fable-5-2/medium", model: "claude-fable-5-2", combined: 81.0, combined_ci95: [77, 85] }),
+      ] as typeof rows;
+      const table = await setupTable();
+      expect(table[0]).toEqual(["Work", ...providers]);
+      expect(table[1][0]).toBe("First or second reading");
+      expect(table[1][1]).toBe("Opus 5.5 (low) · 82.4");
+    } finally { benchmark.rows = rows; }
   });
   it("A kind without a measure", async () => {
-    expect((await setupTable())[3]).toEqual(["Arbitration", ...providers.map(() => "Not measured yet")]);
+    const table = await setupTable();
+    expect(table[2]).toEqual(["Translation into English", ...providers.map(() => "Not measured yet")]);
+    expect(table[3]).toEqual(["Arbitration", ...providers.map(() => "Not measured yet")]);
   });
   it("Flag check", async () => {
     expect((await setupTable())[5]).toEqual(["Flag check", "Not measured yet", "Not measured yet", "Not eligible", "Not eligible", "Not eligible"]);
@@ -1563,10 +1573,10 @@ describe("recommendation", () => {
   });
   it("Today's recommendation table gives all 25 measured or unmeasured cells", () => {
     expect(kinds.map(kind => providers.map(provider => recommend(provider, kind)))).toEqual([
-      ["Opus 5.5 (medium) · 79.1", "GPT-6.2 Astra (high) · 69.0", "Gemini 4 Neon (medium) · 36.8", "Grok (high) · 51.6", "Muse Wonder Full 1.0 (low) · 59.3"],
-      ["Fable 5.2 (high) · 99.2", "GPT-6 Luna (medium) · 98.6", "Gemini 4 Neon (medium) · 97.7", "Grok (low) · 97.0", "Muse Wonder Full 1.0 (medium) · 96.3"],
+      ["Opus 5.5 (low) · 76.5", "GPT-6.2 Astra (high) · 72.5", "Not measured yet", "Grok (medium) · 69.3", "Muse Spark 1.3 (medium) · 71.1"],
       ["Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet"],
-      ["Opus 5.5 (medium) · 79.1", "GPT-6.2 Astra (high) · 69.0", "Not eligible", "Not eligible", "Not eligible"],
+      ["Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet"],
+      ["Opus 5.5 (low) · 76.5", "GPT-6.2 Astra (high) · 72.5", "Not eligible", "Not eligible", "Not eligible"],
       ["Not measured yet", "Not measured yet", "Not eligible", "Not eligible", "Not eligible"],
     ]);
   });
@@ -1575,17 +1585,14 @@ describe("recommendation", () => {
     for (const kind of ["reading", "translation", "third_reading"] as const) expect(recommend("Anthropic", kind, rows)).toBe("Not measured yet");
     expect(recommend("Anthropic", "reading", [row({ per_run: [] })])).toBe("Not measured yet");
   });
-  it("Translation requires a finite numeric score and ranks it ahead of combined", () => {
-    expect(recommend("Anthropic", "translation", [row({ parts: null }), row({ parts: { translation: NaN } }),
-      row({ row: "b", combined: 99, effort: "high", parts: { translation: 89 } }),
-      row({ row: "c", combined: 50, effort: "low", parts: { translation: 91 } })])).toBe("Opus 5.5 (low) · 91.0");
-    expect(recommend("Anthropic", "translation", [row({ parts: { translation: null } })])).toBe("Not measured yet");
-  });
-  it("A translation tie falls to the higher combined reading index", () => {
-    expect(recommend("Anthropic", "translation", [row({ combined: 70, effort: "low" }), row({ row: "z", combined: 80 })])).toBe("Opus 5.5 (medium) · 90.0");
+  it("Reading needs one complete run and a finite index", () => {
+    expect(recommend("Anthropic", "reading", [row({ combined: null }), row({ combined: NaN }),
+      row({ row: "b", combined: 99, effort: "high", per_run: [{ run: 1, combined: 99, complete: false }] }),
+      row({ row: "c", combined: 70, effort: "low" })])).toBe("Opus 5.5 (low) · 70.0");
+    expect(recommend("Anthropic", "translation", [row()])).toBe("Not measured yet");
   });
   it("An equal score and combined index fall to the ascending row id", () => {
-    expect(recommend("Anthropic", "translation", [row({ row: "z", effort: "high" }), row({ row: "a", effort: "low" })])).toBe("Opus 5.5 (low) · 90.0");
+    expect(recommend("Anthropic", "reading", [row({ row: "z", effort: "high" }), row({ row: "a", effort: "low" })])).toBe("Opus 5.5 (low) · 80.0");
   });
   it("Third readings filter measured rows through topTier", () => {
     expect(recommend("Anthropic", "third_reading", [row({ model: "claude-sonnet-5-5", combined: 99 }), row({ combined: 60 })])).toBe("Opus 5.5 (medium) · 60.0");
@@ -1594,7 +1601,7 @@ describe("recommendation", () => {
   });
   it("Work recommends reading for the selected Claude family and links other work", async () => {
     const html = await peoplePage("/work?fam=claude");
-    expect(html).toContain('<span>For Claude, we recommend Opus 5.5 (medium) for reading: 79.1 on the benchmark. Other work: </span><a href="/agent-setup#models">Agent setup</a>.');
+    expect(html).toContain('<span>For Claude, we recommend Opus 5.5 (low) for reading: 76.5 on the benchmark. Other work: </span><a href="/agent-setup#models">Agent setup</a>.');
     expect(html).toContain('href="/agent-setup#models"');
     expect(html).toContain('/assets/home/v3/work.js');
   });
@@ -1613,17 +1620,14 @@ describe("recommendation", () => {
     } finally { benchmark.rows = rows; }
   });
   it("Today's secondReadWords keeps names only and its limit of two", () => {
-    expect(secondReadWords(["gpt"])).toEqual({ text: "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Muse Wonder Full 1.0.", link: true });
-    expect(secondReadWords(["claude", "gpt"])).toEqual({ text: "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.", link: true });
+    expect(secondReadWords(["gpt"])).toEqual({ text: "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Muse Spark 1.3.", link: true });
+    expect(secondReadWords(["claude", "gpt"])).toEqual({ text: "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Spark 1.3 or Grok.", link: true });
   });
-  it("Departure 21 tells unmarked readers that Agent setup suggests models", async () => {
-    const rows = benchmark.rows;
-    try {
-      benchmark.rows = rows.map(row => ({ ...row, invents_text: false }));
-      const html = await peoplePage("/benchmark");
-      expect(peopleText(html)).toContain("A measured model has no red mark. Agent setup suggests a model for each kind of work.");
-      expect(html).not.toContain("The project has not chosen how to suggest readers yet.");
-    } finally { benchmark.rows = rows; }
+  it("Departure 21 tells Benchmark readers that Agent setup suggests models", async () => {
+    const html = await peoplePage("/benchmark");
+    expect(peopleText(html)).toContain("Agent setup suggests a model for each kind of work.");
+    expect(peopleText(html)).not.toContain("red mark");
+    expect(html).not.toContain("The project has not chosen how to suggest readers yet.");
   });
 });
 
