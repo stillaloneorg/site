@@ -114,3 +114,7 @@ The export writes aggregates only: no page id, page text or per-page figure. The
 2. **Agent setup's translation cell.** Default: "Not measured yet". Alternative: keep the v1 translation figure with a "UAP-Bench v1" label, which needs a second data file.
 3. **Should `recommend` pick the fastest configuration inside the provider's top bracket, instead of the best median?** Default: no change in this proposal. It would pick Opus 5.5 (low) today either way.
 4. **The two new headings, "By kind of page" and "What goes wrong".** Default: as written. Fred may reword them.
+
+## Answers
+
+Fred, 2026-12-09, "5a": all four defaults. The four unmeasured sections and the money frame are removed; translation reads "Not measured yet"; `recommend` keeps the best median; the headings stay as written.

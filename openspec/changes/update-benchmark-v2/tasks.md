@@ -4,12 +4,12 @@ TDD: tests first, red run recorded, then green. Every scenario of the two deltas
 
 - [x] 1.1 Read `main` at 1d1b3de, row 26's change and its later deltas, the callers of `Row`, `Data` and `recommend`, and the v2 run folder
 - [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-6, four Open Questions) and the two deltas
-- [ ] 1.3 `openspec validate update-benchmark-v2 --strict` green
-- [ ] 1.4 Pull request `feat/update-benchmark-v2--proposal` → `main`
+- [x] 1.3 `openspec validate update-benchmark-v2 --strict` green
+- [x] 1.4 Pull request `feat/update-benchmark-v2--proposal` → `main`: pull request 192
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 4; record the answers in `design.md`
+- [x] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 to 4; record the answers in `design.md`: "5a", all four defaults
 
 ## 3. Export and import
 
