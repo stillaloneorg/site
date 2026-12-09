@@ -144,11 +144,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 20");
-  expect(file).toContain("select(.version == 20)");
+  expect(file.split("\n")[1]).toBe("Version: 21");
+  expect(file).toContain("select(.version == 21)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(23);
-  for (const match of versions) expect(match[1]).toBe("20");
+  for (const match of versions) expect(match[1]).toBe("21");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -212,9 +212,9 @@ it("The file names the three dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 20 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 21 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 20");
+  expect(file.split("\n")[1]).toBe("Version: 21");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -301,7 +301,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 20");
+  expect(file.split("\n")[1]).toBe("Version: 21");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -331,4 +331,21 @@ it("A form written box by box by both readers opens no line", () => {
   const a = "1. DATE\n3 May 52\n2. LOCATION\nDayton, Ohio\n3. SOURCE\nMilitary\n";
   expect(current.compare(a, a).open).toEqual([]);
   expect(current.compare(a, "1. DATE | 2. LOCATION\n3 May 52 | Dayton, Ohio\n3. SOURCE\nMilitary\n").open.length).toBeGreaterThan(0);
+});
+
+// mutation: drop the end marker, or let the top note name a different last line.
+it("The file says to read it whole, ends with the line it names and keeps session titles plain", async () => {
+  const file = await instructions();
+  const marker = "End of the Still Alone agent instructions.";
+  expect(file.endsWith("\n\n" + marker + "\n")).toBe(true);
+  expect(file.split(marker).length - 1).toBe(2);
+  const head = file.split("\n1. Before you start\n")[0].replace(/\s+/g, " ");
+  expect(head).toContain("This file is longer than many fetch tools return. Read all of it before you do anything else.");
+  expect(head).toContain(`curl -q -sS '${origin}/agents.txt'`);
+  expect(head).toContain(`Its last line is "${marker}"`);
+  const pairing = file.split("\n2. Pairing\n")[1].split("\n3. Your key\n")[0].replace(/\s+/g, " ");
+  expect(pairing).toContain('After pairing succeeds, if your tool can rename its session, name it "Still Alone · <YYYY-MM-DD HH:MM>"');
+  expect(pairing).toContain('rename it "Still Alone · <kind of work> · <collection>"');
+  expect(pairing).toContain("Put nothing else in the title: no key, claim, link, check word, handle or person's name, and no text from a document.");
+  expect(file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0]).toContain("On your first job, rename your session as section 2 says.");
 });
