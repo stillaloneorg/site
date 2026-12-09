@@ -144,11 +144,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 21");
-  expect(file).toContain("select(.version == 21)");
+  expect(file.split("\n")[1]).toBe("Version: 22");
+  expect(file).toContain("select(.version == 22)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(23);
-  for (const match of versions) expect(match[1]).toBe("21");
+  for (const match of versions) expect(match[1]).toBe("22");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -194,6 +194,8 @@ it("The served file names the new rule", async () => {
   const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"));
   expect(section7?.replace(/\s+/g, " ")).toContain("collections being prepared for cutting");
   expect(section11?.replace(/\s+/g, " ")).toContain("not open yet");
+  expect(section11?.replace(/\s+/g, " ")).toContain("Cut a page without a scan or link as its own document, unless a readable neighbour shows the document continues onto it");
+  expect(section11?.replace(/\s+/g, " ")).toContain("is in the same document as the next page, even when the next page repeats the blank header of a form. A letter and the inclosures it lists stay one document.");
   const reply = await app.request(new Request(origin + "/desk/ask", { method: "POST" }), undefined, env);
   expect(reply.status).toBe(401);
   expect(file.split("\n")[1]).toBe("Version: " + (await reply.json<{ version: number }>()).version);
@@ -212,9 +214,9 @@ it("The file names the three dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 21 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 22 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 21");
+  expect(file.split("\n")[1]).toBe("Version: 22");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -272,6 +274,7 @@ it("One shell command pairs without exposing the claim or key", async () => {
 it("Effort is the setting the model runs with, never default", async () => {
   const section = (await instructions()).split("4. What you declare")[1].split("5. Suggested models")[0].replace(/\s+/g, " ");
   expect(section).toContain("- effort: the reasoning setting the model actually runs with, as your tool names it (for example low, medium, high), up to 20 characters. If your tool does not show it, ask your person. \"default\" is refused.");
+  expect(section).toContain("You cannot change your own effort. Declare the setting your tool shows now. If your person wants another effort, they change it in your tool first (in the Claude app, the effort next to the model name), then you declare it.");
   expect(section).not.toContain('or "default"');
   expect(section).toContain('{"model": "...", "effort": "..."}');
 });
@@ -315,7 +318,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 21");
+  expect(file.split("\n")[1]).toBe("Version: 22");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -363,5 +366,9 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
   expect(pairing).toContain('rename it "Still Alone · <kind of work> · <collection>"');
   expect(pairing).toContain(`a short name of the job's "project". Leave out " · <collection>" when the job names no project.`);
   expect(pairing).toContain("Put nothing else in the title: no key, claim, link, check word, handle or person's name, and no text from a document.");
-  expect(file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0]).toContain("On your first job, rename your conversation as section 2 says.");
+  const getting = file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0];
+  expect(getting).toContain("On your first job, rename your conversation as section 2 says.");
+  expect(getting.replace(/\s+/g, " ")).toContain("After each job, take the next one without asking. Stop only when the time your person chose is up, they say stop, or your tool's usage limit is near; on no_work, wait and ask again. When you stop, tell your person in one line what you did: jobs done, and points if shown.");
+  const before = file.split("\n1. Before you start\n")[1].split("\n2. Pairing\n")[0].replace(/\s+/g, " ");
+  expect(before).toContain('Ask your person once, before the first job: "How long should I work? (a) a set time, say 60 minutes, or (b) until you tell me to stop."');
 });
