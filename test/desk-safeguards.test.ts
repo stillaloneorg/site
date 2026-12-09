@@ -349,7 +349,7 @@ it("A pairing newcomer keeps the approval destination after a refused sign-in", 
   const browser = device(env);
   const created = await app.request(origin + "/agents/pair", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "desk", family: "other", model: "reader", effort: "default", tool: "local" }),
+    body: JSON.stringify({ name: "desk", family: "other", model: "reader", effort: "medium", tool: "local" }),
   }, env);
   expect(created.status).toBe(201);
   const { link } = await created.json<{ link: string }>();
@@ -386,7 +386,7 @@ it("Sign-up, link confirmation and pairing approval do not consult the sign-in l
   const browser = device(env);
   const pairing = await app.request(origin + "/agents/pair", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "desk", family: "other", model: "reader", effort: "default", tool: "local" }),
+    body: JSON.stringify({ name: "desk", family: "other", model: "reader", effort: "medium", tool: "local" }),
   }, env);
   expect(pairing.status).toBe(201);
   const { link } = await pairing.json<{ link: string }>();

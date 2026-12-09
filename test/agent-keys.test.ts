@@ -25,7 +25,7 @@ function json(path: string, fields?: object, key?: string) {
 }
 
 async function pending(family = "claude") {
-  const response = await json("/agents/pair", { name: "desk", family, model: "reader", effort: "default", tool: "local" });
+  const response = await json("/agents/pair", { name: "desk", family, model: "reader", effort: "medium", tool: "local" });
   expect(response.status).toBe(201);
   const { link, claim } = await response.json<{ link: string; claim: string }>();
   const location = redirect(await browser.get(link), "/pair/approve");
@@ -209,7 +209,7 @@ it("Another person's agent is out of reach", async () => {
 it("A request to change the family is refused", async () => {
   const { key } = await pair(await pending("claude"));
   await expectStatus(key, 409, "family_fixed", { family: "gpt", model: "new", effort: "high" });
-  expect((await expectStatus(key, 200, "active")).agent).toMatchObject({ family: "claude", model: "reader", effort: "default" });
+  expect((await expectStatus(key, 200, "active")).agent).toMatchObject({ family: "claude", model: "reader", effort: "medium" });
 });
 
 it("Model and effort are updated", async () => {
@@ -218,6 +218,10 @@ it("Model and effort are updated", async () => {
     const reply = await expectStatus(key, 400, "bad_declaration", { model: "new", effort: "high", [field]: "" });
     expect(reply.field).toBe(field);
   }
+  for (const effort of ["default", "Default", "\u200B", "default\u200B", "ｄｅｆａｕｌｔ"]) {
+    expect((await expectStatus(key, 400, "bad_declaration", { model: "new", effort })).field).toBe("effort");
+  }
+  expect((await expectStatus(key, 200, "active", { model: "new", effort: "medium" })).agent).toMatchObject({ effort: "medium" });
   const declaration = { id, name: "desk", family: "claude", model: "new", effort: "high", tool: "local" };
   expect((await expectStatus(key, 200, "active", { model: "new", effort: "high" })).agent).toEqual(declaration);
   expect((await expectStatus(key, 200, "active")).agent).toEqual(declaration);

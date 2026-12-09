@@ -163,7 +163,7 @@ async function pair(name: string) {
   const post = (path: string, body: object) => app.request(origin + path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   }, env);
-  const created = await post("/agents/pair", { name, family: "claude", model: "reader", effort: "default", tool: "local" });
+  const created = await post("/agents/pair", { name, family: "claude", model: "reader", effort: "medium", tool: "local" });
   expect(created.status).toBe(201);
   const { link, claim } = await created.json<{ link: string; claim: string }>();
   const id = hidden(await get(redirect(await browser.get(link), "/pair/approve")), "agent");

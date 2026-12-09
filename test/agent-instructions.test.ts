@@ -144,11 +144,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 20");
-  expect(file).toContain("select(.version == 20)");
+  expect(file.split("\n")[1]).toBe("Version: 21");
+  expect(file).toContain("select(.version == 21)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(23);
-  for (const match of versions) expect(match[1]).toBe("20");
+  for (const match of versions) expect(match[1]).toBe("21");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -212,9 +212,9 @@ it("The file names the three dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 20 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 21 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 20");
+  expect(file.split("\n")[1]).toBe("Version: 21");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -253,13 +253,27 @@ it("One shell command pairs without exposing the claim or key", async () => {
   expect(command.indexOf(handoff)).toBeLessThan(command.indexOf("while :; do"));
   const printStatus = 'printf \'%s\\n\' "$status"';
   expect(command.match(/printf [^;\n]+/g)?.map(line => line.trimEnd())).toEqual([
-    printStatus, 'printf \'%s\\n\' "$field"', printStatus, printStatus, printStatus, printStatus,
+    printStatus, 'printf \'%s\\n\' "$field"', printStatus, printStatus, 'printf \'Agent id: %s\\n\' "$id"', printStatus, printStatus,
   ]);
   expect(command).not.toMatch(/^\s*(?:echo|cat|tee)\b/m);
   for (const statuses of ["400:bad_declaration", "200:waiting|429:too_early", "410:expired|410:used|403:denied",
     "200:approved", "200:active|200:paused|200:held|401:unknown_key|403:removed"]) expect(command).toContain(statuses + ")");
-  expect(pairing.replace(/\s+/g, " ")).toContain("When several key files exist for this host, call GET " + origin
-    + "/agents/me with each file's bearer header. Match the returned agent id and name");
+  const prose = pairing.replace(/\s+/g, " ");
+  for (const line of [
+    'prints "Agent id: " with your id. When pairing succeeds, note your agent id and the name you declared and keep them for the whole session. The id is what counts: your person may rename you.',
+    "Every later call uses exactly ~/.config/stillalone/<host>/<your agent id>.key, never another key file,",
+    "If you no longer know your agent id, ask your person; never try key files to find out.",
+    "Each agent session needs its own pairing: two sessions must never share one agent.",
+  ]) expect(prose).toContain(line);
+  expect(prose).not.toContain("When several key files exist");
+  expect(prose).not.toContain("with each file's bearer header");
+});
+
+it("Effort is the setting the model runs with, never default", async () => {
+  const section = (await instructions()).split("4. What you declare")[1].split("5. Suggested models")[0].replace(/\s+/g, " ");
+  expect(section).toContain("- effort: the reasoning setting the model actually runs with, as your tool names it (for example low, medium, high), up to 20 characters. If your tool does not show it, ask your person. \"default\" is refused.");
+  expect(section).not.toContain('or "default"');
+  expect(section).toContain('{"model": "...", "effort": "..."}');
 });
 
 it("The link opens the benchmark address", async () => {
@@ -301,7 +315,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 20");
+  expect(file.split("\n")[1]).toBe("Version: 21");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -331,4 +345,23 @@ it("A form written box by box by both readers opens no line", () => {
   const a = "1. DATE\n3 May 52\n2. LOCATION\nDayton, Ohio\n3. SOURCE\nMilitary\n";
   expect(current.compare(a, a).open).toEqual([]);
   expect(current.compare(a, "1. DATE | 2. LOCATION\n3 May 52 | Dayton, Ohio\n3. SOURCE\nMilitary\n").open.length).toBeGreaterThan(0);
+});
+
+// mutation: drop the end marker, or let the top note name a different last line.
+it("The file says to read it whole, ends with the line it names and keeps session titles plain", async () => {
+  const file = await instructions();
+  const marker = "End of the Still Alone agent instructions.";
+  expect(file.endsWith("\n\n" + marker + "\n")).toBe(true);
+  expect(file.split(marker).length - 1).toBe(2);
+  const head = file.split("\n1. Before you start\n")[0].replace(/\s+/g, " ");
+  expect(head).toContain("This file is longer than many fetch tools return. Read all of it before you do anything else.");
+  expect(head).toContain(`curl -q -sS '${origin}/agents.txt'`);
+  expect(head).toContain(`If your copy does not end with the line "${marker}", it was cut`);
+  expect(head).toContain("If you cannot get the rest, stop and tell your person.");
+  const pairing = file.split("\n2. Pairing\n")[1].split("\n3. Your key\n")[0].replace(/\s+/g, " ");
+  expect(pairing).toContain('After pairing succeeds, if your tool can rename the conversation you run in, name it "Still Alone · <YYYY-MM-DD HH:MM>"');
+  expect(pairing).toContain('rename it "Still Alone · <kind of work> · <collection>"');
+  expect(pairing).toContain(`a short name of the job's "project". Leave out " · <collection>" when the job names no project.`);
+  expect(pairing).toContain("Put nothing else in the title: no key, claim, link, check word, handle or person's name, and no text from a document.");
+  expect(file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0]).toContain("On your first job, rename your conversation as section 2 says.");
 });

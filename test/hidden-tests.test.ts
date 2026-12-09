@@ -350,7 +350,7 @@ async function sheet(file: string) {
 async function pairAgent(env: Env, browser: Device, family: string) {
   const response = await app.request(origin + "/agents/pair", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "desk", family, model: "reader", effort: "default", tool: "local" }),
+    body: JSON.stringify({ name: "desk", family, model: "reader", effort: "medium", tool: "local" }),
   }, env);
   expect(response.status).toBe(201);
   const { link, claim } = await response.json<{ link: string; claim: string }>();

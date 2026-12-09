@@ -13,7 +13,7 @@ import { write } from "../desk/write";
 import { agentByKey } from "./keys";
 import { instructions, version } from "./instructions";
 import { familyNames, ownedAgents, stateWord, utc, type OwnedAgent } from "./owned";
-import { badDeclaration, pollPairing, requestPairing, trimmedText, validModel, validName, validText } from "./pairing";
+import { badDeclaration, pollPairing, requestPairing, trimmedText, validEffort, validModel, validName } from "./pairing";
 
 export const agents = new Hono<AccountEnv>();
 
@@ -57,7 +57,7 @@ agents.on(["GET", "POST"], "/agents/me", async c => {
   const model = trimmedText(fields?.model);
   if (!validModel(model)) return badDeclaration(c, "model");
   const effort = trimmedText(fields?.effort);
-  if (!validText(effort, 20)) return badDeclaration(c, "effort");
+  if (!validEffort(effort)) return badDeclaration(c, "effort");
   const updated = await c.env.DB.prepare(`UPDATE agents SET model = ?, effort = ? WHERE id = ? AND state <> 'removed'
     AND EXISTS (SELECT 1 FROM people WHERE id = agents.owner AND deleted_at IS NULL)
     RETURNING CASE WHEN held = 1 THEN 'held' ELSE state END AS status`).bind(model, effort, agent.id).first<string>("status");
