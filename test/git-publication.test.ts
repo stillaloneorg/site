@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import comparisonSource from "../src/desk/compare.ts?raw";
 import layout3Source from "../src/desk/layout-3.ts?raw";
 import layout4Source from "../src/desk/layout-4.ts?raw";
+import layout5Source from "../src/desk/layout-5.ts?raw";
 import { hash, randomId } from "../src/accounts/session";
 import { archiveFor, bundle, candidate, needsEnglish, publicationState, publish, ready, type Bundle } from "../src/desk/publication";
 import { decideLine } from "../src/desk/reading";
@@ -135,6 +136,8 @@ it("The rendered files match the shared fixture", async () => {
   expect(await hash(layout3Source)).toBe("062fee486964391e178eb6f2f1e98a3e708ce82730439d8ee465fb582ba62c97");
   // And layout-4 pages with a byte copy of this one.
   expect(await hash(layout4Source)).toBe("a2a6a942b0fa19b24204d205737028922c70514beec341338be7f1eed3effd31");
+  // And layout-5 pages with a byte copy of this one.
+  expect(await hash(layout5Source)).toBe("2647f76ebc18b55c5e4ae0909b128bbc38b3f439ff77ea31ba4289c60e050416");
   expect(audit(result).pages.every((page: { rule: string }) => page.rule === "layout-2")).toBe(true);
   expect(result.files.find(f => f.path === root + "d001.description.md")).toBeDefined();
   expect(result.files.map(f => f.path)).toEqual([...fixture.keys()].filter(p => p !== "SHA256SUMS").sort());
