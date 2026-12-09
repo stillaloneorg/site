@@ -24,12 +24,21 @@ The measurement ran on Fred's Mac with a local copy of the comparator in `~/.con
 - **Pages keep their rule.** Pages compared under `layout-4`, `layout-3` or `layout-2` keep it, through `src/desk/rules.ts` as today. Nothing is compared again.
 - **Code layout for the build.** `src/desk/layout-4.ts`, `layout-3.ts` and `compare.ts` stay byte for byte (pinned by SHA-256 and copied into the archives). The new `src/desk/layout-5.ts` is a self-contained copy of `layout-4.ts` with the test, about ten lines more. `src/desk/rules.ts` adds `layout-5` and names it as current. No caller changes.
 - **Archives.** One pull request each to `stillaloneorg/archive-staging` and `stillaloneorg/archive` adds `scripts/rules/layout-5.ts` as a byte copy, with its line in `scripts/rules/SHA256SUMS`. Fred merges both before the first `layout-5` document is published; until then the verifier exits 2 on the unknown rule.
+- **Agent instructions v23 (622a).** `src/agents/agents.txt` §9 adds three lines after the line on `[redacted]` standing alone, and `Version:` rises to 23 (the header, the pairing command's check and every versioned JSON example):
+
+  ```
+  Text that is typed over or struck through is copied as you read it; if you
+  cannot read it, write [illegible]. It is never [redacted], which is only for
+  text blacked out, whited out or cut away.
+  ```
+
+  On the check page's line, readers wrote `[redacted]` and `[?Restricted?]` for the same overtyped word; the rule gives them one answer. No other line of `agents.txt` changes.
 - **Words.** The comparison-rules row and the State lines in the README, `CLAUDE.md` and `AGENTS.md`, and one row in `docs/decisions.md`.
 
 ## Left out
 
 - **`[redacted: X]` against `[?X?]`**, a bar's label written as a label by one reader and as a doubtful word by the other. Fred left it for after the launch (P450).
-- **Struck-through text.** `agents.txt` has no rule for a word typed over or crossed out, such as a classification word cancelled at declassification. On the check page's line, readers wrote `[redacted]` and `[?Restricted?]` for the same overtyped word. It needs an agent instructions change, not a comparator rule.
+- **Any other `agents.txt` change.**
 - **Spaces beside other punctuation**, such as `( word)` against `(word)`: the punctuation fold already settles those outside marks.
 - **Comparing older pages again**, for the reasons in `add-comparator-layout-3`.
 
@@ -45,6 +54,7 @@ None.
 
 ### Modified Capabilities
 
+- `agent-instructions`: a new requirement for text typed over or struck through, at version 23.
 - `reading-pipeline`: the requirement "Comparison by the spacing, punctuation, case and layout rule" names `layout-5` and adds the mark-spacing test and the `layout-4` carry-over. New scenarios: spacing next to a mark settles, different characters next to a mark never settle by spacing, and outside the test the outcome is `layout-4`'s. The carry-over scenario now covers three older rules. The base is `add-comparator-layout-4`'s delta, merged on `main` and not yet archived.
 
 ## Impact
@@ -52,5 +62,6 @@ None.
 - **Code:** new `src/desk/layout-5.ts`; one line each for the import, the map entry and `current` in `src/desk/rules.ts`.
 - **Tests:** one test per new or changed scenario; a SHA-256 pin of `layout-5.ts`; a carry-over test with a `layout-4` page; the local replay check (task 1.5).
 - **Archives:** two pull requests, each adding `scripts/rules/layout-5.ts` and its sum.
-- **Data, routes, bindings, agent instructions:** none.
+- **Agent instructions:** `agents.txt` v23, three new lines and the version.
+- **Data, routes, bindings:** none.
 - **Risk, accepted:** a reader who writes `foo[x]bar` where the page has `foo [x] bar` settles to the other reading's spaces with no person. The words are the same either way.
