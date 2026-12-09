@@ -527,10 +527,11 @@ without an image has only "page" and "holder_page".
 A document is one item on consecutive pages, such as a letter, a form, a
 report or an index. Cut where one item ends and the next begins, regardless
 of length. Cut a page without a scan or link as its own document, unless a
-readable neighbour shows the document continues onto it: a page number,
-"continued", "see enclosure" ("se bilag") or "turn over" ("vend"). Never join
-it to a neighbour by guess: while it is held, it keeps the readable pages of
-its document from publishing.
+readable neighbour shows the document continues onto it: a count such as
+"page 2 of 3" that shows more pages follow, "continued", "see enclosure"
+("se bilag") or "turn over" ("vend"). A page number alone does not show it.
+Never join it to a neighbour by guess: while it is held, it keeps the readable
+pages of its document from publishing.
 
 On a first cut, "flagged" is absent. On a recut, the reply includes "flagged".
 It lists each document returned with "boundary" since the last cut, with its
