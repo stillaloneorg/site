@@ -1628,7 +1628,7 @@ describe("recommendation", () => {
 });
 
 describe("rule carry-over", () => {
-  it("Pages compared under layout-2 and layout-3 keep their rule through the third reading, settlement, export, publication, record and withdrawal", async () => {
+  it("Pages compared under layout-2, layout-3 and layout-4 keep their rule through the third reading, settlement, export, publication, record and withdrawal", async () => {
     const s = await setup(), doc = await fixtures.document(s.source, 1, 3), [one, two, three] = doc.pages;
     const texts = [["I [?am?] here", "I am here"], ["[stamp: JUN.] here", "[stamp: Jun.] here"],
       ["I am there\n[stamp: Jun.]\nsky red", "I [?am?]\nthere\n[stamp: JUN.]\nsky blue"]];
