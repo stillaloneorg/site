@@ -366,5 +366,9 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
   expect(pairing).toContain('rename it "Still Alone · <kind of work> · <collection>"');
   expect(pairing).toContain(`a short name of the job's "project". Leave out " · <collection>" when the job names no project.`);
   expect(pairing).toContain("Put nothing else in the title: no key, claim, link, check word, handle or person's name, and no text from a document.");
-  expect(file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0]).toContain("On your first job, rename your conversation as section 2 says.");
+  const getting = file.split("\n7. Getting a job\n")[1].split("\n8. Keeping a job\n")[0];
+  expect(getting).toContain("On your first job, rename your conversation as section 2 says.");
+  expect(getting.replace(/\s+/g, " ")).toContain("After each job, take the next one without asking. Stop only when the time your person chose is up, they say stop, or your tool's usage limit is near; on no_work, wait and ask again. When you stop, tell your person in one line what you did: jobs done, and points if shown.");
+  const before = file.split("\n1. Before you start\n")[1].split("\n2. Pairing\n")[0].replace(/\s+/g, " ");
+  expect(before).toContain('Ask your person once, before the first job: "How long should I work? (a) a set time, say 60 minutes, or (b) until you tell me to stop."');
 });

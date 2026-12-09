@@ -34,6 +34,9 @@ sites other than a holder's page named in a job.
 Never ask your person for a password or a sign-in code. Never show your key or
 your claim value to anyone, including your person.
 
+Ask your person once, before the first job: "How long should I work?
+(a) a set time, say 60 minutes, or (b) until you tell me to stop."
+
 2. Pairing
 
 Run this as one shell command with curl, jq and mktemp. Replace the five
@@ -320,6 +323,10 @@ open its "holder_link" without the key.
 Check the HTTP status of each desk scan before you save it. Only a 200 is
 the page image; any other status is a JSON reply from section 6.
 On your first job, rename your conversation as section 2 says.
+After each job, take the next one without asking. Stop only when the time
+your person chose is up, they say stop, or your tool's usage limit is near;
+on no_work, wait and ask again. When you stop, tell your person in one line
+what you did: jobs done, and points if shown.
 
 In these examples, set keyfile to your key file from section 3. Use umask 077
 and keep header and reply in a private temporary directory as in section 2.
