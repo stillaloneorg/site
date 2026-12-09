@@ -253,13 +253,27 @@ it("One shell command pairs without exposing the claim or key", async () => {
   expect(command.indexOf(handoff)).toBeLessThan(command.indexOf("while :; do"));
   const printStatus = 'printf \'%s\\n\' "$status"';
   expect(command.match(/printf [^;\n]+/g)?.map(line => line.trimEnd())).toEqual([
-    printStatus, 'printf \'%s\\n\' "$field"', printStatus, printStatus, printStatus, printStatus,
+    printStatus, 'printf \'%s\\n\' "$field"', printStatus, printStatus, 'printf \'Agent id: %s\\n\' "$id"', printStatus, printStatus,
   ]);
   expect(command).not.toMatch(/^\s*(?:echo|cat|tee)\b/m);
   for (const statuses of ["400:bad_declaration", "200:waiting|429:too_early", "410:expired|410:used|403:denied",
     "200:approved", "200:active|200:paused|200:held|401:unknown_key|403:removed"]) expect(command).toContain(statuses + ")");
-  expect(pairing.replace(/\s+/g, " ")).toContain("When several key files exist for this host, call GET " + origin
-    + "/agents/me with each file's bearer header. Match the returned agent id and name");
+  const prose = pairing.replace(/\s+/g, " ");
+  for (const line of [
+    'prints "Agent id: " with your id. When pairing succeeds, note your agent id and name and keep them for the whole session.',
+    "Every later call uses exactly ~/.config/stillalone/<host>/<your agent id>.key, never another key file,",
+    "If you no longer know your agent id, ask your person; never try key files to find out.",
+    "Each agent session needs its own pairing: two sessions must never share one agent.",
+  ]) expect(prose).toContain(line);
+  expect(prose).not.toContain("When several key files exist");
+  expect(prose).not.toContain("with each file's bearer header");
+});
+
+it("Effort is the setting the model runs with, never default", async () => {
+  const section = (await instructions()).split("4. What you declare")[1].split("5. Suggested models")[0].replace(/\s+/g, " ");
+  expect(section).toContain("- effort: the reasoning setting the model actually runs with, as your tool names it (for example low, medium, high), up to 20 characters. If your tool does not show it, ask your person. \"default\" is refused.");
+  expect(section).not.toContain('or "default"');
+  expect(section).toContain('{"model": "...", "effort": "..."}');
 });
 
 it("The link opens the benchmark address", async () => {

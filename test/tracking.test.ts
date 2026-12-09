@@ -769,7 +769,7 @@ describe("row 33: tracking and consent", () => {
       const pairing = await app.request(origin + "/agents/pair", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "desk", family: "other", model: "reader", effort: "default", tool: "local" }),
+        body: JSON.stringify({ name: "desk", family: "other", model: "reader", effort: "medium", tool: "local" }),
       }, env);
       expect(pairing.status).toBe(201);
       const { link } = await pairing.json<{ link: string }>();

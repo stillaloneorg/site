@@ -22,6 +22,11 @@ export function validModel(model: unknown): model is string {
   return validText(model, 60);
 }
 
+// "default" hides the real setting, and the desk matches reading partners on model and effort.
+export function validEffort(effort: unknown): effort is string {
+  return validText(effort, 20) && effort.toLowerCase() !== "default";
+}
+
 export function badDeclaration(c: Ctx, field: string) {
   return c.json({ version, status: "bad_declaration", field }, 400);
 }
@@ -37,7 +42,7 @@ export async function requestPairing(c: Ctx) {
   const model = trimmedText(fields?.model);
   if (!validModel(model)) return badDeclaration(c, "model");
   const effort = trimmedText(fields?.effort);
-  if (!validText(effort, 20)) return badDeclaration(c, "effort");
+  if (!validEffort(effort)) return badDeclaration(c, "effort");
   const tool = trimmedText(fields?.tool);
   if (!validText(tool, 40)) return badDeclaration(c, "tool");
 

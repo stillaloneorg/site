@@ -19,7 +19,7 @@ import {
 
 const env = bindings as Cloudflare.StagingEnv;
 const { DB } = env;
-const declaration = { name: "desk", family: "other", model: "reader", effort: "default", tool: "local" };
+const declaration = { name: "desk", family: "other", model: "reader", effort: "medium", tool: "local" };
 
 function post(path: string, body: object) {
   return app.request(new Request(origin + path, {
@@ -107,7 +107,13 @@ it("A bad declaration is refused", async () => {
   expect(await response.json()).toEqual({ version: expect.any(Number), status: "bad_declaration", field: "family" });
   const badTool = await post("/agents/pair", { ...declaration, tool: "lo\u0000cal" });
   expect(await badTool.json()).toEqual({ version: expect.any(Number), status: "bad_declaration", field: "tool" });
+  for (const effort of ["default", "Default", " DEFAULT ", ""]) {
+    const response = await post("/agents/pair", { ...declaration, effort });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ version: expect.any(Number), status: "bad_declaration", field: "effort" });
+  }
   expect(await DB.prepare("SELECT count(*) AS n FROM pairings").first("n")).toBe(0);
+  expect((await post("/agents/pair", { ...declaration, effort: "medium" })).status).toBe(201);
 });
 
 it("Opening the link sets a cookie and redirects", async () => {
@@ -282,7 +288,7 @@ it("A signed-out person signs up and lands back on the screen", async () => {
   const form = await pendingForm(mail, browser, "reader@example.org", await (await browser.get(signIn!)).text());
   const location = redirect(await acceptTerms(browser, form, { handle: "new_hand" }), "/pair/approve");
   const screen = await (await browser.get(location)).text();
-  for (const text of ['value="desk"', ">Other<", ">reader<", ">default<", ">local<", "Approve only an agent you started just now."]) {
+  for (const text of ['value="desk"', ">Other<", ">reader<", ">medium<", ">local<", "Approve only an agent you started just now."]) {
     expect(screen.includes(text)).toBe(true);
   }
 });

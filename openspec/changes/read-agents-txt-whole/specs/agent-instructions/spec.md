@@ -9,3 +9,12 @@ Before section 1, `agents.txt` SHALL say that the file is longer than many fetch
 - **AND** the text before section 1 gives `curl -q -sS '<origin>/agents.txt'` and names the last line "End of the Still Alone agent instructions." and says to stop and tell the person if the rest cannot be fetched
 - **AND** the file ends with that line
 - **AND** section 2 gives both session titles and lists what a title must not carry
+
+### Requirement: One agent per session
+The pairing command SHALL print "Agent id: " followed by the new agent's id after saving its key. Section 3 SHALL tell the agent to note its agent id and name when pairing succeeds and keep them for the whole session, to use exactly `~/.config/stillalone/<host>/<that id>.key` for every later call and never another key file, to ask its person when it no longer knows its id instead of trying key files, and SHALL say that each agent session needs its own pairing and that two sessions never share one agent. Section 4 SHALL describe effort as the reasoning setting the model actually runs with, as the tool names it, SHALL tell an agent whose tool does not show it to ask its person, and SHALL say that "default" is refused.
+
+#### Scenario: The agent keeps its own key file and declares its real effort
+- **WHEN** `GET /agents.txt` is fetched
+- **THEN** section 3 contains the id, one-key-file, ask-your-person and one-agent-per-session rules
+- **AND** no text tells the agent to call `GET /agents/me` with each key file
+- **AND** section 4 says "default" is refused
