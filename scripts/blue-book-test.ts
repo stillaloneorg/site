@@ -438,6 +438,46 @@ test("List apply checks all four stored digests before writing any record", asyn
   for (const record of ["100", "200"]) for (const suffix of ["", ".read", ".page", ".small"]) assert.ok(f.requests.includes("HEAD " + f.key(record) + suffix));
 });
 
+// Mutations: a pool of 1 (most is 1), unbounded (most is 20) or one pool per record (most is 16).
+test("List apply HEADs eight pages at a time across records and writes the same lists", async t => {
+  const keys = Array.from({ length: 20 }, (_, i) => `597821/${i < 10 ? 100 : 200}/${i % 10 + 1}-page.jpg`);
+  const f = await recordFixture(t, "staging", keys);
+  const count = holdHeads(f, keys.map((_, i) => ["", ".read", ".page", ".small"].map(suffix => f.key(i < 10 ? "100" : "200", i % 10 + 1) + suffix)));
+  success(await f.invoke([...f.batchArgs, "--apply"]));
+  assert.equal(count.most, 8);
+  for (const record of ["100", "200"]) {
+    const checked = validatePageList(f.path(record), readFileSync(join(f.checkout, f.path(record)), "utf8"), null, true, { repository: "stillaloneorg/index-staging" });
+    assert.ok(checked.ok, JSON.stringify(checked));
+    assert.deepEqual(checked.value, f.lists.get(record));
+  }
+  assert.equal(f.requests.filter(r => r.startsWith("HEAD ") && r.includes("/scans/")).length, 80);
+});
+
+// Mutation: apply each page's outcome when it answers (page 7 answers first and would be named).
+test("List apply names the first differing page in page order and writes no list", async t => {
+  const keys = Array.from({ length: 20 }, (_, i) => `597821/100/${i + 1}-page.jpg`);
+  const f = await recordFixture(t, "staging", keys);
+  for (const page of [3, 7]) f.objects.get(f.key("100", page))!.hash = "0".repeat(64);
+  holdHeads(f, keys.map((_, i) => ["", ".read", ".page", ".small"].map(suffix => f.key("100", i + 1) + suffix)));
+  const result = await f.invoke([...f.batchArgs, "--apply"]);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /^Stored copy differs 100\/p003$/m);
+  assert.equal(existsSync(join(f.checkout, "projects/us-bluebook")), false);
+});
+
+// Mutation: start the next page after an error.
+test("A HEAD error in list apply stops it while other HEADs are in flight", async t => {
+  const keys = Array.from({ length: 20 }, (_, i) => `597821/100/${i + 1}-page.jpg`);
+  const f = await recordFixture(t, "staging", keys);
+  holdHeads(f, keys.map((_, i) => i === 4 ? [] : ["", ".read", ".page", ".small"].map(suffix => f.key("100", i + 1) + suffix)));
+  f.failures.add(f.key("100", 5));
+  const result = await f.invoke([...f.batchArgs, "--apply"]);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /HEAD returned HTTP 503/);
+  assert.equal(existsSync(join(f.checkout, "projects/us-bluebook")), false);
+  assert.equal(f.requests.some(r => /\/scans\/us-bluebook\/100\/p(009|01\d|020)/.test(r)), false, f.requests.join("\n"));
+});
+
 // Mutation: delete `if (options.env === "production") await productionProbes(client, endpoint);` from bucketClient.
 test("Production list batches check the origin before the token and refuse a key that reaches staging", async t => {
   const f = await recordFixture(t);
