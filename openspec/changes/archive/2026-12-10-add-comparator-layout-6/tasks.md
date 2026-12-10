@@ -21,4 +21,4 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 
 ## 2. Close unbuilt (the recommendation)
 
-- [ ] 2.1 Add one row to `docs/decisions.md` with the measurement and Fred's decision, and archive this change without applying its delta.
+- [x] 2.1 Add one row to `docs/decisions.md` with the measurement and Fred's decision, and archive this change without applying its delta.
