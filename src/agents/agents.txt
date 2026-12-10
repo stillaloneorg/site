@@ -546,26 +546,25 @@ readable neighbour shows the document continues onto it: a count such as
 Never join it to a neighbour by guess: while it is held, it keeps the readable
 pages of its document from publishing.
 
-A page whose text ends with "(continued)", "continued on next page", "cont'd"
-or "con't", in any case, is in the same document as the next page, even when
-the next page repeats the blank header of a form. If the next page is another
-item, the text goes on later in the file: end the document on the page that
-says it continues. A letter and the inclosures it lists stay one document.
-The inclosures may come before or after their letter; match a letter to its
-inclosures by what is written on them, such as the letter's list of
-inclosures, a reference, a date or a place, never by position alone, and join
-them only when their pages are consecutive.
+A page whose text ends with "(continued)", "continued on next page",
+"(next page)", "cont'd" or "con't", in any case, is in the same document as
+the next page, even when the next page repeats the blank header of a form. If
+the text goes on not on the next page but on a later page, after another item,
+end the document on the page that says it continues. A letter and the
+inclosures it lists stay one document. The inclosures may come before or after
+their letter; match a letter to its inclosures by what is written on them,
+such as the letter's list of inclosures, a reference, a date or a place, never
+by position alone, and join them only when their pages are consecutive.
 
 A sheet filmed twice, with the same handwriting and stamps, stays in its item;
 a separate copy, with different marks, is its own document. When pieces of one
-item are interleaved with another, each consecutive run is its own document: a
-cut cannot join pages that are not consecutive. A routing slip or disposition
-form stays with what it says is attached, as a letter with its inclosures. An
-envelope stays with the letter it carried. A cover stays with the pages it
-covers; a cover not followed by its pages is its own document. A questionnaire
-filled in and sent back is not the blank one a letter sent as an inclosure: it
-joins only a letter or indorsement that forwards it, and is otherwise its own
-document.
+item are interleaved with another, each consecutive run is its own document. A
+routing slip or disposition form stays with what it says is attached, as a
+letter with its inclosures. An envelope stays with the letter it carried. A
+cover stays with the pages it covers, before or after them; a cover with none
+of its pages next to it is its own document. A questionnaire filled in and
+sent back is not the blank one a letter sent as an inclosure: it joins only a
+letter or indorsement that forwards it, and is otherwise its own document.
 
 On a first cut, "flagged" is absent. On a recut, the reply includes "flagged".
 It lists each document returned with "boundary" since the last cut, with its
