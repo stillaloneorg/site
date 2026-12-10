@@ -5,6 +5,7 @@ import { agreedText, align, compare, excluded, normalize, rule, script, tokens, 
 import * as layout2 from "../src/desk/compare";
 import * as layout3 from "../src/desk/layout-3";
 import * as layout4 from "../src/desk/layout-4";
+import * as layout5 from "../src/desk/layout-5";
 import { current, ruleNamed, settledText } from "../src/desk/rules";
 import { queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from "../src/desk/leases";
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
@@ -638,7 +639,7 @@ it("A neither decision opens a replacement and keeps the passage waiting", async
   const [e4] = await rows(`SELECT id, n, detail FROM events
     WHERE kind = 'items' AND action = 'compared' AND idem_key = 'comparison:p1:a2'`);
   expect(e4.n).toBe(1);
-  expect(current.rule).toBe("layout-4");
+  expect(current.rule).toBe("layout-5");
   expect(JSON.parse(String(e4.detail))).toEqual({ rule: current.rule, a: a.id, b: b.id });
 
   const lines = "SELECT id, status, unit, collection, comparison, a_start, a_end, b_start, b_end FROM lines ORDER BY status";
@@ -770,7 +771,7 @@ async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof rea
     expect(events).toHaveLength(1);
     const [e4] = events;
     expect(e4.n).toBe(expected.length);
-    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-4", a, b });
+    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-5", a, b });
     const { results: lines } = await db.prepare(`SELECT id, status, comparison, a_start, a_end, b_start, b_end
       FROM lines WHERE unit = ? ORDER BY id`).bind(page).all<Item & { id: string; status: string; comparison: number }>();
     expect(lines).toHaveLength(expected.length);
@@ -782,7 +783,7 @@ async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof rea
       expect(decoder.decode(encoder.encode(rawB.text).slice(line.b_start, line.b_end))).toBe(right);
     }
     // D-7 only persists open spans. Recompute automatic B choices from the two stored originals.
-    const { fromB } = layout4.compare(rawA.text, rawB.text);
+    const { fromB } = layout5.compare(rawA.text, rawB.text);
     expect(fromB).toHaveLength(example.fromB ?? 0);
     expect(agreedText(rawA.text, rawB.text, [
       ...lines.map((span): Choice => ({ span, side: example.choose ?? "A" })),
@@ -893,6 +894,16 @@ const comparisons: { title: string; pages: PageCase[] }[] = [
       b: "[handwritten: ref.]\n[handwritten: Seen.]\n[stamp: copy here]\n[handwritten: [?lima?] 3 May 1952]",
       spans: [[13, 19, 13, 19, " Ref.]", " ref.]"], [33, 40, 33, 40, " seen.]", " Seen.]"], [48, 54, 48, 54, " Copy ", " copy "],
         [73, 98, 73, 94, " [?Lima?] 3 May [?1952?]]", " [?lima?] 3 May 1952]"]] }],
+  }, {
+    title: "Spacing next to a mark settles to the side with the space",
+    pages: [{ a: "due to darkness. ([redacted])\nsent by A[redacted] to\nseen at [?night?]",
+      b: "due to darkness. ( [redacted])\nsent by A [redacted] to\nseen at[?night?]",
+      fromB: 2, agreed: "due to darkness. ( [redacted])\nsent by A [redacted] to\nseen at [?night?]" }],
+  }, {
+    title: "Different characters next to a mark never settle by spacing",
+    pages: [{ a: "seen at 9 [redacted]\nthe dogs [x] ran\na [redacted] b", b: "seen at 8[redacted]\nthe dog s[x] ran\na [illegible] b",
+      spans: [[7, 20, 7, 19, " 9 [redacted]", " 8[redacted]"], [24, 34, 23, 33, " dogs [x] ", " dog s[x] "],
+        [39, 51, 38, 51, " [redacted] ", " [illegible] "]] }],
   }, {
     title: "Quote, dash, bullet and arrow differences settle with the first reading's text",
     pages: [{ a: "Arnold’s report — 3 lights\n• Item one\nA -> B\n[handwritten: – only of lights]",
@@ -1601,14 +1612,49 @@ describe("layout-4", () => {
     expect(settled).toBe(1);
   });
 
-  it("New comparisons use layout-4 and older pages keep their rule", () => {
-    expect([current.rule, ruleNamed("layout-4").rule, ruleNamed("layout-3").rule, ruleNamed("layout-2").rule])
-      .toEqual(["layout-4", "layout-4", "layout-3", "layout-2"]);
-    const a = "[stamp: JUN.] filed", b = "[stamp: Jun.] filed", { open: [line], fromB } = layout3.compare(a, b);
-    expect([line, fromB]).toEqual([item(7, 14, 7, 14), []]);
+});
+
+describe("layout-5", () => {
+  // Made-up lines; the hold-out's own words stay out of Git (invariant 5).
+  it("Spacing next to a mark settles to the side with more spaces, the first reading on a tie", () => {
+    for (const [tight, spaced] of [["([redacted])", "( [redacted])"], ["A[redacted]", "A [redacted]"],
+      ["at[?night?]", "at [?night?]"], ["[x]Yes", "[x] Yes"], ["sent [redacted]to", "sent [redacted] to"]]) {
+      expect(layout4.compare(tight, spaced).open, "layout-4 leaves it open").toHaveLength(1);
+      const [back] = layout4.compare(spaced, tight).open;
+      expect(layout5.compare(tight, spaced), JSON.stringify([tight, spaced])).toEqual({ open: [], fromB: layout4.compare(tight, spaced).open });
+      expect(layout5.compare(spaced, tight), JSON.stringify([spaced, tight])).toEqual({ open: [], fromB: [] });
+      expect(layout5.agreedText(spaced, tight, [{ span: back, side: "A" }])).toBe(spaced);
+    }
+  });
+
+  it("Different characters next to a mark stay open", () => {
+    for (const [a, b] of [["9 [redacted]", "8[redacted]"], ["dogs [x] ran", "dog s[x] ran"], ["a [redacted] b", "a [illegible] b"],
+      ["([redacted])", "( [redacted]) ."], ["A [redacted]", "A[redacted: B]"]]) {
+      for (const [x, y] of [[a, b], [b, a]]) expect(layout5.compare(x, y), JSON.stringify([x, y])).toEqual(layout4.compare(x, y));
+      expect(layout5.compare(a, b).open, JSON.stringify([a, b])).toHaveLength(1);
+    }
+  });
+
+  it("The line-pair fallback settles nothing by mark spacing", () => {
+    const a = Array(1500).fill("a[x]").join(" "), b = Array(1500).fill("a [x]").join(" ");
+    expect(layout5.compare(a, b)).toEqual({ open: [whole(a, b)], fromB: [] });
+  });
+
+  it("Outside the mark-spacing test the outcome is layout-4's", () => {
+    const pages = comparisons.flatMap(c => c.pages);
+    const changed = pages.filter(({ a, b }) => JSON.stringify(layout5.compare(a, b)) !== JSON.stringify(layout4.compare(a, b)));
+    expect(pages.length).toBeGreaterThan(10);
+    expect(changed.map(p => p.a)).toEqual(["due to darkness. ([redacted])\nsent by A[redacted] to\nseen at [?night?]"]);
+  });
+
+  it("New comparisons use layout-5 and a page compared under layout-4 keeps it", () => {
+    expect([current.rule, ruleNamed("layout-5").rule, ruleNamed("layout-4").rule, ruleNamed("layout-3").rule, ruleNamed("layout-2").rule])
+      .toEqual(["layout-5", "layout-5", "layout-4", "layout-3", "layout-2"]);
+    const a = "due to darkness. ([redacted])", b = "due to darkness. ( [redacted])", { open: [line], fromB } = layout4.compare(a, b);
+    expect([line, fromB]).toEqual([item(16, 29, 16, 30), []]);
     const closed = [{ ...line, status: "decided" as const, answer: "b" as const, text: null }];
-    expect(settledText(a, b, "layout-3", closed).text).toBe(b);
-    expect(() => settledText(a, b, "layout-4", closed)).toThrow("decision matches no open item");
-    expect(settledText(a, b, "layout-4", []).text).toBe(a);
+    expect(settledText(a, b, "layout-4", closed).text).toBe(b);
+    expect(() => settledText(a, b, "layout-5", closed)).toThrow("decision matches no open item");
+    expect(settledText(a, b, "layout-5", []).text).toBe(b);
   });
 });
