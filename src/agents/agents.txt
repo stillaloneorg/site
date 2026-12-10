@@ -550,8 +550,9 @@ A page whose text ends with "(continued)", "continued on next page", "cont'd"
 or "con't", in any case, is in the same document as the next page, even when
 the next page repeats the blank header of a form. A letter and the inclosures
 it lists stay one document. The inclosures may come before or after their
-letter; match a letter to its inclosures by place, date and reference, never by
-position alone, and join them only when their pages are consecutive.
+letter; match a letter to its inclosures by what is written on them, such as the
+letter's list of inclosures, a reference, a date or a place, never by position
+alone, and join them only when their pages are consecutive.
 
 On a first cut, "flagged" is absent. On a recut, the reply includes "flagged".
 It lists each document returned with "boundary" since the last cut, with its

@@ -1,6 +1,6 @@
 ## Why
 
-On Denmark part 4 the two cutters disagreed on where a letter and its inclosures meet. `agents.txt` v23 §11 says "A letter and the inclosures it lists stay one document", but not that an inclosure may be filed before its letter, nor how to tell which letter an inclosure belongs to. One cutter joined by position. The adjudication (`RF/denmark-del4-adjudicate.out.md`) found:
+On Denmark part 4 the two cutters disagreed on where a letter and its inclosures meet. `agents.txt` v23 §11 says "A letter and the inclosures it lists stay one document", but not that an inclosure may be filed before its letter, nor how to tell which letter an inclosure belongs to. One cutter joined by position. The adjudication (`denmark-del4-adjudicate.out.md` in the project's review-fixes folder, outside the repository) found:
 
 - pages 25-26 and 43-44: the inclosure comes before its letter;
 - pages 45-50: the letter comes before its five inclosures;
@@ -15,7 +15,8 @@ Fred approved the scope in advance as "637a" (P471): one sentence in §11, `agen
 
   ```
   The inclosures may come before or after their letter; match a letter to its
-  inclosures by place, date and reference, never by position alone, and join
+  inclosures by what is written on them, such as the letter's list of
+  inclosures, a reference, a date or a place, never by position alone, and join
   them only when their pages are consecutive.
   ```
 
@@ -26,6 +27,7 @@ Fred approved the scope in advance as "637a" (P471): one sentence in §11, `agen
 ## Left out
 
 - **A reply is not an inclosure.** The adjudication kept replies separate; the current text already says only listed inclosures join.
+- **Interleaved inclosures beyond the consecutive rule.** A run such as letter A, inclosure A1, inclosure B1, inclosure A2 is not spelled out; the adjudicated case (32-40) has no inclosure next to its letter. Accepted risk.
 - **Any other `agents.txt` change, and recutting Denmark part 4.** The adjudicated cut is applied separately.
 
 ## Capabilities

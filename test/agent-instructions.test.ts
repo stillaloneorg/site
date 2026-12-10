@@ -198,7 +198,7 @@ it("The served file names the new rule", async () => {
   expect(section7?.replace(/\s+/g, " ")).toContain("collections being prepared for cutting");
   expect(section11?.replace(/\s+/g, " ")).toContain("not open yet");
   expect(section11?.replace(/\s+/g, " ")).toContain("Cut a page without a scan or link as its own document, unless a readable neighbour shows the document continues onto it");
-  expect(section11?.replace(/\s+/g, " ")).toContain("is in the same document as the next page, even when the next page repeats the blank header of a form. A letter and the inclosures it lists stay one document. The inclosures may come before or after their letter; match a letter to its inclosures by place, date and reference, never by position alone, and join them only when their pages are consecutive.");
+  expect(section11?.replace(/\s+/g, " ")).toContain("is in the same document as the next page, even when the next page repeats the blank header of a form. A letter and the inclosures it lists stay one document. The inclosures may come before or after their letter; match a letter to its inclosures by what is written on them, such as the letter's list of inclosures, a reference, a date or a place, never by position alone, and join them only when their pages are consecutive.");
   const reply = await app.request(new Request(origin + "/desk/ask", { method: "POST" }), undefined, env);
   expect(reply.status).toBe(401);
   expect(file.split("\n")[1]).toBe("Version: " + (await reply.json<{ version: number }>()).version);
