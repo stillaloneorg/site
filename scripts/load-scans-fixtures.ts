@@ -8,6 +8,7 @@ import type { AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { parse, stringify } from "yaml";
@@ -103,6 +104,8 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
   const server = createServer(async (req, res) => {
     const path = req.url!;
     requests.push(`${req.method} ${path}`);
+    // A held HEAD stays in flight, so a test can count how many the loader sends at once.
+    if (req.method === "HEAD") await holds.get(path)?.();
     if (req.method === "GET" && path === "/holder.pdf") {
       res.writeHead(200, { "Content-Type": "application/pdf" }).end(holder.bytes);
     } else if (req.method === "GET" && path === "/accounts/bce2723632624f142068cc982049c38c/tokens/verify" &&
@@ -281,6 +284,17 @@ export function readyDatabase(f: Fixture, lists: PageList[] = [pageList("roll")]
   } finally { database.close(); }
   return head;
 }
+// Each held HEAD of page i waits (20 - i) × 5 ms, so later pages answer first.
+export function holdHeads(f: { holds: Map<string, () => Promise<void>> }, paths: string[][]) {
+  const count = { now: 0, most: 0 };
+  paths.forEach((page, i) => { for (const path of page) f.holds.set(path, async () => {
+    count.most = Math.max(count.most, ++count.now);
+    await delay((paths.length - i) * 5);
+    count.now--;
+  }); });
+  return count;
+}
+
 export function editDatabase(f: Fixture, sql: string) {
   const database = new DatabaseSync(f.env.FAKE_D1!);
   try { database.exec(sql); } finally { database.close(); }

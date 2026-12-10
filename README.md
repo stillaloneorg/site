@@ -95,7 +95,7 @@ A batch of up to 199 files comes from a tab-separated inventory kept outside the
 npm run load-scans -- --env staging --project <id> --inventory <file.tsv> --index <checkout>
 ```
 
-`--ready` prints the mirrored state, the cursor, files not accepted, the last state change and refusals; with `--inventory` on an approved collection it is the opening check (it reads the database through a signed-in `wrangler` and HEADs each shown scan).
+`--ready` prints the mirrored state, the cursor, files not accepted, the last state change and refusals; with `--inventory` on an approved collection it is the opening check (it reads the database through a signed-in `wrangler` and HEADs each shown scan, eight pages at a time).
 
 ```sh
 npm run load-scans -- --ready --env staging --project <id> --index <checkout> --inventory <file.tsv>
@@ -117,7 +117,7 @@ The lists of the N-th 199 records come from the records; the dry run reads no ke
 npm run load-scans -- --env <staging|production> --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> --copies-record <copies.jsonl> --batch <N> --index <checkout> [--missing <missing.jsonl>] [--apply]
 ```
 
-Before the originals are deleted, `--originals-check` reads only the index's fetched `main` and the buckets, writes nothing, and ends `originals check: PASS` only for the whole collection in production (with `--only`, on staging or with an endpoint override set it says "partial, not a deletion check", ends `originals check: PARTIAL` (or `FAIL`) and exits 1). The opening check takes the records with `--ready --pages` and also checks each reading copy:
+Before the originals are deleted, `--originals-check` reads only the index's fetched `main` and the buckets, writes nothing, HEADs eight pages at a time, and ends `originals check: PASS` only for the whole collection in production (with `--only`, on staging or with an endpoint override set it says "partial, not a deletion check", ends `originals check: PARTIAL` (or `FAIL`) and exits 1). The opening check takes the records with `--ready --pages` and also checks each reading copy:
 
 ```sh
 npm run load-scans -- --originals-check --env production --project us-bluebook --index <checkout> --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]

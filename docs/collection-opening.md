@@ -163,6 +163,6 @@ Five records, 146 pages: roll 1 `28929152` (61 JPEG pages, holds page `0581`), r
 The staging run (tasks 7.1–7.3) records here, per phase: requests by type, bytes, D1 statements and rows, the cutting choice's query plan and rows read, GitHub calls, the mirror delay, and operator and agent minutes. Not run yet.
 
 Known before it:
-- A dry run sends no bucket or Cloudflare request. `--apply` sends at most two HEADs and one PUT per new shown page; a repeat sends one HEAD per stored page. The opening check sends one HEAD per shown page; a status run none.
+- A dry run sends no bucket or Cloudflare request. `--apply` sends at most two HEADs and one PUT per new shown page; a repeat sends one HEAD per stored page. The opening check sends one HEAD per shown page (two with a reading copy) and the originals check four per fetched page, eight pages at a time in both, so at most eight requests are in flight; a status run none.
 - A D1 batch counts as one query against the 1,000 queries a Worker invocation may make (https://developers.cloudflare.com/d1/platform/limits/, "Batch limits"), so the mirror's write of one statement per page does not meet that limit; a batch must still finish within 30 seconds, which the staging run measures with a 2,000-page list.
 - The loader's load time: 38.76 s for a 20-page dossier [measured: `docs/scans-and-sync-cost.md`].

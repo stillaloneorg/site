@@ -523,6 +523,23 @@ export async function head(client: Client, url: string) {
   if (response.status !== 200 && response.status !== 404) fail(`HEAD returned HTTP ${response.status}`);
   return { exists: response.status === 200, fingerprint: response.headers.get("x-amz-meta-sha256"), holderFingerprint: response.headers.get("x-amz-meta-holder_sha256") };
 }
+// The opening and originals checks send their HEADs eight pages at a time (speed-up-load-checks).
+const CHECK_CONCURRENCY = 8;
+// Runs `task` on up to `limit` items at once and returns the results in item order. After an error no new item
+// starts; the ones in flight finish and the first error in item order is thrown, as a one-at-a-time loop would.
+async function inOrder<T, R>(items: T[], task: (item: T) => Promise<R>, limit = CHECK_CONCURRENCY): Promise<R[]> {
+  const results: R[] = new Array(items.length), errors = new Map<number, unknown>();
+  let next = 0;
+  async function worker() {
+    while (next < items.length && !errors.size) {
+      const index = next++;
+      try { results[index] = await task(items[index]); } catch (error) { errors.set(index, error); }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (errors.size) throw errors.get(Math.min(...errors.keys()));
+  return results;
+}
 export async function put(client: Client, url: string, body: ArrayBuffer, contentType: string, fingerprint: string): Promise<Response> {
   const response = await safeFetch(client.fetch.bind(client), url, { method: "PUT", redirect: "error", body,
     headers: { "If-None-Match": "*", "Content-Type": contentType, "x-amz-meta-sha256": fingerprint } });
@@ -702,17 +719,18 @@ async function originalsCheck(options: Options, main: string, api: string, endpo
     if (!expected.has(key)) failure("extra-original", key);
   }
   for (const key of expected) if (!keys.has(key)) failure("missing-original", key);
-  for (const page of pages) {
+  // Pages are checked eight at a time; each page's lines are kept and printed in page order below.
+  const outcomes = await inOrder(pages, async page => {
+    const found: [string, string][] = [], failure = (cause: string, name: string) => { found.push([cause, name]); };
     const list = lists.get(page.record), entry = list?.pages.find(entry => entry.page === page.position);
     const name = `${page.record}/${pageId(page.position)}`, original = input.originals.get(page.key);
     if (input.missing.has(page.key)) {
-      console.log(`404 ${page.key}`);
       if (!list || !entry || !holderLink(page.url) || effectivePage(list, entry).scan !== "none" || effectivePage(list, entry).text !== "held" || entry.holder_url !== page.url || entry.holder_sha256 !== undefined || copyFields.some(([, field]) => entry[field] !== undefined)) failure("404", name);
-      continue;
+      return { missing: true, found };
     }
-    if (!original) continue;
-    if (!list || !entry) { failure("missing-list", name); continue; }
-    if (effectivePage(list, entry).scan !== "shown") { failure("shown", name); continue; }
+    if (!original) return { missing: false, found };
+    if (!list || !entry) { failure("missing-list", name); return { missing: false, found }; }
+    if (effectivePage(list, entry).scan !== "shown") { failure("shown", name); return { missing: false, found }; }
     if (!holderLink(page.url) || entry.holder_url !== page.url) failure("holder-url", name);
     if (entry.holder_sha256 !== original.sha256) failure("holder-digest", name);
     for (const [suffix, field] of copyFields) {
@@ -725,7 +743,12 @@ async function originalsCheck(options: Options, main: string, api: string, endpo
         failure("copy", name + suffix);
       }
     }
-  }
+    return { missing: false, found };
+  });
+  pages.forEach((page, index) => {
+    if (outcomes[index].missing) console.log(`404 ${page.key}`);
+    for (const [cause, name] of outcomes[index].found) failure(cause, name);
+  });
   for (const message of failures) console.log(message);
   console.log(`originals check: ${failures.size ? "FAIL" : partial ? "PARTIAL" : "PASS"}`);
   if (failures.size || partial) process.exitCode = 1;
@@ -822,14 +845,16 @@ async function readyStatus(options: Options, rows: Row[], main: string, api: str
   const shown = [...lists.values()].flatMap(list => list.pages.filter(page => effectivePage(list, page).scan === "shown").map(page => ({ file: list.file, page: page.page, fingerprint: page.sha256, readFingerprint: page.read_sha256 })));
   if (state === "approved" && shown.length) {
     const client = await bucketClient(options, api, endpoint);
-    for (const page of shown) {
+    // Eight pages at a time; the outcomes are applied in page order, and a HEAD error stops the run as before.
+    const outcomes = await inOrder(shown, async page => {
       const stored = await head(client, objectUrl(options, endpoint, page.file, page.page));
-      if (!stored.exists || stored.fingerprint !== page.fingerprint) failure("scan", `${page.file}/${pageId(page.page)}`);
-      if (page.readFingerprint) {
-        const read = await head(client, objectUrl(options, endpoint, page.file, page.page) + ".read");
-        if (!read.exists || read.fingerprint !== page.readFingerprint) failure("read", `${page.file}/${pageId(page.page)}`);
-      }
-    }
+      const read = page.readFingerprint ? await head(client, objectUrl(options, endpoint, page.file, page.page) + ".read") : null;
+      return { scan: stored.exists && stored.fingerprint === page.fingerprint, read: !read || (read.exists && read.fingerprint === page.readFingerprint) };
+    });
+    shown.forEach((page, index) => {
+      if (!outcomes[index].scan) failure("scan", `${page.file}/${pageId(page.page)}`);
+      if (!outcomes[index].read) failure("read", `${page.file}/${pageId(page.page)}`);
+    });
   }
   for (const message of failures) console.log(message);
   console.log(`opening check: ${failures.size ? "FAIL" : "PASS"}`);
