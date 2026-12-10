@@ -11,11 +11,11 @@
 - **THEN** each refresh fails and the stored data file is the previous one, byte for byte
 
 ### Requirement: Approved order and labels
-The page SHALL present, in this HTML order: a sticky sub-header; "Which two models should read together?" (`#q`), whose section also holds "Every pair, two numbers" (`#mxH`); "The board today" (`#nowBandH`); "And one model at a time" (`#ladH`); "By kind of page" (`#dbH`); "What goes wrong" (`#ledH`); "What a good reading costs, in minutes" (`#costH`); "Every number" (`#tbH`); "Run it yourself" (`#runH`); "What this cannot tell you" (`#cantH`). The sub-header SHALL read the imported `bench` value with "· preliminary", the efforts and the runs present in the data. Captions and version labels SHALL be built from the data; the index caption SHALL say it is 100 minus lines wrong per 100 lines against the checked answer key, with a 95% range from resampled documents. The word "official" SHALL not appear. "Run it yourself" SHALL say the release is pending and SHALL hold no link to an unpublished repository or file. Every numeric axis SHALL start at zero.
+The page SHALL present, in this HTML order: a sticky sub-header; "Which two models should read together?" (`#q`), whose section also holds "Every pair, two numbers" (`#mxH`); "The board today" (`#nowBandH`); "And one model at a time" (`#ladH`); "By kind of page" (`#dbH`); "What goes wrong" (`#ledH`); "What a good reading costs, in minutes" (`#costH`); "Every number" (`#tbH`); "Run it yourself" (`#runH`); "What this cannot tell you" (`#cantH`). The sub-header SHALL read the imported `bench` value, the efforts and the runs present in the data. Captions and version labels SHALL be built from the data; the index caption SHALL say it is 100 minus lines wrong per 100 lines against the checked answer key, with a 95% range from resampled documents. The words "preliminary" and "official" SHALL not appear. "Run it yourself" SHALL say the release is pending and SHALL hold no link to an unpublished repository or file. Every numeric axis SHALL start at zero.
 
-#### Scenario: Sections follow the approved order under the preliminary label
+#### Scenario: Sections follow the approved order under the sub-header
 - **WHEN** `/benchmark` is rendered
-- **THEN** the ten ids appear once each in the order above, with their headings, after a sub-header containing "UAP-Bench v2 · preliminary", and `#mxH` is inside the section that holds `#q`
+- **THEN** the ten ids appear once each in the order above, with their headings, after a sub-header containing "UAP-Bench v2" and not "preliminary", and `#mxH` is inside the section that holds `#q`
 - **AND** the page contains none of `#stH`, `#trH`, `#hallH`, "controls only" or "invented words"
 - **AND** the page does not contain "official", "Run it yourself" contains "pending", and every axis in the page's SVG starts at 0
 
@@ -63,11 +63,11 @@ The page SHALL offer its selections as GET forms and links: `model` on the pairs
 - **AND** `/benchmark?sort=bogus&effort=max` renders the defaults with status 200
 
 ### Requirement: Save each chart as an image
-Each of the eight charts SHALL have a same-origin "Save as image" link to `/benchmark/chart/<id>.svg` carrying the page's current selections. The response SHALL be `image/svg+xml` with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, rendered by the same chart definition and selection as the page in the cookie theme, with the colour values of that theme inlined from the tokens stylesheet, and SHALL carry the imported `bench` value, the preliminary label, the chart's units, the chart's own run basis from the data and the logo, whose whole name SHALL stay visible whatever font draws it. No download SHALL contain an easter-egg name. An unknown chart id SHALL answer 404.
+Each of the eight charts SHALL have a same-origin "Save as image" link to `/benchmark/chart/<id>.svg` carrying the page's current selections. The response SHALL be `image/svg+xml` with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, rendered by the same chart definition and selection as the page in the cookie theme, with the colour values of that theme inlined from the tokens stylesheet, and SHALL carry the imported `bench` value, the chart's units, the chart's own run basis from the data and the logo, whose whole name SHALL stay visible whatever font draws it. No download SHALL contain an easter-egg name. An unknown chart id SHALL answer 404.
 
 #### Scenario: Each save link returns its own labelled SVG
 - **WHEN** every "Save as image" link on `/benchmark?model=gpt-6.2-astra` is followed, with no theme cookie and with `theme=dark`
-- **THEN** there are eight distinct links, each answers 200 `image/svg+xml` with `nosniff` and an attachment file name `uap-bench-v2-<id>.svg`, and each body is a standalone SVG containing "UAP-Bench v2", "preliminary", its units, its own run basis and the logo, with `data-theme` matching the cookie
+- **THEN** there are eight distinct links, each answers 200 `image/svg+xml` with `nosniff` and an attachment file name `uap-bench-v2-<id>.svg`, and each body is a standalone SVG containing "UAP-Bench v2", not "preliminary", its units, its own run basis and the logo, with `data-theme` matching the cookie
 - **AND** the plotted marks of each download equal those of the same chart in the page, including the dimming for the selected model
 - **AND** each download holds a `<style>` that declares exactly the fixed list of plain token names, and no colour literal outside that style
 

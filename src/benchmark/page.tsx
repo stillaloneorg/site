@@ -544,7 +544,7 @@ export function chartSvg(data: Data, id: string, params: URLSearchParams, theme:
     <title id="title">{definition.title}</title><desc id="desc">{desc}</desc>
     <style>{imageStyle(css)}</style><rect class="frame" width={frameWidth} height={frameHeight} />
     <svg x="24" y="8" width="122" height="46" class="logo-frame"><Logo /></svg>
-    <text x={frameWidth - 24} y="39" text-anchor="end">{data.bench} · preliminary</text>
+    <text x={frameWidth - 24} y="39" text-anchor="end">{data.bench}</text>
     <text x="24" y="83" class="frame-title">{definition.title}</text>
     {lines.map((line, i) => <text x="24" y={108 + i * 20} class="frame-note">{line + " "}</text>)}
     <g class="bench-chart" transform={`translate(24 ${top})`}>{marks}</g>
@@ -602,7 +602,7 @@ function everyNumber(b: Board, s: Selection) {
       <a href={url({ ...s, sort: k, dir: s.sort === k && s.dir === "desc" ? "asc" : "desc" }, "tbH")}>{sortColumns[k]}</a>
     </th>{k === "index" && <th scope="col">95% range</th>}
   </>)}<th scope="col" data-col="tool_reported">Tool-reported cost per run</th>{Object.values(gaps).map(label => <th scope="col">{label}</th>)}</>;
-  return table("All project rows · " + b.data.bench + " · preliminary", [], rows.map(r => tableRow(r, <>
+  return table("All project rows · " + b.data.bench, [], rows.map(r => tableRow(r, <>
     <td>{r.effort}</td><td>{count(complete(r))} of {count(r.runs)}</td><td>{fixed(r.combined)}</td><td>{rangeText(r.combined_ci95)}</td>
     {(Object.keys(errorNames) as ErrorKind[]).map(k => <td data-col={k}>{fixed(r.errors?.[k])}</td>)}
     <td>{fixed(spread(r))}</td><td>{fixed(r.minutes_per_page_median, 3)}</td>
@@ -642,7 +642,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
   const runs = unique(b.rows.flatMap(r => r.per_run.map(run => run.run))).sort((x, y) => x - y);
   return <>
     <link rel="stylesheet" href="/assets/v1/benchmark.css" />
-    <div class="subhead"><div class="wrap"><strong>{data.bench} · preliminary</strong>
+    <div class="subhead"><div class="wrap"><strong>{data.bench}</strong>
       <span>efforts: {b.efforts.join(", ") || missing} · runs: {runs.length ? runs.join(", ") : missing} · {count(data.pages_scored)} pages from {count(data.documents_scored)} documents · run date: {data.written ?? missing}</span>
     </div></div>
     <div class="benchmark">

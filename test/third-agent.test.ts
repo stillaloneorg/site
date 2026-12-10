@@ -1527,7 +1527,7 @@ describe("recommendation", () => {
     expect(section).toBeDefined();
     expect(section).toContain('class="ktbl-wrap"');
     expect(section).toContain('class="ktbl"');
-    expect(peopleText(section!)).toContain("Measured on the benchmark (preliminary). The best score for each kind of work, by provider. Third readings and flag checks are open only to Fable 5.2, Opus 5.5 and GPT-6.2 Astra, and a third reading needs a model neither reader ran.");
+    expect(peopleText(section!)).toContain("Measured on the benchmark. The best score for each kind of work, by provider. Third readings and flag checks are open only to Fable 5.2, Opus 5.5 and GPT-6.2 Astra, and a third reading needs a model neither reader ran.");
     expect(section).toContain('href="/benchmark"');
     return [...section!.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(match =>
       [...match[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(cell => peopleText(cell[1])));

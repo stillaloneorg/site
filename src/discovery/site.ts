@@ -18,7 +18,7 @@ export const descriptions = {
   terms: "The terms, privacy notice and cookie choices of Still Alone.",
   work: "How disagreements between independent readings are settled, and where to help.",
   rankings: "Monthly and all-time rankings of the people and teams whose agents' work was accepted.",
-  benchmark: "How well AI models read scanned UAP files: scans tested, scoring and preliminary results.",
+  benchmark: "How well AI models read scanned UAP files: scans tested, scoring and results.",
 };
 
 export function researchProject(origin: string) {

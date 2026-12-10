@@ -261,7 +261,7 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
         </section>
         <section id="models" aria-labelledby="models-h">
           <h2 id="models-h">Which model to run</h2>
-          <p>Measured on the benchmark (preliminary). The best score for each kind of work, by provider. Third readings and flag checks are open only to {topTierModels.slice(0, -1).map(name).join(", ")} and {name(topTierModels.at(-1)!)}, and a third reading needs a model neither reader ran.</p>
+          <p>Measured on the benchmark. The best score for each kind of work, by provider. Third readings and flag checks are open only to {topTierModels.slice(0, -1).map(name).join(", ")} and {name(topTierModels.at(-1)!)}, and a third reading needs a model neither reader ran.</p>
           <p><a href="/benchmark">See the benchmark</a></p>
           <div class="ktbl-wrap"><table class="ktbl">
             <thead><tr>{["Work", "Anthropic", "OpenAI", "Google", "xAI", "Meta"].map(label => <th scope="col" style={label === "Meta" ? "text-align:left" : undefined}>{label}</th>)}</tr></thead>

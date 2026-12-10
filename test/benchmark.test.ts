@@ -471,12 +471,13 @@ const headings = {
   cantH: "What this cannot tell you",
 };
 
-it("Sections follow the approved order under the preliminary label", async () => {
+it("Sections follow the approved order under the sub-header", async () => {
   const html = await served();
   const sequence = await elements(html, [".subhead", ...Object.keys(headings).map(id => "#" + id)].join(", "));
   const [subhead, ...titles] = sequence;
   expect(subhead.attrs.class.split(/\s+/)).toContain("subhead");
-  expect(subhead.text).toContain("UAP-Bench v2 · preliminary");
+  expect(subhead.text).toContain("UAP-Bench v2");
+  expect(subhead.text).not.toContain("preliminary");
   for (const effort of new Set(committed.rows.map(row => row.effort))) expect(subhead.text).toContain(effort);
   const runs = [...new Set(committed.rows.flatMap(row => row.per_run.map(run => run.run)))].sort((a, b) => a - b);
   expect(subhead.text).toContain("runs: " + runs.join(", "));
@@ -853,7 +854,8 @@ it("Each save link returns its own labelled SVG", async () => {
       expect(await elements(body, 'polygon[points="26,40 62,40 78,106 10,106"]'), id).toHaveLength(1);
       const text = await oneText(`<main>${body}</main>`, "main");
       expect(text, id).toContain("UAP-Bench v2");
-      for (const label of ["preliminary", "stillalone.org/benchmark", ...chartLabels[id]]) {
+      expect(text.toLowerCase(), id).not.toContain("preliminary");
+      for (const label of ["stillalone.org/benchmark", ...chartLabels[id]]) {
         expect(text.toLowerCase(), id).toContain(label);
       }
       expect(await downloadMarks(body), id).toEqual(plotted.get(id));
