@@ -1,3 +1,6 @@
+// UAP-Bench v2 import (update-benchmark-v2 D-2): one scoreboard.json from the v2 harness becomes src/benchmark/data.json.
+// Everything is checked before anything is written; the same input gives the same bytes. Aggregates only (invariant 5):
+// a key outside the page fields, such as a page id, refuses the whole file.
 type Source = { name: string; bytes: Uint8Array };
 type Io = {
   read(path: string): Promise<Uint8Array>;
@@ -5,106 +8,109 @@ type Io = {
   rename(from: string, to: string): Promise<void>;
 };
 type Fields = Record<string, unknown>;
-type Run = Fields & { run: number; translation?: Fields; cost?: Fields };
-type Row = Fields & { row: string; model: string; effort: string; runs: number; per_run: Run[]; parts?: Fields };
-type Pair = Fields & { a: string; b: string; run1?: Fields };
 
-function pick(source: Fields | undefined, ...keys: string[]) {
-  return source == null ? null : Object.fromEntries(keys.map(key => [key, source[key] ?? null]));
+const top = ["bench", "basis", "pages_scored", "documents_scored", "written", "rows", "pairs"];
+const rowKeys = ["row", "model", "effort", "runs", "combined", "combined_ci95", "combined_min", "combined_max", "kinds", "errors",
+  "minutes_per_page_median", "usd_reported_per_run", "per_run"];
+const runKeys = ["run", "combined", "complete"];
+const kindKeys = ["form", "typed", "teletype", "handwritten", "other"];
+const errorKeys = ["words", "punctuation", "omitted", "added"];
+const pairKeys = ["a", "b", "third", "run1", "mean_over_run_pairs", "range_over_run_pairs", "run_pairs"];
+const run1Keys = ["person", "wrong", "pages", "documents"];
+const rateKeys = ["person", "wrong"];
+
+/** The family a model id belongs to; pairs must join two families, as on the desk. */
+export function family(model: string) {
+  return model.startsWith("claude-") ? "anthropic" : model.startsWith("gpt-") ? "openai" : model.startsWith("grok") ? "xai"
+    : model.startsWith("muse-") ? "meta" : model.startsWith("gemini-") ? "google" : null;
 }
 
-function compare(a: string, b: string) {
-  return a < b ? -1 : a > b ? 1 : 0;
+function only(value: unknown, keys: string[], where: string): Fields {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`${where}: not an object`);
+  const extra = Object.keys(value).filter(key => !keys.includes(key));
+  if (extra.length) throw new Error(`${where}: unexpected key ${extra[0]}`);
+  return value as Fields;
 }
-
-function completeStatuses(text: string) {
-  const lines = text.split(/\r?\n/);
-  const header = lines.findIndex(line => /^\|\s*Model\s*\|\s*Effort\s*\|\s*Run\s*\|/.test(line));
-  if (header < 0 || !/^\|(?:\s*-{3,}\s*\|){6}\s*$/.test(lines[header + 1] ?? "")) {
-    throw new Error("Missing status table header or separator");
-  }
-
-  const complete = new Set<string>();
-  let index = header + 2;
-  for (; lines[index]?.startsWith("|"); index++) {
-    const cells = /^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(\d+)\s*\|\s*(\d+) of (\d+)\s*\|\s*(\d+) of (\d+)\s*\|\s*(\d+)\s*\|\s*$/.exec(lines[index]);
-    if (!cells || !cells[1].trim() || !cells[2].trim()) throw new Error(`Invalid status line ${index + 1}`);
-    const [run, x, y, u, v, empty] = cells.slice(3).map(Number);
-    if (x === y && y > 0 && u === v && v > 0 && empty === 0) {
-      complete.add(JSON.stringify([cells[1].trim(), cells[2].trim(), run]));
-    }
-  }
-  if (index === header + 2) throw new Error("Empty status table");
-  return complete;
+const isMeasure = (v: unknown) => v === null || (typeof v === "number" && Number.isFinite(v));
+function measure(v: unknown, where: string) {
+  if (v === undefined || !isMeasure(v)) throw new Error(`${where}: not a number or null`);
+  return v as number | null;
 }
+function bounds(v: unknown, where: string) {
+  if (v === null || v === undefined) return null;
+  if (!Array.isArray(v) || v.length !== 2) throw new Error(`${where}: not a range`);
+  return v.map((n, i) => measure(n, `${where}[${i}]`));
+}
+function record(v: unknown, keys: string[], where: string, map: (v: unknown, where: string) => unknown = measure) {
+  if (v === null || v === undefined) return null;
+  const fields = only(v, keys, where);
+  return Object.fromEntries(keys.map(key => [key, map(fields[key] ?? null, `${where}.${key}`)]));
+}
+const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 export async function buildData(sources: Source[]): Promise<string> {
-  const decoder = new TextDecoder();
-  const [rowSource, pairSource, statusSource] = sources;
-  const scoreboard = JSON.parse(decoder.decode(rowSource.bytes));
-  const comparison = JSON.parse(decoder.decode(pairSource.bytes));
-  const rows: Row[] = scoreboard.rows;
-  const pairs: Pair[] = comparison.pairs;
-  if (typeof scoreboard.bench !== "string" || comparison.bench !== scoreboard.bench) throw new Error("Mismatched bench");
-  if (!Array.isArray(rows) || !Array.isArray(pairs)) throw new Error("Missing rows or pairs");
+  if (sources.length !== 1) throw new Error("One scoreboard.json is expected");
+  const board = only(JSON.parse(new TextDecoder().decode(sources[0].bytes)), top, "scoreboard");
+  if (board.bench !== "UAP-Bench v2" && (typeof board.bench !== "string" || !board.bench)) throw new Error("Missing bench");
+  if (!Array.isArray(board.rows) || !Array.isArray(board.pairs)) throw new Error("Missing rows or pairs");
 
-  const rowNames = new Set<string>();
-  for (const row of rows) {
-    if (row?.bench !== scoreboard.bench || typeof row.row !== "string") throw new Error("Invalid row name or bench");
-    rowNames.add(row.row);
-    if (!row.row.startsWith("project/")) continue;
-    if (typeof row.model !== "string" || !row.model || typeof row.effort !== "string" || !row.effort) {
-      throw new Error(`Missing model or effort for ${row.row}`);
+  const rows = board.rows.map((value: unknown, i: number) => {
+    const row = only(value, rowKeys, `rows[${i}]`);
+    const id = row.row;
+    if (typeof id !== "string" || !id.startsWith("project/")) throw new Error(`rows[${i}]: invalid row name`);
+    if (typeof row.model !== "string" || !family(row.model) || typeof row.effort !== "string" || !row.effort) {
+      throw new Error(`Missing model, family or effort for ${id}`);
     }
-    if (!Array.isArray(row.per_run) || row.per_run.length !== row.runs ||
-        !row.per_run.every(run => Number.isInteger(run?.run)) ||
-        new Set(row.per_run.map(run => run.run)).size !== row.runs) {
-      throw new Error(`Invalid runs for ${row.row}`);
-    }
-  }
-  for (const pair of pairs) {
-    if (!rowNames.has(pair?.a) || !rowNames.has(pair.b)) throw new Error("Pair references unknown row");
-  }
-  const complete = completeStatuses(decoder.decode(statusSource.bytes));
+    const runs = row.per_run;
+    if (!Array.isArray(runs) || runs.length !== row.runs || !runs.every(run => Number.isInteger((run as Fields)?.run)) ||
+        new Set(runs.map(run => (run as Fields).run)).size !== row.runs) throw new Error(`Invalid runs for ${id}`);
+    return {
+      row: id, model: row.model, effort: row.effort, runs: row.runs,
+      combined: measure(row.combined, `${id}.combined`), combined_ci95: bounds(row.combined_ci95, `${id}.combined_ci95`),
+      combined_min: measure(row.combined_min, `${id}.combined_min`), combined_max: measure(row.combined_max, `${id}.combined_max`),
+      kinds: record(row.kinds, kindKeys, `${id}.kinds`), errors: record(row.errors, errorKeys, `${id}.errors`),
+      minutes_per_page_median: measure(row.minutes_per_page_median ?? null, `${id}.minutes`),
+      usd_reported_per_run: measure(row.usd_reported_per_run ?? null, `${id}.usd`),
+      per_run: runs.map(value => {
+        const run = only(value, runKeys, `${id}.per_run`);
+        if (typeof run.complete !== "boolean") throw new Error(`${id}: run without complete`);
+        return { run: run.run as number, combined: measure(run.combined, `${id}.run`), complete: run.complete };
+      }).sort((a, b) => a.run - b.run),
+    };
+  }).sort((a, b) => compare(a.row, b.row));
 
-  const project = rows.filter(row => row.row.startsWith("project/")).sort((a, b) => compare(a.row, b.row));
-  const models = new Map(project.map(row => [row.row, row.model]));
+  const models = new Map(rows.map(row => [row.row, row.model]));
+  if (models.size !== rows.length) throw new Error("A row name appears twice");
+  const pairs = board.pairs.map((value: unknown, i: number) => {
+    const pair = only(value, pairKeys, `pairs[${i}]`);
+    const a = models.get(pair.a as string), b = models.get(pair.b as string);
+    if (!a || !b) throw new Error("Pair references unknown row");
+    if (family(a) === family(b)) throw new Error(`Pair of one family: ${pair.a} ${pair.b}`);
+    if (typeof pair.third !== "string" || !pair.third) throw new Error(`Pair without third reader: ${pair.a} ${pair.b}`);
+    return {
+      a: pair.a as string, b: pair.b as string, third: pair.third,
+      run1: record(pair.run1, run1Keys, `pairs[${i}].run1`),
+      mean_over_run_pairs: record(pair.mean_over_run_pairs, rateKeys, `pairs[${i}].mean`),
+      range_over_run_pairs: record(pair.range_over_run_pairs, rateKeys, `pairs[${i}].range`, bounds),
+      run_pairs: measure(pair.run_pairs ?? null, `pairs[${i}].run_pairs`),
+    };
+  }).sort((p, q) => compare(p.a, q.a) || compare(p.b, q.b));
+
+  const digest = await crypto.subtle.digest("SHA-256", sources[0].bytes);
   const data = {
-    bench: scoreboard.bench,
-    sources: await Promise.all(sources.map(async ({ name, bytes }) => {
-      const digest = await crypto.subtle.digest("SHA-256", bytes);
-      const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-      return { name: name.split(/[\\/]/).pop(), sha256 };
-    })),
-    ...pick(scoreboard, "weights", "zero_cer", "zero_fail"),
-    ...pick(comparison, "basis"),
-    rows: project.map(row => ({
-      ...pick(row, "row", "model", "effort", "runs", "combined", "combined_ci95", "combined_min", "combined_max"),
-      parts: pick(row.parts, "reading_real", "reading_generated", "faithfulness", "translation", "tags", "form_order"),
-      ...pick(row, "invents_text", "trap_failures_by_kind", "usd_list_price_per_run", "usd_reported_per_run", "minutes_per_page_median"),
-      per_run: row.per_run.sort((a, b) => a.run - b.run).map(run => ({
-        ...pick(run, "run", "combined", "missing_parts"),
-        complete: complete.has(JSON.stringify([row.model, row.effort, run.run])) &&
-          Array.isArray(run.missing_parts) && run.missing_parts.length === 0 && typeof run.combined === "number",
-        translation: pick(run.translation, "fact_pass_rate_by_lang"),
-        cost: pick(run.cost, "price_source"),
-      })),
-    })),
-    pairs: pairs.filter(({ a, b }) => models.has(a) && models.has(b) && models.get(a) !== models.get(b))
-      .sort((p, q) => compare(p.a, q.a) || compare(p.b, q.b))
-      .map(pair => ({
-        ...pick(pair, "a", "b"),
-        run1: pick(pair.run1, "disagree", "both_wrong_same", "positions", "documents"),
-        ...pick(pair, "mean_over_run_pairs", "range_over_run_pairs", "run_pairs"),
-      })),
+    bench: board.bench, basis: typeof board.basis === "string" ? board.basis : null,
+    sources: [{ name: sources[0].name.split(/[\\/]/).pop(),
+      sha256: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") }],
+    pages_scored: measure(board.pages_scored ?? null, "pages_scored"),
+    documents_scored: measure(board.documents_scored ?? null, "documents_scored"),
+    written: typeof board.written === "string" ? board.written : null,
+    rows, pairs,
   };
   return JSON.stringify(data, null, 2) + "\n";
 }
 
-export async function refresh(io: Io, { scoreboard, status, out }: { scoreboard: string; status: string; out: string }) {
-  const paths = [`${scoreboard}/rows.json`, `${scoreboard}/pairs.json`, status];
-  const sources = await Promise.all(paths.map(async name => ({ name, bytes: await io.read(name) })));
-  const data = await buildData(sources);
+export async function refresh(io: Io, { scoreboard, out }: { scoreboard: string; out: string }) {
+  const data = await buildData([{ name: scoreboard, bytes: await io.read(scoreboard) }]);
   await io.write(`${out}.tmp`, data);
   await io.rename(`${out}.tmp`, out);
   return data;
@@ -112,8 +118,8 @@ export async function refresh(io: Io, { scoreboard, status, out }: { scoreboard:
 
 const argv = globalThis.process?.argv;
 if (argv?.[1] && import.meta.url.startsWith("file:") && (await import("node:url")).pathToFileURL(argv[1]).href === import.meta.url) {
-  const [, , scoreboard, status] = argv;
-  if (!scoreboard || !status) throw new Error("Usage: node scripts/import-benchmark.ts <scoreboard dir> <status.md>");
+  const [, , scoreboard] = argv;
+  if (!scoreboard) throw new Error("Usage: node scripts/import-benchmark.ts <scoreboard.json>");
   const fs = await import("node:fs/promises");
   const { fileURLToPath, URL } = await import("node:url");
   const out = fileURLToPath(new URL("../src/benchmark/data.json", import.meta.url));
@@ -124,6 +130,6 @@ if (argv?.[1] && import.meta.url.startsWith("file:") && (await import("node:url"
       await fs.writeFile(path, text);
     },
     rename: fs.rename,
-  }, { scoreboard, status, out });
+  }, { scoreboard, out });
   for (const { name, sha256 } of JSON.parse(data).sources) console.log(name, sha256);
 }

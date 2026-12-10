@@ -183,7 +183,8 @@ describe("Site discoverability", () => {
             expect(block.description.length).toBeLessThanOrEqual(5000);
             expect(block.creator).toEqual({ "@id": requestOrigin + "/#project" });
             expect(block.measurementTechnique).toBe(data.bench + ": " + data.basis);
-            expect(block.variableMeasured).toEqual([...Object.keys(data.weights), "combined"]);
+            expect(block.variableMeasured).toEqual(["combined", "form", "typed", "teletype", "handwritten", "other",
+              "words", "punctuation", "omitted", "added"]);
             expect(block.distribution).toEqual([{
               "@type": "DataDownload", encodingFormat: "text/csv", contentUrl: requestOrigin + "/benchmark/scoreboard.csv",
             }]);
@@ -203,14 +204,14 @@ describe("Site discoverability", () => {
     expect(body.charCodeAt(0)).not.toBe(0xfeff);
     const lines = body.split("\r\n");
     expect(lines).toHaveLength(data.rows.length + 1);
-    expect(lines[0]).toBe("row,model,effort,runs,combined,combined_ci95_low,combined_ci95_high,reading_real,reading_generated,faithfulness,translation,tags,form_order,invents_text,usd_reported_per_run,minutes_per_page_median");
+    expect(lines[0]).toBe("row,model,effort,runs,combined,combined_ci95_low,combined_ci95_high,form,typed,teletype,handwritten,other,words,punctuation,omitted,added,usd_reported_per_run,minutes_per_page_median");
     for (const [index, row] of (data.rows as Row[]).entries()) {
       const fields = lines[index + 1].split(",");
-      expect(fields).toHaveLength(16);
+      expect(fields).toHaveLength(18);
       const expected = [row.row, row.model, row.effort, row.runs, row.combined,
-        row.combined_ci95?.[0], row.combined_ci95?.[1], row.parts?.reading_real, row.parts?.reading_generated,
-        row.parts?.faithfulness, row.parts?.translation, row.parts?.tags, row.parts?.form_order,
-        row.invents_text, row.usd_reported_per_run, row.minutes_per_page_median];
+        row.combined_ci95?.[0], row.combined_ci95?.[1], row.kinds?.form, row.kinds?.typed, row.kinds?.teletype,
+        row.kinds?.handwritten, row.kinds?.other, row.errors?.words, row.errors?.punctuation, row.errors?.omitted,
+        row.errors?.added, row.usd_reported_per_run, row.minutes_per_page_median];
       expect(fields).toEqual(expected.map(value => value == null ? "" : String(value)));
     }
     for (const [input, expected] of [["a,b", '"a,b"'], ['say "x"', '"say ""x"""'], ["line\nbreak", '"line\nbreak"'], ["line\rbreak", '"line\rbreak"']]) {

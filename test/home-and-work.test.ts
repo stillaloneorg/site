@@ -2830,10 +2830,8 @@ function workFixtureRow(model: string, combined: number | null, effort = "high",
   return {
     row: `fixture/${model}/${effort}`, model, effort, runs: 3, combined,
     combined_ci95: [40, 95], combined_min: 40, combined_max: 95,
-    parts: {}, invents_text: false, trap_failures_by_kind: {},
-    usd_list_price_per_run: null, usd_reported_per_run: null, minutes_per_page_median: 1,
-    per_run: [1, 2, 3].map(run => ({ run, combined, complete: run <= complete,
-      missing_parts: run <= complete ? [] : ["reading_real"], translation: null, cost: null })),
+    kinds: null, errors: null, usd_reported_per_run: null, minutes_per_page_median: 1,
+    per_run: [1, 2, 3].map(run => ({ run, combined, complete: run <= complete })),
   };
 }
 function workFixtureRows(): WorkBenchmarkRow[] {
@@ -3365,9 +3363,9 @@ describe("Work second-read words from independent benchmark fixtures", () => {
     });
   });
 
-  it("Fewer than three complete runs, missing combined and missing confidence bounds are never recommended", async () => {
+  it("No complete run, missing combined and missing confidence bounds are never recommended", async () => {
     const words = await workWords();
-    const incomplete = workFixtureRow("claude-opus-5-5", 100, "high", 2);
+    const incomplete = workFixtureRow("claude-opus-5-5", 100, "high", 0);
     const noScore = workFixtureRow("muse-wonder-full-1.0", null);
     const noRange = { ...workFixtureRow("grok", 99), combined_ci95: null };
     const rows = [incomplete, noScore, noRange, workFixtureRow("gemini-4-neon", 60)];
@@ -3417,7 +3415,7 @@ describe("Work second-read words from independent benchmark fixtures", () => {
     const tickets = await homeElements((await workRow(html, "fresh-records")).html, ".tk-strip .ticket");
     expect(tickets).toHaveLength(3);
     const sentences = [
-      "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Muse Wonder Full 1.0.",
+      "OpenAI models have already read it. For the second reading we recommend Fable 5.2 or Muse Wonder Full 1.0.",
       "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.",
       secondFallback,
     ];
@@ -3440,7 +3438,8 @@ describe("Work second-read words from independent benchmark fixtures", () => {
     expect(helpers.ranked).toBeTypeOf("function");
     expect(helpers.name!("gemini-4-neon")).toBe("Gemini 4 Neon");
     expect(helpers.models!.get("gemini-4-neon")?.[1]).toBe("Google");
-    expect(helpers.ranked!(workFixtureRow("grok", 80, "high", 2))).toBe(false);
+    expect(helpers.ranked!(workFixtureRow("grok", 80, "high", 0))).toBe(false);
+    expect(helpers.ranked!(workFixtureRow("grok", 80, "high", 1))).toBe(true);
     for (const query of ["", "?effort=low&model=grok&sort=minutes&dir=asc"]) {
       const content = workBenchmark.BenchmarkContent({ data: benchmarkData as WorkBenchmarkData,
         params: new URLSearchParams(query) });

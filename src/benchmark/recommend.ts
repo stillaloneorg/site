@@ -8,8 +8,9 @@ export type Kind = "reading" | "translation" | "arbitration" | "third_reading" |
 export function recommend(provider: Provider, kind: Kind, rows: Row[] = benchmark.rows): string {
   const eligible = topTierModels.some(model => models.get(model)?.[1] === provider);
   if ((kind === "third_reading" || kind === "flag_check") && !eligible) return "Not eligible";
-  if (kind === "arbitration" || kind === "flag_check") return "Not measured yet";
-  const score = (row: Row) => kind === "translation" ? row.parts?.translation : row.combined;
+  // UAP-Bench v2 measures reading only; translation, arbitration and flag checks have no measure yet.
+  if (kind === "arbitration" || kind === "flag_check" || kind === "translation") return "Not measured yet";
+  const score = (row: Row) => row.combined;
   const candidates = rows.filter(row => ranked(row) && models.get(row.model)?.[1] === provider
     && (kind !== "third_reading" || topTier(row.model))
     && typeof score(row) === "number" && Number.isFinite(score(row)));
