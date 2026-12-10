@@ -19,5 +19,5 @@ TDD: the tests are written first and the red run is recorded; the green run ends
 - [x] 3.1 `recordLists` checks its shown pages through `inOrder`; a mismatch throws inside the page's task
 - [x] 3.2 `node --test scripts/load-scans-test.ts`, `node --test scripts/blue-book-test.ts` and `npm run typecheck` green
 - [x] 3.3 `docs/collection-opening.md` and `README.md` updated
-- [ ] 3.4 One cross review, read-only, diff against `main` (Codex account C is out of quota until 2026-12-15, so an independent Claude reviewer); fixes once
+- [x] 3.4 One cross review, read-only, diff against `main` (Codex account C is out of quota until 2026-12-15, so an independent Claude reviewer); fixes once
 - [ ] 3.5 Pull request `feat/speed-up-list-apply` → `main` with the results; Fred merges
