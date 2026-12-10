@@ -111,7 +111,7 @@ Blue Book (`us-bluebook`) is loaded from its fetch records instead of an invento
 npm run load-scans -- --copies --apply --env production --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
 ```
 
-The lists of the N-th 199 records come from the records; the dry run reads no key, and `--apply` uploads nothing, checks each page's four stored digests, then writes the lists:
+The lists of the N-th 199 records come from the records; the dry run reads no key, and `--apply` uploads nothing, checks each page's four stored digests eight pages at a time, then writes the lists:
 
 ```sh
 npm run load-scans -- --env <staging|production> --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> --copies-record <copies.jsonl> --batch <N> --index <checkout> [--missing <missing.jsonl>] [--apply]

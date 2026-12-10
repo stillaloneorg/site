@@ -523,7 +523,8 @@ export async function head(client: Client, url: string) {
   if (response.status !== 200 && response.status !== 404) fail(`HEAD returned HTTP ${response.status}`);
   return { exists: response.status === 200, fingerprint: response.headers.get("x-amz-meta-sha256"), holderFingerprint: response.headers.get("x-amz-meta-holder_sha256") };
 }
-// The opening and originals checks send their HEADs eight pages at a time (speed-up-load-checks).
+// The opening and originals checks and list batch apply send their HEADs eight pages at a time
+// (speed-up-load-checks, speed-up-list-apply).
 const CHECK_CONCURRENCY = 8;
 // Runs `task` on up to eight items at once and returns the results in item order. After an error no new item
 // starts; the ones in flight finish and the first error in item order is thrown, as a one-at-a-time loop would.
@@ -627,14 +628,15 @@ async function recordLists(options: Options, rows: Row[], api: string, endpoint:
   }
   if (!options.apply) return;
   const client = heads ? await bucketClient(options, api, endpoint) : null;
-  // Inspect the entire batch before writing the first list; this mode never uploads.
-  for (const plan of plans) for (const page of plan.list.pages) {
-    if (effectivePage(plan.list, page).scan !== "shown") continue;
+  // Inspect the entire batch before writing the first list; this mode never uploads. Eight pages at a time; a
+  // differing copy throws inside its page, so the first failure in page order stops the batch, as before.
+  const shown = plans.flatMap(plan => plan.list.pages.filter(page => effectivePage(plan.list, page).scan === "shown").map(page => ({ plan, page })));
+  await inOrder(shown, async ({ plan, page }) => {
     for (const [suffix, field] of copyFields) {
       const stored = await head(client!, objectUrl(options, endpoint, plan.row.file, page.page) + suffix);
       if (!stored.exists || stored.fingerprint !== page[field]) fail(`Stored copy differs ${plan.row.file}/${pageId(page.page)}${suffix}`);
     }
-  }
+  });
   for (const plan of plans) if (plan.yaml !== plan.original) atomicList(plan);
 }
 
