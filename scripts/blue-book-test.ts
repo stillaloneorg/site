@@ -438,16 +438,18 @@ test("List apply checks all four stored digests before writing any record", asyn
   for (const record of ["100", "200"]) for (const suffix of ["", ".read", ".page", ".small"]) assert.ok(f.requests.includes("HEAD " + f.key(record) + suffix));
 });
 
-// Mutations: a pool of 1 (most is 1) or unbounded (most is 20).
-test("List apply HEADs eight pages at a time and writes the same list", async t => {
-  const keys = Array.from({ length: 20 }, (_, i) => `597821/100/${i + 1}-page.jpg`);
+// Mutations: a pool of 1 (most is 1), unbounded (most is 20) or one pool per record (most is 16).
+test("List apply HEADs eight pages at a time across records and writes the same lists", async t => {
+  const keys = Array.from({ length: 20 }, (_, i) => `597821/${i < 10 ? 100 : 200}/${i % 10 + 1}-page.jpg`);
   const f = await recordFixture(t, "staging", keys);
-  const count = holdHeads(f, keys.map((_, i) => ["", ".read", ".page", ".small"].map(suffix => f.key("100", i + 1) + suffix)));
+  const count = holdHeads(f, keys.map((_, i) => ["", ".read", ".page", ".small"].map(suffix => f.key(i < 10 ? "100" : "200", i % 10 + 1) + suffix)));
   success(await f.invoke([...f.batchArgs, "--apply"]));
   assert.equal(count.most, 8);
-  const checked = validatePageList(f.path("100"), readFileSync(join(f.checkout, f.path("100")), "utf8"), null, true, { repository: "stillaloneorg/index-staging" });
-  assert.ok(checked.ok, JSON.stringify(checked));
-  assert.deepEqual(checked.value, f.lists.get("100"));
+  for (const record of ["100", "200"]) {
+    const checked = validatePageList(f.path(record), readFileSync(join(f.checkout, f.path(record)), "utf8"), null, true, { repository: "stillaloneorg/index-staging" });
+    assert.ok(checked.ok, JSON.stringify(checked));
+    assert.deepEqual(checked.value, f.lists.get(record));
+  }
   assert.equal(f.requests.filter(r => r.startsWith("HEAD ") && r.includes("/scans/")).length, 80);
 });
 
