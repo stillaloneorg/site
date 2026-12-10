@@ -3,9 +3,11 @@ Every commit carries `Signed-off-by:`. Heavy steps run one at a time under the m
 ## 0. Review
 
 - [x] 0.1 Fable 5.2 reviews the proposal and the spec delta independently, round by round, until no blocking finding is left; the rounds go in the pull request.
-- [ ] 0.2 GPT-6.2 Astra reviews them on 15 December 2026, when Codex account C has quota again; its findings are answered in the pull request before Fred decides.
+- [x] 0.2 GPT-6.2 Astra reviews them (Codex account A, since account C is out of quota until 15 December 2026): round 6 fixed, round 7 recorded as known open findings (a build must resolve them first), round 8 with no blocking finding.
 
 ## 1. Build
+
+- [ ] 1.0 Resolve every item under "Known open findings" in the proposal, with a new review round, before any other build task.
 
 - [ ] 1.1 Write the tests for the new and changed scenarios in `test/reading-pipeline.test.ts`, with made-up lines, and record the red run against `layout-5`.
 - [ ] 1.2 Add `src/desk/layout-6.ts`, a self-contained copy of `layout-5.ts` with `rule = "layout-6"` and the moved-marks test after every item is decided, inside `compare`, so the line-pair fallback still settles nothing.
