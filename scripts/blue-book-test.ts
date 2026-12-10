@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { stringify } from "yaml";
 import { validatePageList, type PageList } from "../src/registry/validate.ts";
-import { blueBookFixture, fixture, readyDatabase, grayJp2, jpeg, originalsKey, productionToken, rgbJp2, sha256, token } from "./load-scans-fixtures.ts";
+import { blueBookFixture, fixture, holdHeads, readyDatabase, grayJp2, jpeg, originalsKey, productionToken, rgbJp2, sha256, token } from "./load-scans-fixtures.ts";
 
 const require = createRequire(import.meta.url);
 const sharp = createRequire(require.resolve("wrangler"))("sharp");
@@ -483,6 +483,24 @@ test("Originals check reconciles paged keys, prints its commit and 404s, and onl
   assert.equal(f.git(f.checkout, "status", "--porcelain"), before);
   assert.equal(readFileSync(join(f.checkout, f.path("100")), "utf8"), "invalid working-tree list\n");
   assert.equal(existsSync(f.env.FAKE_D1_CALLS!), false);
+});
+
+// Mutations: a pool of 1 (most is 1) or unbounded; apply each page's outcome when it answers.
+test("Originals check HEADs eight pages at a time, keeps 404 and fail lines in page order and fails a 503 copy", async t => {
+  const keys = Array.from({ length: 20 }, (_, i) => `597821/100/${i + 1}-page.jpg`);
+  const f = await recordFixture(t, "production", keys, [keys[5]]);
+  f.publish();
+  f.objects.get(f.key("100", 3) + ".small")!.hash = "0".repeat(64);
+  f.objects.delete(f.key("100", 9) + ".read");
+  f.failures.add(f.key("100", 4) + ".page");
+  const count = holdHeads(f, keys.map((_, i) => i === 5 ? [] : ["", ".read", ".page", ".small"].map(suffix => f.key("100", i + 1) + suffix)));
+  const result = await f.invoke(f.check);
+  assert.equal(result.code, 1, result.stdout + result.stderr);
+  assert.equal(count.most, 8);
+  assert.deepEqual(result.stdout.split("\n").filter(l => /^(404|fail) /.test(l)),
+    ["404 597821/100/6-page.jpg", "fail copy 100/p003.small", "fail copy 100/p004.page", "fail copy 100/p009.read"]);
+  assert.match(result.stdout, /^originals check: FAIL$/m);
+  assert.equal(f.requests.filter(r => r.startsWith("HEAD ") && r.includes("/scans/")).length, 76);
 });
 
 // Mutation: restore `if (/<IsTruncated>\s*true\s*<\/IsTruncated>/.test(xml) && !token)` in originalKeys.

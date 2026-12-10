@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { parse, stringify } from "yaml";
 import { effectivePage, validatePageList } from "../src/registry/validate.ts";
-import { editDatabase, file, fixture, fixturePdf, header, jpeg, listPath, objectPrefix, pageList, ready,
+import { editDatabase, file, fixture, holdHeads, fixturePdf, header, jpeg, listPath, objectPrefix, pageList, ready,
   readyDatabase, root, sha256, stencilPdf, white, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
 import { visibleDrawing } from "./load-scans.ts";
 
@@ -444,8 +444,10 @@ test("A production opening check asks for the production credential only", async
   ok(result);
   line(result, "opening check: PASS");
   assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/prod/site\n");
-  assert.deepEqual(f.requests, ["GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify",
-    "HEAD /stillalone-scans-staging", "HEAD /stillalone-scans-production", "HEAD " + f.key("shown", 1), "HEAD " + f.key("shown", 2)]);
+  // The page HEADs run at once, so they may arrive in either order.
+  assert.deepEqual(f.requests.slice(0, 3), ["GET /accounts/bce2723632624f142068cc982049c38c/tokens/verify",
+    "HEAD /stillalone-scans-staging", "HEAD /stillalone-scans-production"]);
+  assert.deepEqual(f.requests.slice(3).sort(), ["HEAD " + f.key("shown", 1), "HEAD " + f.key("shown", 2)]);
 });
 
 test("A link-only list", async t => {
@@ -949,8 +951,35 @@ test("Ready passes a cut approved collection and HEADs each shown page once", as
   line(result, "state approved");
   line(result, `cursor ${head} main ${head} equal`);
   line(result, "opening check: PASS");
-  assert.deepEqual(f.requests.filter(r => r.startsWith("HEAD ")), ["HEAD " + f.key("shown", 1), "HEAD " + f.key("shown", 2)]);
+  assert.deepEqual(f.requests.filter(r => r.startsWith("HEAD ")).sort(), ["HEAD " + f.key("shown", 1), "HEAD " + f.key("shown", 2)]);
   assert.equal(readFileSync(f.marker, "utf8"), "get stillalone/cloudflare-r2/staging/site\n");
+});
+
+// Mutations: a pool of 1 (most is 1) or unbounded (most is 20); apply each page's outcome when it answers.
+test("The opening check HEADs eight pages at a time and prints its lines in page order", async t => {
+  const f = await fixture(t);
+  readyDatabase(f, [pageList("shown", "shown", 20)]);
+  for (const page of [3, 7, 12]) f.objects.get(f.key("shown", page))!.hash = "0".repeat(64);
+  const count = holdHeads(f, Array.from({ length: 20 }, (_, i) => [f.key("shown", i + 1)]));
+  const result = await ready(f, f.inventory([{ file: "shown", pages: 20 }]));
+  assert.equal(result.code, 1, result.stderr);
+  assert.equal(count.most, 8);
+  assert.deepEqual(result.stdout.split("\n").filter(l => l.startsWith("fail ")), ["fail scan shown/p003", "fail scan shown/p007", "fail scan shown/p012"]);
+  line(result, "opening check: FAIL");
+  assert.equal(f.requests.filter(r => r.startsWith("HEAD ")).length, 20);
+});
+
+// Mutation: start the next page after an error, or catch the error as a fail line.
+test("A HEAD error in the opening check stops it while other HEADs are in flight", async t => {
+  const f = await fixture(t);
+  readyDatabase(f, [pageList("shown", "shown", 20)]);
+  holdHeads(f, Array.from({ length: 20 }, (_, i) => i === 4 ? [] : [f.key("shown", i + 1)]));
+  f.failures.add(f.key("shown", 5));
+  const result = await ready(f, f.inventory([{ file: "shown", pages: 20 }]));
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /HEAD returned HTTP 503/);
+  assert.doesNotMatch(result.stdout, /opening check:/);
+  assert.ok(f.requests.filter(r => r.startsWith("HEAD ")).length <= 8, f.requests.join("\n"));
 });
 
 test("Ready reports a missing cursor and a cursor behind fetched main", async t => {
