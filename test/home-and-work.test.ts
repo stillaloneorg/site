@@ -3415,8 +3415,8 @@ describe("Work second-read words from independent benchmark fixtures", () => {
     const tickets = await homeElements((await workRow(html, "fresh-records")).html, ".tk-strip .ticket");
     expect(tickets).toHaveLength(3);
     const sentences = [
-      "OpenAI models have already read it. For the second reading we recommend Opus 5.5 or Muse Spark 1.3.",
-      "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Spark 1.3 or Grok.",
+      "OpenAI models have already read it. For the second reading we recommend Fable 5.2 or Muse Wonder Full 1.0.",
+      "Anthropic and OpenAI models have already read it. For the second reading we recommend Muse Wonder Full 1.0 or Grok.",
       secondFallback,
     ];
     for (const [i, ticket] of tickets.entries()) {

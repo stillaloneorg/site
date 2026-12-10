@@ -26,6 +26,6 @@ TDD: tests first, red run recorded, then green. Every scenario of the two deltas
 
 ## 5. Final data
 
-- [ ] 5.1 After Fred's check: apply the checked answer key and hold-out truth, rescore every run, export, import; one data commit
+- [x] 5.1 After Fred's check: apply the checked answer key and hold-out truth, rescore every run, export, import; one data commit (scored under `layout-5`, as pull request 194 brings it to the desk)
 - [x] 5.2 Knowledge layer: `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/decisions.md`
 - [ ] 5.3 Pull request `feat/benchmark-v2` → `main`, CI green, `git ls-remote` matches the head; Fred merges
