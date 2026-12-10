@@ -147,11 +147,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 24");
-  expect(file).toContain("select(.version == 24)");
+  expect(file.split("\n")[1]).toBe("Version: 25");
+  expect(file).toContain("select(.version == 25)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(23);
-  for (const match of versions) expect(match[1]).toBe("24");
+  for (const match of versions) expect(match[1]).toBe("25");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -198,7 +198,8 @@ it("The served file names the new rule", async () => {
   expect(section7?.replace(/\s+/g, " ")).toContain("collections being prepared for cutting");
   expect(section11?.replace(/\s+/g, " ")).toContain("not open yet");
   expect(section11?.replace(/\s+/g, " ")).toContain("Cut a page without a scan or link as its own document, unless a readable neighbour shows the document continues onto it");
-  expect(section11?.replace(/\s+/g, " ")).toContain("is in the same document as the next page, even when the next page repeats the blank header of a form. A letter and the inclosures it lists stay one document. The inclosures may come before or after their letter; match a letter to its inclosures by what is written on them, such as the letter's list of inclosures, a reference, a date or a place, never by position alone, and join them only when their pages are consecutive.");
+  expect(section11?.replace(/\s+/g, " ")).toContain("is in the same document as the next page, even when the next page repeats the blank header of a form. If the next page is another item, the text goes on later in the file: end the document on the page that says it continues. A letter and the inclosures it lists stay one document. The inclosures may come before or after their letter; match a letter to its inclosures by what is written on them, such as the letter's list of inclosures, a reference, a date or a place, never by position alone, and join them only when their pages are consecutive.");
+  expect(section11?.replace(/\s+/g, " ")).toContain("A sheet filmed twice, with the same handwriting and stamps, stays in its item; a separate copy, with different marks, is its own document. When pieces of one item are interleaved with another, each consecutive run is its own document: a cut cannot join pages that are not consecutive. A routing slip or disposition form stays with what it says is attached, as a letter with its inclosures. An envelope stays with the letter it carried. A cover stays with the pages it covers; a cover not followed by its pages is its own document. A questionnaire filled in and sent back is not the blank one a letter sent as an inclosure: it joins only a letter or indorsement that forwards it, and is otherwise its own document.");
   const reply = await app.request(new Request(origin + "/desk/ask", { method: "POST" }), undefined, env);
   expect(reply.status).toBe(401);
   expect(file.split("\n")[1]).toBe("Version: " + (await reply.json<{ version: number }>()).version);
@@ -217,9 +218,9 @@ it("The file names the three dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 24 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 25 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 24");
+  expect(file.split("\n")[1]).toBe("Version: 25");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -321,7 +322,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 24");
+  expect(file.split("\n")[1]).toBe("Version: 25");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
