@@ -21,5 +21,5 @@ TDD: the tests are written first and the red run is recorded; the green run ends
 - [x] 3.1 An ordered pool of eight in `scripts/load-scans.ts`; `readyStatus` and `originalsCheck` use it; on an error no new task starts and the first error in page order is thrown
 - [x] 3.2 `node --test scripts/load-scans-test.ts`, `node --test scripts/blue-book-test.ts` and `npm run typecheck` green
 - [x] 3.3 `docs/collection-opening.md` and `README.md` updated
-- [ ] 3.4 One cross review (Codex, read-only, diff against `main`); fixes once
+- [x] 3.4 One cross review, read-only, diff against `main` (Codex account C was out of quota until 2026-12-15 and account A is not allowed, so an independent Claude reviewer did it: ready); fixes once
 - [ ] 3.5 Pull request `feat/speed-up-load-checks` → `main` with the results; Fred merges

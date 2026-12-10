@@ -485,7 +485,7 @@ test("Originals check reconciles paged keys, prints its commit and 404s, and onl
   assert.equal(existsSync(f.env.FAKE_D1_CALLS!), false);
 });
 
-// Mutations: a pool of 1 (most is 1) or unbounded; apply each page's outcome when it answers; print a 404 when its turn is not reached.
+// Mutations: a pool of 1 (most is 1) or unbounded; apply each page's outcome when it answers.
 test("Originals check HEADs eight pages at a time, keeps 404 and fail lines in page order and fails a 503 copy", async t => {
   const keys = Array.from({ length: 20 }, (_, i) => `597821/100/${i + 1}-page.jpg`);
   const f = await recordFixture(t, "production", keys, [keys[5]]);

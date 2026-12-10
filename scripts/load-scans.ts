@@ -525,9 +525,9 @@ export async function head(client: Client, url: string) {
 }
 // The opening and originals checks send their HEADs eight pages at a time (speed-up-load-checks).
 const CHECK_CONCURRENCY = 8;
-// Runs `task` on up to `limit` items at once and returns the results in item order. After an error no new item
+// Runs `task` on up to eight items at once and returns the results in item order. After an error no new item
 // starts; the ones in flight finish and the first error in item order is thrown, as a one-at-a-time loop would.
-async function inOrder<T, R>(items: T[], task: (item: T) => Promise<R>, limit = CHECK_CONCURRENCY): Promise<R[]> {
+async function inOrder<T, R>(items: T[], task: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length), errors = new Map<number, unknown>();
   let next = 0;
   async function worker() {
@@ -536,7 +536,7 @@ async function inOrder<T, R>(items: T[], task: (item: T) => Promise<R>, limit = 
       try { results[index] = await task(items[index]); } catch (error) { errors.set(index, error); }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(CHECK_CONCURRENCY, items.length) }, worker));
   if (errors.size) throw errors.get(Math.min(...errors.keys()));
   return results;
 }
