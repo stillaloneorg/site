@@ -31,6 +31,7 @@ export type Data = {
 export const models = new Map<string, [string, string]>([
   ["claude-fable-5-2", ["Fable 5.2", "Anthropic"]], ["claude-opus-5-5", ["Opus 5.5", "Anthropic"]],
   ["claude-sonnet-5-5", ["Sonnet 5.5", "Anthropic"]], ["claude-haiku-5-5", ["Haiku 5.5", "Anthropic"]],
+  ["gpt-6.3-astra", ["GPT-6.3 Astra", "OpenAI"]],
   ["gpt-6.2-astra", ["GPT-6.2 Astra", "OpenAI"]], ["gpt-6.2-sol", ["GPT-6.2 Sol", "OpenAI"]],
   ["gpt-6.1-terra", ["GPT-6.1 Terra", "OpenAI"]], ["gpt-6-luna", ["GPT-6 Luna", "OpenAI"]],
   ["grok", ["Grok", "xAI"]], ["muse-wonder-full-1.0", ["Muse Wonder Full 1.0", "Meta"]],
