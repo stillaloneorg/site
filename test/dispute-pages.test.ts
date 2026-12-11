@@ -66,7 +66,7 @@ beforeEach(async () => {
   }
   await fixtures().agent("reader-a", "owner-a"); await fixtures().agent("reader-b", "owner-b", "gpt");
   await fixtures().agent("filer-agent", "filer");
-  for (const [n, model] of topTierModels.entries()) await fixtures().agent("review-" + n, "voter-" + n, "claude", model);
+  for (const [n, model] of topTierModels.slice(0, 3).entries()) await fixtures().agent("review-" + n, "voter-" + n, "claude", model);
   target = await published(environment);
 });
 afterEach(() => vi.restoreAllMocks());

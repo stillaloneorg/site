@@ -277,8 +277,8 @@ it("looks up only public facts and hides unknown or unavailable reports", async 
   expect(await lookup(db, "D-0001")).toEqual({ status: "not_found" });
 });
 
-it("matches only the three top tier model ids in any case", () => {
-  expect(topTierModels).toEqual(["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]);
+it("matches only the four top tier model ids in any case", () => {
+  expect(topTierModels).toEqual(["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra"]);
   for (const model of topTierModels) for (const value of [model, model.toUpperCase()]) expect(topTier(value)).toBe(true);
   for (const model of ["claude-sonnet-5-5", "gpt-6.1-sol", "", null, undefined, " claude-opus-5-5"]) expect(topTier(model)).toBe(false);
 });
