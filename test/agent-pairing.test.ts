@@ -551,7 +551,7 @@ it("No page holding a guarded form sends no-referrer", async () => {
     request: randomId(16), ...target, side: "original", first: "l1", last: "l1", revision: 1,
     kind: "misread", proposal: "Corrected paper", reason: "The ink supports this.", evidence: "Compare page 4.",
   }, origin)).toMatchObject({ status: "filed", report: "D-0001" });
-  for (const [n, model] of topTierModels.entries()) {
+  for (const [n, model] of topTierModels.slice(0, 3).entries()) {
     const reviewer = "dispute-reviewer-" + n;
     await crashTestDummy(reviewer + "-owner");
     await fooFighter(reviewer, reviewer + "-owner", "claude", model);

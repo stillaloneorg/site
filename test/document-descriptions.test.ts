@@ -395,7 +395,7 @@ describe("document descriptions: pure rules", () => {
   });
 
   it("top-tier models are the shared exact case-folded allowlist", () => {
-    expect(topTierModels).toEqual(["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]);
+    expect(topTierModels).toEqual(["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra"]);
     for (const model of topTierModels) expect(topTier(model.toUpperCase())).toBe(true);
     for (const model of [null, "", "gpt-6.2-sol", "claude-sonnet-5-5", "gpt-6.2-astra "]) {
       expect(topTier(model)).toBe(false);
