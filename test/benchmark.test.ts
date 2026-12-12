@@ -774,7 +774,7 @@ it("Sorting and effort selection work without JavaScript", async () => {
       ? [fast.row, slow.row, missing.row] : [slow.row, fast.row, missing.row]);
   }
   const defaults = await served();
-  const invalid = await served("?sort=bogus&effort=max");
+  const invalid = await served("?sort=bogus&effort=bogus");
   expect(await rowIds(invalid, fullRows)).toEqual(await rowIds(defaults, fullRows));
   expect(await rowIds(invalid, kinds)).toEqual(await rowIds(defaults, kinds));
 });
