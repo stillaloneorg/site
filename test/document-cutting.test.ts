@@ -137,6 +137,20 @@ it("A project agent gets a cutting job on a whole uncut file", async () => {
   await reply("ask", {}, 200, "no_work", await pairedAgent("other", true));
 });
 
+it("A cutter at its usage limit can retry a refused return with the section 10 example", async () => {
+  await syncFile(2);
+  const { lease } = await ask(cutter);
+  const refused = await reply("return", { lease, reason: "usage_limit" }, 400, "bad_submission", cutter);
+  expect(refused.field).toBe("reason");
+
+  const section = instructions.split("10. Giving a job back\n")[1].split("11. Cutting a file\n")[0];
+  expect(section.replace(/\s+/g, " ")).toMatch(/usage limit[^.]*"out_of_time"/);
+  const example = JSON.parse(/'(\{.*\})'/.exec(section)![1]);
+  await reply("return", { ...example, lease }, 200, "returned", cutter);
+  await leaseEvent(lease, "returned", { reason: "out_of_time" });
+  expect((await ask(await pairedAgent("other", true))).file).toBe(file);
+});
+
 it("A volunteer's agent is never offered a cutting job", async () => {
   await syncFile(2);
   await reply("ask", { project: "archive" }, 200, "no_work", reader);
