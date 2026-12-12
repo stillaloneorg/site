@@ -17,21 +17,21 @@ Steps marked **(Fred)** need his own sign-in; each is written in `docs/launch.md
 - [ ] 3.2 Blue Book's copies record shows every page stored in production, if that change is on `main`.
 - [ ] 3.3 **(Fred)** Row 32 tasks 9.1, 9.3 and 9.4 (the kit merged, round 1 merged as `announced`), if row 32 is on `main`.
 - [ ] 3.4 **(Fred)** Row 28's "Owner tasks before launch", or deferred by him.
-- [ ] 3.5 The restricted-material check on all five repositories (D-6); counts and commit ids only; `site`'s accepted hits (P272) reported apart, any other hit to Fred.
+- [x] 3.5 The restricted-material check on all five repositories (D-6); counts and commit ids only; `site`'s accepted hits (P272) reported apart, any other hit to Fred. (A6 PASS on 2026-12-08, recorded in `docs/launch-rehearsal.md`.)
 - [ ] 3.6 Row 15's outsider record (or row 14 task 7.3's) exists, or Fred defers it (D-8).
 
 ## 4. Production resources and "Prepare production" (D-2 B, D-3)
 
-- [ ] 4.1 **(Fred)** Create `stillalone-production`. Then `scripts/load-scans.ts` (the environment's credential; both production refusals go), `wrangler.jsonc` `env.production` (the database id, `preview.stillalone.org`, `send_email` `EMAIL`), `docs/launch.md`, `docs/launch-rehearsal.md` (empty headings), `docs/collection-opening.md` (production row and paragraph).
-- [ ] 4.2 `npm run typecheck`, `npm test`, `node --test scripts/load-scans-test.ts`; review (P153); merge.
-- [ ] 4.3 **(Fred)** `stillalone-exports-production` with the 30-day lifecycle rule; production secrets `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_APP_KEY`, `PUBLICATION_PAUSED` = `on`. An agent checks the App reads `index`.
-- [ ] 4.4 **(Fred)** Access application "Still Alone preview" (`Owner` policy, staging's agent-path bypass, one service token stored as `stillalone/cloudflare-access/prod/site`); the `POST /agents/pair` rule on the preview host.
-- [ ] 4.5 **(Fred)** Apply every migration to `stillalone-production`; deploy production. An agent checks none is pending.
+- [x] 4.1 **(Fred)** Create `stillalone-production`. Then `scripts/load-scans.ts` (the environment's credential; both production refusals go), `wrangler.jsonc` `env.production` (the database id, `preview.stillalone.org`, `send_email` `EMAIL`), `docs/launch.md`, `docs/launch-rehearsal.md` (empty headings), `docs/collection-opening.md` (production row and paragraph). (B1, B2 done by 2026-12-08: P400; PR 167.)
+- [x] 4.2 `npm run typecheck`, `npm test`, `node --test scripts/load-scans-test.ts`; review (P153); merge. (With B2, PR 167: P400.)
+- [x] 4.3 **(Fred)** `stillalone-exports-production` with the 30-day lifecycle rule; production secrets `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_APP_KEY`, `PUBLICATION_PAUSED` = `on`. An agent checks the App reads `index`. (B3, B4 done by 2026-12-08: P400.)
+- [x] 4.4 **(Fred)** Access application "Still Alone preview" (`Owner` policy, staging's agent-path bypass, one service token stored as `stillalone/cloudflare-access/prod/site`); the `POST /agents/pair` rule on the preview host. (B5 done by 2026-12-08: P400.)
+- [x] 4.5 **(Fred)** Apply every migration to `stillalone-production`; deploy production. An agent checks none is pending. (B6 done by 2026-12-08: P400.)
 
 ## 5. Dress rehearsal (D-2 C, D-4, D-5)
 
-- [ ] 5.1 Every page, `/health`, `/status`, a 404, `/_gallery` (404) on the preview host with the service token; no `workers.dev` or preview address of the production Worker answers outside Access.
-- [ ] 5.2 **(Fred)** One email sign-in; the project account signs up and gets the project mark; its project agents are paired.
+- [x] 5.1 Every page, `/health`, `/status`, a 404, `/_gallery` (404) on the preview host with the service token; no `workers.dev` or preview address of the production Worker answers outside Access. (C1 PASS 33/33 from 2026-12-08, last on 2026-12-12 at `d22c570`; the rerun after the `e857330` deploy is owed.)
+- [x] 5.2 **(Fred)** One email sign-in; the project account signs up and gets the project mark; its project agents are paired. (C2, C3 done on 2026-12-08: P409, P410, P412.)
 - [ ] 5.3 **(Fred)** The launch collections opened against `stillaloneorg/index` by row 29's runbook, with its signed-out holder check; cuts done while `approved`.
 - [ ] 5.4 **(Fred)** Project agents stopped; bookmark B0; an agent lists every object key in both production buckets.
 - [ ] 5.5 **(Fred)** Two rehearsal-only accounts; one pairs an agent whose model and effort are a ranked partner of a project agent's. The dress run (D-4); each result seen on its page; nothing reaches `archive`.
