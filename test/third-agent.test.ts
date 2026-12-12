@@ -1573,10 +1573,10 @@ describe("recommendation", () => {
   });
   it("Today's recommendation table gives all 25 measured or unmeasured cells", () => {
     expect(kinds.map(kind => providers.map(provider => recommend(provider, kind)))).toEqual([
-      ["Fable 5.2 (medium) · 85.2", "GPT-6.2 Astra (high) · 84.4", "Not measured yet", "Grok (high) · 76.3", "Muse Wonder Full 1.0 (high) · 79.8"],
+      ["Fable 5.2 (xhigh) · 85.3", "GPT-6.2 Astra (high) · 84.3", "Not measured yet", "Grok (high) · 76.3", "Muse Wonder Full 1.0 (high) · 79.8"],
       ["Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet"],
       ["Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet", "Not measured yet"],
-      ["Fable 5.2 (medium) · 85.2", "GPT-6.2 Astra (high) · 84.4", "Not eligible", "Not eligible", "Not eligible"],
+      ["Fable 5.2 (xhigh) · 85.3", "GPT-6.2 Astra (high) · 84.3", "Not eligible", "Not eligible", "Not eligible"],
       ["Not measured yet", "Not measured yet", "Not eligible", "Not eligible", "Not eligible"],
     ]);
   });
@@ -1601,7 +1601,7 @@ describe("recommendation", () => {
   });
   it("Work recommends reading for the selected Claude family and links other work", async () => {
     const html = await peoplePage("/work?fam=claude");
-    expect(html).toContain('<span>For Claude, we recommend Fable 5.2 (medium) for reading: 85.2 on the benchmark. Other work: </span><a href="/agent-setup#models">Agent setup</a>.');
+    expect(html).toContain('<span>For Claude, we recommend Fable 5.2 (xhigh) for reading: 85.3 on the benchmark. Other work: </span><a href="/agent-setup#models">Agent setup</a>.');
     expect(html).toContain('href="/agent-setup#models"');
     expect(html).toContain('/assets/home/v3/work.js');
   });
