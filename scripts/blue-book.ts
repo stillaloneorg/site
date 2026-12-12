@@ -38,8 +38,17 @@ export async function scansClient(api: string, env: Environment): Promise<Client
   const { AwsClient } = await import("aws4fetch");
   return new AwsClient({ accessKeyId: verified.result.id, secretAccessKey: sha256(token), service: "s3", region: "auto", retries: 0 });
 }
-export async function safeFetch(fetcher: Client["fetch"], url: string, init: RequestInit) {
-  try { return await fetcher(url, init); } catch { fail("Scan service request failed"); }
+// A request that throws (a dropped connection, never an HTTP status) is tried again after each delay, so one
+// lost packet does not end an hour-long check; HTTP answers are returned as they are, on the first attempt.
+export const RETRY_DELAYS_MS = [1000, 4000];
+export async function safeFetch(fetcher: Client["fetch"], url: string, init: RequestInit, delays = RETRY_DELAYS_MS) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await fetcher(url, init); }
+    catch {
+      if (attempt >= delays.length) fail("Scan service request failed");
+      await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+    }
+  }
 }
 
 export function stagingClient(api: string) { return scansClient(api, "staging"); }
