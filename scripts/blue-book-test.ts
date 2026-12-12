@@ -286,8 +286,15 @@ test("Originals are GET only, no DELETE is sent, and credentials never reach out
   assert.equal(calls, 0);
   await client.fetch("https://unused.invalid?list-type=2", { method: "GET" });
   assert.equal(calls, 1);
-  await assert.rejects(safeFetch(async () => { throw new Error(originalsKey); }, "https://unused.invalid", {}),
+  let thrown = 0;
+  await assert.rejects(safeFetch(async () => { thrown++; throw new Error(originalsKey); }, "https://unused.invalid", {}, [0, 0]),
     { message: "Scan service request failed" });
+  assert.equal(thrown, 3);
+  let dropped = 0;
+  const answer = await safeFetch(async () => { if (++dropped < 3) throw new Error("dropped"); return new Response(null, { status: 404 }); },
+    "https://unused.invalid", {}, [0, 0]);
+  assert.equal(answer.status, 404);
+  assert.equal(dropped, 3);
   for (const secret of [token, productionToken, originalsKey, ...originalsKey.split(":"), "Authorization", "AWS4-HMAC", "X-Amz-Signature"]) {
     assert.equal((result.stdout + result.stderr + f.recordText()).includes(secret), false, secret);
   }
