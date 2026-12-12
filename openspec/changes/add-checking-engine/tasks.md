@@ -40,7 +40,7 @@
 
 - [x] 7.1 Tests: a closed batch opens one pull request after the document job; at most one science creation a tick; a science-only tick; frames uploaded at most 20 a tick; a signal batch without `source.copy: true` refused; a merge with matching blob ids publishes; a closed or changed pull request does not; a restart with an open pull request resumes; an empty batch publishes.
 - [x] 7.2 `src/science/publication.ts` with its state on `science_batches`; `archiveClient` exported with caller-supplied words and binary blobs, the document path's words unchanged (`test/git-publication.test.ts` still passes); the job name `science` in `src/desk/jobs.ts`.
-- [ ] 7.3 Verifier pull requests in `stillaloneorg/archive-staging` and `stillaloneorg/archive` (`scripts/verify-science.ts` and its fixtures). Written and tested in a clone of the archive; opening the two pull requests is an owner step.
+- [x] 7.3 Verifier pull requests in `stillaloneorg/archive-staging` and `stillaloneorg/archive` (`scripts/verify-science.ts` and its fixtures) (landed in both archives, checked 2026-12-12).
 - [x] 7.4 Dashboard words and source cell (`src/dashboard/page.tsx`, `test/dashboard.test.ts`); Rankings `openedKinds` and the unit word (`src/rankings/board.ts`, `src/rankings/page.tsx`, `test/rankings.test.ts`); Docs section (`src/pages/docs.tsx`, `test/static-pages.test.ts`); `eligiblePath` and `test/tracking.test.ts`.
 - [x] 7.5 README, `CLAUDE.md`, `AGENTS.md` and `docs/decisions.md`; `docs/checking-engine-cost.md`.
 
