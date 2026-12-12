@@ -2940,7 +2940,7 @@ describe("Work shell and shipped state", () => {
     expect(list.text).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.english);
     const more = await homeElements(list.html, "li");
     expect(more.at(-1)!.attrs.class).toBe("bmore");
-    expect(more.at(-1)!.text).toBe("+ 655 more collections in 55 countries and international bodies Open the catalogue");
+    expect(more.at(-1)!.text).toBe("+ 654 more collections in 55 countries and international bodies Open the catalogue");
     expect((await homeOne(more.at(-1)!.html, "a")).attrs.href).toBe("/archive");
     expect(await homeElements(html, ".bmore")).toHaveLength(1);
     expect(list.text).not.toContain("Not available yet");
