@@ -70,6 +70,43 @@ On the account, 2026-12-05, read-only [measured]:
 - `npx wrangler d1 info stillalone-staging --env staging`: 512 kB; in the last 24 hours 632,448 rows read and 17,957 rows written. Staging writes about 0.54 million rows a month at that rate [estimated: × 30], small beside the load's expected 29.6 million.
 - The plan's 30-day window could not be read from the account with these commands (the staging database is 4 days old); the 30 days come from the documentation for Workers Paid, the plan the design names. C9 checks B0's age against it.
 
+## Production resources (B)
+
+Read from the decision log on 2026-12-12 [read: the decision named on each line].
+
+| Step | Result | Date | Evidence |
+| --- | --- | --- | --- |
+| B1 Database | done: `stillalone-production` exists | by 2026-12-08 | P400 |
+| B2 "Prepare production" | done: production's D1 database id on `main` (PR 167, `a5c9483`) | by 2026-12-08 | P400; landed state above |
+| B3 Exports bucket | done | by 2026-12-08 | P400 |
+| B4 Secrets | done | by 2026-12-08 | P400 |
+| B5 Access and the pairing rule | done; every C1 run finds the preview host answers 302 without the service token | by 2026-12-08 | P400; C1 below |
+| B6 Migrations and the first deploy | done | by 2026-12-08 | P400 |
+| B7 First pass of 5.6 | deferred (see Deferred steps) | 2026-12-08 | P407 |
+
+## Dress rehearsal (C)
+
+**C1. Every page** [measured: the C1 check script kept with the rehearsal's records, run after each production deploy]. Each run checks the 29 pages of [`docs/launch.md`](launch.md) step C1 on the preview host with the service token, then that the preview host answers 302 without it, that `workers.dev` and the last version's preview address answer 404, and that both switches (`workers_dev`, previews) are off. `/sign-up` answers 303 to `/sign-in?signup=expired` when no sign-up is pending.
+
+| Date | `main` | Production version | Result | Evidence |
+| --- | --- | --- | --- | --- |
+| 2026-12-08 | `8868e04` | `2974394e` | PASS 33/33 | P406, `c1-run-20261208-post-deploy.txt` |
+| 2026-12-08 | `76b2bf9` | `45e72d80` | PASS 33/33 | P410, `c1-run-20261208-post-189.txt` |
+| 2026-12-08 | `d84b7e8` | `d20c3312` | PASS 33/33 | P420, `c1-run-20261208-post-190.txt` |
+| 2026-12-09 | `83fc281` | `7acf2d20` | PASS 33/33 | P456 |
+| 2026-12-10 | `7bdc986` | `d7c1317c` | PASS 33/33 | P478 |
+| 2026-12-10 | `8d66f8a` | `e9a8ecbc` | PASS 33/33 | P479 |
+| 2026-12-11 | `9cd1506` | `b10eba1c` | PASS 33/33 | `c1-run-20261211-9cd1506.txt` |
+| 2026-12-11 | `e35782b` | `46039edf` | PASS 33/33 | `c1-run-20261211-e35782b.txt` |
+| 2026-12-12 | `d22c570` | `fc6f4eb6` | PASS 33/33 (`/agents.txt` Version 26) | `c1-run-20261212-d22c570.txt` |
+| 2026-12-12 | `e857330` | `b5776543` | owed: not yet run (`/agents.txt` Version 27 served) | — |
+
+**C2. Email sign-in**: done on 2026-12-08. Fred signed in by email on the preview host; production then held one person, project 0, with one `account` event [read: P409].
+
+**C3. Project account and its agents**: done on 2026-12-08. The project account signed up on the preview host and the project mark was set on production D1 by handle, one change each to `handles` and `people`, so production held Fred's account (project 0) and the project account (project 1) [read: P410]. The first production project agent (Opus 5.5) was paired the same evening [read: P412].
+
+C4 to C9 are open on 2026-12-12: C4 blocks, C5 waits until all cutting is done (P465), then C6 to C9. S1 to S3 follow C9.
+
 ## Restore test
 
 Expectations are written before the run from `src/desk/leases.ts` and kept with the rehearsal's records, outside the repository. Results: *(at C7)*.
@@ -118,3 +155,11 @@ Stated limitation: binary blobs, blobs over 5 MiB and held material that was tra
 ## Deferred steps
 
 *(Each step Fred defers, with its row, at the cutoff.)*
+
+For the soft launch, deferred by Fred by name on 2026-12-08 [read: P407]:
+
+- **A3** Blue Book's full originals check, with a condition: each opened batch needs `originals check: PARTIAL` with zero fail lines, and the full check stays required before any original is deleted. On 2026-12-12 the PARTIAL pass with zero fail lines is recorded for batch 1 only. The full check run on 2026-12-12 failed with 63 lines (62 unlisted pages in 3 files and 1 missing small copy); no original is deleted until they are settled.
+- **A4** Contests (`add-contest-rounds`, `add-radio-pulses-kit`).
+- **A5** The rest of giving (`add-support-and-giving`): the NIGHT address, the Patreon page published at the switch, the accountant, the company tax form and the $10 test payout.
+- **A7** The outsider record, deferred earlier (Fred's answer 509a) and restated in P407.
+- **B7** The analytics privacy pass (`widen-measured-pages` task 5.6), owed before real measurement IDs at the switch.
