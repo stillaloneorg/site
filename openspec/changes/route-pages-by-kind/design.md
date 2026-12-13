@@ -25,7 +25,7 @@ Non-goals: routing any kind but `handwritten`; routing second reads or any other
 
 ### D-1. Where the kind comes from
 
-The cutter names the kind of every page in the cut send, as `"kinds"`: an object whose keys are every `holder_page` number of the file in canonical decimal (`"1"`; `"01"`, `"1.0"` and `"0"` are invalid), each page exactly once, and whose values are one of nine kinds. The wording is the decision test's, with `blank` added:
+The cutter names the kind of every page it could see in the cut send, as `"kinds"`: an object whose keys are the `holder_page` numbers, in canonical decimal (`"1"`; `"01"`, `"1.0"` and `"0"` are invalid), of exactly the pages the lease offered with a scan or a holder link, and whose values are one of nine kinds. A page offered with neither (held back, or listed without an image) gets no key and keeps `page_kind` NULL: none of the nine kinds means unknown, and `blank` asserts no content. The set is read from the lease's own `taken` event (each page's offered `scan_use`, `none` for a page without an image), so it never changes during the lease and a file that grew still answers 409 `scan_changed`. Uniqueness is that of the parsed object: `JSON.parse` keeps the last of duplicate keys, and the desk does not look for duplicates in the raw body. The wording is the decision test's, with `blank` added: The wording is the decision test's, with `blank` added:
 
 | Kind | Meaning | Benchmark group |
 | --- | --- | --- |
@@ -41,11 +41,13 @@ The cutter names the kind of every page in the cut send, as `"kinds"`: an object
 
 The benchmark group column is the mapping to `data.json`'s five kinds: `typed_letter` to typed, `form`, `handwritten` and `teletype` to themselves, the rest to other. Only `handwritten` routes; the mapping is documented, not coded.
 
-The field is optional on the wire, so an agent on an older `agents.txt` keeps cutting; section 11 asks for it on every cut. Anything other than a complete, valid object (a missing or extra page, a non-canonical key, a word outside the nine, a non-object) is 400 `bad_submission` with `field` `kinds`. `documents` is checked first, then `kinds`, before anything is written.
+The field is optional on the wire, so an agent on an older `agents.txt` keeps cutting; section 11 asks for it on every cut. Anything other than a complete, valid object (a missing key for a page offered with an image, a key for a page offered without one or outside the file, a non-canonical key, a word outside the nine, a non-object) is 400 `bad_submission` with `field` `kinds`. `documents` is checked first, then `kinds`, before anything is written.
 
 Precedence follows `send`: a lease that ended without a submission keeps its 410 `lease_expired` before any field is read. A live send and a resend of a submitted cut both check `kinds`; a valid resend compares `documents` only and answers with the first receipt, so the first send's kinds stand.
 
-A send with `kinds` replaces the file's kinds; a send without it leaves them as they are. A page never labelled stays NULL.
+A send with `kinds` replaces the file's kinds: each named page gets its kind and every other page of the file NULL. A send without it leaves them as they are. A page never labelled stays NULL.
+
+Routing coverage is lost only for pages nobody can see: a page without an image has no kind, so it never flags its document.
 
 No event keeps `kinds`: the `submitted` detail stays `{"documents": ranges}`. A kind is routing data, not needed to check a document (invariant 1), and goes into no archive file.
 
@@ -64,7 +66,7 @@ ALTER TABLE units ADD COLUMN document_handwritten INTEGER NOT NULL DEFAULT 0
 
 `document_handwritten` is 1 on every page of a document with a `handwritten` page, and 0 elsewhere. It lets the choice test the candidate unit's own row instead of walking its document's pages per candidate, which would make a skipped N-page document cost N × N rows.
 
-The cut's existing read of the file's documents (`SELECT document, min(holder_page) … GROUP BY document`) also returns each document's `handwritten` pages; it reads the same rows. The Worker takes the send's `kinds` if present, else the stored kinds, works out each new range's flag, and adds one statement to the cut's batch: `UPDATE units SET page_kind = …, document_handwritten = … FROM json_each(?)` by unit id, listing only the pages whose kind or flag changes. Every cut recomputes the flag, so a recut that regroups pages, or one that only changes kinds, leaves every flag right. No other unit column changes beyond the existing `document`.
+The cut's existing read of the file's documents (`SELECT document, min(holder_page) … GROUP BY document`) also returns every page's stored `page_kind` and `document_handwritten` (one small JSON object per document); it reads the same rows. The Worker compares them with the new values, so any change, such as `form` to `table`, is written. It takes the send's `kinds` if present, else the stored kinds, works out each new range's flag, and adds one statement to the cut's batch: `UPDATE units SET page_kind = …, document_handwritten = … FROM json_each(?)` by unit id, listing only the pages whose kind or flag changes. Every cut recomputes the flag, so a recut that regroups pages, or one that only changes kinds, leaves every flag right. No other unit column changes beyond the existing `document`.
 
 No index: the skip tests a column of the row the walk already reads.
 

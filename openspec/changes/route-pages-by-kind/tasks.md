@@ -9,7 +9,7 @@ Every commit carries `Signed-off-by:`. The build starts after the soft launch (t
 
 - [ ] 2.1 `migrations/0025_page_kinds.sql` (the next free number): `units.page_kind` and `units.document_handwritten` with their checks (design D-2). Apply to staging before the merge.
 - [ ] 2.2 `src/desk/routes.ts` and `send` in `src/desk/leases.ts` pass the body's `kinds` to `sendCut`, after `send`'s existing 410 check.
-- [ ] 2.3 `src/desk/cutting.ts`: validate `kinds` (every page once, canonical keys, the nine kinds) after `documents` on a live send and on a submitted resend (400 `bad_submission`, `field` `kinds`); the existing read of the file's documents also returns their `handwritten` pages; one `UPDATE units` from `json_each` in the cut's batch for the pages whose kind or flag changes; `submitted` detail unchanged; a resend compares `documents` only (design D-1, D-2).
+- [ ] 2.3 `src/desk/cutting.ts`: validate `kinds` against the lease's `taken` pages (exactly the pages offered with a scan or a holder link, canonical keys, the nine kinds) after `documents` on a live send and on a submitted resend (400 `bad_submission`, `field` `kinds`); the existing read of the file's documents also returns every page's stored `page_kind` and `document_handwritten`; one `UPDATE units` from `json_each` in the cut's batch for the pages whose kind or flag changes; `submitted` detail unchanged; a resend compares `documents` only (design D-1, D-2).
 
 ## 3. Routing
 
@@ -24,7 +24,7 @@ Every commit carries `Signed-off-by:`. The build starts after the soft launch (t
 
 ## 5. Words
 
-- [ ] 5.1 `src/agents/agents.txt`: section 11 (the nine kinds, one line each, and "send the kind of every page or leave the field out"), section 6's `bad_submission` line, and the version raise from 27 to 28 (the header, the pairing command's check, every versioned JSON example).
+- [ ] 5.1 `src/agents/agents.txt`: section 11 (the nine kinds, one line each, "Name the kind of every page you were given an image or link for; never guess a page you could not see; or leave the field out.", a fully readable example and one line on page 3 without an image), section 6's `bad_submission` line, and the version raise from 27 to 28 (the header, the pairing command's check, every versioned JSON example).
 - [ ] 5.2 `CLAUDE.md` and `AGENTS.md`: "Where things live" rows for `handwrittenBar` and the migration, and in State one line: "A cutter names the kind of every page; an agent whose model's mean handwriting score is under 52 gets first reads without a handwritten page before one with, and a handwritten document may wait while such work keeps coming." README if it describes the cut send; one row in `docs/decisions.md`.
 
 ## 6. Review
