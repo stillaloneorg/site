@@ -526,6 +526,9 @@ export async function head(client: Client, url: string) {
 // The opening and originals checks and list batch apply send their HEADs eight pages at a time
 // (speed-up-load-checks, speed-up-list-apply).
 const CHECK_CONCURRENCY = 8;
+// The originals check reads a copy that failed once more, 5 s later, before it counts: in each full Blue Book check
+// (runs 3 to 5, 13 Dec) R2 failed a few of ~515,000 HEADs, on different pages each run, and those pages read clean after.
+const COPY_RECHECK_MS = 5000;
 // Runs `task` on up to eight items at once and returns the results in item order. After an error no new item
 // starts; the ones in flight finish and the first error in item order is thrown, as a one-at-a-time loop would.
 async function inOrder<T, R>(items: T[], task: (item: T) => Promise<R>): Promise<R[]> {
@@ -737,13 +740,19 @@ async function originalsCheck(options: Options, main: string, api: string, endpo
     if (entry.holder_sha256 !== original.sha256) failure("holder-digest", name);
     for (const [suffix, field] of copyFields) {
       if (!entry[field]) { failure("digest", name + suffix); continue; }
-      try {
-        const stored = await head(scans, objectUrl(options, endpoint, page.record, page.position) + suffix);
-        if (!stored.exists || stored.fingerprint !== entry[field] || stored.holderFingerprint !== original.sha256) failure("copy", name + suffix);
-      } catch (error) {
-        if (!(error instanceof LoaderError)) throw error;
-        failure("copy", name + suffix);
-      }
+      const url = objectUrl(options, endpoint, page.record, page.position) + suffix;
+      const stored = async () => {
+        try {
+          const found = await head(scans, url);
+          return found.exists && found.fingerprint === entry[field] && found.holderFingerprint === original.sha256;
+        } catch (error) {
+          if (!(error instanceof LoaderError)) throw error;
+          return false;
+        }
+      };
+      if (await stored()) continue;
+      await new Promise(resolve => setTimeout(resolve, COPY_RECHECK_MS));
+      if (!await stored()) failure("copy", name + suffix);
     }
     return { missing: false, found };
   });
