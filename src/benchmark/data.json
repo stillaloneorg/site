@@ -4,7 +4,7 @@
   "sources": [
     {
       "name": "scoreboard.json",
-      "sha256": "c4d1dc25f927b1a77a98a766ffa2158a8e1bf20d4d0df1d658f8a9ae0f67ab25"
+      "sha256": "6e6c448569d088097a6f2001c60d23e4bd229251f3efedacf81148a4ca9fa833"
     }
   ],
   "pages_scored": 68,
@@ -108,8 +108,8 @@
       "runs": 3,
       "combined": 84.72,
       "combined_ci95": [
-        80.91,
-        87.76
+        81.04,
+        87.87
       ],
       "combined_min": 84.07,
       "combined_max": 84.83,
@@ -198,8 +198,8 @@
       "runs": 3,
       "combined": 85.34,
       "combined_ci95": [
-        81.95,
-        88.41
+        82,
+        88.37
       ],
       "combined_min": 85.19,
       "combined_max": 85.45,
@@ -333,7 +333,7 @@
       "runs": 3,
       "combined": 75.98,
       "combined_ci95": [
-        71.93,
+        72.07,
         79.04
       ],
       "combined_min": 74.79,
@@ -423,8 +423,8 @@
       "runs": 3,
       "combined": 74.68,
       "combined_ci95": [
-        70.93,
-        78.07
+        70.91,
+        78.26
       ],
       "combined_min": 73.38,
       "combined_max": 75.95,
@@ -558,8 +558,8 @@
       "runs": 3,
       "combined": 82.38,
       "combined_ci95": [
-        78.57,
-        85.74
+        78.51,
+        85.72
       ],
       "combined_min": 82.02,
       "combined_max": 82.41,
@@ -648,8 +648,8 @@
       "runs": 3,
       "combined": 84.15,
       "combined_ci95": [
-        81.16,
-        86.86
+        81.28,
+        86.98
       ],
       "combined_min": 83.86,
       "combined_max": 84.51,
@@ -783,8 +783,8 @@
       "runs": 3,
       "combined": 81.69,
       "combined_ci95": [
-        78.12,
-        84.98
+        77.77,
+        84.92
       ],
       "combined_min": 80.79,
       "combined_max": 81.94,
@@ -873,8 +873,8 @@
       "runs": 3,
       "combined": 79.05,
       "combined_ci95": [
-        75.59,
-        82.43
+        75.45,
+        82.68
       ],
       "combined_min": 78.66,
       "combined_max": 79.85,
@@ -919,7 +919,7 @@
       "combined": 69.12,
       "combined_ci95": [
         65.36,
-        71.99
+        72.11
       ],
       "combined_min": 67.28,
       "combined_max": 69.77,
@@ -964,7 +964,7 @@
       "combined": 67.24,
       "combined_ci95": [
         63.55,
-        71.83
+        71.61
       ],
       "combined_min": 65.29,
       "combined_max": 70.78,
@@ -1008,8 +1008,8 @@
       "runs": 3,
       "combined": 70.39,
       "combined_ci95": [
-        65.68,
-        72.98
+        65.82,
+        73.12
       ],
       "combined_min": 67.53,
       "combined_max": 70.71,
@@ -1053,8 +1053,8 @@
       "runs": 3,
       "combined": 67.5,
       "combined_ci95": [
-        63.29,
-        71.87
+        63.38,
+        72.01
       ],
       "combined_min": 67.5,
       "combined_max": 67.86,
@@ -1098,8 +1098,8 @@
       "runs": 3,
       "combined": 69.45,
       "combined_ci95": [
-        65.66,
-        73.41
+        65.73,
+        73.1
       ],
       "combined_min": 69.38,
       "combined_max": 69.7,
@@ -1143,8 +1143,8 @@
       "runs": 3,
       "combined": 79.88,
       "combined_ci95": [
-        76.61,
-        83.02
+        76.79,
+        82.98
       ],
       "combined_min": 79.38,
       "combined_max": 80.5,
@@ -1188,8 +1188,8 @@
       "runs": 3,
       "combined": 79.67,
       "combined_ci95": [
-        76.63,
-        83.16
+        76.82,
+        83.19
       ],
       "combined_min": 79.67,
       "combined_max": 80.75,
@@ -1233,8 +1233,8 @@
       "runs": 3,
       "combined": 79.67,
       "combined_ci95": [
-        75.88,
-        83.37
+        75.75,
+        83.35
       ],
       "combined_min": 79.41,
       "combined_max": 79.7,
@@ -1278,8 +1278,8 @@
       "runs": 3,
       "combined": 79.78,
       "combined_ci95": [
-        76.31,
-        82.81
+        76.42,
+        82.76
       ],
       "combined_min": 79.52,
       "combined_max": 79.85,
@@ -1323,8 +1323,8 @@
       "runs": 3,
       "combined": 80.28,
       "combined_ci95": [
-        76.47,
-        83.2
+        76.49,
+        83.26
       ],
       "combined_min": 79.31,
       "combined_max": 80.39,
@@ -1368,8 +1368,8 @@
       "runs": 3,
       "combined": 79.63,
       "combined_ci95": [
-        76.27,
-        82.74
+        76.56,
+        82.83
       ],
       "combined_min": 79.23,
       "combined_max": 80.28,
@@ -1728,8 +1728,8 @@
       "runs": 3,
       "combined": 81.04,
       "combined_ci95": [
-        77.84,
-        84.89
+        78.02,
+        84.59
       ],
       "combined_min": 81,
       "combined_max": 81.73,
@@ -1773,8 +1773,8 @@
       "runs": 3,
       "combined": 81.29,
       "combined_ci95": [
-        77.82,
-        85
+        77.9,
+        85.01
       ],
       "combined_min": 80.97,
       "combined_max": 81.87,
@@ -1818,8 +1818,8 @@
       "runs": 3,
       "combined": 81.47,
       "combined_ci95": [
-        77.95,
-        84.84
+        77.91,
+        84.69
       ],
       "combined_min": 81.08,
       "combined_max": 81.65,
@@ -2673,8 +2673,8 @@
       "runs": 3,
       "combined": 76.74,
       "combined_ci95": [
-        73.77,
-        79.91
+        73.85,
+        80.08
       ],
       "combined_min": 76.74,
       "combined_max": 77.65,
@@ -2853,8 +2853,8 @@
       "runs": 3,
       "combined": 79.6,
       "combined_ci95": [
-        76.18,
-        82.99
+        76.25,
+        82.96
       ],
       "combined_min": 79.23,
       "combined_max": 79.99,
