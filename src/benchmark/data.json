@@ -4,12 +4,12 @@
   "sources": [
     {
       "name": "scoreboard.json",
-      "sha256": "04eefe755ab48357a87d3f311ef65a0b47fb4ed999a8bfd0193bf75ab2e16a08"
+      "sha256": "c4d1dc25f927b1a77a98a766ffa2158a8e1bf20d4d0df1d658f8a9ae0f67ab25"
     }
   ],
   "pages_scored": 68,
   "documents_scored": 32,
-  "written": "2026-12-12",
+  "written": "2026-12-13",
   "rows": [
     {
       "row": "project/claude-fable-5-2/high",
@@ -102,6 +102,51 @@
       ]
     },
     {
+      "row": "project/claude-fable-5-2/max",
+      "model": "claude-fable-5-2",
+      "effort": "max",
+      "runs": 3,
+      "combined": 84.72,
+      "combined_ci95": [
+        80.91,
+        87.76
+      ],
+      "combined_min": 84.07,
+      "combined_max": 84.83,
+      "kinds": {
+        "form": 85.55,
+        "typed": 81.87,
+        "teletype": 84.89,
+        "handwritten": 69.27,
+        "other": 89.86
+      },
+      "errors": {
+        "words": 6.75,
+        "punctuation": 4.43,
+        "omitted": 2.43,
+        "added": 1.84
+      },
+      "minutes_per_page_median": 3.72,
+      "usd_reported_per_run": 96.57,
+      "per_run": [
+        {
+          "run": 1,
+          "combined": 84.07,
+          "complete": true
+        },
+        {
+          "run": 2,
+          "combined": 84.83,
+          "complete": true
+        },
+        {
+          "run": 3,
+          "combined": 84.72,
+          "complete": true
+        }
+      ]
+    },
+    {
       "row": "project/claude-fable-5-2/medium",
       "model": "claude-fable-5-2",
       "effort": "medium",
@@ -153,8 +198,8 @@
       "runs": 3,
       "combined": 85.34,
       "combined_ci95": [
-        82,
-        88.37
+        81.95,
+        88.41
       ],
       "combined_min": 85.19,
       "combined_max": 85.45,
@@ -282,6 +327,51 @@
       ]
     },
     {
+      "row": "project/claude-haiku-5-5/max",
+      "model": "claude-haiku-5-5",
+      "effort": "max",
+      "runs": 3,
+      "combined": 75.98,
+      "combined_ci95": [
+        71.93,
+        79.04
+      ],
+      "combined_min": 74.79,
+      "combined_max": 76.02,
+      "kinds": {
+        "form": 78.1,
+        "typed": 75.9,
+        "teletype": 68.5,
+        "handwritten": 45.83,
+        "other": 80.16
+      },
+      "errors": {
+        "words": 13.98,
+        "punctuation": 5.67,
+        "omitted": 2.73,
+        "added": 2.02
+      },
+      "minutes_per_page_median": 2.87,
+      "usd_reported_per_run": 1.6,
+      "per_run": [
+        {
+          "run": 1,
+          "combined": 75.98,
+          "complete": true
+        },
+        {
+          "run": 2,
+          "combined": 74.79,
+          "complete": true
+        },
+        {
+          "run": 3,
+          "combined": 76.02,
+          "complete": true
+        }
+      ]
+    },
+    {
       "row": "project/claude-haiku-5-5/medium",
       "model": "claude-haiku-5-5",
       "effort": "medium",
@@ -333,8 +423,8 @@
       "runs": 3,
       "combined": 74.68,
       "combined_ci95": [
-        70.91,
-        78.26
+        70.93,
+        78.07
       ],
       "combined_min": 73.38,
       "combined_max": 75.95,
@@ -462,6 +552,51 @@
       ]
     },
     {
+      "row": "project/claude-opus-5-5/max",
+      "model": "claude-opus-5-5",
+      "effort": "max",
+      "runs": 3,
+      "combined": 82.38,
+      "combined_ci95": [
+        78.57,
+        85.74
+      ],
+      "combined_min": 82.02,
+      "combined_max": 82.41,
+      "kinds": {
+        "form": 83.44,
+        "typed": 81.87,
+        "teletype": 79.8,
+        "handwritten": 65.36,
+        "other": 85.71
+      },
+      "errors": {
+        "words": 7.62,
+        "punctuation": 5.6,
+        "omitted": 2.43,
+        "added": 2.08
+      },
+      "minutes_per_page_median": 4.58,
+      "usd_reported_per_run": 57.37,
+      "per_run": [
+        {
+          "run": 1,
+          "combined": 82.38,
+          "complete": true
+        },
+        {
+          "run": 2,
+          "combined": 82.02,
+          "complete": true
+        },
+        {
+          "run": 3,
+          "combined": 82.41,
+          "complete": true
+        }
+      ]
+    },
+    {
       "row": "project/claude-opus-5-5/medium",
       "model": "claude-opus-5-5",
       "effort": "medium",
@@ -513,8 +648,8 @@
       "runs": 3,
       "combined": 84.15,
       "combined_ci95": [
-        81.28,
-        86.98
+        81.16,
+        86.86
       ],
       "combined_min": 83.86,
       "combined_max": 84.51,
@@ -642,6 +777,51 @@
       ]
     },
     {
+      "row": "project/claude-sonnet-5-5/max",
+      "model": "claude-sonnet-5-5",
+      "effort": "max",
+      "runs": 3,
+      "combined": 81.69,
+      "combined_ci95": [
+        78.12,
+        84.98
+      ],
+      "combined_min": 80.79,
+      "combined_max": 81.94,
+      "kinds": {
+        "form": 81.86,
+        "typed": 81.93,
+        "teletype": 79.24,
+        "handwritten": 62.24,
+        "other": 87.21
+      },
+      "errors": {
+        "words": 8.33,
+        "punctuation": 5.47,
+        "omitted": 2.96,
+        "added": 1.77
+      },
+      "minutes_per_page_median": 6.32,
+      "usd_reported_per_run": 43.74,
+      "per_run": [
+        {
+          "run": 1,
+          "combined": 80.79,
+          "complete": true
+        },
+        {
+          "run": 2,
+          "combined": 81.69,
+          "complete": true
+        },
+        {
+          "run": 3,
+          "combined": 81.94,
+          "complete": true
+        }
+      ]
+    },
+    {
       "row": "project/claude-sonnet-5-5/medium",
       "model": "claude-sonnet-5-5",
       "effort": "medium",
@@ -693,8 +873,8 @@
       "runs": 3,
       "combined": 79.05,
       "combined_ci95": [
-        75.45,
-        82.68
+        75.59,
+        82.43
       ],
       "combined_min": 78.66,
       "combined_max": 79.85,
@@ -739,7 +919,7 @@
       "combined": 69.12,
       "combined_ci95": [
         65.36,
-        72.11
+        71.99
       ],
       "combined_min": 67.28,
       "combined_max": 69.77,
@@ -784,7 +964,7 @@
       "combined": 67.24,
       "combined_ci95": [
         63.55,
-        71.61
+        71.83
       ],
       "combined_min": 65.29,
       "combined_max": 70.78,
@@ -828,8 +1008,8 @@
       "runs": 3,
       "combined": 70.39,
       "combined_ci95": [
-        65.82,
-        73.12
+        65.68,
+        72.98
       ],
       "combined_min": 67.53,
       "combined_max": 70.71,
@@ -873,8 +1053,8 @@
       "runs": 3,
       "combined": 67.5,
       "combined_ci95": [
-        63.38,
-        72.01
+        63.29,
+        71.87
       ],
       "combined_min": 67.5,
       "combined_max": 67.86,
@@ -918,8 +1098,8 @@
       "runs": 3,
       "combined": 69.45,
       "combined_ci95": [
-        65.73,
-        73.1
+        65.66,
+        73.41
       ],
       "combined_min": 69.38,
       "combined_max": 69.7,
@@ -963,8 +1143,8 @@
       "runs": 3,
       "combined": 79.88,
       "combined_ci95": [
-        76.79,
-        82.98
+        76.61,
+        83.02
       ],
       "combined_min": 79.38,
       "combined_max": 80.5,
@@ -1008,8 +1188,8 @@
       "runs": 3,
       "combined": 79.67,
       "combined_ci95": [
-        76.82,
-        83.19
+        76.63,
+        83.16
       ],
       "combined_min": 79.67,
       "combined_max": 80.75,
@@ -1053,8 +1233,8 @@
       "runs": 3,
       "combined": 79.67,
       "combined_ci95": [
-        75.75,
-        83.35
+        75.88,
+        83.37
       ],
       "combined_min": 79.41,
       "combined_max": 79.7,
@@ -1098,8 +1278,8 @@
       "runs": 3,
       "combined": 79.78,
       "combined_ci95": [
-        76.42,
-        82.76
+        76.31,
+        82.81
       ],
       "combined_min": 79.52,
       "combined_max": 79.85,
@@ -1143,8 +1323,8 @@
       "runs": 3,
       "combined": 80.28,
       "combined_ci95": [
-        76.49,
-        83.26
+        76.47,
+        83.2
       ],
       "combined_min": 79.31,
       "combined_max": 80.39,
@@ -1188,8 +1368,8 @@
       "runs": 3,
       "combined": 79.63,
       "combined_ci95": [
-        76.56,
-        82.83
+        76.27,
+        82.74
       ],
       "combined_min": 79.23,
       "combined_max": 80.28,
@@ -1548,8 +1728,8 @@
       "runs": 3,
       "combined": 81.04,
       "combined_ci95": [
-        78.02,
-        84.59
+        77.84,
+        84.89
       ],
       "combined_min": 81,
       "combined_max": 81.73,
@@ -1593,8 +1773,8 @@
       "runs": 3,
       "combined": 81.29,
       "combined_ci95": [
-        77.9,
-        85.01
+        77.82,
+        85
       ],
       "combined_min": 80.97,
       "combined_max": 81.87,
@@ -1638,8 +1818,8 @@
       "runs": 3,
       "combined": 81.47,
       "combined_ci95": [
-        77.91,
-        84.69
+        77.95,
+        84.84
       ],
       "combined_min": 81.08,
       "combined_max": 81.65,
@@ -2493,8 +2673,8 @@
       "runs": 3,
       "combined": 76.74,
       "combined_ci95": [
-        73.85,
-        80.08
+        73.77,
+        79.91
       ],
       "combined_min": 76.74,
       "combined_max": 77.65,
@@ -2673,8 +2853,8 @@
       "runs": 3,
       "combined": 79.6,
       "combined_ci95": [
-        76.25,
-        82.96
+        76.18,
+        82.99
       ],
       "combined_min": 79.23,
       "combined_max": 79.99,
@@ -4997,6 +5177,1150 @@
         "wrong": [
           8.92,
           10.02
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6-luna/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 12.26,
+        "wrong": 8.13,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.46,
+        "wrong": 8.67
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.88,
+          13.07
+        ],
+        "wrong": [
+          8.04,
+          9.39
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6-luna/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 13.4,
+        "wrong": 8.45,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.15,
+        "wrong": 8.31
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.07,
+          13.4
+        ],
+        "wrong": [
+          7.75,
+          8.63
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6-luna/max",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 12.08,
+        "wrong": 8.99,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.63,
+        "wrong": 8.97
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.96,
+          12.28
+        ],
+        "wrong": [
+          8.7,
+          9.17
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6-luna/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 11.68,
+        "wrong": 8.31,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.49,
+        "wrong": 8.04
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.03,
+          11.72
+        ],
+        "wrong": [
+          7.73,
+          8.31
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6-luna/xhigh",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 11.79,
+        "wrong": 9.03,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.97,
+        "wrong": 8.95
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.38,
+          12.3
+        ],
+        "wrong": [
+          8.49,
+          9.19
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.1-terra/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.2,
+        "wrong": 10.17,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.25,
+        "wrong": 9.57
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.95,
+          8.76
+        ],
+        "wrong": [
+          8.97,
+          10.17
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.1-terra/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.66,
+        "wrong": 10.33,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.07,
+        "wrong": 9.44
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.58,
+          8.5
+        ],
+        "wrong": [
+          8.65,
+          10.33
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.1-terra/max",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.41,
+        "wrong": 9.66,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.19,
+        "wrong": 9.6
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.76,
+          8.56
+        ],
+        "wrong": [
+          9.35,
+          9.82
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.1-terra/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.96,
+        "wrong": 10.02,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.38,
+        "wrong": 9.58
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.96,
+          8.76
+        ],
+        "wrong": [
+          9.03,
+          10.2
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.1-terra/ultra",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.27,
+        "wrong": 9.48,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.06,
+        "wrong": 9.63
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.49,
+          8.6
+        ],
+        "wrong": [
+          9.01,
+          10.49
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.1-terra/xhigh",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.23,
+        "wrong": 10.09,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.09,
+        "wrong": 9.78
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.67,
+          8.78
+        ],
+        "wrong": [
+          9.26,
+          10.35
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-astra/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 6.77,
+        "wrong": 9.06,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 6.67,
+        "wrong": 8.92
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.16,
+          7.3
+        ],
+        "wrong": [
+          8.52,
+          9.25
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-astra/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.15,
+        "wrong": 9.43,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.23,
+        "wrong": 8.88
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.92,
+          7.46
+        ],
+        "wrong": [
+          8.47,
+          9.43
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-astra/max",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.26,
+        "wrong": 9.06,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.43,
+        "wrong": 8.92
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.01,
+          8.05
+        ],
+        "wrong": [
+          8.47,
+          9.37
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-astra/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.19,
+        "wrong": 8.76,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.01,
+        "wrong": 8.97
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.59,
+          7.35
+        ],
+        "wrong": [
+          8.69,
+          9.37
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-astra/ultra",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 6.74,
+        "wrong": 9.17,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7,
+        "wrong": 8.82
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.72,
+          7.69
+        ],
+        "wrong": [
+          8.34,
+          9.17
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-astra/xhigh",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 6.72,
+        "wrong": 8.97,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 6.72,
+        "wrong": 8.84
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.48,
+          6.9
+        ],
+        "wrong": [
+          8.5,
+          9.08
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-sol/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.24,
+        "wrong": 9.26,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.57,
+        "wrong": 9.06
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.95,
+          8.41
+        ],
+        "wrong": [
+          8.65,
+          9.46
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-sol/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.19,
+        "wrong": 10.51,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.59,
+        "wrong": 9.63
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.11,
+          8.32
+        ],
+        "wrong": [
+          9.14,
+          10.51
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-sol/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.22,
+        "wrong": 10.17,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.48,
+        "wrong": 9.66
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.01,
+          8.16
+        ],
+        "wrong": [
+          9.41,
+          10.17
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.2-sol/xhigh",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.19,
+        "wrong": 9.61,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.2,
+        "wrong": 9.66
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.72,
+          7.96
+        ],
+        "wrong": [
+          9.23,
+          10.22
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.3-astra/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 6.19,
+        "wrong": 9.55,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 6.63,
+        "wrong": 9.18
+      },
+      "range_over_run_pairs": {
+        "person": [
+          5.81,
+          7.2
+        ],
+        "wrong": [
+          8.65,
+          9.55
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.3-astra/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.19,
+        "wrong": 9.5,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.11,
+        "wrong": 9.46
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.28,
+          7.76
+        ],
+        "wrong": [
+          9.03,
+          9.88
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.3-astra/max",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 6.97,
+        "wrong": 9.71,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.07,
+        "wrong": 9.34
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.66,
+          7.71
+        ],
+        "wrong": [
+          8.9,
+          9.71
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.3-astra/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 7.3,
+        "wrong": 9.68,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.19,
+        "wrong": 9.41
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.64,
+          7.87
+        ],
+        "wrong": [
+          8.96,
+          10
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.3-astra/ultra",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 6.3,
+        "wrong": 9.46,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 6.74,
+        "wrong": 9.25
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.14,
+          7.49
+        ],
+        "wrong": [
+          8.85,
+          9.46
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/gpt-6.3-astra/xhigh",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 6.34,
+        "wrong": 9.86,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 6.8,
+        "wrong": 9.41
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.3,
+          7.37
+        ],
+        "wrong": [
+          9.06,
+          9.86
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/grok/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 10.27,
+        "wrong": 8.65,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.21,
+        "wrong": 8.53
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.7,
+          11.05
+        ],
+        "wrong": [
+          8.27,
+          8.87
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/grok/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 10.36,
+        "wrong": 8.76,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.2,
+        "wrong": 8.94
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.82,
+          10.47
+        ],
+        "wrong": [
+          8.6,
+          9.44
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/grok/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 10.44,
+        "wrong": 9.14,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.54,
+        "wrong": 8.64
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.04,
+          11.05
+        ],
+        "wrong": [
+          8.04,
+          9.14
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-ember-1.1/default",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 9.19,
+        "wrong": 8.85,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.08,
+        "wrong": 8.96
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.27,
+          9.7
+        ],
+        "wrong": [
+          8.63,
+          9.53
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-ember-1.1/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 9.91,
+        "wrong": 8.5,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.31,
+        "wrong": 8.69
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.85,
+          9.91
+        ],
+        "wrong": [
+          8.4,
+          8.96
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-ember-1.1/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 9.61,
+        "wrong": 9.05,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.61,
+        "wrong": 8.71
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.1,
+          10.53
+        ],
+        "wrong": [
+          8.41,
+          9.05
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-ember-1.1/max",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.94,
+        "wrong": 8.85,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.9,
+        "wrong": 8.86
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.63,
+          9.34
+        ],
+        "wrong": [
+          8.58,
+          9.06
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-ember-1.1/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 10.36,
+        "wrong": 8.9,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.68,
+        "wrong": 8.89
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.99,
+          10.36
+        ],
+        "wrong": [
+          8.61,
+          9.26
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-ember-1.1/xhigh",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 9.46,
+        "wrong": 8.72,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.24,
+        "wrong": 8.97
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.99,
+          9.64
+        ],
+        "wrong": [
+          8.7,
+          9.55
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-spark-1.3/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 9.41,
+        "wrong": 8.78,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.19,
+        "wrong": 9.23
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.79,
+          9.57
+        ],
+        "wrong": [
+          8.78,
+          9.61
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-spark-1.3/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 9.05,
+        "wrong": 9.73,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.19,
+        "wrong": 9.37
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.78,
+          9.88
+        ],
+        "wrong": [
+          8.92,
+          9.73
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-spark-1.3/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 9.41,
+        "wrong": 9.1,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.24,
+        "wrong": 9.16
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.63,
+          9.93
+        ],
+        "wrong": [
+          8.92,
+          9.71
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-spark-1.3/xhigh",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 9.3,
+        "wrong": 9.19,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.8,
+        "wrong": 9.2
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.3,
+          10.33
+        ],
+        "wrong": [
+          8.7,
+          9.64
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-wonder-full-1.0/high",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.49,
+        "wrong": 8.92,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.44,
+        "wrong": 8.92
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.8,
+          9.12
+        ],
+        "wrong": [
+          8.43,
+          9.35
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-wonder-full-1.0/low",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.32,
+        "wrong": 9.44,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.34,
+        "wrong": 9.03
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8,
+          8.87
+        ],
+        "wrong": [
+          8.72,
+          9.44
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-wonder-full-1.0/medium",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.79,
+        "wrong": 9.19,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.47,
+        "wrong": 9.11
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.78,
+          8.96
+        ],
+        "wrong": [
+          8.58,
+          9.59
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-fable-5-2/max",
+      "b": "project/muse-wonder-full-1.0/xhigh",
+      "third": "claude-opus-5-5",
+      "run1": {
+        "person": 8.11,
+        "wrong": 8.97,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.44,
+        "wrong": 8.82
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.11,
+          8.81
+        ],
+        "wrong": [
+          8.29,
+          9.17
         ]
       },
       "run_pairs": 9
@@ -9578,6 +10902,1150 @@
       "run_pairs": 9
     },
     {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6-luna/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 16.59,
+        "wrong": 8.5,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 16.36,
+        "wrong": 9.42
+      },
+      "range_over_run_pairs": {
+        "person": [
+          15.98,
+          16.65
+        ],
+        "wrong": [
+          8.5,
+          10.6
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6-luna/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 16.56,
+        "wrong": 8.81,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 15.95,
+        "wrong": 8.71
+      },
+      "range_over_run_pairs": {
+        "person": [
+          14.43,
+          17.03
+        ],
+        "wrong": [
+          7.75,
+          9.75
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6-luna/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 16.78,
+        "wrong": 9.91,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 15.41,
+        "wrong": 10.05
+      },
+      "range_over_run_pairs": {
+        "person": [
+          14.61,
+          16.78
+        ],
+        "wrong": [
+          9.52,
+          10.49
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6-luna/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 16.65,
+        "wrong": 8.65,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 15.82,
+        "wrong": 8.92
+      },
+      "range_over_run_pairs": {
+        "person": [
+          15.47,
+          16.65
+        ],
+        "wrong": [
+          8.36,
+          9.46
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6-luna/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 15.38,
+        "wrong": 10.31,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 15.7,
+        "wrong": 10.31
+      },
+      "range_over_run_pairs": {
+        "person": [
+          15.29,
+          16.12
+        ],
+        "wrong": [
+          9.88,
+          10.83
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.1-terra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.51,
+        "wrong": 9.79,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.59,
+        "wrong": 9.91
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.71,
+          12.51
+        ],
+        "wrong": [
+          9.59,
+          10.4
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.1-terra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.53,
+        "wrong": 9.43,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.39,
+        "wrong": 9.33
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.52,
+          13.04
+        ],
+        "wrong": [
+          9.01,
+          9.68
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.1-terra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.52,
+        "wrong": 10.08,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.52,
+        "wrong": 10.34
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.2,
+          12.13
+        ],
+        "wrong": [
+          9.88,
+          11.12
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.1-terra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.44,
+        "wrong": 9.39,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.23,
+        "wrong": 9.71
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.34,
+          12.75
+        ],
+        "wrong": [
+          9.37,
+          10.18
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.1-terra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.44,
+        "wrong": 9.71,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.1,
+        "wrong": 9.92
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.74,
+          12.48
+        ],
+        "wrong": [
+          9.55,
+          10.55
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.1-terra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.48,
+        "wrong": 9.9,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.91,
+        "wrong": 10.04
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.23,
+          12.64
+        ],
+        "wrong": [
+          9.84,
+          10.4
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-astra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.44,
+        "wrong": 8.96,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.29,
+        "wrong": 9.14
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.68,
+          10.8
+        ],
+        "wrong": [
+          8.81,
+          9.44
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-astra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.82,
+        "wrong": 9.53,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.04,
+        "wrong": 9.39
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.68,
+          10.58
+        ],
+        "wrong": [
+          9.15,
+          9.77
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-astra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.99,
+        "wrong": 8.16,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.51,
+        "wrong": 8.85
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.74,
+          11.99
+        ],
+        "wrong": [
+          8.16,
+          9.57
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-astra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.86,
+        "wrong": 9.01,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.17,
+        "wrong": 9.35
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.7,
+          10.56
+        ],
+        "wrong": [
+          9.01,
+          9.93
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-astra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.22,
+        "wrong": 9.25,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.45,
+        "wrong": 9.19
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.11,
+          11.18
+        ],
+        "wrong": [
+          8.87,
+          9.53
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-astra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.06,
+        "wrong": 9.7,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.25,
+        "wrong": 9.36
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.7,
+          11.03
+        ],
+        "wrong": [
+          8.65,
+          9.91
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-sol/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.56,
+        "wrong": 9.48,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.24,
+        "wrong": 9.61
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.73,
+          11.86
+        ],
+        "wrong": [
+          9.32,
+          9.93
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-sol/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.2,
+        "wrong": 10.44,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.66,
+        "wrong": 10.13
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.15,
+          11.34
+        ],
+        "wrong": [
+          9.53,
+          10.73
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-sol/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.94,
+        "wrong": 9.99,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.69,
+        "wrong": 10.38
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.27,
+          11.25
+        ],
+        "wrong": [
+          9.8,
+          11.09
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.2-sol/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.1,
+        "wrong": 8.9,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.62,
+        "wrong": 9.69
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.32,
+          12.1
+        ],
+        "wrong": [
+          8.9,
+          10.31
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.3-astra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.83,
+        "wrong": 8.6,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.77,
+        "wrong": 8.84
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.95,
+          11.36
+        ],
+        "wrong": [
+          8.49,
+          9.48
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.3-astra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.04,
+        "wrong": 8.97,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.58,
+        "wrong": 9.32
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.4,
+          12.33
+        ],
+        "wrong": [
+          8.96,
+          9.88
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.3-astra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.11,
+        "wrong": 9.57,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.9,
+        "wrong": 9.24
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.49,
+          11.41
+        ],
+        "wrong": [
+          8.69,
+          9.77
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.3-astra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.96,
+        "wrong": 9.57,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.1,
+        "wrong": 9.09
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.83,
+          11.48
+        ],
+        "wrong": [
+          8.67,
+          9.57
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.3-astra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.98,
+        "wrong": 8.78,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.93,
+        "wrong": 9.08
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.29,
+          11.47
+        ],
+        "wrong": [
+          8.7,
+          9.53
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/gpt-6.3-astra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.09,
+        "wrong": 9.05,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.97,
+        "wrong": 9.17
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.22,
+          11.68
+        ],
+        "wrong": [
+          8.88,
+          9.41
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/grok/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 13.27,
+        "wrong": 9.05,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 13.56,
+        "wrong": 9.04
+      },
+      "range_over_run_pairs": {
+        "person": [
+          12.57,
+          14.41
+        ],
+        "wrong": [
+          8,
+          9.71
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/grok/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 13.47,
+        "wrong": 9.08,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 13.52,
+        "wrong": 9.83
+      },
+      "range_over_run_pairs": {
+        "person": [
+          12.93,
+          14.36
+        ],
+        "wrong": [
+          9.08,
+          10.96
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/grok/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 14.84,
+        "wrong": 8.67,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 14.27,
+        "wrong": 9.01
+      },
+      "range_over_run_pairs": {
+        "person": [
+          13.74,
+          14.84
+        ],
+        "wrong": [
+          8.38,
+          9.7
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-ember-1.1/default",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 13.04,
+        "wrong": 10.09,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.09,
+        "wrong": 10.33
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.56,
+          13.04
+        ],
+        "wrong": [
+          9.84,
+          10.89
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-ember-1.1/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.72,
+        "wrong": 10,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.99,
+        "wrong": 10.07
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.66,
+          12.42
+        ],
+        "wrong": [
+          9.55,
+          10.55
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-ember-1.1/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.46,
+        "wrong": 10.29,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.43,
+        "wrong": 9.85
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.47,
+          13.45
+        ],
+        "wrong": [
+          9.39,
+          10.29
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-ember-1.1/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.85,
+        "wrong": 10.65,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.53,
+        "wrong": 10.69
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.2,
+          11.95
+        ],
+        "wrong": [
+          10.26,
+          11.12
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-ember-1.1/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 14.08,
+        "wrong": 9.41,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.57,
+        "wrong": 9.77
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.83,
+          14.08
+        ],
+        "wrong": [
+          9.41,
+          9.99
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-ember-1.1/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.76,
+        "wrong": 10.13,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.75,
+        "wrong": 10.05
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.23,
+          12.3
+        ],
+        "wrong": [
+          9.46,
+          10.44
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-spark-1.3/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11,
+        "wrong": 9.9,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.55,
+        "wrong": 10.33
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.6,
+          12.5
+        ],
+        "wrong": [
+          9.9,
+          10.91
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-spark-1.3/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.12,
+        "wrong": 10.27,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.03,
+        "wrong": 9.96
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.77,
+          12.39
+        ],
+        "wrong": [
+          9.44,
+          10.33
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-spark-1.3/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.21,
+        "wrong": 9.91,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.41,
+        "wrong": 10.07
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.98,
+          11.81
+        ],
+        "wrong": [
+          9.84,
+          10.33
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-spark-1.3/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.41,
+        "wrong": 9.7,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.42,
+        "wrong": 9.97
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.68,
+          13.15
+        ],
+        "wrong": [
+          9.53,
+          10.31
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-wonder-full-1.0/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.5,
+        "wrong": 10.11,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.68,
+        "wrong": 10.42
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.24,
+          11.5
+        ],
+        "wrong": [
+          9.95,
+          11.16
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-wonder-full-1.0/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.82,
+        "wrong": 10.15,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.56,
+        "wrong": 10.51
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.15,
+          11.16
+        ],
+        "wrong": [
+          10.09,
+          10.89
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-wonder-full-1.0/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.63,
+        "wrong": 10.53,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.14,
+        "wrong": 10.34
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.62,
+          11.63
+        ],
+        "wrong": [
+          9.91,
+          10.96
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-haiku-5-5/max",
+      "b": "project/muse-wonder-full-1.0/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.83,
+        "wrong": 10.15,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.89,
+        "wrong": 10.33
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.65,
+          11.07
+        ],
+        "wrong": [
+          10.09,
+          10.62
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
       "a": "project/claude-haiku-5-5/medium",
       "b": "project/gpt-6-luna/high",
       "third": "claude-fable-5-2",
@@ -14154,6 +16622,1150 @@
       "run_pairs": 9
     },
     {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6-luna/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.72,
+        "wrong": 8.49,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.05,
+        "wrong": 9.03
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.09,
+          13.06
+        ],
+        "wrong": [
+          8.25,
+          9.88
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6-luna/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.81,
+        "wrong": 8.6,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.76,
+        "wrong": 8.53
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.29,
+          12.78
+        ],
+        "wrong": [
+          7.93,
+          9.17
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6-luna/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.2,
+        "wrong": 9.88,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.36,
+        "wrong": 9.61
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.62,
+          12.46
+        ],
+        "wrong": [
+          8.97,
+          10.2
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6-luna/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.58,
+        "wrong": 8.52,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.73,
+        "wrong": 8.52
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.58,
+          12.59
+        ],
+        "wrong": [
+          8.34,
+          8.7
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6-luna/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.72,
+        "wrong": 9.66,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.69,
+        "wrong": 9.7
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.71,
+          12.22
+        ],
+        "wrong": [
+          9.28,
+          10.18
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.1-terra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.41,
+        "wrong": 9.55,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.71,
+        "wrong": 9.82
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.11,
+          9.41
+        ],
+        "wrong": [
+          9.55,
+          10.13
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.1-terra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.08,
+        "wrong": 9.77,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.02,
+        "wrong": 9.58
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.63,
+          9.7
+        ],
+        "wrong": [
+          9.03,
+          10.09
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.1-terra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.62,
+        "wrong": 11.32,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.87,
+        "wrong": 11.12
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.7,
+          8.72
+        ],
+        "wrong": [
+          10.38,
+          11.81
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.1-terra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.36,
+        "wrong": 10.17,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.04,
+        "wrong": 9.83
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.29,
+          9.48
+        ],
+        "wrong": [
+          9.5,
+          10.17
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.1-terra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.41,
+        "wrong": 10,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.36,
+        "wrong": 10.28
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.62,
+          9.5
+        ],
+        "wrong": [
+          9.59,
+          10.82
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.1-terra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.67,
+        "wrong": 10.51,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.6,
+        "wrong": 10.4
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.04,
+          9.23
+        ],
+        "wrong": [
+          10.02,
+          10.69
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-astra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 6.57,
+        "wrong": 10.62,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.19,
+        "wrong": 10.17
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.54,
+          7.78
+        ],
+        "wrong": [
+          9.68,
+          10.67
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-astra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.8,
+        "wrong": 9.9,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.76,
+        "wrong": 9.79
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.22,
+          8.2
+        ],
+        "wrong": [
+          9.34,
+          10.15
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-astra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.49,
+        "wrong": 10.69,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.75,
+        "wrong": 10.4
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.77,
+          8.96
+        ],
+        "wrong": [
+          9.73,
+          11.01
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-astra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.48,
+        "wrong": 9.68,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.86,
+        "wrong": 9.59
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.28,
+          8.5
+        ],
+        "wrong": [
+          9.41,
+          9.8
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-astra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.57,
+        "wrong": 10.11,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.49,
+        "wrong": 10.06
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.81,
+          8.11
+        ],
+        "wrong": [
+          9.77,
+          10.27
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-astra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.53,
+        "wrong": 9.97,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.44,
+        "wrong": 10.02
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.68,
+          7.89
+        ],
+        "wrong": [
+          9.75,
+          10.36
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-sol/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.55,
+        "wrong": 10.96,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.88,
+        "wrong": 10.28
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.49,
+          8.47
+        ],
+        "wrong": [
+          9.57,
+          10.96
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-sol/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.13,
+        "wrong": 11.3,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.64,
+        "wrong": 10.55
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.13,
+          8.31
+        ],
+        "wrong": [
+          9.8,
+          11.3
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-sol/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.57,
+        "wrong": 10.91,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.64,
+        "wrong": 10.79
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.01,
+          8.41
+        ],
+        "wrong": [
+          10.06,
+          11.47
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.2-sol/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.13,
+        "wrong": 11.16,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.44,
+        "wrong": 11.13
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.99,
+          8.2
+        ],
+        "wrong": [
+          10.56,
+          11.59
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.3-astra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 6.54,
+        "wrong": 10.31,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.23,
+        "wrong": 9.96
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.54,
+          7.8
+        ],
+        "wrong": [
+          9.5,
+          10.4
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.3-astra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.6,
+        "wrong": 9.53,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.36,
+        "wrong": 9.75
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.11,
+          9.97
+        ],
+        "wrong": [
+          9.37,
+          10.18
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.3-astra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 6.72,
+        "wrong": 11.47,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.08,
+        "wrong": 10.77
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.5,
+          8.31
+        ],
+        "wrong": [
+          10.06,
+          11.47
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.3-astra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.67,
+        "wrong": 10.02,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.59,
+        "wrong": 10.14
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.1,
+          8.54
+        ],
+        "wrong": [
+          9.44,
+          10.58
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.3-astra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 6.52,
+        "wrong": 10.51,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.07,
+        "wrong": 10.5
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.52,
+          8.02
+        ],
+        "wrong": [
+          9.86,
+          10.76
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/gpt-6.3-astra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 6.9,
+        "wrong": 10.94,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.1,
+        "wrong": 10.7
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.41,
+          7.69
+        ],
+        "wrong": [
+          10.08,
+          11.23
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/grok/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.36,
+        "wrong": 9.71,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.19,
+        "wrong": 9.72
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.7,
+          10.89
+        ],
+        "wrong": [
+          9.34,
+          10
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/grok/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.18,
+        "wrong": 9.9,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.95,
+        "wrong": 10.19
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.64,
+          10.38
+        ],
+        "wrong": [
+          9.71,
+          10.92
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/grok/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.93,
+        "wrong": 10.2,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.21,
+        "wrong": 9.94
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.91,
+          10.73
+        ],
+        "wrong": [
+          9.19,
+          10.62
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-ember-1.1/default",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.38,
+        "wrong": 9.28,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.68,
+        "wrong": 10.1
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.85,
+          10.76
+        ],
+        "wrong": [
+          9.28,
+          10.56
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-ember-1.1/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10,
+        "wrong": 9.73,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.84,
+        "wrong": 9.55
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.3,
+          10.42
+        ],
+        "wrong": [
+          9.1,
+          9.9
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-ember-1.1/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.86,
+        "wrong": 9.14,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.09,
+        "wrong": 9.27
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.43,
+          10.8
+        ],
+        "wrong": [
+          8.87,
+          9.71
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-ember-1.1/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.19,
+        "wrong": 10,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.24,
+        "wrong": 10.1
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.47,
+          9.79
+        ],
+        "wrong": [
+          9.61,
+          10.46
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-ember-1.1/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.62,
+        "wrong": 9.97,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.9,
+        "wrong": 9.42
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.39,
+          10.31
+        ],
+        "wrong": [
+          9.14,
+          9.97
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-ember-1.1/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.75,
+        "wrong": 9.39,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.38,
+        "wrong": 9.68
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.63,
+          9.95
+        ],
+        "wrong": [
+          9.32,
+          9.97
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-spark-1.3/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.9,
+        "wrong": 9.57,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.38,
+        "wrong": 10.04
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.72,
+          10.11
+        ],
+        "wrong": [
+          9.57,
+          10.53
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-spark-1.3/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.61,
+        "wrong": 10.04,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.53,
+        "wrong": 9.78
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.25,
+          9.71
+        ],
+        "wrong": [
+          9.46,
+          10.04
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-spark-1.3/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.96,
+        "wrong": 9.82,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.39,
+        "wrong": 9.79
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.7,
+          9.88
+        ],
+        "wrong": [
+          9.5,
+          9.95
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-spark-1.3/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.06,
+        "wrong": 10.09,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.98,
+        "wrong": 9.94
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.06,
+          11.12
+        ],
+        "wrong": [
+          9.39,
+          10.36
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-wonder-full-1.0/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.43,
+        "wrong": 10.62,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.11,
+        "wrong": 10.8
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.06,
+          8.79
+        ],
+        "wrong": [
+          10.36,
+          11.14
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-wonder-full-1.0/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.2,
+        "wrong": 10.6,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.82,
+        "wrong": 10.7
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.19,
+          8.2
+        ],
+        "wrong": [
+          10.49,
+          11.03
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-wonder-full-1.0/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.32,
+        "wrong": 10.94,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.22,
+        "wrong": 10.89
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.8,
+          8.69
+        ],
+        "wrong": [
+          10.51,
+          11.41
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-opus-5-5/max",
+      "b": "project/muse-wonder-full-1.0/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.81,
+        "wrong": 10.2,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.46,
+        "wrong": 10.44
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.85,
+          9.28
+        ],
+        "wrong": [
+          9.91,
+          10.96
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
       "a": "project/claude-opus-5-5/medium",
       "b": "project/gpt-6-luna/high",
       "third": "claude-fable-5-2",
@@ -18725,6 +22337,1150 @@
         "wrong": [
           8.87,
           9.5
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6-luna/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 13.56,
+        "wrong": 8.92,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.69,
+        "wrong": 9.52
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.86,
+          13.56
+        ],
+        "wrong": [
+          8.92,
+          10.15
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6-luna/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 13.45,
+        "wrong": 9.25,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.47,
+        "wrong": 8.79
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.62,
+          13.89
+        ],
+        "wrong": [
+          8.07,
+          9.48
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6-luna/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.64,
+        "wrong": 10.24,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.03,
+        "wrong": 9.94
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.3,
+          12.64
+        ],
+        "wrong": [
+          9.75,
+          10.24
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6-luna/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.22,
+        "wrong": 9.19,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 11.84,
+        "wrong": 9.03
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.36,
+          12.22
+        ],
+        "wrong": [
+          8.85,
+          9.19
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6-luna/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 12.55,
+        "wrong": 10.09,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 12.49,
+        "wrong": 9.83
+      },
+      "range_over_run_pairs": {
+        "person": [
+          11.83,
+          12.91
+        ],
+        "wrong": [
+          9.62,
+          10.09
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.1-terra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.88,
+        "wrong": 10.73,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.58,
+        "wrong": 10.48
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.04,
+          9.06
+        ],
+        "wrong": [
+          10,
+          10.8
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.1-terra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.78,
+        "wrong": 10.76,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.52,
+        "wrong": 10.3
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.16,
+          8.96
+        ],
+        "wrong": [
+          9.99,
+          10.76
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.1-terra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.48,
+        "wrong": 10.98,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.64,
+        "wrong": 10.67
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.05,
+          10.2
+        ],
+        "wrong": [
+          10.38,
+          10.98
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.1-terra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.34,
+        "wrong": 10.62,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.95,
+        "wrong": 10.55
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.41,
+          9.48
+        ],
+        "wrong": [
+          10.31,
+          10.67
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.1-terra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.99,
+        "wrong": 10.36,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.02,
+        "wrong": 10.47
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.4,
+          9.43
+        ],
+        "wrong": [
+          10.24,
+          10.71
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.1-terra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.86,
+        "wrong": 10.46,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.21,
+        "wrong": 10.49
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.52,
+          9.9
+        ],
+        "wrong": [
+          10.09,
+          10.71
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-astra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.49,
+        "wrong": 10.11,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.88,
+        "wrong": 9.86
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.31,
+          8.49
+        ],
+        "wrong": [
+          9.52,
+          10.18
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-astra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.41,
+        "wrong": 9.64,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.7,
+        "wrong": 9.76
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.28,
+          8.41
+        ],
+        "wrong": [
+          9.48,
+          10.11
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-astra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.35,
+        "wrong": 9.99,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.1,
+        "wrong": 9.8
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.7,
+          9.57
+        ],
+        "wrong": [
+          9.41,
+          10.2
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-astra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.53,
+        "wrong": 9.68,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.81,
+        "wrong": 9.64
+      },
+      "range_over_run_pairs": {
+        "person": [
+          6.92,
+          8.41
+        ],
+        "wrong": [
+          9.44,
+          10.04
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-astra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.87,
+        "wrong": 10.22,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.94,
+        "wrong": 9.86
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.4,
+          8.49
+        ],
+        "wrong": [
+          9.37,
+          10.22
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-astra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.75,
+        "wrong": 10.26,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.57,
+        "wrong": 9.91
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.2,
+          7.84
+        ],
+        "wrong": [
+          9.52,
+          10.26
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-sol/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.23,
+        "wrong": 10.31,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.62,
+        "wrong": 10.31
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.91,
+          9.25
+        ],
+        "wrong": [
+          10.08,
+          10.56
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-sol/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.12,
+        "wrong": 10.56,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.65,
+        "wrong": 10.46
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.16,
+          9.5
+        ],
+        "wrong": [
+          9.77,
+          10.82
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-sol/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.59,
+        "wrong": 10.13,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.81,
+        "wrong": 10.58
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.23,
+          9.59
+        ],
+        "wrong": [
+          10.13,
+          10.98
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.2-sol/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.14,
+        "wrong": 10.26,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.35,
+        "wrong": 10.37
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.05,
+          9.62
+        ],
+        "wrong": [
+          9.82,
+          10.76
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.3-astra/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.71,
+        "wrong": 10.29,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 7.7,
+        "wrong": 10.05
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.33,
+          8.04
+        ],
+        "wrong": [
+          9.71,
+          10.42
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.3-astra/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.65,
+        "wrong": 9.79,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.37,
+        "wrong": 9.95
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.75,
+          8.92
+        ],
+        "wrong": [
+          9.66,
+          10.2
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.3-astra/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.63,
+        "wrong": 10.71,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.34,
+        "wrong": 10.29
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.93,
+          8.63
+        ],
+        "wrong": [
+          9.88,
+          10.71
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.3-astra/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.85,
+        "wrong": 9.82,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.27,
+        "wrong": 10.07
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.58,
+          8.85
+        ],
+        "wrong": [
+          9.82,
+          10.33
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.3-astra/ultra",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 7.82,
+        "wrong": 10.58,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.11,
+        "wrong": 10.25
+      },
+      "range_over_run_pairs": {
+        "person": [
+          7.75,
+          8.49
+        ],
+        "wrong": [
+          9.93,
+          10.58
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/gpt-6.3-astra/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.61,
+        "wrong": 10.29,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.36,
+        "wrong": 10.31
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.05,
+          8.69
+        ],
+        "wrong": [
+          10,
+          10.58
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/grok/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.47,
+        "wrong": 9.8,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.68,
+        "wrong": 9.63
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.79,
+          11.76
+        ],
+        "wrong": [
+          9.03,
+          9.88
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/grok/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 11.09,
+        "wrong": 9.39,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.93,
+        "wrong": 9.73
+      },
+      "range_over_run_pairs": {
+        "person": [
+          10.31,
+          11.39
+        ],
+        "wrong": [
+          9.39,
+          10.18
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/grok/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.47,
+        "wrong": 9.97,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.86,
+        "wrong": 9.72
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.9,
+          11.56
+        ],
+        "wrong": [
+          9.17,
+          9.97
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-ember-1.1/default",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.35,
+        "wrong": 10.04,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.11,
+        "wrong": 10.63
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.72,
+          9.71
+        ],
+        "wrong": [
+          10.04,
+          11.11
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-ember-1.1/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.7,
+        "wrong": 9.7,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.32,
+        "wrong": 10.09
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.38,
+          9.93
+        ],
+        "wrong": [
+          9.44,
+          10.74
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-ember-1.1/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.26,
+        "wrong": 9.46,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.71,
+        "wrong": 9.59
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.97,
+          10.27
+        ],
+        "wrong": [
+          8.9,
+          9.99
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-ember-1.1/max",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.79,
+        "wrong": 10.35,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.96,
+        "wrong": 10.36
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.56,
+          9.41
+        ],
+        "wrong": [
+          10.15,
+          10.85
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-ember-1.1/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.6,
+        "wrong": 9.64,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.48,
+        "wrong": 9.88
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.69,
+          10.6
+        ],
+        "wrong": [
+          9.64,
+          10.13
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-ember-1.1/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.19,
+        "wrong": 9.57,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.23,
+        "wrong": 9.97
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.9,
+          9.79
+        ],
+        "wrong": [
+          9.57,
+          10.18
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-spark-1.3/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.59,
+        "wrong": 9.61,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.88,
+        "wrong": 9.86
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.34,
+          10.26
+        ],
+        "wrong": [
+          9.28,
+          10.35
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-spark-1.3/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.82,
+        "wrong": 10.4,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.66,
+        "wrong": 9.77
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.34,
+          9.9
+        ],
+        "wrong": [
+          9.12,
+          10.4
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-spark-1.3/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 8.76,
+        "wrong": 10.22,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.35,
+        "wrong": 9.79
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.76,
+          9.84
+        ],
+        "wrong": [
+          9.48,
+          10.22
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-spark-1.3/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 10.33,
+        "wrong": 10.06,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 10.15,
+        "wrong": 9.87
+      },
+      "range_over_run_pairs": {
+        "person": [
+          9.71,
+          10.67
+        ],
+        "wrong": [
+          9.52,
+          10.2
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-wonder-full-1.0/high",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.93,
+        "wrong": 9.8,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.15,
+        "wrong": 9.87
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.49,
+          9.93
+        ],
+        "wrong": [
+          9.53,
+          10.2
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-wonder-full-1.0/low",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.3,
+        "wrong": 9.82,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 8.86,
+        "wrong": 9.9
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.49,
+          9.3
+        ],
+        "wrong": [
+          9.77,
+          10.13
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-wonder-full-1.0/medium",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.25,
+        "wrong": 10.35,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.17,
+        "wrong": 10.03
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.69,
+          9.64
+        ],
+        "wrong": [
+          9.64,
+          10.55
+        ]
+      },
+      "run_pairs": 9
+    },
+    {
+      "a": "project/claude-sonnet-5-5/max",
+      "b": "project/muse-wonder-full-1.0/xhigh",
+      "third": "claude-fable-5-2",
+      "run1": {
+        "person": 9.14,
+        "wrong": 9.88,
+        "pages": 68,
+        "documents": 32
+      },
+      "mean_over_run_pairs": {
+        "person": 9.05,
+        "wrong": 9.97
+      },
+      "range_over_run_pairs": {
+        "person": [
+          8.54,
+          9.34
+        ],
+        "wrong": [
+          9.3,
+          10.64
         ]
       },
       "run_pairs": 9
