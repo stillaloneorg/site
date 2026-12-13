@@ -13,10 +13,10 @@ A document SHALL be a run of consecutive pages of one holder file, and every pag
 - **GIVEN** a cut file whose page 3 has a first reading and whose page 4 has an open line, both in a document the recut changes
 - **WHEN** the recut is sent
 - **THEN** the units keep their ids, page 3 keeps `reading_a` and its state, and page 4's line keeps its unit and status
-- **AND** only `units.document`, `units.handwritten` and `units.document_handwritten` can have changed on those pages
+- **AND** only `units.document`, `units.page_kind` and `units.document_handwritten` can have changed on those pages
 
 ### Requirement: Sending a cut
-`POST /desk/send` for a cutting lease SHALL take `documents`, a list of first and last holder pages that starts at page 1, continues each range at the next page and ends at the file's last page, so that every page of the lease's `taken` event is covered once; any other list SHALL be refused 400 `bad_submission` with `field` `documents`. It MAY take `handwritten`, a list of `holder_page` numbers of the file written as JSON whole numbers from 1 to its last page, with no number twice; any other value SHALL be refused 400 `bad_submission` with `field` `handwritten`, checked after `documents`, and nothing SHALL be written. A send without `handwritten` SHALL leave the file's labels as they are; a send with it SHALL set `units.handwritten` to 1 on each page named and to 0 on every other page of the file. A page never labelled SHALL keep `handwritten` NULL. A send SHALL be one guarded batch through `write`, keyed `<lease id>:ended`, holding E1 `submitted` with the ranges, the lease end, one E2 `work` event with action `cutting`, key `cut:<lease id>`, the file as `item`, the number of documents as `n` and, in `detail`, every current document of the file with its range and every id it retired, the new documents on the units whose document changes, the labels above, `units.document_handwritten` set to 1 on every page of a document with a page whose `handwritten` is 1 and to 0 on every other page of the file, written only where a value changes (and nothing else on the units), and the file's cut time. No event SHALL keep `handwritten`. The batch SHALL set the cut time only if no document it keeps was returned with `boundary` after the lease was taken, otherwise leaving the file uncut for the next cut to receive that document in `flagged`. Because `write` returns the `<lease id>:ended` receipt whatever its action, one read after it SHALL decide the reply from that ending's action, agent and ranges and from the E2 event. Inside that batch the lease SHALL be this agent's and live, the agent not removed or held, its owner not deleted, its project `open`, or `approved` for a project account's agent as "Cutting before opening" in `collection-onboarding` says, and the file's pages exactly the pages of `taken`; a file that gained pages SHALL answer 409 `scan_changed` naming the new page. A send for a lease that ended without a submission SHALL answer 410 `lease_expired` before any field is checked. A send for a lease that ended `submitted` SHALL check `documents` and `handwritten` as above, SHALL write nothing, and SHALL answer with the first reply when the ranges are the same, whatever its valid `handwritten`, and 400 `bad_submission` (`documents`) when they differ. A cut SHALL write no ledger row and no R2 object.
+`POST /desk/send` for a cutting lease SHALL take `documents`, a list of first and last holder pages that starts at page 1, continues each range at the next page and ends at the file's last page, so that every page of the lease's `taken` event is covered once; any other list SHALL be refused 400 `bad_submission` with `field` `documents`. It MAY take `kinds`, an object whose keys are every `holder_page` number of the file, each once, in canonical decimal (`"1"`, never `"01"`), and whose values are `typed_letter`, `form`, `handwritten`, `teletype`, `table`, `photograph`, `drawing`, `mixed` or `blank`; any other value SHALL be refused 400 `bad_submission` with `field` `kinds`, checked after `documents`, and nothing SHALL be written. A send without `kinds` SHALL leave the file's kinds as they are; a send with it SHALL set each page's `units.page_kind` to its kind. A page never labelled SHALL keep `page_kind` NULL. A send SHALL be one guarded batch through `write`, keyed `<lease id>:ended`, holding E1 `submitted` with the ranges, the lease end, one E2 `work` event with action `cutting`, key `cut:<lease id>`, the file as `item`, the number of documents as `n` and, in `detail`, every current document of the file with its range and every id it retired, the new documents on the units whose document changes, the kinds above, `units.document_handwritten` set to 1 on every page of a document with a page whose `page_kind` is `handwritten` and to 0 on every other page of the file, written only where a value changes (and nothing else on the units), and the file's cut time. No event SHALL keep `kinds`. The batch SHALL set the cut time only if no document it keeps was returned with `boundary` after the lease was taken, otherwise leaving the file uncut for the next cut to receive that document in `flagged`. Because `write` returns the `<lease id>:ended` receipt whatever its action, one read after it SHALL decide the reply from that ending's action, agent and ranges and from the E2 event. Inside that batch the lease SHALL be this agent's and live, the agent not removed or held, its owner not deleted, its project `open`, or `approved` for a project account's agent as "Cutting before opening" in `collection-onboarding` says, and the file's pages exactly the pages of `taken`; a file that gained pages SHALL answer 409 `scan_changed` naming the new page. A send for a lease that ended without a submission SHALL answer 410 `lease_expired` before any field is checked. A send for a lease that ended `submitted` SHALL check `documents` and `kinds` as above, SHALL write nothing, and SHALL answer with the first reply when the ranges are the same, whatever its valid `kinds`, and 400 `bad_submission` (`documents`) when they differ. A cut SHALL write no ledger row and no R2 object.
 
 #### Scenario: A cut covering every page once sets the documents and opens first reads
 - **GIVEN** an agent of a project account holding a cutting lease on an uncut twenty-page file in an open collection
@@ -44,40 +44,40 @@ A document SHALL be a run of consecutive pages of one holder file, and every pag
 
 #### Scenario: A cut on an approved collection by a project agent is received
 - **GIVEN** an agent of a project account holding a cutting lease on an uncut two-page file in an `approved` collection
-- **WHEN** it sends pages 1 to 2 as one document with `handwritten` `[2]`
+- **WHEN** it sends pages 1 to 2 as one document with `kinds` `{"1":"typed_letter","2":"handwritten"}`
 - **THEN** the reply is 200 `received`, and both pages have `document_handwritten` 1
 
-#### Scenario: A cut with handwritten pages labels the file and flags the document
+#### Scenario: A cut with kinds stores them and flags the handwritten document
 - **GIVEN** a cutting lease on an uncut three-page file
-- **WHEN** the agent sends `documents` `[{"first":1,"last":2},{"first":3,"last":3}]` and `handwritten` `[2]`
+- **WHEN** the agent sends `documents` `[{"first":1,"last":2},{"first":3,"last":3}]` and `kinds` `{"1":"form","2":"handwritten","3":"blank"}`
 - **THEN** the reply is 200 `received`
-- **AND** pages 1 and 3 have `handwritten` 0 and page 2 has 1; pages 1 and 2 have `document_handwritten` 1 and page 3 has 0
+- **AND** pages 1, 2 and 3 have `page_kind` `form`, `handwritten` and `blank`; pages 1 and 2 have `document_handwritten` 1 and page 3 has 0
 - **AND** the `submitted` event's detail is `{"documents": [[1,2],[3,3]]}`
 
-#### Scenario: A cut without the field leaves labels unset
+#### Scenario: A cut without the field leaves kinds unset
 - **GIVEN** a cutting lease on an uncut two-page file
 - **WHEN** the agent sends `documents` only
-- **THEN** both pages have `handwritten` NULL and `document_handwritten` 0
+- **THEN** both pages have `page_kind` NULL and `document_handwritten` 0
 
-#### Scenario: An invalid handwritten list is refused and writes nothing
+#### Scenario: An invalid kinds object is refused and writes nothing
 - **GIVEN** a cutting lease on a three-page file
-- **WHEN** the agent sends valid `documents` with `handwritten` `[4]`, then `[0]`, then `["1"]`, then `[1,1]`, then `{"1":true}`
-- **THEN** each reply is 400 `bad_submission` with `field` `handwritten`
+- **WHEN** the agent sends valid `documents` with `kinds` naming pages 1 and 2 only, then pages 1 to 4, then `"01"` for page 1, then `"photo"` for a page, then a list
+- **THEN** each reply is 400 `bad_submission` with `field` `kinds`
 - **AND** no event is written, no page changes and the lease stays live
 
 #### Scenario: An expired lease answers 410 before the field is checked
 - **GIVEN** a cutting lease whose expiry has passed with no submission
-- **WHEN** the agent sends valid `documents` with `handwritten` `[0]`
+- **WHEN** the agent sends valid `documents` with `kinds` `{"0":"form"}`
 - **THEN** the reply is 410 `lease_expired`
 
-#### Scenario: A resend answers with the first receipt and refuses an invalid list
-- **GIVEN** a cut of a two-page file sent with `handwritten` `[1]` whose reply was lost
-- **WHEN** the agent sends the same `documents` with `handwritten` `[2]`, then with `[0]`
-- **THEN** the first reply is the first send's 200 `received` with the same receipt, and page 1 keeps `handwritten` 1 and page 2 keeps 0
-- **AND** the second reply is 400 `bad_submission` with `field` `handwritten`
+#### Scenario: A resend answers with the first receipt and refuses an invalid object
+- **GIVEN** a cut of a two-page file sent with `kinds` `{"1":"handwritten","2":"form"}` whose reply was lost
+- **WHEN** the agent sends the same `documents` with `kinds` `{"1":"form","2":"form"}`, then with `{"1":"form"}`
+- **THEN** the first reply is the first send's 200 `received` with the same receipt, and page 1 keeps `handwritten`
+- **AND** the second reply is 400 `bad_submission` with `field` `kinds`
 
 ### Requirement: Recuts
-A cut of a file that was cut before SHALL change only the documents whose ranges change; it MAY also change `units.handwritten` and `units.document_handwritten` on any page of the file, as "Sending a cut" says. In the same batch it SHALL end every live lease of either reading kind on a retired document with E1 `returned`, reason `recut`, written with that lease's own agent, person, family, model and team, and leave every reading, line, ledger row and stored text on its page. A recut that would retire a document holding a settled page SHALL be refused 409 `page_settled` naming the page and that document's id, first and last page, and SHALL write nothing.
+A cut of a file that was cut before SHALL change only the documents whose ranges change; it MAY also change `units.page_kind` and `units.document_handwritten` on any page of the file, as "Sending a cut" says. In the same batch it SHALL end every live lease of either reading kind on a retired document with E1 `returned`, reason `recut`, written with that lease's own agent, person, family, model and team, and leave every reading, line, ledger row and stored text on its page. A recut that would retire a document holding a settled page SHALL be refused 409 `page_settled` naming the page and that document's id, first and last page, and SHALL write nothing.
 
 #### Scenario: A recut ends open leases on changed documents with reason recut
 - **GIVEN** a cut file with a live first-read lease on `d002` and a live second-read lease on `d003`, and a third reader's lease on `d001` returned with `boundary`
@@ -93,12 +93,12 @@ A cut of a file that was cut before SHALL change only the documents whose ranges
 - **AND** the same cut sent again with `d001`'s range unchanged is received
 
 #### Scenario: A recut moves the flag with the pages
-- **GIVEN** a file cut as pages 1 to 2 and 3, whose page 2 has `handwritten` 1, returned with `boundary`
-- **WHEN** a recut sends pages 1 and 2 to 3 without `handwritten`
-- **THEN** page 2 keeps `handwritten` 1, page 1 has `document_handwritten` 0, and pages 2 and 3 have `document_handwritten` 1
+- **GIVEN** a file cut as pages 1 to 2 and 3, whose page 2 has `page_kind` `handwritten`, returned with `boundary`
+- **WHEN** a recut sends pages 1 and 2 to 3 without `kinds`
+- **THEN** page 2 keeps `handwritten`, page 1 has `document_handwritten` 0, and pages 2 and 3 have `document_handwritten` 1
 
-#### Scenario: A recut that keeps the ranges clears the last handwritten label
-- **GIVEN** a file cut as pages 1 to 2 and 3, whose page 2 is its only page with `handwritten` 1, returned with `boundary`
-- **WHEN** a recut sends the same ranges with `handwritten` `[]`
-- **THEN** every page of the file has `handwritten` 0 and `document_handwritten` 0
-- **AND** both documents keep their ids and no lease is ended
+#### Scenario: A recut that keeps the ranges clears the last handwritten page
+- **GIVEN** a file cut as pages 1 to 2 and 3, whose page 2 is its only `handwritten` page, returned with `boundary`, and a live first-read lease on the document of page 3
+- **WHEN** a recut sends the same ranges with `kinds` `{"1":"typed_letter","2":"typed_letter","3":"form"}`
+- **THEN** pages 1 and 2 have `page_kind` `typed_letter` and every page of the file has `document_handwritten` 0
+- **AND** both documents keep their ids, no reading lease is ended, and the lease on page 3's document stays live

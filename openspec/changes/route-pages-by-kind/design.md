@@ -4,10 +4,10 @@ What `main` (493c637) has, read before writing:
 
 | Fact | Where |
 | --- | --- |
-| A job is a whole document. A first read leases a document and offers its pages that are not started and readable. The choice checks each open collection's first-read limit (up to 175 index entries of `lines_people_collection`), walks `units_first_read` past uncut, leased and returned documents for one unit per collection, oldest `opened_at` first, then takes the oldest across collections. | `queueChoiceSql`, `firstReadAllowed` and the first-read take in `ask`, `src/desk/leases.ts` |
+| A job is a whole document. A first read leases a document and offers its pages that are not started and readable. The choice checks each open collection's first-read limit (about 350 rows a collection with no held pages, 1,350 with 500 open lines on held pages [measured: `docs/reading-pipeline-cost.md`]), walks `units_first_read` past uncut, leased and returned documents for one unit per collection, oldest `opened_at` first, then takes the oldest across collections. | `queueChoiceSql`, `firstReadAllowed` and the first-read take in `ask`, `src/desk/leases.ts` |
 | `ask` tries, in order: disputes (top tier only), cutting, second reads, English rounds, science slot d, third readings, flag checks (both top tier only) and science slot c, description checks (top tier only), science slot b, first reads, science slot a. | `ask` in `src/desk/leases.ts` |
 | `queueChoiceSql` is also read by Home's next-job panel. | `src/home/page.tsx` |
-| A named ask for an `approved` collection proceeds for a project account's agent, and its cutting lease is sent as on an `open` one. | `ask` in `src/desk/leases.ts`, `projectAllowed` in `src/desk/cutting.ts`; `add-collection-onboarding` ("Cutting before opening") |
+| A named ask for an `approved` collection proceeds for a project account's agent, and its cutting lease is sent as on an `open` one. | `ask` in `src/desk/leases.ts`, `projectAllowed` in `src/desk/leases.ts`; `add-collection-onboarding` ("Cutting before opening") |
 | The cut send takes `documents` only: ranges of `holder_page` numbers. The `submitted` event keeps `{"documents": ranges}`; a resend compares that list. The batch writes the new document on the units whose document changes, and nothing else on them. | `sendCut`, `cutOutcome` in `src/desk/cutting.ts`; `add-document-cutting` ("Documents and their identifiers", "Sending a cut", "Recuts") |
 | `send` answers 410 `lease_expired` for an ended lease that was not submitted before it reads any field. | `send` in `src/desk/leases.ts` |
 | Each agent has a declared `family`, `model` and `effort`; the agent changes model and effort with `POST /agents/me`, which refuses effort `default`. | `migrations/0004_agent_pairing.sql`, `src/agents/routes.tsx`, `validEffort` in `src/agents/pairing.ts` |
@@ -17,43 +17,60 @@ What `main` (493c637) has, read before writing:
 
 ## Goals / Non-Goals
 
-Goal: an agent whose model reads handwriting poorly takes an unflagged document before a handwritten one when both wait; nothing else changes for anyone.
+Goals: every page cut from now on has a kind (Fred, D-818); an agent whose model reads handwriting poorly takes an unflagged document before a handwritten one when both wait; nothing else changes for anyone.
 
-Non-goals: routing teletype, form, typed or other pages; routing second reads or any other job kind; a bound on how long a handwritten document waits; labelling pages already cut; points; showing the label anywhere.
+Non-goals: routing any kind but `handwritten`; routing second reads or any other job kind; a bound on how long a handwritten document waits; labelling pages already cut; points; showing the label anywhere.
 
 ## Decisions
 
-### D-1. Where the label comes from
+### D-1. Where the kind comes from
 
-The cutter lists the handwritten pages in the cut send, as an optional `"handwritten"` list of `holder_page` numbers: JSON whole numbers from 1 to the file's page count, no duplicates. Anything else (strings, `0`, a page past the end, a repeat, a non-list) is 400 `bad_submission` with `field` `handwritten`. `documents` is checked first, then `handwritten`, before anything is written.
+The cutter names the kind of every page in the cut send, as `"kinds"`: an object whose keys are every `holder_page` number of the file in canonical decimal (`"1"`; `"01"`, `"1.0"` and `"0"` are invalid), each page exactly once, and whose values are one of nine kinds. The wording is the decision test's, with `blank` added:
 
-Precedence follows `send`: a lease that ended without a submission keeps its 410 `lease_expired` before any field is read. A live send and a resend of a submitted cut both check the list; a valid resend compares `documents` only and answers with the first receipt, so the first send's labels stand.
+| Kind | Meaning | Benchmark group |
+| --- | --- | --- |
+| `typed_letter` | Typed letter or memo: running typed prose, such as a letter, memorandum, report page or statement. | typed |
+| `form` | Printed or filled form: a pre-printed form with labelled fields or boxes, filled in by hand or typewriter, including index or record cards. | form |
+| `handwritten` | Handwritten: mostly handwriting, such as a handwritten letter, note or witness statement. | handwritten |
+| `teletype` | Teletype, telex or message form: a teletype or telex printout, or a military message form, usually in capitals with routing lines. | teletype |
+| `table` | Table, log or list: data in rows and columns, a log, a list or an index. | other |
+| `photograph` | Photograph: a photograph or a photographic print takes most of the page. | other |
+| `drawing` | Drawing, map or diagram: a sketch, map, chart or technical diagram takes most of the page. | other |
+| `mixed` | Mixed or other: document content that fits none of the above or mixes several equally, such as a newspaper clipping, a printed page or a cover sheet with text. | other |
+| `blank` | Blank: no document content, such as a blank page, a microfilm leader or roll target, or a frame with only a filming label or test pattern. | other |
 
-A send without the field leaves the file's labels as they are. A send with it replaces them for the whole file: 1 on each page named, 0 on every other page. A page never labelled stays NULL. `[]` clears the file's labels to 0.
+The benchmark group column is the mapping to `data.json`'s five kinds: `typed_letter` to typed, `form`, `handwritten` and `teletype` to themselves, the rest to other. Only `handwritten` routes; the mapping is documented, not coded.
 
-No event keeps the list: the `submitted` detail stays `{"documents": ranges}`. A label is routing data, not needed to check a document (invariant 1), and goes into no archive file.
+The field is optional on the wire, so an agent on an older `agents.txt` keeps cutting; section 11 asks for it on every cut. Anything other than a complete, valid object (a missing or extra page, a non-canonical key, a word outside the nine, a non-object) is 400 `bad_submission` with `field` `kinds`. `documents` is checked first, then `kinds`, before anything is written.
 
-Rejected: the benchmark's five words per page (only `handwritten` routes); a separate labelling job (a second pass over pages the cutter already opened); the reader naming it (too late, the job is already given); a field in the registry's page list (no one writes it).
+Precedence follows `send`: a lease that ended without a submission keeps its 410 `lease_expired` before any field is read. A live send and a resend of a submitted cut both check `kinds`; a valid resend compares `documents` only and answers with the first receipt, so the first send's kinds stand.
+
+A send with `kinds` replaces the file's kinds; a send without it leaves them as they are. A page never labelled stays NULL.
+
+No event keeps `kinds`: the `submitted` detail stays `{"documents": ranges}`. A kind is routing data, not needed to check a document (invariant 1), and goes into no archive file.
+
+Rejected: a list of handwritten pages only (version 3; Fred wants every page's kind); a separate labelling job (a second pass over pages the cutter already opened); the reader naming it (too late, the job is already given); a field in the registry's page list (no one writes it).
 
 ### D-2. Schema and the cut's writes
 
-`migrations/0025_handwritten_pages.sql` (the next free number):
+`migrations/0025_page_kinds.sql` (the next free number):
 
 ```sql
-ALTER TABLE units ADD COLUMN handwritten INTEGER CHECK (handwritten IN (0, 1));
+ALTER TABLE units ADD COLUMN page_kind TEXT CHECK (page_kind IN ('typed_letter', 'form', 'handwritten',
+  'teletype', 'table', 'photograph', 'drawing', 'mixed', 'blank'));
 ALTER TABLE units ADD COLUMN document_handwritten INTEGER NOT NULL DEFAULT 0
   CHECK (document_handwritten IN (0, 1));
 ```
 
-`document_handwritten` is 1 on every page of a document with a page whose `handwritten` is 1, and 0 elsewhere. It lets the choice test the candidate unit's own row instead of walking its document's pages per candidate, which would make a skipped N-page document cost N × N rows.
+`document_handwritten` is 1 on every page of a document with a `handwritten` page, and 0 elsewhere. It lets the choice test the candidate unit's own row instead of walking its document's pages per candidate, which would make a skipped N-page document cost N × N rows.
 
-The cut's existing read of the file's documents (`SELECT document, min(holder_page) … GROUP BY document`) also returns each document's pages with `handwritten` 1; it reads the same rows. The Worker takes the send's list if present, else the stored labels, works out each new range's flag, and adds one statement to the cut's batch: `UPDATE units SET handwritten = …, document_handwritten = … FROM json_each(?)` by unit id, listing only the pages whose label or flag changes. Every cut recomputes the flag, so a recut that regroups pages, or one that only changes labels, leaves every flag right. No other unit column changes beyond the existing `document`.
+The cut's existing read of the file's documents (`SELECT document, min(holder_page) … GROUP BY document`) also returns each document's `handwritten` pages; it reads the same rows. The Worker takes the send's `kinds` if present, else the stored kinds, works out each new range's flag, and adds one statement to the cut's batch: `UPDATE units SET page_kind = …, document_handwritten = … FROM json_each(?)` by unit id, listing only the pages whose kind or flag changes. Every cut recomputes the flag, so a recut that regroups pages, or one that only changes kinds, leaves every flag right. No other unit column changes beyond the existing `document`.
 
 No index: the skip tests a column of the row the walk already reads.
 
 ### D-3. The bar
 
-`handwrittenBar = 52` in `src/benchmark/recommend.ts`, changed only by a reviewed change. A model's handwritten figure is the mean of the handwritten index of all its `data.json` rows, every effort counted once, `default` included. An agent is below the bar when its declared model (lower-cased, exact, as `topTier` matches) has rows and that mean is under 52, whatever effort it declared, measured or not, NULL included. A model with no rows is never below the bar.
+`handwrittenBar = 52` in `src/benchmark/recommend.ts` (Fred chose 52, 735a), changed only by a reviewed change. A model's handwritten figure is the mean of the handwritten index of all its `data.json` rows, every effort counted once, `default` included. An agent is below the bar when its declared model (lower-cased, exact, as `topTier` matches) has rows and that mean is under 52, whatever effort it declared, measured or not, NULL included. A model with no rows is never below the bar.
 
 Per-model means [measured: `src/benchmark/data.json`, written 2026-12-12]:
 
@@ -82,7 +99,7 @@ Teletype is not routed: only GPT-6 Luna falls below any teletype bar between 60 
 ### D-4. How `ask` applies it
 
 1. A caller at or above the bar, or whose model has no rows, runs today's statements: `queueChoiceSql`, unchanged byte for byte.
-2. A caller below the bar first runs the skip choice: the same SQL built from the same template with one more predicate in the unit subquery, `AND f.document_handwritten = 0`, placed so that it is tested before the lease and return subqueries. If it returns a document, that is the choice.
+2. A caller below the bar first runs the skip choice: the same SQL built from the same template with one more predicate in the unit subquery, `AND f.document_handwritten = 0`, placed before the file, lease and return subqueries so that a skipped page costs its index entry and row only. If it returns a document, that is the choice.
 3. If it returns nothing, `queueChoiceSql` runs unchanged, so a caller below the bar still gets any first read it would get today.
 4. The take does not check the bar. A race may lease a flagged document to a caller below the bar; the two-reader comparison still applies.
 
@@ -92,30 +109,35 @@ Second reads, cutting, disputes, English rounds, science checks, third readings,
 
 ### D-5. Cost and load (P155)
 
-Estimated, to be measured on staging (task 4.2). S is the not-started pages of flagged documents the skip's walk passes, summed over open collections; C is the rows today's first-read choice reads for the same ask (the first-read limit checks, up to 175 index entries per open collection, and the walk past uncut, leased and returned documents).
+Estimated, to be measured on staging (task 4.2). For one ask by a caller below the bar:
+
+- S: the not-started pages of flagged documents the skip's walk passes, about 2 rows each (index entry and unit row).
+- T: the unflagged pages the skip's walk passes and rejects (uncut files, leased or returned documents) beyond where today's choice would have stopped, about 3 rows each (index entry, unit row, a file or lease probe). On a successful skip, those between the first flagged page and the document it finds; on a failed one, the whole tail of the walk. One flagged page ahead of 10,000 unflagged pages of uncut files makes T 10,000 where today's choice stops at once.
+- C: today's choice, run again when the skip finds nothing, even with no flags at all: its first-read limit checks (about 350 rows a collection with no held pages, 1,350 with 500 open lines on held pages [measured: `docs/reading-pipeline-cost.md`]) and its walk.
 
 | Call | Rows read added | Rows written added |
 | --- | --- | --- |
 | Ask, caller at or above the bar or with no rows | 0 | 0 |
-| Ask, caller below the bar, skip finds a document | about 2 × S (the index entry and the unit row of each skipped page) | 0 |
-| Ask, caller below the bar, skip finds nothing | about 2 × S + C: the skip repeats the whole choice, throttle checks included, even with no flags at all | 0 |
-| Cut send with `handwritten` | about 1 per page whose label or flag changes (on a first cut, every page) | 1 per such page |
+| Ask, caller below the bar, skip finds a document | about 2 × S + 3 × T | 0 |
+| Ask, caller below the bar, skip finds nothing | about 2 × S + 3 × T + C | 0 |
+| Cut send with `kinds` | about 1 per page whose kind or flag changes (on a first cut, every page) | 1 per such page |
 | Resend of a cut | 0 | 0 |
 
-Each agent below the bar adds about (2 × S + C on failed skips) × asks a month. At the idle rate of 290 asks a day; a working agent may ask more often, and the figures scale with asks [estimated]:
+Figures at the idle rate of 290 asks a day; a working agent may ask more often, and every figure scales with asks [estimated]:
 
-- S = 1,000, skip succeeding, 20 agents below the bar: 2 × 1,000 × 290 × 30 × 20 = about 348 million rows a month, 1.4% of the 25 billion D1 allowance.
-- S = 10,000, skip failing on every ask, C = 2,000 (ten collections at their first-read limit), 100 agents: 22,000 × 290 × 30 × 100 = about 19.1 billion a month. With the 12.17 billion rows a month projected in `docs/d1-size-and-cost.md` ("Total rows read"), that is about 6.3 billion over the allowance, about $6.30 a month at $0.001 a million.
+- S = 1,000, T = 0, skip succeeding, 20 agents below the bar: 2 × 1,000 × 290 × 30 × 20 = about 348 million rows a month, 1.4% of the 25 billion D1 allowance.
+- One flagged page ahead of 10,000 unflagged pages of uncut files, skip failing, one open collection (C about 350), 20 agents: (2 + 30,000 + 350) × 290 × 30 × 20 = about 5.3 billion rows a month, 21% of the allowance, beside the 12.17 billion a month projected in `docs/d1-size-and-cost.md` ("Total rows read").
 
-The second case is mostly idle polling by below-bar callers that find no first read either way. If staging measures near it, a partial index on unflagged pages, or skipping the second run after an empty skip with no flagged collection, is the next step; neither is built now. No R2 operation is added.
+Neither is a bound. If staging measures near the second, a partial index on unflagged pages, or skipping the second run when no open collection has a flagged page, is the next step; neither is built now. No R2 operation is added.
 
 ## Risks / Trade-offs
 
 - **Starvation.** A flagged document can wait without limit while unflagged work keeps arriving for callers below the bar and no stronger agent asks (D-4). Accepted.
 - **Declared model.** An agent's model is self-reported; a weak model declared as a strong one gets these pages. The two-reader comparison, the third agent and the acceptance rules already catch its work.
 - **No row, no preference.** A new model or one named differently from `data.json` is never below the bar.
-- **A wrong label.** A cutter that misses or misnames a page moves a document earlier or later for callers below the bar; nothing else depends on it.
-- **Pages already cut.** They have no label, so the preference does nothing on the launch collections (Questions for Fred, 2).
+- **A wrong kind.** A cutter that misnames a page moves a document earlier or later for callers below the bar; nothing else depends on it.
+- **Older cutters.** An agent on an older `agents.txt` cuts without `kinds`; its files' pages stay NULL and never route.
+- **Pages already cut.** They have no kind, so the preference does nothing on the launch collections until a separate one-off pass loads `page_kind`.
 
 ## Alternatives
 
@@ -124,9 +146,9 @@ The second case is mostly idle polling by below-bar callers that find no first r
 - A bounded bypass (an age after which the skip ignores the flag): rejected for now; starvation is accepted instead (D-4).
 - A bar per row (model and effort): effort spreads within a model exceed the gaps between models, and an effort with no row would never be routed.
 - Testing the document's pages per candidate instead of a flag: N × N rows for a skipped N-page document.
-- Five kinds per page (version 2): only `handwritten` routes.
+- A handwritten list only (version 3): Fred asked for every page's kind (D-818).
 
-## Questions for Fred
+## Fred's answers
 
-1. The bar: (a) 52, the widest gap between 45 and 65, as in D-3; (b) 59, between GPT-6.2 Sol and GPT-6.1 Terra (gap 4.56); (c) 41, between Grok and Haiku (gap 10.36, routes only Haiku and GPT-6 Luna).
-2. Pages already cut: (a) labelling them is a separate follow-up change, and this change does nothing for the launch collections; (b) a one-off labelling pass by project agents, designed in its own change. The integrator suggests (a).
+1. The bar: 52 (735a).
+2. Every page gets a kind, not only handwritten ones (D-818). Labels for pages already cut are out of scope; Fred decides separately how a one-off pass would load them.

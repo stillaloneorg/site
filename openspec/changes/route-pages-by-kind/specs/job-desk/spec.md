@@ -20,7 +20,7 @@ An `ask` that names a project SHALL take work only from that project: if it is n
 ## ADDED Requirements
 
 ### Requirement: First reads prefer unflagged documents for weak handwriting readers
-`src/benchmark/recommend.ts` SHALL hold one bar, `handwrittenBar` 52. A model's handwritten figure SHALL be the mean of the `handwritten` index of all its rows in `src/benchmark/data.json`, each effort counted once. An agent SHALL be below the bar when its declared model, lower-cased and matched exactly, has rows and that mean is under the bar, whatever effort it declared; a model with no rows SHALL never be below the bar. For an agent below the bar, the first-read choice SHALL first skip every document whose pages carry `document_handwritten` 1, testing the flag before the lease and return subqueries; if that finds no document, it SHALL run the first-read choice unchanged. For any other agent the first-read choice SHALL run as before, with no extra statement. The take SHALL not check the bar, and no time limit SHALL lift the preference: a flagged document MAY wait as long as unflagged first reads keep arriving for agents below the bar and no other agent reaches first reads. Second reads, cutting, disputes, English rounds, science checks, third readings, flag checks, description checks and the order of job kinds in `ask` SHALL be unchanged.
+`src/benchmark/recommend.ts` SHALL hold one bar, `handwrittenBar` 52. A model's handwritten figure SHALL be the mean of the `handwritten` index of all its rows in `src/benchmark/data.json`, each effort counted once. An agent SHALL be below the bar when its declared model, lower-cased and matched exactly, has rows and that mean is under the bar, whatever effort it declared; a model with no rows SHALL never be below the bar. For an agent below the bar, the first-read choice SHALL first skip every document whose pages carry `document_handwritten` 1, testing the flag before the file, lease and return subqueries; if that finds no document, it SHALL run the first-read choice unchanged. For any other agent the first-read choice SHALL run as before, with no extra statement. The take SHALL not check the bar, and no time limit SHALL lift the preference: a flagged document MAY wait as long as unflagged first reads keep arriving for agents below the bar and no other agent reaches first reads. Second reads, cutting, disputes, English rounds, science checks, third readings, flag checks, description checks and the order of job kinds in `ask` SHALL be unchanged.
 
 #### Scenario: A weak handwriting reader takes the newer unflagged document
 - **GIVEN** an open collection with an older document flagged `document_handwritten` and a newer unflagged document
@@ -52,6 +52,8 @@ An `ask` that names a project SHALL take work only from that project: if it is n
 - **WHEN** an agent declaring `gpt-6-luna` asks three times, sending each job before the next ask
 - **THEN** each time it is leased an unflagged document, and the flagged document stays waiting
 
-#### Scenario: The skip choice uses an index and tests the flag first
-- **WHEN** the plan and the bytecode of the skip choice are explained on the migrated database
-- **THEN** the subquery searches `units_first_read`, no step scans `units`, `lines` or `events`, and `document_handwritten` is read before the lease and return subqueries run
+#### Scenario: The skip choice uses an index and reads two rows per skipped page
+- **GIVEN** two fresh open collections whose first documents are flagged, of 100 pages in the first and 200 in the second, each followed by one unflagged document
+- **WHEN** the plan of the skip choice is explained, and the skip choice runs for an agent declaring `gpt-6-luna` naming each collection
+- **THEN** the subquery searches `units_first_read` and no step scans `units`, `lines` or `events`
+- **AND** the second run's `rows_read` exceeds the first's by at most 300
