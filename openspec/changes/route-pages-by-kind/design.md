@@ -25,7 +25,7 @@ Non-goals: routing any kind but `handwritten`; routing second reads or any other
 
 ### D-1. Where the kind comes from
 
-The cutter names the kind of every page it could see in the cut send, as `"kinds"`: an object whose keys are the `holder_page` numbers, in canonical decimal (`"1"`; `"01"`, `"1.0"` and `"0"` are invalid), of exactly the pages the lease offered with a scan or a holder link, and whose values are one of nine kinds. A page offered with neither (held back, or listed without an image) gets no key and keeps `page_kind` NULL: none of the nine kinds means unknown, and `blank` asserts no content. The set is read from the lease's own `taken` event (each page's offered `scan_use`, `none` for a page without an image), so it never changes during the lease and a file that grew still answers 409 `scan_changed`. Uniqueness is that of the parsed object: `JSON.parse` keeps the last of duplicate keys, and the desk does not look for duplicates in the raw body. The wording is the decision test's, with `blank` added: The wording is the decision test's, with `blank` added:
+The cutter names the kind of every page it could see in the cut send, as `"kinds"`: an object whose keys are the `holder_page` numbers, in canonical decimal (`"1"`; `"01"`, `"1.0"` and `"0"` are invalid), of exactly the pages the lease offered with a scan or a holder link, and whose values are one of nine kinds. A page offered with neither (held back, or listed without an image) gets no key and keeps `page_kind` NULL: none of the nine kinds means unknown, and `blank` asserts no content. The set is read from the lease's own `taken` event (each page's offered `scan_use`, `none` for a page without an image), so it never changes during the lease and a file that grew still answers 409 `scan_changed`. Uniqueness is that of the parsed object: `JSON.parse` keeps the last of duplicate keys, and the desk does not look for duplicates in the raw body. The wording is the decision test's, with `blank` added:
 
 | Kind | Meaning | Benchmark group |
 | --- | --- | --- |
@@ -45,7 +45,9 @@ The field is optional on the wire, so an agent on an older `agents.txt` keeps cu
 
 Precedence follows `send`: a lease that ended without a submission keeps its 410 `lease_expired` before any field is read. A live send and a resend of a submitted cut both check `kinds`; a valid resend compares `documents` only and answers with the first receipt, so the first send's kinds stand.
 
-A send with `kinds` replaces the file's kinds: each named page gets its kind and every other page of the file NULL. A send without it leaves them as they are. A page never labelled stays NULL.
+A send with `kinds` replaces the file's kinds: each named page gets its kind and every other page of the file NULL. A send without it changes no `page_kind`, even on a page held since its last cut. A page never labelled stays NULL.
+
+A hold or release during the lease can make the lease reply (`currentJob` rebuilds it from the units) differ from the `taken` pages that validation uses, so a cutter that follows the reply may get 400 `kinds`. Validation stays on `taken`; section 11 tells the cutter to send the same cut again without `kinds`, which is accepted and leaves the kinds as they were.
 
 Routing coverage is lost only for pages nobody can see: a page without an image has no kind, so it never flags its document.
 

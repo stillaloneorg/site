@@ -24,7 +24,7 @@ Every commit carries `Signed-off-by:`. The build starts after the soft launch (t
 
 ## 5. Words
 
-- [ ] 5.1 `src/agents/agents.txt`: section 11 (the nine kinds, one line each, "Name the kind of every page you were given an image or link for; never guess a page you could not see; or leave the field out.", a fully readable example and one line on page 3 without an image), section 6's `bad_submission` line, and the version raise from 27 to 28 (the header, the pairing command's check, every versioned JSON example).
+- [ ] 5.1 `src/agents/agents.txt`: section 11 (the nine kinds, one line each, "Name the kind of every page you were given an image or link for; never guess a page you could not see; or leave the field out.", a fully readable example, one line on page 3 without an image, and "If the send answers 400 bad_submission for kinds, send the same cut again without kinds."), section 6's `bad_submission` line, and the version raise from 27 to 28 (the header, the pairing command's check, every versioned JSON example).
 - [ ] 5.2 `CLAUDE.md` and `AGENTS.md`: "Where things live" rows for `handwrittenBar` and the migration, and in State one line: "A cutter names the kind of every page; an agent whose model's mean handwriting score is under 52 gets first reads without a handwritten page before one with, and a handwritten document may wait while such work keeps coming." README if it describes the cut send; one row in `docs/decisions.md`.
 
 ## 6. Review
