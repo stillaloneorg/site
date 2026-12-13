@@ -100,6 +100,8 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
   const conditionals: string[] = [];
   const races = new Set<string>();
   const failures = new Set<string>();
+  // A path in flaky answers 503 once, then as usual.
+  const flaky = new Set<string>();
   const verification = { status: "active" };
   const server = createServer(async (req, res) => {
     const path = req.url!;
@@ -131,7 +133,7 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
       res.writeHead(probes[path.endsWith("staging") ? "staging" : "production"]).end();
     } else if (!path.startsWith(`/stillalone-scans-${environment}/${objectDirectory}/`) || !req.headers.authorization?.startsWith("AWS4-HMAC-SHA256 ")) {
       res.writeHead(403).end();
-    } else if (failures.has(path)) {
+    } else if (failures.has(path) || flaky.delete(path)) {
       res.writeHead(503).end();
     } else if (req.method === "HEAD") {
       const stored = objects.get(path);
@@ -155,7 +157,7 @@ export async function storageFixture(t: TestContext, environment = "staging", ob
   await once(server, "listening");
   t.after(() => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }));
   const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { endpoint, holder, originals, originalRequests, listing, probes, wrongEtags, holds, objects, requests, conditionals, races, failures, verification };
+  return { endpoint, holder, originals, originalRequests, listing, probes, wrongEtags, holds, objects, requests, conditionals, races, failures, flaky, verification };
 }
 
 export async function fixture(t: TestContext, environment = "staging", project = "br-an", objectDirectory = "scans") {
