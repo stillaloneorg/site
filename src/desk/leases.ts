@@ -2,8 +2,10 @@ import { scienceChoiceSql, sciencePacket, scienceTaken, sendScience, type Scienc
 import { hash, now, randomId } from "../accounts/session";
 import { topTier } from "../science/rule";
 import { current } from "./rules";
+import { version } from "../agents/instructions";
 import { validDescription } from "./describe";
 import { descriptionChoiceSql, descriptionPacket, descriptionTaken, sendDescriptionCheck } from "./description-check";
+import { readingNotes } from "./notes";
 import { key, partners, projectWinners } from "./pairs";
 import { effectiveTeam } from "./people";
 import { readingStatements } from "./reading";
@@ -551,7 +553,8 @@ async function sendOutcome(db: D1Database, lease: string, agent: string, kind: s
 }
 
 export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown,
-  result?: unknown, reason?: unknown, evidence?: unknown, choice?: unknown, wording?: unknown, description?: unknown, flags?: unknown) {
+  result?: unknown, reason?: unknown, evidence?: unknown, choice?: unknown, wording?: unknown, description?: unknown, flags?: unknown,
+  telemetry?: unknown) {
   const row = await db.prepare(`SELECT l.kind, l.document, json_extract(t.detail, '$.pages') AS offered,
     t.detail ->> '$.describe' AS describe,
     l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
@@ -596,8 +599,9 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   const hashes = new Map<string, string>();
   const texts = [];
   const checks = [];
+  const noted = [];
   for (const input of pages) {
-    const { page, text, scan_sha256 } = input ?? {};
+    const { page, text, scan_sha256, note } = input ?? {};
     if (typeof page !== "string" || !Object.hasOwn(offered, page) || hashes.has(page)) return invalid("page");
     if (typeof text !== "string" || !text || new TextEncoder().encode(text).length > 65_536) return invalid("text");
     if (!submitted && offered[page] === "shown" && (typeof scan_sha256 !== "string" || !scan_sha256)) {
@@ -608,14 +612,20 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     const digest = await hash(text);
     hashes.set(page, digest);
     texts.push({ page, text, sha256: digest });
+    noted.push({ page, text, note });
     checks.push({ page, scan_use: offered[page], scan_sha256: offered[page] === "shown" ? scan_sha256 : null });
   }
+  // Notes and telemetry never refuse a reading; the reply names what was dropped (add-page-notes D-3).
+  const { warnings, detail } = readingNotes(noted, telemetry);
+  const warned = <T extends { status: string }>(outcome: T) =>
+    outcome.status === "received" && warnings.length ? { ...outcome, warnings } : outcome;
+  const stamps = { ...detail, instructions: version };
   // A submitted event and its receipts are immutable.
-  if (submitted) return (await sendOutcome(db, lease, agent, row.kind, "[]", row.ending, hashes))!;
+  if (submitted) return warned((await sendOutcome(db, lease, agent, row.kind, "[]", row.ending, hashes))!);
 
   if (row.kind === "third_reading") {
     const { sendThird } = await import("./third");
-    return sendThird(db, bucket, agent, lease, texts, checks, hashes);
+    return warned(await sendThird(db, bucket, agent, lease, texts, checks, hashes, stamps));
   }
 
   const first = row.kind === "second_reading" ? await firstTexts(db, bucket, row.offered) : new Map<string, FirstText>();
@@ -635,9 +645,9 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   const statements = [
     db.prepare(`INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'submitted', CASE WHEN ${jobFailure} IS NULL AND NOT EXISTS (${changedPage})
-        THEN ?1 || ':ended' END, p.id, ${actor}, l.collection, l.document, l.id, ?4
+        THEN ?1 || ':ended' END, p.id, ${actor}, l.collection, l.document, l.id, json_patch(?4, json_object('tool', a.tool))
       ${leaseFrom} RETURNING id, at`).bind(lease, agent, checked, JSON.stringify({ texts: object, pages: Object.fromEntries(hashes),
-        ...(validated && { description: validated }),
+        ...(validated && { description: validated }), ...stamps,
       })),
     db.prepare(endLease).bind(lease),
     ...readings,
@@ -649,6 +659,6 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
     if (!refusedGuard(error)) throw error;
   }
   const outcome = await sendOutcome(db, lease, agent, row.kind, checked, receipt?.id ?? null, hashes);
-  if (outcome) return outcome;
+  if (outcome) return warned(outcome);
   throw new Error("Refused desk write without a named reason");
 }

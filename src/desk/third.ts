@@ -148,7 +148,7 @@ async function pinnedText(bucket: R2Bucket, objects: Map<string, unknown>, objec
 }
 
 export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string, lease: string,
-  texts: Text[], checks: Check[], hashes: Map<string, string>) {
+  texts: Text[], checks: Check[], hashes: Map<string, string>, stamps: Record<string, unknown>) {
   const pins = JSON.parse((await db.prepare("SELECT detail ->> '$.pins' AS pins FROM events WHERE kind = 'lease' AND idem_key = ?")
     .bind(lease + ":taken").first<string>("pins"))!) as Record<string, Pin>;
   const objects = new Map<string, unknown>(), at = now();
@@ -198,8 +198,8 @@ export async function sendThird(db: D1Database, bucket: R2Bucket, agent: string,
   statements.push(
     db.prepare(`INSERT INTO events ${eventColumns}
       SELECT unixepoch(), 'lease', 'submitted', CASE WHEN ${jobFailure} IS NULL THEN ?1 || ':ended' END,
-        p.id, ${actor}, l.collection, l.document, l.id, ?3 ${leaseFrom} RETURNING id, at`)
-      .bind(lease, agent, JSON.stringify({ texts: object, pages: Object.fromEntries(hashes) })),
+        p.id, ${actor}, l.collection, l.document, l.id, json_patch(?3, json_object('tool', a.tool)) ${leaseFrom} RETURNING id, at`)
+      .bind(lease, agent, JSON.stringify({ texts: object, pages: Object.fromEntries(hashes), ...stamps })),
     db.prepare(endLease).bind(lease),
   );
   try {

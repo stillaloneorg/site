@@ -151,3 +151,36 @@ Row 09 ran on staging against `br-an/ARX.0.0.197` (20 pages, four documents). Mi
 | Slot pairs, `pages_read_twice`, ledger | owner and family differ on 19 of 19 pages with B; `pages_read_twice` 19; ledger 0 rows, since every page has at least one open line [measured] |
 
 The largest single source of open lines is that `agents.txt` version 5 sets no transcription convention for handwriting, stamps, signatures or illegible text: A bracketed the handwritten folio and B left it out [measured: the 16 items above].
+
+## Page notes: paired accuracy pilot
+
+Task 4.2 of `add-page-notes`, before the build's merge. On UAP-Bench v2 (68 pages), each model read the pages once more with the `agents.txt` version 28 rules (section 22's notes, section 9's rule ids) and was compared with the setup's three existing repeats of the same model, effort and pages. The noise floor is the lowest existing score minus the existing repeats' spread (highest minus lowest); the build passes when the run with notes is at or above it [measured].
+
+| Model / effort | Existing repeats | Floor | With notes | Result | Notes parsed | Pages with every key | Output tokens per page, existing / with notes |
+| --- | --- | ---: | ---: | --- | ---: | ---: | --- |
+| `claude-opus-5-5` / `medium` | 83.68, 83.60, 85.23 | 81.98 | 82.48 | pass | 68 of 68 | 65 of 68 | 1,146 / 1,126 |
+| `claude-sonnet-5-5` / `medium` | 77.07, 77.46, 78.08 | 76.06 | 77.07 | pass | 68 of 68 | 64 of 68 | 967 / 945 |
+
+The keys the validator dropped over both runs: `doubt_lines` 6, `rule_issues` 1 [measured]. With the note the runs wrote about 20 fewer output tokens per page (−20 and −22), so the note's cost did not show against design D-6's estimate of 55 to 100 [measured: the table; one repeat, so within run-to-run variation]. One repeat per model with notes is a small sample: a drop smaller than the existing spread would not show.
+
+**Event bytes.** The stored `submitted` detail of a first reading sent through the desk's `send` in the worker test pool: page paths `br-an/ARX.0.0.197/p001` and `p002`, the desk's own lease id, object name and SHA-256 digests, the agent's `tool` patched in by the insert, each page five lines (a folio, a handwritten note and a stamp); the full note has every key, three doubt lines and two rule ids, and telemetry has usage with all four counts, `run` with model, effort and tool, the version and page times with all three keys. Bytes are `length(CAST(detail AS BLOB))` of the row D1 stored [measured], except the first column, which is the same stored row with this change's keys (`notes`, `telemetry`, `counts`, `doubt_spans`, `instructions`) removed and re-serialized [measured: the shape `send` stored before this change].
+
+| Job | Before this change (`texts`, `pages`, `tool`) | Stamps, no note or telemetry | Full note and telemetry |
+| --- | ---: | ---: | ---: |
+| One page | 236 [measured] | 474 [measured] | 1,078 [measured] |
+| Two pages | 328 [measured] | 753 [measured] | 1,717 [measured] |
+| Each further page | +92 [measured] | +279 [measured] | +639 [measured] |
+
+A job of 1.85 pages, the launch mean, grows by about 1.3 KB with full notes and telemetry (from about 314 to about 1,621 bytes), near design D-6's 1.15 KB [estimated: the table, interpolated to 1.85 pages]. A shorter page path shrinks every column, since the path is repeated in each keyed map.
+
+**Report rows read.** Each run reads in batches of 200 by key: every `units` row once (the settled stream walks the primary key; there is no index on `settled_at`), every `items` and `lease` event once through `events_kind_id`, and by key the rows of each page settled or compared in the period (the pair's work, comparison, submitted and taken events), 4 per decided item (the line, its third answer, its ledger row and decision) and the pages of each send [estimated: the query plans, which `scripts/notes-test.ts` checks for scans].
+
+| On the test fixture: one 300-page document, read by two agents with full notes, settled with no open line (300 units, 904 events, 4 of them `lease`) | D1 rows read (`meta.rows_read`) |
+| --- | ---: |
+| Pages compared in the period, 2 batches | 2,101 [measured] |
+| Pages settled in the period, 2 batches | 2,100 [measured] |
+| Decided items of the settled pages, 2 statements | 602 [measured] |
+| Sends of the period, 1 batch of 2 sends | 1,207 [measured] |
+| Run: 7 statements, 602 rows returned | 6,010, about 20 per page [measured] |
+
+The fixture has few `lease` events and no decided items, so it does not show the scan of `lease` events or the 4 rows per decided item. At launch volume, about 20 rows per page in the period plus every `lease` event once is about 1 to 3 million rows a run, most of them the `lease` events, under $0.01 a run [estimated: the fixture's rows per page and the launch counts against D1's read price].
