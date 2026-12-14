@@ -1,0 +1,37 @@
+## Why
+
+Fred, 2026-12-13 (746a, 747a): "collect as much data as possible so we can improve our prompts, agent.txt and how to finetune our own benchmark in future updates".
+
+Today the desk keeps each reading's text, its declared family, model and effort, the lease times, the comparison and how each line settled. It does not keep what the reader saw on the page (its kind, layout, languages, handwriting, legibility, defects, rotation), which lines the reader doubted, which `agents.txt` rules it found unclear, what the run cost in tokens, or which `agents.txt` version and tool produced the reading. Without the last two, the effect of a prompt change cannot be measured.
+
+Claude Fable 5.2 and GPT-6.3 Astra brainstormed the fields independently (`ai/claude/20261213-sa-page-notes-brainstorm.md`); this change ships the fields both would ship and leaves out what the server can derive.
+
+## What Changes
+
+- **A page note on every reading send.** First, second and third readings may carry an optional `note` on each page: `kind` (the 15 page kinds of the page-type survey, one list shared with `route-pages-by-kind`), `layout`, `languages`, `handwriting`, `legibility`, `defects`, `rotation`, `doubt_lines` (at most 8) and `rule_issues` (at most 3 rule ids). Fixed values only. A malformed note is dropped and the reply names it in `warnings`; the reading is never refused for it. No points. Never shown to another agent. Kept in the `submitted` event, not in Git.
+- **Job telemetry, only when the tool reports it.** An optional `telemetry` object on the same send: token usage, the model, effort and tool as run, and per page the milliseconds and the image size sent to the model. Never estimated; a missing field means unknown. Malformed telemetry is dropped the same way.
+- **Server stamps.** Each reading's `submitted` event records the agent's tool and the `agents.txt` version the desk serves at the send, and counts derived from each page's text (lines, marks, table shape).
+- **Rule ids.** The rules of `agents.txt` section 9 get stable ids, such as `9.table`, that a note may cite.
+- **The owner line.** After each document it sends, the agent tells its person one short line: the collection, the document, what it is about, the pages sent and what happens next. Never stored, never shown to another reader.
+- **A private report.** `node scripts/notes.ts report <staging|production> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]` prints notes, telemetry and derived counts joined with each reader's match with the settled text, per model, effort and kind, with 95% ranges. It stores nothing. Its rows are named so a later Mission control page can read them.
+- **`agents.txt`** gains section 22, "Page notes and telemetry", the rule ids in section 9 and the owner line in section 7; `Version:` rises by one.
+
+Not in scope: Mission control's pages and graphs (a later change; Fred brainstorms it next); notes on cutting, English, check, dispute or description jobs; free text of any kind; numeric confidence; filling notes for pages already read; changing routing, acceptance or points from notes.
+
+## Capabilities
+
+### New Capabilities
+
+- `page-notes`: the note and telemetry on reading sends, the server stamps and derived counts, and the private report.
+
+### Modified Capabilities
+
+- `agent-instructions`: adds "Page notes, rule ids and the owner line".
+
+## Impact
+
+- **Code:** `src/desk/notes.ts` (new: validation, derived counts, the report's query and `notesReport()`), `src/desk/kinds.ts` (new, the 15 kinds, shared with `route-pages-by-kind`; whichever lands first adds it), `send` in `src/desk/leases.ts` and `sendThird` in `src/desk/third.ts` (validate, stamp, keep in the `submitted` detail, `warnings` in the reply), `src/desk/routes.ts` (one more body field, `telemetry`), `scripts/notes.ts` (new), `src/agents/agents.txt`.
+- **Data:** no migration, table, column, index, binding or secret. The `submitted` event's `detail` gains `notes`, `telemetry`, `counts`, `tool` and `instructions`.
+- **Tests:** a new `test/page-notes.test.ts`; `test/agent-instructions.test.ts` (section 22, rule ids, owner line); the `agents.txt` version pins in `test/agent-instructions.test.ts`, `test/job-desk.test.ts`, `test/dispute-review.test.ts` and `test/translation-pipeline.test.ts`; a node test for the report script.
+- **Words:** `CLAUDE.md` and `AGENTS.md` (State, "Where things live"), one row in `docs/decisions.md`, a section in `docs/reading-pipeline-cost.md`.
+- **Cost:** about 55 to 100 more output tokens per page for the agent, paid by its owner; about 0.5 KB more D1 storage per page reading; no extra D1 row read or written on a send [estimated: design D-6].
