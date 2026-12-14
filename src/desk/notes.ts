@@ -67,16 +67,19 @@ export function pageLines(text: string) {
   return lines;
 }
 
-// Only complete marks as section 9 of agents.txt writes them, each within one line.
+// Only complete marks as section 9 of agents.txt writes them, each within one line: brackets balanced (a mark may hold
+// whole nested marks) and content, the captured group, neither blank nor only `?`.
+const inner = String.raw`(?:[^\r\n\[\]]|\[[^\r\n\[\]]*\])`;
+const content = (label: string) => new RegExp(String.raw`\[${label}: (${inner}+)\]`, "g");
 const marks = {
-  handwritten: /\[handwritten: [^\r\n\]]+\]/g, signature: /\[signature\]/g, stamp: /\[stamp: [^\r\n\]]+\]/g,
-  folio: /\[folio: [^\r\n\]]+\]/g, redacted: /\[redacted(?:: [^\r\n\]]+)?\]/g, illegible: /\[illegible\]/g,
-  doubt: /\[\?[^\r\n]*?\?\]/g, image: /\[image: [^\r\n\]]+\]/g, checked: /\[x\]/g,
+  handwritten: content("handwritten"), signature: /\[signature\]/g, stamp: content("stamp"),
+  folio: content("folio"), redacted: new RegExp(String.raw`\[redacted(?:: (${inner}+))?\]`, "g"), illegible: /\[illegible\]/g,
+  doubt: new RegExp(String.raw`\[\?(${inner}*?)\?\]`, "g"), image: content("image"), checked: /\[x\]/g,
 };
 
 export function derivedCounts(text: string) {
   const lines = pageLines(text), rows = lines.filter(line => line.includes(" | "));
-  const count = (mark: RegExp) => text.match(mark)?.length ?? 0;
+  const count = (mark: RegExp) => [...text.matchAll(mark)].filter(([, filled]) => filled === undefined || /[^\s?]/.test(filled)).length;
   return {
     lines: lines.length, handwritten: count(marks.handwritten), signature: count(marks.signature), stamp: count(marks.stamp),
     folio: count(marks.folio), redacted: count(marks.redacted), illegible: count(marks.illegible), doubt: count(marks.doubt),
