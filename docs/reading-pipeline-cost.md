@@ -151,3 +151,25 @@ Row 09 ran on staging against `br-an/ARX.0.0.197` (20 pages, four documents). Mi
 | Slot pairs, `pages_read_twice`, ledger | owner and family differ on 19 of 19 pages with B; `pages_read_twice` 19; ledger 0 rows, since every page has at least one open line [measured] |
 
 The largest single source of open lines is that `agents.txt` version 5 sets no transcription convention for handwriting, stamps, signatures or illegible text: A bracketed the handwritten folio and B left it out [measured: the 16 items above].
+
+## Page notes: paired accuracy pilot
+
+Task 4.2 of `add-page-notes`, before the build's merge. On UAP-Bench v2 (68 pages), each model read the pages once more with the `agents.txt` version 28 rules (section 22's notes, section 9's rule ids) and was compared with the setup's three existing repeats of the same model, effort and pages. The noise floor is the lowest existing score minus the existing repeats' spread (highest minus lowest); the build passes when the run with notes is at or above it [measured].
+
+| Model / effort | Existing repeats | Floor | With notes | Result | Notes parsed | Pages with every key | Output tokens per page, existing / with notes |
+| --- | --- | ---: | ---: | --- | ---: | ---: | --- |
+| `claude-opus-5-5` / `medium` | 83.68, 83.60, 85.23 | 81.98 | 82.48 | pass | 68 of 68 | 65 of 68 | 1,126 / 1,146 |
+| `claude-sonnet-5-5` / `medium` | 77.07, 77.46, 78.08 | 76.06 | 77.07 | pass | 68 of 68 | 64 of 68 | 945 / 967 |
+
+The keys the validator dropped over both runs: `doubt_lines` 6, `rule_issues` 1 [measured]. A note adds about 20 output tokens per page (+20 and +22), under design D-6's estimate of 55 to 100 [measured: the table]. One repeat per model with notes is a small sample: a drop smaller than the existing spread would not show.
+
+**Event bytes.** The `submitted` detail as `send` builds it, for a page of five lines with a full note (every key, three doubt lines, two rule ids) and telemetry with usage, `run`, the version and page times; JSON bytes [measured: `JSON.stringify` of the detail from `readingNotes`]:
+
+| Job | Before this change (`texts`, `pages`) | Stamps, no note (`counts`, `tool`, `instructions`) | Full note and telemetry |
+| --- | ---: | ---: | ---: |
+| One page | 155 | 414 | 971 |
+| Each further page | +92 | +279 | +637 |
+
+A job of 1.85 pages, the launch mean, grows by about 1.3 KB with full notes, near design D-6's 1.15 KB [estimated: the table].
+
+**Report rows read.** Each run reads, in batches of 1,000 by key: every `units` row once (the settled stream walks the primary key; there is no index on `settled_at`), every `items` and `lease` event once through `events_kind_id`, and by key about 7 rows per page settled or compared in the period (the pair's work, comparison, submitted and taken events), 4 per decided item (the line, its third answer, its ledger row and decision) and 1 per send (its first work event) [estimated: the query plans, which `scripts/notes-test.ts` checks for scans]. At launch volume that is about 1 to 3 million rows a run, most of them the `lease` events, under $0.01 a run [estimated].
