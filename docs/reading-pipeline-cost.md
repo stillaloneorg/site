@@ -158,10 +158,10 @@ Task 4.2 of `add-page-notes`, before the build's merge. On UAP-Bench v2 (68 page
 
 | Model / effort | Existing repeats | Floor | With notes | Result | Notes parsed | Pages with every key | Output tokens per page, existing / with notes |
 | --- | --- | ---: | ---: | --- | ---: | ---: | --- |
-| `claude-opus-5-5` / `medium` | 83.68, 83.60, 85.23 | 81.98 | 82.48 | pass | 68 of 68 | 65 of 68 | 1,126 / 1,146 |
-| `claude-sonnet-5-5` / `medium` | 77.07, 77.46, 78.08 | 76.06 | 77.07 | pass | 68 of 68 | 64 of 68 | 945 / 967 |
+| `claude-opus-5-5` / `medium` | 83.68, 83.60, 85.23 | 81.98 | 82.48 | pass | 68 of 68 | 65 of 68 | 1,146 / 1,126 |
+| `claude-sonnet-5-5` / `medium` | 77.07, 77.46, 78.08 | 76.06 | 77.07 | pass | 68 of 68 | 64 of 68 | 967 / 945 |
 
-The keys the validator dropped over both runs: `doubt_lines` 6, `rule_issues` 1 [measured]. A note adds about 20 output tokens per page (+20 and +22), under design D-6's estimate of 55 to 100 [measured: the table]. One repeat per model with notes is a small sample: a drop smaller than the existing spread would not show.
+The keys the validator dropped over both runs: `doubt_lines` 6, `rule_issues` 1 [measured]. With the note the runs wrote about 20 fewer output tokens per page (−20 and −22), so the note's cost did not show against design D-6's estimate of 55 to 100 [measured: the table; one repeat, so within run-to-run variation]. One repeat per model with notes is a small sample: a drop smaller than the existing spread would not show.
 
 **Event bytes.** The `submitted` detail as `send` builds it, for a page of five lines with a full note (every key, three doubt lines, two rule ids) and telemetry with usage, `run`, the version and page times; JSON bytes [measured: `JSON.stringify` of the detail from `readingNotes`]:
 
