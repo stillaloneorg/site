@@ -85,27 +85,34 @@ Section 7's "After each job" paragraph gains the owner line Fred asked for: afte
 
 - **Agent tokens.** About 55 to 100 output tokens per page for the note [estimated: both brainstorms, moderate confidence]; telemetry costs none, the tool writes it. Paid by the owner's tool, not by the project. Task 4.2 measures it.
 - **D1 bytes.** Per page about 250 bytes of note, 150 of counts, 60 of doubt spans and 50 of telemetry: about 510. Per job about 150 of telemetry and 60 of stamps: about 210. Launch volume is 200,000 pages in about 108,000 documents, so a reading job averages 1.85 pages and about 1,150 bytes more. With about 2.3 readings per document, about 248,000 `submitted` events grow by about 285 MB in all [estimated], beside the 1.08 GB projected in `docs/d1-size-and-cost.md`, inside the 5 GB included. A 300-page document's event grows by about 150 KB, far under D1's 2 MB row limit (task 4.1 tests one).
-- **Rows.** No row read or written is added to a send: the keys go into the event row it already writes. The publication job reads the same `submitted` row once per page as today, about 1 KB larger. The report reads the settled pages of its period, their lines, decisions and `submitted` events once per run, and R2 only for pages with a typed answer.
+- **Rows.** No row read or written is added to a send: the keys go into the event row it already writes. The publication job today reads each page's whole `submitted` detail for both sides (`describedReadingSql`); it changes to select only `detail -> '$.description'`, so the new keys add nothing to its reads (task 2.4). The report reads the settled pages of its period, their lines, decisions and `submitted` events once per run, and R2 only for pages with a typed answer.
 - **R2.** The nightly export copies `events` whole into each of its 30 kept snapshots: about 285 MB of raw JSON more per snapshot, gzip-compressed to roughly a fifth, so about 1.7 GB more stored at full volume [estimated], inside R2's free 10 GB. The export's in-memory page of 10,000 events grows by about 12 MB on average; the launch rehearsal's full-size export run covers it.
 
 ### D-7. The report
 
 `node scripts/notes.ts report <env> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]` uses `period()` and the `wrangler` reader of `scripts/pool.ts`, prints its tables and stores nothing. `notesReport()` in `src/desk/notes.ts` returns them as named rows so a later page can read the same function.
 
-**Which pages.** A page counts in the period when its `units.settled_at` falls in it. Only the actual pair counts: `reading_a`, `reading_b` and the comparison that `reading_b` opened. Pages not yet settled are left out, which biases a recent period toward easy pages; the report prints how many pages of the period are still open.
+**Which pages and jobs.** A page counts in `reader_rows` in the period when its `units.settled_at` falls in it. Only the actual pair counts: `reading_a`, `reading_b` and the comparison that `reading_b` opened. A page compared in the period but not yet settled is left out of `reader_rows` and counted, with the period, in the printed line "pages compared and not yet settled"; leaving them out biases a recent period toward easy pages. A job's pages may settle in different periods, so a job's usage and times belong to the period of its send (the `submitted` event's time), counted once, in `job_rows` and `cost_rows`; notes, counts and rule issues follow the same send time.
+
+**Versions and routing.** Every row set keyed by `instructions` (the version served) is also keyed by `instructions_version` (the version the agent declared), `unknown` when it declared none. `reader_rows` also carries `routing` for reader A: `sampled` when its lease's draw skipped the preference, `preferred` when the preference applied, `none` otherwise (D-8).
 
 **How each reader fared.** For each decided item of that comparison (a line, which may span several text lines), following a `returned` line to its replacement: a third-agent answer (`third_compared` detail `settled`) or a person's answer `a` or `b` names the winning side; a person's typed text wins for a side when it equals that side's span of its raw text (read from R2), and for neither otherwise. A reader's `items_against` are the decided items its side did not win; its page is exact when it has none.
 
 Row sets:
 
 - `reader_rows`, one per model and effort (from the `work` event), kind and `instructions`: `pages`, `pages_exact`, `exact_share` with `exact_low95` and `exact_high95`; `items` (decided items on its pages), `items_against`, `against_per_100` with `against_low95` and `against_high95`; `doubt_lines` and `doubt_hits` (doubt spans overlapping an item it lost). Kind is the cutter's `page_kind` when `route-pages-by-kind` has landed and set it, else the kind both readers' notes agree on, else `unknown`. First and second readings only: a third reading's outcome is already the item it settled.
-- `job_rows`, one per reading job with usage or page times: model, effort, `run`, tool, pages, the kinds of its pages, the tokens and the milliseconds reported.
+- `job_rows`, one per reading job sent in the period with usage or page times: model, effort, `run`, tool, pages, the kinds of its pages, the tokens and the milliseconds reported.
 - `cost_rows`, one per model, effort and kind, over jobs whose pages are all one kind: `jobs`, `pages`, `output_per_page` and `ms_per_page`, each with its own sample count and 95% range.
 - `note_rows`, one per model, effort, field and value: the count of notes with that value, third readings included.
 - `agreement_rows`, one per field: the pages where both readers sent the field, those where they agree, and the share with its 95% range.
 - `rule_rows`, one per rule id and `instructions`: the issues, readers and models citing it.
+- `derived_rows`, one per model, effort, kind and counts version: `pages` and the sum of each derived count of D-4 over them, so a page can show means.
 
 Shares use Wilson's 95% interval; means use mean ± 1.96 standard errors. `against_per_100` treats items as independent trials, so its range is approximate: items cluster by page, document and agent, and the true range is wider. Each metric prints its range only when its own sample, missing values left out, has at least 20 observations; otherwise only its counts.
+
+### D-8. The first-read draw
+
+`route-pages-by-kind` (merged as site#213) draws one number per ask for a caller below the handwriting bar and skips the preference below 0.05, but records nothing, leaving that to this change. Here the first-read `taken` event's existing `detail` gains `sampled`: `true` when the draw skipped the preference, `false` when the preference applied, absent when the caller was not below the bar. No column and no extra row. The report reads it to separate randomized first reads from routed ones (D-7).
 
 ## Risks / Trade-offs
 
