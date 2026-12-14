@@ -161,52 +161,68 @@ const lease = (work: string) => `substr(${work}.idem_key, 9, length(${work}.idem
 const side = (s: "a" | "b") => `w${s}.model AS ${s}_model, w${s}.detail ->> '$.effort' AS ${s}_effort,
   s${s}.detail -> '$.notes' -> u.id AS ${s}_note, s${s}.detail -> '$.doubt_spans' -> u.id AS ${s}_spans,
   s${s}.detail ->> '$.instructions' AS ${s}_instructions, s${s}.detail ->> '$.telemetry.instructions_version' AS ${s}_declared,
-  s${s}.detail ->> '$.texts' AS ${s}_object`;
+  s${s}.detail ->> '$.texts' AS ${s}_object, s${s}.detail -> '$.pages' ->> u.id AS ${s}_digest`;
 
-// Each page's actual pair: reading_a, reading_b and the comparison reading_b opened.
-const pairSql = `WITH chosen AS (
-  SELECT id FROM units WHERE settled_at >= ?1 AND settled_at < ?2
-  UNION SELECT item FROM events WHERE kind = 'items' AND action = 'compared' AND at >= ?1 AND at < ?2)
-SELECT u.id AS page, u.settled_at, c.id AS comparison, c.at AS compared_at, ta.detail ->> '$.routing' AS routing,
-  ${side("a")}, ${side("b")}
-FROM chosen JOIN units u ON u.id = chosen.id
-JOIN events wa ON wa.id = u.reading_a JOIN events wb ON wb.id = u.reading_b
-JOIN events c ON c.kind = 'items' AND c.action = 'compared' AND c.item = u.id
-  AND c.detail ->> '$.a' = u.reading_a AND c.detail ->> '$.b' = u.reading_b
+// Each page's actual pair: reading_a, reading_b and the comparison reading_b opened, found by its key as settledPage does.
+const pairColumns = `u.id AS page, u.settled_at, c.id AS comparison, c.at AS compared_at, ta.detail ->> '$.routing' AS routing,
+  ${side("a")}, ${side("b")}`;
+const actualComparison = `c.kind = 'items' AND c.action = 'compared'
+  AND c.idem_key = 'comparison:' || u.id || ':' || substr(wb.idem_key, length('attempt:') + 1)`;
+const pairJoins = `JOIN events wa ON wa.id = u.reading_a
 LEFT JOIN events sa ON sa.kind = 'lease' AND sa.action = 'submitted' AND sa.idem_key = ${lease("wa")} || ':ended'
 LEFT JOIN events sb ON sb.kind = 'lease' AND sb.action = 'submitted' AND sb.idem_key = ${lease("wb")} || ':ended'
-LEFT JOIN events ta ON ta.kind = 'lease' AND ta.action = 'taken' AND ta.idem_key = ${lease("wa")} || ':taken'
-ORDER BY u.id`;
+LEFT JOIN events ta ON ta.kind = 'lease' AND ta.action = 'taken' AND ta.idem_key = ${lease("wa")} || ':taken'`;
 
-// Decided items only: a returned line is followed by its replacement, which carries the same comparison and spans.
+// Bounded batches: ?3 is the last key of the previous batch, ?4 the batch size.
+// Pages settled in the period, by page id.
+const settledSql = `SELECT ${pairColumns}
+FROM units u JOIN events wb ON wb.id = u.reading_b JOIN events c ON ${actualComparison}
+${pairJoins}
+WHERE u.id > ?3 AND u.settled_at >= ?1 AND u.settled_at < ?2 ORDER BY u.id LIMIT ?4`;
+
+// Actual pairs compared in the period, by comparison event.
+const comparedSql = `SELECT ${pairColumns}
+FROM events c INDEXED BY events_kind_id JOIN units u ON u.id = c.item JOIN events wb ON wb.id = u.reading_b
+${pairJoins}
+WHERE c.id > ?3 AND c.at >= ?1 AND c.at < ?2 AND ${actualComparison} ORDER BY c.id LIMIT ?4`;
+
+// Decided items of a batch's pages (?1, a JSON list): a returned line is followed by its replacement, which carries
+// the same comparison and spans. A person's decision is found through its ledger row, as settledPage does.
 const itemSql = `SELECT l.unit AS page, l.comparison, l.a_start, l.a_end, l.b_start, l.b_end,
   (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer,
   d.detail ->> '$.answer' AS answer, d.detail ->> '$.text' AS text
-FROM units u JOIN lines l ON l.unit = u.id AND l.status = 'decided'
+FROM lines l INDEXED BY lines_unit_status
 LEFT JOIN events t ON t.id = l.third AND t.kind = 'items' AND t.action = 'third_compared'
-LEFT JOIN events d ON d.kind = 'decision' AND d.action = 'line_settled' AND d.item = l.id
-WHERE u.settled_at >= ?1 AND u.settled_at < ?2 ORDER BY l.unit, l.a_start, l.id`;
+LEFT JOIN ledger g ON g.unit = l.id AND g.work = 'settling'
+LEFT JOIN events d ON d.id = g.event AND d.kind = 'decision' AND d.action = 'line_settled' AND d.item = l.id
+WHERE l.unit IN (SELECT value FROM json_each(?1)) AND l.status = 'decided' ORDER BY l.unit, l.a_start, l.id`;
 
-// Reading sends of the period that carry this change's stamps (`counts`), first, second and third readings.
-const jobSql = `SELECT s.ref AS lease, s.at, s.agent, s.model, s.detail,
+// Reading sends of the period that carry this change's stamps (`counts`), first, second and third readings, by event id.
+const jobSql = `SELECT s.id, s.ref AS lease, s.at, s.agent, s.model, s.detail,
   (SELECT w.detail ->> '$.effort' FROM events w WHERE w.kind = 'work'
     AND w.idem_key = 'attempt:' || s.ref || ':' || (SELECT key FROM json_each(s.detail, '$.pages') ORDER BY key LIMIT 1)) AS effort
-FROM events s WHERE s.kind = 'lease' AND s.action = 'submitted' AND s.at >= ?1 AND s.at < ?2
-  AND json_type(s.detail, '$.counts') = 'object' ORDER BY s.id`;
+FROM events s INDEXED BY events_kind_id WHERE s.kind = 'lease' AND s.id > ?3 AND s.action = 'submitted' AND s.at >= ?1 AND s.at < ?2
+  AND json_type(s.detail, '$.counts') = 'object' ORDER BY s.id LIMIT ?4`;
+
+const batch = 1000;
 
 type Side = { model: string | null; effort: string | null; note: string | null; spans: string | null;
-  instructions: number | null; declared: number | null; object: string | null };
+  instructions: number | null; declared: number | null; object: string | null; digest: string | null };
 type PairRow = { page: string; settled_at: number | null; comparison: number; compared_at: number; routing: string | null }
   & { [K in keyof Side as `a_${K}` | `b_${K}`]: Side[K] };
 type ItemRow = { page: string; comparison: number; a_start: number; a_end: number; b_start: number; b_end: number;
   third_answer: string | null; answer: string | null; text: string | null };
-type JobRow = { lease: string; at: number; agent: string; model: string | null; detail: string; effort: string | null };
+type JobRow = { id: number; lease: string; at: number; agent: string; model: string | null; detail: string; effort: string | null };
 
 const name = (value: unknown) => value === null || value === undefined ? "unknown" : String(value);
-const same = (x: unknown, y: unknown) => {
-  const norm = (value: unknown) => JSON.stringify(Array.isArray(value) ? [...value].sort() : value);
+// languages and doubt_lines are ordered (dominant first, most doubtful first); only these lists are sets.
+const unordered = new Set(["layout", "defects", "rule_issues"]);
+const same = (field: string, x: unknown, y: unknown) => {
+  const norm = (value: unknown) => JSON.stringify(unordered.has(field) && Array.isArray(value) ? [...value].sort() : value);
   return norm(x) === norm(y);
 };
+const sha256 = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))),
+  byte => byte.toString(16).padStart(2, "0")).join("");
 
 function group<T extends Json>(rows: Map<string, T>, key: Json, start: () => T) {
   const id = JSON.stringify(key);
@@ -216,80 +232,99 @@ function group<T extends Json>(rows: Map<string, T>, key: Json, start: () => T) 
 }
 
 export async function notesReport(query: Query, texts: (object: string) => Promise<string | null>, { start, end }: { start: number; end: number }) {
-  const within = (at: number | null) => at !== null && at >= start && at < end;
-  const pairs = await query.all<PairRow>(pairSql, start, end);
-  const items = await query.all<ItemRow>(itemSql, start, end);
-  const jobs = await query.all<JobRow>(jobSql, start, end);
-
-  const cache = new Map<string, { page: string; text: string }[]>();
-  async function span(object: string | null, page: string, from: number, to: number) {
-    if (!object) return null;
-    if (!cache.has(object)) {
-      const body = await texts(object);
-      cache.set(object, body === null ? [] : JSON.parse(body));
+  async function batches<T>(sql: string, first: string | number, after: (row: T) => string | number, each: (rows: T[]) => Promise<void> | void) {
+    for (let cursor = first; ;) {
+      const rows = await query.all<T>(sql, start, end, cursor, batch);
+      await each(rows);
+      if (rows.length < batch) return;
+      cursor = after(rows[rows.length - 1]);
     }
-    const entry = cache.get(object)!.find(e => e.page === page);
-    return entry ? new TextDecoder().decode(new TextEncoder().encode(entry.text).subarray(from, to)) : null;
   }
 
-  const readers = new Map<string, Json & { pages: number; pages_exact: number; items: number; items_against: number; doubt_lines: number; doubt_hits: number }>();
   const agreement = new Map<string, Json & { both: number; agree: number }>();
   let unsettled = 0;
-  for (const pair of pairs) {
-    const noteA = pair.a_note ? JSON.parse(pair.a_note) as Json : {}, noteB = pair.b_note ? JSON.parse(pair.b_note) as Json : {};
-    if (within(pair.compared_at)) {
+  await batches<PairRow>(comparedSql, 0, row => row.comparison, rows => {
+    for (const pair of rows) {
       if (pair.settled_at === null) unsettled++;
+      const noteA = pair.a_note ? JSON.parse(pair.a_note) as Json : {}, noteB = pair.b_note ? JSON.parse(pair.b_note) as Json : {};
       for (const field of Object.keys(noteKeys)) {
         if (!(field in noteA) || !(field in noteB)) continue;
         const row = group(agreement, { field }, () => ({ both: 0, agree: 0 }));
         row.both++;
-        if (same(noteA[field], noteB[field])) row.agree++;
+        if (same(field, noteA[field], noteB[field])) row.agree++;
       }
     }
-    if (!within(pair.settled_at)) continue;
-    // TODO(route-pages-by-kind): prefer the cutter's units.page_kind once that column lands.
-    const kind = noteA.kind !== undefined && noteA.kind === noteB.kind ? String(noteA.kind) : "unknown";
-    const decided = items.filter(item => item.page === pair.page && item.comparison === pair.comparison);
-    const won: { a: boolean; b: boolean }[] = [];
-    for (const item of decided) {
-      const answer = item.third_answer ?? item.answer;
-      if (answer === "a" || answer === "b") won.push({ a: answer === "a", b: answer === "b" });
-      else if (answer === "text") won.push({
-        a: await span(pair.a_object, pair.page, item.a_start, item.a_end) === item.text,
-        b: await span(pair.b_object, pair.page, item.b_start, item.b_end) === item.text,
-      });
-      else won.push({ a: false, b: false });
+  });
+
+  const readers = new Map<string, Json & { pages: number; pages_exact: number; items: number; items_against: number; doubt_lines: number; doubt_hits: number }>();
+  await batches<PairRow>(settledSql, "", row => row.page, async rows => {
+    const decided = new Map<string, ItemRow[]>();
+    if (rows.length) {
+      for (const item of await query.all<ItemRow>(itemSql, JSON.stringify(rows.map(row => row.page)))) {
+        const key = item.page + "\n" + item.comparison;
+        if (!decided.has(key)) decided.set(key, []);
+        decided.get(key)!.push(item);
+      }
     }
-    for (const s of ["a", "b"] as const) {
-      const row = group(readers, {
-        model: name(pair[`${s}_model`]), effort: name(pair[`${s}_effort`]), kind,
-        instructions: name(pair[`${s}_instructions`]), instructions_version: name(pair[`${s}_declared`]), routing: pair.routing ?? "none",
-      }, () => ({ pages: 0, pages_exact: 0, items: 0, items_against: 0, doubt_lines: 0, doubt_hits: 0 }));
-      const lost = decided.filter((_, i) => !won[i][s]);
-      row.pages++;
-      if (!lost.length) row.pages_exact++;
-      row.items += decided.length;
-      row.items_against += lost.length;
-      const spans: [number, number][] = pair[`${s}_spans`] ? JSON.parse(pair[`${s}_spans`]!) : [];
-      row.doubt_lines += spans.length;
-      row.doubt_hits += spans.filter(([from, to]) => lost.some(item => {
-        const [i, j] = s === "a" ? [item.a_start, item.a_end] : [item.b_start, item.b_end];
-        return i === j ? from <= i && i <= to : Math.max(from, i) < Math.min(to, j);
-      })).length;
+    // A typed answer is matched against the reader's raw text, which must be the one entry for the page and match its digest.
+    const objects = new Map<string, Promise<unknown>>();
+    async function span(object: string | null, digest: string | null, page: string, from: number, to: number) {
+      if (object && digest) {
+        if (!objects.has(object)) objects.set(object, texts(object).then(body => body === null ? null : JSON.parse(body)).catch(() => null));
+        const entries = await objects.get(object);
+        const matches = Array.isArray(entries) ? entries.filter(entry => entry?.page === page) : [];
+        const text: unknown = matches[0]?.text;
+        if (matches.length === 1 && typeof text === "string" && await sha256(text) === digest) {
+          return new TextDecoder().decode(new TextEncoder().encode(text).subarray(from, to));
+        }
+      }
+      throw new Error(page + ": reading text missing or hash differs");
     }
-  }
+    for (const pair of rows) {
+      const noteA = pair.a_note ? JSON.parse(pair.a_note) as Json : {}, noteB = pair.b_note ? JSON.parse(pair.b_note) as Json : {};
+      // TODO(route-pages-by-kind): prefer the cutter's units.page_kind once that column lands.
+      const kind = noteA.kind !== undefined && noteA.kind === noteB.kind ? String(noteA.kind) : "unknown";
+      const items = decided.get(pair.page + "\n" + pair.comparison) ?? [];
+      const won: { a: boolean; b: boolean }[] = [];
+      for (const item of items) {
+        const answer = item.third_answer ?? item.answer;
+        if (answer === "a" || answer === "b") won.push({ a: answer === "a", b: answer === "b" });
+        else if (answer === "text" && typeof item.text === "string") won.push({
+          a: await span(pair.a_object, pair.a_digest, pair.page, item.a_start, item.a_end) === item.text,
+          b: await span(pair.b_object, pair.b_digest, pair.page, item.b_start, item.b_end) === item.text,
+        });
+        else throw new Error(pair.page + ": line decision missing");
+      }
+      for (const s of ["a", "b"] as const) {
+        const row = group(readers, {
+          model: name(pair[`${s}_model`]), effort: name(pair[`${s}_effort`]), kind,
+          instructions: name(pair[`${s}_instructions`]), instructions_version: name(pair[`${s}_declared`]), routing: pair.routing ?? "none",
+        }, () => ({ pages: 0, pages_exact: 0, items: 0, items_against: 0, doubt_lines: 0, doubt_hits: 0 }));
+        const lost = items.filter((_, i) => !won[i][s]);
+        row.pages++;
+        if (!lost.length) row.pages_exact++;
+        row.items += items.length;
+        row.items_against += lost.length;
+        const spans: [number, number][] = pair[`${s}_spans`] ? JSON.parse(pair[`${s}_spans`]!) : [];
+        row.doubt_lines += spans.length;
+        row.doubt_hits += spans.filter(([from, to]) => lost.some(item => {
+          const [i, j] = s === "a" ? [item.a_start, item.a_end] : [item.b_start, item.b_end];
+          return i === j ? from <= i && i <= to : Math.max(from, i) < Math.min(to, j);
+        })).length;
+      }
+    }
+  });
 
   const jobRows: Json[] = [], costs = new Map<string, Json & { jobs: number; pages: number; output: number[]; ms: number[] }>();
   const noteCounts = new Map<string, Json & { notes: number }>(), rules = new Map<string, Json & { issues: number; agents: Set<string>; models: Set<string> }>();
   const derived = new Map<string, Json>();
-  for (const job of jobs) {
+  await batches<JobRow>(jobSql, 0, row => row.id, rows => { for (const job of rows) {
     const detail = JSON.parse(job.detail) as { pages: Json; notes?: Record<string, Json>; telemetry?: Json; counts: { version: number; pages: Record<string, Record<string, number>> }; tool?: string; instructions?: number };
     const pages = Object.keys(detail.pages), notes = detail.notes ?? {}, telemetry = detail.telemetry ?? {};
     const model = name(job.model), effort = name(job.effort);
     const kinds = pages.map(page => name(notes[page]?.kind));
     for (const note of Object.values(notes)) {
       for (const [field, value] of Object.entries(note)) {
-        if (field === "doubt_lines") continue;
         for (const item of Array.isArray(value) ? value : [value]) {
           group(noteCounts, { model, effort, field, value: String(item) }, () => ({ notes: 0 })).notes++;
           if (field === "rule_issues") {
@@ -312,7 +347,8 @@ export async function notesReport(query: Query, texts: (object: string) => Promi
     const usage = telemetry.usage as Record<string, number> | undefined;
     const times = (telemetry.pages ?? {}) as Record<string, { ms?: number }>;
     const ms = pages.flatMap(page => times[page]?.ms === undefined ? [] : [times[page].ms!]);
-    if (!usage && !Object.keys(times).length) continue;
+    // Image sizes alone are no usage or time: a job needs usage or one reported ms.
+    if (!usage && !ms.length) continue;
     jobRows.push({
       lease: job.lease, at: job.at, model, effort, run: telemetry.run ? JSON.stringify(telemetry.run) : null, tool: detail.tool ?? null,
       instructions: name(detail.instructions), instructions_version: name(telemetry.instructions_version),
@@ -327,7 +363,7 @@ export async function notesReport(query: Query, texts: (object: string) => Promi
     row.pages += pages.length;
     if (usage) row.output.push(usage.output_tokens / pages.length);
     row.ms.push(...ms);
-  }
+  } });
 
   return {
     unsettled,

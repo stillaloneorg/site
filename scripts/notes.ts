@@ -46,7 +46,9 @@ function table(name: string, rows: Record<string, unknown>[], note = "") {
     return;
   }
   const lines = [Object.keys(rows[0]), ...rows.map(row => Object.values(row).map(cell))];
-  const widths = lines[0].map((_, column) => Math.max(...lines.map(line => line[column].length)));
+  // Widths without spreading every row into one call: a launch-wide period has hundreds of thousands of rows.
+  const widths = lines[0].map(() => 0);
+  for (const line of lines) line.forEach((text, column) => { widths[column] = Math.max(widths[column], text.length); });
   for (const line of lines) console.log(line.map((text, column) => text.padEnd(widths[column])).join("  ").trimEnd());
 }
 

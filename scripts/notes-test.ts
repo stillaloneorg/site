@@ -28,6 +28,7 @@ function fixture(t: TestContext, path = ":memory:") {
   for (const name of readdirSync(join(root, "migrations")).filter(n => n.endsWith(".sql")).sort()) {
     db.exec(readFileSync(join(root, "migrations", name), "utf8"));
   }
+  db.exec("INSERT INTO people (id, joined_at) VALUES ('settler', 0)");
   const texts = new Map<string, string>();
   let id = 1;
   const event = (at: number, kind: string, action: string, idem: string, fields: { item?: string; agent?: string; model?: string; ref?: string; detail?: object }) => {
@@ -46,7 +47,7 @@ function fixture(t: TestContext, path = ":memory:") {
       return note ? [[page, note]] : [];
     }));
     event(at, "lease", "submitted", side.lease + ":ended", { ref: side.lease, agent: "agent-" + side.lease, model, detail: {
-      texts: "attempts/" + side.lease, pages: Object.fromEntries(pages.map(page => [page, "sha"])),
+      texts: "attempts/" + side.lease, pages: Object.fromEntries(pages.map(page => [page, createHash("sha256").update(text).digest("hex")])),
       ...(Object.keys(notes).length && { notes }), ...(side.telemetry && { telemetry: side.telemetry }),
       counts: { version: 1, pages: Object.fromEntries(pages.map(page => [page, derivedCounts(text)])) }, instructions: 28,
     } });
@@ -58,21 +59,25 @@ function fixture(t: TestContext, path = ":memory:") {
     items = [] as { answer?: string; third?: string; text?: string; a?: [number, number]; b?: [number, number] }[] } = {}) {
     db.prepare(`INSERT INTO units (id, file, document, collection, state, opened_at, changed_at, settled_at, scan_use, text_use, reading_a, reading_b)
       VALUES (?, 'f', 'f/d001', 'c', 'read_twice', 0, 0, ?, 'shown', 'publish', ?, ?)`).run(name, settled, a, b);
-    const comparison = event(compared, "items", "compared", "compared:" + name, { item: name, detail: { rule: "layout-5", a, b } });
+    const attempt = (db.prepare("SELECT substr(idem_key, 9) AS key FROM events WHERE id = ?").get(b) as { key: string }).key;
+    const comparison = event(compared, "items", "compared", `comparison:${name}:${attempt}`, { item: name, detail: { rule: "layout-5", a, b } });
     for (const [i, item] of items.entries()) {
       const line = name + "/l" + i;
       const third = item.third ? event(compared, "items", "third_compared", "third:" + line, { item: name, detail: { settled: { [line]: item.third } } }) : null;
       db.prepare(`INSERT INTO lines (id, unit, status, opened_at, comparison, third, a_start, a_end, b_start, b_end) VALUES (?, ?, 'decided', 0, ?, ?, ?, ?, ?, ?)`)
         .run(line, name, comparison, third, ...(item.a ?? [0, 1]), ...(item.b ?? [0, 1]));
-      if (!item.third) event(settled ?? compared, "decision", "line_settled", "decision:" + line,
+      if (item.third) continue;
+      const decision = event(settled ?? compared, "decision", "line_settled", "decision:" + line,
         { item: line, detail: { answer: item.answer ?? "text", ...(item.text !== undefined && { text: item.text }) } });
+      db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+        VALUES (?, ?, 'settler', 'settling', 'c', ?, 1, '2026-12', 0, 'counted')`).run(decision, decision, line);
     }
   }
   const query = { async all<T>(sql: string, ...args: unknown[]): Promise<T[]> {
     return db.prepare(sql).all(...args as (string | number | null)[]) as T[];
   } };
   const report = (start: number, end: number) => notesReport(query, async (object: string) => texts.get(object) ?? null, { start, end });
-  return { db, job, page, report };
+  return { db, event, job, page, report, texts };
 }
 
 const form = { kind: "form_typed", legibility: "clear" };
@@ -172,4 +177,85 @@ test("Per-kind cost uses single-kind jobs only", async (t: TestContext) => {
   assert.deepEqual(job_rows.map(r => [r.lease, r.kinds]), [["one", "typed_text"], ["two", "table,typed_text"]]);
   assert.deepEqual(cost_rows.map(r => [r.kind, r.jobs, r.pages, r.output_per_page, r.output_n, r.output_low95]),
     [["typed_text", 1, 2, 30, 1, null]]);
+});
+
+test("The report's joins use keys and its batches cover every row", async (t: TestContext) => {
+  const f = fixture(t);
+  for (let n = 0; n < 1001; n++) {
+    const name = "p" + String(n).padStart(4, "0");
+    const a = f.job({ lease: "a" + n, note: form, telemetry: { usage: { input_tokens: 1, output_tokens: 1 } } }, [name])[name];
+    const b = f.job({ lease: "b" + n, model: "other", note: form }, [name])[name];
+    f.page(name, a, b, { settled: day(1), items: n ? [] : [{ answer: "a" }, { third: "b" }, { answer: "text", text: "A" }] });
+  }
+  const plans: string[] = [];
+  const query = { async all<T>(sql: string, ...args: unknown[]): Promise<T[]> {
+    const values = args as (string | number | null)[];
+    plans.push(...f.db.prepare("EXPLAIN QUERY PLAN " + sql).all(...values).map(row => String(row.detail)));
+    return f.db.prepare(sql).all(...values) as T[];
+  } };
+  const report = await notesReport(query, async (object: string) => f.texts.get(object) ?? null, { start: day(1), end: day(2) });
+  assert.deepEqual(report.reader_rows.map(r => [r.model, r.pages, r.items, r.items_against]), [["gpt-6.2-astra", 1001, 3, 1], ["other", 1001, 3, 1]]);
+  assert.equal(report.job_rows.length, 1001);
+  assert.deepEqual(report.agreement_rows.map(r => [r.field, r.both, r.agree]), [["kind", 1001, 1001], ["legibility", 1001, 1001]]);
+  assert.deepEqual(plans.filter(line => /^SCAN (?!json_each)|\(kind=\?\)$/.test(line)), []);
+  assert.ok(plans.some(line => line.includes("ledger_settling_line")), plans.join("\n"));
+});
+
+test("Another comparison of the same pair is not the page's comparison", async (t: TestContext) => {
+  const f = fixture(t);
+  const a = f.job({ lease: "a", note: form }, ["p"]).p, b = f.job({ lease: "b", model: "other", note: form }, ["p"]).p;
+  f.page("p", a, b, { settled: day(1) });
+  const other = f.event(day(1), "items", "compared", "comparison:p:again", { item: "p", detail: { rule: "layout-5", a, b } });
+  f.db.prepare(`INSERT INTO lines (id, unit, status, opened_at, comparison, a_start, a_end, b_start, b_end) VALUES ('p/x', 'p', 'decided', 0, ?, 0, 1, 0, 1)`).run(other);
+  const decision = f.event(day(1), "decision", "line_settled", "decision:p/x", { item: "p/x", detail: { answer: "b" } });
+  f.db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+    VALUES (?, ?, 'settler', 'settling', 'c', 'p/x', 1, '2026-12', 0, 'counted')`).run(decision, decision);
+  const report = await f.report(day(1), day(2));
+  assert.deepEqual(report.reader_rows.map(r => [r.model, r.pages, r.pages_exact, r.items]), [["gpt-6.2-astra", 1, 1, 0], ["other", 1, 1, 0]]);
+  assert.deepEqual(report.agreement_rows.map(r => [r.field, r.both]), [["kind", 1], ["legibility", 1]]);
+});
+
+test("A typed answer without its evidence fails the report", async (t: TestContext) => {
+  const typed = (f: ReturnType<typeof fixture>) => {
+    const a = f.job({ lease: "a", text: "Red car\n" }, ["p"]).p, b = f.job({ lease: "b", model: "other", text: "Blue car\n" }, ["p"]).p;
+    f.page("p", a, b, { settled: day(1), items: [{ answer: "text", text: "Red", a: [0, 3], b: [0, 4] }] });
+  };
+  const missing = /^Error: p: reading text missing or hash differs$/;
+  const gone = fixture(t);
+  typed(gone);
+  gone.texts.delete("attempts/b");
+  await assert.rejects(gone.report(day(1), day(2)), missing);
+  const changed = fixture(t);
+  typed(changed);
+  changed.texts.set("attempts/b", JSON.stringify([{ page: "p", text: "Red car\n" }]));
+  await assert.rejects(changed.report(day(1), day(2)), missing);
+  const twice = fixture(t);
+  typed(twice);
+  twice.texts.set("attempts/a", JSON.stringify([{ page: "p", text: "Red car\n" }, { page: "p", text: "Red car\n" }]));
+  await assert.rejects(twice.report(day(1), day(2)), missing);
+  const undecided = fixture(t);
+  typed(undecided);
+  undecided.db.exec("DELETE FROM ledger");
+  await assert.rejects(undecided.report(day(1), day(2)), /^Error: p: line decision missing$/);
+});
+
+test("Agreement keeps the order of ordered fields", async (t: TestContext) => {
+  const f = fixture(t);
+  const a = f.job({ lease: "a", note: { languages: ["pt", "en"], doubt_lines: [1, 2], defects: ["faint", "blur"] } }, ["p"]).p;
+  const b = f.job({ lease: "b", model: "other", note: { languages: ["en", "pt"], doubt_lines: [2, 1], defects: ["blur", "faint"] } }, ["p"]).p;
+  f.page("p", a, b, { settled: day(1) });
+  assert.deepEqual((await f.report(day(1), day(2))).agreement_rows.map(r => [r.field, r.both, r.agree]),
+    [["languages", 1, 0], ["defects", 1, 1], ["doubt_lines", 1, 0]]);
+});
+
+test("Doubt lines count in note_rows by send time, and image sizes alone make no job row", async (t: TestContext) => {
+  const f = fixture(t);
+  f.job({ lease: "sized", note: { doubt_lines: [2, 1] }, telemetry: { pages: { p1: { height_px: 2100, width_px: 1600 } } } }, ["p1"]);
+  f.job({ lease: "timed", at: day(2) + 60, note: { doubt_lines: [2] }, telemetry: { pages: { p2: { ms: 5 } } } }, ["p2"]);
+  const first = await f.report(day(1), day(2)), second = await f.report(day(2), day(3));
+  assert.deepEqual(first.note_rows.map(r => [r.field, r.value, r.notes]), [["doubt_lines", "2", 1], ["doubt_lines", "1", 1]]);
+  assert.deepEqual([first.job_rows, first.cost_rows], [[], []]);
+  assert.deepEqual(second.note_rows.map(r => [r.field, r.value, r.notes]), [["doubt_lines", "2", 1]]);
+  assert.deepEqual(second.job_rows.map(r => [r.lease, r.ms]), [["timed", 5]]);
+  assert.deepEqual(second.cost_rows.map(r => [r.kind, r.jobs, r.ms_per_page]), [["unknown", 1, 5]]);
 });
