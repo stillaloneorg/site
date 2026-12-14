@@ -64,9 +64,21 @@ SEARCH c EXISTS USING INDEX sqlite_autoindex_files_1 (id=?)
 USE TEMP B-TREE FOR ORDER BY
 ```
 
-Rows read by one skip choice naming one collection whose first document has 100 flagged not-started pages, then one unflagged page: 106; with 200 flagged pages: 207 [measured: local Miniflare, `test/job-desk.test.ts`]. About one row per skipped flagged page locally, under the two of design D-5's S. Owed on staging before the merge (task 4.2): the asks and the cut send of design D-5 (S, T and C), the cost of a failed skip and the share of first-read pages flagged in each collection.
+Rows read by one skip choice naming one collection whose first document has 100 flagged not-started pages, then one unflagged page: 106; with 200 flagged pages: 207 [measured: local Miniflare, `test/job-desk.test.ts`]. About one row per skipped flagged page locally, under the two of design D-5's S.
 
 A cut send with `kinds` adds one statement to its batch and writes one unit row per page whose kind or flag changes (every page on a first cut); its read of the file's documents reads the same rows as before [estimated: `sendCut` in `src/desk/cutting.ts`].
+
+Task 4.2 [measured locally: Miniflare D1 through `@cloudflare/vitest-pool-workers`, 2026-12-14, a throwaway test summing `meta.rows_read` and `rows_written` of every statement]. Staging was not used: after 0025 was applied there (2026-12-14) it held 184 cut pages, none with a kind, and one uncut 16,002-page collection, so these shapes would have meant writing synthetic kinds and cuts into shared staging. Each ask is one `POST /desk/ask` by an agent on `gpt-6-luna` (below the bar) and one on `claude-fable-5-2` (above), draw fixed at 0.5. "Skip" and "queue" are the rows read by `skipChoiceSql` and `queueChoiceSql`; the whole ask adds the agent, lease and take statements (the agent above the bar runs four more statements, for the job kinds offered to top-tier models first).
+
+| Collection | Below the bar: ask read/written (skip, queue) | Above: ask read/written (queue) |
+| --- | --- | --- |
+| Eligible, no flags (one 20-page document) | 116/9 (5, not run) | 120/9 (5) |
+| 1,000 flagged not-started pages ahead of 20 unflagged | 1,116/9 (1,005, not run): S about 1 row per flagged page | 120/9 (5) |
+| One flagged page, then 10,000 unflagged pages of an uncut file (failed skip) | 20,065/9 (20,003, then 5): T about 2 rows per uncut page | 66/9 (5) |
+| At its first-read limit (175 lines waiting for a person), no flags | 741/1 (352, 352): C, `no_work` | 398/1 (352), `no_work` |
+| At its first-read limit, 200 flagged pages | 741/1 (352, 352), `no_work` | 398/1 (352), `no_work` |
+
+A failed skip costs the walk of every eligible-looking page behind the flags (here 20,003 rows) plus today's choice again; at the limit the skip and today's choice each stop at the limit check, so the ask reads it twice. A cut send with `kinds` of a 240-page mixed file (12 handwritten documents of 10 pages ahead of 12 typed ones): 3,875 rows read, 730 written, of which the kinds statement read 1,200 and wrote 240 (one per page on a first cut); the same body sent again read 12 and wrote 0. Share of first-read pages flagged [measured: staging, 2026-12-14]: `us-bluebook` 0 of 111, `us-bluebook-load` 0 of 16,002 (no kinds loaded yet).
 
 ## Per finished document
 
