@@ -1,6 +1,7 @@
-// Page notes, job telemetry and derived counts (add-page-notes, design D-1 to D-5).
+// Page notes, job telemetry, derived counts and the private notes report (add-page-notes, design D-1 to D-7).
 // Nothing here is shown to another agent, put in Git or used by routing, acceptance or points.
 import { pageKinds } from "./kinds";
+import type { Query } from "./pool";
 
 // The rule ids written as "Rule <id>:" in section 9 of src/agents/agents.txt. Never reuse an id; retire a removed rule's.
 export const ruleIds = ["9.marks", "9.handwritten", "9.table", "9.form", "9.redacted", "9.additions", "9.folio", "9.stamp", "9.order"] as const;
@@ -117,5 +118,222 @@ export function readingNotes(pages: { page: string; text: string; note: unknown 
       counts: { version: countsVersion, pages: counts },
       ...(Object.keys(spans).length > 0 && { doubt_spans: spans }),
     },
+  };
+}
+
+// --- The report (design D-7). Reads D1 through `query`, R2 only for pages with a typed answer, and stores nothing.
+
+const floor = 20;
+const z = 1.96;
+
+function wilson(k: number, n: number) {
+  if (n < floor) return { low95: null, high95: null };
+  const p = k / n, d = 1 + z * z / n, centre = (p + z * z / (2 * n)) / d;
+  const half = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d;
+  return { low95: Math.max(0, centre - half), high95: Math.min(1, centre + half) };
+}
+
+function mean(values: number[]) {
+  const n = values.length;
+  if (!n) return { mean: null, n, low95: null, high95: null };
+  const m = values.reduce((sum, value) => sum + value, 0) / n;
+  if (n < floor) return { mean: m, n, low95: null, high95: null };
+  const se = Math.sqrt(values.reduce((sum, value) => sum + (value - m) ** 2, 0) / (n - 1) / n);
+  return { mean: m, n, low95: m - z * se, high95: m + z * se };
+}
+
+const lease = (work: string) => `substr(${work}.idem_key, 9, length(${work}.idem_key) - 9 - length(u.id))`;
+const side = (s: "a" | "b") => `w${s}.model AS ${s}_model, w${s}.detail ->> '$.effort' AS ${s}_effort,
+  s${s}.detail -> '$.notes' -> u.id AS ${s}_note, s${s}.detail -> '$.doubt_spans' -> u.id AS ${s}_spans,
+  s${s}.detail ->> '$.instructions' AS ${s}_instructions, s${s}.detail ->> '$.telemetry.instructions_version' AS ${s}_declared,
+  s${s}.detail ->> '$.texts' AS ${s}_object`;
+
+// Each page's actual pair: reading_a, reading_b and the comparison reading_b opened.
+const pairSql = `WITH chosen AS (
+  SELECT id FROM units WHERE settled_at >= ?1 AND settled_at < ?2
+  UNION SELECT item FROM events WHERE kind = 'items' AND action = 'compared' AND at >= ?1 AND at < ?2)
+SELECT u.id AS page, u.settled_at, c.id AS comparison, c.at AS compared_at, ta.detail ->> '$.routing' AS routing,
+  ${side("a")}, ${side("b")}
+FROM chosen JOIN units u ON u.id = chosen.id
+JOIN events wa ON wa.id = u.reading_a JOIN events wb ON wb.id = u.reading_b
+JOIN events c ON c.kind = 'items' AND c.action = 'compared' AND c.item = u.id
+  AND c.detail ->> '$.a' = u.reading_a AND c.detail ->> '$.b' = u.reading_b
+LEFT JOIN events sa ON sa.kind = 'lease' AND sa.action = 'submitted' AND sa.idem_key = ${lease("wa")} || ':ended'
+LEFT JOIN events sb ON sb.kind = 'lease' AND sb.action = 'submitted' AND sb.idem_key = ${lease("wb")} || ':ended'
+LEFT JOIN events ta ON ta.kind = 'lease' AND ta.action = 'taken' AND ta.idem_key = ${lease("wa")} || ':taken'
+ORDER BY u.id`;
+
+// Decided items only: a returned line is followed by its replacement, which carries the same comparison and spans.
+const itemSql = `SELECT l.unit AS page, l.comparison, l.a_start, l.a_end, l.b_start, l.b_end,
+  (SELECT value FROM json_each(t.detail, '$.settled') WHERE key = l.id) AS third_answer,
+  d.detail ->> '$.answer' AS answer, d.detail ->> '$.text' AS text
+FROM units u JOIN lines l ON l.unit = u.id AND l.status = 'decided'
+LEFT JOIN events t ON t.id = l.third AND t.kind = 'items' AND t.action = 'third_compared'
+LEFT JOIN events d ON d.kind = 'decision' AND d.action = 'line_settled' AND d.item = l.id
+WHERE u.settled_at >= ?1 AND u.settled_at < ?2 ORDER BY l.unit, l.a_start, l.id`;
+
+// Reading sends of the period that carry this change's stamps (`counts`), first, second and third readings.
+const jobSql = `SELECT s.ref AS lease, s.at, s.agent, s.model, s.detail,
+  (SELECT w.detail ->> '$.effort' FROM events w WHERE w.kind = 'work'
+    AND w.idem_key = 'attempt:' || s.ref || ':' || (SELECT key FROM json_each(s.detail, '$.pages') ORDER BY key LIMIT 1)) AS effort
+FROM events s WHERE s.kind = 'lease' AND s.action = 'submitted' AND s.at >= ?1 AND s.at < ?2
+  AND json_type(s.detail, '$.counts') = 'object' ORDER BY s.id`;
+
+type Side = { model: string | null; effort: string | null; note: string | null; spans: string | null;
+  instructions: number | null; declared: number | null; object: string | null };
+type PairRow = { page: string; settled_at: number | null; comparison: number; compared_at: number; routing: string | null }
+  & { [K in keyof Side as `a_${K}` | `b_${K}`]: Side[K] };
+type ItemRow = { page: string; comparison: number; a_start: number; a_end: number; b_start: number; b_end: number;
+  third_answer: string | null; answer: string | null; text: string | null };
+type JobRow = { lease: string; at: number; agent: string; model: string | null; detail: string; effort: string | null };
+
+const name = (value: unknown) => value === null || value === undefined ? "unknown" : String(value);
+const same = (x: unknown, y: unknown) => {
+  const norm = (value: unknown) => JSON.stringify(Array.isArray(value) ? [...value].sort() : value);
+  return norm(x) === norm(y);
+};
+
+function group<T extends Json>(rows: Map<string, T>, key: Json, start: () => T) {
+  const id = JSON.stringify(key);
+  let row = rows.get(id);
+  if (!row) rows.set(id, row = { ...key, ...start() });
+  return row;
+}
+
+export async function notesReport(query: Query, texts: (object: string) => Promise<string | null>, { start, end }: { start: number; end: number }) {
+  const within = (at: number | null) => at !== null && at >= start && at < end;
+  const pairs = await query.all<PairRow>(pairSql, start, end);
+  const items = await query.all<ItemRow>(itemSql, start, end);
+  const jobs = await query.all<JobRow>(jobSql, start, end);
+
+  const cache = new Map<string, { page: string; text: string }[]>();
+  async function span(object: string | null, page: string, from: number, to: number) {
+    if (!object) return null;
+    if (!cache.has(object)) {
+      const body = await texts(object);
+      cache.set(object, body === null ? [] : JSON.parse(body));
+    }
+    const entry = cache.get(object)!.find(e => e.page === page);
+    return entry ? new TextDecoder().decode(new TextEncoder().encode(entry.text).subarray(from, to)) : null;
+  }
+
+  const readers = new Map<string, Json & { pages: number; pages_exact: number; items: number; items_against: number; doubt_lines: number; doubt_hits: number }>();
+  const agreement = new Map<string, Json & { both: number; agree: number }>();
+  let unsettled = 0;
+  for (const pair of pairs) {
+    const noteA = pair.a_note ? JSON.parse(pair.a_note) as Json : {}, noteB = pair.b_note ? JSON.parse(pair.b_note) as Json : {};
+    if (within(pair.compared_at)) {
+      if (pair.settled_at === null) unsettled++;
+      for (const field of Object.keys(noteKeys)) {
+        if (!(field in noteA) || !(field in noteB)) continue;
+        const row = group(agreement, { field }, () => ({ both: 0, agree: 0 }));
+        row.both++;
+        if (same(noteA[field], noteB[field])) row.agree++;
+      }
+    }
+    if (!within(pair.settled_at)) continue;
+    // TODO(route-pages-by-kind): prefer the cutter's units.page_kind once that column lands.
+    const kind = noteA.kind !== undefined && noteA.kind === noteB.kind ? String(noteA.kind) : "unknown";
+    const decided = items.filter(item => item.page === pair.page && item.comparison === pair.comparison);
+    const won: { a: boolean; b: boolean }[] = [];
+    for (const item of decided) {
+      const answer = item.third_answer ?? item.answer;
+      if (answer === "a" || answer === "b") won.push({ a: answer === "a", b: answer === "b" });
+      else if (answer === "text") won.push({
+        a: await span(pair.a_object, pair.page, item.a_start, item.a_end) === item.text,
+        b: await span(pair.b_object, pair.page, item.b_start, item.b_end) === item.text,
+      });
+      else won.push({ a: false, b: false });
+    }
+    for (const s of ["a", "b"] as const) {
+      const row = group(readers, {
+        model: name(pair[`${s}_model`]), effort: name(pair[`${s}_effort`]), kind,
+        instructions: name(pair[`${s}_instructions`]), instructions_version: name(pair[`${s}_declared`]), routing: pair.routing ?? "none",
+      }, () => ({ pages: 0, pages_exact: 0, items: 0, items_against: 0, doubt_lines: 0, doubt_hits: 0 }));
+      const lost = decided.filter((_, i) => !won[i][s]);
+      row.pages++;
+      if (!lost.length) row.pages_exact++;
+      row.items += decided.length;
+      row.items_against += lost.length;
+      const spans: [number, number][] = pair[`${s}_spans`] ? JSON.parse(pair[`${s}_spans`]!) : [];
+      row.doubt_lines += spans.length;
+      row.doubt_hits += spans.filter(([from, to]) => lost.some(item => {
+        const [i, j] = s === "a" ? [item.a_start, item.a_end] : [item.b_start, item.b_end];
+        return i === j ? from <= i && i <= to : Math.max(from, i) < Math.min(to, j);
+      })).length;
+    }
+  }
+
+  const jobRows: Json[] = [], costs = new Map<string, Json & { jobs: number; pages: number; output: number[]; ms: number[] }>();
+  const noteCounts = new Map<string, Json & { notes: number }>(), rules = new Map<string, Json & { issues: number; agents: Set<string>; models: Set<string> }>();
+  const derived = new Map<string, Json>();
+  for (const job of jobs) {
+    const detail = JSON.parse(job.detail) as { pages: Json; notes?: Record<string, Json>; telemetry?: Json; counts: { version: number; pages: Record<string, Record<string, number>> }; tool?: string; instructions?: number };
+    const pages = Object.keys(detail.pages), notes = detail.notes ?? {}, telemetry = detail.telemetry ?? {};
+    const model = name(job.model), effort = name(job.effort);
+    const kinds = pages.map(page => name(notes[page]?.kind));
+    for (const note of Object.values(notes)) {
+      for (const [field, value] of Object.entries(note)) {
+        if (field === "doubt_lines") continue;
+        for (const item of Array.isArray(value) ? value : [value]) {
+          group(noteCounts, { model, effort, field, value: String(item) }, () => ({ notes: 0 })).notes++;
+          if (field === "rule_issues") {
+            const row = group(rules, { rule: item, instructions: name(detail.instructions), instructions_version: name(telemetry.instructions_version) },
+              () => ({ issues: 0, agents: new Set<string>(), models: new Set<string>() }));
+            row.issues++;
+            row.agents.add(job.agent);
+            row.models.add(model);
+          }
+        }
+      }
+    }
+    for (const [i, page] of pages.entries()) {
+      const counts = detail.counts.pages[page];
+      if (!counts) continue;
+      const row = group(derived, { model, effort, kind: kinds[i], counts_version: detail.counts.version }, (): Json => ({ pages: 0 }));
+      row.pages = (row.pages as number) + 1;
+      for (const [key, n] of Object.entries(counts)) row[key] = ((row[key] as number | undefined) ?? 0) + n;
+    }
+    const usage = telemetry.usage as Record<string, number> | undefined;
+    const times = (telemetry.pages ?? {}) as Record<string, { ms?: number }>;
+    const ms = pages.flatMap(page => times[page]?.ms === undefined ? [] : [times[page].ms!]);
+    if (!usage && !Object.keys(times).length) continue;
+    jobRows.push({
+      lease: job.lease, at: job.at, model, effort, run: telemetry.run ? JSON.stringify(telemetry.run) : null, tool: detail.tool ?? null,
+      instructions: name(detail.instructions), instructions_version: name(telemetry.instructions_version),
+      pages: pages.length, kinds: [...new Set(kinds)].sort().join(","),
+      input_tokens: usage?.input_tokens ?? null, output_tokens: usage?.output_tokens ?? null,
+      cached_tokens: usage?.cached_tokens ?? null, reasoning_tokens: usage?.reasoning_tokens ?? null,
+      ms: ms.length ? ms.reduce((sum, n) => sum + n, 0) : null, ms_pages: ms.length,
+    });
+    if (new Set(kinds).size !== 1) continue;
+    const row = group(costs, { model, effort, kind: kinds[0] }, () => ({ jobs: 0, pages: 0, output: [] as number[], ms: [] as number[] }));
+    row.jobs++;
+    row.pages += pages.length;
+    if (usage) row.output.push(usage.output_tokens / pages.length);
+    row.ms.push(...ms);
+  }
+
+  return {
+    unsettled,
+    reader_rows: [...readers.values()].map(row => {
+      const exact = wilson(row.pages_exact, row.pages), against = wilson(row.items_against, row.items);
+      return {
+        ...row, exact_share: row.pages_exact / row.pages, exact_low95: exact.low95, exact_high95: exact.high95,
+        // Approximate: items cluster by page, document and agent, so the true range is wider.
+        against_per_100: row.items ? 100 * row.items_against / row.items : null,
+        against_low95: against.low95 === null ? null : 100 * against.low95, against_high95: against.high95 === null ? null : 100 * against.high95,
+      };
+    }),
+    job_rows: jobRows,
+    cost_rows: [...costs.values()].map(({ output, ms, ...row }) => {
+      const o = mean(output), t = mean(ms);
+      return { ...row, output_per_page: o.mean, output_n: o.n, output_low95: o.low95, output_high95: o.high95,
+        ms_per_page: t.mean, ms_n: t.n, ms_low95: t.low95, ms_high95: t.high95 };
+    }),
+    note_rows: [...noteCounts.values()],
+    agreement_rows: [...agreement.values()].map(row => ({ ...row, share: row.agree / row.both, ...wilson(row.agree, row.both) })),
+    rule_rows: [...rules.values()].map(({ agents, models, ...row }) => ({ ...row, readers: agents.size, models: [...models].sort().join(",") })),
+    derived_rows: [...derived.values()],
   };
 }
