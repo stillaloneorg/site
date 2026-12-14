@@ -554,7 +554,7 @@ async function sendOutcome(db: D1Database, lease: string, agent: string, kind: s
 
 export async function send(db: D1Database, bucket: R2Bucket, agent: string, lease: string, pages: unknown, documents?: unknown, passages?: unknown,
   result?: unknown, reason?: unknown, evidence?: unknown, choice?: unknown, wording?: unknown, description?: unknown, flags?: unknown,
-  telemetry?: unknown) {
+  telemetry?: unknown, kinds?: unknown) {
   const row = await db.prepare(`SELECT l.kind, l.document, json_extract(t.detail, '$.pages') AS offered,
     t.detail ->> '$.describe' AS describe,
     l.ended_at IS NOT NULL OR l.expires_at <= unixepoch() AS expired, e.id AS ending, e.action
@@ -574,7 +574,7 @@ export async function send(db: D1Database, bucket: R2Bucket, agent: string, leas
   if (row.kind === "check") return sendScience(db, agent, lease, result, reason, evidence, submitted);
   if (row.kind === "cutting") {
     const { sendCut } = await import("./cutting");
-    return sendCut(db, agent, lease, row.document, row.offered, documents, submitted);
+    return sendCut(db, agent, lease, row.document, row.offered, documents, submitted, kinds);
   }
   if (row.kind === "flag_check") {
     const { sendFlagCheck } = await import("./flag-check");
