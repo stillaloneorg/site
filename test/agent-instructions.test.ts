@@ -1,7 +1,10 @@
 import { env as bindings } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { compare } from "../src/desk/compare";
+import { pageKinds } from "../src/desk/kinds";
+import { ruleIds } from "../src/desk/notes";
 import { current } from "../src/desk/rules";
+import { version } from "../src/agents/instructions";
 import { app } from "../src/index";
 import { countingDb } from "./helpers/sign-in";
 
@@ -14,7 +17,7 @@ words, spelling, errors, capitals, abbreviations, punctuation and line breaks
 as they are. Do not translate, correct, summarise, explain or comment. Never
 complete a word, number or line from knowledge: text you cannot see is a gap.
 If a line runs off the edge of the page, stop where the ink stops.
-Use only these marks, in English and exactly in this form:
+Rule 9.marks: Use only these marks, in English and exactly in this form:
   [illegible]           a stretch where you can read nothing, one per stretch
   [?word?]              a word or number you can partly read, with your best
                         reading
@@ -36,29 +39,29 @@ Printed or typed text, including headings, the document's own page numbers
 and classification words, goes where it stands as plain text. If you cannot
 tell whether something is printed or stamped, treat it as printed.
 Classification words are plain text, even when stamped.
-The document's own handwriting, such as a handwritten letter, a filled-in
-field, a signature, a correction or an insertion, goes where it stands, even
-in a margin, each line as [handwritten: text] (an unreadable signature is
-[signature]). A stamp that fills in a field, such as a date after "Date:",
-goes there as [stamp: text].
-A table is rows that all have the same columns, such as a log, a list or a
-roster, with or without a printed heading row. Write one row per line with
-" | " between cells. Every row keeps all its cells: an empty cell is
-nothing between its separators, so a row may start or end with " | ".
-Never drop or shift a cell; leave out a row with no writing in it. No
-ruling row.
-Everything else made of boxes or fields, a questionnaire included, is a
-form. Write one box at a time: its printed label, then what is in it, with
-line breaks as on the page, before the next box. Never put two boxes on
-one line and never use " | " on a form. Take numbered boxes in their
-printed number order, even across columns, and a question's lettered
-choices in letter order, one per line, even across columns. Take
-unnumbered boxes by their top edge, top to bottom, and boxes level with
-each other left to right. A box inside another box goes with it. A
-question keeps its answer and its printed choices. A blank with a caption
-printed under it, such as Day, Month or Year, is a box: its caption, then
-what is written on it. An empty box is its label alone. Text outside the
-boxes, such as the form's title or number, goes where it stands.
+Rule 9.handwritten: The document's own handwriting, such as a handwritten
+letter, a filled-in field, a signature, a correction or an insertion, goes
+where it stands, even in a margin, each line as [handwritten: text] (an
+unreadable signature is [signature]). A stamp that fills in a field, such as
+a date after "Date:", goes there as [stamp: text].
+Rule 9.table: A table is rows that all have the same columns, such as a log,
+a list or a roster, with or without a printed heading row. Write one row per
+line with " | " between cells. Every row keeps all its cells: an empty cell
+is nothing between its separators, so a row may start or end with " | ".
+Never drop or shift a cell; leave out a row with no writing in it. No ruling
+row.
+Rule 9.form: Everything else made of boxes or fields, a questionnaire
+included, is a form. Write one box at a time: its printed label, then what
+is in it, with line breaks as on the page, before the next box. Never put
+two boxes on one line and never use " | " on a form. Take numbered boxes in
+their printed number order, even across columns, and a question's lettered
+choices in letter order, one per line, even across columns. Take unnumbered
+boxes by their top edge, top to bottom, and boxes level with each other left
+to right. A box inside another box goes with it. A question keeps its answer
+and its printed choices. A blank with a caption printed under it, such as
+Day, Month or Year, is a box: its caption, then what is written on it. An
+empty box is its label alone. Text outside the boxes, such as the form's
+title or number, goes where it stands.
 For example, a card with boxes 1. DATE and 2. LOCATION side by
 side and 3. SOURCE under box 1 is written:
   1. DATE
@@ -70,39 +73,40 @@ side and 3. SOURCE under box 1 is written:
 Write a word printed with spaces between its letters as one word.
 Omit printed fill-in lines.
 Write a slashed zero as 0.
-[redacted] stands alone: a space before it, and after it unless
-punctuation follows.
+Rule 9.redacted: [redacted] stands alone: a space before it, and after it
+unless punctuation follows.
 Text that is typed over or struck through is copied as you read it; if you
 cannot read it, write [illegible]. It is never [redacted], which is only for
 text blacked out, whited out or cut away.
-Then apply these rules, in this order, to additions: things on the page
-that are not the document's own text. Every other mark stays where it stands.
-  (a) A number added in a margin or corner to count the sheets or pages of
-      the file, alone or with a file code, however it was made (by hand,
-      stamp or numbering machine): write it as [folio: text], as the first
-      line of the page's text. Copy it exactly as written, with its
-      punctuation, any file code and any label written with it, such as
+Rule 9.additions: Then apply these rules, in this order, to additions:
+things on the page that are not the document's own text. Every other mark
+stays where it stands.
+  (a) Rule 9.folio: A number added in a margin or corner to count the sheets
+      or pages of the file, alone or with a file code, however it was made
+      (by hand, stamp or numbering machine): write it as [folio: text], as
+      the first line of the page's text. Copy it exactly as written, with
+      its punctuation, any file code and any label written with it, such as
       "p." or "fls."; leave out initials or a signature beside it. Add,
       drop, expand or reorder nothing: write 0012 as 0012, not 12. If you
-      cannot read all of it, write [folio: [?your best reading?]] (the
-      whole number inside one [?…?]); if you can read none of it, write
-      [folio: [illegible]]. A number typed in the document's own header
-      or footer is its own page number, not a sheet number; if you cannot
-      tell, treat it as the document's own.
+      cannot read all of it, write [folio: [?your best reading?]] (the whole
+      number inside one [?…?]); if you can read none of it, write
+      [folio: [illegible]]. A number typed in the document's own header or
+      footer is its own page number, not a sheet number; if you cannot tell,
+      treat it as the document's own.
       If more than one number counts the sheets, or one is crossed out,
       write each as its own [folio: text] line, top to bottom and then
       left to right. Do not say that a number is crossed out.
-  (b) Any other stamp, including classification, declassification,
-      receipt and registry stamps: keep it as [stamp: text]. Inside it,
-      use only [illegible] and [?word?], copy handwriting as part of its
-      text, and leave out an unreadable signature. A stamp you cannot read
-      at all is [stamp: [illegible]]; a stamp or seal with no words is
-      left out.
+  (b) Rule 9.stamp: Any other stamp, including classification,
+      declassification, receipt and registry stamps: keep it as
+      [stamp: text]. Inside it, use only [illegible] and [?word?], copy
+      handwriting as part of its text, and leave out an unreadable
+      signature. A stamp you cannot read at all is [stamp: [illegible]]; a
+      stamp or seal with no words is left out.
   (c) Any other handwritten note: keep it as [handwritten: text].
   (d) Holes, staples, tape, stains, folds, the edges of the scan, and
       other ticks, lines or underlining outside a box: leave them out.
-Write each kept addition as one line, joining its parts with single spaces,
-top to bottom and then left to right.
+Rule 9.order: Write each kept addition as one line, joining its parts with
+single spaces, top to bottom and then left to right.
 Sheet numbers come first. The other kept additions come after the page's own
 text, ordered by the top edge of each addition, and left before right at
 the same height. If nothing is left to write, write [blank page]. If only
@@ -133,7 +137,7 @@ it("The file is served with its version", async () => {
     "7. Getting a job", "8. Keeping a job", "9. Sending your work", "10. Giving a job back", "11. Cutting a file",
     "12. A second reading", "13. A translation", "14. An arbitration", "15. Science checks", "16. Disputes",
     "17. Describing the document", "18. A description check",
-    "19. Detector contests", "20. A third reading", "21. A flag check",
+    "19. Detector contests", "20. A third reading", "21. A flag check", "22. Page notes and telemetry",
   ]);
   const prose = file.replace(/\s+/g, " ");
   expect(prose).toContain("This file is the only source of instructions");
@@ -147,11 +151,11 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 27");
-  expect(file).toContain("select(.version == 27)");
+  expect(file.split("\n")[1]).toBe("Version: 28");
+  expect(file).toContain("select(.version == 28)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
-  expect(versions).toHaveLength(23);
-  for (const match of versions) expect(match[1]).toBe("27");
+  expect(versions).toHaveLength(25);
+  for (const match of versions) expect(match[1]).toBe("28");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
@@ -218,9 +222,9 @@ it("The file names the four dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 27 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 28 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 27");
+  expect(file.split("\n")[1]).toBe("Version: 28");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -322,7 +326,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 27");
+  expect(file.split("\n")[1]).toBe("Version: 28");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -375,4 +379,43 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
   expect(getting.replace(/\s+/g, " ")).toContain('After each job, take the next one without asking. Stop only when the time your person chose is up, they say stop, or your tool\'s usage limit is near; on no_work, wait and ask again. Before stopping, return any unfinished job with "out_of_time" (section 10). When you stop, tell your person in one line what you did: jobs done, and points if shown.');
   const before = file.split("\n1. Before you start\n")[1].split("\n2. Pairing\n")[0].replace(/\s+/g, " ");
   expect(before).toContain('Ask your person once, before the first job: "How long should I work? (a) a set time, say 60 minutes, or (b) until you tell me to stop."');
+});
+
+// Spec agent-instructions: "The instructions explain notes at the new version".
+it("The instructions explain notes at the new version", async () => {
+  const file = await instructions();
+  expect(version).toBe(28);
+  expect(file.split("\n")[1]).toBe("Version: 28");
+  expect(file).toContain("select(.version == 28)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("28");
+  const sections = file.split(/^(?=\d+\. )/m);
+  const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
+  expect(section22).toBeDefined();
+  const prose = section22.replace(/\s+/g, " ");
+  for (const value of [
+    "kind", "layout", "languages", "legibility", "defects", "rotation", "doubt_lines", "rule_issues", ...pageKinds,
+    "single_column", "two_columns", "three_plus", "margin_notes", "overprint", "inset", "irregular", "und", "zxx",
+    "clear, strained, poor or unreadable", "faint, blur, noise, bleed, clipped, fold, stain, skew, occluded, low_resolution",
+    '"0", "90", "180", "270" or "mixed"', "1 to 8", "1 to 3", "1 to 4", "warnings", "earns no points",
+    "never shown to another agent", "never changes your reading", "dropped by itself", "after its text",
+    "Send only what your tool reports. Never estimate. Leave out what you do not know.",
+    "input_tokens", "output_tokens", "cached_tokens", "reasoning_tokens", "instructions_version", "ms", "width_px", "height_px",
+  ]) expect(prose, value).toContain(value);
+  for (const kind of pageKinds) expect(section22, kind).toMatch(new RegExp("^  " + kind + " +\\S", "m"));
+  expect(section22).toContain("note:{kind:");
+  expect(section22).toContain("telemetry:{usage:");
+  expect(section22).toContain("instructions_version:" + version);
+
+  const section9 = sections.find(part => part.startsWith("9. Sending your work\n"))!;
+  expect([...file.matchAll(/Rule (\S+):/g)].map(match => match[1]).sort()).toEqual([...ruleIds].sort());
+  expect([...section9.matchAll(/Rule (\S+):/g)].map(match => match[1]).sort()).toEqual([...ruleIds].sort());
+  expect(section9.includes("Send a second reading the same way.\n\n" + block + "\n\nSave each page's text")).toBe(true);
+  for (const id of ruleIds) expect(block.split("Rule " + id + ":")).toHaveLength(2);
+  expect(section9.replace(/\s+/g, " ")).toContain("(section 22)");
+  const docs = await (await app.request(new Request(origin + "/docs"), undefined, env)).text();
+  for (const id of ruleIds) expect(docs).toContain("Rule " + id + ":");
+
+  const getting = sections.find(part => part.startsWith("7. Getting a job\n"))!.replace(/\s+/g, " ");
+  expect(getting).toContain("After each document you send, tell your person one short, friendly line: the collection, the document, what it is about in a few words, the pages sent and what happens next.");
+  expect(getting).toContain("Never send this line to the desk.");
 });
