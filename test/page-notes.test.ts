@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { version } from "../src/agents/instructions";
 import { pageKinds } from "../src/desk/kinds";
 import { derivedCounts, doubtSpans, readingNotes, ruleIds } from "../src/desk/notes";
-import { bundle, describedReadingSql } from "../src/desk/publication";
+import { runJob } from "../src/desk/jobs";
+import { describedReadingSql, publish } from "../src/desk/publication";
 import { app } from "../src/index";
 import { crashTestDummy, db, rows } from "./desk-fixtures";
+import { FakeArchive } from "./archive-github-fake";
 import { origin, testEnv } from "./helpers/sign-in";
+import { registryEnv } from "./registry-github-fake";
 import { translationFixtures, type Job } from "./translation-fixtures";
 
 const env = testEnv(), fixtures = translationFixtures(() => env);
@@ -46,7 +49,8 @@ async function detail(lease: string) {
   return JSON.parse(String(row.detail));
 }
 
-async function publish(source: { collection: string; file: string }, document: string) {
+// Runs the publication job against the fake archive and returns the pull request's title, body and files.
+async function published(source: { collection: string; file: string }, document: string) {
   await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
     VALUES ('evidence-cut', 'reader-a', ?, ?, 1, 1201, 10, 'cutting')`).bind(source.collection, source.file).run();
   const positions = await rows("SELECT holder_page FROM units WHERE document = ? ORDER BY holder_page", document);
@@ -58,9 +62,13 @@ async function publish(source: { collection: string; file: string }, document: s
   for (const id of ["owner-a", "owner-b", "owner-c"]) {
     await db.prepare("UPDATE people SET handle = ? WHERE id = ?").bind(id.replace("-", "_") + "_handle", id).run();
   }
-  const result = await bundle(env, document);
-  if ("refused" in result || "waiting" in result) throw new Error("Fixture publication refused: " + JSON.stringify(result));
-  return result.files.map(file => new TextDecoder().decode(file.bytes)).join("\n");
+  await db.prepare(`INSERT INTO job_runs (job, last_attempt, last_success, outcome) VALUES ('registry', 500, 500, 'ok')
+    ON CONFLICT(job) DO UPDATE SET last_success = 500, outcome = 'ok'`).run();
+  const environment = await registryEnv(), archive = new FakeArchive();
+  await runJob(db, "publication", 500, () => publish(environment, 500, archive.fetch, 0));
+  expect(await rows("SELECT state, pr FROM publications WHERE document = ?", document)).toEqual([{ state: "open", pr: 1 }]);
+  const pull = archive.pulls.get(1)!, files = archive.contents(1);
+  return { pull, text: [pull.title, pull.body, ...Object.values(files)].join("\n") };
 }
 
 const five = (word: string) => "One\nTwo\nThree\nFour\nFive " + word + "\n";
@@ -203,9 +211,10 @@ describe("what a reading's submitted event keeps", () => {
       expect(Object.keys((await detail(job.lease)).notes)).toHaveLength(300);
     }
     expect(await rows("SELECT count(*) AS n FROM units WHERE document = ? AND settled_at IS NULL", s.doc.document)).toEqual([{ n: 0 }]);
-    const files = await publish(s.source, s.doc.document);
-    expect(files).toContain("Memorandum for the record 299");
-    for (const key of [...kept, "instructions_version", "invented-tool"]) expect(files).not.toContain(key);
+    const publication = await published(s.source, s.doc.document);
+    expect(publication.pull.title).toContain(s.doc.document);
+    expect(publication.text).toContain("Memorandum for the record 299");
+    for (const key of [...kept, "instructions_version", "invented-tool"]) expect(publication.text).not.toContain(key);
     expect(describedReadingSql).not.toMatch(/\bs\.detail\s+AS\b/);
     expect(describedReadingSql).toContain("s.detail -> '$.description' AS description");
     const { results } = await db.prepare(describedReadingSql).bind("a", s.doc.document).all();
@@ -232,7 +241,8 @@ describe("what a reading's submitted event keeps", () => {
       await sent(key, { lease: job.lease, pages: pages(job, text) });
     }
     expect(await rows("SELECT count(*) AS n FROM units WHERE document = ? AND settled_at IS NULL", s.doc.document)).toEqual([{ n: 0 }]);
-    const files = await publish(s.source, s.doc.document);
-    for (const word of words) expect(files, word).not.toContain(word);
+    const { pull, text } = await published(s.source, s.doc.document);
+    expect(pull.title).toContain(s.doc.document);
+    for (const word of words) expect(text, word).not.toContain(word);
   });
 });
