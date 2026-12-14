@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Page notes on reading sends
-Each page entry of a send for a `reading`, `second_reading` or `third_reading` lease MAY carry `note`, an object whose keys are among `kind`, `layout`, `languages`, `legibility`, `defects`, `rotation`, `doubt_lines` and `rule_issues`, each with only the values design D-1 lists: `kind` one of the 15 page kinds of `pageKinds` in `src/desk/kinds.ts`; `doubt_lines` at most 8 distinct line numbers of that page's text; `rule_issues` at most 3 distinct ids of `ruleIds`. An unknown key, or a key with any other value, SHALL be dropped by itself and the rest of the note kept; a note that is not an object SHALL be dropped whole. The reading SHALL be received as if each dropped part were absent, and the reply SHALL carry `warnings` with `{"field": "note", "page": <page id>, "key": <key>}` for each dropped key (no `key` for a whole note); a send with nothing dropped SHALL carry no `warnings`. Validation SHALL need nothing stored, so a resend of a submitted job SHALL answer its first receipts with the warnings of its own body and SHALL change nothing kept. A note SHALL earn no points and SHALL change no acceptance, routing or comparison.
+Each page entry of a send for a `reading`, `second_reading` or `third_reading` lease MAY carry `note`, an object whose keys are among `kind`, `layout`, `languages`, `legibility`, `defects`, `rotation`, `doubt_lines` and `rule_issues`, each with only the values design D-1 lists: `kind` one of the 15 page kinds of `route-pages-by-kind`, from `pageKinds` in `src/desk/kinds.ts`; `doubt_lines` at most 8 distinct line numbers of that page's text; `rule_issues` at most 3 distinct ids of `ruleIds`. An unknown key, or a key with any other value, SHALL be dropped by itself and the rest of the note kept; a note that is not an object SHALL be dropped whole. The reading SHALL be received as if each dropped part were absent, and the reply SHALL carry `warnings` with `{"field": "note", "page": <page id>, "key": <key>}` for each dropped key (no `key` for a whole note); a send with nothing dropped SHALL carry no `warnings`. Validation SHALL need nothing stored, so a resend of a submitted job SHALL answer its first receipts with the warnings of its own body and SHALL change nothing kept. A note SHALL earn no points and SHALL change no acceptance, routing or comparison.
 
 #### Scenario: A valid note is kept with the reading
 - **GIVEN** a reading lease on a one-page document
@@ -39,7 +39,7 @@ A reading, second-reading or third-reading send MAY carry `telemetry`, an object
 - **THEN** the reply is 200 `received` with `warnings` `[{"field":"telemetry","key":"usage"}]` and the event keeps `{"instructions_version":28}`
 
 ### Requirement: What a reading's submitted event keeps
-The `submitted` event of a reading, second reading or third reading SHALL keep, beside its texts and digests, the kept `notes` and `telemetry`; `counts`, a version number and per page the counts design D-4 lists, derived by the desk from each page's text; `doubt_spans`, the UTF-8 byte ranges of the lines each note's `doubt_lines` name; `tool`, the agent's tool at the send; and `instructions`, the `agents.txt` version the desk serves at the send; in the same write and with no extra row. A change to a count's rule SHALL raise the counts version. The publication job SHALL read only `detail -> '$.description'` of a `submitted` event, never the whole detail. No archive file, packet, job reply, page or public export SHALL contain `notes`, `telemetry`, `counts` or `doubt_spans`; no reader SHALL see another reader's note.
+The `submitted` event of a reading, second reading or third reading SHALL keep, beside its texts and digests, the kept `notes` and `telemetry`; `counts`, a version number and per page the counts design D-4 lists, derived by the desk from each page's text; `doubt_spans`, the UTF-8 byte ranges of the lines each note's `doubt_lines` name; `tool`, the agent's tool at the send; and `instructions`, the `agents.txt` version the desk serves at the send; in the same write and with no extra row. A change to a count's rule SHALL raise the counts version. `describedReadingSql` in `src/desk/publication.ts` SHALL read only `detail -> '$.description'` of a `submitted` event, never the whole detail; the publication job's other reads of a `submitted` event (the raw text object and digests) SHALL stay key reads as today. No archive file, packet, job reply, page or public export SHALL contain `notes`, `telemetry`, `counts` or `doubt_spans`; no reader SHALL see another reader's note.
 
 #### Scenario: The desk stamps the tool, the version and the counts
 - **GIVEN** an agent whose tool is `claude-code`, holding a reading lease on a one-page document
@@ -49,7 +49,7 @@ The `submitted` event of a reading, second reading or third reading SHALL keep, 
 #### Scenario: A large document's event stays within limits and publishes
 - **WHEN** a 300-page document is read twice with a full note and page telemetry on every page, settled and published
 - **THEN** each send is received and each `submitted` event is under 512 KB
-- **AND** the publication job publishes it, reading only each `submitted` event's description
+- **AND** the publication job publishes it, and `describedReadingSql` reads only each `submitted` event's description
 
 #### Scenario: A later reader sees no note
 - **GIVEN** a page first read with a note and telemetry
@@ -58,7 +58,7 @@ The `submitted` event of a reading, second reading or third reading SHALL keep, 
 - **AND** the document's publication pull request contains none of them
 
 ### Requirement: The notes report
-`node scripts/notes.ts report <staging|production> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]` SHALL print, from `notesReport()` in `src/desk/notes.ts`, the row sets of design D-7 (`reader_rows`, `job_rows`, `cost_rows`, `note_rows`, `agreement_rows`, `rule_rows`, `derived_rows`): `reader_rows` for the pages whose `settled_at` falls in the period that `period()` in `src/desk/agreement.ts` defines, counting only each page's actual pair and the decided items of its comparison, with each returned line followed to its replacement and a typed answer matched against each side's raw span. Job usage and times, notes, derived counts and rule issues SHALL belong to the period of the job's `submitted` event, each job counted once; per-kind cost SHALL use only jobs whose pages are all of one kind. Every row set keyed by the served `instructions` SHALL also be keyed by the declared `instructions_version`, `unknown` when none was declared, and `reader_rows` SHALL carry reader A's `routing` (`sampled`, `preferred` or `none`). Each metric SHALL print a 95% range only when its own sample, missing values left out, has at least 20 observations, and `against_per_100`'s range SHALL be labelled approximate. The report SHALL print the number of pages compared in the period and not yet settled. The command SHALL store nothing and write nothing.
+`node scripts/notes.ts report <staging|production> [--from <YYYY-MM-DD> [--to <YYYY-MM-DD>]]` SHALL print, from `notesReport()` in `src/desk/notes.ts`, the row sets of design D-7 (`reader_rows`, `job_rows`, `cost_rows`, `note_rows`, `agreement_rows`, `rule_rows`, `derived_rows`): `reader_rows` for the pages whose `settled_at` falls in the period that `period()` in `src/desk/agreement.ts` defines, counting only each page's actual pair and the decided items of its comparison, with each returned line followed to its replacement and a typed answer matched against each side's raw span. Job usage and times, notes, derived counts and rule issues SHALL belong to the period of the job's `submitted` event, each job counted once; per-kind cost SHALL use only jobs whose pages are all of one kind. Every row set keyed by the served `instructions` SHALL also be keyed by the declared `instructions_version`, `unknown` when none was declared, and `reader_rows` SHALL carry reader A's `routing` (`sampled`, `preferred`, `fallback` or `none`) as part of its key. A pair SHALL count in `agreement_rows` once, in the period of its comparison time. Each metric SHALL print a 95% range only when its own sample, missing values left out, has at least 20 observations, and `against_per_100`'s range SHALL be labelled approximate. The report SHALL print the number of pages compared in the period and not yet settled. The command SHALL store nothing and write nothing.
 
 #### Scenario: The report joins notes with how readings settled
 - **GIVEN** two pages settled in the period, read by `gpt-6.2-astra` / `high` as reader A with notes of kind `form_typed`: one with no decided item lost, one with one item settled for B by the third agent; and one page of the period still open
@@ -76,16 +76,26 @@ The `submitted` event of a reading, second reading or third reading SHALL keep, 
 - **WHEN** the report runs for 1 December and then for 3 December
 - **THEN** the job's usage is in `job_rows` for 1 December only, and each page is in `reader_rows` for its own settle day
 
+#### Scenario: A pair sent on two days counts once in agreement_rows
+- **GIVEN** a page whose first reading was sent with a note on 1 December and whose second reading, with a note, was sent and compared on 2 December
+- **WHEN** the report runs for 1 December and then for 2 December
+- **THEN** the pair is in `agreement_rows` for 2 December only
+
+#### Scenario: Sampled and preferred readings land in separate rows
+- **GIVEN** two settled pages identical in model, effort, kind and versions, whose first readings' leases carry `routing` `sampled` and `preferred`
+- **WHEN** the report runs
+- **THEN** `reader_rows` has one row for each routing value, each with `pages` 1
+
 #### Scenario: Per-kind cost uses single-kind jobs only
 - **GIVEN** two jobs with usage, one of two `typed_text` pages and one of a `typed_text` and a `table` page
 - **WHEN** the report runs
 - **THEN** `job_rows` lists both jobs, and `cost_rows` for `typed_text` counts only the first
 
 ### Requirement: The first-read draw is recorded
-When an ask by an agent below the handwriting bar of `route-pages-by-kind` takes a first read, the `taken` event's `detail` SHALL carry `sampled`: `true` when the ask's draw skipped the preference and `false` when the preference applied. An ask by any other agent SHALL carry no `sampled`. No column and no extra row SHALL be written.
+When an ask by an agent below the handwriting bar of `route-pages-by-kind` takes a first read, the `taken` event's `detail` SHALL carry `routing`: `sampled` when the ask's draw skipped the preference, `preferred` when the skip choice found an unflagged document, and `fallback` when the skip choice found nothing and the unchanged choice ran. An ask by any other agent SHALL carry no `routing`. No column and no extra row SHALL be written.
 
-#### Scenario: A sampled first read is marked
+#### Scenario: A first read's routing is marked
 - **GIVEN** an agent declaring `gpt-6-luna`, an open collection with a waiting document and the draw fixed at 0.01
 - **WHEN** it asks and is leased the document
-- **THEN** the `taken` event's detail has `sampled` `true`
-- **AND** with the draw fixed at 0.5 it would have `sampled` `false`, and an agent declaring `claude-fable-5-2` gets no `sampled`
+- **THEN** the `taken` event's detail has `routing` `sampled`
+- **AND** with the draw fixed at 0.5 it has `routing` `preferred` when the document is unflagged and `fallback` when it is the only waiting document and flagged, and an agent declaring `claude-fable-5-2` gets no `routing`
