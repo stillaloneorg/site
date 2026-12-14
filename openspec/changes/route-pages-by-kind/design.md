@@ -19,29 +19,35 @@ What `main` (493c637) has, read before writing:
 
 Goals: every page cut from now on has a kind (Fred, D-818); an agent whose model reads handwriting poorly takes an unflagged document before a handwritten one when both wait; nothing else changes for anyone.
 
-Non-goals: routing any kind but `handwritten`; routing second reads or any other job kind; a bound on how long a handwritten document waits; labelling pages already cut; points; showing the label anywhere.
+Non-goals: routing any kind but `handwritten_text` and `form_handwritten`; routing second reads or any other job kind; a bound on how long a handwritten document waits; labelling pages already cut; points; showing the label anywhere.
 
 ## Decisions
 
 ### D-1. Where the kind comes from
 
-The cutter names the kind of every page it could see in the cut send, as `"kinds"`: an object whose keys are the `holder_page` numbers, in canonical decimal (`"1"`; `"01"`, `"1.0"` and `"0"` are invalid), of exactly the pages the lease offered with a scan or a holder link, and whose values are one of nine kinds. A page offered with neither (held back, or listed without an image) gets no key and keeps `page_kind` NULL: none of the nine kinds means unknown, and `blank` asserts no content. The set is read from the lease's own `taken` event (each page's offered `scan_use`, `none` for a page without an image), so it never changes during the lease and a file that grew still answers 409 `scan_changed`. Uniqueness is that of the parsed object: `JSON.parse` keeps the last of duplicate keys, and the desk does not look for duplicates in the raw body. The wording is the decision test's, with `blank` added:
+The cutter names the kind of every page it could see in the cut send, as `"kinds"`: an object whose keys are the `holder_page` numbers, in canonical decimal (`"1"`; `"01"`, `"1.0"` and `"0"` are invalid), of exactly the pages the lease offered with a scan or a holder link, and whose values are one of 15 kinds. A page offered with neither (held back, or listed without an image) gets no key and keeps `page_kind` NULL: none of the 15 kinds means unknown, and `blank` asserts no content. The set is read from the lease's own `taken` event (each page's offered `scan_use`, `none` for a page without an image), so it never changes during the lease and a file that grew still answers 409 `scan_changed`. Uniqueness is that of the parsed object: `JSON.parse` keeps the last of duplicate keys, and the desk does not look for duplicates in the raw body. The kinds are the 15 of list v2 (Fred 745a), from the page-type survey (`ai/claude/20261213-sa-page-type-survey.md`: 346 production pages of the six open collections labelled blind by Opus 5.5 and GPT-6.3 Astra, 85.8% agreement, the 49 disputes settled by Fable 5.2). The kind is the page's layout, never its subject. Names and definitions are the list's, word for word:
 
-| Kind | Meaning | Benchmark group |
+| Kind | Definition | Benchmark group |
 | --- | --- | --- |
-| `typed_letter` | Typed letter or memo: running typed prose, such as a letter, memorandum, report page or statement. | typed |
-| `form` | Printed or filled form: a pre-printed form with labelled fields or boxes, filled in by hand or typewriter, including index or record cards. | form |
-| `handwritten` | Handwritten: mostly handwriting, such as a handwritten letter, note or witness statement. | handwritten |
-| `teletype` | Teletype, telex or message form: a teletype or telex printout, or a military message form, usually in capitals with routing lines. | teletype |
-| `table` | Table, log or list: data in rows and columns, a log, a list or an index. | other |
-| `photograph` | Photograph: a photograph or a photographic print takes most of the page. | other |
-| `drawing` | Drawing, map or diagram: a sketch, map, chart or technical diagram takes most of the page. | other |
-| `mixed` | Mixed or other: document content that fits none of the above or mixes several equally, such as a newspaper clipping, a printed page or a cover sheet with text. | other |
-| `blank` | Blank: no document content, such as a blank page, a microfilm leader or roll target, or a frame with only a filming label or test pattern. | other |
+| `typed_text` | running text from a typewriter: letters, memoranda, reports, statements, transcripts, summaries, continuation pages. A typed page with a few printed headings but no blanks to fill is typed_text. | typed |
+| `typeset_text` | a printed publication: newspaper or magazine clipping, journal or book page, newsletter, press release, printed bulletin. Anything from a computer printer is computer_printout, not typeset_text. | typed |
+| `computer_printout` | text from a computer or word processor: database or incident record printouts, emails, modern reports with fields and headings. | typed |
+| `teletype` | a teletype, telex or cable message, in capitals, with routing lines and date-time groups. | teletype |
+| `form_typed` | a pre-printed form with blanks to fill, filled mainly by typewriter or computer. | form |
+| `form_handwritten` | a pre-printed form with blanks to fill, filled mainly by hand. | form |
+| `handwritten_text` | running text written by hand: letters, notes, logs, manuscripts. | handwritten |
+| `table` | rows and columns of values, or a list laid out as a table (document indexes, data tables). | other |
+| `card` | an index card or record card, including Blue Book's project record cards, typed or handwritten. | other |
+| `cover_sheet` | a sheet that routes or labels another document: cover sheets, routing slips, envelopes, title sheets, title slides. | other |
+| `photograph` | a photograph or a video or sensor frame, with or without a caption. | other |
+| `drawing` | a sketch, diagram or illustration, by hand or printed, with or without notes. | other |
+| `map` | a map or chart of a place. | other |
+| `blank` | nothing to read: an empty page, show-through, punch holes, a stray mark, or a pre-printed form left unfilled. | other |
+| `mixed` | two or more of the above, each taking a large part of the page. | other |
 
-The benchmark group column is the mapping to `data.json`'s five kinds: `typed_letter` to typed, `form`, `handwritten` and `teletype` to themselves, the rest to other. Only `handwritten` routes; the mapping is documented, not coded.
+The benchmark group column is the mapping to `data.json`'s five kinds: `typed_text`, `typeset_text` and `computer_printout` to typed; `form_typed` and `form_handwritten` to form; `handwritten_text` to handwritten; `teletype` to teletype; the rest to other. Only handwriting routes: a document is flagged when any page is `handwritten_text` or `form_handwritten`. The mapping is documented, not coded.
 
-The field is optional on the wire, so an agent on an older `agents.txt` keeps cutting; section 11 asks for it on every cut. Anything other than a complete, valid object (a missing key for a page offered with an image, a key for a page offered without one or outside the file, a non-canonical key, a word outside the nine, a non-object) is 400 `bad_submission` with `field` `kinds`. `documents` is checked first, then `kinds`, before anything is written.
+The field is optional on the wire, so an agent on an older `agents.txt` keeps cutting; section 11 asks for it on every cut. Anything other than a complete, valid object (a missing key for a page offered with an image, a key for a page offered without one or outside the file, a non-canonical key, a word outside the 15, a non-object) is 400 `bad_submission` with `field` `kinds`. `documents` is checked first, then `kinds`, before anything is written.
 
 Precedence follows `send`: a lease that ended without a submission keeps its 410 `lease_expired` before any field is read. A live send and a resend of a submitted cut both check `kinds`; a valid resend compares `documents` only and answers with the first receipt, so the first send's kinds stand.
 
@@ -60,15 +66,16 @@ Rejected: a list of handwritten pages only (version 3; Fred wants every page's k
 `migrations/0025_page_kinds.sql` (the next free number):
 
 ```sql
-ALTER TABLE units ADD COLUMN page_kind TEXT CHECK (page_kind IN ('typed_letter', 'form', 'handwritten',
-  'teletype', 'table', 'photograph', 'drawing', 'mixed', 'blank'));
+ALTER TABLE units ADD COLUMN page_kind TEXT CHECK (page_kind IN ('typed_text', 'typeset_text', 'computer_printout',
+  'teletype', 'form_typed', 'form_handwritten', 'handwritten_text', 'table', 'card', 'cover_sheet', 'photograph',
+  'drawing', 'map', 'blank', 'mixed'));
 ALTER TABLE units ADD COLUMN document_handwritten INTEGER NOT NULL DEFAULT 0
   CHECK (document_handwritten IN (0, 1));
 ```
 
-`document_handwritten` is 1 on every page of a document with a `handwritten` page, and 0 elsewhere. It lets the choice test the candidate unit's own row instead of walking its document's pages per candidate, which would make a skipped N-page document cost N × N rows.
+`document_handwritten` is 1 on every page of a document with a `handwritten_text` or `form_handwritten` page, and 0 elsewhere. It lets the choice test the candidate unit's own row instead of walking its document's pages per candidate, which would make a skipped N-page document cost N × N rows.
 
-The cut's existing read of the file's documents (`SELECT document, min(holder_page) … GROUP BY document`) also returns every page's stored `page_kind` and `document_handwritten` (one small JSON object per document); it reads the same rows. The Worker compares them with the new values, so any change, such as `form` to `table`, is written. It takes the send's `kinds` if present, else the stored kinds, works out each new range's flag, and adds one statement to the cut's batch: `UPDATE units SET page_kind = …, document_handwritten = … FROM json_each(?)` by unit id, listing only the pages whose kind or flag changes. Every cut recomputes the flag, so a recut that regroups pages, or one that only changes kinds, leaves every flag right. No other unit column changes beyond the existing `document`.
+The cut's existing read of the file's documents (`SELECT document, min(holder_page) … GROUP BY document`) also returns every page's stored `page_kind` and `document_handwritten` (one small JSON object per document); it reads the same rows. The Worker compares them with the new values, so any change, such as `form_typed` to `table`, is written. It takes the send's `kinds` if present, else the stored kinds, works out each new range's flag, and adds one statement to the cut's batch: `UPDATE units SET page_kind = …, document_handwritten = … FROM json_each(?)` by unit id, listing only the pages whose kind or flag changes. Every cut recomputes the flag, so a recut that regroups pages, or one that only changes kinds, leaves every flag right. No other unit column changes beyond the existing `document`.
 
 No index: the skip tests a column of the row the walk already reads.
 
@@ -106,6 +113,7 @@ Teletype is not routed: only GPT-6 Luna falls below any teletype bar between 60 
 2. A caller below the bar first runs the skip choice: the same SQL built from the same template with one more predicate in the unit subquery, `AND f.document_handwritten = 0`, placed before the file, lease and return subqueries so that a skipped page costs its index entry and row only. If it returns a document, that is the choice.
 3. If it returns nothing, `queueChoiceSql` runs unchanged, so a caller below the bar still gets any first read it would get today.
 4. The take does not check the bar. A race may lease a flagged document to a caller below the bar; the two-reader comparison still applies.
+5. About 5% of first-read asks by a caller below the bar, drawn at random, skip the preference and run `queueChoiceSql` unchanged, so per-kind accuracy is measured on an unbiased share of first reads.
 
 The skip is a preference, and starvation is accepted. A flagged document waits while unflagged first reads keep arriving for callers below the bar and no agent at or above the bar reaches first reads; it is taken when one does, or when callers below the bar run out of unflagged work. There is no bypass and no time limit.
 
@@ -155,4 +163,4 @@ Neither is a bound. If staging measures near the second, a partial index on unfl
 ## Fred's answers
 
 1. The bar: 52 (735a).
-2. Every page gets a kind, not only handwritten ones (D-818). Labels for pages already cut are out of scope; Fred decides separately how a one-off pass would load them.
+2. Every page gets a kind, not only handwritten ones (D-818), from the survey's 15 kinds (745a). Labels for pages already cut are out of scope; Fred decides separately how a one-off pass would load them.
