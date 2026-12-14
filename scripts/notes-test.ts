@@ -181,7 +181,7 @@ test("Per-kind cost uses single-kind jobs only", async (t: TestContext) => {
 
 test("The report's joins use keys and its batches cover every row", async (t: TestContext) => {
   const f = fixture(t);
-  for (let n = 0; n < 1001; n++) {
+  for (let n = 0; n < 201; n++) {
     const name = "p" + String(n).padStart(4, "0");
     const a = f.job({ lease: "a" + n, note: form, telemetry: { usage: { input_tokens: 1, output_tokens: 1 } } }, [name])[name];
     const b = f.job({ lease: "b" + n, model: "other", note: form }, [name])[name];
@@ -194,9 +194,9 @@ test("The report's joins use keys and its batches cover every row", async (t: Te
     return f.db.prepare(sql).all(...values) as T[];
   } };
   const report = await notesReport(query, async (object: string) => f.texts.get(object) ?? null, { start: day(1), end: day(2) });
-  assert.deepEqual(report.reader_rows.map(r => [r.model, r.pages, r.items, r.items_against]), [["gpt-6.2-astra", 1001, 3, 1], ["other", 1001, 3, 1]]);
-  assert.equal(report.job_rows.length, 1001);
-  assert.deepEqual(report.agreement_rows.map(r => [r.field, r.both, r.agree]), [["kind", 1001, 1001], ["legibility", 1001, 1001]]);
+  assert.deepEqual(report.reader_rows.map(r => [r.model, r.pages, r.items, r.items_against]), [["gpt-6.2-astra", 201, 3, 1], ["other", 201, 3, 1]]);
+  assert.equal(report.job_rows.length, 201);
+  assert.deepEqual(report.agreement_rows.map(r => [r.field, r.both, r.agree]), [["kind", 201, 201], ["legibility", 201, 201]]);
   assert.deepEqual(plans.filter(line => /^SCAN (?!json_each)|\(kind=\?\)$/.test(line)), []);
   assert.ok(plans.some(line => line.includes("ledger_settling_line")), plans.join("\n"));
 });

@@ -204,7 +204,8 @@ const jobSql = `SELECT s.id, s.ref AS lease, s.at, s.agent, s.model, s.detail,
 FROM events s INDEXED BY events_kind_id WHERE s.kind = 'lease' AND s.id > ?3 AND s.action = 'submitted' AND s.at >= ?1 AND s.at < ?2
   AND json_type(s.detail, '$.counts') = 'object' ORDER BY s.id LIMIT ?4`;
 
-const batch = 1000;
+// 200 page ids keep a decided-item statement far under D1's 100 KB, and a batch's details far under the CLI's buffer.
+const batch = 200;
 
 type Side = { model: string | null; effort: string | null; note: string | null; spans: string | null;
   instructions: number | null; declared: number | null; object: string | null; digest: string | null };
