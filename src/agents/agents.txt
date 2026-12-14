@@ -1044,8 +1044,8 @@ a value.
                 subject
   layout        a list of single_column, two_columns, three_plus,
                 margin_notes, overprint, inset, irregular
-  languages     1 to 4 language codes (ISO 639, two or three lower-case
-                letters), und or zxx, the main one first
+  languages     1 to 4 language codes (ISO 639-1, two lower-case letters),
+                und or zxx, the main one first
   legibility    clear, strained, poor or unreadable
   defects       a list of faint, blur, noise, bleed, clipped, fold, stain,
                 skew, occluded, low_resolution

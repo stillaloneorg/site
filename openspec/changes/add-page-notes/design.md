@@ -32,7 +32,7 @@ Each entry of `pages` on a reading, second-reading or third-reading send may car
 | --- | --- |
 | `kind` | one of the 15 page kinds: `typed_text`, `typeset_text`, `computer_printout`, `teletype`, `form_typed`, `form_handwritten`, `handwritten_text`, `table`, `card`, `cover_sheet`, `photograph`, `drawing`, `map`, `blank`, `mixed` |
 | `layout` | a list, no repeats, of `single_column`, `two_columns`, `three_plus`, `margin_notes`, `overprint`, `inset`, `irregular` (tables and forms are kinds) |
-| `languages` | a list of 1 to 4 distinct ISO 639 codes (two or three lower-case letters), `und` or `zxx`, dominant first |
+| `languages` | a list of 1 to 4 distinct assigned ISO 639-1 codes (two lower-case letters), `und` or `zxx`, dominant first |
 | `legibility` | `clear`, `strained`, `poor`, `unreadable` |
 | `defects` | a list, no repeats, of `faint`, `blur`, `noise`, `bleed`, `clipped`, `fold`, `stain`, `skew`, `occluded`, `low_resolution` |
 | `rotation` | `"0"`, `"90"`, `"180"`, `"270"`, `"mixed"` |

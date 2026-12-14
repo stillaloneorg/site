@@ -172,6 +172,19 @@ describe("what a reading's submitted event keeps", () => {
     expect(ruleIds.every(id => /^9\.[a-z]+$/.test(id))).toBe(true);
   });
 
+  it("Malformed marks, language codes and line breaks", () => {
+    expect(derivedCounts("[redactedness] [? unfinished\n[handwritten:\n[stamp: ] [folio:\n[image:]\n[x"))
+      .toMatchObject({ redacted: 0, doubt: 0, handwritten: 0, stamp: 0, folio: 0, image: 0, checked: 0 });
+    expect(derivedCounts("[folio: [?12?]]\r\n[handwritten: J. [illegible]]\r[?a b?]")).toMatchObject({ lines: 3, folio: 1, handwritten: 1, doubt: 2 });
+    const languages = (value: unknown) => readingNotes([{ page: "p1", text: "a", note: { languages: value } }], undefined).warnings;
+    for (const ok of [["en", "pt"], ["und"], ["zxx"]]) expect(languages(ok)).toEqual([]);
+    for (const bad of [["zz"], ["eng"], ["en", "zz"]]) expect(languages(bad)).toEqual([{ field: "note", page: "p1", key: "languages" }]);
+    expect(doubtSpans("é\rb\r", [2])).toEqual([[3, 4]]);
+    expect(doubtSpans("a\r\nb\nc", [3, 2])).toEqual([[5, 6], [3, 4]]);
+    expect(readingNotes([{ page: "p1", text: "é\rb\r", note: { doubt_lines: [2] } }], undefined))
+      .toMatchObject({ warnings: [], detail: { doubt_spans: { p1: [[3, 4]] } } });
+  });
+
   it("A large document's event stays within limits and publishes", { timeout: 120_000 }, async () => {
     const s = await setup(300);
     const note = { kind: "typed_text", layout: ["single_column", "margin_notes"], languages: ["en", "fr"], legibility: "strained",

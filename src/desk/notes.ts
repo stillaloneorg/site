@@ -19,10 +19,17 @@ const list = (value: unknown, min: number, max: number, item: (value: unknown) =
   Array.isArray(value) && value.length >= min && value.length <= max && new Set(value).size === value.length && value.every(item);
 const text60 = (value: unknown) => typeof value === "string" && /^[^\p{Cc}]{1,60}$/u.test(value);
 
+// ISO 639-1's assigned codes, with und (undetermined) and zxx (no linguistic content).
+const languageCodes = `aa ab ae af ak am an ar as av ay az ba be bg bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz ee el en eo es et
+  eu fa ff fi fj fo fr fy ga gd gl gn gu gv ha he hi ho hr ht hu hy hz ia id ie ig ii ik io is it iu ja jv ka kg ki kj kk kl km kn ko kr ks
+  ku kv kw ky la lb lg li ln lo lt lu lv mg mh mi mk ml mn mr ms mt my na nb nd ne ng nl nn no nr nv ny oc oj om or os pa pi pl ps pt qu rm
+  rn ro ru rw sa sc sd se sg si sk sl sm sn so sq sr ss st su sv sw ta te tg th ti tk tl tn to tr ts tt tw ty ug uk ur uz ve vi vo wa wo xh
+  yi yo za zh zu und zxx`.split(/\s+/);
+
 const noteKeys: Record<string, (value: unknown, lines: number) => boolean> = {
   kind: among(pageKinds),
   layout: value => list(value, 0, 7, among(["single_column", "two_columns", "three_plus", "margin_notes", "overprint", "inset", "irregular"])),
-  languages: value => list(value, 1, 4, item => typeof item === "string" && /^[a-z]{2,3}$/.test(item)),
+  languages: value => list(value, 1, 4, among(languageCodes)),
   legibility: among(["clear", "strained", "poor", "unreadable"]),
   defects: value => list(value, 0, 10, among(["faint", "blur", "noise", "bleed", "clipped", "fold", "stain", "skew", "occluded", "low_resolution"])),
   rotation: among(["0", "90", "180", "270", "mixed"]),
@@ -53,32 +60,40 @@ function kept<T>(value: Json, checks: Record<string, (value: unknown, context: T
 export const validNote = (note: Json, lines: number) => kept(note, noteKeys, lines);
 export const validTelemetry = (telemetry: Json, pages: Set<string>) => kept(telemetry, telemetryKeys, pages);
 
-// A text's lines as a note numbers them: a final line break ends the last line.
+// A text's lines as a note numbers them, split at CRLF, CR or LF as the comparison and Review do: a final break ends the last line.
 export function pageLines(text: string) {
-  const lines = text.split("\n");
+  const lines = text.split(/\r\n|\r|\n/);
   if (lines.length > 1 && lines.at(-1) === "") lines.pop();
   return lines;
 }
 
+// Only complete marks as section 9 of agents.txt writes them, each within one line.
+const marks = {
+  handwritten: /\[handwritten: [^\r\n\]]+\]/g, signature: /\[signature\]/g, stamp: /\[stamp: [^\r\n\]]+\]/g,
+  folio: /\[folio: [^\r\n\]]+\]/g, redacted: /\[redacted(?:: [^\r\n\]]+)?\]/g, illegible: /\[illegible\]/g,
+  doubt: /\[\?[^\r\n]*?\?\]/g, image: /\[image: [^\r\n\]]+\]/g, checked: /\[x\]/g,
+};
+
 export function derivedCounts(text: string) {
   const lines = pageLines(text), rows = lines.filter(line => line.includes(" | "));
-  const count = (mark: string) => text.split(mark).length - 1;
+  const count = (mark: RegExp) => text.match(mark)?.length ?? 0;
   return {
-    lines: lines.length, handwritten: count("[handwritten:"), signature: count("[signature]"), stamp: count("[stamp:"),
-    folio: count("[folio:"), redacted: count("[redacted"), illegible: count("[illegible]"), doubt: count("[?"),
-    image: count("[image:"), checked: count("[x]"), blank: text.includes("[blank page]") ? 1 : 0,
-    table_rows: rows.length, table_cells: Math.max(0, ...rows.map(row => row.split(" | ").length)),
+    lines: lines.length, handwritten: count(marks.handwritten), signature: count(marks.signature), stamp: count(marks.stamp),
+    folio: count(marks.folio), redacted: count(marks.redacted), illegible: count(marks.illegible), doubt: count(marks.doubt),
+    image: count(marks.image), checked: count(marks.checked), blank: text.includes("[blank page]") ? 1 : 0,
+    table_rows: rows.length, table_cells: rows.reduce((most, row) => Math.max(most, row.split(" | ").length), 0),
   };
 }
 
 // UTF-8 byte ranges, in the raw text, of the numbered lines (the comparison's spans use the same bytes).
+// Each break keeps its own width: CRLF is two bytes, CR or LF one.
 export function doubtSpans(text: string, numbers: number[]) {
-  const encoder = new TextEncoder(), spans: [number, number][] = [];
+  const encoder = new TextEncoder(), spans: [number, number][] = [], parts = text.split(/(\r\n|\r|\n)/);
   let at = 0;
-  for (const line of pageLines(text)) {
-    const bytes = encoder.encode(line).length;
+  for (let i = 0; i < parts.length; i += 2) {
+    const bytes = encoder.encode(parts[i]).length;
     spans.push([at, at + bytes]);
-    at += bytes + 1;
+    at += bytes + (parts[i + 1]?.length ?? 0);
   }
   return numbers.map(n => spans[n - 1]);
 }
