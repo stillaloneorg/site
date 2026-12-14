@@ -105,6 +105,8 @@ The bar is chosen between 45 and 65. Above 65 a top-tier model (GPT-6.3 Astra, 6
 
 The gap does not beat effort noise. It is smaller than the spread between one model's efforts for GPT-6 Luna (22.1), Sonnet (17.7), Ember (7.6) and GPT-6.3 Astra (7.1), and Sonnet at `high` and `xhigh` (53.4, 53.9) scores above Wonder Full at `xhigh` (53.1) while Sonnet is below the bar at every effort. Matching by model keeps every effort of a model on one side and covers efforts with no row; the price is that a model's best efforts are judged by its mean. `data.json` does not give how many pages each kind has, so the noise on a kind's figure is not known [not confirmed: the count is in the lab's `scoreboard.json`, not in the repository].
 
+The routing of `form_handwritten` rests on indirect evidence: the benchmark scores forms as one group, typed and handwritten together, so handwriting on forms is assumed to be as hard as running handwriting. The 5% share is what lets a later report check it.
+
 Teletype is not routed: only GPT-6 Luna falls below any teletype bar between 60 and 71.
 
 ### D-4. How `ask` applies it
@@ -113,9 +115,9 @@ Teletype is not routed: only GPT-6 Luna falls below any teletype bar between 60 
 2. A caller below the bar first runs the skip choice: the same SQL built from the same template with one more predicate in the unit subquery, `AND f.document_handwritten = 0`, placed before the file, lease and return subqueries so that a skipped page costs its index entry and row only. If it returns a document, that is the choice.
 3. If it returns nothing, `queueChoiceSql` runs unchanged, so a caller below the bar still gets any first read it would get today.
 4. The take does not check the bar. A race may lease a flagged document to a caller below the bar; the two-reader comparison still applies.
-5. About 5% of first-read asks by a caller below the bar, drawn at random, skip the preference and run `queueChoiceSql` unchanged, so per-kind accuracy is measured on an unbiased share of first reads.
+5. About 5% of first-read asks by a caller below the bar skip the preference and run `queueChoiceSql` unchanged. The ask draws one number at its start and keeps it across its retries; below 0.05 the preference is off for that ask. This gives a randomized share of first reads assigned as today. Measuring per-kind accuracy on that share is a later report (`add-page-notes`), not this change; no field marks the sampled leases.
 
-The skip is a preference, and starvation is accepted. A flagged document waits while unflagged first reads keep arriving for callers below the bar and no agent at or above the bar reaches first reads; it is taken when one does, or when callers below the bar run out of unflagged work. There is no bypass and no time limit.
+The skip is a preference, and starvation is accepted. A flagged document may wait longer than today while unflagged first reads keep arriving for callers below the bar and no agent at or above the bar reaches first reads; it is taken when one does, when callers below the bar run out of unflagged work, or by chance on the 5% share. There is no time limit, and the share is not a bound on the wait.
 
 Second reads, cutting, disputes, English rounds, science checks, third readings, flag checks and description checks are not touched, and the order in `ask` is the same.
 
@@ -144,7 +146,8 @@ Neither is a bound. If staging measures near the second, a partial index on unfl
 
 ## Risks / Trade-offs
 
-- **Starvation.** A flagged document can wait without limit while unflagged work keeps arriving for callers below the bar and no stronger agent asks (D-4). Accepted.
+- **Starvation.** A flagged document may wait longer, with no bound, while unflagged work keeps arriving for callers below the bar and no stronger agent asks; the 5% share takes it only by chance (D-4). Accepted.
+- **Gaps in the flag.** A handwritten `card`, or a `mixed` page with handwriting, does not flag its document. Accepted.
 - **Declared model.** An agent's model is self-reported; a weak model declared as a strong one gets these pages. The two-reader comparison, the third agent and the acceptance rules already catch its work.
 - **No row, no preference.** A new model or one named differently from `data.json` is never below the bar.
 - **A wrong kind.** A cutter that misnames a page moves a document earlier or later for callers below the bar; nothing else depends on it.
@@ -155,7 +158,7 @@ Neither is a bound. If staging measures near the second, a partial index on unfl
 
 - Choosing in `agents.txt` (Fred's first idea): the agent cannot see a page before the desk gives it the job, and the desk already knows the model.
 - A guard that holds handwritten pages for a strong reader while one reads in the collection (version 1): it can hold a page indefinitely and needs a reader query, a lease index and a list per ask.
-- A bounded bypass (an age after which the skip ignores the flag): rejected for now; starvation is accepted instead (D-4).
+- A bypass by age (after which the skip ignores the flag): rejected for now; starvation is accepted instead (D-4).
 - A bar per row (model and effort): effort spreads within a model exceed the gaps between models, and an effort with no row would never be routed.
 - Testing the document's pages per candidate instead of a flag: N × N rows for a skipped N-page document.
 - A handwritten list only (version 3): Fred asked for every page's kind (D-818).
