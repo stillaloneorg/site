@@ -11,9 +11,14 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 
 // A wrangler stand-in over a SQLite file: --command runs one statement, answers JSON and logs its size and rows written.
+// `secret list` answers the names in FAKE_SECRETS and is not logged.
 const fake = `import { appendFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 const args = process.argv.slice(2);
+if (args.join(" ") === "secret list --env " + args[3] + " --format json") {
+  process.stdout.write(JSON.stringify(process.env.FAKE_SECRETS.split(",").filter(Boolean).map(name => ({ name, type: "secret_text" }))));
+  process.exit(0);
+}
 if (args[0] !== "d1" || args[1] !== "execute" || args[2] !== "stillalone-" + args[4] || args[3] !== "--env" || args[5] !== "--remote"
   || args.includes("--file")) process.exit(2);
 const db = new DatabaseSync(process.env.FAKE_D1);
@@ -43,7 +48,7 @@ function fixture(t: TestContext) {
   unit.run("b/H/p001", "b", "b/H/d000", "b/H", 1, null);
   db.close();
   writeFileSync(join(dir, "wrangler.mjs"), fake);
-  return { dir, path, calls: join(dir, "calls.jsonl") };
+  return { dir, path, calls: join(dir, "calls.jsonl"), secrets: "DESK_PAUSED" };
 }
 
 function run(f: ReturnType<typeof fixture>, lines: object[], ...flags: string[]) {
@@ -51,7 +56,7 @@ function run(f: ReturnType<typeof fixture>, lines: object[], ...flags: string[])
   writeFileSync(input, lines.map(line => JSON.stringify(line)).join("\n") + "\n");
   writeFileSync(f.calls, "");
   const result = spawnSync(process.execPath, [join(root, "scripts/load-kinds.ts"), "staging", input, ...flags], {
-    encoding: "utf8", env: { ...process.env, LOAD_KINDS_WRANGLER: join(f.dir, "wrangler.mjs"), FAKE_D1: f.path, FAKE_D1_CALLS: f.calls },
+    encoding: "utf8", env: { ...process.env, LOAD_KINDS_WRANGLER: join(f.dir, "wrangler.mjs"), FAKE_D1: f.path, FAKE_D1_CALLS: f.calls, FAKE_SECRETS: f.secrets },
   });
   const calls = readFileSync(f.calls, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line));
   return { ...result, calls };
@@ -138,9 +143,20 @@ test("--apply refuses while a cutting lease is live, after one read and before a
   db.close();
   const result = run(f, lines, "--apply");
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /1 cutting lease\(s\) live on staging; pause the desk/);
+  assert.match(result.stderr, /1 cutting lease\(s\) live on staging; wait for them to end/);
   assert.equal(result.calls.length, 1);
   assert.ok(result.calls[0].read);
+  assert.deepEqual(units(f), before);
+  assert.equal(run(f, lines).status, 0, "a dry run still runs");
+});
+
+test("--apply refuses while the desk is not paused, before any D1 call", t => {
+  const f = fixture(t);
+  f.secrets = "OTHER_SECRET";
+  const result = run(f, lines, "--apply");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /the desk on staging is not paused/);
+  assert.deepEqual(result.calls, []);
   assert.deepEqual(units(f), before);
   assert.equal(run(f, lines).status, 0, "a dry run still runs");
 });
@@ -179,4 +195,19 @@ test("An id too large for its own statement, in ASCII or multibyte, stops before
     assert.deepEqual(result.calls, []);
   }
   assert.deepEqual(units(f), before);
+});
+
+test("A line whose statement would be exactly 90,000 bytes stops before any call; one byte less loads", t => {
+  const f = fixture(t);
+  const at = run(f, [pass("a/" + "x".repeat(89_835), "typed_text")], "--apply");
+  assert.equal(at.status, 1);
+  assert.match(at.stderr, /oversized lines[\s\S]*kinds\.jsonl:1/);
+  assert.deepEqual(at.calls, []);
+  const db = new DatabaseSync(f.path);
+  db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at)
+    VALUES (?, 'a', 'a/F/d001', 'a/F', 9, 'not_started', 0, 0)`).run("a/" + "x".repeat(89_834));
+  db.close();
+  const under = run(f, [pass("a/" + "x".repeat(89_834), "typed_text")], "--apply");
+  assert.equal(under.status, 0, under.stderr);
+  assert.equal(under.calls.find(call => !call.read).command, 89_999);
 });

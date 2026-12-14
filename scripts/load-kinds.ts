@@ -3,8 +3,8 @@
 // units.page_kind, only where no cut set a kind, then sets units.document_handwritten on every document named
 // by the cut's rule. Each line is {"unit", "kind", "handwriting", "conf", "model", "res"}; "unsure" is skipped.
 // Prints a dry run unless --apply is given.
-// --apply refuses to start while a cutting lease is live: a cut between the load's read and its writes could leave a
-// flag wrong. Run it with the desk paused.
+// --apply refuses to start unless the desk is paused (DESK_PAUSED among the environment's secret names) and no
+// cutting lease is live: a cut between the load's read and its writes could leave a flag wrong.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,7 @@ function wrangler(args: string[]) {
       env: { ...process.env, WRANGLER_WRITE_LOGS: "false" },
     });
   } catch {
-    throw new Error("wrangler d1 execute failed: " + args.slice(0, 5).join(" "));
+    throw new Error("wrangler failed: " + args.slice(0, 5).join(" "));
   }
 }
 
@@ -40,7 +40,7 @@ const writeFlags = (json: string) => `UPDATE units SET document_handwritten = h.
         WHERE document IN (SELECT value FROM json_each(${json})) GROUP BY document) h
       WHERE units.document = h.document AND units.document_handwritten <> h.flag`;
 const fits = (item: unknown, statement: (json: string) => string) =>
-  Buffer.byteLength(statement(quote("[" + JSON.stringify(item) + "]"))) <= statementBytes;
+  Buffer.byteLength(statement(quote("[" + JSON.stringify(item) + "]"))) < statementBytes;
 
 // Split items into JSON arrays whose statement stays under the byte bound.
 function batches(items: unknown[], statement: (json: string) => string) {
@@ -96,9 +96,14 @@ function main() {
   const d1 = (sql: string) => JSON.parse(wrangler(["d1", "execute", database, "--env", env, "--remote", "--json", "--command", sql]))[0];
 
   if (apply) {
+    // Names only: the list never carries values. Without the pause a new lease could start after the check below.
+    const secrets: { name: string }[] = JSON.parse(wrangler(["secret", "list", "--env", env, "--format", "json"]));
+    if (!secrets.some(secret => secret.name === "DESK_PAUSED")) {
+      throw new Error(`the desk on ${env} is not paused; run \`echo on | npx wrangler secret put DESK_PAUSED --env ${env}\`, then --apply again. Nothing written.`);
+    }
     const { live } = d1(`SELECT count(*) AS live FROM leases
       WHERE kind = 'cutting' AND ended_at IS NULL AND expires_at > unixepoch()`).results[0];
-    if (live) throw new Error(`${live} cutting lease(s) live on ${env}; pause the desk, wait for them to end, then run --apply again. Nothing written.`);
+    if (live) throw new Error(`${live} cutting lease(s) live on ${env}; wait for them to end, then run --apply again. Nothing written.`);
   }
 
   const found = new Map<string, { collection: string; document: string; page_kind: string | null }>();
