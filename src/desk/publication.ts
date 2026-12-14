@@ -18,7 +18,9 @@ export type Bundle = {
 type Environment = { DB: D1Database; SCANS: R2Bucket; ENVIRONMENT: string };
 type DocumentRow = { document: string; file: string; collection: string };
 
-export const describedReadingSql = `SELECT s.id, t.detail AS taken, s.detail AS submitted
+// Key reads only: a submitted event also carries page notes, telemetry and counts that publication never needs.
+export const describedReadingSql = `SELECT s.id, json_object('describe', t.detail -> '$.describe', 'pages', t.detail -> '$.pages',
+    'named_cases', t.detail -> '$.named_cases') AS taken, s.detail -> '$.description' AS description
   FROM units u JOIN events w ON w.id = CASE ? WHEN 'a' THEN u.reading_a ELSE u.reading_b END
     AND w.kind = 'work' AND w.action = 'reading'
   JOIN events t ON t.kind = 'lease' AND t.action = 'taken'
@@ -313,12 +315,12 @@ export async function bundle(env: Environment, document: string): Promise<Bundle
     // A description belongs to a whole-document lease, not just to any reading of one page.
     async function describedReading(side: "a" | "b") {
       const { results } = await db.prepare(describedReadingSql).bind(side, document)
-        .all<{ id: number; taken: string; submitted: string }>();
+        .all<{ id: number; taken: string; description: string | null }>();
       if (results.length !== original.length || results.some(row => row.id !== results[0].id)) return null;
       const taken = JSON.parse(results[0].taken);
       if (taken.describe !== true || !taken.pages || typeof taken.pages !== "object" || Array.isArray(taken.pages)
         || Object.keys(taken.pages).length !== original.length || original.some(page => !Object.hasOwn(taken.pages, page.page))) return null;
-      const description = validDescription(JSON.parse(results[0].submitted).description);
+      const description = results[0].description === null ? null : validDescription(JSON.parse(results[0].description));
       if (!description) return null;
       return { event: results[0].id, description, namedCases: Array.isArray(taken.named_cases)
         && taken.named_cases.every((value: unknown) => typeof value === "string") ? taken.named_cases as string[] : [] };
