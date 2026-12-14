@@ -19,7 +19,7 @@ What `main` (493c637) has, read before writing:
 
 Goals: every page cut from now on has a kind (Fred, D-818); an agent whose model reads handwriting poorly takes an unflagged document before a handwritten one when both wait; nothing else changes for anyone.
 
-Non-goals: routing any kind but `handwritten_text` and `form_handwritten`; routing second reads or any other job kind; a bound on how long a handwritten document waits; labelling pages already cut; points; showing the label anywhere.
+Non-goals: routing any kind but `handwritten_text` and `form_handwritten`; routing second reads or any other job kind; a bound on how long a handwritten document waits; labelling pages already cut by any way but the one-off load of D-6 (Fred 771a); points; showing the label anywhere.
 
 ## Decisions
 
@@ -109,9 +109,11 @@ The routing of `form_handwritten` rests on indirect evidence: the benchmark scor
 
 Teletype is not routed: only GPT-6 Luna falls below any teletype bar between 60 and 71.
 
+At build time (2026-12-14) `data.json` has 64 rows: decision 382 added the four Claude models at `max`. The means move (Fable 5.2 70.52, Opus 5.5 66.09, Sonnet 5.5 49.74, Haiku 5.5 37.97) but every model stays on the same side of 52 [measured: `src/benchmark/data.json`]. Sonnet at `max` scores 62.24 and is still below the bar by its model's mean.
+
 ### D-4. How `ask` applies it
 
-1. A caller at or above the bar, or whose model has no rows, runs today's statements: `queueChoiceSql`, unchanged byte for byte.
+1. A caller at or above the bar, or whose model has no rows, runs today's choice statements: `queueChoiceSql`, unchanged byte for byte. The first-read take stays one statement for every caller and now records the `routing` mark (item 5), absent for this caller; there is no second take statement.
 2. A caller below the bar first runs the skip choice: the same SQL built from the same template with one more predicate in the unit subquery, `AND f.document_handwritten = 0`, placed before the file, lease and return subqueries so that a skipped page costs its index entry and row only. If it returns a document, that is the choice.
 3. If it returns nothing, `queueChoiceSql` runs unchanged, so a caller below the bar still gets any first read it would get today.
 4. The take does not check the bar. A race may lease a flagged document to a caller below the bar; the two-reader comparison still applies.
@@ -144,6 +146,12 @@ Figures at the idle rate of 290 asks a day; a working agent may ask more often, 
 
 Neither is a bound. If staging measures near the second, a partial index on unflagged pages, or skipping the second run when no open collection has a flagged page, is the next step; neither is built now. No R2 operation is added.
 
+### D-6. Kinds for pages already cut (Fred 771a)
+
+Fred 771a (2026-12-14): pages already cut get kinds from a one-off Gemini pass. `scripts/load-kinds.ts <staging|production> <kinds.jsonl>... [--apply]` reads its JSONL lines (`{"unit", "kind", "handwriting", "conf", "model", "res"}`; only `unit` and `kind` are loaded, `unsure` is skipped). A kind outside the 15, a malformed line or one unit given two kinds stops the run before any D1 call, naming the lines. The default is a dry run: pages to write per collection and kind, pages kept because a cut set their kind, and units not found. `--apply` writes `units.page_kind` only where it is NULL, so a kind a cut set is never overwritten, then sets `units.document_handwritten` on every page of every cut document the files name by the cut's rule (D-2); pages of uncut files (`d000`) keep 0, and their next cut recomputes it from the stored kinds. `--apply` refuses to start, writing nothing, unless `DESK_PAUSED` is among the environment's secret names (`wrangler secret list`, names only), then reads the live cutting leases and refuses while any remains: a cut between the load's read and its writes could leave a flag wrong, and only the pause stops a new lease after the check. The flag is computed once per document and written only on pages where it differs. It runs `wrangler d1 execute <db> --env <env> --remote --command` once per batch, each statement under 90 KB (D1's limit is 100 KB); an item that cannot fit its own statement stops the run before any D1 call. The flag pass covers every document named, not only those written, so a run repeated after a failed one still sets every flag. No event records the load: like the cut's kinds, it is routing data (invariant 1).
+
+Rejected: a desk route for the load (a one-off needs no Worker code); writing over a cut's kind (the cutter saw the page whole, at reading resolution).
+
 ## Risks / Trade-offs
 
 - **Starvation.** A flagged document may wait longer, with no bound, while unflagged work keeps arriving for callers below the bar and no stronger agent asks; the 5% share takes it only by chance (D-4). Accepted.
@@ -152,7 +160,7 @@ Neither is a bound. If staging measures near the second, a partial index on unfl
 - **No row, no preference.** A new model or one named differently from `data.json` is never below the bar.
 - **A wrong kind.** A cutter that misnames a page moves a document earlier or later for callers below the bar; nothing else depends on it.
 - **Older cutters.** An agent on an older `agents.txt` cuts without `kinds`; its files' pages stay NULL and never route.
-- **Pages already cut.** They have no kind, so the preference does nothing on the launch collections until a separate one-off pass loads `page_kind`.
+- **Pages already cut.** They have no kind until the one-off load of D-6 runs; until then the preference does nothing on the launch collections. A kind from the pass may be wrong, with the same effect as a cutter's wrong kind.
 
 ## Alternatives
 
@@ -166,4 +174,7 @@ Neither is a bound. If staging measures near the second, a partial index on unfl
 ## Fred's answers
 
 1. The bar: 52 (735a).
-2. Every page gets a kind, not only handwritten ones (D-818), from the survey's 15 kinds (745a). Labels for pages already cut are out of scope; Fred decides separately how a one-off pass would load them.
+2. Every page gets a kind, not only handwritten ones (D-818), from the survey's 15 kinds (745a).
+3. Fred 771a (2026-12-14): "the build happens now, before the soft launch on Wednesday 16 December".
+4. Fred 771a: "pages already cut get kinds from a one-off Gemini pass" (D-6).
+5. `agents.txt` goes from 28 to 29: Version 28 shipped with `add-page-notes`; section 22's list of kinds takes D-1's definitions and section 11 points to it, so the file keeps one list. The `routing` mark of `add-page-notes` task 2.5 (decision 383) lands with this build (D-4, item 5).

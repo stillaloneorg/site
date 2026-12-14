@@ -1,4 +1,5 @@
 import { actor, askFailure, endLease, eventColumns, jobFailure, leaseFrom, live, readable, refusedGuard, type LeaseFailure } from "./leases";
+import { pageKinds } from "./kinds";
 import { write } from "./write";
 
 export const cuttingChoiceSql = `SELECT c.collection, c.id AS file
@@ -88,8 +89,23 @@ async function cutOutcome(db: D1Database, lease: string, agent: string, offered:
   return null;
 }
 
+const handwritten: readonly (string | null)[] = ["handwritten_text", "form_handwritten"];
+
+// D-1: a key for exactly each page the taken event offered with a scan or holder link, in canonical decimal.
+function validKinds(input: unknown, file: string, offered: Record<string, string>) {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return null;
+  const kinds = new Map<string, string>();
+  for (const [key, kind] of Object.entries(input)) {
+    const page = file + "/p" + key.padStart(3, "0");
+    if (!/^[1-9]\d*$/.test(key) || !Object.hasOwn(offered, page) || offered[page] === "none"
+      || typeof kind !== "string" || !(pageKinds as readonly string[]).includes(kind)) return null;
+    kinds.set(page, kind);
+  }
+  return kinds.size === Object.values(offered).filter(use => use !== "none").length ? kinds : null;
+}
+
 export async function sendCut(db: D1Database, agent: string, lease: string, file: string, offered: string,
-  input: unknown, submitted: boolean) {
+  input: unknown, submitted: boolean, kindsInput?: unknown) {
   const invalid = { status: "bad_submission", field: "documents" } as const;
   if (!Array.isArray(input) || !input.length) return invalid;
   const count = Object.keys(JSON.parse(offered)).length;
@@ -101,11 +117,15 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
     next = entry.last + 1;
   }
   if (next !== count + 1) return invalid;
+  const kinds = kindsInput === undefined ? null : validKinds(kindsInput, file, JSON.parse(offered));
+  if (kindsInput !== undefined && !kinds) return { status: "bad_submission", field: "kinds" } as const;
   if (submitted) return (await cutOutcome(db, lease, agent, offered, "[]", ranges))!;
 
   const { results: current } = await db.prepare(`SELECT document, min(holder_page) AS first, max(holder_page) AS last,
-    min(CASE WHEN settled_at IS NOT NULL THEN id END) AS settled FROM units WHERE file = ? GROUP BY document ORDER BY first`)
-    .bind(file).all<{ document: string; first: number; last: number; settled: string | null }>();
+    min(CASE WHEN settled_at IS NOT NULL THEN id END) AS settled,
+    json_group_object(id, json_array(page_kind, document_handwritten)) AS pages
+    FROM units WHERE file = ? GROUP BY document ORDER BY first`)
+    .bind(file).all<{ document: string; first: number; last: number; settled: string | null; pages: string }>();
   const existing = current.filter(d => d.document !== file + "/d000");
   const byFirst = new Map(existing.map(d => [d.first, d]));
   let highest = existing.reduce((n, d) => Math.max(n, Number(d.document.slice(file.length + 2))), 0);
@@ -120,6 +140,18 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
     const document = file + "/d" + String(++highest).padStart(3, "0");
     documents[document] = [first, last];
     for (let n = first; n <= last; n++) changes.push({ page: file + "/p" + String(n).padStart(3, "0"), document });
+  }
+  // D-2: a send with kinds replaces the file's kinds, one without keeps them; every cut recomputes the flag.
+  const stored = new Map<string, [string | null, number]>(current.flatMap(d => Object.entries(JSON.parse(d.pages))));
+  const kindOf = (page: string) => kinds ? kinds.get(page) ?? null : stored.get(page)?.[0] ?? null;
+  const marks = [];
+  for (const [first, last] of ranges) {
+    const pages = Array.from({ length: last - first + 1 }, (_, i) => file + "/p" + String(first + i).padStart(3, "0"));
+    const flag = pages.some(page => handwritten.includes(kindOf(page))) ? 1 : 0;
+    for (const page of pages) {
+      const [kind, flagged] = stored.get(page) ?? [null, 0];
+      if (kindOf(page) !== kind || flag !== flagged) marks.push({ page, kind: kindOf(page), handwritten: flag });
+    }
   }
   const retiring = existing.filter(d => !Object.hasOwn(documents, d.document));
   const retired = retiring.map(d => d.document);
@@ -149,6 +181,8 @@ export async function sendCut(db: D1Database, agent: string, lease: string, file
       AND EXISTS (SELECT 1 FROM events WHERE kind = 'lease' AND idem_key = leases.id || ':ended')`).bind(retiredJson),
     db.prepare(`UPDATE units SET document = j.value ->> '$.document' FROM json_each(?) j WHERE units.id = j.value ->> '$.page'`)
       .bind(JSON.stringify(changes)),
+    db.prepare(`UPDATE units SET page_kind = j.value ->> '$.kind', document_handwritten = j.value ->> '$.handwritten'
+      FROM json_each(?) j WHERE units.id = j.value ->> '$.page'`).bind(JSON.stringify(marks)),
     db.prepare(`UPDATE files SET cut_at = unixepoch() WHERE id = ?1
       AND NOT EXISTS (SELECT 1 FROM leases r JOIN events e ON e.kind = 'lease' AND e.idem_key = r.id || ':ended'
         WHERE r.document IN (SELECT document FROM units WHERE file = ?1) AND e.action = 'returned'

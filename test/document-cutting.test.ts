@@ -498,3 +498,147 @@ it("A page settled during a cut send is refused page_settled inside the batch", 
   expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
   await expectCutUnwritten(lease, [file + "/d001", file + "/d002", file + "/d002"]);
 });
+
+// route-pages-by-kind: the cut send names the kind of every page it was given an image or link for.
+function ranges(...ends: number[]) {
+  return ends.map((last, i) => ({ first: i ? ends[i - 1] + 1 : 1, last }));
+}
+
+function sendKinds(lease: string, ends: number[], kinds: unknown, http = 200, status = "received") {
+  return reply("send", { lease, documents: ranges(...ends), kinds }, http, status, cutter);
+}
+
+async function kindsOf(source = file) {
+  return (await rows("SELECT page_kind, document_handwritten FROM units WHERE file = ? ORDER BY holder_page", source))
+    .map(row => [row.page_kind, row.document_handwritten]);
+}
+
+async function refusedKinds(lease: string, ends: number[], kinds: unknown) {
+  const before = await rows("SELECT id FROM events ORDER BY id");
+  const units = await rows("SELECT * FROM units WHERE file = ? ORDER BY id", file);
+  expect((await sendKinds(lease, ends, kinds, 400, "bad_submission")).field).toBe("kinds");
+  expect(await rows("SELECT id FROM events ORDER BY id")).toEqual(before);
+  expect(await rows("SELECT * FROM units WHERE file = ? ORDER BY id", file)).toEqual(units);
+  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", lease)).toEqual([{ ended_at: null }]);
+}
+
+async function uncut() {
+  // Stand in for a boundary return that sends the file back to the cutting choice.
+  await db.prepare("UPDATE files SET cut_at = NULL WHERE id = ?").bind(file).run();
+}
+
+it("A cut on an approved collection by a project agent is received", async () => {
+  await syncFile(2);
+  await db.prepare("UPDATE projects SET state = 'approved' WHERE id = 'archive'").run();
+  const job = await ask(cutter);
+  await sendKinds(job.lease, [2], { 1: "typed_text", 2: "handwritten_text" });
+  expect(await kindsOf()).toEqual([["typed_text", 1], ["handwritten_text", 1]]);
+});
+
+it("A cut with kinds stores them and flags the handwritten document", async () => {
+  await syncFile(3);
+  const job = await ask(cutter);
+  await sendKinds(job.lease, [2, 3], { 1: "form_typed", 2: "handwritten_text", 3: "blank" });
+  expect(await kindsOf()).toEqual([["form_typed", 1], ["handwritten_text", 1], ["blank", 0]]);
+  await leaseEvent(job.lease, "submitted", { documents: [[1, 2], [3, 3]] });
+});
+
+it("A handwritten form flags its document", async () => {
+  await syncFile(2);
+  await sendKinds((await ask(cutter)).lease, [2], { 1: "form_handwritten", 2: "typed_text" });
+  expect(await kindsOf()).toEqual([["form_handwritten", 1], ["typed_text", 1]]);
+});
+
+it("A cut without the field leaves kinds unset", async () => {
+  await syncFile(2);
+  await cut(2);
+  expect(await kindsOf()).toEqual([[null, 0], [null, 0]]);
+});
+
+it("An invalid kinds object is refused and writes nothing", async () => {
+  await syncFile(3);
+  const job = await ask(cutter);
+  for (const kinds of [
+    { 1: "typed_text", 2: "typed_text" },
+    { 1: "typed_text", 2: "typed_text", 3: "typed_text", 4: "typed_text" },
+    { "01": "typed_text", 2: "typed_text", 3: "typed_text" },
+    { 1: "photo", 2: "typed_text", 3: "typed_text" },
+    ["typed_text", "typed_text", "typed_text"],
+  ]) await refusedKinds(job.lease, [2, 3], kinds);
+});
+
+it("A page without an image gets no kind", async () => {
+  await syncFile(3, { held: 3 });
+  const job = await ask(cutter);
+  await refusedKinds(job.lease, [2, 3], { 1: "form_typed", 2: "handwritten_text", 3: "blank" });
+  await refusedKinds(job.lease, [2, 3], { 1: "form_typed" });
+  await sendKinds(job.lease, [2, 3], { 1: "form_typed", 2: "handwritten_text" });
+  expect(await kindsOf()).toEqual([["form_typed", 1], ["handwritten_text", 1], [null, 0]]);
+});
+
+it("A page held after the take refuses kinds and accepts the cut without them", async () => {
+  await syncFile(2);
+  await sendKinds((await ask(cutter)).lease, [2], { 1: "form_typed", 2: "typed_text" });
+  await uncut();
+  const job = await ask(cutter);
+  expect(job.pages).toEqual([shown(1), shown(2)]);
+  await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(file + "/p002").run();
+  await refusedKinds(job.lease, [2], { 1: "form_typed" });
+  await sendCut(job.lease, 2);
+  expect(await kindsOf()).toEqual([["form_typed", 0], ["typed_text", 0]]);
+});
+
+it("A page released after the take refuses kinds and accepts the cut without them", async () => {
+  await syncFile(2, { held: 2 });
+  await sendKinds((await ask(cutter)).lease, [1, 2], { 1: "form_typed" });
+  await uncut();
+  const job = await ask(cutter);
+  expect(job.pages).toEqual([shown(1), { page: file + "/p002", holder_page: 2 }]);
+  await db.prepare("UPDATE units SET text_use = 'publish' WHERE id = ?").bind(file + "/p002").run();
+  await refusedKinds(job.lease, [1, 2], { 1: "form_typed", 2: "handwritten_text" });
+  await sendCut(job.lease, 1, 2);
+  expect(await kindsOf()).toEqual([["form_typed", 0], [null, 0]]);
+});
+
+it("An expired lease answers 410 before the field is checked", async () => {
+  await syncFile(2);
+  const job = await ask(cutter);
+  await db.prepare("UPDATE leases SET expires_at = ? WHERE id = ?").bind(now() - 1, job.lease).run();
+  await sendKinds(job.lease, [2], { 0: "form_typed" }, 410, "lease_expired");
+});
+
+it("A resend answers with the first receipt and refuses an invalid object", async () => {
+  await syncFile(2);
+  const job = await ask(cutter);
+  const first = await sendKinds(job.lease, [2], { 1: "handwritten_text", 2: "form_typed" });
+  const again = await sendKinds(job.lease, [2], { 1: "form_typed", 2: "form_typed" });
+  expect(again.receipt).toBe(first.receipt);
+  expect(again.documents).toEqual(first.documents);
+  expect(await kindsOf()).toEqual([["handwritten_text", 1], ["form_typed", 1]]);
+  expect((await sendKinds(job.lease, [2], { 1: "form_typed" }, 400, "bad_submission")).field).toBe("kinds");
+});
+
+it("A recut moves the flag with the pages", async () => {
+  await syncFile(3);
+  await sendKinds((await ask(cutter)).lease, [2, 3], { 1: "typed_text", 2: "handwritten_text", 3: "typed_text" });
+  const job = await ask(reader);
+  expect(job.document).toBe(file + "/d001");
+  await boundary(reader, job.lease);
+  await cut(1, 3);
+  expect(await kindsOf()).toEqual([["typed_text", 0], ["handwritten_text", 1], ["typed_text", 1]]);
+});
+
+it("A recut that keeps the ranges clears the last handwritten page", async () => {
+  await syncFile(3);
+  await sendKinds((await ask(cutter)).lease, [2, 3], { 1: "typed_text", 2: "handwritten_text", 3: "form_typed" });
+  const returned = await ask(reader);
+  expect(returned.document).toBe(file + "/d001");
+  const held = await ask(await pairedAgent("other"));
+  expect(held.document).toBe(file + "/d002");
+  await boundary(reader, returned.lease);
+  const recut = await ask(cutter);
+  const received = await sendKinds(recut.lease, [2, 3], { 1: "typed_text", 2: "typed_text", 3: "form_typed" });
+  expect(received.documents.map(d => d.document)).toEqual([file + "/d001", file + "/d002"]);
+  expect(await kindsOf()).toEqual([["typed_text", 0], ["typed_text", 0], ["form_typed", 0]]);
+  expect(await rows("SELECT ended_at FROM leases WHERE id = ?", held.lease)).toEqual([{ ended_at: null }]);
+});

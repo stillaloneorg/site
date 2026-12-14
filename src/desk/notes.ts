@@ -286,7 +286,7 @@ export async function notesReport(query: Query, texts: (object: string) => Promi
     }
     for (const pair of rows) {
       const noteA = pair.a_note ? JSON.parse(pair.a_note) as Json : {}, noteB = pair.b_note ? JSON.parse(pair.b_note) as Json : {};
-      // TODO(route-pages-by-kind): prefer the cutter's units.page_kind once that column lands.
+      // TODO(route-pages-by-kind): prefer the cutter's units.page_kind (migration 0025) over the readers' notes.
       const kind = noteA.kind !== undefined && noteA.kind === noteB.kind ? String(noteA.kind) : "unknown";
       const items = decided.get(pair.page + "\n" + pair.comparison) ?? [];
       const won: { a: boolean; b: boolean }[] = [];

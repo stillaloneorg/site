@@ -481,7 +481,7 @@ it("A model's refusal shuts a first read to the reader's family", async () => {
   // A stale choice of the refused document fails the taken guard for another agent of the family.
   await crashTestDummy("owner-4");
   await fooFighter("claude-3", "owner-4", "claude", "claude-opus-5-5", "high");
-  await expect(write(db, "lease", "stale:taken", [taken[0].bind("claude-3", "archive", documentId(1), "stale"),
+  await expect(write(db, "lease", "stale:taken", [taken[0].bind("claude-3", "archive", documentId(1), "stale", null),
     taken[1].bind("stale:taken")])).rejects.toThrow(/NOT NULL constraint failed: events\.idem_key/);
   expect(await rows("SELECT id FROM events WHERE ref = 'stale'")).toEqual([]);
   expect(await rows("SELECT id FROM leases WHERE id = 'stale'")).toEqual([]);
@@ -550,7 +550,7 @@ it("A collection over its limit refuses new first reads and resumes at the limit
     batch.mockRestore();
   }
   // Bypass queue choice and bind the same first-read event statement to the ready archive document.
-  const claim = taken.bind("third-agent", "archive", documentId(1), "over-limit");
+  const claim = taken.bind("third-agent", "archive", documentId(1), "over-limit", null);
   await expect(claim.run()).rejects.toThrow(/NOT NULL constraint failed: events\.idem_key/);
   expect(await rows(`SELECT id FROM events WHERE kind = 'lease' AND action = 'taken' AND collection = 'archive'
     AND coalesce(detail ->> '$.kind', 'reading') = 'reading'`)).toEqual([]);

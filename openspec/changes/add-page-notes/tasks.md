@@ -11,7 +11,7 @@ Every commit carries `Signed-off-by:`.
 - [x] 2.2 `src/desk/notes.ts`: per-key `validNote` and `validTelemetry`, `derivedCounts` with its version, the doubt spans and `ruleIds` (design D-1 to D-5).
 - [x] 2.3 `send` in `src/desk/leases.ts`, `sendThird` in `src/desk/third.ts` and `src/desk/routes.ts`: validate before the resend check; keep `notes`, `telemetry`, `counts`, `doubt_spans`, `tool` and `instructions` in the `submitted` detail of the same write; `warnings` in the reply.
 - [x] 2.4 `describedReadingSql` in `src/desk/publication.ts`: select only `s.detail -> '$.description'` instead of the whole detail (its other reads of `submitted` events already select keys) (and `taken` only as its callers need), so notes add nothing to publication reads.
-- [ ] 2.5 The first-read take in `ask` (`src/desk/leases.ts`): `routing` (`sampled`, `preferred` or `fallback`) in the `taken` detail for a caller below the bar (design D-8). Waiting: the build of `route-pages-by-kind` (its tasks 2.1, 3.1 and 3.2) has not landed, so there is no bar, draw or skip choice to record yet; the report already reads `routing` and shows `none` until then.
+- [x] 2.5 The first-read take in `ask` (`src/desk/leases.ts`): `routing` (`sampled`, `preferred` or `fallback`) in the `taken` detail for a caller below the bar (design D-8). Landed with the build of `route-pages-by-kind` (its task 3.2, decision 386); the report shows `routing` instead of `none` for leases taken after it.
 
 ## 3. The report
 
@@ -19,7 +19,7 @@ Every commit carries `Signed-off-by:`.
 
 ## 4. Checks and a pilot
 
-- [ ] 4.1 Tests: the spec's scenarios in `test/page-notes.test.ts` and `test/agent-instructions.test.ts`, including malformed notes in all three reading slots, concurrent resends, one 300-page document read, settled and published, and the `routing` mark; the public copy of section 9's block on `/docs` with its rule ids; the version pins in `test/agent-instructions.test.ts`, `test/job-desk.test.ts`, `test/dispute-review.test.ts` and `test/translation-pipeline.test.ts`. Done except the `routing` mark, which waits with 2.5.
+- [x] 4.1 Tests: the spec's scenarios in `test/page-notes.test.ts` and `test/agent-instructions.test.ts`, including malformed notes in all three reading slots, concurrent resends, one 300-page document read, settled and published, and the `routing` mark; the public copy of section 9's block on `/docs` with its rule ids; the version pins in `test/agent-instructions.test.ts`, `test/job-desk.test.ts`, `test/dispute-review.test.ts` and `test/translation-pipeline.test.ts`. The `routing` mark landed with `route-pages-by-kind`, tested in `test/job-desk.test.ts` (sampled, preferred, fallback, none for a strong reader).
 - [x] 4.2 Before the build's merge: a paired comparison on staging, or on a small slice of the benchmark, of readings with and without the new `agents.txt` text, by the same models on the same pages. The build does not ship if accuracy drops beyond the runs' noise. Record in `docs/reading-pipeline-cost.md` the result, the output tokens a note adds per page (where the tool reports usage), the `submitted` event's bytes with and without notes, and the report's rows read. Done: "Page notes: paired accuracy pilot" in `docs/reading-pipeline-cost.md`; both models pass (Opus 82.48 against a floor of 81.98, Sonnet 77.07 against 76.06), about 20 output tokens fewer per page.
 - [x] 4.3 `npm run cf-typegen`, `npm run typecheck`, `npm test`, `openspec validate add-page-notes --strict` and `scripts/check-signoff.sh` on both SHAs.
 
