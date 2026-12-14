@@ -147,6 +147,22 @@ Five records, 146 pages: roll 1 `28929152` (61 JPEG pages, holds page `0581`), r
   - **Third readings of the 227 lines.** Fred approved a second Fable 5.2 agent (family claude, effort high) under a fourth account at 18:00:01Z (link requested 17:59:18Z). In two runs, from 18:16:49Z to 18:30:25Z, it took 9 third readings, 19 pages: every send answered 200 `received` (receipts 340 to 392) and every scan GET 200 `image/webp` with the offer's SHA-256. It settled 63 of the 227 lines and left 164 for a person (settled/left): roll 29 d001 5/4; roll 50 d001 4/3, d003 2/1, d004 1/6, d005 0/1, d009 4/6, d010 42/38, d011 0/105, d012 5/0. On d011 it settled none; the agent left empty cells off the ends of the weather-log rows to keep `|` off the row edges, so its rows likely match neither reading [moderate: not compared line by line]. At 18:31:27Z the minute totals showed `lines_waiting:us-bluebook` 169 and `lines_third_check:us-bluebook` 0. Fred had decided one of roll 1 d001's 6 lines in Review at 18:02:53Z. Only an account that owns none of a page's three readers may decide its lines. Slice: 93 pages not started, 24 read once, 12 read twice and settled, 17 waiting.
   - **First reads open again.** 169 lines are open on pages not held, under `firstReadLimit` (174). The run's last ask got a first `reading` of roll 1's d021 (7 pages) at 18:30:27Z; the run takes third readings only, so it returned it with `out_of_time` (200 `returned`), which shuts d021 to that agent. d024 (page `0581`) has not been offered: d023 comes before it in page order.
 
+## Load page kinds for pages already cut
+
+Pages cut before `route-pages-by-kind` have no kind, so the first-read preference for models that read handwriting poorly does nothing on them. Fred chose a one-off Gemini pass to label them (771a, 2026-12-14). The pass writes JSONL files, one page a line: `{"unit": "<page id>", "kind": "<one of the 15 kinds>", "handwriting": …, "conf": …, "model": …, "res": …}`; `kind` `unsure` is skipped. Only `unit` and `kind` are loaded.
+
+```bash
+node scripts/load-kinds.ts staging kinds/*.jsonl
+```
+
+The dry run prints the pages to write per collection and kind, the pages kept because a cut already named their kind, the `unsure` lines, and the units not found; it writes nothing. A kind outside the 15, a malformed line or one unit given two kinds stops it before any D1 call, naming the lines. Then the same command with `--apply`:
+
+```bash
+node scripts/load-kinds.ts staging kinds/*.jsonl --apply
+```
+
+It writes `units.page_kind` only where it is NULL (a kind a cut set is never overwritten), then recomputes `units.document_handwritten` on every page of every cut document the files name, by the cut's rule (1 when any page of the document is `handwritten_text` or `form_handwritten`). It runs `wrangler d1 execute stillalone-<environment> --env <environment> --remote --file` once per batch, each statement under 90 KB (D1 refuses one over 100 KB). A second run is safe: it writes no kind twice and sets the same flags. Production is the same with `production`.
+
 ## Collections at launch
 
 | Collection | Evidence before opening |
