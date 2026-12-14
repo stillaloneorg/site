@@ -14,7 +14,7 @@ Every commit carries `Signed-off-by:`. The build starts after the soft launch (t
 ## 3. Routing
 
 - [ ] 3.1 `src/benchmark/recommend.ts`: `handwrittenBar` and the per-model lookup (mean over all of a model's rows; no rows, never below).
-- [ ] 3.2 `src/desk/leases.ts`: the skip choice built from the same template as `queueChoiceSql`, which stays byte for byte, with the flag tested before the file, lease and return subqueries; in `ask`, a caller below the bar runs the skip choice, then `queueChoiceSql` if it found nothing, except about 5% of its asks: one draw at the start of each ask, kept across its retries, injectable so tests can fix it; below 0.05 the ask runs `queueChoiceSql` only; no field marks the sampled leases; nothing extra for anyone else (design D-4).
+- [ ] 3.2 `src/desk/leases.ts`: the skip choice built from the same template as `queueChoiceSql`, which stays byte for byte, with the flag tested before the file, lease and return subqueries; in `ask`, a caller below the bar runs the skip choice, then `queueChoiceSql` if it found nothing, except about 5% of its asks: one draw at the start of each ask, kept across its retries, injectable so tests can fix it; below 0.05 the ask runs `queueChoiceSql` only; the first-read `taken` event's detail carries `routing` (`sampled`, `preferred` or `fallback`), the mark that task 2.5 of `add-page-notes` (decision 383) lands with this build; nothing extra for anyone else (design D-4).
 
 ## 4. Checks and staging
 
