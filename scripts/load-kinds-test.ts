@@ -10,22 +10,19 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
-// A wrangler stand-in over a SQLite file: --command answers JSON, --file runs the file and logs its size.
-const fake = `import { appendFileSync, readFileSync } from "node:fs";
+// A wrangler stand-in over a SQLite file: --command runs one statement, answers JSON and logs its size and rows written.
+const fake = `import { appendFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 const args = process.argv.slice(2);
-if (args[0] !== "d1" || args[1] !== "execute" || args[2] !== "stillalone-" + args[4] || args[3] !== "--env" || args[5] !== "--remote") process.exit(2);
+if (args[0] !== "d1" || args[1] !== "execute" || args[2] !== "stillalone-" + args[4] || args[3] !== "--env" || args[5] !== "--remote"
+  || args.includes("--file")) process.exit(2);
 const db = new DatabaseSync(process.env.FAKE_D1);
-const at = args.indexOf("--file");
-if (at > 0) {
-  const sql = readFileSync(args[at + 1], "utf8");
-  appendFileSync(process.env.FAKE_D1_CALLS, JSON.stringify({ file: Buffer.byteLength(sql), yes: args.includes("--yes") }) + "\\n");
-  db.exec(sql);
-} else {
-  const sql = args[args.indexOf("--command") + 1];
-  appendFileSync(process.env.FAKE_D1_CALLS, JSON.stringify({ command: Buffer.byteLength(sql) }) + "\\n");
-  process.stdout.write(JSON.stringify([{ results: db.prepare(sql).all(), success: true }]));
-}
+const sql = args[args.indexOf("--command") + 1];
+const read = /^\\s*SELECT/.test(sql);
+const results = read ? db.prepare(sql).all() : [];
+const changes = read ? 0 : Number(db.prepare(sql).run().changes);
+appendFileSync(process.env.FAKE_D1_CALLS, JSON.stringify({ command: Buffer.byteLength(sql), read, changes }) + "\\n");
+process.stdout.write(JSON.stringify([{ results, success: true, meta: { changes } }]));
 db.close();
 `;
 
@@ -86,7 +83,7 @@ test("A dry run prints counts per collection and kind and the units not found, a
   for (const text of ["a\thandwritten_text\t1", "b\tform_handwritten\t1", "b\ttyped_text\t1", "pages to write: 3",
     "kept (a cut set a kind): 1", "unsure, skipped: 1", "units not found: 1", "  gone/X/p001"]) assert.ok(result.stdout.includes(text), text);
   assert.deepEqual(units(f), before);
-  assert.ok(result.calls.every(call => !("file" in call)));
+  assert.ok(result.calls.every(call => call.read));
 });
 
 test("--apply writes only NULL kinds and sets the flag on every page of each document by the cut's rule", t => {
@@ -97,9 +94,11 @@ test("--apply writes only NULL kinds and sets the flag on every page of each doc
     ["a/F/p001", "handwritten_text", 1], ["a/F/p002", "typed_text", 1], ["a/F/p003", null, 1],
     ["b/G/p001", "typed_text", 0], ["b/H/p001", "form_handwritten", 0],
   ]);
-  assert.ok(result.calls.some(call => call.file && call.yes));
-  assert.deepEqual(run(f, lines, "--apply").status, 0);
+  assert.ok(result.calls.some(call => !call.read && call.changes));
+  const again = run(f, lines, "--apply");
+  assert.equal(again.status, 0, again.stderr);
   assert.equal(units(f)[0][2], 1);
+  assert.equal(again.calls.reduce((n, call) => n + call.changes, 0), 0);
 });
 
 test("A kind outside the 15, or a unit named twice with two kinds, stops before any call", t => {
@@ -125,7 +124,59 @@ test("Every statement stays under 100 KB", t => {
   db.close();
   const result = run(f, many.map(id => pass(id, "handwritten_text")), "--apply");
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(result.calls.filter(call => call.file).length > 2);
-  for (const call of result.calls) assert.ok((call.file ?? call.command) < 100_000);
+  assert.ok(result.calls.filter(call => !call.read).length > 2);
+  for (const call of result.calls) assert.ok(call.command < 100_000);
   assert.ok(result.stdout.includes("big\thandwritten_text\t4000"));
+});
+
+test("--apply refuses while a cutting lease is live, after one read and before any write", t => {
+  const f = fixture(t);
+  const db = new DatabaseSync(f.path);
+  db.exec("PRAGMA foreign_keys = OFF");
+  db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind)
+    VALUES ('cut', 'agent', 'a', 'a/F', unixepoch(), unixepoch() + 1200, 'cutting')`).run();
+  db.close();
+  const result = run(f, lines, "--apply");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /1 cutting lease\(s\) live on staging; pause the desk/);
+  assert.equal(result.calls.length, 1);
+  assert.ok(result.calls[0].read);
+  assert.deepEqual(units(f), before);
+  assert.equal(run(f, lines).status, 0, "a dry run still runs");
+});
+
+test("One large document is flagged by one pass over its pages, and a repeat writes nothing", t => {
+  const f = fixture(t);
+  const db = new DatabaseSync(f.path);
+  const unit = db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, state, opened_at, changed_at)
+    VALUES (?, 'big', 'big/one/d001', 'big/one', ?, 'not_started', 0, 0)`);
+  const pages = Array.from({ length: 3000 }, (_, i) => `big/one/p${String(i + 1).padStart(4, "0")}`);
+  db.exec("BEGIN");
+  pages.forEach((id, i) => unit.run(id, i + 1));
+  db.exec("COMMIT");
+  db.close();
+  const input = pages.map((id, i) => pass(id, i === 2999 ? "handwritten_text" : "typed_text"));
+  const result = run(f, input, "--apply");
+  assert.equal(result.status, 0, result.stderr);
+  const flagged = new DatabaseSync(f.path, { readOnly: true });
+  assert.deepEqual(flagged.prepare("SELECT document_handwritten AS flag, count(*) AS n FROM units WHERE document = 'big/one/d001' GROUP BY 1").all()
+    .map(row => [row.flag, row.n]), [[1, 3000]]);
+  flagged.close();
+  const writes = result.calls.filter(call => !call.read);
+  assert.equal(writes.at(-1).changes, 3000);
+  const again = run(f, input, "--apply");
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.calls.reduce((n, call) => n + call.changes, 0), 0);
+});
+
+test("An id too large for its own statement, in ASCII or multibyte, stops before any call", t => {
+  const f = fixture(t);
+  for (const unit of ["a/" + "x".repeat(95_000), "a/" + "é".repeat(46_000)]) {
+    assert.ok(unit.length < 96_000);
+    const result = run(f, [pass("a/F/p001", "typed_text"), pass(unit, "typed_text")], "--apply");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /oversized lines[\s\S]*kinds\.jsonl:2/);
+    assert.deepEqual(result.calls, []);
+  }
+  assert.deepEqual(units(f), before);
 });

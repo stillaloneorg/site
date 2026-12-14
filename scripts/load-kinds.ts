@@ -3,10 +3,10 @@
 // units.page_kind, only where no cut set a kind, then sets units.document_handwritten on every document named
 // by the cut's rule. Each line is {"unit", "kind", "handwriting", "conf", "model", "res"}; "unsure" is skipped.
 // Prints a dry run unless --apply is given.
+// --apply refuses to start while a cutting lease is live: a cut between the load's read and its writes could leave a
+// flag wrong. Run it with the desk paused.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { pageKinds } from "../src/desk/kinds.ts";
 
@@ -30,6 +30,18 @@ function wrangler(args: string[]) {
 
 const quote = (text: string) => "'" + text.replaceAll("'", "''") + "'";
 
+const lookup = (ids: string) => `SELECT id, collection, document, page_kind FROM units
+    WHERE id IN (SELECT value FROM json_each(${ids}))`;
+const writeKinds = (json: string) => `UPDATE units SET page_kind = j.value ->> '$.k'
+      FROM json_each(${json}) j WHERE units.id = j.value ->> '$.u' AND units.page_kind IS NULL`;
+// The cut's rule, computed once per document; only pages whose flag differs are written.
+const writeFlags = (json: string) => `UPDATE units SET document_handwritten = h.flag
+      FROM (SELECT document, max(coalesce(page_kind IN ('handwritten_text', 'form_handwritten'), 0)) AS flag FROM units
+        WHERE document IN (SELECT value FROM json_each(${json})) GROUP BY document) h
+      WHERE units.document = h.document AND units.document_handwritten <> h.flag`;
+const fits = (item: unknown, statement: (json: string) => string) =>
+  Buffer.byteLength(statement(quote("[" + JSON.stringify(item) + "]"))) <= statementBytes;
+
 // Split items into JSON arrays whose statement stays under the byte bound.
 function batches(items: unknown[], statement: (json: string) => string) {
   const overhead = Buffer.byteLength(statement(quote("[]")));
@@ -39,6 +51,7 @@ function batches(items: unknown[], statement: (json: string) => string) {
   for (const item of items) {
     const text = JSON.stringify(item);
     const bytes = Buffer.byteLength(quote(text)) - 1;
+    if (overhead + bytes > statementBytes) throw new Error("an item does not fit one statement: " + text.slice(0, 80));
     if (batch.length && size + bytes > statementBytes) {
       out.push(statement(quote("[" + batch.join(",") + "]")));
       batch = [];
@@ -73,17 +86,24 @@ function main() {
       const { unit, kind } = entry ?? {};
       if (kind === "unsure" && typeof unit === "string") return void unsure++;
       if (typeof unit !== "string" || typeof kind !== "string" || !(pageKinds as readonly string[]).includes(kind)
-        || (kinds.has(unit) && kinds.get(unit) !== kind)) return void invalid.push(`${file}:${i + 1}`);
+        || (kinds.has(unit) && kinds.get(unit) !== kind) || !fits(unit, lookup) || !fits({ u: unit, k: kind }, writeKinds)) {
+        return void invalid.push(`${file}:${i + 1}`);
+      }
       kinds.set(unit, kind);
     });
   }
-  if (invalid.length) throw new Error(`invalid or conflicting lines, nothing read or written:\n${invalid.join("\n")}`);
+  if (invalid.length) throw new Error(`invalid, conflicting or oversized lines, nothing read or written:\n${invalid.join("\n")}`);
+  const d1 = (sql: string) => JSON.parse(wrangler(["d1", "execute", database, "--env", env, "--remote", "--json", "--command", sql]))[0];
+
+  if (apply) {
+    const { live } = d1(`SELECT count(*) AS live FROM leases
+      WHERE kind = 'cutting' AND ended_at IS NULL AND expires_at > unixepoch()`).results[0];
+    if (live) throw new Error(`${live} cutting lease(s) live on ${env}; pause the desk, wait for them to end, then run --apply again. Nothing written.`);
+  }
 
   const found = new Map<string, { collection: string; document: string; page_kind: string | null }>();
-  for (const sql of batches([...kinds.keys()], ids => `SELECT id, collection, document, page_kind FROM units
-    WHERE id IN (SELECT value FROM json_each(${ids}))`)) {
-    const output = wrangler(["d1", "execute", database, "--env", env, "--remote", "--json", "--command", sql]);
-    for (const row of JSON.parse(output)[0].results) found.set(row.id, row);
+  for (const sql of batches([...kinds.keys()], lookup)) {
+    for (const row of d1(sql).results) found.set(row.id, row);
   }
   const missing = [...kinds.keys()].filter(unit => !found.has(unit));
   const kept = [...found.values()].filter(unit => unit.page_kind !== null).length;
@@ -105,24 +125,11 @@ function main() {
   if (!apply) return;
 
   // Kinds first, only where page_kind is NULL; then the cut's rule on every page of each document named.
-  const statements = [
-    ...batches(loads.map(([u, k]) => ({ u, k })), json => `UPDATE units SET page_kind = j.value ->> '$.k'
-      FROM json_each(${json}) j WHERE units.id = j.value ->> '$.u' AND units.page_kind IS NULL;`),
-    ...batches(documents, json => `UPDATE units SET document_handwritten = EXISTS (SELECT 1 FROM units g
-      WHERE g.document = units.document AND g.page_kind IN ('handwritten_text', 'form_handwritten'))
-      WHERE document IN (SELECT value FROM json_each(${json}));`),
-  ];
-  const dir = mkdtempSync(join(tmpdir(), "load-kinds-"));
-  try {
-    statements.forEach((sql, i) => {
-      const path = join(dir, `batch-${i}.sql`);
-      writeFileSync(path, sql + "\n");
-      wrangler(["d1", "execute", database, "--env", env, "--remote", "--yes", "--file", path]);
-      console.log(`batch ${i + 1} of ${statements.length} written`);
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const statements = [...batches(loads.map(([u, k]) => ({ u, k })), writeKinds), ...batches(documents, writeFlags)];
+  statements.forEach((sql, i) => {
+    d1(sql);
+    console.log(`batch ${i + 1} of ${statements.length} written`);
+  });
 }
 
 try {
