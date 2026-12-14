@@ -28,6 +28,7 @@ Not in scope: Mission control's pages and graphs (a later change; Fred brainstor
 ### Modified Capabilities
 
 - `agent-instructions`: adds "Page notes, rule ids and the owner line".
+- `job-desk`: modifies "First reads prefer unflagged documents for weak handwriting readers" (from `route-pages-by-kind`) so the first-read `taken` event carries `routing` instead of no mark.
 
 ## Impact
 
