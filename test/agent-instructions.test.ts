@@ -429,9 +429,10 @@ it("The cutting section explains kinds at the new version", async () => {
   for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("29");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"))!;
-  for (const kind of pageKinds) expect(section11.match(new RegExp("^  " + kind + " +\\S", "gm")), kind).toHaveLength(1);
+  for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));
   const prose = section11.replace(/\s+/g, " ");
   for (const copy of [
+    'to that page\'s kind, one of the 15 kinds listed in section 22 under "The kinds:".',
     "Name the kind of every page you were given an image or link for; never guess a page you could not see; or leave the field out.",
     'A send with "kinds" replaces the file\'s kinds; one without keeps them.',
     "offer handwritten documents later to models that read handwriting poorly",
@@ -443,4 +444,28 @@ it("The cutting section explains kinds at the new version", async () => {
   expect(JSON.parse(send[1].replace("Q2x…", "x"))).toMatchObject({ kinds: { 1: "typed_text", 2: "handwritten_text", 3: "form_typed" } });
   const section6 = sections.find(part => part.startsWith("6. Replies\n"))!.replace(/\s+/g, " ");
   expect(section6).toContain('On a cutting job this can be "documents" or "kinds".');
+
+  // The one list of kinds, in section 22, carries design D-1's definitions word for word.
+  const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
+  const list = section22.split("The kinds:\n")[1].split("\n\n")[0];
+  const defined = Object.fromEntries(list.split(/^  (?=\S)/m).filter(Boolean)
+    .map(entry => [entry.split(" ")[0], entry.slice(entry.indexOf(" ")).replace(/\s+/g, " ").trim()]));
+  expect(defined).toEqual({
+    typed_text: "running text from a typewriter: letters, memoranda, reports, statements, transcripts, summaries, continuation pages. A typed page with a few printed headings but no blanks to fill is typed_text.",
+    typeset_text: "a printed publication: newspaper or magazine clipping, journal or book page, newsletter, press release, printed bulletin. Anything from a computer printer is computer_printout, not typeset_text.",
+    computer_printout: "text from a computer or word processor: database or incident record printouts, emails, modern reports with fields and headings.",
+    teletype: "a teletype, telex or cable message, in capitals, with routing lines and date-time groups.",
+    form_typed: "a pre-printed form with blanks to fill, filled mainly by typewriter or computer.",
+    form_handwritten: "a pre-printed form with blanks to fill, filled mainly by hand.",
+    handwritten_text: "running text written by hand: letters, notes, logs, manuscripts.",
+    table: "rows and columns of values, or a list laid out as a table (document indexes, data tables).",
+    card: "an index card or record card, including Blue Book's project record cards, typed or handwritten.",
+    cover_sheet: "a sheet that routes or labels another document: cover sheets, routing slips, envelopes, title sheets, title slides.",
+    photograph: "a photograph or a video or sensor frame, with or without a caption.",
+    drawing: "a sketch, diagram or illustration, by hand or printed, with or without notes.",
+    map: "a map or chart of a place.",
+    blank: "nothing to read: an empty page, show-through, punch holes, a stray mark, or a pre-printed form left unfilled.",
+    mixed: "two or more of the above, each taking a large part of the page.",
+  });
+  expect(Object.keys(defined)).toEqual([...pageKinds]);
 });
