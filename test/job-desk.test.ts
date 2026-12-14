@@ -2,7 +2,7 @@ import { createExecutionContext, createScheduledController, waitOnExecutionConte
 import { beforeEach, expect, it, vi } from "vitest";
 import { hash, now, randomId } from "../src/accounts/session";
 import instructions from "../src/agents/agents.txt";
-import { queueChoiceSql } from "../src/desk/leases";
+import { queueChoiceSql, skipChoiceSql } from "../src/desk/leases";
 import { recordReading } from "../src/desk/reading";
 import worker, { app } from "../src/index";
 import { db, crashTestDummy, rows } from "./desk-fixtures";
@@ -752,4 +752,134 @@ it("The agent file, its examples and desk replies agree on version 29", async ()
     }
   }
   expect(requestExample(second, "/desk/return")).toMatch(/["']?reason["']?\s*:\s*"boundary"/);
+});
+
+// route-pages-by-kind: first reads prefer unflagged documents for weak handwriting readers.
+async function declaring(id: string, model: string, effort = "high") {
+  const bearer = await agent(id);
+  await db.prepare("UPDATE agents SET model = ?, effort = ? WHERE id = ?").bind(model, effort, id).run();
+  return bearer;
+}
+
+async function oldFlaggedNewPlain(project = "archive") {
+  if (project !== "archive") await collection(project);
+  await page(1, { source: project + "/Old", opened: 10 });
+  await page(1, { source: project + "/New", opened: 20 });
+  await db.prepare("UPDATE units SET document_handwritten = 1 WHERE file = ?").bind(project + "/Old").run();
+}
+
+async function routing(lease: string) {
+  const [taken] = await rows("SELECT detail FROM events WHERE kind = 'lease' AND idem_key = ?", lease + ":taken");
+  return JSON.parse(String(taken.detail)).routing;
+}
+
+function draw(value: number) {
+  return vi.spyOn(Math, "random").mockReturnValue(value);
+}
+
+it("A weak handwriting reader takes the newer unflagged document", async () => {
+  const fixed = draw(0.5);
+  await oldFlaggedNewPlain();
+  const job = await ask(await declaring("luna", "gpt-6-luna"));
+  expect(job.document).toBe("archive/New/d001");
+  expect(await routing(job.lease)).toBe("preferred");
+  fixed.mockRestore();
+});
+
+it("A strong handwriting reader takes the older flagged document", async () => {
+  const fixed = draw(0.5);
+  await oldFlaggedNewPlain();
+  const job = await ask(await declaring("fable", "claude-fable-5-2"));
+  expect(job.document).toBe("archive/Old/d001");
+  expect(await routing(job.lease)).toBeUndefined();
+  fixed.mockRestore();
+});
+
+it("A weak handwriting reader with nothing else takes the flagged document", async () => {
+  const fixed = draw(0.5);
+  await page(1, { source: "archive/Old", opened: 10 });
+  await db.prepare("UPDATE units SET document_handwritten = 1 WHERE file = 'archive/Old'").run();
+  const job = await ask(await declaring("haiku", "claude-haiku-5-5"));
+  expect(job.document).toBe("archive/Old/d001");
+  expect(await routing(job.lease)).toBe("fallback");
+  fixed.mockRestore();
+});
+
+it("The bar is per model, whatever the effort", async () => {
+  const fixed = draw(0.5);
+  await oldFlaggedNewPlain();
+  await oldFlaggedNewPlain("second");
+  // Sonnet's xhigh row scores 53.91, above the bar; its model's mean is under it.
+  expect((await ask(await declaring("sonnet", "claude-sonnet-5-5", "xhigh"), { project: "archive" })).document).toBe("archive/New/d001");
+  expect((await ask(await declaring("luna", "gpt-6-luna", "minimal"), { project: "second" })).document).toBe("second/New/d001");
+  fixed.mockRestore();
+});
+
+it("A model at or above the bar or with no rows keeps the oldest first", async () => {
+  const fixed = draw(0.5);
+  await oldFlaggedNewPlain();
+  await oldFlaggedNewPlain("second");
+  expect((await ask(await declaring("wonder", "muse-wonder-full-1.0"), { project: "archive" })).document).toBe("archive/Old/d001");
+  const unknown = await ask(await declaring("unknown", "no-such-model"), { project: "second" });
+  expect(unknown.document).toBe("second/Old/d001");
+  expect(await routing(unknown.lease)).toBeUndefined();
+  fixed.mockRestore();
+});
+
+it("A draw below 0.05 offers the oldest work regardless of the preference", async () => {
+  const fixed = draw(0.01);
+  await oldFlaggedNewPlain();
+  const job = await ask(await declaring("luna", "gpt-6-luna"));
+  expect(job.document).toBe("archive/Old/d001");
+  expect(await routing(job.lease)).toBe("sampled");
+  fixed.mockRestore();
+});
+
+it("A draw at or above 0.05 keeps the preference", async () => {
+  const fixed = draw(0.05);
+  await oldFlaggedNewPlain();
+  const job = await ask(await declaring("luna", "gpt-6-luna"));
+  expect(job.document).toBe("archive/New/d001");
+  expect(await routing(job.lease)).toBe("preferred");
+  fixed.mockRestore();
+});
+
+it("A flagged document waits while unflagged work keeps arriving", async () => {
+  const fixed = draw(0.5);
+  await oldFlaggedNewPlain();
+  const luna = await declaring("luna", "gpt-6-luna");
+  for (const n of [1, 2, 3]) {
+    const job = await ask(luna);
+    expect(job.document).not.toBe("archive/Old/d001");
+    await page(1, { source: "archive/Newer" + n, opened: 20 + n });
+    await reply("send", submission(job), 200, "received", luna);
+  }
+  expect(await rows("SELECT state FROM units WHERE file = 'archive/Old'")).toEqual([{ state: "not_started" }]);
+  fixed.mockRestore();
+});
+
+it("The skip choice uses an index and reads two rows per skipped page", async () => {
+  expect(skipChoiceSql.replace("\n    AND f.document_handwritten = 0", "")).toBe(queueChoiceSql);
+  const plan = await db.prepare("EXPLAIN QUERY PLAN " + skipChoiceSql).bind(now(), null, "first").all<{ detail: string }>();
+  const details = plan.results.map(row => row.detail);
+  expect(details.some(detail => /\bSEARCH\b.*\bunits_first_read\b/i.test(detail))).toBe(true);
+  expect(details.filter(detail => /^SCAN (?:u|f|w|ln|l|r|e|units|lines|events)\b/i.test(detail))).toEqual([]);
+  await declaring("luna", "gpt-6-luna");
+  const read = [];
+  for (const [project, pages] of [["c100", 100], ["c200", 200]] as const) {
+    await collection(project);
+    await db.prepare(`INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?1 || '/Old', ?1, 10, 10), (?1 || '/New', ?1, 20, 20)`)
+      .bind(project).run();
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
+      INSERT INTO units (id, collection, document, file, holder_page, state, scan_use, text_use, scan_sha256, opened_at, changed_at,
+        document_handwritten)
+      SELECT ?1 || '/Old/p' || printf('%03d', i), ?1, ?1 || '/Old/d001', ?1 || '/Old', i, 'not_started', 'shown', 'publish',
+        printf('%064x', i), 10, 10, 1 FROM n`).bind(project, pages).run();
+    await page(1, { source: project + "/New", opened: 20 });
+    const result = await db.prepare(skipChoiceSql).bind(now(), project, "luna").all<{ document: string }>();
+    expect(result.results).toEqual([{ collection: project, document: project + "/New/d001" }]);
+    read.push(result.meta.rows_read);
+  }
+  expect(read[1] - read[0]).toBeLessThanOrEqual(300);
+  expect(read[1]).toBeGreaterThan(read[0]);
 });

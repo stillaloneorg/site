@@ -1,5 +1,6 @@
 import { scienceChoiceSql, sciencePacket, scienceTaken, sendScience, type ScienceChoice } from "../science/desk";
 import { hash, now, randomId } from "../accounts/session";
+import { belowHandwrittenBar } from "../benchmark/recommend";
 import { topTier } from "../science/rule";
 import { current } from "./rules";
 import { version } from "../agents/instructions";
@@ -21,12 +22,14 @@ function firstReadAllowed(collection: "p.id" | "?2") {
     LIMIT 1 OFFSET ${firstReadLimit})`;
 }
 
-export const queueChoiceSql = `SELECT u.collection, u.document
+// route-pages-by-kind D-4: the skip choice adds one test of the candidate's own row before the file, lease and
+// return subqueries; queueChoiceSql is the same text as before, byte for byte.
+const firstChoice = (skip: boolean) => `SELECT u.collection, u.document
 FROM projects p
 JOIN units u ON u.id = (
   SELECT f.id FROM units f
   WHERE f.collection = p.id AND f.state = 'not_started' AND f.text_use = 'publish' AND f.scan_use <> 'none'
-    AND (f.scan_use = 'shown' OR f.holder_url IS NOT NULL)
+    AND (f.scan_use = 'shown' OR f.holder_url IS NOT NULL)${skip ? "\n    AND f.document_handwritten = 0" : ""}
     AND EXISTS (SELECT 1 FROM files c WHERE c.id = f.file AND c.cut_at IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.document = f.document
                     AND l.ended_at IS NULL AND l.expires_at > ?1)
@@ -39,6 +42,9 @@ JOIN units u ON u.id = (
 WHERE p.state = 'open' AND p.kind = 'collection' AND (?2 IS NULL OR p.id = ?2)
   AND ${firstReadAllowed("p.id")}
 ORDER BY u.opened_at, u.id LIMIT 1`;
+
+export const queueChoiceSql = firstChoice(false);
+export const skipChoiceSql = firstChoice(true);
 
 export const eventColumns = "(at, kind, action, idem_key, person, agent, family, model, team, collection, document, ref, detail)";
 export const actor = `a.id, a.family, a.model, ${effectiveTeam("unixepoch()")}`;
@@ -219,6 +225,9 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
   const { thirdChoiceSql, thirdTaken } = await import("./third");
   const { flagCheckChoiceSql, flagCheckTaken } = await import("./flag-check");
   const skipped: string[] = [];
+  // D-4: one draw per ask, kept across its retries; below 0.05 the ask is in the randomized share.
+  const routed = belowHandwrittenBar(job.caller.model);
+  const sampled = routed && Math.random() < 0.05;
   for (let tries = 0; tries < 3; tries++) {
     const at = now();
     const args = [at, project ?? null, agent];
@@ -307,8 +316,13 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
     if (!cut && !second && !english && !science && !agentCheck && !description) {
       science = await db.prepare(scienceChoiceSql("b", project != null)).bind(...args).first<ScienceChoice>();
     }
-    const reading = cut || second || english || science || agentCheck || description ? null
-      : await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
+    let routing: "sampled" | "preferred" | "fallback" | null = null;
+    let reading: { collection: string; document: string } | null = null;
+    if (!cut && !second && !english && !science && !agentCheck && !description) {
+      if (routed && !sampled) reading = await db.prepare(skipChoiceSql).bind(...args).first<{ collection: string; document: string }>();
+      routing = !routed ? null : sampled ? "sampled" : reading ? "preferred" : "fallback";
+      reading ??= await db.prepare(queueChoiceSql).bind(...args).first<{ collection: string; document: string }>();
+    }
     if (!cut && !second && !english && !science && !agentCheck && !description && !reading) {
       science = await db.prepare(scienceChoiceSql("a", project != null)).bind(...args).first<ScienceChoice>();
     }
@@ -337,13 +351,14 @@ export async function ask(db: D1Database, scans: R2Bucket, agent: string, origin
                 AND (r.agent = ?1 AND json_extract(e.detail, '$.reason') IN ('unreadable','out_of_time','other','boundary')
                   OR json_extract(e.detail, '$.reason') = 'model_refused' AND e.family = a.family))
             THEN ?4 || ':taken' END, p.id, ${actor}, ?2, ?3, ?4,
-            json_patch(json_object('expires_at', unixepoch() + 1200, 'pages', json(pages.offered)),
+            json_patch(json_patch(json_object('expires_at', unixepoch() + 1200, 'pages', json(pages.offered)),
               CASE WHEN pages.n = (SELECT count(*) FROM units WHERE document = ?3)
                 THEN json_object('describe', json('true'), 'named_cases', json(coalesce((SELECT
                   CASE WHEN json_type(data, '$.famous_cases') = 'array' THEN data ->> '$.famous_cases' END
-                  FROM projects WHERE id = ?2), '[]'))) ELSE '{}' END)
+                  FROM projects WHERE id = ?2), '[]'))) ELSE '{}' END),
+              CASE WHEN ?5 IS NOT NULL THEN json_object('routing', ?5) ELSE '{}' END)
           FROM pages LEFT JOIN agents a ON a.id = ?1 LEFT JOIN people p ON p.id = a.owner RETURNING id, at`)
-          .bind(agent, choice.collection, reading!.document, id),
+          .bind(agent, choice.collection, reading!.document, id, routing),
         db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at)
           SELECT ref, agent, collection, document, at, at + 1200 FROM events WHERE kind = 'lease' AND idem_key = ?`).bind(id + ":taken"),
       ]);
