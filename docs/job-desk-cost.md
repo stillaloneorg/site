@@ -39,6 +39,35 @@ USE TEMP B-TREE FOR ORDER BY
 
 The queue test asserts that only `projects` (`p`) is scanned. On D1, queue reads grow with open collections plus pages skipped in documents currently leased or returned by this agent, with indexed lookups on units and at most one candidate per open collection in the sort [estimated: plan above and design D-8].
 
+## First-read skip (route-pages-by-kind)
+
+An ask by an agent whose model is at or above `handwrittenBar`, or has no benchmark row, runs exactly the statements above: no row added. For an agent below the bar, `skipChoiceSql` runs first, the same text as `queueChoiceSql` with `AND f.document_handwritten = 0` before the file, lease and return subqueries; when it finds nothing, `queueChoiceSql` runs too (cost C in design D-5).
+
+`EXPLAIN QUERY PLAN` for `skipChoiceSql` [measured: local Miniflare, 2026-12-14]
+
+```text
+SCAN p
+CORRELATED SCALAR SUBQUERY 6
+SEARCH ln USING INDEX lines_people_collection (collection=?)
+SEARCH w USING INDEX sqlite_autoindex_units_1 (id=?)
+SEARCH u USING INDEX sqlite_autoindex_units_1 (id=?)
+CORRELATED SCALAR SUBQUERY 5
+SEARCH f USING INDEX units_first_read (collection=?)
+CORRELATED SCALAR SUBQUERY 2
+SEARCH l USING INDEX leases_document (document=?)
+CORRELATED SCALAR SUBQUERY 4
+SEARCH r USING INDEX leases_document (document=?)
+SEARCH e USING INDEX sqlite_autoindex_events_1 (kind=? AND idem_key=?)
+SCALAR SUBQUERY 3
+SEARCH agents USING INDEX sqlite_autoindex_agents_1 (id=?)
+SEARCH c EXISTS USING INDEX sqlite_autoindex_files_1 (id=?)
+USE TEMP B-TREE FOR ORDER BY
+```
+
+Rows read by one skip choice naming one collection whose first document has 100 flagged not-started pages, then one unflagged page: 106; with 200 flagged pages: 207 [measured: local Miniflare, `test/job-desk.test.ts`]. About one row per skipped flagged page locally, under the two of design D-5's S. Owed on staging before the merge (task 4.2): the asks and the cut send of design D-5 (S, T and C), the cost of a failed skip and the share of first-read pages flagged in each collection.
+
+A cut send with `kinds` adds one statement to its batch and writes one unit row per page whose kind or flag changes (every page on a first cut); its read of the file's documents reads the same rows as before [estimated: `sendCut` in `src/desk/cutting.ts`].
+
 ## Per finished document
 
 For a 20-page shown document with one ask, about four keeps, one send and one scan per page, expect about 85 D1 binding calls (7 + 4 × 3 + 6 + 20 × 3), 20 R2 GETs and 1 R2 PUT [estimated: per-call table above].
