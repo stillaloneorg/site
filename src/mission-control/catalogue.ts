@@ -16,7 +16,7 @@ const collectionId = (value: unknown) => typeof value === "string" && /^[a-z0-9]
 export function unitId(value: string) {
   const parts = value.split("/");
   const [collection, file, page] = parts;
-  return parts.length === 3 && collectionId(collection) && /^[A-Za-z0-9._-]+$/.test(file) && /^p[0-9]{3,}$/.test(page);
+  return parts.length === 3 && collectionId(collection) && /^[^\x00-\x1f@]+$/.test(file) && !file.includes("://") && /^p[0-9]{3,}$/.test(page);
 }
 const oneOf = (...values: readonly (string | number | null)[]) => (value: unknown) =>
   values.some(allowed => value === allowed);

@@ -27,3 +27,11 @@ Staging measurement (SA, 2026-12-15, `wrangler d1 execute stillalone-staging --e
 | `collections`, continuation | 12,077 | 8.3 ms |
 
 Query plans: the slice is `SEARCH units USING INDEX sqlite_autoindex_units_1 (id>?)` with a temporary B-tree per `GROUP BY` and the `files` join `SEARCH … sqlite_autoindex_files_1 (id=?)`; the first call's file count is one `SCAN files`. Every call is within 50,000 rows read and 1 s; the production bound is the projection above.
+
+Plans of the other statements on staging:
+
+- `totals / queues`: `SEARCH totals USING INTEGER PRIMARY KEY (rowid=?)`
+- `collection-totals`: `SCAN collection_totals USING INDEX sqlite_autoindex_collection_totals_1`
+- `hours`: `SCAN hours`
+- `queues stops`: `SCAN projects USING INDEX sqlite_autoindex_projects_1`
+- `collections projects`: `SCAN projects USING INDEX sqlite_autoindex_projects_1`

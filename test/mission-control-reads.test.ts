@@ -369,6 +369,16 @@ describe("Mission control catalogue", () => {
     await expectUnavailable("collections", await request("/collections"));
   });
 
+  it("pages through a file name with spaces and parentheses", async () => {
+    await project("c0", "open");
+    await db.prepare(`WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i+1 FROM n WHERE i < 6000)
+      INSERT INTO units (id, collection, document, state, opened_at, changed_at)
+      SELECT printf('c0/Field notes (1)/p%04d', i), 'c0', 'c0/Field notes (1)/d001', 'not_started', 0, 0 FROM n`).run();
+    const response = await request("/collections");
+    expect(response.status).toBe(200);
+    expect((await response.json<{ next: string | null }>()).next).not.toBeNull();
+  });
+
   it.each(["person@example.org", "https://example.org/record", "archive/file/d001"])(
     "rejects a forbidden value in a collection field (%s)", async collection => {
       await project(collection, "open");
