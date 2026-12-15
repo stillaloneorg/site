@@ -136,28 +136,26 @@ describe("thirdOutcome", () => {
     }
   });
 
-  it("A repeated label cannot lend an answer, even when just one reading repeats it", () => {
-    for (const [a, b, c] of [
-      ["Alpha beta:\nAlpha beta:", "Alpha beta: Nej\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej"],
-      ["Alpha beta:\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej", "Alpha beta:\nAlpha beta: Nej"],
-      ["Alpha beta: Ja\nAlpha beta: Nej", "Alpha beta: Nej\nAlpha beta: Ja", "Alpha beta: Ja\nAlpha beta: Nej"],
+  it("A repeated label alone does not veto agreement at the mapped occurrence", () => {
+    for (const [a, b, c, expected] of [
+      ["Alpha beta:\nAlpha beta:", "Alpha beta: Nej\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej", ["a"]],
+      ["Alpha beta:\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej", "Alpha beta:\nAlpha beta: Nej", ["b"]],
+      ["Alpha beta: Ja\nAlpha beta: Nej", "Alpha beta: Nej\nAlpha beta: Ja", "Alpha beta: Ja\nAlpha beta: Nej", ["a", "a"]],
       ["Alpha beta: [handwritten: Ja]\nAlpha beta: Other", "Alpha beta: [handwritten: Nej]\nAlpha beta: Other",
-        "Alpha beta: [handwritten: Ja]\nAlpha beta: Other"],
+        "Alpha beta: [handwritten: Ja]\nAlpha beta: Other", ["a"]],
       ["Alpha beta:\nOther\nAlpha beta:\n[handwritten: Ja]", "Alpha beta:\nOther\nAlpha beta:\n[handwritten: Nej]",
-        "Alpha beta:\nOther\nAlpha beta:\n[handwritten: Ja]"],
-      ["Alpha beta: Ja", "Alpha beta: Nej", "Alpha beta: Ja\r\nAlpha\tbeta: Nej"],
-      ["Label Label", "Label", "Label Label"],
-      ["One Alpha beta Alpha beta Last", "One Alpha beta Last", "One Alpha beta Last"],
-      ["Name Ja\nName Other", "Name Nej\nName Other", "Name Ja\nName Other"],
-      ["Alpha beta Ja\nAlpha beta Other", "Alpha beta Nej\nAlpha beta Other", "Alpha beta Ja\nAlpha beta Other"],
+        "Alpha beta:\nOther\nAlpha beta:\n[handwritten: Ja]", ["a"]],
+      ["Alpha beta: Ja", "Alpha beta: Nej", "Alpha beta: Ja\r\nAlpha\tbeta: Nej", [null]],
+      ["Label Label", "Label", "Label Label", ["a"]],
+      ["One Alpha beta Alpha beta Last", "One Alpha beta Last", "One Alpha beta Last", ["b"]],
+      ["Name Ja\nName Other", "Name Nej\nName Other", "Name Ja\nName Other", ["a"]],
+      ["Alpha beta Ja\nAlpha beta Other", "Alpha beta Nej\nAlpha beta Other", "Alpha beta Ja\nAlpha beta Other", ["a"]],
       ["Alpha beta [handwritten: Ja]\nAlpha beta Other", "Alpha beta [handwritten: Nej]\nAlpha beta Other",
-        "Alpha beta [handwritten: Ja]\nAlpha beta Other"],
-      ["Header\nAlpha beta: Ja\nAlpha beta: Nej\nNext:", "Header\nNext:", "Header\nNext:"],
-    ]) {
-      for (const result of [check(a, b, c), check(b, a, c)]) {
-        expect(result).toContain(null);
-        expect(result.every(answer => answer === null)).toBe(true);
-      }
+        "Alpha beta [handwritten: Ja]\nAlpha beta Other", ["a"]],
+      ["Header\nAlpha beta: Ja\nAlpha beta: Nej\nNext:", "Header\nNext:", "Header\nNext:", ["b"]],
+    ] as const) {
+      expect(check(a, b, c)).toEqual(expected);
+      expect(check(b, a, c)).toEqual(expected.map(side => side === "a" ? "b" : side === "b" ? "a" : null));
     }
   });
 
@@ -174,7 +172,7 @@ describe("thirdOutcome", () => {
 
   it("A repeated label leaves the decision at a separate field alone", () => {
     const a = "Alpha beta: Ja\nAlpha beta: Other\nNext: green", b = "Alpha beta: Nej\nAlpha beta: Other\nNext: red";
-    expect(check(a, b, a)).toEqual([null, "a"]);
+    expect(check(a, b, a)).toEqual(["a", "a"]);
     const blank = "Alpha beta:\nAlpha beta:\nNext: ";
     expect(check(blank + "green", blank + "red", blank + "red")).toEqual(["b"]);
   });
@@ -217,6 +215,66 @@ describe("thirdOutcome", () => {
       for (const [x, y, z] of [[a, b, c], [b, c, a], [c, a, b]]) {
         check(x, y, z);
         check(y, x, z);
+      }
+    }
+  });
+
+  it("Form. 3622 in three places leaves both possible locations open", () => {
+    const a = "Start\nForm. 3622\nAlpha one\nBeta two\nGamma three\nEnd";
+    const b = "Start\nAlpha one\nBeta two\nForm. 3622\nGamma three\nEnd";
+    const c = "Start\nAlpha one\nBeta two\nGamma three\nEnd\nForm. 3622";
+    expect(check(a, b, c)).toEqual([null, null]);
+    expect(check(b, a, c)).toEqual([null, null]);
+    expect(check(a, b, a)).toEqual(["a", "a"]);
+    expect(check(a, b, b)).toEqual(["b", "b"]);
+  });
+
+  it("A lone visual mark needs a person when C omits it", () => {
+    for (const mark of ["[illegible]", "[image: drawing]", "[mark: no answer]", "[x]"]) {
+      const empty = "Start\nEnd", marked = "Start\n" + mark + "\nEnd";
+      expect(check(empty, marked, empty)).toEqual([null]);
+      expect(check(marked, empty, empty)).toEqual([null]);
+      expect(check(empty, marked, marked)).toEqual(["b"]);
+    }
+  });
+
+  it("A replacement can lose a word or split a mark even if the chosen side is as long", () => {
+    for (const [moved, other] of [["word", "other"], ["[image: drawing]", "[image: logo] [stamp: drawing]"]]) {
+      const [a, b, c] = [0, 1, 2].map(i => [
+        "Start", i === 0 ? moved : other, "Alpha one", i === 1 ? moved : other, "Beta two", i === 2 ? moved : "", "End",
+      ].join("\n"));
+      expect(check(a, b, c)).toEqual([null, null]);
+      expect(check(b, a, c)).toEqual([null, null]);
+    }
+  });
+
+  it("Every shared word and mark can still reach its minimum count across the three readings", () => {
+    // Enumerate the actual possible texts independently of the rule's counting method.
+    function count(text: string, word: string) {
+      if (word.includes(" ")) return text.split(word).length - 1;
+      return layout5.tokens(text).filter(t => !t.brk && t.text === word).length;
+    }
+    for (const moved of ["Ø Ø", "[illegible]", "[mark: no answer]", "Form. 3622"]) {
+      const pages = [0, 1, 2, 3].map(position => {
+        const rows = ["Start", moved, "First", "Second", "Third", "End"];
+        rows.splice(2 + position, 0, moved);
+        return rows.join("\r\n");
+      });
+      for (const a of pages) for (const b of pages) for (const c of pages) {
+        const { open, fromB } = layout5.compare(a, b), answers = check(a, b, c);
+        let choices: layout5.Choice[][] = [fromB.map(span => ({ span, side: "B" }))];
+        for (const [i, span] of open.entries()) {
+          if (answers[i] === "a") continue;
+          const takeB = choices.map(list => [...list, { span, side: "B" } as const]);
+          choices = answers[i] === "b" ? takeB : choices.concat(takeB);
+        }
+        const texts = choices.map(list => layout5.agreedText(a, b, list));
+        const words = new Set(layout5.tokens(a).filter(t => !t.brk).map(t => t.text));
+        if (moved.startsWith("[")) words.add(moved);
+        for (const word of words) {
+          const required = Math.min(count(a, word), count(b, word), count(c, word));
+          expect(Math.max(...texts.map(text => count(text, word)))).toBeGreaterThanOrEqual(required);
+        }
       }
     }
   });

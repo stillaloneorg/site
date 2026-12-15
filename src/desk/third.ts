@@ -9,134 +9,140 @@ import { effectiveTeam } from "./people";
 import { write } from "./write";
 
 type Edit = "=" | "-" | "+";
+type Range = [number, number];
+type Answer = "a" | "b" | null;
 
-export function thirdOutcome(a: string, b: string, c: string, lines: Item[], { tokens, script, compare }: Rule = current): ("a" | "b" | null)[] {
+function range(page: Token[], start: number, end: number): Range {
+  let lo = 0;
+  while (lo < page.length && page[lo].end <= start) lo++;
+  let hi = lo;
+  while (hi < page.length && page[hi].start < end) hi++;
+  return [lo, hi];
+}
+
+function mapping(edits: Edit[]) {
+  const first = [0], last = [0];
+  let x = 0, y = 0;
+  for (const edit of edits) {
+    if (edit !== "-") y++;
+    if (edit !== "+") first[++x] = y;
+    last[x] = y;
+  }
+  return ([lo, hi]: Range): Range => [first[lo], last[hi]];
+}
+
+function overlaps(line: Range, other: Range): boolean {
+  if (line[0] === line[1]) return other[0] <= line[0] && line[0] <= other[1];
+  if (other[0] === other[1]) return line[0] <= other[0] && other[0] <= line[1];
+  return line[0] < other[1] && other[0] < line[1];
+}
+
+function withBreaks(page: Token[], [lo, hi]: Range): Range {
+  while (page[lo - 1]?.brk) lo--;
+  while (page[hi]?.brk) hi++;
+  return [lo, hi];
+}
+
+function words(page: Token[], [lo, hi]: Range = [0, page.length]) {
+  return page.slice(lo, hi).filter(t => !t.brk).map(t => t.text);
+}
+
+// The matching tokens on the edges of a span can be part of a mark.
+// Count the whole mark too: [image: logo] [stamp: drawing] contains both
+// word tokens of [image: drawing], but it does not preserve the drawing.
+function inventory(page: Token[], [lo, hi]: Range = [0, page.length]) {
+  const keys = words(page, [lo, hi]);
+  let start = lo, end = hi;
+  while (start && !page[start - 1].brk) start--;
+  while (end < page.length && !page[end].brk) end++;
+  const row = page.slice(start, end).map(t => t.brk ? "\n" : t.text);
+  const from = row.slice(0, lo - start).join(" ").length;
+  const to = row.slice(0, hi - start).join(" ").length;
+  for (const match of row.join(" ").matchAll(/\[[^\[\]\n]+\]/g)) {
+    if (match.index < to && match.index + match[0].length > from) keys.push("mark " + match[0]);
+  }
+  return keys;
+}
+
+function counts(text: string[]) {
+  const result = new Map<string, number>();
+  for (const word of text) result.set(word, (result.get(word) ?? 0) + 1);
+  return result;
+}
+
+export function thirdOutcome(a: string, b: string, c: string, lines: Item[], { tokens, script, compare, agreedText }: Rule = current): Answer[] {
   const left = tokens(a), right = tokens(b), third = tokens(c);
   const sAC = script(left, third), sBC = script(right, third);
-  if (!sAC || !sBC) return lines.map(() => null);
-  const sAB = script(left, right);
-  if (!sAB) return lines.map(() => null);
+  if (!sAC || !sBC || !script(left, right)) return lines.map(() => null);
 
-  function range(page: Token[], start: number, end: number): [number, number] {
-    let lo = 0;
-    while (lo < page.length && page[lo].end <= start) lo++;
-    let hi = lo;
-    while (hi < page.length && page[hi].start < end) hi++;
-    return [lo, hi];
-  }
-
-  function valid(page: Token[], start: number, end: number, lo: number, hi: number) {
-    return start >= 0 && end >= start && end <= (page.at(-1)?.end ?? 0)
-      && (lo === hi || (page[lo].start >= start && page[hi - 1].end <= end));
-  }
-
-  function matches(edits: Edit[]): number[] {
-    const matched: number[] = [];
-    let x = 0, y = 0;
-    for (const edit of edits) {
-      if (edit === "=") matched[x] = y;
-      if (edit !== "+") x++;
-      if (edit !== "-") y++;
-    }
-    matched[x] = y;
-    return matched;
-  }
-
-  // A repeated label can lend its answer to another occurrence even when
-  // all three scripts happen to pick the same occurrence.
-  function repeated(page: Token[]) {
-    const text = page.map(t => t.brk ? "\n" : t.text.toLowerCase());
-    const words = " " + text.filter(t => t !== "\n").join(" ") + " ";
-    const rows = "\n " + text.join(" ") + " ";
-    function repeats(start: number, end: number, atStart = false) {
-      const source = atStart ? rows : words;
-      const phrase = (atStart ? "\n " : " ") + text.slice(start, end).join(" ") + " ";
-      return source.indexOf(phrase) !== source.lastIndexOf(phrase);
-    }
-    return (before: number, after: number) => {
-      // Either anchor could instead match inside the gap.
-      for (let i = before + 1; i < after; i++) {
-        if (text[i] === text[before] || text[i] === text[after]) return true;
-      }
-
-      let start = Math.max(0, before), end = after;
-      while (start > 0 && !page[start - 1].brk) start--;
-      while (end < page.length && !page[end].brk) end++;
-      // A single common word in running text is insufficient evidence of
-      // repetition. Check whole lines, or both pieces of context together.
-      const prefix = before >= 0 && repeats(start, before + 1);
-      const suffix = after < page.length && repeats(after, end);
-      if (prefix && (suffix || !page[before + 1] || page[before + 1].brk)) return true;
-      if (suffix && (!after || page[after - 1].brk)) return true;
-      // A label need not have a colon. A shared opening tag belongs to
-      // the answer. A lone word needs a row boundary after the answer.
-      const labelEnd = page[before]?.text.startsWith("[") ? before : before + 1;
-      const endsRow = after === page.length || page[after - 1]?.brk;
-      if (labelEnd > start && (endsRow || labelEnd - start > 1) && repeats(start, labelEnd, true)) return true;
-
-      // Include a label on the line above a shared part of the answer.
-      const isLabel = (word: string) => word.endsWith(":") && !word.startsWith("[");
-      if (!text.slice(start, before + 1).some(isLabel)) {
-        let previous = start - 1;
-        while (previous >= 0 && page[previous].brk) previous--;
-        if (previous >= 0 && isLabel(text[previous])) {
-          start = previous;
-          while (start > 0 && !page[start - 1].brk) start--;
-        }
-      }
-      for (let i = start; i < end; i++) {
-        if (page[i].brk) start = i + 1;
-        else if (isLabel(text[i])) {
-          if (repeats(start, i + 1)) return true;
-          while (i + 1 < end && !page[i + 1].brk) i++;
-        }
-      }
-      return false;
-    };
-  }
-
-  function overlaps(line: [number, number], other: [number, number]): boolean {
-    if (line[0] === line[1]) return other[0] <= line[0] && line[0] <= other[1];
-    if (other[0] === other[1]) return line[0] <= other[0] && other[0] <= line[1];
-    return line[0] < other[1] && other[0] < line[1];
-  }
-
-  function hasWord(page: Token[], start: number, end: number) {
-    for (let i = start; i < end; i++) if (!page[i].brk) return true;
-    return false;
-  }
-
-  const ab = matches(sAB), ac = matches(sAC), bc = matches(sBC);
-  const repeatedA = repeated(left), repeatedB = repeated(right), repeatedC = repeated(third);
+  const mapA = mapping(sAC), mapB = mapping(sBC);
   const openA = compare(a, c).open.map(item => range(left, item.a_start, item.a_end));
   const openB = compare(b, c).open.map(item => range(right, item.a_start, item.a_end));
-  return lines.map(line => {
-    const [a0, a1] = range(left, line.a_start, line.a_end), [b0, b1] = range(right, line.b_start, line.b_end);
-    if (!valid(left, line.a_start, line.a_end, a0, a1) || !valid(right, line.b_start, line.b_end, b0, b1)) return null;
-    // The stored span must still be bounded by the same A/B matches.
-    if ((a0 === 0 ? b0 !== 0 : ab[a0 - 1] !== b0 - 1) || ab[a1] !== b1) return null;
-    // A break can match on either side of an answer. Only matched words and
-    // the two ends of the page bound a location. Spaces and tabs aren't tokens.
-    let before = a0 - 1, after = a1;
-    while (before >= 0 && (left[before].brk || ab[before] === undefined)) before--;
-    while (after < left.length && (left[after].brk || ab[after] === undefined)) after++;
-    const fromB = before < 0 ? -1 : ab[before], toB = ab[after];
-    const fromC = before < 0 ? -1 : ac[before], toC = ac[after];
-    if (fromB >= b0 || toB < b1 || fromC === undefined || toC === undefined
-      || (before >= 0 && bc[fromB] !== fromC) || bc[toB] !== toC) return null;
-    if (repeatedA(before, after) || repeatedB(fromB, toB) || repeatedC(fromC, toC)) return null;
+  const { open, fromB } = compare(a, b);
+  const thirdRows = new Set(c.split(/[\r\n]/).map(row => row.trim().replace(/[ \t]+/g, " ")));
 
-    // Two open items can straddle the same break. Check agreement over
-    // the whole gap, but never credit a line with its neighbour's words.
-    const agreesA = !openA.some(item => overlaps([before + 1, after], item));
-    const agreesB = !openB.some(item => overlaps([fromB + 1, toB], item));
-    if (agreesA === agreesB) return null;
-    if (agreesA && (hasWord(left, before + 1, a0) || hasWord(left, a1, after))) return null;
-    if (agreesB && (hasWord(right, fromB + 1, b0) || hasWord(right, b1, toB))) return null;
-    const filled = agreesA ? hasWord(left, a0, a1) : hasWord(right, b0, b1);
-    if (!filled && hasWord(third, fromC + 1, toC)) return null;
-    return agreesA ? "a" : "b";
-  });
+  function decide(line: Item, ar: Range, br: Range): Answer {
+    if (!open.some(item => item.a_start === line.a_start && item.a_end === line.a_end
+      && item.b_start === line.b_start && item.b_end === line.b_end)) return null;
+    const agreesA = !openA.some(item => overlaps(ar, item));
+    const agreesB = !openB.some(item => overlaps(br, item));
+    const ma = mapA(ar), mb = mapB(br);
+    const aw = words(left, ar), bw = words(right, br);
+    const same = ma[0] === mb[0] && ma[1] === mb[1];
+    const side = same && agreesA !== agreesB ? (agreesA ? "a" : "b") : null;
+    if (side && (side === "a" ? aw : bw).length) return side;
+    if (aw.length && bw.length) return null;
+
+    // A break can match on either side of an answer. Include every
+    // adjacent break and C's insertions at both edges of the run.
+    const wideA = withBreaks(left, ar), wideB = withBreaks(right, br);
+    const ca = mapA(wideA), cb = mapB(wideB);
+    if (side) {
+      if (words(third, ca).length || words(third, cb).length) return null;
+      // A lone nonverbal mark needs the scan unless C placed that row elsewhere.
+      const dropped = (agreesA ? bw : aw).join(" ");
+      if (/^\[(illegible|signature|redacted|image: [^\[\]]+|mark: no answer|x)\]$/.test(dropped)
+        && !thirdRows.has(dropped)) return null;
+      return side;
+    }
+    // Beside vs below a label: only credit the complete answer in C.
+    if (ca[0] !== cb[0] || ca[1] !== cb[1]) return null;
+    const answer = words(third, ca).join(" ");
+    if (answer && agreesA && aw.join(" ") === answer && openB.some(item => overlaps(wideB, item))) return "a";
+    if (answer && agreesB && bw.join(" ") === answer && openA.some(item => overlaps(wideA, item))) return "b";
+    return null;
+  }
+
+  // Build the same text as settlement, provisionally taking A on open
+  // lines. This includes B spans taken by the layout rule itself.
+  const spans = lines.map(line => ({
+    a: range(left, line.a_start, line.a_end), b: range(right, line.b_start, line.b_end),
+  }));
+  const answers = spans.map(({ a, b }, i) => decide(lines[i], a, b));
+  const replacements = fromB.concat(lines.filter((_, i) => answers[i] === "b"));
+  const proposed = agreedText(a, b, replacements.map(span => ({ span, side: "B" })));
+  const available = counts(inventory(tokens(proposed)));
+  const losses = new Map<string, number[]>();
+  for (const [i, span] of spans.entries()) {
+    // A line left open can keep the larger count of each word.
+    const delta = counts(inventory(right, span.b));
+    for (const word of inventory(left, span.a)) delta.set(word, (delta.get(word) ?? 0) - 1);
+    for (const [word, change] of delta) {
+      if (!answers[i] && change > 0) available.set(word, (available.get(word) ?? 0) + change);
+      if (answers[i] === "a" && change > 0 || answers[i] === "b" && change < 0) {
+        if (!losses.has(word)) losses.set(word, []);
+        losses.get(word)!.push(i);
+      }
+    }
+  }
+  const aCount = counts(inventory(left)), bCount = counts(inventory(right)), cCount = counts(inventory(third));
+  // Reopen all contributors together. Reopening can only increase the
+  // available counts, so no second pass can uncover another shortage.
+  for (const [word, indices] of losses) {
+    const required = Math.min(aCount.get(word) ?? 0, bCount.get(word) ?? 0, cCount.get(word) ?? 0);
+    if ((available.get(word) ?? 0) < required) for (const i of indices) answers[i] = null;
+  }
+  return answers;
 }
 
 const { sameOwner: earlierOwner, modelAllowed } = thirdAgentSql("a", ["u.reading_a", "u.reading_b"]);
