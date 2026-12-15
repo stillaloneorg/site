@@ -14,8 +14,9 @@ const env = bindings as Cloudflare.StagingEnv;
 const block = `On a reading or second-reading job, write each page's text from its image,
 in the page's own language. Keep the
 words, spelling, errors, capitals, abbreviations, punctuation and line breaks
-as they are. Do not translate, correct, summarise, explain or comment. Never
-complete a word, number or line from knowledge: text you cannot see is a gap.
+as they are, except where Rule 9.form puts an answer on a new line.
+Do not translate, correct, summarise, explain or comment. Never complete a
+word, number or line from knowledge: text you cannot see is a gap.
 If a line runs off the edge of the page, stop where the ink stops.
 Rule 9.marks: Use only these marks, in English and exactly in this form:
   [illegible]           a stretch where you can read nothing, one per stretch
@@ -23,27 +24,34 @@ Rule 9.marks: Use only these marks, in English and exactly in this form:
                         reading
   [redacted]            text blacked out, whited out or cut away
   [redacted: label]     the same, with the label printed on or beside the bar
-  [handwritten: text]   handwriting; the other marks apply inside it
+  [handwritten: text]   handwriting; the other marks apply inside it except
+                        [mark: no answer], which is written on its own
   [stamp: text]         the text of a stamp or seal
   [folio: text]         a sheet or page number added to the page; see (a)
   [signature]           a signature whose name you cannot read; write a
                         readable one as [handwritten: name]
   [image: kind]         a photograph, drawing, map or diagram, in one or two
                         words; each label on it follows on its own line
-  [x]                   a ticked or crossed box; an empty box is not written
+  [x]                   a ticked or crossed box marking a choice; an empty
+                        choice box is not written
+  [mark: no answer]     a stroke, dash, slash or ./. that only says a field
+                        has no answer; anything that could be a letter,
+                        digit or word is copied instead
   [blank page]          a page with nothing left to write but sheet numbers
 Put nothing else in square brackets: no position, colour, size, ink or comment.
 On a form, write [x] before a printed choice that is circled, ticked or
 crossed as the answer, as for a ticked box. The other choices stay as printed.
 Printed or typed text, including headings, the document's own page numbers
-and classification words, goes where it stands as plain text. If you cannot
-tell whether something is printed or stamped, treat it as printed.
+and classification words, is plain text. It goes where it stands except
+where Rule 9.form gives the order. If you cannot tell whether something is
+printed or stamped, treat it as printed.
 Classification words are plain text, even when stamped.
 Rule 9.handwritten: The document's own handwriting, such as a handwritten
 letter, a filled-in field, a signature, a correction or an insertion, goes
 where it stands, even in a margin, each line as [handwritten: text] (an
-unreadable signature is [signature]). A stamp that fills in a field, such as
-a date after "Date:", goes there as [stamp: text].
+unreadable signature is [signature]); on a form, Rule 9.form says where a
+filled-in field goes. A stamp that fills in a field, such as a date after
+"Date:", goes there as [stamp: text].
 Rule 9.table: A table is rows that all have the same columns, such as a log,
 a list or a roster, with or without a printed heading row. Write one row per
 line with " | " between cells. Every row keeps all its cells: an empty cell
@@ -51,25 +59,37 @@ is nothing between its separators, so a row may start or end with " | ".
 Never drop or shift a cell; leave out a row with no writing in it. No ruling
 row.
 Rule 9.form: Everything else made of boxes or fields, a questionnaire
-included, is a form. Write one box at a time: its printed label, then what
-is in it, with line breaks as on the page, before the next box. Never put
-two boxes on one line and never use " | " on a form. Take numbered boxes in
-their printed number order, even across columns, and a question's lettered
-choices in letter order, one per line, even across columns. Take unnumbered
-boxes by their top edge, top to bottom, and boxes level with each other left
-to right. A box inside another box goes with it. A question keeps its answer
-and its printed choices. A blank with a caption printed under it, such as
-Day, Month or Year, is a box: its caption, then what is written on it. An
-empty box is its label alone. Text outside the boxes, such as the form's
-title or number, goes where it stands.
+included, is a form.
+Write one box at a time, before the next box. First its whole printed label,
+including words printed after or under the blank, such as "(exact?)" or a
+unit. Then, starting on the next line, what is written, typed or stamped in
+it, even when it stands beside or inside the label. Printed characters among
+the answer, such as the "/" of a date or a printed "19", stay with the
+answer. A drawing printed in a box comes after the label and before the
+answer: its caption, then [image: diagram], then its labels top to bottom,
+labels level with each other left to right.
+Never put two boxes on one line and never use " | " on a form.
+Take numbered boxes in their printed number order, even across columns,
+and a question's lettered choices in letter order, one per line, even across
+columns. Take unnumbered boxes by their top edge, top to bottom, and boxes
+level with each other left to right. A box inside another box goes with it.
+A question keeps its answer and its printed choices. A blank with a caption
+printed under it, such as Day, Month or Year, is a box: its caption, then
+what is written on it. An empty box is its label alone. Text outside the
+boxes, such as the form's title or number, goes where it stands.
 For example, a card with boxes 1. DATE and 2. LOCATION side by
-side and 3. SOURCE under box 1 is written:
+side, 3. SOURCE under box 1, 4. TIME (local?) with "2300" written beside
+the label, and 5. WITNESSES with a slash drawn through it is written:
   1. DATE
   3 May 52
   2. LOCATION
   Dayton, Ohio
   3. SOURCE
   Military
+  4. TIME (local?)
+  [handwritten: 2300]
+  5. WITNESSES
+  [mark: no answer]
 Write a word printed with spaces between its letters as one word.
 Omit printed fill-in lines.
 Write a slashed zero as 0.
@@ -80,7 +100,7 @@ cannot read it, write [illegible]. It is never [redacted], which is only for
 text blacked out, whited out or cut away.
 Rule 9.additions: Then apply these rules, in this order, to additions:
 things on the page that are not the document's own text. Every other mark
-stays where it stands.
+stays where it stands, subject to Rule 9.form.
   (a) Rule 9.folio: A number added in a margin or corner to count the sheets
       or pages of the file, alone or with a file code, however it was made
       (by hand, stamp or numbering machine): write it as [folio: text], as
@@ -151,16 +171,17 @@ it("The file is served with its version", async () => {
 // mutation: leave the served version or paste command at version 9 after adding contest instructions.
 it("The file carries the rules at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 29");
-  expect(file).toContain("select(.version == 29)");
+  expect(file.split("\n")[1]).toBe("Version: 30");
+  expect(file).toContain("select(.version == 30)");
   const versions = [...file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)];
   expect(versions).toHaveLength(25);
-  for (const match of versions) expect(match[1]).toBe("29");
+  for (const match of versions) expect(match[1]).toBe("30");
 
   const sections = file.split(/^(?=\d+\. )/m);
   const section9 = sections.find(part => part.startsWith("9. Sending your work\n"));
   expect(section9).toBeDefined();
   expect(section9).toContain(block);
+  expect(section9!.replace(/\s+/g, " ")).not.toContain("with line breaks as on the page");
   expect(file.split("On a reading or second-reading job, write each page's text from its image,").length - 1).toBe(1);
   expect(section9).toContain("/desk/send");
   expect(section9!.includes("Send a second reading the same way.\n\n" + block + "\n\nSave each page's text")).toBe(true);
@@ -222,9 +243,9 @@ it("The file names the four dispute review models", async () => {
   for (const model of ["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra"]) expect(file).toContain(model);
 });
 
-it("Science instructions name Version 29 evidence third models and model_not_eligible", async () => {
+it("Science instructions name Version 30 evidence third models and model_not_eligible", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 29");
+  expect(file.split("\n")[1]).toBe("Version: 30");
   const science = file.split("15. Science checks\n")[1].split("16. Disputes\n")[0];
   for (const fact of ["packet", "results", "quotes", "tests", "none_fits", "cannot_tell", "third check",
     "claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra", "gpt-6.3-astra", "/desk/send", "retry", "/desk/return", "lead confirmation", "different declared family from the third check", "different owner from all three earlier checks"])
@@ -326,7 +347,7 @@ it("The instructions contain no easter-egg name", async () => {
 
 it("The file carries the chosen-answer rule and the return reasons at the new version", async () => {
   const file = await instructions();
-  expect(file.split("\n")[1]).toBe("Version: 29");
+  expect(file.split("\n")[1]).toBe("Version: 30");
   const sections = file.split(/^(?=\d+\. )/m);
   const section = (title: string) => sections.find(part => part.startsWith(title + "\n"))!.replace(/\s+/g, " ");
   expect(section("9. Sending your work")).toContain("On a form, write [x] before a printed choice that is circled, ticked or crossed as the answer, as for a ticked box.");
@@ -349,6 +370,15 @@ it("The same chosen answer from two readers settles without a person", () => {
   expect(open).toHaveLength(1);
   // The item lies on A's second line.
   expect(open[0].a_start).toBeGreaterThanOrEqual(a.indexOf("\n") + 1);
+});
+
+it("A no-answer mark stays distinct from an empty field, a dash and a choice", () => {
+  const field = "5. WITNESSES\n", marked = field + "[mark: no answer]\n";
+  expect(current.compare(marked, marked).open).toEqual([]);
+  for (const other of ["", "-\n", "[handwritten: -]\n", "[x]\n"]) {
+    expect(current.compare(marked, field + other).open).toHaveLength(1);
+    expect(current.compare(field + other, marked).open).toHaveLength(1);
+  }
 });
 
 // mutation: make the current rule settle a card written row across against one written box by box.
@@ -384,10 +414,10 @@ it("The file says to read it whole, ends with the line it names and keeps sessio
 // Spec agent-instructions: "The instructions explain notes at the new version".
 it("The instructions explain notes at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(29);
-  expect(file.split("\n")[1]).toBe("Version: 29");
-  expect(file).toContain("select(.version == 29)");
-  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("29");
+  expect(version).toBe(30);
+  expect(file.split("\n")[1]).toBe("Version: 30");
+  expect(file).toContain("select(.version == 30)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("30");
   const sections = file.split(/^(?=\d+\. )/m);
   const section22 = sections.find(part => part.startsWith("22. Page notes and telemetry\n"))!;
   expect(section22).toBeDefined();
@@ -423,10 +453,10 @@ it("The instructions explain notes at the new version", async () => {
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
 it("The cutting section explains kinds at the new version", async () => {
   const file = await instructions();
-  expect(version).toBe(29);
-  expect(file.split("\n")[1]).toBe("Version: 29");
-  expect(file).toContain("select(.version == 29)");
-  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("29");
+  expect(version).toBe(30);
+  expect(file.split("\n")[1]).toBe("Version: 30");
+  expect(file).toContain("select(.version == 30)");
+  for (const match of file.matchAll(/"version"\s*:\s*([^,}\s]+)/g)) expect(match[1]).toBe("30");
   const sections = file.split(/^(?=\d+\. )/m);
   const section11 = sections.find(part => part.startsWith("11. Cutting a file\n"))!;
   for (const kind of pageKinds) expect(section11, kind).not.toMatch(new RegExp("^  " + kind + " ", "m"));

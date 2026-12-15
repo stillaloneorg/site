@@ -1615,6 +1615,21 @@ describe("layout-4", () => {
 });
 
 describe("layout-5", () => {
+  // C6 measurement for the pinned rule. Check the private replay before changing how new pages handle signs.
+  it("Measures lone typed signs against a blank field or an empty table cell", () => {
+    for (const sign of ["-", "?", "%", "./.", "+", "0", "[mark: no answer]"]) {
+      for (const [blank, filled] of [["F:\nG:", "F: " + sign + "\nG:"], ["X |  | Y", "X | " + sign + " | Y"]]) {
+        for (const [a, b] of [[blank, filled], [filled, blank]]) {
+          if (sign === "-" || sign === "?") {
+            expect(layout5.settledText(a, b, "layout-5", []).text).toBe(layout5.normalize(a));
+          } else {
+            expect(layout5.compare(a, b).open, sign).toHaveLength(1);
+          }
+        }
+      }
+    }
+  });
+
   // Made-up lines; the hold-out's own words stay out of Git (invariant 5).
   it("Spacing next to a mark settles to the side with more spaces, the first reading on a tie", () => {
     for (const [tight, spaced] of [["([redacted])", "( [redacted])"], ["A[redacted]", "A [redacted]"],

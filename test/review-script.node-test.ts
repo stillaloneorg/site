@@ -466,6 +466,7 @@ const scenarios: Record<string, string> = {
     T.ok('R1 arrow wraps', document.activeElement === rows[0]);`,
   punct: `const f = document.querySelectorAll('.frag');
     f[1].focus(); await T.tick(10);
+    T.ok('Empty B has no neighbouring text in either view', txt('.lb') === 'Nothing here' && f[1].textContent.trim() === 'Nothing here');
     T.ok('P1 focus on B shows B (CSS; a headless window without focus matches no :focus, then the rule is checked by reading)', !f[1].matches(':focus') || (getComputedStyle(q('.lb')).display !== 'none' && getComputedStyle(q('.la')).display === 'none'));
     f[0].focus(); await T.tick(10);
     T.ok('P1 then A (CSS)', getComputedStyle(q('.la')).display !== 'none');

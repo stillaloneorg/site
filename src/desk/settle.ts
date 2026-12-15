@@ -77,9 +77,11 @@ function excerpt(raw: string, start: number, end: number) {
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const prefix = decoder.decode(bytes.subarray(0, start));
   const span = decoder.decode(bytes.subarray(start, end));
-  const suffix = decoder.decode(bytes.subarray(end));
   const leading = span.match(/^[ \t\r\n]*/)![0];
   const line_number = (prefix + (leading.length < span.length ? leading : "")).split(/\r\n|[\r\n]/).length;
+  // The text at an insertion point can belong to the next field.
+  if (leading.length === span.length) return { side: { before: "", span, after: "" }, line_number };
+  const suffix = decoder.decode(bytes.subarray(end));
   const before = prefix.slice(Math.max(prefix.lastIndexOf("\r"), prefix.lastIndexOf("\n")) + 1);
   const after = /[\r\n]$/.test(span) ? "" : suffix.split(/[\r\n]/, 1)[0];
   return { side: { before, span, after }, line_number };

@@ -285,14 +285,14 @@ function Practice() {
 
 function Reading({ side, other, fragment = false, spanOnly = false }: { side: Side; other: Side; fragment?: boolean; spanOnly?: boolean }) {
   const span = spanOnly ? side.span.trim() : side.span;
+  if (!span || (!span.trim() && other.span.trim())) return <span class="note">Nothing here</span>;
   const a = Array.from(span), b = Array.from(spanOnly ? other.span.trim() : other.span);
   let start = 0, end = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
   const changed = a.slice(start, a.length - end).join("");
-  const mark = !span ? <mark class="gap" title="nothing here">‸</mark>
-    : /^\s+$/.test(span) ? <mark><span aria-label={/[\r\n]/.test(span) ? "line break" : "space"}>{/[\r\n]/.test(span) ? "⏎" : "␣"}</span></mark>
-      : <>{a.slice(0, start).join("")}<mark>{changed || <span title="nothing here">‸</span>}</mark>{a.slice(a.length - end).join("")}</>;
+  const mark = /^\s+$/.test(span) ? <mark><span aria-label={/[\r\n]/.test(span) ? "line break" : "space"}>{/[\r\n]/.test(span) ? "⏎" : "␣"}</span></mark>
+    : <>{a.slice(0, start).join("")}<mark>{changed || <span title="nothing here">‸</span>}</mark>{a.slice(a.length - end).join("")}</>;
   return <>{fragment && "…"}{!spanOnly && (fragment ? Array.from(side.before).slice(-6).join("") : side.before)}{mark}
     {!spanOnly && (fragment ? Array.from(side.after).slice(0, 5).join("") : side.after)}{fragment && "…"}</>;
 }
