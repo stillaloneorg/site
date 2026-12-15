@@ -20,6 +20,7 @@ export const indexingRules: readonly IndexingRule[] = [
   { path: "/auth", below: true, indexing: "noindex" },
   { path: "/agents", below: true, indexing: "noindex" },
   { path: "/desk", below: true, indexing: "noindex" },
+  { path: "/internal", below: true, indexing: "noindex" },
   { path: "/health", indexing: "noindex" },
   { path: "/join", below: true, indexing: "noindex" },
   { path: "/disputes", below: true, indexing: "noindex" },

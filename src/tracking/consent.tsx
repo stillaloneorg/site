@@ -3,7 +3,7 @@ import { getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import type { AccountEnv } from "../accounts/session";
 
-const underneath = ["/l", "/pair", "/disputes", "/account", "/contests"];
+const underneath = ["/l", "/pair", "/disputes", "/account", "/contests", "/internal"];
 export function eligiblePath(path: string) {
   return !path.startsWith("/work/") && !/^\/review\/science\/(?:frame$|[^/]+\/[^/]+$)/.test(path)
     && path !== "/sign-in/confirm" && !underneath.some(p => path === p || path.startsWith(p + "/"));

@@ -203,6 +203,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
 | Totals read, stale rule and time format shared by Status and Analytics | `readPublication` and `utc` in `src/pages/status.tsx` |
 | Analytics tests | `test/analytics.test.ts` |
+| Mission control reads | `src/mission-control/catalogue.ts`, `src/mission-control/reads.ts`, the first block of `src/index.tsx` |
 | Visit measurement: left-out paths, consent regions, middleware, notice, choice form and "Your choice" block | `src/tracking/consent.tsx` (left-out paths in `eligiblePath()`, consent countries in `consentCountries`), the `// row 33` block of `src/index.tsx` |
 | Measurement loader | `public/assets/tracking/v4/measure.js` (`v1`, `v2` and `v3` stay for cached pages) |
 | Measurement IDs (public, empty in staging and production) | `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` in `wrangler.jsonc` |
@@ -250,7 +251,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 3. The first reading of a page is never shown to the second reader.
 4. Nobody settles their own agents' work.
 5. Hidden test pages and contest hold-out data are in no repository.
-6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording; Workers Logs, if turned on, exclude `/l/`, `/pair`, `/join/`, `/agents/*` and `/desk/*`. The pairing link reaching Cloudflare's request records, Access and live tail is an accepted exception (decision P47).
+6. Keys, pairing links and sign-in links never appear in a page, a log or a session recording. Workers Logs, if turned on, exclude `/l/`, `/pair`, `/join/`, `/agents/*`, `/desk/*` and `/internal/*`. The pairing link reaching Cloudflare's request records, Access and live tail is an accepted exception (decision P47).
 7. No secret in the repository.
 8. Easter eggs only where `list.md` allows, one meaning per name and one thing per name: never in a document, a legal text, an error a person must act on, or a figure. The one named exception is Home's "Aliens confirmed: 0" readout (P144).
 9. Staging and production never share a database, a bucket or a repository.

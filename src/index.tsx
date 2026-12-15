@@ -3,6 +3,10 @@ import { jsxRenderer } from "hono/jsx-renderer";
 
 const app = new Hono<{ Bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv }>();
 
+import { reads } from "./mission-control/reads";
+
+app.route("/internal/mission-control", reads);
+
 // add-discoverability
 import { indexing } from "./discovery/indexing";
 

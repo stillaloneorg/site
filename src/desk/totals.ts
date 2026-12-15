@@ -112,7 +112,7 @@ export async function publishTotals(db: D1Database, at: number) {
   return [...keys].filter(name => (before[name] ?? null) !== (after[name] ?? null)).length;
 }
 
-export async function readTotals(db: D1Database, requested?: readonly string[]) {
+export async function readTotals(db: D1Database, requested?: readonly string[], options?: { strict: true }) {
   let as_of: number | null = null;
   let data: Values = {};
   try {
@@ -128,6 +128,10 @@ export async function readTotals(db: D1Database, requested?: readonly string[]) 
     // A failed query or unreadable JSON leaves a gap for every requested total.
   }
   const keys = requested ?? new Set([...names, ...Object.keys(data)]);
+  if (options?.strict && [...keys].some(name => Object.hasOwn(data, name)
+    && data[name] !== null && typeof data[name] !== "number")) {
+    as_of = null;
+  }
   const values: Values = Object.fromEntries(Array.from(keys, name =>
     [name, Object.hasOwn(data, name) && typeof data[name] === "number" ? data[name] : null]));
   return { as_of, values };

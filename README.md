@@ -69,6 +69,12 @@ Pushes to `main` automatically run `npm run deploy:staging`. Before the first de
 
 To verify the staging desk, run `STAGING_RUN_CONFIRM=14883929-76ee-4f1b-a630-149078c55652 npm run staging-run` with Node.js 24. The confirmation must match the staging database ID. The script creates marked fixtures, retries one reading, submits another and settles their one disputed line. It checks the remote events, points, page and next minute’s totals, printing each result as JSON. Staging is behind Cloudflare Access. The script connects directly to D1 through your Wrangler login.
 
+## Mission control reads
+
+The private Mission control panel reads `totals`, `collection-totals`, `hours`, `queues` and `collections` at `GET /internal/mission-control/<query>`. The Worker verifies the Cloudflare Access assertion for the panel's service token before reading aggregate figures from D1.
+
+Set the production vars `MC_ACCESS_TEAM_DOMAIN`, `MC_ACCESS_AUD` and `MC_ACCESS_CLIENT_ID` when provisioning the service-token-only Access application. Staging and unconfigured production return 404. If Workers Logs are enabled, exclude `/internal/*`. The response contract and polling schedule are in the [design](openspec/changes/add-mission-control-reads/design.md). The [cost projection](docs/mission-control-reads-cost.md) covers each query and both kinds of collection slice.
+
 ## Project registry
 
 The minute job reads project files and page lists from `index-staging` on staging and `index` in production. The repository names are fixed in code.
