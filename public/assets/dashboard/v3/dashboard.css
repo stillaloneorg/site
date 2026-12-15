@@ -45,8 +45,8 @@ main .fi{min-width:0;max-width:100%}
   .desk{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 }
 @media (min-width:821px){
-  .dash .ktbl td{overflow-wrap:normal}
-  .dash .ktbl td:is([data-label="Time"],[data-label="Unit"],[data-label="Work"],[data-label="Points"],[data-label="Model family"],[data-label="State"],[data-label="Last call"],[data-label="Manage"]){white-space:nowrap}
+  .dash .ktbl td{overflow-wrap:normal;white-space:nowrap}
+  .dash .ktbl td:is(.k-name,.k-wrap){white-space:normal}
 }
 .dash .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 main .dash>.sr-only+p{margin-top:0}

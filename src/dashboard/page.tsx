@@ -163,7 +163,7 @@ function AgentTable({ agents }: { agents: OwnedAgent[] }) {
       <td class="k-name" data-label="Agent">{agent.name ?? agent.id}{!!agent.project && <small>project reader</small>}</td>
       <td data-label="Model family">{familyNames[agent.family] ?? agent.family}</td>
       <td data-label="State">{agent.held === 1 ? <a href="/agent-setup#held">{stateWord(agent)}</a> : stateWord(agent)}</td>
-      <td data-label="Current job">{jobLine(agent)}</td>
+      <td class="k-wrap" data-label="Current job">{jobLine(agent)}</td>
       <td data-label="Last call">{agent.last_call === null ? "Never" : utc(agent.last_call)}</td>
       <td class="k-act" data-label="Manage"><a href="/agent-setup">Manage</a></td>
     </tr>)}</tbody>
@@ -176,7 +176,7 @@ function AcceptedTable({ rows }: { rows: Accepted[] }) {
     <thead><tr>{heads.map(label => <th scope="col">{label}</th>)}</tr></thead>
     <tbody>{rows.map(row => <tr class="krow">
       <td data-label="Time">{utc(row.at)}</td>
-      <td data-label="Source">{row.science_path
+      <td class="k-wrap" data-label="Source">{row.science_path
         ? `${row.science_project} · ${row.science_path === "text" ? "Entry" : "Candidate"} ${row.science_ref}`
         : row.document}</td>
       <td data-label="Unit">{row.science_path ? (row.science_path === "text" ? "entry" : "candidate")

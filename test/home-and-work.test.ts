@@ -1287,7 +1287,10 @@ describe("Home words and shipped slots", () => {
     expect(await homeElements((await homeReadout(html, "Sky candidates checked")).html, "svg")).toHaveLength(0);
     const science = await homeOne(html, "#shelfSci");
     // No contest exists: the three science projects in preparation stand in the Science slots.
-    expect(science.text).toBe(`Science ${preparingCards} No science project is open yet.`);
+    // No totals are published, so the open count is unknown and the shelf does not claim none is open.
+    expect(science.text).toBe(`Science ${preparingCards} Not available yet`);
+    await homePublication({ science_open: 0 });
+    expect((await homeOne((await getHome()).html, "#shelfSci")).text).toBe(`Science ${preparingCards} No science project is open yet.`);
     expect((await homeElements(science.html, ".card-name")).map(title => title.text)).toEqual(preparingTitles);
     expect(await homeElements(science.html, ".shelf-ico svg, .shelf-plank")).toHaveLength(2);
     for (const [name, caption] of [["Documents", "From a scan to checked, searchable text."],
@@ -2286,7 +2289,7 @@ describe("Home Copy, film and resource contracts", () => {
   it("Copy reserves its width without script and leaves the command selectable", async () => {
     const { html } = await getHome();
     const button = await homeOne(html, "[data-copy-line]");
-    const css = homeSources["../public/assets/home/v3/home.css"];
+    const css = homeSources["../public/assets/home/v4/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const buttonRules = rules.filter(rule => /\.connect|\[data-copy-line\]/.test(rule.head));
@@ -2317,7 +2320,7 @@ describe("Home Copy, film and resource contracts", () => {
 
   it("Copy with reduced motion", async () => {
     const { html } = await getHome();
-    const css = homeSources["../public/assets/home/v3/home.css"];
+    const css = homeSources["../public/assets/home/v4/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const matching = rules.filter(rule => rule.head.includes("mcminnville-flyby"));
@@ -2919,7 +2922,10 @@ describe("Work shell and shipped state", () => {
     // With no contest at all, the three projects in preparation take the band's place.
     expect((await homeOne(science.html, "#bandSci")).text).toBe(preparingCards);
     expect((await homeElements(science.html, "#bandSci .card-name")).map(title => title.text)).toEqual(preparingTitles);
-    expect(science.text).toContain("No science project is open yet.");
+    // The published count says one science project is open, so the page does not claim none is.
+    expect(science.text).not.toContain("No science project is open yet.");
+    await homePublication({ science_open: 0 });
+    expect((await homeOne((await getWork()).html, "#colSci")).text).toContain("No science project is open yet.");
     expect(await homeElements(science.html, ".spk, #bdSci")).toHaveLength(0);
     expect((await homeOne(science.html, ".th .sub")).text).toBe("0 open");
     expect((await homeOne(html, "#segSci")).text).toBe("Science 0 open");
@@ -3854,7 +3860,7 @@ describe("Home look", () => {
       return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
         .every(value => declarations.split(";").includes(value));
     };
-    expect(hasHiddenUtility(homeSources["../public/assets/home/v3/home.css"])).toBe(true);
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v4/home.css"])).toBe(true);
     const workCss = homeSources["../public/assets/home/v3/work.css"] ?? "";
     const { html } = await getWork();
     const linkedHome = await homeElements(html, 'link[rel~="stylesheet"][href="/assets/home/v1/home.css"]');
