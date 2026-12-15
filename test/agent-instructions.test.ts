@@ -34,7 +34,7 @@ Rule 9.marks: Use only these marks, in English and exactly in this form:
                         words; each label on it follows on its own line
   [x]                   a ticked or crossed box marking a choice; an empty
                         choice box is not written
-  [mark: no answer]     a stroke, dash, slash or ./. that only says a field
+  [mark: no answer]     a stroke, dash, slash, % or ./. that only says a field
                         has no answer; anything that could be a letter,
                         digit or word is copied instead
   [blank page]          a page with nothing left to write but sheet numbers
@@ -76,7 +76,8 @@ level with each other left to right. A box inside another box goes with it.
 A question keeps its answer and its printed choices. A blank with a caption
 printed under it, such as Day, Month or Year, is a box: its caption, then
 what is written on it. An empty box is its label alone. Text outside the
-boxes, such as the form's title or number, goes where it stands.
+boxes, such as the form's title, goes where it stands; text printed in a
+margin or sideways, such as a form number, goes last on the page.
 For example, a card with boxes 1. DATE and 2. LOCATION side by
 side, 3. SOURCE under box 1, 4. TIME (local?) with "2300" written beside
 the label, and 5. WITNESSES with a slash drawn through it is written:
