@@ -18,3 +18,7 @@ Reduce avoidable differences while retaining uncertain readings for a person. Ke
 - Conservative matching can increase the queue. Compare all changed answers and bound the increase in the private replay. A scan audit also catches readers agreeing on the wrong text.
 - A lone typed sign can disappear before the third check. Measure this separately. Only confirmed loss in the rehearsal warrants a narrow new `layout-6` with a new pin and both archive verifiers. Leave layouts 2–5 intact.
 - Publication stays paused at S1. A follow-up must check for duplicated or dropped text before Fred lifts the pause. No rehearsal exports, private scans or benchmark keys go into Git.
+
+## Known limit of the third rule (Fable's recheck, 15/12)
+
+The guard against dropping an answer C also wrote counts words over the whole page, so an unrelated difference elsewhere on the page can cancel it (for example, C writes one bracket or word fewer elsewhere). None of the 91 empty-side settles left on the rehearsal replay has this shape. Task 5.3's scan check of every empty-side third settle is the gate that would catch it, and publication stays paused until then.
