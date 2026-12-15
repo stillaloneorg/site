@@ -238,7 +238,7 @@ describe("Document page", () => {
   });
   it("D15 No descriptions yet and a description filled later use the same header places", async () => {
     await publish(); let html = await (await get()).text();
-    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>'); expect(html).not.toContain('id="tags"');
+    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document.replaceAll("/", "/<wbr/>") + '</h1>'); expect(html).not.toContain('id="tags"');
     await db.prepare(`UPDATE copies SET title = 'Invented title', printed_title = 'English title', date = '1977-10-12', issuer = 'Invented issuer', tags = ? WHERE document = ?`)
       .bind(JSON.stringify([{ kind: "place", text: "Invented place" }, { kind: "case", text: "Invented case" }]), document).run();
     html = await (await get()).text(); expect(words(html)).toContain("Invented title Original title: English title");

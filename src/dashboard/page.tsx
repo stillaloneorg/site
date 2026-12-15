@@ -240,8 +240,9 @@ export async function dashboard(c: Context<AccountEnv>) {
   const shell = (
     <Shell title="Dashboard" theme={cookieTheme(c)} current="Dashboard"
       user={{ handle: "@" + person.handle, points: person.points }}>
-      <link rel="stylesheet" href="/assets/dashboard/v2/dashboard.css" />
+      <link rel="stylesheet" href="/assets/dashboard/v3/dashboard.css" />
       <div class="wrap dash" data-private="">
+        <h1 class="sr-only">Dashboard</h1>
         <p>Signed in as @{person.handle}.</p>
         <div class="desk">
           <div class="col col-a">

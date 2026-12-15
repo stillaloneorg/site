@@ -438,7 +438,7 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
 // Public-page tests use real writers for the reading credit; large badge catalogues
 // use the same direct ledger fixture as the threshold tests above.
 const profileSheets = import.meta.glob<string>([
-  "../public/assets/v4/tokens.css", "../public/assets/profiles/v1/profiles.css", "../public/assets/profiles/v1/card.css",
+  "../public/assets/v4/tokens.css", "../public/assets/profiles/v2/profiles.css", "../public/assets/profiles/v1/card.css",
 ], { query: "?raw", import: "default", eager: true });
 const cardFiles = ["card-wide.svg", "card-square.svg"];
 afterEach(() => vi.useRealTimers());
@@ -658,7 +658,7 @@ describe("Public profile rendering and download failures", () => {
     expect(card).toContain('d="M3 12h18M12 3c2.6 2.6 4 5.7 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.7-4-9s1.4-6.4 4-9z"');
     expect(card).toContain('d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"');
     expect(card).toContain('d="M5 5l14 14M19 5L5 19"');
-    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
     expect(css).toMatch(/\.pc-link svg\{[^}]*fill:none;stroke:currentColor/);
     expect(html).not.toContain("unsafe.test");
     expect(html).not.toContain('href="invalid"');
@@ -680,7 +680,7 @@ describe("Public profile rendering and download failures", () => {
     expect((card.match(/class="stamp(?: |")/g) ?? []).length).toBe(6);
     expect(card).toContain('href="#badges"');
     expect(card).toContain("+2");
-    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
     expect(css).toMatch(/\.pc-st\{[^}]*flex-wrap:nowrap/);
     expect(css).toMatch(/\.pc-st \.stamp\{[^}]*flex:0 1 64px;min-width:0;height:auto;aspect-ratio:1/);
     for (const file of cardFiles) {
@@ -882,8 +882,8 @@ describe("Legacy defaults, field limits, link validation, concurrent edits and o
     const publicPage = await (await browser.get("/@alice")).text();
     expect(publicPage.match(/<div class="pc-h">[\s\S]*?<\/div>/)?.[0]).toBe(row);
     expect(publicPage).not.toContain('class="pf-lock"');
-    for (const page of [html, publicPage]) expect(page).toContain('href="/assets/profiles/v1/profiles.css"');
-    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    for (const page of [html, publicPage]) expect(page).toContain('href="/assets/profiles/v2/profiles.css"');
+    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
     expect(css).toMatch(/\.pc-h\{[^}]*flex-wrap:wrap/);
     expect(css).toContain(".pf-editor .pc-h{font-size:13.5px}");
     expect(css).toMatch(/\.pc-team-group\{[^}]*display:inline-flex;[^}]*white-space:nowrap/);
@@ -1122,7 +1122,7 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
     expect(distance(last("\\.stamp"), "#A9B6E0")).toBeLessThan(12);
     expect(distance(last("\\.stamp-rust"), "#DDA290")).toBeLessThan(12);
     const dark = (css: string) => css.match(/:root\[data-theme="dark"\] \.stamp\{[^}]*\}:root\[data-theme="dark"\] \.stamp-rust\{[^}]*\}/)?.[0];
-    expect(dark(profileSheets["../public/assets/profiles/v1/profiles.css"])).toBe(dark(profileSheets["../public/assets/profiles/v1/card.css"]));
+    expect(dark(profileSheets["../public/assets/profiles/v2/profiles.css"])).toBe(dark(profileSheets["../public/assets/profiles/v1/card.css"]));
   });
 
   it("Names agent families as drawn: no header on the public page, small headers and bare names in the editor", async () => {
@@ -1136,7 +1136,7 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
     const editor = (await (await browser.get("/account")).text()).split("<h3>Agents</h3>")[1].split("</section>")[0];
     expect(editor).toContain('<thead><tr><th scope="col">Name</th><th scope="col">Model family</th></tr></thead>');
     expect(editor).toContain("<td>GPT</td>");
-    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
     expect(css).toContain(".pf-agents tbody th{font-size:18px");
     expect(css).not.toContain(".pf-agents th{font-size:18px");
   });
@@ -1152,7 +1152,7 @@ describe("Review fixes: drawn parts, site addresses, safe text and closed downlo
     const work = html.split("<h3>Documents and projects</h3>")[1];
     expect(work.indexOf("Every collection and project this profile touched.")).toBeGreaterThanOrEqual(0);
     expect(work.indexOf("Every collection and project this profile touched.")).toBeLessThan(work.indexOf('class="pf-tw"'));
-    const css = profileSheets["../public/assets/profiles/v1/profiles.css"];
+    const css = profileSheets["../public/assets/profiles/v2/profiles.css"];
     expect(css).toContain(".pf-tw{background:var(--surface);border:1px solid var(--hair);border-radius:12px;overflow:hidden}");
     const { browser } = await editorOwner();
     const editor = (await (await browser.get("/account")).text()).split('class="pf-tools"')[1].split("</div>")[0];

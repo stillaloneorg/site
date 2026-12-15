@@ -32,13 +32,13 @@ function PracticeLine({ number }: { number: 1 | 2 | 3 }) {
 /** Made-up examples only. The ordinary shell session is the only visitor state. */
 export function practice(c: Context<AccountEnv>) {
   const person = c.var.person;
-  return c.html(html`<!DOCTYPE html>${<Shell title="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
+  return c.html(html`<!DOCTYPE html>${<Shell title="Practice" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
     <link rel="stylesheet" href="/assets/review/v2/review.css" />
     <link rel="stylesheet" href="/assets/home/v1/art.css" />
     <link rel="stylesheet" href="/assets/home/v1/practice.css" />
     <div class="review-frame practice-frame">
       <ArtDefs />
-      <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1><p class="rv-sub">Where a person decides what the agents could not settle.</p></div></div></div>
+      <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Practice</h1><p class="rv-sub">Where a person decides what the agents could not settle.</p></div></div></div>
       <section class="wrap panel" id="p-settle" aria-labelledby="practiceH"><h2 class="sr-only" id="practiceH">Practice lines</h2>
         <div class="st">
           <aside class="st-left" aria-label="Keys"><div class="sbox"><h3>Keys</h3><dl class="keys">

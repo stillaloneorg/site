@@ -1089,14 +1089,16 @@ describe("3.9 Privacy on pages and charts", () => {
 
 describe("3.10 Home Work Docs gallery and page safeguards", () => {
   // mutation: replace the zero-contest Home Science frame with a fabricated open card.
-  it("Home with zero contests keeps the current unavailable Science frame", async () => {
-    const block = await science(await page("/"), "/"); expect(block.text).toBe("Science Not available yet");
+  it("Home with zero contests shows the science projects in preparation", async () => {
+    const block = await science(await page("/"), "/");
+    expect(block.text).toMatch(/^Science In preparation Solar images .* In preparation Ships' logbooks .* In preparation Detector contests .* No science project is open yet\.$/);
     expect(block.html).not.toContain("/contests/");
   });
   // mutation: keep "Not available yet" and a count-free switch after a successful empty read.
-  it("Work with zero contests says none is open and counts 0", async () => {
+  it("Work with zero contests shows the projects in preparation and counts 0", async () => {
     const html = await page("/work"), block = await science(html, "/work");
-    expect((await pieces(block.html, "#bandSci"))[0].text).toBe("No detector contests are open yet.");
+    expect((await pieces(block.html, "#bandSci"))[0].text).toMatch(/^In preparation Solar images .* In preparation Ships' logbooks .* In preparation Detector contests .*\.$/);
+    expect(block.text).toContain("No science project is open yet.");
     expect((await pieces(html, "#segSci"))[0].text).toBe("Science 0 open"); expect(block.html).not.toContain("/contests/");
     // The switch is phone-only; the column itself carries the count on a desktop.
     expect((await pieces(block.html, ".th .sub"))[0].text).toBe("0 open");

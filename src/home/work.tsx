@@ -12,7 +12,7 @@ import { GreenFireball, Notice } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { deskPaused } from "../desk/safeguards";
 import { readPublication } from "../pages/status";
-import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, type ArtPlacement } from "./art";
+import { Art, ArtDefs, ArtSymbols, collectionArt, PreparingCards, ShelfIcon, type ArtPlacement } from "./art";
 import { readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions } from "../discovery/site";
@@ -212,7 +212,7 @@ export async function work(c: Context<AccountEnv>) {
     url: canonical, description, inLanguage: "en",
   };
   return c.html(html`<!DOCTYPE html>${<Shell title="Work" description={description} canonical={canonical} structured={structured} current="Work" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v2/work.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v3/work.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="wrap" aria-labelledby="workH"><div class="phead"><div><h1 id="workH">Work</h1>
       <p class="mission">Everything that needs a reader, a checker or a decision, right now.</p>
@@ -252,8 +252,8 @@ export async function work(c: Context<AccountEnv>) {
             <span><span class="cn">{primary.english}</span><span class="cf">{sizeLine(primary)}</span></span><span class="cs">catalogued</span></li>)}
             <li class="bmore"><span><span class="mono">+ {n(list.more)}</span> more collections in {list.countries} countries{list.bodies ? " and international bodies" : ""}</span><a class="link-arrow" href="/archive">Open the catalogue</a></li></ul></div>
       </section><section class="col contest-science" id="colSci" aria-labelledby="sciH"><header class="th"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="science" /></span><div><h2 id="sciH">Science</h2><p class="sub mono">{scienceOpen == null ? "—" : <><b>{n(scienceOpen)}</b> open</>}</p></div></header>
-        <div class="sband" id="bandSci">{contests === null ? <p class="na">— Project counts unavailable.</p> : <>{scienceOpen === 0 && <p class="na">No detector contests are open yet.</p>}{contestRows?.map(slot => <ContestSlotCard slot={slot} at={at} />)}</>}</div><div class="tplank" aria-hidden="true" />
-        {(contests === null || contests.length > 0) && <div class="bd" id="bdSci"><p class="bdiv">Detector contests · {contestRows?.filter(slot => slot.project.state === "open").length ?? "—"} of {scienceOpen ?? "—"} open projects</p><ul class="rows">{contests === null ? <li class="empty">— Project counts unavailable.</li> : !contestRows?.length ? <li class="empty">{q.trim() || lang !== "any" ? "No matches." : "No detector contests are open yet."}</li> : contestRows.map(slot => <ContestWorkRow slot={slot} at={at} open={slot.project.id === (params.get("open") ?? contestRows[0]?.project.id)} />)}</ul></div>}</section></div>
+        <div class="sband" id="bandSci">{contests === null ? <p class="na">— Project counts unavailable.</p> : !contests.length ? <PreparingCards /> : <>{scienceOpen === 0 && <p class="na">No detector contests are open yet.</p>}{contestRows?.map(slot => <ContestSlotCard slot={slot} at={at} />)}</>}</div><div class="tplank" aria-hidden="true" />
+        {contests?.length === 0 && <p class="na">No science project is open yet.</p>}{(contests === null || contests.length > 0) && <div class="bd" id="bdSci"><p class="bdiv">Detector contests · {contestRows?.filter(slot => slot.project.state === "open").length ?? "—"} of {scienceOpen ?? "—"} open projects</p><ul class="rows">{contests === null ? <li class="empty">— Project counts unavailable.</li> : !contestRows?.length ? <li class="empty">{q.trim() || lang !== "any" ? "No matches." : "No detector contests are open yet."}</li> : contestRows.map(slot => <ContestWorkRow slot={slot} at={at} open={slot.project.id === (params.get("open") ?? contestRows[0]?.project.id)} />)}</ul></div>}</section></div>
       <p class="under">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works. <a class="link-arrow" href="/docs#points">How points work</a></p>
       <template id="filteredRows">{all.filter(project => !shown.has(project.id)).map(project => renderRow(project, false))}</template>
     </section><script defer src="/assets/static-pages/v2/pages.js" /><script defer src="/assets/home/v3/work.js" />
