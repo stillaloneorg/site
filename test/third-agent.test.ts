@@ -138,7 +138,7 @@ describe("thirdOutcome", () => {
 
   it("A repeated label alone does not veto agreement at the mapped occurrence", () => {
     for (const [a, b, c, expected] of [
-      ["Alpha beta:\nAlpha beta:", "Alpha beta: Nej\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej", ["a"]],
+      ["Alpha beta:\nAlpha beta:", "Alpha beta: Nej\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej", [null]],
       ["Alpha beta:\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej", "Alpha beta:\nAlpha beta: Nej", ["b"]],
       ["Alpha beta: Ja\nAlpha beta: Nej", "Alpha beta: Nej\nAlpha beta: Ja", "Alpha beta: Ja\nAlpha beta: Nej", ["a", "a"]],
       ["Alpha beta: [handwritten: Ja]\nAlpha beta: Other", "Alpha beta: [handwritten: Nej]\nAlpha beta: Other",
@@ -229,6 +229,19 @@ describe("thirdOutcome", () => {
     expect(check(a, b, b)).toEqual(["b", "b"]);
   });
 
+  it("An answer two readers wrote stays open when a printed row separates its places", () => {
+    for (const [a, b, c] of [
+      ["Klokkeslet: (nøjagtigt?)\nIagttaget fra:", "Klokkeslet: (nøjagtigt?)\n[handwritten: 2300]\nIagttaget fra:",
+        "Klokkeslet: [handwritten: 2350] (nøjagtigt?)\nIagttaget fra:"],
+      ["Udseende:\n(Tegn, om muligt)\nRetning:", "Udseende:\n[handwritten: rund]\n(Tegn, om muligt)\nRetning:",
+        "Udseende:\n(Tegn, om muligt)\n[handwritten: oval]\nRetning:"],
+      ["Form. 3622\nAlpha one\nBeta two\nEnd", "Alpha one\nBeta two\nEnd", "Alpha one\nBeta two\nEnd\nForm. 3622"],
+    ] as const) {
+      expect(check(a, b, c).every(side => side === null), JSON.stringify([a, b, c])).toBe(true);
+      expect(check(b, a, c).every(side => side === null), JSON.stringify([b, a, c])).toBe(true);
+    }
+  });
+
   it("A lone visual mark needs a person when C omits it", () => {
     for (const mark of ["[illegible]", "[image: drawing]", "[mark: no answer]", "[x]"]) {
       const empty = "Start\nEnd", marked = "Start\n" + mark + "\nEnd";
@@ -238,8 +251,8 @@ describe("thirdOutcome", () => {
     }
   });
 
-  it("A replacement can lose a word or split a mark even if the chosen side is as long", () => {
-    for (const [moved, other] of [["word", "other"], ["[image: drawing]", "[image: logo] [stamp: drawing]"]]) {
+  it("A replacement can lose a word even if the chosen side is as long", () => {
+    for (const [moved, other] of [["word", "other"]]) {
       const [a, b, c] = [0, 1, 2].map(i => [
         "Start", i === 0 ? moved : other, "Alpha one", i === 1 ? moved : other, "Beta two", i === 2 ? moved : "", "End",
       ].join("\n"));

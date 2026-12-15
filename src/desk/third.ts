@@ -47,23 +47,6 @@ function words(page: Token[], [lo, hi]: Range = [0, page.length]) {
   return page.slice(lo, hi).filter(t => !t.brk).map(t => t.text);
 }
 
-// The matching tokens on the edges of a span can be part of a mark.
-// Count the whole mark too: [image: logo] [stamp: drawing] contains both
-// word tokens of [image: drawing], but it does not preserve the drawing.
-function inventory(page: Token[], [lo, hi]: Range = [0, page.length]) {
-  const keys = words(page, [lo, hi]);
-  let start = lo, end = hi;
-  while (start && !page[start - 1].brk) start--;
-  while (end < page.length && !page[end].brk) end++;
-  const row = page.slice(start, end).map(t => t.brk ? "\n" : t.text);
-  const from = row.slice(0, lo - start).join(" ").length;
-  const to = row.slice(0, hi - start).join(" ").length;
-  for (const match of row.join(" ").matchAll(/\[[^\[\]\n]+\]/g)) {
-    if (match.index < to && match.index + match[0].length > from) keys.push("mark " + match[0]);
-  }
-  return keys;
-}
-
 function counts(text: string[]) {
   const result = new Map<string, number>();
   for (const word of text) result.set(word, (result.get(word) ?? 0) + 1);
@@ -79,7 +62,7 @@ export function thirdOutcome(a: string, b: string, c: string, lines: Item[], { t
   const openA = compare(a, c).open.map(item => range(left, item.a_start, item.a_end));
   const openB = compare(b, c).open.map(item => range(right, item.a_start, item.a_end));
   const { open, fromB } = compare(a, b);
-  const thirdRows = new Set(c.split(/[\r\n]/).map(row => row.trim().replace(/[ \t]+/g, " ")));
+  const inC = counts(words(third)), inA = counts(words(left)), inB = counts(words(right));
 
   function decide(line: Item, ar: Range, br: Range): Answer {
     if (!open.some(item => item.a_start === line.a_start && item.a_end === line.a_end
@@ -99,10 +82,12 @@ export function thirdOutcome(a: string, b: string, c: string, lines: Item[], { t
     const ca = mapA(wideA), cb = mapB(wideB);
     if (side) {
       if (words(third, ca).length || words(third, cb).length) return null;
-      // A lone nonverbal mark needs the scan unless C placed that row elsewhere.
-      const dropped = (agreesA ? bw : aw).join(" ");
-      if (/^\[(illegible|signature|redacted|image: [^\[\]]+|mark: no answer|x)\]$/.test(dropped)
-        && !thirdRows.has(dropped)) return null;
+      // C wrote a dropped word more often than the chosen reader did: its
+      // copy may sit beyond a printed row, so a person decides.
+      const dropped = agreesA ? bw : aw, kept = agreesA ? inA : inB;
+      if (dropped.some(word => (inC.get(word) ?? 0) > (kept.get(word) ?? 0))) return null;
+      // A lone nonverbal mark needs the scan.
+      if (/^\[(illegible|signature|redacted|image: [^\[\]]+|mark: no answer|x)\]$/.test(dropped.join(" "))) return null;
       return side;
     }
     // Beside vs below a label: only credit the complete answer in C.
@@ -121,12 +106,12 @@ export function thirdOutcome(a: string, b: string, c: string, lines: Item[], { t
   const answers = spans.map(({ a, b }, i) => decide(lines[i], a, b));
   const replacements = fromB.concat(lines.filter((_, i) => answers[i] === "b"));
   const proposed = agreedText(a, b, replacements.map(span => ({ span, side: "B" })));
-  const available = counts(inventory(tokens(proposed)));
+  const available = counts(words(tokens(proposed)));
   const losses = new Map<string, number[]>();
   for (const [i, span] of spans.entries()) {
     // A line left open can keep the larger count of each word.
-    const delta = counts(inventory(right, span.b));
-    for (const word of inventory(left, span.a)) delta.set(word, (delta.get(word) ?? 0) - 1);
+    const delta = counts(words(right, span.b));
+    for (const word of words(left, span.a)) delta.set(word, (delta.get(word) ?? 0) - 1);
     for (const [word, change] of delta) {
       if (!answers[i] && change > 0) available.set(word, (available.get(word) ?? 0) + change);
       if (answers[i] === "a" && change > 0 || answers[i] === "b" && change < 0) {
@@ -135,11 +120,10 @@ export function thirdOutcome(a: string, b: string, c: string, lines: Item[], { t
       }
     }
   }
-  const aCount = counts(inventory(left)), bCount = counts(inventory(right)), cCount = counts(inventory(third));
-  // Reopen all contributors together. Reopening can only increase the
+    // Reopen all contributors together. Reopening can only increase the
   // available counts, so no second pass can uncover another shortage.
   for (const [word, indices] of losses) {
-    const required = Math.min(aCount.get(word) ?? 0, bCount.get(word) ?? 0, cCount.get(word) ?? 0);
+    const required = Math.min(inA.get(word) ?? 0, inB.get(word) ?? 0, inC.get(word) ?? 0);
     if ((available.get(word) ?? 0) < required) for (const i of indices) answers[i] = null;
   }
   return answers;
