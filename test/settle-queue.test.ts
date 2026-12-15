@@ -1881,6 +1881,8 @@ it("Punctuation and illegible lines get their drawn layouts", async () => {
   expect(visible(first.html)).toContain("Show AShow B");
   expect(first.html).toMatch(/type="radio"[^>]*name="show"/);
   expect(first.html).toContain('class="reading frag frag-b"');
+  expect(first.html).toContain('<span class="tx lb"><span class="note">Nothing here</span></span>');
+  expect(first.html).toContain('<span class="tg">B</span><span class="tx"><span class="note">Nothing here</span></span>');
   const next = await htmlAt(reviewer.browser, link(first.html, "Skip"));
   expect(hidden(next, "line")).toBe(unclear.lines[0].id);
   expect(visible(next)).toContain("I can read it: approved");
@@ -1888,6 +1890,23 @@ it("Punctuation and illegible lines get their drawn layouts", async () => {
   expect(visible(next)).toContain("It is not readable");
   expect(next).toContain('class="readable-line"');
   for (const html of [first.html, next]) for (const value of ["a", "b"]) expect(html).toContain('name="answer" value="' + value + '"');
+});
+
+it("A field is absent from one reading", async () => {
+  const { reviewer } = await desk();
+  const sheet = await addPage(1, ["Time (local?)\n2300\nNext field", "Time 2300 (local?)\nNext field"], 2);
+  const [first, second] = sheet.lines;
+  expect(await publicLine(db, env.SCANS, collection, [second.id]))
+    .toMatchObject({ line: { a: { before: "", span: " ", after: "" } } });
+  expect(await publicLine(db, env.SCANS, collection, [first.id]))
+    .toMatchObject({ line: { b: { before: "", span: "", after: "" } } });
+  for (const browser of [reviewer.browser, device(env)]) {
+    const a = await htmlAt(browser, linePath + "&skip=" + encodeURIComponent(second.id));
+    expect(a).toContain('<span class="tg">A</span><span class="tx"><span class="note">Nothing here</span></span>');
+    const b = await htmlAt(browser, linePath + "&skip=" + encodeURIComponent(first.id));
+    expect(b).toContain('<span class="tg">B</span><span class="tx"><span class="note">Nothing here</span></span>');
+    expect(b).not.toContain("Next field");
+  }
 });
 
 it("Highlights compare code points and give empty and whitespace spans their labels", async () => {
@@ -1902,12 +1921,15 @@ it("Highlights compare code points and give empty and whitespace spans their lab
     .bind(spaces.lines[0].id).run();
   const second = await htmlAt(reviewer.browser, link(first.html, "Skip"));
   expect(second).toContain('<span aria-label="space">␣</span>');
-  expect(second).toContain('<mark class="gap" title="nothing here">‸</mark>');
+  expect(second).toContain('<span class="note">Nothing here</span>');
+  expect(second).not.toContain("silver");
   const breaks = await addPage(3, ["Pin copper\nFlap amber", "Pin silver\nFlap teal"], 2);
   await db.prepare("UPDATE lines SET a_start = 10, a_end = 11, b_start = 10, b_end = 10 WHERE id = ?")
     .bind(breaks.lines[0].id).run();
   const third = await htmlAt(reviewer.browser, link(second, "Skip") + "&skip=" + breaks.lines[1].id);
   expect(third).toContain('<span aria-label="line break">⏎</span>');
+  expect(third).toContain('<span class="note">Nothing here</span>');
+  expect(third).not.toContain("silver");
 });
 
 it("The next line is drawn with the held answers counted and stores nothing", async () => {

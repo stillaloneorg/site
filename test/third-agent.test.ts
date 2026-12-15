@@ -11,6 +11,10 @@ import { readAudit, readingComparisons } from "../src/archive/record";
 import * as layout2 from "../src/desk/compare";
 import * as layout3 from "../src/desk/layout-3";
 import * as layout4 from "../src/desk/layout-4";
+import * as layout5 from "../src/desk/layout-5";
+import danishA from "./fixtures/forms/dk-del-1-p003.a.txt?raw";
+import danishB from "./fixtures/forms/dk-del-1-p003.b.txt?raw";
+import danishC from "./fixtures/forms/dk-del-1-p003.c.txt?raw";
 import { inline, seedSet, type Query, type Store } from "../src/desk/pool";
 import { acceptance, pointsPerUnit } from "../src/desk/accept";
 import { decideFlag, englishDocument, readSource } from "../src/desk/translation";
@@ -79,6 +83,215 @@ describe("third-agent migration", () => {
 });
 
 describe("thirdOutcome", () => {
+  // Independently walk the other side's edit script, including insertions
+  // on both edges of the entire run of whitespace around the span.
+  function check(a: string, b: string, c: string) {
+    const lines = layout5.compare(a, b).open, outcomes = thirdOutcome(a, b, c, lines);
+    const third = layout5.tokens(c);
+    for (const [i, answer] of outcomes.entries()) {
+      if (!answer) continue;
+      const line = lines[i], chosen = layout5.tokens(answer === "a" ? a : b);
+      const [from, to] = answer === "a" ? [line.a_start, line.a_end] : [line.b_start, line.b_end];
+      if (chosen.some(t => !t.brk && t.start < to && t.end > from)) continue;
+      const other = layout5.tokens(answer === "a" ? b : a);
+      const start = answer === "a" ? line.b_start : line.a_start, end = answer === "a" ? line.b_end : line.a_end;
+      let lo = 0;
+      for (const [j, token] of other.entries()) if (!token.brk && token.end <= start) lo = j + 1;
+      const next = other.findIndex(t => !t.brk && t.start >= end), hi = next < 0 ? other.length : next;
+      let x = 0, y = 0;
+      for (const edit of layout5.script(other, third)!) {
+        if (edit !== "-") {
+          if (lo <= x && (x < hi || (x === hi && edit === "+"))) expect(third[y].brk).toBe(true);
+          y++;
+        }
+        if (edit !== "+") x++;
+      }
+    }
+    return outcomes;
+  }
+
+  it("A field omitted or filled beside or below its label needs agreement at that field, in either order", () => {
+    for (const wrap of [(s: string) => s, (s: string) => "[handwritten: " + s + "]"]) {
+      for (const gap of ["\n", "\n\n", "\n\n\n", "\r\n", " \t\r\n \t\r\n\t\r\n "]) {
+        for (const [prefix, suffix] of [["Alpha beta:", gap + "Next field:"], ["Ø 🛸" + gap + "Alpha beta:", ""],
+          ["", gap + "Next field:"]]) {
+          const space = gap === "\n" ? " " : gap === "\n\n" ? "\t" : " \t";
+          const empty = prefix + suffix, beside = prefix + space + wrap("Nej") + suffix;
+          const below = prefix + gap + wrap("Nej") + suffix, different = prefix + gap + wrap("Ja") + suffix;
+          for (const [a, b, c, side] of [
+            [empty, beside, different, null], [empty, below, prefix + " " + wrap("Ja") + suffix, null],
+            [empty, beside, below, "b"], [empty, below, beside, "b"], [empty, beside, empty, "a"],
+            [different, beside, different, "a"], [different, beside, beside, "b"],
+          ] as const) {
+            for (const [left, right, expected] of [[a, b, side], [b, a, side === "a" ? "b" : side === "b" ? "a" : null]] as const) {
+              const result = check(left, right, c);
+              // A moved answer can open two lines. Its wordless half cannot borrow the answer.
+              expect(result.filter(answer => answer !== null), JSON.stringify([left, right, c])).toEqual(expected ? [expected] : []);
+              if (expected) expect(result.filter(answer => answer === null).length).toBeLessThanOrEqual(1);
+              else expect(result).toEqual([null]);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("A repeated label alone does not veto agreement at the mapped occurrence", () => {
+    for (const [a, b, c, expected] of [
+      ["Alpha beta:\nAlpha beta:", "Alpha beta: Nej\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej", [null]],
+      ["Alpha beta:\nAlpha beta:", "Alpha beta:\nAlpha beta: Nej", "Alpha beta:\nAlpha beta: Nej", ["b"]],
+      ["Alpha beta: Ja\nAlpha beta: Nej", "Alpha beta: Nej\nAlpha beta: Ja", "Alpha beta: Ja\nAlpha beta: Nej", ["a", "a"]],
+      ["Alpha beta: [handwritten: Ja]\nAlpha beta: Other", "Alpha beta: [handwritten: Nej]\nAlpha beta: Other",
+        "Alpha beta: [handwritten: Ja]\nAlpha beta: Other", ["a"]],
+      ["Alpha beta:\nOther\nAlpha beta:\n[handwritten: Ja]", "Alpha beta:\nOther\nAlpha beta:\n[handwritten: Nej]",
+        "Alpha beta:\nOther\nAlpha beta:\n[handwritten: Ja]", ["a"]],
+      ["Alpha beta: Ja", "Alpha beta: Nej", "Alpha beta: Ja\r\nAlpha\tbeta: Nej", [null]],
+      ["Label Label", "Label", "Label Label", ["a"]],
+      ["One Alpha beta Alpha beta Last", "One Alpha beta Last", "One Alpha beta Last", ["b"]],
+      ["Name Ja\nName Other", "Name Nej\nName Other", "Name Ja\nName Other", ["a"]],
+      ["Alpha beta Ja\nAlpha beta Other", "Alpha beta Nej\nAlpha beta Other", "Alpha beta Ja\nAlpha beta Other", ["a"]],
+      ["Alpha beta [handwritten: Ja]\nAlpha beta Other", "Alpha beta [handwritten: Nej]\nAlpha beta Other",
+        "Alpha beta [handwritten: Ja]\nAlpha beta Other", ["a"]],
+      ["Header\nAlpha beta: Ja\nAlpha beta: Nej\nNext:", "Header\nNext:", "Header\nNext:", ["b"]],
+    ] as const) {
+      expect(check(a, b, c)).toEqual(expected);
+      expect(check(b, a, c)).toEqual(expected.map(side => side === "a" ? "b" : side === "b" ? "a" : null));
+    }
+  });
+
+  it("Spaces or tabs alone in A still cover the whole run of breaks around C's answer", () => {
+    for (const gap of [" ", "\t", " \t  "]) {
+      const a = "Æ 🛸 Alpha beta:" + gap + "Next:", b = "Æ 🛸 Alpha beta: Nej" + gap + "Next:";
+      const c = "Æ 🛸 Alpha beta:\r\n \t\r\nJa\r\nNext:";
+      expect(check(a, b, c)).toEqual([null]);
+      expect(check(b, a, c)).toEqual([null]);
+      expect(check(a, b, c.replace("Ja", "Nej"))).toEqual(["b"]);
+      expect(check(a, b, a)).toEqual(["a"]);
+    }
+  });
+
+  it("A repeated label leaves the decision at a separate field alone", () => {
+    const a = "Alpha beta: Ja\nAlpha beta: Other\nNext: green", b = "Alpha beta: Nej\nAlpha beta: Other\nNext: red";
+    expect(check(a, b, a)).toEqual(["a", "a"]);
+    const blank = "Alpha beta:\nAlpha beta:\nNext: ";
+    expect(check(blank + "green", blank + "red", blank + "red")).toEqual(["b"]);
+  });
+
+  it("Invalid byte spans cannot give agreement", () => {
+    const a = "Ø", b = "No", [line] = layout5.compare(a, b).open;
+    expect(thirdOutcome(a, b, a, [{ ...line, a_start: 1 }, { ...line, b_end: 3 },
+      { ...line, b_end: 0 }])).toEqual([null, null, null]);
+  });
+
+  it("A repeated article elsewhere in a sentence does not obscure a unique location", () => {
+    const a = "The bird came down in the morning", b = "The plane came down in the morning";
+    expect(check(a, b, a)).toEqual(["a"]);
+    expect(check(a, b, b)).toEqual(["b"]);
+  });
+
+  it("A wordless choice cannot discard even a sign that layout-5 tolerates", () => {
+    const a = "Alpha beta:\nNext:", b = "Alpha beta: Nej\nNext:", c = "Alpha beta:\n-\nNext:";
+    expect(layout5.compare(a, c).open).toEqual([]);
+    expect(check(a, b, c)).toEqual([null]);
+    expect(check(b, a, c)).toEqual([null]);
+  });
+
+  const markedB = danishB.replaceAll("[handwritten: ./.]", "[mark: no answer]");
+  const markedC = danishC.replaceAll("[handwritten: %]", "[mark: no answer]");
+
+  it("Danish p003 opens 15 lines and leaves only 3 through 6 when B and C agree on the marks", () => {
+    expect(layout5.compare(danishA, danishB).open).toHaveLength(15);
+    expect(check(danishA, danishB, danishC)).toEqual([
+      "a", "b", null, null, null, null, "b", "b", "b", null, null, null, "b", null, null,
+    ]);
+    expect(check(danishA, markedB, markedC)).toEqual([
+      "a", "b", null, null, null, null, "b", "b", "b", "b", "b", "b", "b", "b", "b",
+    ]);
+  });
+
+  it("No wordless choice drops a word in the other side's mapped range in any order of the fixture readings", () => {
+    for (const [a, b, c] of [[danishA, danishB, danishC], [danishA, markedB, markedC],
+      ["Pin copper\nFlap amber", "Pin silver\nFlap teal", "Pin silver\nFlap gold"]]) {
+      for (const [x, y, z] of [[a, b, c], [b, c, a], [c, a, b]]) {
+        check(x, y, z);
+        check(y, x, z);
+      }
+    }
+  });
+
+  it("Form. 3622 in three places leaves both possible locations open", () => {
+    const a = "Start\nForm. 3622\nAlpha one\nBeta two\nGamma three\nEnd";
+    const b = "Start\nAlpha one\nBeta two\nForm. 3622\nGamma three\nEnd";
+    const c = "Start\nAlpha one\nBeta two\nGamma three\nEnd\nForm. 3622";
+    expect(check(a, b, c)).toEqual([null, null]);
+    expect(check(b, a, c)).toEqual([null, null]);
+    expect(check(a, b, a)).toEqual(["a", "a"]);
+    expect(check(a, b, b)).toEqual(["b", "b"]);
+  });
+
+  it("An answer two readers wrote stays open when a printed row separates its places", () => {
+    for (const [a, b, c] of [
+      ["Klokkeslet: (nøjagtigt?)\nIagttaget fra:", "Klokkeslet: (nøjagtigt?)\n[handwritten: 2300]\nIagttaget fra:",
+        "Klokkeslet: [handwritten: 2350] (nøjagtigt?)\nIagttaget fra:"],
+      ["Udseende:\n(Tegn, om muligt)\nRetning:", "Udseende:\n[handwritten: rund]\n(Tegn, om muligt)\nRetning:",
+        "Udseende:\n(Tegn, om muligt)\n[handwritten: oval]\nRetning:"],
+      ["Form. 3622\nAlpha one\nBeta two\nEnd", "Alpha one\nBeta two\nEnd", "Alpha one\nBeta two\nEnd\nForm. 3622"],
+    ] as const) {
+      expect(check(a, b, c).every(side => side === null), JSON.stringify([a, b, c])).toBe(true);
+      expect(check(b, a, c).every(side => side === null), JSON.stringify([b, a, c])).toBe(true);
+    }
+  });
+
+  it("A lone visual mark needs a person when C omits it", () => {
+    for (const mark of ["[illegible]", "[image: drawing]", "[mark: no answer]", "[x]"]) {
+      const empty = "Start\nEnd", marked = "Start\n" + mark + "\nEnd";
+      expect(check(empty, marked, empty)).toEqual([null]);
+      expect(check(marked, empty, empty)).toEqual([null]);
+      expect(check(empty, marked, marked)).toEqual(["b"]);
+    }
+  });
+
+  it("A replacement can lose a word even if the chosen side is as long", () => {
+    for (const [moved, other] of [["word", "other"]]) {
+      const [a, b, c] = [0, 1, 2].map(i => [
+        "Start", i === 0 ? moved : other, "Alpha one", i === 1 ? moved : other, "Beta two", i === 2 ? moved : "", "End",
+      ].join("\n"));
+      expect(check(a, b, c)).toEqual([null, null]);
+      expect(check(b, a, c)).toEqual([null, null]);
+    }
+  });
+
+  it("Every shared word and mark can still reach its minimum count across the three readings", () => {
+    // Enumerate the actual possible texts independently of the rule's counting method.
+    function count(text: string, word: string) {
+      if (word.includes(" ")) return text.split(word).length - 1;
+      return layout5.tokens(text).filter(t => !t.brk && t.text === word).length;
+    }
+    for (const moved of ["Ø Ø", "[illegible]", "[mark: no answer]", "Form. 3622"]) {
+      const pages = [0, 1, 2, 3].map(position => {
+        const rows = ["Start", moved, "First", "Second", "Third", "End"];
+        rows.splice(2 + position, 0, moved);
+        return rows.join("\r\n");
+      });
+      for (const a of pages) for (const b of pages) for (const c of pages) {
+        const { open, fromB } = layout5.compare(a, b), answers = check(a, b, c);
+        let choices: layout5.Choice[][] = [fromB.map(span => ({ span, side: "B" }))];
+        for (const [i, span] of open.entries()) {
+          if (answers[i] === "a") continue;
+          const takeB = choices.map(list => [...list, { span, side: "B" } as const]);
+          choices = answers[i] === "b" ? takeB : choices.concat(takeB);
+        }
+        const texts = choices.map(list => layout5.agreedText(a, b, list));
+        const words = new Set(layout5.tokens(a).filter(t => !t.brk).map(t => t.text));
+        if (moved.startsWith("[")) words.add(moved);
+        for (const word of words) {
+          const required = Math.min(count(a, word), count(b, word), count(c, word));
+          expect(Math.max(...texts.map(text => count(text, word)))).toBeGreaterThanOrEqual(required);
+        }
+      }
+    }
+  });
+
   it("Agrees with A only", () => {
     const a = "red end", b = "blue end extra";
     const lines = compare(a, b).open;
@@ -140,6 +353,10 @@ describe("thirdOutcome", () => {
     expect(script(tokens(b), tokens(a))).toBeNull();
     expect(thirdOutcome(a, b, a, lines, layout2)).toEqual([null, null]);
     expect(thirdOutcome(a, b, b, lines, layout2)).toEqual([null, null]);
+    // A to B overflowed, even though both scripts to C fit.
+    const c = half("a") + "\n" + half("b");
+    expect(script(tokens(a), tokens(c)) !== null && script(tokens(b), tokens(c)) !== null).toBe(true);
+    expect(thirdOutcome(a, b, c, lines, layout2)).toEqual([null, null]);
   });
 
   it("An insertion in B settles with empty A only when C has nothing there", () => {
