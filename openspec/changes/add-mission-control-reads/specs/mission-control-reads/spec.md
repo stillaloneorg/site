@@ -22,6 +22,14 @@ D1 statement.
 - **WHEN** a request without a valid assertion carries a signed-in person's session cookie
 - **THEN** the site answers 404, the session is not read and `sessions.last_seen` does not change
 
+#### Scenario: Valid assertion with a session cookie
+- **WHEN** an authorised request also carries a signed-in person's session cookie
+- **THEN** the read succeeds, the session is not read and `sessions.last_seen` does not change
+
+#### Scenario: Refusal headers
+- **WHEN** any request under `/internal/mission-control/` is refused
+- **THEN** the 404 carries `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-store`
+
 #### Scenario: Unknown query
 - **WHEN** an authorised request names a query outside the catalogue
 - **THEN** the site answers 404
@@ -37,8 +45,20 @@ into `503 unavailable`.
 - **THEN** each row carries the collection id, `as_of` and the declared counts, and no `oldest` documents
 
 #### Scenario: Failed read
-- **WHEN** reading `collection_totals` fails
+- **WHEN** reading `collection_totals` fails, or `readTotals` returns `as_of` null
 - **THEN** the site answers 503 with `error: "unavailable"` and no rows, never zeros
+
+#### Scenario: Empty and stale rows
+- **WHEN** `hours` is empty, or a `collection_totals` row was written an hour ago
+- **THEN** the empty read answers 200 with `rows: []`, and the old row is returned with its own `as_of`
+
+#### Scenario: Malformed published total
+- **WHEN** the stored `totals` row holds a string for `pages_unread`
+- **THEN** `totals` answers 503, while a key missing from the row answers null
+
+#### Scenario: Cutting queue excludes files the desk will not offer
+- **WHEN** an approved collection has an uncut file with no readable page
+- **THEN** the `cutting` row does not count it in `waiting` and counts it in `not_cuttable`
 
 #### Scenario: Line stop at the limit
 - **WHEN** an open collection has 174 lines waiting for a person
@@ -48,9 +68,13 @@ into `503 unavailable`.
 - **WHEN** Mission control reads `collections` and follows `next` until it is null
 - **THEN** the sums of `pages`, `held` and `pages_in_cut_files` over the sweep equal the counts in `units` for each approved, open and paused collection
 
+#### Scenario: Collection only in a later slice
+- **WHEN** a collection's units all sort after the first slice, or it has files and no units
+- **THEN** the first call still returns its row with `state`, `files`, `files_cut`, `files_eligible` and `cut_by_day` and zero slice counts, and later slices return it with those fields null
+
 ### Requirement: Bounded reads
 Each call SHALL be read-only, return at most 5,000 rows by a server constant, accept no caller limit, and read at most 50,000
-rows within 1 s as measured on staging.
+rows within 1 s, both as projected from table sizes at 153,487 units and 11,141 files and as measured on staging.
 
 #### Scenario: Caller limit
 - **WHEN** a request adds `limit=100000`
