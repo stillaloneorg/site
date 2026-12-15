@@ -217,7 +217,7 @@ function BentwatersWoodbridge({ c, pages, state, original, english, audit, compa
         : <button type="button" disabled>{view[0].toUpperCase() + view.slice(1)}</button>)}</nav>}
         <label class="switch"><input type="checkbox" id="rawSw" disabled={!published} /><span class="tr" aria-hidden="true" />Show marks as written</label>
         <div class="find" role="search"><input id="findIn" type="search" placeholder="Find a word" aria-label="Find a word in this document" disabled={!published} autocomplete="off" />
-          <span class="find-n" id="findN" role="status" /></div></div>
+          <span class="find-n" id="findN" role="status" /></div><button class="phone-scan-open" id="openScan" type="button" hidden>Scan of the page you are reading</button></div>
       {published && (original ? <Reader original={original} english={english} audit={audit} comparisons={comparisons} language={language} mode={mode} /> : <p class="text-gap">{documentWords.copyUnavailable}</p>)}
       <details class="src acc" id="src" open><summary><h2>Source</h2><span aria-hidden="true">⌄</span></summary><div class="src-body"><dl class="kv">
         <dt>Holder</dt><dd>{source.holder}</dd><dt>Holder's reference</dt><dd class="mono">{source.file}</dd>
@@ -337,11 +337,11 @@ export async function archiveDocument(c: Context<AccountEnv>) {
     } };
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }} description={description.summary || title} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v3/archive.css" /><script defer src="/assets/archive/v1/document.js" />
+    <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><script defer src="/assets/archive/v1/document.js" />
     <div class="archive-page document-page"><header class="dhead wrap"><nav class="crumbs" aria-label="Breadcrumb">{crumbs.map((crumb, i) => <>
       {i > 0 && <span aria-hidden="true">›</span>}{"path" in crumb
         ? <a href={crumb.path}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</>)}</nav>
-      <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={description.title ? "en" : language}>{title}</h1>{description.printed_title && <p class="h1-en">Original title: <span lang={language}>{description.printed_title}</span></p>}
+      <div class="dh-grid"><div class="dh-title"><h1 id="docTitle" lang={description.title ? "en" : language}>{title.split("/").map((part, i) => <>{i > 0 && <>/<wbr /></>}{part}</>)}</h1>{description.printed_title && <p class="h1-en">Original title: <span lang={language}>{description.printed_title}</span></p>}
         <div class="facts"><span class="mono">{[description.date, description.issuer, metadata.holder, `${count(pages.length)} ${pages.length === 1 ? "page" : "pages"}`,
           languageName(language), state.shown ? null : "text only"].filter(Boolean).join(" · ")}</span>
           {state.chip && <span class={"st " + chipClass(state, published)}>{chipClass(state, published) !== "st-fin" && <i aria-hidden="true" />}{state.chip}</span>}
@@ -361,7 +361,7 @@ export async function archiveDocument(c: Context<AccountEnv>) {
           <ProofDetails event={event} proof={proof} pages={pages} copy={copy} repository={repository} document={document} /></div></div></details></div>}
       <BentwatersWoodbridge c={c} pages={pages} state={state} original={original} english={english} audit={audit} comparisons={comparisons} language={language} mode={mode}
         source={{ ...metadata, size, file: last(file) }} />
-      <button class="phone-scan-open" id="openScan" type="button" hidden>Scan of the page you are reading</button><div class="scan-backdrop" id="scanBackdrop" hidden />
+      <div class="scan-backdrop" id="scanBackdrop" hidden />
       <section class="band disc"><div class="wrap"><h2>Discussion</h2><p>Discussions coming soon!</p></div></section>
       <section class="band document-privacy"><div class="wrap"><PrivacyNotice /></div></section>
     </div></Shell>}`);

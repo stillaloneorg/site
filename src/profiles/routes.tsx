@@ -49,7 +49,7 @@ export async function publicProfile(c: Context<AccountEnv, "/:handle">) {
   const user = c.var.person;
   const html = (<Shell title={profileName(person) + " (@" + person.handle + ")"} theme={cookieTheme(c)}
     user={user && { handle: "@" + user.handle, points: user.points }}>
-    <link rel="stylesheet" href="/assets/profiles/v1/profiles.css" />
+    <link rel="stylesheet" href="/assets/profiles/v2/profiles.css" />
     <ProfilePage values={values} />
   </Shell>).toString();
   return c.html("<!doctype html>" + html);

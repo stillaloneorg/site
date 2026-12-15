@@ -194,3 +194,15 @@ export function PracticePage({ line = 1, whole = false }: { line?: 1 | 2 | 3; wh
 export function PracticeCrop({ line }: { line: 1 | 2 | 3 }) {
   return raw(crops[line - 1]);
 }
+
+/** The Science slots of Home and Work show these while no contest exists; a contest's own cards replace them. */
+export const preparingScience = [
+  ["Solar images", "Checking solar event images against NASA's event catalogue."],
+  ["Ships' logbooks", "Reading old weather entries against existing transcriptions."],
+  ["Detector contests", "Telling lens flares, birds, drones and balloons from unknowns."],
+] as const;
+
+export function PreparingCards() {
+  return <>{preparingScience.map(([title, line]) => <article class="card card-open"><div class="card-body"><p class="card-src">In preparation</p>
+    <h4 class="card-name">{title}</h4><p class="card-src">{line}</p></div></article>)}</>;
+}

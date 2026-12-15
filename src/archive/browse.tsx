@@ -492,7 +492,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
     description={description}
     canonical={url.origin + "/archive"} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v3/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page"><svg class="drawing-defs" aria-hidden="true">{raw(illustrationDefs)}</svg>
       <section class="pg wrap" aria-labelledby="pgH"><div class="pg-band"><div class="pg-title"><h1 id="pgH">Archive</h1>
         <p class="lead">Government files on unidentified things in the sky, from {countryCount} countries and international bodies.{" "}

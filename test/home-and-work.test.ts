@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { app } from "../src/index";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import { SupportBlock } from "../src/home/page";
+import { preparingScience } from "../src/home/art";
 import homeCssV1 from "../public/assets/home/v1/home.css?raw";
 import homeCssV2 from "../public/assets/home/v2/home.css?raw";
 import homeCssV3 from "../public/assets/home/v3/home.css?raw";
@@ -938,7 +939,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v4/home.css", "../public/assets/home/v3/work.css",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -1013,6 +1014,8 @@ async function homeSection(html: string, title: string) {
   expect(found.length, title).toBeGreaterThan(0);
   return found[0];
 }
+const preparingTitles = preparingScience.map(([title]) => title);
+const preparingCards = preparingScience.map(([title, line]) => `In preparation ${title} ${line}`).join(" ");
 async function getHome(bindings = testEnv(), cookie?: string, origin = homeOrigin) {
   const response = await app.request(origin + "/", cookie ? { headers: { Cookie: cookie } } : undefined, bindings);
   expect(response.status).toBe(200);
@@ -1278,17 +1281,23 @@ describe("Home words and shipped slots", () => {
 
   it("Every later-row Home slot keeps its heading and unavailable words", async () => {
     const { html } = await getHome();
-    expect((await homeBox(html, ".ticket", "Next sky job")).text).toBe("Next sky job Not available yet");
-    expect((await homeReadout(html, "Sky candidates checked")).text).toBe("Sky candidates checked Not available yet");
+    // No contest exists: the sky slots say they are in preparation instead of a bare gap.
+    expect((await homeBox(html, ".ticket", "Next sky job")).text).toBe("Next sky job Sky checks are in preparation.");
+    expect((await homeReadout(html, "Sky candidates checked")).text).toBe("Sky candidates checked In preparation.");
     expect(await homeElements((await homeReadout(html, "Sky candidates checked")).html, "svg")).toHaveLength(0);
     const science = await homeOne(html, "#shelfSci");
-    expect(science.text).toBe("Science Not available yet");
+    // No contest exists: the three science projects in preparation stand in the Science slots.
+    // No totals are published, so the open count is unknown and the shelf does not claim none is open.
+    expect(science.text).toBe(`Science ${preparingCards} Not available yet`);
+    await homePublication({ science_open: 0 });
+    expect((await homeOne((await getHome()).html, "#shelfSci")).text).toBe(`Science ${preparingCards} No science project is open yet.`);
+    expect((await homeElements(science.html, ".card-name")).map(title => title.text)).toEqual(preparingTitles);
     expect(await homeElements(science.html, ".shelf-ico svg, .shelf-plank")).toHaveLength(2);
     for (const [name, caption] of [["Documents", "From a scan to checked, searchable text."],
       ["Science", "From a frame to a public list of checks."]]) {
       const figures = await homeElements((await homeSection(html, "Before and after.")).html, "figure");
       const figure = figures.find(f => f.text.includes(caption));
-      expect(figure?.text).toBe(`Not available yet ${name} ${caption}`);
+      expect(figure?.text).toBe(`${name === "Science" ? "In preparation: the first science project." : "Not available yet"} ${name} ${caption}`);
     }
     for (const [number, title] of [["03", "Translated and tagged."], ["04", "Public, line by line."]]) {
       const step = await homeBox(html, ".step", number);
@@ -1296,7 +1305,7 @@ describe("Home words and shipped slots", () => {
       expect(await homeElements(step.html, ".step-ico svg")).toHaveLength(1);
     }
     const table = await homeOne(html, "main table");
-    expect(table.text).toContain("Science Not available yet");
+    expect(table.text).toContain("Science " + preparingScience.map(([title, line]) => `${title} ${line} In preparation`).join(" "));
     const explanation = await homeBox(html, "figure", "Every candidate so far has an ordinary explanation.");
     expect(explanation.text).toBe("Every candidate so far has an ordinary explanation. Checked sky candidates, by explanation Not available yet");
     expect((await homeBox(html, ".tracks-lead li", "Side track")).text).toBe("Side track Not available yet");
@@ -1606,7 +1615,7 @@ describe("Home published figures", () => {
       if (mode === "stale") await homeCollectionCounts("fresh-records", {}, at - 901);
       const bindings = mode === "failed" ? { ...testEnv(), DB: homeFailingDb(/\bFROM\s+collection_totals\b/i) } : testEnv();
       const { html } = await getHome(bindings);
-      const card = await homeOne(html, ".card-open");
+      const card = await homeOne(html, "#shelfDocs .card-open");
       expect((await homeOne(card.html, ".card-live")).text).toContain(gap);
       expect(card.text).not.toContain("text only");
       expect(card.text).not.toContain("0 lines");
@@ -1656,8 +1665,9 @@ describe("Home published figures", () => {
     for (let h = 23; h > 0; h--) await homeHour(hour - h * 3600);
     await clearHome();
     const full = await homeSection((await getHome()).html, "The last 24 hours");
-    expect(full.text).toContain("Agents' pages");
-    expect(full.text).toContain("People's decisions");
+    // A full day of zero hours has no bars, so the series labels stay out of the empty plot.
+    expect(full.text).not.toContain("Agents' pages");
+    expect(full.text).not.toContain("People's decisions");
     expect(full.html.toLowerCase()).not.toContain("sky checks");
   });
 
@@ -1785,12 +1795,12 @@ describe("Home document ticket", () => {
     const { ShelfIcon } = await import("../src/home/art");
     const paths = ShelfIcon({ kind: "documents" }).toString().match(/<path\b[^>]*\/>/g) ?? [];
     expect(paths.length).toBeGreaterThan(0);
-    for (const placement of [(await homeTicket(html)).html, (await homeOne(html, ".card-open")).html]) {
+    for (const placement of [(await homeTicket(html)).html, (await homeOne(html, "#shelfDocs .card-open")).html]) {
       for (const path of paths) expect(placement).toContain(path);
       expect(placement).toContain('fill="var(--pic-bg)"');
       expect(placement).not.toContain("#art-");
     }
-    const card = await homeOne(html, ".card-open");
+    const card = await homeOne(html, "#shelfDocs .card-open");
     expect(card.text).toContain("Later archive Fixture Archive · 23 folders");
     expect(card.text).toContain("1 line waiting 1 page to read");
     expect((await homeOne(card.html, 'a[href]')).attrs.href).toBe("/work?open=later-archive#r-later-archive");
@@ -2279,7 +2289,7 @@ describe("Home Copy, film and resource contracts", () => {
   it("Copy reserves its width without script and leaves the command selectable", async () => {
     const { html } = await getHome();
     const button = await homeOne(html, "[data-copy-line]");
-    const css = homeSources["../public/assets/home/v3/home.css"];
+    const css = homeSources["../public/assets/home/v4/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const buttonRules = rules.filter(rule => /\.connect|\[data-copy-line\]/.test(rule.head));
@@ -2310,7 +2320,7 @@ describe("Home Copy, film and resource contracts", () => {
 
   it("Copy with reduced motion", async () => {
     const { html } = await getHome();
-    const css = homeSources["../public/assets/home/v3/home.css"];
+    const css = homeSources["../public/assets/home/v4/home.css"];
     expect(css).toBeTruthy();
     const rules = homeCssRules(css);
     const matching = rules.filter(rule => rule.head.includes("mcminnville-flyby"));
@@ -2409,7 +2419,7 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v5/tokens.css", "/assets/v3/site.css", "/assets/home/v1/art.css", "/assets/home/v3/home.css",
+        "/assets/v5/tokens.css", "/assets/v4/site.css", "/assets/home/v1/art.css", "/assets/home/v4/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
@@ -2656,7 +2666,7 @@ describe("Home fills without a deploy", () => {
     html = (await getHome()).html;
     expect((await homeOne(html, ".proof-text")).text).toContain("agent of @fresh_reader · 1 page read");
     expect((await homeTicket(html)).text).toContain("1 page · Spanish");
-    expect((await homeOne(html, ".card-open")).text).toContain("Fresh records");
+    expect((await homeOne(html, "#shelfDocs .card-open")).text).toContain("Fresh records");
     expect((await homeSection(html, "The last 24 hours")).text).toContain("Nothing accepted yet.");
     await homeReading("first-live", { person: "second", role: "b", accepted: true });
     const firstEvent = await db.prepare("SELECT reading_a FROM units WHERE id = 'first-live'").first<number>("reading_a");
@@ -2716,8 +2726,8 @@ describe("Home fills without a deploy", () => {
     await homeCollectionCounts("tie-z");
     await homePublication({ collections_open: 3 });
     const { html } = await getHome();
-    const cards = await homeElements(html, ".card-open");
-    expect((await homeElements(html, ".card-name")).map(el => el.text)).toEqual(["Earlier A", "Later B", "Tie Z"]);
+    const cards = await homeElements(html, "#shelfDocs .card-open");
+    expect((await homeElements(html, "#shelfDocs .card-name")).map(el => el.text)).toEqual(["Earlier A", "Later B", "Tie Z"]);
     expect(cards[0].text).not.toContain("new");
     expect(cards[1].text).toContain("new");
     await db.prepare(`UPDATE projects SET data = json_remove(data, '$.unit_total', '$.holder_units') WHERE id = 'later-b'`).run();
@@ -2909,7 +2919,13 @@ describe("Work shell and shipped state", () => {
     expect((await homeOne(science.html, "h2")).text).toBe("Science");
     expect(await homeElements(science.html, ".shelf-ico svg")).toHaveLength(1);
     // Row 32's scenario "No contest open" sets these words and the 0 count after a successful empty contest read.
-    expect((await homeOne(science.html, "#bandSci")).text).toBe("No detector contests are open yet.");
+    // With no contest at all, the three projects in preparation take the band's place.
+    expect((await homeOne(science.html, "#bandSci")).text).toBe(preparingCards);
+    expect((await homeElements(science.html, "#bandSci .card-name")).map(title => title.text)).toEqual(preparingTitles);
+    // The published count says one science project is open, so the page does not claim none is.
+    expect(science.text).not.toContain("No science project is open yet.");
+    await homePublication({ science_open: 0 });
+    expect((await homeOne((await getWork()).html, "#colSci")).text).toContain("No science project is open yet.");
     expect(await homeElements(science.html, ".spk, #bdSci")).toHaveLength(0);
     expect((await homeOne(science.html, ".th .sub")).text).toBe("0 open");
     expect((await homeOne(html, "#segSci")).text).toBe("Science 0 open");
@@ -2918,7 +2934,7 @@ describe("Work shell and shipped state", () => {
     expect(html).not.toContain("Who fills what");
     expect(html).not.toContain("Row 23 alone");
     expect(html).not.toContain("Mockup");
-    const rules = homeCssRules(homeSources["../public/assets/home/v2/work.css"]);
+    const rules = homeCssRules(homeSources["../public/assets/home/v3/work.css"]);
     const bandRules = rules.filter(rule => /#bandSci|\.sband/.test(rule.head));
     expect(bandRules.some(rule => !rule.parents.length && /(?:^|;)\s*(?:min-)?height\s*:\s*176px/.test(rule.body))).toBe(true);
     expect(bandRules.some(rule => rule.parents.some(parent => /max-width\s*:\s*820px/.test(parent))
@@ -3773,14 +3789,14 @@ describe("Work HTTP and asset contracts", () => {
       for (const url of urls) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v2/work.css", "/assets/home/v1/art.css"]));
+    expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v3/work.css", "/assets/home/v1/art.css"]));
     const scripts = await homeElements(html, "script[src]");
     expect(scripts.map(el => el.attrs.src).sort()).toEqual([
       "/assets/home/v3/work.js", "/assets/static-pages/v2/pages.js",
     ]);
     for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
     expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
-    for (const path of ["../public/assets/home/v2/work.css", "../public/assets/home/v3/work.js",
+    for (const path of ["../public/assets/home/v3/work.css", "../public/assets/home/v3/work.js",
       "../public/assets/static-pages/v2/pages.js", "../public/assets/home/v1/art.css"]) {
       expect(homeSources[path], path).toBeTypeOf("string");
       expect(homeSources[path].length, path).toBeGreaterThan(0);
@@ -3789,7 +3805,7 @@ describe("Work HTTP and asset contracts", () => {
 
   it("Work's own CSS and rendered paints use tokens and reserve copy controls without script", async () => {
     const { html } = await getWork();
-    const css = homeSources["../public/assets/home/v2/work.css"];
+    const css = homeSources["../public/assets/home/v3/work.css"];
     expect(css).toBeTypeOf("string");
     for (const source of [css, homeSources["../public/assets/home/v1/art.css"]]) {
       const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -3844,8 +3860,8 @@ describe("Home look", () => {
       return ["position:absolute", "width:1px", "height:1px", "overflow:hidden", "clip:rect(0,0,0,0)"]
         .every(value => declarations.split(";").includes(value));
     };
-    expect(hasHiddenUtility(homeSources["../public/assets/home/v3/home.css"])).toBe(true);
-    const workCss = homeSources["../public/assets/home/v2/work.css"] ?? "";
+    expect(hasHiddenUtility(homeSources["../public/assets/home/v4/home.css"])).toBe(true);
+    const workCss = homeSources["../public/assets/home/v3/work.css"] ?? "";
     const { html } = await getWork();
     const linkedHome = await homeElements(html, 'link[rel~="stylesheet"][href="/assets/home/v1/home.css"]');
     expect(hasHiddenUtility(workCss) || linkedHome.length === 1).toBe(true);
@@ -3921,9 +3937,10 @@ describe("Practice server screens", () => {
       expect((await homeOne(html, selector)).attrs, selector).toHaveProperty("hidden");
   });
 
-  it("Practice renders the drawn Review heading, keys, bar and shortcuts without a current menu item", async () => {
+  it("Practice renders the drawn Practice heading, keys, bar and shortcuts without a current menu item", async () => {
     const { html } = await getPractice();
-    expect((await homeOne(html, "main h1")).text).toBe("Review");
+    expect(html).toContain("<title>Practice · Still Alone</title>");
+    expect((await homeOne(html, "main h1")).text).toBe("Practice");
     expect((await homeOne(html, ".rv-sub")).text).toBe("Where a person decides what the agents could not settle.");
     expect((await homeElements(html, ".st-left .keys dd")).map(el => el.text))
       .toEqual(["Reading A or B", "Neither", "Can't read it", "Skip", "Zoom the scan"]);

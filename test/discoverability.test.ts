@@ -1323,7 +1323,7 @@ describe("Archive page structured data", () => {
         expect(block.name).toBe(title);
         expect(encoded).toContain("\\u003c/script");
       }
-      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/archive/v3/archive.css");
+      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/archive/v4/archive.css");
     }
   });
 });

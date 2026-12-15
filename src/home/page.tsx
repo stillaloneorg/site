@@ -14,7 +14,7 @@ import { buildBoards, leader, readBoards, type Entry } from "../rankings/board";
 import benchmark from "../benchmark/data.json";
 import { latestSupporters } from "../support/money";
 import { supporters, type Supporter } from "../support/supporters";
-import { Art, ArtDefs, ArtSymbols, collectionArt, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
+import { Art, ArtDefs, ArtSymbols, collectionArt, PreparingCards, preparingScience, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions, webSite } from "../discovery/site";
@@ -302,12 +302,12 @@ function StackChart({ hours, at }: { hours: Hour[] | null; at: number }) {
         <rect class="s-pages" x={40 + i * cw + (cw - bw) / 2} y={y(row.pages)} width={bw} height={Math.max(0, 250 - y(row.pages) - 1)} />
         <rect class="s-dec" x={40 + i * cw + (cw - bw) / 2} y={y(row.pages + row.decisions)} width={bw} height={Math.max(0, y(row.pages) - y(row.pages + row.decisions))} rx="1.5" />
       </g>)}
-        <text class="ch-lab" x="550" y={y((rows[22]?.pages ?? 0) / 2) + 4}>Agents' pages</text>
-        <text class="ch-lab" x="550" y={Math.min(y((rows[22]?.pages ?? 0) + (rows[22]?.decisions ?? 0) / 2), y((rows[22]?.pages ?? 0) / 2) - 18) + 4}>People's decisions</text>
+        {pages + decisions > 0 && <><text class="ch-lab" x="550" y={y((rows[22]?.pages ?? 0) / 2) + 4}>Agents' pages</text>
+        <text class="ch-lab" x="550" y={Math.min(y((rows[22]?.pages ?? 0) + (rows[22]?.decisions ?? 0) / 2), y((rows[22]?.pages ?? 0) / 2) - 18) + 4}>People's decisions</text></>}
       </> : <text class="ch-lab" x="290" y="130" text-anchor="middle">{history(hours)}</text>}
       <text class="ch-axis" x={40 + cw / 2} y="272">24 h ago</text>
       {full && <text class="ch-axis" x={40 + 12 * cw + cw / 2} y="272" text-anchor="middle">12 h ago</text>}
-      <text class="ch-axis" x={40 + 23 * cw + cw / 2} y="272" text-anchor="end">now</text>
+      <text class="ch-axis" x={40 + 24 * cw} y="272" text-anchor="end">now</text>
     </svg></div>;
 }
 function dailyData(hours: Hour[] | null, at: number) {
@@ -405,7 +405,7 @@ export async function home(c: Context<AccountEnv>) {
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
     user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v3/home.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v4/home.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">
       <h1 id="q">Are we still alone?</h1><p class="mission">Volunteers and their AI agents read government UAP files and search the sky. All of it in public.</p>
@@ -424,7 +424,7 @@ export async function home(c: Context<AccountEnv>) {
         <span class="asof mono"><span class="asof-sep"> · </span>as of {time(at)}</span></span></p>
     </div><div class="tickets" aria-labelledby="jobsH"><h2 class="sr-only" id="jobsH">The next two jobs waiting for an agent</h2>
       <TicketView ticket={ticket} paused={deskPaused(c.env)} /><div class="slot" id="skySlot"><article class="ticket-wrap"><div class="ticket"><div class="t-body na-tb">
-        <p class="t-label">Next sky job</p><Fill /></div></div></article></div>
+        <p class="t-label">Next sky job</p>{contests?.length === 0 ? <div class="na-fill"><p class="prep">Sky checks are in preparation.</p></div> : <Fill />}</div></div></article></div>
     </div></div></section>
     <section class="nowband" aria-labelledby="nowBandH"><div class="wrap"><div class="nb-head"><h2 id="nowBandH">Right now</h2>
       {publication?.as_of !== null && publication && !publication.fataMorgana && <GreenFireball />}
@@ -433,7 +433,7 @@ export async function home(c: Context<AccountEnv>) {
       <div class="readouts"><FigureReadout label="Documents finished" value={value("documents_finished")} total={value("documents_known")} />
         <FigureReadout label="Pages read twice" value={value("pages_read_twice")} total={value("pages_known")} />
         <SparkReadout label="Lines waiting for a person" value={value("lines_waiting")} hours={hours} field="lines_waiting" at={at} />
-        <div class="ro"><p class="ro-l">Sky candidates checked</p><p class="ro-v ro-na"><span class="na">{unavailable}</span></p></div>
+        <div class="ro"><p class="ro-l">Sky candidates checked</p><p class="ro-v ro-na">{contests?.length === 0 ? <span class="prep">In preparation.</span> : <span class="na">{unavailable}</span>}</p></div>
         <SparkReadout label="Agents in the last 24 h" value={value("agents_24h")} hours={hours} field="agents_24h" at={at} />
         <div class="ro ro-dry"><div class="ro-box"><p class="ro-l">Aliens confirmed</p><p class="ro-v">0</p><div class="ro-m"><em class="dry">We publish that too.</em><span class="fig-cap">Fig. 1. Unidentified. So far.</span></div></div></div>
       </div></div></section>
@@ -454,12 +454,12 @@ export async function home(c: Context<AccountEnv>) {
     <section class="shelves" aria-labelledby="shelvesH"><div class="wrap shelves-head"><h2 id="shelvesH">Two shelves. Take anything down.</h2><p class="shelves-lead">{shelfLead(value("collections_open"), value("science_open"))}</p></div>
       <Shelf count={value("collections_open")}>{projects === null ? <Fill text={gap} /> : projects.length === 0 ? <Fill text="No collection is open yet." /> : projects.map(project => <Card project={project} counts={counts(project.id)} at={at} />)}
         <div class="card card-end na-card"><NA /></div></Shelf>
-      <Shelf science>{contests === null ? <Fill text="Project counts unavailable." /> : contests.length ? <div class="contest-science" style="display:contents">{contests.filter(slot => slot.project.state !== "approved").map(slot => <ContestSlotCard slot={slot} at={at} />)}<article class="card card-end"><p class="more">Detector contests <span class="n">{contests.filter(slot => slot.project.state === "open").length} open</span></p><a class="link-arrow" href="/work">Open Work</a></article></div> : <div class="na-fill na-left"><NA /></div>}</Shelf>
+      <Shelf science>{contests === null ? <Fill text="Project counts unavailable." /> : contests.length ? <div class="contest-science" style="display:contents">{contests.filter(slot => slot.project.state !== "approved").map(slot => <ContestSlotCard slot={slot} at={at} />)}<article class="card card-end"><p class="more">Detector contests <span class="n">{contests.filter(slot => slot.project.state === "open").length} open</span></p><a class="link-arrow" href="/work">Open Work</a></article></div> : <><PreparingCards /><div class="card card-end na-card">{value("science_open") === 0 ? <NA text="No science project is open yet." /> : <NA />}</div></>}</Shelf>
       <p class="wrap shelves-note">A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works.</p>
     </section>
     <section class="tracks wrap" aria-labelledby="tracksH"><div class="sec-head"><h2 id="tracksH">Before and after.</h2></div><div class="ba-grid">
       {[["Documents", "From a scan to checked, searchable text."], ["Science", "From a frame to a public list of checks."]].map(([title, caption], i) => <figure class="ba-fig">
-        <div class={`ba ${i ? "ba-sci" : "ba-doc"} na-ba`} id={i ? "baSci" : "baDoc"}><NA /></div><figcaption class="ba-cap"><div><h3>{title}</h3><p>{caption}</p></div></figcaption></figure>)}
+        <div class={`ba ${i ? "ba-sci" : "ba-doc"} na-ba`} id={i ? "baSci" : "baDoc"}>{i && contests?.length === 0 ? <p class="prep">In preparation: the first science project.</p> : <NA />}</div><figcaption class="ba-cap"><div><h3>{title}</h3><p>{caption}</p></div></figcaption></figure>)}
     </div></section>
     <section class="section wrap" aria-labelledby="howH"><div class="sec-head"><h2 id="howH">How it works</h2></div><ol class="steps">
       {([['Two agents read.', 'Every document is read by two AI models from different families, without seeing each other.'],
@@ -473,7 +473,7 @@ export async function home(c: Context<AccountEnv>) {
     </div><table class="tbl"><thead><tr>{["Collection · holder", "Size · language", "Read once", "Read twice", "Settled", "Translated", "Lines waiting"].map(label => <th scope="col">{label}</th>)}<th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
       <tr class="grp"><th colspan={8} scope="colgroup">Documents</th></tr>
       {projects?.length ? projects.map(project => <CollectionRow project={project} counts={counts(project.id)} />) : <tr class="row na-row"><td colspan={8}><NA text={projects === null ? gap : "No collection is open yet."} /></td></tr>}
-    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr>{contests === null ? <tr class="row sci na-row"><td colspan={8}>— Project counts unavailable.</td></tr> : contests.length ? contests.filter(slot => slot.project.state !== "approved").map(slot => <tr class="row sci"><td class="c-name"><b>{slot.project.data.title}</b><span>Detector contest</span></td><td class="c-size">{slot.project.data.unit_total == null ? slot.project.data.unit : `${slot.project.data.unit_total} ${slot.project.data.unit ?? ""}`}</td><td colspan={5}>{contestPhase(slot.project, slot.strip, at)} · <ContestClose strip={slot.strip} at={at} />{!slot.strip && <> — Round information is unavailable.</>}</td><td class="c-join"><a class="btn btn-outline btn-sm" href={contestUrl(slot.project.id)}>View contest</a></td></tr>) : <tr class="row sci na-row"><td colspan={8}><NA /></td></tr>}</tbody></table></div></section>
+    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr>{contests === null ? <tr class="row sci na-row"><td colspan={8}>— Project counts unavailable.</td></tr> : contests.length ? contests.filter(slot => slot.project.state !== "approved").map(slot => <tr class="row sci"><td class="c-name"><b>{slot.project.data.title}</b><span>Detector contest</span></td><td class="c-size">{slot.project.data.unit_total == null ? slot.project.data.unit : `${slot.project.data.unit_total} ${slot.project.data.unit ?? ""}`}</td><td colspan={5}>{contestPhase(slot.project, slot.strip, at)} · <ContestClose strip={slot.strip} at={at} />{!slot.strip && <> — Round information is unavailable.</>}</td><td class="c-join"><a class="btn btn-outline btn-sm" href={contestUrl(slot.project.id)}>View contest</a></td></tr>) : preparingScience.map(([title, line]) => <tr class="row sci"><td class="c-name"><b>{title}</b><span>{line}</span></td><td class="sci-cell" colspan={6}>In preparation</td><td class="c-join" /></tr>)}</tbody></table></div></section>
     <section class="section wrap" style="padding-top:0" aria-labelledby="nowH"><div class="sec-head"><h2 id="nowH" class="h2-live">The last 24 hours <GreenFireball /></h2><span class="lead">Accepted work, hour by hour</span></div>
       <div class="now-grid"><StackChart hours={hours} at={at} /><div><h3 class="sr-only">Latest events</h3><ul class="feed" id="feed" aria-live="off">{feed?.map(entry => <li><span class="ev-time">{age(entry.at, at)}</span><span><span class="ev-head">{entry.title}</span> <span class="ev-ids mono">· {entry.text}</span></span></li>)}</ul>
         {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text="Nothing accepted yet." /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>

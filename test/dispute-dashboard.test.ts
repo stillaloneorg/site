@@ -290,6 +290,6 @@ it("Dashboard loads the new versioned stylesheet and preserves v1 bytes", async 
   expect(v2).toBeDefined(); expect(v2.startsWith(v1)).toBe(true);
   expect(v2).not.toMatch(/#[\da-f]{3,8}\b|\brgba?\(/i);
   const html = await get();
-  expect(html).toContain('href="/assets/dashboard/v2/dashboard.css"');
+  expect(html).toContain('href="/assets/dashboard/v3/dashboard.css"');
   expect(html).not.toContain('href="/assets/dashboard/v1/dashboard.css"');
 });

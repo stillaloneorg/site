@@ -689,14 +689,14 @@ describe("document descriptions: pages", () => {
     expect(html).toContain('<meta name="description" content="' + summary + '"');
     expect(html).toContain('<p class="document-summary">' + summary + '</p>');
     expect(html).toContain('<p class="addr-note">Summary written by an agent.</p>');
-    expect(html).toContain('href="/assets/archive/v3/archive.css"');
+    expect(html).toContain('href="/assets/archive/v4/archive.css"');
     expect(plain(html)).toContain("Summary written by an agent.");
     expect(structured(html)).toMatchObject({ name: title, description: summary, mainEntity: { name: title, alternateName: printed, description: summary, dateCreated: facts.doc_date } });
   });
 
   it("A document without a description is unchanged", async () => {
     await published(null); const html = await get();
-    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>');
+    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document.replaceAll("/", "/<wbr/>") + '</h1>');
     expect(html).toContain('<meta name="description" content="' + document + '"');
     expect(html).not.toContain("Original title:"); expect(html).not.toContain("Summary written");
     expect(html).not.toContain("Summary built"); expect(structured(html).mainEntity).not.toHaveProperty("alternateName");
@@ -757,7 +757,7 @@ describe("document descriptions: pages", () => {
     await published();
     await db.prepare('UPDATE copies SET "commit" = ? WHERE document = ?').bind("b".repeat(40), document).run();
     const html = await get();
-    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document + '</h1>');
+    expect(html).toContain('<h1 id="docTitle" lang="pt">' + document.replaceAll("/", "/<wbr/>") + '</h1>');
     expect(html).toContain('<meta name="description" content="' + document + '"');
     for (const value of [title, printed, summary, factsSentence, asPrinted.issuer, asPrinted.place, facts.named_case]) expect(html).not.toContain(value);
     expect(structured(html).mainEntity).not.toHaveProperty("alternateName");

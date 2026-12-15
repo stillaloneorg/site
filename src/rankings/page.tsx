@@ -337,7 +337,7 @@ export async function rankingsPage(c: Context) {
   };
   return c.render(<Shell title="Rankings" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)} current="Rankings"
     user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/rankings/v2/rankings.css" />
+    <link rel="stylesheet" href="/assets/rankings/v3/rankings.css" />
     <div class="wrap rk-page">
       <div class="rk-head">
         <h1>Rankings</h1>

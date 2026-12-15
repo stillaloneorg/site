@@ -97,7 +97,7 @@ function render(c: Context<AccountEnv>, title: string, description: string, cano
   return c.html(html`<!DOCTYPE html>${<Shell title={title} current="Sightings" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
     description={description} canonical={canonical} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v3/archive.css" /><link rel="stylesheet" href="/assets/sightings/v2/sightings.css" />
+    <link rel="stylesheet" href="/assets/archive/v4/archive.css" /><link rel="stylesheet" href="/assets/sightings/v2/sightings.css" />
     <div class="archive-page">{content}</div></Shell>}`);
 }
 
@@ -190,7 +190,7 @@ export async function sightingsHub(c: Context<AccountEnv>) {
   const section = (id: string, heading: string, content: Child, extra = "") => <section class={"rr wrap" + extra} aria-labelledby={id}><div class="rr-head"><h2 id={id}>{heading}</h2></div>{content}</section>;
   const undetermined = hub ? (JSON.parse(hub.header) as Header).undetermined ?? 0 : 0;
   const content = <><section class="pg wrap" aria-labelledby="pgH"><div class="pg-band"><div class="pg-title"><h1 id="pgH">{hubTitle}</h1><p class="lead">{lead}</p></div><div><p class="sg-uap">{uap}</p></div></div></section>
-    {!hub ? <p>No documents finished yet.</p> : <>
+    {!hub ? <div class="wrap"><p class="sg-none">No documents finished yet.</p></div> : <>
       {(countries.length > 0 || states.length > 0 || undetermined > 0) && section("hPlace", "By place", <>{chips(countries, "sg-chips")}
         {states.length > 0 && <section class="sg-sub"><h3>{us ? <a href={us.path}>United States</a> : "United States"}{us && <span class="mono">{number(us.documents)}</span>}</h3>{chips(states, "sg-chips")}</section>}
         {undetermined > 0 && <p class="sg-none">Location undetermined: {documents(undetermined)}</p>}</>, " sg-first")}

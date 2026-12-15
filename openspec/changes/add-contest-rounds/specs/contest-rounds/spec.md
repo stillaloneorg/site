@@ -204,8 +204,13 @@ The Candidates for checking section SHALL show the delivery file's program, publ
 ### Requirement: Home and Work show contests from the round files
 Once row 23 is on `main`, Home and Work SHALL show each open or paused contest in row 23's science slots with its title, phase, close and entry count from the mirror, and the expanded preview's top three from the round file's standings. A failed read SHALL show a gap in that slot, never 0, and SHALL leave the other slots unchanged.
 
+#### Scenario: No contest project yet
+- **GIVEN** no contest project exists
+- **WHEN** a visitor opens Work
+- **THEN** the Science column shows the science projects in preparation and "No science project is open yet.", and the open count is 0
+
 #### Scenario: No contest open
-- **GIVEN** no contest project is open
+- **GIVEN** contest projects exist and none is open
 - **WHEN** a visitor opens Work
 - **THEN** the Science column shows "No detector contests are open yet." and the open count is 0
 
