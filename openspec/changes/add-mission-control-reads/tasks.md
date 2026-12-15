@@ -17,7 +17,7 @@
 - [x] 3.4 Unknown query → 404; unknown parameter → 400.
 
 ## 4. Measure
-- [ ] 4.1 `docs/mission-control-reads-cost.md`: rows read per call as a formula of table sizes, evaluated at 153,487 units and 11,141 files (`queues`: the `totals` row and `projects`, independent of the backlog); a query over the bound is redesigned before shipping (`SLICE` lowered for `collections`). Then `wrangler d1 execute stillalone-staging --env staging --remote --json` and `EXPLAIN QUERY PLAN` for each query on staging, summing all statements of a call, the first and a continuation call of `collections` separately; each within 50,000 rows read and 1 s. Re-measure after rebasing, before Fred merges.
+- [x] 4.1 `docs/mission-control-reads-cost.md`: rows read per call as a formula of table sizes, evaluated at 153,487 units and 11,141 files (`queues`: the `totals` row and `projects`, independent of the backlog); a query over the bound is redesigned before shipping (`SLICE` lowered for `collections`). Then `wrangler d1 execute stillalone-staging --env staging --remote --json` and `EXPLAIN QUERY PLAN` for each query on staging, summing all statements of a call, the first and a continuation call of `collections` separately; each within 50,000 rows read and 1 s. Re-measure after rebasing, before Fred merges.
 
 ## 5. Docs
 - [x] 5.1 Invariant 6 in both instruction files: Workers Logs also exclude `/internal/*`. A "Where things live" row: Mission control reads → `src/mission-control/catalogue.ts`, `src/mission-control/reads.ts`, the first block of `src/index.tsx`.
