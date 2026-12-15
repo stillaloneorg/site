@@ -56,9 +56,9 @@ into `503 unavailable`.
 - **WHEN** the stored `totals` row holds a string for `pages_unread`
 - **THEN** `totals` answers 503, while a key missing from the row answers null
 
-#### Scenario: Cutting queue excludes files the desk will not offer
-- **WHEN** an approved collection has an uncut file with no readable page
-- **THEN** the `cutting` row does not count it in `waiting` and counts it in `not_cuttable`
+#### Scenario: Queue counts from the published totals
+- **WHEN** 128,000 pages are `read_once` and Mission control reads `queues`
+- **THEN** each queue's `waiting` equals its published total, `as_of` is `totals.as_of`, no `units` row is read, and no row carries an age bucket or an oldest wait
 
 #### Scenario: Line stop at the limit
 - **WHEN** an open collection has 174 lines waiting for a person
@@ -70,7 +70,11 @@ into `503 unavailable`.
 
 #### Scenario: Collection only in a later slice
 - **WHEN** a collection's units all sort after the first slice, or it has files and no units
-- **THEN** the first call still returns its row with `state`, `files`, `files_cut`, `files_eligible` and `cut_by_day` and zero slice counts, and later slices return it with those fields null
+- **THEN** the first call still returns its row with `state`, `files`, `files_cut` and `cut_by_day` and zero slice counts, and later slices return it with those fields null
+
+#### Scenario: Eligible files in v1
+- **WHEN** Mission control reads any slice of `collections`
+- **THEN** `files_eligible` is present and null on every row
 
 ### Requirement: Bounded reads
 Each call SHALL be read-only, return at most 5,000 rows by a server constant, accept no caller limit, and read at most 50,000

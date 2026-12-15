@@ -3,7 +3,8 @@
 Round 1 of review (Astra and Fable, 15 Dec 2026) narrowed the catalogue to v1 = `totals`, `collection-totals`, `hours`,
 `queues`, `collections`. `outcomes`, `page-notes`, `publication`, audience and jobs are deferred until their metrics and
 incremental semantics are settled. Round 2 (same reviewers) is applied below; where both proposed different fixes for the
-same point, Fable's was taken.
+same point, Fable's was taken. Round 3 (Astra) cut without adding indexes or migrations: `queues` serves only counts already
+in the published minute totals, and `files_eligible` is always null in v1 (both in § Later).
 
 ## Files
 - `src/mission-control/catalogue.ts`: one map from query name to its SQL or reader, its input rule and its declared output
@@ -11,11 +12,8 @@ same point, Fable's was taken.
   the output validator. No module per query.
 - `src/index.tsx`: the route is the first thing registered after `const app = new Hono(...)`, before `indexing`,
   `measurement`, `session` and every other middleware and route.
-- Reused, with two small exports added: `src/desk/totals.ts` exports the predicates its `counts` use for the shared queues
-  (below), and `counts` uses the exported strings, so they are shared rather than copied; `src/desk/cutting.ts` exports the
-  file predicate of `cuttingChoiceSql` as `cuttableFile(agent)`: with the choosing agent it is today's predicate unchanged
-  (used by `cuttingChoiceSql`); without one, its return check covers a return by any agent (used by the `cutting` queue). `readTotals`
-  gains an optional third argument `{ strict: true }`; without it, existing callers behave as today.
+- Reused: `readTotals` (`src/desk/totals.ts`) gains an optional third argument `{ strict: true }`; without it, existing
+  callers behave as today. No other module changes.
 
 ## Route and middleware order
 `app.route("/internal/mission-control", reads)` is mounted first. A sub-app mounted with `app.route` falls back to the
@@ -62,8 +60,8 @@ lease reference or an internal helper name.
 | `totals` | none | `readTotals(db, TOTALS_KEYS, { strict: true })` (`src/desk/totals.ts`), table `totals` | `key` (enum `TOTALS_KEYS`), `value` (int \| null) | as published by the minute job; `as_of` = `totals.as_of` | by key | 5 min |
 | `collection-totals` | none | `readCollectionTotals(db, at)` (`src/home/counts.ts`), table `collection_totals` | `collection` (id), `as_of` (int), `pages_known`, `pages_read_once`, `pages_read_twice`, `pages_settled`, `pages_to_read`, `pages_translated`, `lines_open`, `lines_waiting`, `pages_scan_shown`, `documents_known`, `documents_finished` (int), `second_claude`, `second_gpt`, `second_gemini`, `second_grok`, `second_muse`, `second_other` (int, from `second_by_family`); `oldest` omitted | pages, lines, documents; rows written every fifth minute | by collection | 5 min |
 | `hours` | none | `readHours(db, at, 744)` (`src/home/counts.ts`), table `hours` | `hour` (int, unix start), `pages`, `decisions` (int), `lines_waiting`, `agents_24h`, `snap_at` (int \| null); `ledger_id` omitted | the retained 31 days (≤ 744 rows); the caller replaces its copy by hour, since `recordHours()` updates earlier hours | by hour ascending | 30 min |
-| `queues` | none | `readTotals` (`pages_unread`), the predicates exported from `src/desk/totals.ts`, `hasPair` (`src/desk/settle.ts`), `cuttableFile` (`src/desk/cutting.ts`), `readable` and `firstReadLimit` (`src/desk/leases.ts`); tables `files`, `units`, `lines`, `english`, `flags`, `projects`, `leases`, `events` | `kind` (`queue`): `queue` (enum), `unit` (enum `files` \| `pages` \| `lines` \| `documents` \| `flags`), `waiting` (int), `not_cuttable` (int \| null), `lt_1h`, `h1_6`, `h6_24`, `d1_3`, `ge_3d` (int \| null), `oldest_wait_s` (int \| null); `kind` (`stop`): `collection` (id), `lines_waiting`, `limit`, `headroom` (int), `blocked` (0 \| 1) | age = `as_of` − origin, half-open buckets [0, 1 h), [1 h, 6 h), [6 h, 24 h), [1 d, 3 d), [3 d, ∞) | queues in the order below, then stops by collection | 5 min |
-| `collections` | `since` (opaque cursor, `^[A-Za-z0-9_-]{1,400}$`) | tables `projects` (`kind`, `state`), `files` (`collection`, `cut_at`), `units` (`collection`, `file`, `text_use`, `scan_use`, `holder_url`); `readable` (`src/desk/leases.ts`) | `collection` (id), `state` (enum `approved` \| `open` \| `paused` \| null), `files`, `files_cut`, `files_eligible` (int \| null), `cut_by_day` (28 ints \| null), `pages`, `held`, `pages_in_cut_files` (int) | files, pages; `cut_by_day` = files whose current `cut_at` falls on each of the last 28 São Paulo days (UTC−3), oldest first; a recut file counts on its latest cut day | by collection | 30 min |
+| `queues` | none | one `readTotals(db, undefined, { strict: true })` over the published row, table `totals`; `firstReadLimit` (`src/desk/leases.ts`); table `projects` (`kind`, `state`) for the open collections | `kind` (`queue`): `queue` (enum), `unit` (enum `pages` \| `lines` \| `documents` \| `flags`), `waiting` (int \| null); `kind` (`stop`): `collection` (id), `lines_waiting`, `limit`, `headroom` (int), `blocked` (0 \| 1) | counts as published by the minute job; `as_of` = `totals.as_of`; no ages | queues in the order below, then stops by collection | 5 min |
+| `collections` | `since` (opaque cursor, `^[A-Za-z0-9_-]{1,400}$`) | tables `projects` (`kind`, `state`), `files` (`collection`, `cut_at`), `units` (`collection`, `file`, `text_use`) | `collection` (id), `state` (enum `approved` \| `open` \| `paused` \| null), `files`, `files_cut` (int \| null), `files_eligible` (always null in v1), `cut_by_day` (28 ints \| null), `pages`, `held`, `pages_in_cut_files` (int) | files, pages; `cut_by_day` = files whose current `cut_at` falls on each of the last 28 São Paulo days (UTC−3), oldest first; a recut file counts on its latest cut day | by collection | 30 min |
 
 `TOTALS_KEYS` (defined in `src/mission-control/catalogue.ts`): `pages_known`, `pages_read_once`, `pages_read_twice`,
 `pages_unread`, `lines_waiting`, `lines_third_check`, `lines_settled_today`, `documents_known`, `documents_finished`,
@@ -80,58 +78,57 @@ lease reference or an internal helper name.
   is a successful read: `200` with `rows: []` and `as_of` = the request time. Otherwise `as_of` = the newest row's `as_of`
   (`collection-totals`) or the newest `hour` (`hours`). Stale rows stay visible with their own timestamps (`as_of` per
   collection row, `hour` per hour row); the site never filters by age, the panel judges staleness.
-- `queues` and `collections`: any failed statement answers 503. `as_of` = the request time (they read live tables).
+- `queues`: answers like `totals` (`as_of` null → 503; a failed `projects` read → 503); `as_of` = `totals.as_of`.
+- `collections`: any failed statement answers 503. `as_of` = the request time (it reads live tables).
 
 ### Queues
-Shared with a published figure (the predicate is exported from `src/desk/totals.ts` and used by both `counts` and this
-query, with the same outer filter `counts` applies: page not held, collection not `draft` or `approved`):
-- `first_reads` (pages): `waiting` = the published `pages_unread` read through `readTotals` (pages `not_started` or
-  `read_once`, `text_use = 'publish'`, `scan_use <> 'none'`, in open collections, uncut files included). The five buckets and
-  `oldest_wait_s` are null: the age of an unread page is its list-sync date, not a wait, and bucketing every unread page is
-  O(unread pages).
-- `second_reads` (pages): Σ of the published `second_waiting_<family>` predicates (`state = 'read_once'`) [origin
-  `units.a_at`].
-- `third_readings` (lines): the published `lines_third_check` predicate (open, `third IS NULL`, page not held, `hasPair`)
-  [`lines.opened_at`].
-- `people` (lines): the published `lines_waiting` predicate (open, `third IS NOT NULL`, page not held) [`lines.opened_at`].
-- `english` (documents): the published `english_waiting` predicate (`ready_at IS NULL`, no held page in the document)
-  [`english.opened_at`].
-- `flags` (flags): the published `flags_waiting` predicate (open, `third IS NOT NULL`, no held page in the round's document)
-  [`flags.opened_at`].
+Counts only, each taken from the minute publication that already exists (`publishTotals`, `src/desk/totals.ts`); the
+query never reads `units`, `lines`, `english`, `flags` or `files`, so its cost does not grow with a backlog:
+- `first_reads` (pages): the published `pages_unread`.
+- `second_reads` (pages): Σ of the published `second_waiting_<family>` over the six families (null if any is null).
+- `third_readings` (lines): the published `lines_third_check`.
+- `people` (lines): the published `lines_waiting`.
+- `english` (documents): the published `english_waiting`.
+- `flags` (flags): the published `flags_waiting`.
 
-For these six, `waiting` equals the published figure computed at the same instant (for `first_reads`, the published value
-itself). Not published:
-- `cutting` (files): uncut files in approved and open collections that satisfy `cuttableFile()` (`cut_at IS NULL`, at least
-  one `readable` page, not returned `unreadable` or `out_of_time` by any agent) [`files.opened_at`]. `not_cuttable` = the
-  other uncut files in those collections, so files the desk will never offer do not sit in the queue with a growing age.
-  `not_cuttable` is null on every other queue row.
-
-An empty queue is a row with zeros and `oldest_wait_s` null. Stops: one row per open collection with `lines_waiting` = open
-lines with `third IS NOT NULL` on pages not held, `limit = firstReadLimit` (174), `headroom = max(0, limit − lines_waiting)`,
-`blocked = lines_waiting > limit` (first reads still run at exactly 174).
+A key missing from the published row, or a stored null, gives `waiting` null, never 0. Stops: one row per open collection
+(`projects` of kind `collection` in state `open`) with `lines_waiting` = the published `lines_waiting:<collection>` (0 when
+the key is absent from a present publication: the publication writes it only for collections with such lines),
+`limit = firstReadLimit` (174), `headroom = max(0, limit − lines_waiting)`, `blocked = lines_waiting > limit` (first reads
+still run at exactly 174). Age buckets, oldest waits and the `cutting` queue are not in v1 (§ Later).
 
 ### Collections (slices and cursor)
 `collections` reads in slices so each call stays inside the bound. A call reads at most `SLICE` `units` rows (a constant,
 25,000, lowered if the measured or projected cost exceeds the bound) in id order after the cursor (none on the first call),
 groups them by collection and file, joins `files` once per file and `projects` once per collection.
 - First call (no `since`): one row for every collection of kind `collection` in state `approved`, `open` or `paused`, with
-  `state`, `files`, `files_cut`, `files_eligible` (files with at least one page matching `readable`, the test the cutting
-  choice uses) and `cut_by_day` from `files` and `units`, and `pages`, `held`, `pages_in_cut_files` = that slice's counts,
+  `state`, `files`, `files_cut` and `cut_by_day` from `files`, `files_eligible` null (§ Later), and `pages`, `held`,
+  `pages_in_cut_files` = that slice's counts,
   possibly 0. A collection whose units all sort after the first slice (us-bluebook sorts last), or one with files and no
   units yet, still gets its row.
 - Later slices: rows only for collections with units in the slice; `state`, `files`, `files_cut`, `files_eligible` and
   `cut_by_day` are null.
+- `files_eligible` is always null in v1: counting files with a `readable` page can need every unit of a file with
+  unreadable pages, beyond the bound, and `SLICE` cannot fix that. The field stays in the contract.
 - `next` encodes the last unit id read; null ends the sweep. The caller sums `pages`, `held` and `pages_in_cut_files` over
   one sweep.
 
 ## Measurement bounds
 Each call reads at most 50,000 rows and runs within 1 s. In `docs/mission-control-reads-cost.md` SA gives, for every query,
-the rows read as a formula of table sizes, evaluated at 153,487 units and 11,141 files (the five approved collections) and,
-for `queues`, at a large backlog (Blue Book open: about 128,000 unread pages); a query passes only if that projection is
-within the bound, otherwise it is redesigned before shipping. SA also measures every query with `npx wrangler d1 execute
+the rows read as a formula of table sizes, evaluated at 153,487 units and 11,141 files (the five approved collections); a
+query passes only if that projection is within the bound, otherwise it is redesigned before shipping. `queues` reads the
+one `totals` row and the `projects` rows whatever the backlog; a test with 128,000 `read_once` pages (Blue Book open)
+shows it reads no `units` row. SA also measures every query with `npx wrangler d1 execute
 stillalone-staging --env staging --remote --json --command "<query SQL>"` (`meta.rows_read`, `meta.duration`) and `EXPLAIN
 QUERY PLAN`, on staging's own data (never production's), summing all statements of a call, with the first and a
 continuation call of `collections` measured separately. SA rebases on `main` and measures again before Fred merges.
 
 ## Not in v1
-`outcomes`, `page-notes`, `publication`, audience and jobs queries; age buckets and oldest wait for `first_reads`.
+`outcomes`, `page-notes`, `publication`, audience and jobs queries.
+
+## Later
+- Queue age buckets and oldest waits for every queue, and the `cutting` queue (uncut files the desk would offer, and those
+  it would not): a later change computes them in the minute publication, and `queues` then serves them from it. Bucketing
+  at request time is uncapped (128,000 `read_once` pages once Blue Book opens).
+- `files_eligible`: a later change adds a partial index on `units(file)` with the `readable` predicate
+  (`src/desk/leases.ts`) and fills the field. Until then it is null and the panel shows eligible files not connected.
