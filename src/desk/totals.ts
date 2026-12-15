@@ -37,11 +37,11 @@ const counts = {
   lines_settled_today: "(SELECT count(*) FROM lines INDEXED BY lines_settled WHERE status = 'decided' AND closed_at >= ?1 - (?1 % 86400))",
   english_waiting: `(SELECT count(*) FROM english e WHERE e.ready_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
-  english_oldest_wait: `(SELECT ?1 - min(e.opened_at) FROM english e WHERE e.ready_at IS NULL
+  english_oldest_wait: `(SELECT max(0, ?1 - min(e.opened_at)) FROM english e WHERE e.ready_at IS NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   flags_waiting: `(SELECT count(*) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open' AND f.third IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
-  flags_oldest_wait: `(SELECT ?1 - min(f.opened_at) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open' AND f.third IS NOT NULL
+  flags_oldest_wait: `(SELECT max(0, ?1 - min(f.opened_at)) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open' AND f.third IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   documents_finished: `(SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
     AND EXISTS (SELECT 1 FROM units WHERE document = e.document)
@@ -55,7 +55,7 @@ const counts = {
     const waiting = `state = 'read_once' AND a_family = '${family}'`;
     return [
       [`second_waiting_${family}`, `count(*) FILTER (WHERE ${waiting})`],
-      [`second_oldest_wait_${family}`, `?1 - min(a_at) FILTER (WHERE ${waiting})`],
+      [`second_oldest_wait_${family}`, `max(0, ?1 - min(a_at) FILTER (WHERE ${waiting}))`],
       [`second_mean_wait_${family}`, `round(avg(b_wait) FILTER (WHERE b_family = '${family}'))`],
     ];
   })),
@@ -112,7 +112,7 @@ export async function publishTotals(db: D1Database, at: number) {
   return [...keys].filter(name => (before[name] ?? null) !== (after[name] ?? null)).length;
 }
 
-export async function readTotals(db: D1Database, requested?: readonly string[]) {
+export async function readTotals(db: D1Database, requested?: readonly string[], options?: { strict: true }) {
   let as_of: number | null = null;
   let data: Values = {};
   try {
@@ -128,6 +128,10 @@ export async function readTotals(db: D1Database, requested?: readonly string[]) 
     // A failed query or unreadable JSON leaves a gap for every requested total.
   }
   const keys = requested ?? new Set([...names, ...Object.keys(data)]);
+  if (options?.strict && [...keys].some(name => Object.hasOwn(data, name)
+    && data[name] !== null && typeof data[name] !== "number")) {
+    as_of = null;
+  }
   const values: Values = Object.fromEntries(Array.from(keys, name =>
     [name, Object.hasOwn(data, name) && typeof data[name] === "number" ? data[name] : null]));
   return { as_of, values };

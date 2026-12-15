@@ -62,10 +62,10 @@ describe("Site discoverability", () => {
       expect(response.headers.get("X-Robots-Tag"), path).toBeNull();
     }
     const privatePaths = ["/practice", "/review", "/analytics", "/status", "/dashboard", "/agent-setup", "/account", "/sign-in",
-      "/sign-up", "/sign-out", "/sign-out-everywhere", "/l", "/pair", "/auth", "/agents", "/desk", "/health", "/join", "/disputes", "/_gallery"];
+      "/sign-up", "/sign-out", "/sign-out-everywhere", "/l", "/pair", "/auth", "/agents", "/desk", "/internal", "/health", "/join", "/disputes", "/_gallery"];
     expect(indexingRules.filter(rule => rule.indexing === "noindex").map(rule => rule.path)).toEqual(privatePaths);
     for (const path of privatePaths) expect(robotsFor(path, ""), path).toBe("noindex");
-    for (const path of ["/review", "/account", "/sign-in", "/l", "/pair", "/auth", "/agents", "/desk", "/join", "/disputes"]) {
+    for (const path of ["/review", "/account", "/sign-in", "/l", "/pair", "/auth", "/agents", "/desk", "/internal", "/join", "/disputes"]) {
       expect(robotsFor(path + "/child", ""), path).toBe("noindex");
       expect(robotsFor(path + "-help", ""), path).toBeNull();
       expect(robotsFor(path, "?page=2"), path).toBe("noindex");
