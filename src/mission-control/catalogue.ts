@@ -13,6 +13,11 @@ export const TOTALS_KEYS = [
 export const integer = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 const nullableInt = (value: unknown) => value === null || integer(value);
 const collectionId = (value: unknown) => typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value);
+export function unitId(value: string) {
+  const parts = value.split("/");
+  const [collection, file, page] = parts;
+  return parts.length === 3 && collectionId(collection) && /^[A-Za-z0-9._-]+$/.test(file) && /^p[0-9]{3,}$/.test(page);
+}
 const oneOf = (...values: readonly (string | number | null)[]) => (value: unknown) =>
   values.some(allowed => value === allowed);
 
@@ -30,7 +35,7 @@ const collectionCounts = ["pages_known", "pages_read_once", "pages_read_twice", 
   "pages_translated", "lines_open", "lines_waiting", "pages_scan_shown", "documents_known", "documents_finished"] as const;
 
 // A cold first slice can include both the files scan and an indexed lookup per file in the slice.
-const SLICE = 6_800;
+const SLICE = 6_000;
 const cutDays = 28;
 const day = 86400;
 const saoPauloOffset = 3 * 3600;

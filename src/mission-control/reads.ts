@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import type { NotFoundHandler } from "hono";
 import { now, type AccountEnv } from "../accounts/session";
 import { notFoundHandler } from "../pages/routes";
-import { catalogue, integer } from "./catalogue";
+import { catalogue, integer, unitId } from "./catalogue";
 
 type AccessBindings = {
   ENVIRONMENT: string;
@@ -92,9 +92,10 @@ reads.get("/:query", async c => {
   }
   try {
     const result = await read(c.env.DB, now(), since);
-    if (result && integer(result.as_of) && result.rows.length <= rowLimit && result.rows.every(row =>
-      fields.some(shape => Object.keys(row).length === Object.keys(shape).length
-        && Object.entries(shape).every(([key, accepts]) => Object.hasOwn(row, key) && accepts(row[key]))))) {
+    if (result && integer(result.as_of) && (result.last == null || unitId(result.last))
+      && result.rows.length <= rowLimit && result.rows.every(row =>
+        fields.some(shape => Object.keys(row).length === Object.keys(shape).length
+          && Object.entries(shape).every(([key, accepts]) => Object.hasOwn(row, key) && accepts(row[key]))))) {
       const next = result.last == null ? null : encode(encoder.encode(result.last));
       if (next === null || cursorPattern.test(next)) {
         return c.json({ query, as_of: result.as_of, rows: result.rows, next }, 200, headers);

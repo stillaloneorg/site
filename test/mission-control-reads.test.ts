@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { readTotals } from "../src/desk/totals";
+import { publishTotals, readTotals } from "../src/desk/totals";
 import { app } from "../src/index";
 import { eligiblePath } from "../src/tracking/consent";
-import { db, fileRow } from "./desk-fixtures";
+import { db, fileRow, first, firstReader } from "./desk-fixtures";
 import { origin, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const prefix = "/internal/mission-control";
@@ -228,6 +228,19 @@ describe("Mission control catalogue", () => {
       rows: keys.map(key => ({ key, value: expected[key] ?? null })) });
   });
 
+  it("publishes zero elapsed wait when a first reading arrives after the scheduled tick", async () => {
+    const scheduled = at - at % 60;
+    await firstReader();
+    await first(scheduled + 1);
+    await publishTotals(db, scheduled);
+    const response = await request("/totals");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ as_of: scheduled, rows: expect.arrayContaining([
+      { key: "second_oldest_wait_claude", value: 0 },
+      { key: "second_oldest_wait_gpt", value: null },
+    ]) });
+  });
+
   it("keeps old collection totals and hourly rows, including null snapshots and empty tables", async () => {
     for (const [query, table] of [["collection-totals", "collection_totals"], ["hours", "hours"]]) {
       const { DB } = trackedDb(new RegExp(`FROM ${table}`));
@@ -294,6 +307,18 @@ describe("Mission control catalogue", () => {
     await expectUnavailable("queues", await request("/queues", { DB: trackedDb(/FROM projects/).DB }));
   }, 20_000);
 
+  it("allows 5,000 queue rows and refuses 5,001", async () => {
+    await totals({});
+    await db.prepare(`WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i+1 FROM n WHERE i < 4994)
+      INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      SELECT 'c' || i, 'collection', 'open', '{}', 'sha', 0 FROM n`).run();
+    const response = await request("/queues");
+    expect(response.status).toBe(200);
+    expect((await response.json<{ rows: unknown[] }>()).rows).toHaveLength(5_000);
+    await project("extra", "open");
+    await expectUnavailable("queues", await request("/queues"));
+  });
+
   it("sweeps two collection slices, counting cut files by their latest São Paulo day", async () => {
     await project("a-open", "open");
     await project("b-files-only", "approved");
@@ -305,7 +330,7 @@ describe("Mission control catalogue", () => {
     await fileRow("a-open/uncut", "a-open");
     await fileRow("b-files-only/cut", "b-files-only", { cut: startToday - 27 * day });
     await fileRow("us-bluebook/old", "us-bluebook", { cut: startToday - 27 * day - 1 });
-    await db.prepare(`WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i+1 FROM n WHERE i < 6799)
+    await db.prepare(`WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i+1 FROM n WHERE i < 5999)
       INSERT INTO units (id, collection, document, file, state, text_use, opened_at, changed_at)
       SELECT printf('a-open/cut/p%05d', i), 'a-open', 'a-open/cut/d001', 'a-open/cut', 'not_started',
         CASE WHEN i = 1 THEN 'held' ELSE 'publish' END, 0, 0 FROM n`).run();
@@ -320,7 +345,7 @@ describe("Mission control catalogue", () => {
     const days = Array<number>(28).fill(0);
     expect(first).toEqual({ query: "collections", as_of: at, next: first.next, rows: [
       { collection: "a-open", state: "open", files: 2, files_cut: 1, files_eligible: null,
-        cut_by_day: [...days.slice(1), 1], pages: 6800, held: 1, pages_in_cut_files: 6799 },
+        cut_by_day: [...days.slice(1), 1], pages: 6000, held: 1, pages_in_cut_files: 5999 },
       { collection: "b-files-only", state: "approved", files: 1, files_cut: 1, files_eligible: null,
         cut_by_day: [1, ...days.slice(1)], pages: 0, held: 0, pages_in_cut_files: 0 },
       { collection: "us-bluebook", state: "paused", files: 1, files_cut: 1, files_eligible: null,
@@ -333,6 +358,15 @@ describe("Mission control catalogue", () => {
         cut_by_day: null, pages: 1, held: 0, pages_in_cut_files: 1 },
     ] });
     await expectUnavailable("collections", await request("/collections", { DB: trackedDb(/FROM files GROUP BY/).DB }));
+  });
+
+  it("refuses to encode a forbidden unit ID in a collections cursor", async () => {
+    await project("c0", "open");
+    await db.prepare(`WITH RECURSIVE n(i) AS (VALUES (1) UNION ALL SELECT i+1 FROM n WHERE i < 6000)
+      INSERT INTO units (id, collection, document, state, opened_at, changed_at)
+      SELECT CASE WHEN i = 6000 THEN 'c0/person@example.org/p6800' ELSE printf('c0/file/p%04d', i) END,
+        'c0', 'c0/file/d001', 'not_started', 0, 0 FROM n`).run();
+    await expectUnavailable("collections", await request("/collections"));
   });
 
   it.each(["person@example.org", "https://example.org/record", "archive/file/d001"])(
