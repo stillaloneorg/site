@@ -336,7 +336,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Review stylesheet and script | `public/assets/review/v5/` (`v1` to `v4` stay for cached pages; Practice still links `v2/review.css`) |
 | Approved Review drawing (signed in) | `docs/mockups/review.html` |
 | Review reads schema (`lines_settled_today` index) | `migrations/0012_review_reads.sql` |
-| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v3` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
+| Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v5` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
 | Settle queue cost | `docs/settle-queue-cost.md` |
 | Third reading: choice, take, send and how a line maps through it (`thirdOutcome`) | `src/desk/third.ts` |
 | Flag check: choice, take, packet and send | `src/desk/flag-check.ts` |

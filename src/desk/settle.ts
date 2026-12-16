@@ -44,21 +44,25 @@ export async function publicScanObject(db: D1Database, page: string, v: string, 
     .bind(page, v).first<string>("object");
 }
 
-// Open lines on pages the person's own agents read: `here` in the chosen scope, `by` in each open collection for the rail.
-export type OwnLines = { here: number; by: Record<string, number> };
+// The offer's own predicates, counted: `by` is what Review can offer the person in each open collection (the rail),
+// `own` the lines of the chosen scope on pages their own agents read.
+export type PersonLines = { own: number; by: Record<string, number> };
 
-export async function ownLines(db: D1Database, person: string, collection: string | null, document?: string): Promise<OwnLines> {
-  if (!await db.prepare("SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ? LIMIT 1")
-    .bind(person).first()) return { here: 0, by: {} };
-  const { results } = await db.prepare(`SELECT p.id, count(*) AS n,
-      count(*) FILTER (WHERE (?2 IS NULL OR p.id = ?2) AND (?3 IS NULL OR u.document = ?3)) AS here
-    FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
-    JOIN units u ON u.id = l.unit
-    WHERE p.kind = 'collection' AND p.state = 'open'
-      AND l.status = 'open' AND l.third IS NOT NULL AND ${readable} AND ${hasPair} AND NOT (${eligible})
-    GROUP BY p.id`)
-    .bind(person, collection, reviewDocument(document) || null).all<{ id: string; n: number; here: number }>();
-  return { here: results.reduce((sum, row) => sum + row.here, 0), by: Object.fromEntries(results.map(row => [row.id, row.n])) };
+export async function personLines(db: D1Database, person: string, collection: string | null, document?: string): Promise<PersonLines> {
+  // Materialized so that ownership is checked once a line. A person without agents skips its probes, as in the offer.
+  const { results } = await db.prepare(`WITH pending AS MATERIALIZED (
+      SELECT p.id, u.document, CASE WHEN EXISTS (SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ?1)
+        THEN (${eligible}) ELSE 1 END AS not_own
+      FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
+      JOIN units u ON u.id = l.unit
+      WHERE p.kind = 'collection' AND p.state = 'open'
+        AND l.status = 'open' AND l.third IS NOT NULL AND ${readable} AND ${hasPair}
+    )
+    SELECT id, sum(not_own) AS n,
+      count(*) FILTER (WHERE NOT not_own AND (?2 IS NULL OR id = ?2) AND (?3 IS NULL OR document = ?3)) AS own
+    FROM pending GROUP BY id`)
+    .bind(person, collection, reviewDocument(document) || null).all<{ id: string; n: number; own: number }>();
+  return { own: results.reduce((sum, row) => sum + row.own, 0), by: Object.fromEntries(results.map(row => [row.id, row.n])) };
 }
 
 export async function unreadPages(db: D1Database, collection: string): Promise<number> {
@@ -159,11 +163,14 @@ export async function publicLine(db: D1Database, scans: R2Bucket, collection: st
 
 const lineCount = (text: string) => Math.max(1, text.replace(/(?:\r\n|[\r\n])$/, "").split(/\r\n|[\r\n]/).length);
 export const linePlace = (line: number, count: number) => (line - .5) / count;
+// Two places at most a tenth of the page apart, in whole numbers so that exactly a tenth passes.
+const near = (a: number, aCount: number, b: number, bCount: number) =>
+  5 * Math.abs((2 * a - 1) * bCount - (2 * b - 1) * aCount) <= aCount * bCount;
 
 // The place is an estimate: the line's number over the text's lines. Review trusts it only on running text of 30 lines or more
 // (half a single-spaced page, the least for which the frame's strip still holds the line) where both readings put the line
 // within a tenth of the page. A form, table or card is read box by box, so its line number says nothing about the height.
-const runningText: readonly (string | null)[] = ["typed_text", "typeset_text", "computer_printout", "teletype", "handwritten_text"];
+const runningText: (typeof pageKinds[number] | null)[] = ["typed_text", "typeset_text", "computer_printout", "teletype", "handwritten_text"];
 
 async function offerLines(db: D1Database, scans: R2Bucket, ids: string[], person?: string): Promise<PublicOffer> {
   const objects = new Map<string, Promise<unknown>>();
@@ -230,7 +237,7 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     : punctuation.some(span => span !== "") && punctuation.every(span => /^\p{P}*$/u.test(span)) ? "punct" : "word";
   const line_count = lineCount(a);
   const placed = runningText.includes(left.page_kind) && line_count >= 30
-    && Math.abs(linePlace(first.line_number, line_count) - linePlace(second.line_number, lineCount(b))) <= .1;
+    && near(first.line_number, line_count, second.line_number, lineCount(b));
   return { id, page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256, scan_read_sha256,
     holder_url, scan_ok, line_number: first.line_number, line_count, placed, kind, page_count: page_count!,
     progress: { place: lines.findIndex(line => line.id === id) + 1, total: lines.length }, a: first.side, b: second.side };

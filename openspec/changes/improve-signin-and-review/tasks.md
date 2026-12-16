@@ -9,8 +9,8 @@
 - [x] 2.3 Test the trusted and untrusted cases, the zoom's centre, the size limits and the cached versions' bytes.
 
 ## 3. Review's rail
-- [x] 3.1 Group the own-line count by collection and subtract it from the minute totals for a signed-in person.
-- [x] 3.2 Test signed in, signed out and the floor at zero.
+- [x] 3.1 Count by collection, in one statement, the lines Review can offer a signed-in person.
+- [x] 3.2 Test signed in, signed out, a paused collection, a scan that cannot be shown and own lines.
 
 ## 4. Close
 - [x] 4.1 Update `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/decisions.md` and `docs/settle-queue-cost.md`.

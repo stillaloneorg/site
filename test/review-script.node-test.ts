@@ -679,8 +679,8 @@ test("The v3 script stays within 4,750 bytes", () => {
   assert.ok(readFileSync(new URL("../public/assets/review/v3/review.js", import.meta.url)).byteLength <= 4750, "The shipped v3 script exceeds 4,750 bytes");
 });
 
-test("The v5 script stays within 4,850 bytes", () => {
-  assert.ok(readFileSync(v5Script).byteLength <= 4850, "The shipped v5 script exceeds 4,850 bytes");
+test("The v5 script stays within 4,950 bytes", () => {
+  assert.ok(readFileSync(v5Script).byteLength <= 4950, "The shipped v5 script exceeds 4,950 bytes");
 });
 
 test("Double-click zooms on the point clicked and Z on the estimated place", () => {
@@ -698,4 +698,30 @@ test("Double-click zooms on the point clicked and Z on the estimated place", () 
     key('z'); T.ok('Z centres the estimate: ' + centre(), near(centre(), [.5, .5]));`,
   pages.line.replace("</head>", () => "<style>" + styles + "#scan { --scan-h: 300px; }</style></head>")
     .replace(/<div class="scan-vp" id="scan"([^>]*)>(<img[^>]*>)<\/div>/, '<div class="scan-vp whole" id="scan"$1><div class="pg">$2</div></div>'));
+});
+
+test("Leaving the zoom returns a tall page to its strip", () => {
+  browserScenario("Zoom-out", `
+    const s = q('#scan'), band = q('#scan i');
+    const at = () => band.getBoundingClientRect().top - s.getBoundingClientRect().top;
+    const first = at();
+    T.ok('The band starts inside the frame: ' + first, first > 0 && first < s.clientHeight);
+    key('z'); T.ok('Z scrolls the zoomed page', s.scrollTop > 0);
+    key('z'); T.ok('Z twice restores the band: ' + at(), Math.abs(at() - first) < 1 && s.scrollTop === 0 && s.scrollLeft === 0);
+    key('z'); s.scrollTo(40, s.scrollHeight);
+    key('z'); T.ok('So does Z after scrolling by hand: ' + at(), Math.abs(at() - first) < 1 && s.scrollTop === 0 && s.scrollLeft === 0);`,
+  pages.line.replace("</head>", () => "<style>" + styles + "#scan { --scan-h: 300px; } #scan img { aspect-ratio: 1/2; height: auto; }</style></head>")
+    .replace(/<div class="scan-vp" id="scan"[^>]*>(<img[^>]*>)<\/div>/, '<div class="scan-vp" id="scan" style="--f:.6"><div class="pg">$1<i></i></div></div>'));
+});
+
+test("A line page opens on the scan once", () => {
+  browserScenario("Opening scroll", `
+    const top = () => Math.round(q('#stage').getBoundingClientRect().top);
+    T.ok('The stage starts under the header: ' + top(), scrollY > 0 && (top() === 80 || top() === 152));
+    T.ok('It does not move sideways: ' + scrollX, scrollX === 0);
+    scrollTo({ top: 0, behavior: 'instant' });
+    T.next.push(P.skipnext); key('s'); await T.tick(1000);
+    T.ok('The next line does not scroll again', q('#decide [name=line]').value !== 'L1' && scrollY === 0);`,
+  pages.line.replace("</head>", () => "<style>" + styles + "</style></head>")
+    .replace(/<body([^>]*)>/, '<body$1><div style="height:900px"></div>').replace("</body>", () => '<div style="height:2000px"></div></body>'));
 });

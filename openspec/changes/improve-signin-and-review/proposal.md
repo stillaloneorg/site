@@ -9,8 +9,8 @@ Three things got in the way of a person using the site, in the owner's words (ro
 ## What Changes
 
 - **Sign-in flow:** every page shows its heading beside one card with one primary action, stacked on a phone. The Terms keep their sentences and version; sign-up draws a short label beside each. New stylesheet `public/assets/accounts/v1/accounts.css`, linked only by these pages. "Check your email" has no primary button, because the next step is in the mail.
-- **Review's scan:** the frame opens on the whole width of the page. Where the estimate can be trusted it shows the strip around the line with a band on it; elsewhere it shows the whole page and says "place uncertain". Zoom, "Whole page" and their keys stay. Double-click now centres the point clicked (it used the wrong origin before), and an answer no longer scrolls the scan out of view. `public/assets/review/v5/`.
-- **Review's rail:** a signed-in person's counts leave out their own agents' lines, for each collection and for all of them. Signed out nothing changes. One query gives these counts and the sentence under "This session", in place of the separate own-line count.
+- **Review's scan:** the frame opens on the whole width of the page. Where the estimate can be trusted it shows the strip around the line with a band on it; elsewhere it shows the whole page and says "place uncertain". Zoom, "Whole page" and their keys stay. Double-click now centres the point clicked (it used the wrong origin before), leaving the zoom returns to the first view, the page opens scrolled to the scan once, and an answer no longer scrolls the scan out of view. `public/assets/review/v5/`.
+- **Review's rail:** a signed-in person's counts are the lines Review can offer them (open collections, a scan that can be shown, two readings, not their own agents'), for each collection and for all of them. Signed out nothing changes. One query gives these counts and the sentence under "This session", in place of the separate own-line count. Choosing a collection leaves a Document's own lines.
 
 No migration, binding, route, event or ledger change. Invariants 3, 4, 12 and 13 are untouched.
 
@@ -24,12 +24,13 @@ No migration, binding, route, event or ledger change. Invariants 3, 4, 12 and 13
 
 - The limits (30 lines, a tenth of the page, 7% margins) were tried on two invented pages, not measured on real scans. A wrong guess shows the whole page, or a band near the line with the page's whole width around it.
 - A page shown whole has smaller letters than the old enlarged strip; reading it may take one zoom.
-- A person who owns agents now pays the own-line walk over every open collection on each Review page, about 5 rows per open line. It already ran on the start page.
+- Every signed-in Settle page now walks the open lines of every open collection for the rail, about 8 to 11 rows per open line for an owner and 4 for a person without agents (estimated). The figures are in `docs/settle-queue-cost.md`.
 
 ## Capabilities
 
 ### Modified Capabilities
 - `sign-in`: the layout of the flow's pages.
+- `accounts`: the words shown when the Terms box is not ticked.
 - `settle-queue`: the rail's counts and the scan frame's default view.
 
 ## Impact

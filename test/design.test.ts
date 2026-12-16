@@ -193,10 +193,10 @@ async function checkResources(html: string) {
   }
 }
 
-it("renders the Field email type, the handle attributes and prefix, and the default text input", async () => {
+it("renders the Field email type, the handle attributes and the default text input", async () => {
   const email = await jsx(Field, { id: "email", label: "Email", type: "email", hint: "Email hint" }).toString();
   const handle = await jsx(Field, {
-    id: "handle", label: "Handle", prefix: "@", value: "marta_r", pattern: "[a-z0-9_]{3,20}",
+    id: "handle", label: "Handle", value: "marta_r", pattern: "[a-z0-9_]{3,20}",
     minlength: 3, maxlength: 20, autocapitalize: "none", error: "Handle error",
   }).toString();
   const plain = await jsx(Field, { id: "name", label: "Name" }).toString();
@@ -208,7 +208,6 @@ it("renders the Field email type, the handle attributes and prefix, and the defa
     pattern: "[a-z0-9_]{3,20}", minlength: "3", maxlength: "20", autocapitalize: "none",
     value: "marta_r", "aria-invalid": "true",
   });
-  expect(handle.slice(0, handle.indexOf("<input"))).toMatch(/>\s*@\s*(?:<|$)/);
   for (const [html, message] of [[email, "Email hint"], [handle, "Handle error"]]) {
     const id = (await elements(html, "input"))[0].attrs["aria-describedby"];
     expect(id).toBeTruthy();

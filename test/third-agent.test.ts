@@ -5,7 +5,7 @@ import { counts, crashTestDummy, db, fooFighter, rows, thirdChecked } from "./de
 import { hash, now, randomId } from "../src/accounts/session";
 import { ask, keep, moonDust, returnLease, scan, send } from "../src/desk/leases";
 import { decideLine, eligible } from "../src/desk/reading";
-import { nextLine, ownLines, publicLine, publicScanObject, scanObject, settledPage, settledText } from "../src/desk/settle";
+import { nextLine, personLines, publicLine, publicScanObject, scanObject, settledPage, settledText } from "../src/desk/settle";
 import { bundle } from "../src/desk/publication";
 import { readAudit, readingComparisons } from "../src/archive/record";
 import * as layout2 from "../src/desk/compare";
@@ -1427,7 +1427,7 @@ describe("what people see", () => {
     const p = await signedInPerson(env);
     expect(await nextLine(db, env.SCANS, p.person, { collection: s.source.collection, skip: [] }))
       .toEqual({ state: "empty", withheld: [] });
-    expect(await ownLines(db, "owner-a", s.source.collection)).toEqual({ here: 0, by: { "other-slips": 1 } });
+    expect(await personLines(db, "owner-a", s.source.collection)).toEqual({ own: 0, by: { "other-slips": 0 } });
     const page = await peoplePage("/review/line?collection=" + s.source.collection, p.cookie);
     expect(page.match(/<svg\b[^>]*viewBox="0 0 320 120"[^>]*>/)?.[0]).toContain('overflow="visible"');
     const html = peopleText(page);
@@ -1505,7 +1505,7 @@ describe("what people see", () => {
     await db.prepare("UPDATE agents SET owner = ? WHERE id = 'reader-c'").bind(p.person).run();
     await peopleTotals();
     const before = await counts(), line = doc.lines[0];
-    expect(await ownLines(db, p.person, null)).toEqual({ here: 1, by: { "third-slips": 1 } });
+    expect(await personLines(db, p.person, null)).toEqual({ own: 1, by: { "third-slips": 0 } });
     expect(await (await browser.get("/review/line")).text()).not.toContain('name="line"');
     expect((await browser.get("/review/scan?" + new URLSearchParams({ page: doc.page.page, v: doc.page.sha }))).status).toBe(404);
     const response = await browser.post("/review/line", { line, decision: randomId(16), answer: "a", scan: doc.page.sha,

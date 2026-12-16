@@ -9,10 +9,6 @@
 .acct-lead{margin-top:16px;max-width:33em;color:var(--text-2);overflow-wrap:anywhere}
 .acct-lead strong{color:var(--text);font-weight:600}
 .acct-more{grid-area:more;margin-top:40px;min-width:0}
-.acct-facts{max-width:36em;border-bottom:1px solid var(--angel-hair)}
-.acct-facts li{display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px;padding:16px 0;border-top:1px solid var(--angel-hair);font-size:15px}
-.acct-facts b{font-weight:600}
-.acct-facts span{color:var(--text-2)}
 .acct-card{grid-area:card;min-width:0;padding:32px;background:var(--surface);border:1px solid var(--angel-hair);border-radius:12px;box-shadow:0 1px 0 var(--shadow),0 18px 30px -24px var(--shadow-2)}
 .acct-card>*+*,.acct-card form>*+*{margin-top:16px}
 .acct-card>p{font-size:16px}
@@ -23,7 +19,6 @@
 .acct-card>.acct-or{margin-block:20px;font-size:13px}
 .acct-or::before,.acct-or::after{content:"";flex:1;height:1px;background:var(--angel-hair)}
 .acct-card>.acct-or+.btn{margin-top:0}
-.acct-card>.acct-new{margin-top:24px;padding-top:16px;border-top:1px solid var(--angel-hair);font-size:14px;color:var(--text-2)}
 .acct-card>.acct-alt{font-size:15px;text-align:center}
 .acct h2{font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.02em}
 .acct-card section ul{margin:16px 0 0;padding:0;list-style:none}
@@ -41,7 +36,6 @@
 .acct-lead{margin-top:12px}
 .acct-more{margin-top:24px}
 .acct-card{margin-top:24px;padding:20px}
-.acct-facts li{grid-template-columns:1fr;gap:2px;padding:12px 0}
 .acct-accept{margin-inline:-20px;margin-bottom:-20px;padding:12px 20px 20px}
 .acct-accept .btn{width:100%}
 }

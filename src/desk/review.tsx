@@ -10,8 +10,8 @@ import { placing } from "../rankings/board";
 import { ReportDialog } from "../removals/report";
 import { pointsPerUnit } from "./accept";
 import { decideLine } from "./reading";
-import { finishedDocuments, linePlace, nextLine, openProjects, ownLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
-  type Offer, type OfferedLine, type OwnLines, type Side } from "./settle";
+import { finishedDocuments, linePlace, nextLine, openProjects, personLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
+  type Offer, type OfferedLine, type PersonLines, type Side } from "./settle";
 import { readTotals } from "./totals";
 
 export const review = new Hono<AccountEnv>();
@@ -70,7 +70,7 @@ type Timing = Awaited<ReturnType<typeof readSitting>>;
 type Frame = {
   collection: string; document: string; sitting: number; skip: string[]; state: "start" | "line" | "empty" | "end";
   projects: Awaited<ReturnType<typeof openProjects>>; totals: Awaited<ReturnType<typeof readTotals>>;
-  timing: Timing; rank: string; own: OwnLines; held: number; signedOut: boolean;
+  timing: Timing; rank: string; lines: PersonLines | null; held: number; signedOut: boolean;
 };
 
 function median(seconds: number[]) {
@@ -104,24 +104,22 @@ async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number):
   const collection = c.req.query("collection") ?? "", person = c.var.person?.id;
   const document = reviewDocument(c.req.query("document"));
   const sitting = sittingTime(c.req.query("sitting"), at), skip = (c.req.queries("skip") ?? []).slice(-20);
-  const [projects, { totals, rank }, timing, ownCount] = await Promise.all([
+  const [projects, { totals, rank }, timing, lines] = await Promise.all([
     openProjects(c.env.DB), figures(c, at), person ? readSitting(c.env.DB, person, sitting)
       : Promise.resolve<Timing>({ seconds: [], median: null, count: 0, points: 0 }),
-    person ? ownLines(c.env.DB, person, collection || null, document) : Promise.resolve<OwnLines>({ here: 0, by: {} }),
+    person ? personLines(c.env.DB, person, collection || null, document) : null,
   ]);
   const held = person && state === "line" ? heldSeconds(c.req.queries("held") ?? []) : [];
   const seconds = [...timing.seconds, ...held];
-  return { state, collection, document, sitting, skip, projects, totals, rank, signedOut: !person, own: ownCount, held: held.length,
+  return { state, collection, document, sitting, skip, projects, totals, rank, signedOut: !person, lines, held: held.length,
     timing: { seconds, median: median(seconds), count: timing.count + held.length, points: timing.points + held.length * rate } };
 }
 
-// The lines this person can take: the minute total without the lines of their own agents' pages (none for a visitor).
-// The total can be a minute older than the own lines, so the difference stops at zero.
+// What Review can offer this person now; a visitor sees the shared minute totals.
 function count(f: Frame, collection: string) {
-  const total = collection ? f.totals.as_of === null ? null : f.totals.values["lines_waiting:" + collection] ?? 0
+  if (f.lines) return collection ? f.lines.by[collection] ?? 0 : Object.values(f.lines.by).reduce((sum, n) => sum + n, 0);
+  return collection ? f.totals.as_of === null ? null : f.totals.values["lines_waiting:" + collection] ?? 0
     : f.totals.values.lines_waiting;
-  const own = collection ? f.own.by[collection] ?? 0 : Object.values(f.own.by).reduce((sum, n) => sum + n, 0);
-  return total === null ? null : Math.max(0, total - own);
 }
 
 function orderedProjects(f: Frame) {
@@ -148,10 +146,11 @@ function Bars({ seconds, median }: Timing) {
 }
 
 function Rail({ f }: { f: Frame }) {
-  const scopeUrl = (id: string) => f.signedOut ? publicLineUrl(id, [], f.document) : f.state === "line" ? lineUrl(id, f.sitting, [], f.document) + "&chosen=1"
-    : f.state === "start" ? "/review?" + new URLSearchParams({ collection: id, ...(f.document ? { document: f.document } : {}) })
-      : f.state === "end" ? "/review/done?" + new URLSearchParams({ collection: id, ...(f.document ? { document: f.document } : {}), sitting: String(f.sitting) })
-        : lineUrl(id, f.sitting, [], f.document);
+  // The counts are of whole collections, so choosing one leaves a document.
+  const scopeUrl = (id: string) => f.signedOut ? publicLineUrl(id) : f.state === "line" ? lineUrl(id, f.sitting, []) + "&chosen=1"
+    : f.state === "start" ? "/review?" + new URLSearchParams({ collection: id })
+      : f.state === "end" ? "/review/done?" + new URLSearchParams({ collection: id, sitting: String(f.sitting) })
+        : lineUrl(id, f.sitting, []);
   const rows = [{ id: "", title: "All open collections", holder: "The server picks the next line" }, ...orderedProjects(f)];
   return <aside class="st-left" aria-label="Queue and session"><h2 class="sr-only">Queue and session</h2>
     <div class="sbox" id="take"><h3>Take lines from <span>{rate} pts a line</span></h3>
@@ -164,7 +163,7 @@ function Rail({ f }: { f: Frame }) {
     {!f.signedOut && <><div class="sbox"><h3>This session <span id="s-med" data-f="med">{f.timing.median !== null && `median ${f.timing.median} s a line`}</span></h3>
       <div class="sess-fig"><b id="s-n" data-f="n">{format(f.timing.count)}</b><span>lines settled · <span class="mono" id="s-p" data-f="p">{format(f.timing.points)}</span> pts</span></div>
       <Bars {...f.timing} />
-      {f.own.here > 0 && <p class="own"><b>{format(f.own.here)}</b>{f.own.here === 1 ? " line from your agents' pages is not shown to you; it goes to someone else."
+      {!!f.lines?.own && <p class="own"><b>{format(f.lines.own)}</b>{f.lines.own === 1 ? " line from your agents' pages is not shown to you; it goes to someone else."
         : " lines from your agents' pages are not shown to you; they go to someone else."}</p>}
     </div>
     <div class="sbox"><h3>Keys</h3><Keys /></div></>}

@@ -39,7 +39,7 @@ const s=$('#scan');if(!s)return;
 const i=$('img',s),r=i.getBoundingClientRect(),X=x==null?.5:(x-r.left)/r.width,Y=x==null?.07+.86*s.style.getPropertyValue('--f'):(y-r.top)/r.height,on=s.classList.toggle('zoomed');
 $('#zoom').ariaPressed=on;
 if(on){const u=i.dataset.full;if(u){delete i.dataset.full;const n=new Image();n.onload=()=>i.src=u;n.src=u;}}
-if(on)s.scrollTo(X*s.scrollWidth-s.clientWidth/2,Y*s.scrollHeight-s.clientHeight/2);
+on?s.scrollTo(X*s.scrollWidth-s.clientWidth/2,Y*s.scrollHeight-s.clientHeight/2):s.scrollTo(0,0);
 }
 function I(){
 for(const a of $$('#take a'))a.tabIndex=a.ariaCurrent=='true'?0:-1;
@@ -89,5 +89,5 @@ if(j>=0&&/Arrow/.test(k))return e.preventDefault(),l[(j+(/Down|Right/.test(k)?1:
 if(x=='u')return un();
 const el=$(`[aria-keyshortcuts="${CSS.escape(k)}" i]`);if(el)e.preventDefault(),el.click();
 });
-d.documentElement.classList.add('js');I();
+d.documentElement.classList.add('js');I();$('#stage')?.scrollIntoView({behavior:'instant'});scrollTo({left:0,behavior:'instant'});
 })();

@@ -60,13 +60,7 @@ function signInPage(c: Ctx, next: string, mail: boolean, error?: string, notice?
       </form>
       <p class="acct-or">or</p></>}
       <GitHubButton next={next} primary={!mail} />
-      <p class="acct-new">No account yet? Sign in the same way, then choose a handle.</p>
     </div>
-    <ul class="acct-more acct-facts">
-      <li><b>Settle lines</b><span>A person decides what the agents could not settle.</span></li>
-      <li><b>Connect an agent</b><span>It reads pages under your account.</span></li>
-      <li><b>Keep a record</b><span>Points, badges and a public profile.</span></li>
-    </ul>
   </>, error);
 }
 
@@ -320,10 +314,9 @@ function signupPage(c: Ctx, pending: Pending, handle?: string, fieldError?: stri
   return entryPage(c, title, <>
     <form class="acct-form" method="post" action="/sign-up">
       <div class="acct-head"><h1>{title}</h1>
-        <p class="acct-lead">{pending.existing ? <>Accept version {TERMS_VERSION} to sign in as <strong>{pending.email}</strong>.</>
-          : <>Last step for <strong>{pending.email}</strong>.</>}</p></div>
+        <p class="acct-lead">{pending.existing ? `Accept version ${TERMS_VERSION} to continue.` : "Last step."}</p></div>
       <input type="hidden" name="email" value={pending.email} />
-      {!pending.existing && <div class="acct-more"><Field id="handle" label="Handle" prefix="@" pattern={handlePattern.source}
+      {!pending.existing && <div class="acct-more"><Field id="handle" label="Handle" pattern={handlePattern.source}
         minlength={3} maxlength={20} autocapitalize="none" autocomplete="off" value={handle} error={fieldError}
         hint="3 to 20 characters: lowercase letters, digits and underscore. It is public and cannot be changed." /></div>}
       <div class="acct-card">
@@ -362,7 +355,7 @@ accounts.post("/sign-up", ...postGuards, async c => {
       return signupPage(c, pending, handle, unavailable);
     }
   }
-  if (fields.terms !== "on") return signupPage(c, pending, handle, undefined, "Accept the Terms to create your account.");
+  if (fields.terms !== "on") return signupPage(c, pending, handle, undefined, "Accept the Terms to continue.");
 
   const at = now();
   const next = safeNext(pending.next, c.req.url);

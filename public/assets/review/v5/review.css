@@ -98,7 +98,7 @@ kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 
 .dd :is(a,button){display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:40px;padding:0 12px;border:0;border-radius:8px;background:none;font-size:14px;font-weight:500;text-align:left;cursor:pointer;color:var(--text)}
 .dd :is(a,button):hover{background:var(--tint);color:var(--action)}
 .dd :is(a,button):focus-visible{outline-offset:-2px}
-.stage{transition:transform .26s cubic-bezier(.4,0,.2,1),opacity .26s;animation:slide-in .32s cubic-bezier(.2,.7,.2,1)}
+.stage{transition:transform .26s cubic-bezier(.4,0,.2,1),opacity .26s;animation:slide-in .32s cubic-bezier(.2,.7,.2,1);scroll-margin-top:80px}
 @keyframes slide-in{0%{opacity:0;transform:translateX(56px)}to{opacity:1;transform:none}}
 .scan-tag,.scan-hint{position:absolute;left:12px;z-index:2;font:500 11px/1 var(--mono);padding:6px 8px;border-radius:999px;background:color-mix(in srgb,var(--surface) 88%,transparent);border:1px solid var(--angel-hair);pointer-events:none}
 .scan-tag{top:12px}
@@ -247,6 +247,7 @@ body:has(#rv[data-held]) :is(#hp,#mp){animation:header-flash .9s}
 .st-left{grid-template-columns:1fr;gap:24px}
 .sbox+.sbox{padding-top:24px;border-top:1px solid var(--angel-hair)}
 .st-main{display:flex;flex-direction:column}
+.stage{scroll-margin-top:152px}
 .tbar{gap:8px;margin:0 -16px 8px;padding:0 16px;position:sticky;top:96px;z-index:20;background:color-mix(in srgb,var(--page) 92%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .ref-small{display:inline}
 .tb-ref .mono{font-size:12.5px}
