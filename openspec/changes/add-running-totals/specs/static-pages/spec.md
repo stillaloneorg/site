@@ -26,3 +26,17 @@
 - **THEN** it shows "The points ledger has passed 50,000 rows."
 - **AND GIVEN** a totals row without `ledger_rows`
 - **THEN** it shows no notice about the ledger
+
+## ADDED Requirements
+
+### Requirement: A daily check reads Status
+A scheduled workflow of the repository SHALL request `https://stillalone.org/status` once a day, with no secret, and SHALL fail when the page shows the ledger notice, stale totals or a failed totals run, shows no publication, or does not answer with status 200. A 404 SHALL pass, because the address answers 404 until the site is public.
+
+#### Scenario: The daily check fails on what Fred must see
+- **GIVEN** Status with totals published 60 seconds ago, a totals run with outcome `ok` and no ledger notice
+- **WHEN** the check runs
+- **THEN** it passes
+- **AND GIVEN** the ledger notice, totals more than five minutes old, "No totals available" or an answer 500
+- **THEN** it fails
+- **AND GIVEN** an answer 404
+- **THEN** it passes and says that the site is not public yet

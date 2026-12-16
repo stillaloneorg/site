@@ -1,34 +1,60 @@
-Every commit carries `Signed-off-by:`. Group 1 ships first, in its own pull request. Groups 2 to 4 ship together.
+Every commit carries `Signed-off-by:`. Two pull requests: PR 1 fixes the pages and adds the alarm, PR 2 cuts the cost of the jobs. PR 2 starts after PR 1 runs on production.
 
-## 1. Size alarm
+# PR 1: award totals and the size alarm
+
+## 1. Size alarm (its own commit, so it can merge alone if the rest slips)
 
 - [ ] 1.1 Add `ledger_rows` (`SELECT max(id) FROM ledger`) to the minute totals in `src/desk/totals.ts`
-- [ ] 1.2 Show the notice on Status from 50,000 rows on (`src/pages/status.tsx`), with the threshold as one constant
-- [ ] 1.3 Test 49,999, 50,000 and a missing value in `test/static-pages.test.ts`
-- [ ] 1.4 Deploy to production and check that `/status` shows no notice. A notice on near-empty data means that a ledger id is out of sequence
+- [ ] 1.2 Show the notice on Status from 50,000 rows on (`src/pages/status.tsx`), with the threshold as one constant that the sentence also uses
+- [ ] 1.3 Add `.github/workflows/size-alarm.yml`: daily and by hand, the script of `design.md` D5, no secret, no permissions
+- [ ] 1.4 Test 49,999, 50,000 and a missing value in `test/static-pages.test.ts`
 
-## 2. Running totals
+## 2. Award totals
 
-- [ ] 2.1 Write `migrations/0026_running_totals.sql`: `award_totals`, `document_totals`, their fill from `ledger` and `units`, and the four triggers (award added, award held or released, page added, page changed)
-- [ ] 2.2 Read `award_totals` in `groupedSql` (`src/rankings/board.ts`). `buildBoards` and `placing` take the month's rows for a month and the `all` rows for all time
-- [ ] 2.3 Take the page and document counts of `publishTotals` from `document_totals`, the waits from the `read_once` pages, and the mean wait once an hour. Remove the fifth-minute rule for `documents_known`
-- [ ] 2.4 Take the page and document counts of `collectionSql` (`src/home/counts.ts`) from `document_totals`
+- [ ] 2.1 Write `migrations/0026_award_totals.sql`: the table, the two triggers (award added, award changed), then the fill
+- [ ] 2.2 Read `award_totals` in `groupedSql` (`src/rankings/board.ts`), one row per total with no SQL grouping. `buildBoards` and `placing` take the month's rows for a month and the `all` rows for all time
+- [ ] 2.3 Read the header's points from `award_totals` (`src/accounts/session.ts:118`)
 
 ## 3. Tests
 
-- [ ] 3.1 Cover the new scenarios of `points-ledger`, `shared-totals`, `rankings` and `reading-pipeline`. After each write, compare the running totals with a fresh count over `ledger` and `units`
-- [ ] 3.2 Update the tests tied to the old reads. The prototype found these:
-  - the failure injection on `FROM ledger g` in `test/rankings.test.ts` and `test/team-pages.test.ts`;
-  - the fixtures that write a `finished` event without finishing the pages, in `test/home-and-work.test.ts` and `test/shared-totals.test.ts`;
-  - the three fifth-minute tests of `documents_known` in `test/home-and-work.test.ts`;
+- [ ] 3.1 Cover the new scenarios of `points-ledger` and `rankings`. After each write, compare the totals with a fresh sum over `ledger`. Include the members' points of a team page (`src/teams/views.tsx:246`)
+- [ ] 3.2 Update the tests tied to the old read. The prototype found these:
+  - the failure injection on `FROM ledger g` (`test/rankings.test.ts`, `test/team-pages.test.ts`) and on `GROUP BY g.person` (`test/profiles.test.ts`, `test/home-and-work.test.ts`);
   - the number of grouped rows in `test/checking-engine.test.ts`;
-  - the lists of dropped tables in `test/database-operations.test.ts`.
-- [ ] 3.3 Run `npm run typecheck`, `npm test`, the `node --test` scripts and `openspec validate add-running-totals --strict`
+  - the list of totals in `test/shared-totals.test.ts` and `test/database-operations.test.ts`, and the latter's lists of dropped tables.
+- [ ] 3.3 Run `npm run typecheck`, `npm test` and `openspec validate add-running-totals --strict`
 
 ## 4. Records and release
 
-- [ ] 4.1 Update `docs/d1-size-and-cost.md`: the new costs, the command that compares the totals with `ledger` and `units`, and the command that rebuilds them
-- [ ] 4.2 Record C8's results in the Load test section of `docs/launch-rehearsal.md`
-- [ ] 4.3 Update `CLAUDE.md` and `AGENTS.md` (the new files, and the rule that `meta.changes` counts the triggers' rows on `ledger` and `units`), and add a row to `docs/decisions.md`
-- [ ] 4.4 On staging, apply the migration and then deploy. Run the comparison: no difference
-- [ ] 4.5 On production, do the same. The old code keeps working between the two steps. Then read the duration and rows of Rankings' read, the minute totals and the collection figures from D1's insights, and record them
+- [ ] 4.1 Put in `docs/d1-size-and-cost.md`: the costs, the command that compares `award_totals` with `ledger`, the rebuild (the migration's fill), and what to do when the notice shows (`design.md` D5)
+- [ ] 4.2 Record C8's results and the local run in the Load test section of `docs/launch-rehearsal.md`
+- [ ] 4.3 Update `CLAUDE.md` and `AGENTS.md` (the new files, and the rule that `meta.changes` counts the triggers' rows), and add a row to `docs/decisions.md`
+- [ ] 4.4 Staging: apply the migration from the branch before the merge, because the merge deploys staging. Run the comparison: no difference
+- [ ] 4.5 Production, in this order: apply the migration; run the comparison; only when it shows no difference, deploy the Worker. On a difference, run the rebuild and compare again. The old code keeps working until the deploy
+- [ ] 4.6 Check that `/status` shows no ledger notice, and read the duration and rows of Rankings' read from D1's insights
+- [ ] 4.7 After the switch to `stillalone.org`, run the alarm workflow by hand once. It must reach the page and pass
+
+# PR 2: page counts by document
+
+## 5. Page counts
+
+- [ ] 5.1 On production, before the build, read the rows of the two jobs from D1's insights. `design.md` expects about 1.55 million for the collection figures, and about 0.31 million a minute (0.60 million every fifth) for the totals. Another figure means the explanation of C8's gap is wrong: stop and look again
+- [ ] 5.2 Write `migrations/0027_document_totals.sql`: the table, the two triggers (page added, page changed), then the fill
+- [ ] 5.3 Take the page and document counts of `publishTotals` from `document_totals`, the waits from the `read_once` pages, and the mean wait once an hour. Remove the fifth-minute rule for `documents_known`
+- [ ] 5.4 Take the page and document counts of `collectionSql` (`src/home/counts.ts`) from `document_totals`
+
+## 6. Tests
+
+- [ ] 6.1 Cover the new scenarios of `shared-totals` and `reading-pipeline`. After each write, compare the counts with a fresh count over `units`
+- [ ] 6.2 Update the tests tied to the old reads:
+  - the fixtures of `test/home-and-work.test.ts` that write a `finished` event without finishing the pages;
+  - its three fifth-minute tests of `documents_known`;
+  - the lists of dropped tables in `test/database-operations.test.ts`.
+- [ ] 6.3 Run the checks of 3.3
+
+## 7. Records and release
+
+- [ ] 7.1 Add the costs, the comparison and the rebuild of `document_totals` to `docs/d1-size-and-cost.md`, and update `CLAUDE.md`, `AGENTS.md` and `docs/decisions.md`
+- [ ] 7.2 Staging as in 4.4
+- [ ] 7.3 Production as in 4.5. Before the deploy, also check that the documents finished counted from events equal those counted from pages
+- [ ] 7.4 Read the rows of the two jobs from D1's insights and record them beside the expected 0.17 million a minute and 0.88 million every fifth minute

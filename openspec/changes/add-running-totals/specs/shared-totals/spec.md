@@ -1,12 +1,13 @@
 ## ADDED Requirements
 
 ### Requirement: Page counts are kept by document
-The database SHALL keep, for each collection and document, the number of pages held and, over the pages not held, the number of pages, pages read once, read twice, finished, settled, waiting for a reading, and with their scan shown. The write that adds a page, or changes its collection, document, state, settlement, text permission or scan use, SHALL change these counts in the same transaction. The minute totals and the collection figures SHALL take their page and document counts from them, and the minute totals SHALL NOT scan `units` except for the mean wait for a second reading, at most once an hour.
+The database SHALL keep, for each collection and document, the number of pages held and, over the pages not held, the number of pages, pages read once, read twice, finished, settled, waiting for a reading, and with their scan shown. The write that adds a page, or changes its collection, document, state, settlement, text permission or scan use, SHALL change these counts in the same transaction. A document left with no page SHALL have no counts row. The minute totals and the collection figures SHALL take their page and document counts from them, and the minute totals SHALL NOT scan `units` except for the mean wait for a second reading, at most once an hour.
 
 #### Scenario: A page moves through its states
 - **GIVEN** a page added to an uncut file
 - **WHEN** it is cut into a document, read once, read twice, settled and finished
 - **THEN** after each write the counts of both documents equal a fresh count over `units`
+- **AND** the uncut document, once empty, has no row
 
 #### Scenario: A failed write changes no count
 - **WHEN** a batch that changes a page's state fails
