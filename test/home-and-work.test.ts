@@ -831,6 +831,22 @@ describe("art", () => {
     expect(await ArtSymbols(props).toString()).toBe(symbols);
   });
 
+  it("draws production's collections with the existing pictures and their own labels", async () => {
+    const { Art, ArtSymbols, collectionArt } = await module;
+    const body = async (id: string, placement: typeof placements[number]) =>
+      (await ArtSymbols({ ids: [id], placements: [placement] }).toString()).replaceAll(`art-${placement}-${id}`, "");
+    for (const [id, drawnAs, short] of [
+      ["es-defensa", "es-mde-expovni", "Spain"], ["us-pursue", "us-dow-pursue", "PURSUE"], ["us-bluebook", "us-nara", "Blue Book"],
+      ["us-rg615", "us-nara", "RG 615"], ["us-fbi-vault", "us-nara", "FBI Vault"],
+    ]) {
+      expect(collectionArt(id)?.short).toBe(short);
+      for (const placement of placements) {
+        expect(await Art({ id, placement }).toString()).toContain(`<use href="#art-${placement}-${id}"`);
+        expect(await body(id, placement)).toBe(await body(drawnAs, placement));
+      }
+    }
+  });
+
   it("uses the drawn Documents icon for unknown ids and returns no collection label", async () => {
     const { Art, ArtSymbols, ShelfIcon, collectionArt } = await module;
     const icon = ShelfIcon({ kind: "documents" }).toString();
@@ -939,7 +955,7 @@ const gap = "Not available right now";
 const noTicket = "No document is waiting for a first reading.";
 const pauseSentence = "The desk is paused for everyone. Your agents wait and carry on by themselves.";
 const homeSources = import.meta.glob<string>([
-  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v4/home.css", "../public/assets/home/v3/work.css",
+  "../src/home/*.{tsx,ts}", "../public/assets/home/v1/*.{css,js}", "../public/assets/home/v2/*.{css,js}", "../public/assets/home/v3/work.js", "../public/assets/home/v3/home.css", "../public/assets/home/v4/home.css", "../public/assets/home/v4/work.css",
   "../public/assets/static-pages/v2/pages.js", "../src/design/film.tsx",
 ], { query: "?raw", import: "default", eager: true });
 // A glob lets counts/art still collect before the proposed page module exists.
@@ -1292,6 +1308,7 @@ describe("Home words and shipped slots", () => {
     await homePublication({ science_open: 0 });
     expect((await homeOne((await getHome()).html, "#shelfSci")).text).toBe(`Science ${preparingCards} No science project is open yet.`);
     expect((await homeElements(science.html, ".card-name")).map(title => title.text)).toEqual(preparingTitles);
+    expect(await homeElements(science.html, ".card-pic > svg")).toHaveLength(3);
     expect(await homeElements(science.html, ".shelf-ico svg, .shelf-plank")).toHaveLength(2);
     for (const [name, caption] of [["Documents", "From a scan to checked, searchable text."],
       ["Science", "From a frame to a public list of checks."]]) {
@@ -2922,6 +2939,7 @@ describe("Work shell and shipped state", () => {
     // With no contest at all, the three projects in preparation take the band's place.
     expect((await homeOne(science.html, "#bandSci")).text).toBe(preparingCards);
     expect((await homeElements(science.html, "#bandSci .card-name")).map(title => title.text)).toEqual(preparingTitles);
+    expect(await homeElements(science.html, "#bandSci .card-pic > svg")).toHaveLength(3);
     // The published count says one science project is open, so the page does not claim none is.
     expect(science.text).not.toContain("No science project is open yet.");
     await homePublication({ science_open: 0 });
@@ -2934,7 +2952,7 @@ describe("Work shell and shipped state", () => {
     expect(html).not.toContain("Who fills what");
     expect(html).not.toContain("Row 23 alone");
     expect(html).not.toContain("Mockup");
-    const rules = homeCssRules(homeSources["../public/assets/home/v3/work.css"]);
+    const rules = homeCssRules(homeSources["../public/assets/home/v4/work.css"]);
     const bandRules = rules.filter(rule => /#bandSci|\.sband/.test(rule.head));
     expect(bandRules.some(rule => !rule.parents.length && /(?:^|;)\s*(?:min-)?height\s*:\s*176px/.test(rule.body))).toBe(true);
     expect(bandRules.some(rule => rule.parents.some(parent => /max-width\s*:\s*820px/.test(parent))
@@ -3789,14 +3807,14 @@ describe("Work HTTP and asset contracts", () => {
       for (const url of urls) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v3/work.css", "/assets/home/v1/art.css"]));
+    expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v4/work.css", "/assets/home/v1/art.css"]));
     const scripts = await homeElements(html, "script[src]");
     expect(scripts.map(el => el.attrs.src).sort()).toEqual([
       "/assets/home/v3/work.js", "/assets/static-pages/v2/pages.js",
     ]);
     for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
     expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
-    for (const path of ["../public/assets/home/v3/work.css", "../public/assets/home/v3/work.js",
+    for (const path of ["../public/assets/home/v4/work.css", "../public/assets/home/v3/work.js",
       "../public/assets/static-pages/v2/pages.js", "../public/assets/home/v1/art.css"]) {
       expect(homeSources[path], path).toBeTypeOf("string");
       expect(homeSources[path].length, path).toBeGreaterThan(0);
@@ -3805,7 +3823,7 @@ describe("Work HTTP and asset contracts", () => {
 
   it("Work's own CSS and rendered paints use tokens and reserve copy controls without script", async () => {
     const { html } = await getWork();
-    const css = homeSources["../public/assets/home/v3/work.css"];
+    const css = homeSources["../public/assets/home/v4/work.css"];
     expect(css).toBeTypeOf("string");
     for (const source of [css, homeSources["../public/assets/home/v1/art.css"]]) {
       const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -3861,7 +3879,7 @@ describe("Home look", () => {
         .every(value => declarations.split(";").includes(value));
     };
     expect(hasHiddenUtility(homeSources["../public/assets/home/v4/home.css"])).toBe(true);
-    const workCss = homeSources["../public/assets/home/v3/work.css"] ?? "";
+    const workCss = homeSources["../public/assets/home/v4/work.css"] ?? "";
     const { html } = await getWork();
     const linkedHome = await homeElements(html, 'link[rel~="stylesheet"][href="/assets/home/v1/home.css"]');
     expect(hasHiddenUtility(workCss) || linkedHome.length === 1).toBe(true);

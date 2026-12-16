@@ -212,7 +212,7 @@ export async function work(c: Context<AccountEnv>) {
     url: canonical, description, inLanguage: "en",
   };
   return c.html(html`<!DOCTYPE html>${<Shell title="Work" description={description} canonical={canonical} structured={structured} current="Work" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v3/work.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v4/work.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="wrap" aria-labelledby="workH"><div class="phead"><div><h1 id="workH">Work</h1>
       <p class="mission">Everything that needs a reader, a checker or a decision, right now.</p>

@@ -197,7 +197,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Collection drawings, shelf and step icons and the practice page picture | `src/home/art.tsx` (`collectionArt` keys follow registry ids) |
 | Per-collection figures (`collection_totals`, every fifth minute) and the hourly record (`hours`) | `src/home/counts.ts`, the `// row 23: home counts` block of `src/index.tsx` |
 | Home and Work schema | `migrations/0013_home_and_work.sql` |
-| Home, Work and Practice stylesheets and scripts, the welcome poster | `public/assets/home/v1/`, with Home's stylesheet at `public/assets/home/v4/home.css`, Work's at `public/assets/home/v3/work.css` and Work's script at `public/assets/home/v3/work.js` (`v1/home.css`, `v2/home.css`, `v3/home.css`, `v1/work.css`, `v2/work.css`, `v1/work.js` and `v2/work.js` stay for cached pages; `pages.js` is `public/assets/static-pages/v2/`) |
+| Home, Work and Practice stylesheets and scripts, the welcome poster | `public/assets/home/v1/`, with Home's stylesheet at `public/assets/home/v4/home.css`, Work's at `public/assets/home/v4/work.css` and Work's script at `public/assets/home/v3/work.js` (`v1/home.css`, `v2/home.css`, `v3/home.css`, `v1/work.css`, `v2/work.css`, `v3/work.css`, `v1/work.js` and `v2/work.js` stay for cached pages; `pages.js` is `public/assets/static-pages/v2/`) |
 | Home, Work and Practice tests | `test/home-and-work.test.ts`, `test/practice-script.node-test.ts` |
 | Home and Work cost | `docs/home-and-work-cost.md` |
 | Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
