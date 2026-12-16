@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/index";
 import { safeNext } from "../src/accounts/session";
 import { deleteAccount } from "../src/desk/people";
-import siteCss from "../public/assets/v4/site.css?raw";
 import {
   acceptTerms, ageLinks, confirmEmail, countingDb, device, expectError, fakeGitHub, githubCallbackUrl, hidden,
   origin, pendingForm, redirect, sendLink, signedInPerson, signInAgain, testEnv, type Device,
@@ -273,13 +272,13 @@ describe("Sign-in email", () => {
     expect(receipt).toContain("If it is not in your inbox within a minute, look in the spam or junk folder.");
   });
 
-  it("Pages built with page() use the form column", async () => {
+  it("Pages of the sign-in flow use the accounts layout", async () => {
     const signIn = await (await browser.get("/sign-in")).text();
-    expect(signIn).toMatch(/<div class="wrap form-page">\s*<h1>Sign in<\/h1>/);
+    expect(signIn).toMatch(/<div class="wrap acct">[\s\S]*<h1>Sign in<\/h1>/);
     expect(signIn).toContain('<link rel="stylesheet" href="/assets/v4/site.css"/>');
-    expect(siteCss).toMatch(/\.form-page\{max-width:/);
+    expect(signIn).toContain('<link rel="stylesheet" href="/assets/accounts/v1/accounts.css"/>');
     const error = await (await browser.get("/sign-in?link=expired")).text();
-    expect(error).toMatch(/<div class="wrap form-page"><div role="alert">/);
+    expect(error).toMatch(/<div class="wrap acct"><div role="alert">/);
   });
 });
 

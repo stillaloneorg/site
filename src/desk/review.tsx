@@ -10,8 +10,8 @@ import { placing } from "../rankings/board";
 import { ReportDialog } from "../removals/report";
 import { pointsPerUnit } from "./accept";
 import { decideLine } from "./reading";
-import { finishedDocuments, nextLine, openProjects, ownLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
-  type Offer, type OfferedLine, type Side } from "./settle";
+import { finishedDocuments, linePlace, nextLine, openProjects, ownLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
+  type Offer, type OfferedLine, type OwnLines, type Side } from "./settle";
 import { readTotals } from "./totals";
 
 export const review = new Hono<AccountEnv>();
@@ -70,7 +70,7 @@ type Timing = Awaited<ReturnType<typeof readSitting>>;
 type Frame = {
   collection: string; document: string; sitting: number; skip: string[]; state: "start" | "line" | "empty" | "end";
   projects: Awaited<ReturnType<typeof openProjects>>; totals: Awaited<ReturnType<typeof readTotals>>;
-  timing: Timing; rank: string; own: number; held: number; signedOut: boolean;
+  timing: Timing; rank: string; own: OwnLines; held: number; signedOut: boolean;
 };
 
 function median(seconds: number[]) {
@@ -100,14 +100,14 @@ async function figures(c: Context<AccountEnv>, at: number, publication?: Awaited
   return { totals, rank };
 }
 
-async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number, own?: number): Promise<Frame> {
+async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number): Promise<Frame> {
   const collection = c.req.query("collection") ?? "", person = c.var.person?.id;
   const document = reviewDocument(c.req.query("document"));
   const sitting = sittingTime(c.req.query("sitting"), at), skip = (c.req.queries("skip") ?? []).slice(-20);
   const [projects, { totals, rank }, timing, ownCount] = await Promise.all([
     openProjects(c.env.DB), figures(c, at), person ? readSitting(c.env.DB, person, sitting)
       : Promise.resolve<Timing>({ seconds: [], median: null, count: 0, points: 0 }),
-    !person ? Promise.resolve(0) : own === undefined ? ownLines(c.env.DB, person, collection || null, document) : Promise.resolve(own),
+    person ? ownLines(c.env.DB, person, collection || null, document) : Promise.resolve<OwnLines>({ here: 0, by: {} }),
   ]);
   const held = person && state === "line" ? heldSeconds(c.req.queries("held") ?? []) : [];
   const seconds = [...timing.seconds, ...held];
@@ -115,9 +115,13 @@ async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number, 
     timing: { seconds, median: median(seconds), count: timing.count + held.length, points: timing.points + held.length * rate } };
 }
 
+// The lines this person can take: the minute total without the lines of their own agents' pages (none for a visitor).
+// The total can be a minute older than the own lines, so the difference stops at zero.
 function count(f: Frame, collection: string) {
-  return collection ? f.totals.as_of === null ? null : f.totals.values["lines_waiting:" + collection] ?? 0
+  const total = collection ? f.totals.as_of === null ? null : f.totals.values["lines_waiting:" + collection] ?? 0
     : f.totals.values.lines_waiting;
+  const own = collection ? f.own.by[collection] ?? 0 : Object.values(f.own.by).reduce((sum, n) => sum + n, 0);
+  return total === null ? null : Math.max(0, total - own);
 }
 
 function orderedProjects(f: Frame) {
@@ -153,14 +157,14 @@ function Rail({ f }: { f: Frame }) {
     <div class="sbox" id="take"><h3>Take lines from <span>{rate} pts a line</span></h3>
       <div class="wq">{rows.map(project => <a class="wbar" href={scopeUrl(project.id)} aria-current={project.id === f.collection ? "true" : undefined}>
         <span class="lb"><b>{project.title}</b><small>{project.holder}</small></span><span class="v">{format(count(f, project.id))}</span>
-        {count(f, project.id) !== null && f.totals.values.lines_waiting !== null && <span class="tr"><i
-          style={"width:" + Math.min(100, (count(f, project.id) ?? 0) / (f.totals.values.lines_waiting || 1) * 100).toFixed(1) + "%"} /></span>}
+        {count(f, project.id) !== null && count(f, "") !== null && <span class="tr"><i
+          style={"width:" + Math.min(100, (count(f, project.id) ?? 0) / (count(f, "") || 1) * 100).toFixed(1) + "%"} /></span>}
       </a>)}</div>
     </div>
     {!f.signedOut && <><div class="sbox"><h3>This session <span id="s-med" data-f="med">{f.timing.median !== null && `median ${f.timing.median} s a line`}</span></h3>
       <div class="sess-fig"><b id="s-n" data-f="n">{format(f.timing.count)}</b><span>lines settled · <span class="mono" id="s-p" data-f="p">{format(f.timing.points)}</span> pts</span></div>
       <Bars {...f.timing} />
-      {f.own > 0 && <p class="own"><b>{format(f.own)}</b>{f.own === 1 ? " line from your agents' pages is not shown to you; it goes to someone else."
+      {f.own.here > 0 && <p class="own"><b>{format(f.own.here)}</b>{f.own.here === 1 ? " line from your agents' pages is not shown to you; it goes to someone else."
         : " lines from your agents' pages are not shown to you; they go to someone else."}</p>}
     </div>
     <div class="sbox"><h3>Keys</h3><Keys /></div></>}
@@ -205,10 +209,10 @@ function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?
   const person = c.var.person, disputes = c.req.path === "/review/disputes" || c.req.path.startsWith("/review/disputes/"), flags = !settle;
   return c.html(html`<!DOCTYPE html>${
     <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
-      <link rel="stylesheet" href="/assets/review/v2/review.css" />
+      <link rel="stylesheet" href="/assets/review/v5/review.css" />
       {disputes && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
       {science && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
-      {!flags && <script defer src="/assets/review/v4/review.js" />}
+      {!flags && <script defer src="/assets/review/v5/review.js" />}
       <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? (science ? "science" : "flags")} data-held={settle?.held || undefined}
         data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip, settle.document) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
         <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
@@ -335,15 +339,19 @@ export function PageIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M8.5 13h7" stroke-width="2.6" opacity=".5" /><path d="M8.5 9h5M8.5 17h7" stroke-linecap="round" /></svg>;
 }
 
+const position = (line: OfferedLine) => "--f:" + linePlace(line.line_number, line.line_count).toFixed(3);
+
+// The frame opens on the strip around the estimated place, marked with a band, or on the whole page when the place is uncertain.
+// The stylesheet and the script put the band within the page's margins: 7% of its height at the top and at the foot.
 function ScanFrame({ line, scan }: { line: OfferedLine; scan: string }) {
-  const tag = `Scan · p${String(line.holder_page).padStart(3, "0")} · line ${line.line_number}`;
+  const tag = `Scan · p${String(line.holder_page).padStart(3, "0")} · line ${line.line_number}${line.placed ? "" : " · place uncertain"}`;
   const full = line.scan_read_sha256 && line.scan_page_sha256
     ? "/review/scan?page=" + encodeURIComponent(line.page) + "&v=" + encodeURIComponent(line.scan_sha256 ?? "") : undefined;
   return <div class={line.scan_ok && line.scan_use === "shown" ? "scan" : "scan unavailable"}>
     <span class="scan-tag">{tag}</span>
     {!line.scan_ok ? <p>The scan for this page is unavailable.</p> : line.scan_use === "holder_link" ?
       <div><p>This page's scan is on the holder's site.</p><a href={line.holder_url!} rel="noopener noreferrer" target="_blank">Open page {line.holder_page} there</a></div> : <>
-        <div class="scan-vp" id="scan" style={"--f:" + ((line.line_number - .5) / line.line_count).toFixed(3)}><img src={scan} data-full={full} alt="Page scan" fetchpriority="high" /></div>
+        <div class={line.placed ? "scan-vp" : "scan-vp whole"} id="scan" style={position(line)}><div class="pg"><img src={scan} data-full={full} alt="Page scan" fetchpriority="high" />{line.placed && <i />}</div></div>
         <span class="scan-hint">Double-click to zoom</span><div class="scan-tools">
           <a class="tool" id="zoom-link" href={full ?? scan} aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span></a>
           <button class="tool" type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false" aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span> <kbd>Z</kbd></button>
@@ -353,12 +361,11 @@ function ScanFrame({ line, scan }: { line: OfferedLine; scan: string }) {
 }
 
 function PagePreview({ line, scan }: { line: OfferedLine; scan: string }) {
-  const position = "--f:" + ((line.line_number - .5) / line.line_count).toFixed(3);
-  return <><button class="thumb" type="button" popovertarget="whole" style={position} aria-label="Open the whole page"><img src={scan} alt="" /><i /></button>
+  return <><button class="thumb" type="button" popovertarget="whole" style={position(line)} aria-label="Open the whole page"><img src={scan} alt="" />{line.placed && <i />}</button>
     <div class="thumb-cap"><span>Page {line.holder_page} of {line.page_count}</span><span class="mono">line {line.line_number}</span></div>
     <div popover="auto" id="whole" class="overlay" role="dialog" aria-label="Whole page"><div class="ovl-h"><div><h2>Whole page</h2><p>{reference(line).full}</p></div>
       <button class="ib" type="button" popovertarget="whole" popovertargetaction="hide" autofocus aria-label="Close">×</button></div>
-      <div class="ovl-b"><div class="whole-image" style={position}><img src={scan} alt="Page scan" loading="lazy" /><i /><span class="line-tag">l{line.line_number}</span></div></div>
+      <div class="ovl-b"><div class="whole-image" style={position(line)}><img src={scan} alt="Page scan" loading="lazy" />{line.placed && <><i /><span class="line-tag">l{line.line_number}</span></>}</div></div>
     </div></>;
 }
 
@@ -436,12 +443,12 @@ review.get("/line", async c => {
   let picked: Offer, f: Frame;
   if (c.var.person) {
     picked = await nextLine(c.env.DB, c.env.SCANS, c.var.person.id, { collection: collection || null, skip, document });
-    f = await frame(c, picked.state === "line" ? "line" : "empty", at, picked.own);
+    f = await frame(c, picked.state === "line" ? "line" : "empty", at);
   } else {
     // A visitor's frame reads nothing that depends on the offer, so both run in the same round.
     const [publicOffer, visitorFrame] = await Promise.all([
-      publicLine(c.env.DB, c.env.SCANS, collection || null, skip, document), frame(c, "line", at, 0)]);
-    picked = { ...publicOffer, own: 0 };
+      publicLine(c.env.DB, c.env.SCANS, collection || null, skip, document), frame(c, "line", at)]);
+    picked = publicOffer;
     f = { ...visitorFrame, state: picked.state === "line" ? "line" : "empty" };
   }
   const offer = picked; // A const, so the `repair` test below narrows it.

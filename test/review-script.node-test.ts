@@ -480,7 +480,7 @@ const scenarios: Record<string, string> = {
 const helpers = `const q = s => document.querySelector(s), txt = s => (q(s)?.textContent || '').trim();
   const key = (k, el = document.activeElement || document.body, o = {}) => (el || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));`;
 
-const v4Script = new URL("../public/assets/review/v4/review.js", import.meta.url);
+const v5Script = new URL("../public/assets/review/v5/review.js", import.meta.url);
 const fixtureDir = new URL("./fixtures/review-script/", import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(name + ".html", fixtureDir), "utf8");
 // The copied reference lowered these totals for held answers. M-7 keeps the minute
@@ -488,12 +488,13 @@ const fixture = (name: string) => readFileSync(new URL(name + ".html", fixtureDi
 const heldPage = (html: string) => html.replace(
   /(id="(?:f-wait|pill)" data-f="(?:w|pill)">)[\d,]+/g, (_, tag: string) => tag + "6,311",
 );
+const styles = ["tokens", "site"].map(name =>
+  readFileSync(new URL(`../public/assets/v3/${name}.css`, import.meta.url), "utf8")).join("\n") +
+  readFileSync(new URL("../public/assets/review/v5/review.css", import.meta.url), "utf8");
 const pages = {
   line: fixture("line"), next: heldPage(fixture("next")), next3: heldPage(fixture("next3")),
   skipnext: fixture("skipnext"), refused: fixture("refused"), punct: fixture("punct"),
-  layout: fixture("layout").replace("/* styles */", () => ["tokens", "site"].map(name =>
-    readFileSync(new URL(`../public/assets/v3/${name}.css`, import.meta.url), "utf8")).join("\n") +
-    readFileSync(new URL("../public/assets/review/v2/review.css", import.meta.url), "utf8")),
+  layout: fixture("layout").replace("/* styles */", () => styles),
 };
 
 function findChrome() {
@@ -511,7 +512,7 @@ function browserScenario(name: string, body: string, base = pages.line) {
   const work = mkdtempSync(join(tmpdir(), "review-script-"));
   try {
     const html = base.replace("<head>", () => "<head>" + browserPrelude)
-      .replace("</body>", () => `<script>${readFileSync(v4Script, "utf8")}</script><script>(async () => {
+      .replace("</body>", () => `<script>${readFileSync(v5Script, "utf8")}</script><script>(async () => {
         const P = ${JSON.stringify(pages).replaceAll("<", "\\u003c")}; ${helpers}
         try { ${body} } catch (e) { T.log.push('FAIL exception ' + e.message); }
         const o = document.createElement('pre'); o.id = 'results'; o.textContent = T.log.join('\\n');
@@ -538,7 +539,7 @@ function browserScenario(name: string, body: string, base = pages.line) {
 }
 
 for (const [name, body] of Object.entries(scenarios)) {
-  test("v4 " + name, () => browserScenario(name, body, name === "punct" ? pages.punct
+  test("v5 " + name, () => browserScenario(name, body, name === "punct" ? pages.punct
     : name === "zoom loads the full-size copy" ? pages.line.replace('<img src=', '<img data-full="' + fullScan + '" src=') : pages.line));
 }
 
@@ -678,6 +679,23 @@ test("The v3 script stays within 4,750 bytes", () => {
   assert.ok(readFileSync(new URL("../public/assets/review/v3/review.js", import.meta.url)).byteLength <= 4750, "The shipped v3 script exceeds 4,750 bytes");
 });
 
-test("The v4 script stays within 4,850 bytes", () => {
-  assert.ok(readFileSync(v4Script).byteLength <= 4850, "The shipped v4 script exceeds 4,850 bytes");
+test("The v5 script stays within 4,850 bytes", () => {
+  assert.ok(readFileSync(v5Script).byteLength <= 4850, "The shipped v5 script exceeds 4,850 bytes");
+});
+
+test("Double-click zooms on the point clicked and Z on the estimated place", () => {
+  browserScenario("Zoom point", `
+    const s = q('#scan'), img = q('#scan img');
+    // The fraction of the page now at the centre of the frame.
+    const centre = () => { const r = img.getBoundingClientRect(), b = s.getBoundingClientRect();
+      return [(b.left + b.width / 2 - r.left) / r.width, (b.top + b.height / 2 - r.top) / r.height]; };
+    const near = (a, b) => Math.abs(a[0] - b[0]) < .02 && Math.abs(a[1] - b[1]) < .02;
+    const r = img.getBoundingClientRect();
+    s.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: r.left + r.width * .6, clientY: r.top + r.height * .65 }));
+    T.ok('Double-click keeps its point: ' + centre(), s.classList.contains('zoomed') && near(centre(), [.6, .65]));
+    key('z'); T.ok('Z leaves the zoom', !s.classList.contains('zoomed'));
+    s.style.setProperty('--f', '.5');
+    key('z'); T.ok('Z centres the estimate: ' + centre(), near(centre(), [.5, .5]));`,
+  pages.line.replace("</head>", () => "<style>" + styles + "#scan { --scan-h: 300px; }</style></head>")
+    .replace(/<div class="scan-vp" id="scan"([^>]*)>(<img[^>]*>)<\/div>/, '<div class="scan-vp whole" id="scan"$1><div class="pg">$2</div></div>'));
 });

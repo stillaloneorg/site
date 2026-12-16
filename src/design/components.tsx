@@ -13,6 +13,7 @@ type FieldProps = {
   minlength?: number;
   maxlength?: number;
   autocapitalize?: string;
+  autocomplete?: string;
   prefix?: string;
 };
 

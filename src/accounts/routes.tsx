@@ -1,4 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
+import type { Child } from "hono/jsx";
 import { Field, Notice } from "../design/components";
 import { flapDetector, networkKey } from "../desk/safeguards";
 import { write } from "../desk/write";
@@ -32,23 +33,40 @@ function requestNext(c: Ctx) {
   return safeNext(c.req.query("next"), c.req.url, c.req.header("Referer"));
 }
 
-function GitHubButton({ next }: { next: string }) {
-  return <a class="btn btn-quiet" href={"/auth/github?next=" + encodeURIComponent(next)}>Sign in with GitHub</a>;
+// The pages of the sign-in flow: the heading beside one card that holds the page's action.
+function entryPage(c: Ctx, title: string, content: Child, error?: string, wide = false) {
+  return page(c, title, <><link rel="stylesheet" href="/assets/accounts/v1/accounts.css" />{content}</>, error, wide ? "acct acct-wide" : "acct");
+}
+
+function GitHubButton({ next, primary = false }: { next: string; primary?: boolean }) {
+  return <a class={primary ? "btn btn-primary btn-lg" : "btn btn-quiet"} href={"/auth/github?next=" + encodeURIComponent(next)}>
+    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></svg>
+    Sign in with GitHub</a>;
 }
 
 function signInPage(c: Ctx, next: string, mail: boolean, error?: string, notice?: string, invalidEmail?: string,
   options?: { status?: 429; email?: string }) {
   if (options?.status !== undefined) c.status(options.status);
-  return page(c, "Sign in", <>
+  return entryPage(c, "Sign in", <>
     {notice && <Notice kind="tinted">{notice}</Notice>}
-    <h1>Sign in</h1>
-    {mail && <form method="post" action="/sign-in">
-      <Field id="email" label="Email" type="email" value={options?.email ?? invalidEmail} error={invalidEmail !== undefined ? error : undefined} />
-      <input type="hidden" name="next" value={next} />
-      <button class="btn btn-primary" type="submit">Send link</button>
-      <p class="note">We email you a link that signs you in. There is no password.</p>
-    </form>}
-    <GitHubButton next={next} />
+    <div class="acct-head"><h1>Sign in</h1>
+      <p class="acct-lead">The archive is open to everyone. An account is for taking part.</p></div>
+    <div class="acct-card">
+      {mail && <><form method="post" action="/sign-in">
+        <Field id="email" label="Email" type="email" autocomplete="email" value={options?.email ?? invalidEmail} error={invalidEmail !== undefined ? error : undefined} />
+        <input type="hidden" name="next" value={next} />
+        <button class="btn btn-primary btn-lg" type="submit">Send link</button>
+        <p class="note">We email you a link that signs you in. There is no password.</p>
+      </form>
+      <p class="acct-or">or</p></>}
+      <GitHubButton next={next} primary={!mail} />
+      <p class="acct-new">No account yet? Sign in the same way, then choose a handle.</p>
+    </div>
+    <ul class="acct-more acct-facts">
+      <li><b>Settle lines</b><span>A person decides what the agents could not settle.</span></li>
+      <li><b>Connect an agent</b><span>It reads pages under your account.</span></li>
+      <li><b>Keep a record</b><span>Points, badges and a public profile.</span></li>
+    </ul>
   </>, error);
 }
 
@@ -73,18 +91,19 @@ accounts.get("/sign-in", headers, c => {
 });
 
 function checkEmail(c: Ctx, email: string, next: string, wait?: number) {
-  return page(c, "Check your email", <>
-    <h1>Check your email</h1>
+  // The next step is in the mail, so no button here is the primary one.
+  return entryPage(c, "Check your email", <>
     {wait && <Notice kind="tinted">A new link can be sent in {wait} seconds.</Notice>}
-    <p>We sent a link to <strong>{email}</strong>. It works once, on any device, for 15 minutes.</p>
-    <p>If it is not in your inbox within a minute, look in the spam or junk folder.</p>
-    <form id="resend" method="post" action="/sign-in">
-      <input type="hidden" name="email" value={email} />
-      <input type="hidden" name="next" value={next} />
-    </form>
-    <div class="button-row">
-      <button class="btn btn-primary" type="submit" form="resend">Send a new link</button>
-      <a class="btn btn-quiet" href={"/sign-in?next=" + encodeURIComponent(next)}>Use another address</a>
+    <div class="acct-head"><h1>Check your email</h1>
+      <p class="acct-lead">We sent a link to <strong>{email}</strong>. It works once, on any device, for 15 minutes.</p></div>
+    <div class="acct-card">
+      <p>If it is not in your inbox within a minute, look in the spam or junk folder.</p>
+      <form method="post" action="/sign-in">
+        <input type="hidden" name="email" value={email} />
+        <input type="hidden" name="next" value={next} />
+        <button class="btn btn-quiet" type="submit">Send a new link</button>
+      </form>
+      <p class="acct-alt"><a href={"/sign-in?next=" + encodeURIComponent(next)}>Use another address</a></p>
     </div>
   </>);
 }
@@ -202,11 +221,12 @@ accounts.get("/sign-in/confirm", headers, async c => {
   const row = token ? await lookupLink(c, await hash(token)) : null;
   if (!row || row.used_at !== null || row.created_at <= now() - 900) return invalidLink(c, row);
   const title = "Sign in as " + row.email;
-  return page(c, title, <>
-    <h1>{title}</h1><p>This device will be signed in.</p>
-    <form method="post" action="/sign-in/confirm">
+  return entryPage(c, title, <>
+    <div class="acct-head"><h1>{title}</h1></div>
+    <form class="acct-card" method="post" action="/sign-in/confirm">
+      <p>This device will be signed in.</p>
       <input type="hidden" name="email" value={row.email} />
-      <button class="btn btn-primary" type="submit">Continue</button>
+      <button class="btn btn-primary btn-lg" type="submit">Continue</button>
     </form>
   </>);
 });
@@ -297,20 +317,24 @@ async function pendingSignup(c: Ctx) {
 
 function signupPage(c: Ctx, pending: Pending, handle?: string, fieldError?: string, error?: string) {
   const title = pending.existing ? "The Terms have changed" : "Choose your handle";
-  return page(c, title, <>
-    <h1>{title}</h1>
-    <form method="post" action="/sign-up">
+  return entryPage(c, title, <>
+    <form class="acct-form" method="post" action="/sign-up">
+      <div class="acct-head"><h1>{title}</h1>
+        <p class="acct-lead">{pending.existing ? <>Accept version {TERMS_VERSION} to sign in as <strong>{pending.email}</strong>.</>
+          : <>Last step for <strong>{pending.email}</strong>.</>}</p></div>
       <input type="hidden" name="email" value={pending.email} />
-      {!pending.existing && <Field id="handle" label="Handle" prefix="@" pattern={handlePattern.source}
-        minlength={3} maxlength={20} autocapitalize="none" value={handle} error={fieldError}
-        hint="3 to 20 characters: lowercase letters, digits and underscore. It is public and cannot be changed." />}
-      <Terms />
-      <p><a href="/terms" target="_blank" rel="noopener">Read the Terms and privacy on their own page (opens in a new tab)</a></p>
-      <input type="hidden" name="terms_version" value={TERMS_VERSION} />
-      <p><label><input type="checkbox" name="terms" /> I accept these Terms.</label></p>
-      <button class="btn btn-primary" type="submit">{pending.existing ? "Accept and continue" : "Create account"}</button>
+      {!pending.existing && <div class="acct-more"><Field id="handle" label="Handle" prefix="@" pattern={handlePattern.source}
+        minlength={3} maxlength={20} autocapitalize="none" autocomplete="off" value={handle} error={fieldError}
+        hint="3 to 20 characters: lowercase letters, digits and underscore. It is public and cannot be changed." /></div>}
+      <div class="acct-card">
+        <Terms />
+        <p class="acct-full"><a href="/terms" target="_blank" rel="noopener">Read the Terms and privacy on their own page (opens in a new tab)</a></p>
+        <input type="hidden" name="terms_version" value={TERMS_VERSION} />
+        <div class="acct-accept"><label><input type="checkbox" name="terms" /> I accept these Terms.</label>
+          <button class="btn btn-primary btn-lg" type="submit">{pending.existing ? "Accept and continue" : "Create account"}</button></div>
+      </div>
     </form>
-  </>, error ?? fieldError);
+  </>, error ?? fieldError, true);
 }
 
 accounts.get("/sign-up", headers, async c => {
@@ -371,7 +395,8 @@ accounts.post("/sign-up", ...postGuards, async c => {
       if (message.includes("people.email") || message.includes("NOT NULL constraint failed: events.idem_key")) return expiredSignup(c);
       if (message.includes("people.github_id")) {
         writeCookie(c, "sa_signup", "");
-        return page(c, "Sign in", <GitHubButton next={next} />, "GitHub sign-up could not finish. Sign in with GitHub again.");
+        return entryPage(c, "Sign in", <><div class="acct-head"><h1>Sign in</h1></div><div class="acct-card"><GitHubButton next={next} primary /></div></>,
+          "GitHub sign-up could not finish. Sign in with GitHub again.");
       }
       throw error;
     }
@@ -391,11 +416,13 @@ accounts.post("/sign-out", ...postGuards, async c => {
   return c.redirect("/", 303);
 });
 
-accounts.get("/sign-out-everywhere", headers, requirePerson, c => page(c, "Sign out everywhere", <>
-  <h1>Sign out everywhere</h1>
-  <p>This ends every session, including this one. Your agents are not affected. You will need to sign in again.</p>
-  <form method="post" action="/sign-out-everywhere"><button class="btn btn-primary" type="submit">Sign out everywhere</button></form>
-  <a class="btn btn-quiet" href="/">Cancel</a>
+accounts.get("/sign-out-everywhere", headers, requirePerson, c => entryPage(c, "Sign out everywhere", <>
+  <div class="acct-head"><h1>Sign out everywhere</h1>
+    <p class="acct-lead">This ends every session, including this one. Your agents are not affected. You will need to sign in again.</p></div>
+  <div class="acct-card">
+    <form method="post" action="/sign-out-everywhere"><button class="btn btn-primary btn-lg" type="submit">Sign out everywhere</button></form>
+    <a class="btn btn-quiet" href="/">Cancel</a>
+  </div>
 </>));
 
 accounts.post("/sign-out-everywhere", ...postGuards, requirePerson, async c => {

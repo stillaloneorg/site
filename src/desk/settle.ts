@@ -1,6 +1,7 @@
 import { hash, reviewDocument } from "../accounts/session";
 import { type Closed, type Item } from "./compare";
 import { settledText } from "./rules";
+import { type pageKinds } from "./kinds";
 import { readable } from "./leases";
 import { eligible } from "./reading";
 
@@ -13,10 +14,9 @@ export type OfferedLine = {
   file: string; holder_page: number; line_number: number; line_count: number;
   kind: "illegible" | "punct" | "word"; page_count: number; progress: { place: number; total: number };
   scan_use: "shown" | "holder_link"; scan_sha256: string | null; scan_page_sha256: string | null; scan_read_sha256: string | null; holder_url: string | null; scan_ok: boolean;
-  a: Side; b: Side;
+  placed: boolean; a: Side; b: Side;
 };
-export type Offer = ({ state: "line"; line: OfferedLine } | { state: "own_work" }
-  | { state: "empty"; withheld: string[] }) & { own: number };
+export type Offer = PublicOffer | { state: "own_work" };
 export type PublicOffer = { state: "line"; line: OfferedLine } | { state: "empty"; withheld: string[] };
 
 export const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND l.comparison IS NOT NULL
@@ -44,16 +44,21 @@ export async function publicScanObject(db: D1Database, page: string, v: string, 
     .bind(page, v).first<string>("object");
 }
 
-export async function ownLines(db: D1Database, person: string, collection: string | null, document?: string): Promise<number> {
+// Open lines on pages the person's own agents read: `here` in the chosen scope, `by` in each open collection for the rail.
+export type OwnLines = { here: number; by: Record<string, number> };
+
+export async function ownLines(db: D1Database, person: string, collection: string | null, document?: string): Promise<OwnLines> {
   if (!await db.prepare("SELECT 1 FROM agents INDEXED BY agents_owner WHERE owner = ? LIMIT 1")
-    .bind(person).first()) return 0;
-  return (await db.prepare(`SELECT count(*) AS n
+    .bind(person).first()) return { here: 0, by: {} };
+  const { results } = await db.prepare(`SELECT p.id, count(*) AS n,
+      count(*) FILTER (WHERE (?2 IS NULL OR p.id = ?2) AND (?3 IS NULL OR u.document = ?3)) AS here
     FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
     JOIN units u ON u.id = l.unit
-    WHERE p.kind = 'collection' AND p.state = 'open' AND (?2 IS NULL OR p.id = ?2)
-      AND (?3 IS NULL OR u.document = ?3)
-      AND l.status = 'open' AND l.third IS NOT NULL AND ${readable} AND ${hasPair} AND NOT (${eligible})`)
-    .bind(person, collection, reviewDocument(document) || null).first<number>("n"))!;
+    WHERE p.kind = 'collection' AND p.state = 'open'
+      AND l.status = 'open' AND l.third IS NOT NULL AND ${readable} AND ${hasPair} AND NOT (${eligible})
+    GROUP BY p.id`)
+    .bind(person, collection, reviewDocument(document) || null).all<{ id: string; n: number; here: number }>();
+  return { here: results.reduce((sum, row) => sum + row.here, 0), by: Object.fromEntries(results.map(row => [row.id, row.n])) };
 }
 
 export async function unreadPages(db: D1Database, collection: string): Promise<number> {
@@ -87,8 +92,8 @@ function excerpt(raw: string, start: number, end: number) {
   return { side: { before, span, after }, line_number };
 }
 
-type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "line_count" | "kind" | "page_count" | "progress" | "scan_ok"> & Item & {
-  object: string | null; digest: string | null; scan_key: string | null;
+type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "line_count" | "kind" | "page_count" | "progress" | "scan_ok" | "placed"> & Item & {
+  page_kind: typeof pageKinds[number] | null; object: string | null; digest: string | null; scan_key: string | null;
 };
 
 async function rawText(scans: R2Bucket, objects: Map<string, Promise<unknown>>, { object, page, digest }: Pick<Source, "object" | "page" | "digest">) {
@@ -126,17 +131,15 @@ export async function nextLine(db: D1Database, scans: R2Bucket, person: string,
       SELECT id, remaining, document, holder_page, a_start, min(opened_at) OVER (PARTITION BY document) AS oldest FROM pending
       WHERE can_read AND paired AND not_own AND id NOT IN (SELECT value FROM json_each(?3))
     ), tally AS (
-      SELECT coalesce(sum(can_read AND paired AND NOT not_own), 0) AS own,
-        max(CASE WHEN can_read THEN not_own END) = 0 AS own_work FROM pending
+      SELECT max(CASE WHEN can_read THEN not_own END) = 0 AS own_work FROM pending
     )
-    SELECT id, own, own_work FROM tally LEFT JOIN picks ON true
+    SELECT id, own_work FROM tally LEFT JOIN picks ON true
     ORDER BY remaining, oldest, document, holder_page, a_start, id LIMIT 3`)
     .bind(person, choice.collection, JSON.stringify(choice.skip.slice(-20)), reviewDocument(choice.document) || null)
-    .all<{ id: string | null; own: number; own_work: number | null }>();
+    .all<{ id: string | null; own_work: number | null }>();
 
-  const own = results[0].own;
-  if (results[0].id === null) return results[0].own_work ? { state: "own_work", own } : { state: "empty", withheld: [], own };
-  return { ...await offerLines(db, scans, results.map(row => row.id!), person), own };
+  if (results[0].id === null) return results[0].own_work ? { state: "own_work" } : { state: "empty", withheld: [] };
+  return offerLines(db, scans, results.map(row => row.id!), person);
 }
 
 export async function publicLine(db: D1Database, scans: R2Bucket, collection: string | null,
@@ -154,6 +157,14 @@ export async function publicLine(db: D1Database, scans: R2Bucket, collection: st
   return offerLines(db, scans, results.map(row => row.id));
 }
 
+const lineCount = (text: string) => Math.max(1, text.replace(/(?:\r\n|[\r\n])$/, "").split(/\r\n|[\r\n]/).length);
+export const linePlace = (line: number, count: number) => (line - .5) / count;
+
+// The place is an estimate: the line's number over the text's lines. Review trusts it only on running text of 30 lines or more
+// (half a single-spaced page, the least for which the frame's strip still holds the line) where both readings put the line
+// within a tenth of the page. A form, table or card is read box by box, so its line number says nothing about the height.
+const runningText: readonly (string | null)[] = ["typed_text", "typeset_text", "computer_printout", "teletype", "handwritten_text"];
+
 async function offerLines(db: D1Database, scans: R2Bucket, ids: string[], person?: string): Promise<PublicOffer> {
   const objects = new Map<string, Promise<unknown>>();
   const withheld: string[] = [];
@@ -169,7 +180,7 @@ async function offerLines(db: D1Database, scans: R2Bucket, ids: string[], person
 async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, Promise<unknown>>, id: string,
   person?: string): Promise<OfferedLine | null> {
   const pair = await db.prepare(`SELECT l.id, u.id AS page, u.document, u.collection, u.file, p.data ->> '$.title' AS title,
-    u.holder_page, u.scan_use, u.scan_sha256, u.scan_page_sha256, u.scan_read_sha256, u.holder_url, ${scanKey} AS scan_key,
+    u.holder_page, u.scan_use, u.scan_sha256, u.scan_page_sha256, u.scan_read_sha256, u.holder_url, u.page_kind, ${scanKey} AS scan_key,
     l.a_start, l.a_end, l.b_start, l.b_end, e.detail ->> '$.texts' AS object, e.detail -> '$.pages' ->> u.id AS digest
     FROM lines l JOIN units u ON u.id = l.unit JOIN projects p ON p.id = u.collection
     JOIN events c ON c.id = l.comparison AND c.kind = 'items' AND c.action = 'compared'
@@ -217,9 +228,11 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
   const punctuation = [aPoints, bPoints].map(points => points.slice(start, points.length - end).join("").replace(/\s/gu, ""));
   const kind = spans.some((span, i) => span === "[illegible]" && spans[1 - i] !== "") ? "illegible"
     : punctuation.some(span => span !== "") && punctuation.every(span => /^\p{P}*$/u.test(span)) ? "punct" : "word";
-  const line_count = Math.max(1, a.replace(/(?:\r\n|[\r\n])$/, "").split(/\r\n|[\r\n]/).length);
+  const line_count = lineCount(a);
+  const placed = runningText.includes(left.page_kind) && line_count >= 30
+    && Math.abs(linePlace(first.line_number, line_count) - linePlace(second.line_number, lineCount(b))) <= .1;
   return { id, page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256, scan_read_sha256,
-    holder_url, scan_ok, line_number: first.line_number, line_count, kind, page_count: page_count!,
+    holder_url, scan_ok, line_number: first.line_number, line_count, placed, kind, page_count: page_count!,
     progress: { place: lines.findIndex(line => line.id === id) + 1, total: lines.length }, a: first.side, b: second.side };
 }
 

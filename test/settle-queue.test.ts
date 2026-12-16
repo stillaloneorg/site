@@ -206,7 +206,7 @@ it("A document scope keeps own-agent lines for someone else", async () => {
   await fooFighter("reviewers-reader", reviewer.person, readers[0].family);
   const sheet = await addPage(2, one, 1, { doc: 2, agents: ["reviewers-reader", readers[1].id] });
   expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [], document: sheet.document }))
-    .toEqual({ state: "own_work", own: 1 });
+    .toEqual({ state: "own_work" });
   const html = await htmlAt(reviewer.browser, "/review/line?document=" + encodeURIComponent(sheet.document));
   expect(visible(html)).toContain("The lines waiting here are on pages your agents read. Someone else settles them.");
   expect(html).not.toContain('id="decide"');
@@ -274,7 +274,7 @@ it("On a page with a reading copy the frame shows the page copy and zooms on the
   const scan = ("/review/scan?page=" + encodeURIComponent(sheet.page) + "&size=page&v=" + sha).replaceAll("&", "&amp;");
   for (const browser of [reviewer.browser, device(env)]) {
     const html = await htmlAt(browser, linePath);
-    const frame = html.match(/id="scan"[^>]*><img[^>]*>/)![0];
+    const frame = html.match(/id="scan"[^>]*><div class="pg"><img[^>]*>/)![0];
     expect(frame).toContain('src="' + scan + '"');
     expect(frame).toContain('data-full="' + full + '"');
     expect(html).toContain('id="zoom-link" href="' + full + '"');
@@ -294,7 +294,7 @@ it("On a page without a reading copy nothing changes", async () => {
   for (const browser of [reviewer.browser, device(env)]) {
     const html = await htmlAt(browser, linePath);
     expect(html).not.toContain("data-full");
-    expect(html.match(/id="scan"[^>]*><img[^>]*>/)![0]).toContain('src="' + scan + '"');
+    expect(html.match(/id="scan"[^>]*><div class="pg"><img[^>]*>/)![0]).toContain('src="' + scan + '"');
     expect(html).toContain('id="zoom-link" href="' + scan + '"');
   }
 });
@@ -511,7 +511,7 @@ it("A visitor sees counts, rules and practice, and no reading, on the start page
   for (const text of ["Your rank in settling", "This session", "<h3>Keys", 'class="tbar"', 'class="subnav"', "copper", "silver"])
     expect(html).not.toContain(text);
   expect(html).toMatch(/Translation flags\s*<\/a>/);
-  expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
+  expect(html).toContain('defer="" src="/assets/review/v5/review.js"');
   expect(await snapshot()).toEqual(before);
 });
 
@@ -571,8 +571,8 @@ it("A visitor looks at a waiting line read only", async () => {
     for (const text of ["<form", 'name="decision"', 'name="answer"', 'id="neither"', 'id="skip"', 'id="more"',
       "Hidden saffron", "Hidden violet", "/l/", "/pair", "/dashboard", ...readers.flatMap(r => Object.values(r)), ...owners.map(o => o.person)])
       expect(html).not.toContain(text);
-    expect(html).toContain('href="/assets/review/v2/review.css"');
-    expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
+    expect(html).toContain('href="/assets/review/v5/review.css"');
+    expect(html).toContain('defer="" src="/assets/review/v5/review.js"');
   }
   for (const [url, status] of [[shown.scanUrl, 200], [holder.scanUrl, 404], [held.scanUrl, 404],
     [shown.scanUrl.replace(shown.sha, "0".repeat(64)), 404]] as const) {
@@ -664,7 +664,7 @@ it("A visitor's line view reads in three rounds", async () => {
   expect(rounds).toBe(3);
   expect(inFlight).toBe(0);
   const images = [...html.matchAll(/<img\b[^>]*>/g)].map(match => match[0]);
-  const main = html.match(/<div\b[^>]*class="scan-vp"[^>]*>(<img\b[^>]*>)/)?.[1];
+  const main = html.match(/<div\b[^>]*class="scan-vp whole"[^>]*><div class="pg">(<img\b[^>]*>)/)?.[1];
   expect(main).toContain('alt="Page scan"');
   expect(main).toContain('fetchpriority="high"');
   expect(images).toHaveLength(3);
@@ -862,7 +862,7 @@ it("A single reading is hidden and a complete pair has anonymous A and B choices
   expect(html).toMatch(/<span class="tg">A<\/span>/);
   expect(html).toMatch(/<span class="tg">B<\/span>/);
   expect(visible(html)).toContain("Write the highlighted part as the page shows it · pre-filled with reading A");
-  expect(html).toContain('src="/assets/review/v4/review.js"');
+  expect(html).toContain('src="/assets/review/v5/review.js"');
   expect(html).toMatch(/<textarea\b[^>]*name="text"[^>]*spellcheck="false"[^>]*>copper<\/textarea>/);
   expect(visible(html)).toContain("Gap marks: [illegible] [?word?]");
   for (const [id, label] of [["ins-i", "[illegible]"], ["ins-q", "[?word?]"]]) {
@@ -1417,7 +1417,7 @@ describe("Review reads", () => {
     expect(result.line.progress).toEqual({ place: 2, total: 3 });
   });
 
-  it("The offer and ownLines count paired readable own lines in every state and scope", async () => {
+  it("ownLines counts paired readable own lines by collection and in the chosen scope", async () => {
     const { reviewer, owners } = await desk();
     await addPage(1, two, 2);
     await fooFighter("independent-reader", reviewer.person, readers[0].family, readers[0].model);
@@ -1425,32 +1425,34 @@ describe("Review reads", () => {
     const person = owners[0].person;
     const choice = { collection, skip: [] as string[] };
     const result = await nextLine(db, env.SCANS, person, choice);
-    expect(result).toMatchObject({ state: "line", own: 2, line: { id: available.lines[0].id } });
-    expect(await ownLines(db, person, collection)).toBe(result.own);
-    expect(await ownLines(db, person, null)).toBe(2);
-    expect(await ownLines(db, person, "missing-collection")).toBe(0);
+    expect(result).toMatchObject({ state: "line", line: { id: available.lines[0].id } });
+    const by = { [collection]: 2 };
+    expect(await ownLines(db, person, collection)).toEqual({ here: 2, by });
+    expect(await ownLines(db, person, null)).toEqual({ here: 2, by });
+    expect(await ownLines(db, person, "missing-collection")).toEqual({ here: 0, by });
+    expect(await ownLines(db, person, collection, available.document)).toEqual({ here: 2, by });
     expect(await nextLine(db, env.SCANS, person, { ...choice, skip: [available.lines[0].id] }))
-      .toEqual({ state: "empty", withheld: [], own: 2 });
+      .toEqual({ state: "empty", withheld: [] });
     await db.prepare("UPDATE units SET text_use = 'held' WHERE id = ?").bind(available.page).run();
-    expect(await nextLine(db, env.SCANS, person, choice)).toEqual({ state: "own_work", own: 2 });
+    expect(await nextLine(db, env.SCANS, person, choice)).toEqual({ state: "own_work" });
     expect(await nextLine(db, env.SCANS, person, { collection: "missing-collection", skip: [] }))
-      .toEqual({ state: "empty", withheld: [], own: 0 });
+      .toEqual({ state: "empty", withheld: [] });
     await db.prepare("UPDATE units SET text_use = 'held'").run();
-    expect(await ownLines(db, person, collection)).toBe(0);
+    expect(await ownLines(db, person, collection)).toEqual({ here: 0, by: {} });
   });
 
   it("A person without agents skips the own-line walk and still gets a line", async () => {
     const { reviewer } = await desk();
     const sheet = await addPage(1, one, 1);
     const prepared = vi.spyOn(db, "prepare");
-    expect(await ownLines(db, reviewer.person, collection)).toBe(0);
+    expect(await ownLines(db, reviewer.person, collection)).toEqual({ here: 0, by: {} });
     expect(prepared.mock.calls).toHaveLength(1);
     const sql = prepared.mock.calls[0][0];
     const plan = await db.prepare("EXPLAIN QUERY PLAN " + sql).bind(reviewer.person).all<{ detail: string }>();
     expect(plan.results.map(row => row.detail).join("\n")).toMatch(/SEARCH .*agents_owner.*owner=\?/);
     expect(sql).not.toMatch(/\b(?:FROM|JOIN)\s+lines\b/);
     expect(await nextLine(db, env.SCANS, reviewer.person, { collection, skip: [] }))
-      .toMatchObject({ state: "line", own: 0, line: { id: sheet.lines[0].id } });
+      .toMatchObject({ state: "line", line: { id: sheet.lines[0].id } });
   });
 
   it("The signed-in offer reads pending twice for picks and the own-work tally", async () => {
@@ -1664,11 +1666,11 @@ it("The line state carries the drawn frame without scripts", async () => {
   const start = now() - 100;
   await timed(reviewer.person, sheet.lines[0].id, sheet.sha, start, 12, start + 20);
   await timed(reviewer.person, sheet.lines[1].id, sheet.sha, start, 4, start + 30);
-  await totals({ lines_waiting: 4, lines_settled_today: 2, flags_waiting: 7,
-    ["lines_waiting:" + collection]: 3, "lines_waiting:other-slips": 1 });
+  await totals({ lines_waiting: 5, lines_settled_today: 2, flags_waiting: 7,
+    ["lines_waiting:" + collection]: 4, "lines_waiting:other-slips": 1 });
   await rank(reviewer.person, 38);
   const html = await htmlAt(reviewer.browser, linePath + "&sitting=" + start);
-  expect([figure(html, "w"), figure(html, "today"), figure(html, "rank")]).toEqual(["4", "2", "38th"]);
+  expect([figure(html, "w"), figure(html, "today"), figure(html, "rank")]).toEqual(["5", "2", "38th"]);
   expect(html).toMatch(/<nav class="tabs" aria-label="Review">/);
   expect(html).toMatch(/href="\/review\/disputes"[^>]*>Disputes <span class="n">–<\/span>/);
   expect(html).toContain('href="/review/flags"');
@@ -1760,7 +1762,7 @@ it("Start, empty and end states use the drawn cards", async () => {
   for (const text of ["Session paused", "Lines settled", "Points", "Median per line", sheet.document,
     "Come back tomorrow: 5 are still waiting.", "Resume"]) expect(visible(end)).toContain(text);
   expect(end).toContain('<li><span class="mono">' + sheet.document + "</span></li>");
-  for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v4/review.js"');
+  for (const html of [first, empty, end]) expect(html).toContain('defer="" src="/assets/review/v5/review.js"');
   expect(end).not.toContain('class="tbar"');
   // A chosen collection keeps its name when there is no alternative with waiting lines.
   await totals({ lines_waiting: 0, pages_unread: 13 });
@@ -1851,12 +1853,12 @@ it("The frame, thumbnail and dialog share one URL at the estimated place", async
       .bind(file + "/p" + n, collection, sheet.document, file, n).run();
   }
   const html = await htmlAt(reviewer.browser, linePath);
-  expect(html).toContain('id="scan" style="--f:0.173"');
-  const viewport = html.match(/<div class="scan-vp" id="scan" style="--f:0\.173">([\s\S]*?)<\/div>/)?.[1];
+  // Its kind is unknown, so the place is uncertain: the whole page, and no mark on it.
+  const viewport = html.match(/<div class="scan-vp whole" id="scan" style="--f:0\.173"><div class="pg">([\s\S]*?)<\/div>/)?.[1];
   expect(viewport).toMatch(/^<img\b[^>]*>$/);
   expect(html).toMatch(/<button\b[^>]*class="thumb"[^>]*style="--f:0\.173"/);
   expect(html).toContain('class="whole-image" style="--f:0.173"');
-  expect(visible(html)).toContain("Scan · p007 · line 5");
+  expect(visible(html)).toContain("Scan · p007 · line 5 · place uncertain");
   expect(visible(html)).toContain("Page 7 of 14");
   expect(html).not.toContain('class="line-marker"');
   expect(html).toContain('title="' + file + ' · d001 · p007 · l5"');
@@ -1866,6 +1868,53 @@ it("The frame, thumbnail and dialog share one URL at the estimated place", async
   expect(images).toHaveLength(3);
   expect(new Set(images.map(m => m[1].replaceAll("&amp;", "&")))).toEqual(new Set([sheet.scanUrl]));
   expect(images.filter(m => m[0].includes('loading="lazy"'))).toHaveLength(1);
+});
+
+it("The frame opens on the line's strip only where its place can be trusted", async () => {
+  const { reviewer } = await desk();
+  const text = (length: number, at: number, word: string) =>
+    Array.from({ length }, (_, i) => i === at ? "Pin " + word : "Same entry " + i).join("\n");
+  const sheet = await addPage(1, [text(40, 19, "copper"), text(40, 19, "silver")], 1);
+  const short = await addPage(2, [text(29, 14, "copper"), text(29, 14, "silver")], 1);
+  // Reading B has ten more lines above the same words, so the readings put the line at 49% and 59% of the page.
+  const apart = await addPage(3, [text(40, 19, "copper"), Array(10).fill("Letterhead").join("\n") + "\n" + text(40, 19, "silver")], 2);
+  const shown = async (page: string, kind: string | null, skip = "") => {
+    await db.prepare("UPDATE units SET page_kind = ?, text_use = 'publish' WHERE id = ?").bind(kind, page).run();
+    await db.prepare("UPDATE units SET text_use = 'held' WHERE id <> ?").bind(page).run();
+    const html = await htmlAt(reviewer.browser, linePath + "&skip=" + skip);
+    const strip = html.includes('<div class="scan-vp" id="scan"');
+    expect(html.includes('<div class="scan-vp whole" id="scan"')).toBe(!strip);
+    expect(visible(html).includes("place uncertain")).toBe(!strip);
+    // The band, the thumbnail's outline and the dialog's outline come together or not at all.
+    expect((html.match(/<i><\/i>/g) ?? [])).toHaveLength(strip ? 3 : 0);
+    expect(html.includes('class="line-tag"')).toBe(strip);
+    return strip;
+  };
+  expect(await shown(sheet.page, "typed_text")).toBe(true);
+  expect(await shown(sheet.page, "form_typed")).toBe(false);
+  expect(await shown(sheet.page, null)).toBe(false);
+  expect(await shown(short.page, "typed_text")).toBe(false);
+  // The ten lines themselves are the page's first line for a person; the words below them are its second.
+  expect(await shown(apart.page, "typed_text", apart.lines[0].id)).toBe(false);
+});
+
+it("The rail leaves out the lines a person's own agents read and a visitor still sees every line", async () => {
+  const { reviewer } = await desk();
+  await fooFighter("reviewers-reader", reviewer.person, readers[0].family);
+  await addPage(1, three, 3);
+  await addPage(2, two, 2, { agents: ["reviewers-reader", readers[1].id] });
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('other-slips', 'collection', 'open', '{"title":"Other slips","holder":"Other office"}', 'sample', 0)`).run();
+  await totals({ lines_waiting: 6, ["lines_waiting:" + collection]: 5, "lines_waiting:other-slips": 1 });
+  const rail = async (browser: Parameters<typeof htmlAt>[0], path: string) =>
+    [...(await htmlAt(browser, path)).matchAll(/<a class="wbar"[\s\S]*?<span class="v">([^<]*)<\/span>/g)].map(row => row[1]);
+  // All open collections, then each one: the same counts whichever collection is chosen.
+  for (const path of ["/review", linePath, "/review/line?collection=other-slips"])
+    expect(await rail(reviewer.browser, path), path).toEqual(["4", "3", "1"]);
+  expect(await rail(device(env), linePath)).toEqual(["6", "5", "1"]);
+  // The minute total can be older than the person's own lines: the count stops at zero.
+  await totals({ lines_waiting: 1, ["lines_waiting:" + collection]: 1, "lines_waiting:other-slips": 0 });
+  expect(await rail(reviewer.browser, linePath)).toEqual(["0", "0", "0"]);
 });
 
 it("Punctuation and illegible lines get their drawn layouts", async () => {
@@ -2019,19 +2068,20 @@ it("The line page carries every hook of the supplied script's markup contract", 
 });
 
 const reviewAssets = import.meta.glob<string>([
-  "../public/assets/review/v{1,2,3,4}/*", "../public/assets/v{2,3}/tokens.css",
+  "../public/assets/review/v{1,2,3,4,5}/*", "../public/assets/v{2,3}/tokens.css",
 ], { query: "?raw", import: "default", eager: true });
 
 it("Versioned Review assets fit their budgets and preserve the cached assets", async () => {
   const bytes = (path: string) => new TextEncoder().encode(reviewAssets["../public/assets/" + path]).byteLength;
-  expect(bytes("review/v3/review.js")).toBeLessThanOrEqual(4750);
-  expect(bytes("review/v4/review.js")).toBeLessThanOrEqual(4850);
-  expect(bytes("review/v2/review.css")).toBeLessThanOrEqual(23763);
+  expect(bytes("review/v5/review.js")).toBeLessThanOrEqual(4850);
+  expect(bytes("review/v5/review.css")).toBeLessThanOrEqual(23950);
   for (const [path, digest] of [
     ["review/v1/review.css", "e2d4ce0c642922d4952761a3106349153ebaf1aef305d38ccb4d0744d0737970"],
     ["review/v1/review.js", "f65dba3fcb420aa5d07c42625fd8eb7df885d5d0d901ebc91e7ffd9eb9cbb347"],
     ["review/v2/review.js", "05b710a362bec38ab83b7fb6ebfe11e611500bbbaad99d0da5b9844476298214"],
     ["review/v2/review.css", "03faecfa8663a8153faa4eb01433a5a3ce19c95ce836457bfe1b37fc106b174f"],
+    ["review/v3/review.js", "5d2608782a007c53e7a0d70b07bad72a169ee91ce9991583cfb89cba4458b8e9"],
+    ["review/v4/review.js", "107bba155da80bd75ccd4f7d661b22796d240044a8c15527dcdb7f04da94402e"],
     ["v2/tokens.css", "d98e2c518402ccd60920f0ab9e16a064d95f3a652ea257443430f77ead6145fb"],
   ]) {
     expect(await hash(reviewAssets["../public/assets/" + path])).toBe(digest);

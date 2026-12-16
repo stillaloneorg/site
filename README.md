@@ -289,7 +289,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Profile page and editor stylesheet; download stylesheet | `public/assets/profiles/v2/profiles.css` (`v1/profiles.css` stays for cached pages); `public/assets/profiles/v1/card.css` |
 | Profiles schema | `migrations/0016_profiles.sql` |
 | Profiles tests | `test/profiles.test.ts` |
-| Accounts and sign-in | `src/accounts/` |
+| Accounts and sign-in | `src/accounts/`, `public/assets/accounts/v1/accounts.css` |
 | Sign-in delivery test and project mark | `docs/sign-in-delivery.md` |
 | Dashboard page and its notices slot | `src/dashboard/page.tsx`, the `// row 22` block of `src/index.tsx` |
 | Owner read of agents and live leases (Dashboard and Agent setup) | `src/agents/owned.ts` |
@@ -333,7 +333,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in each rule's file and `rules.ts` picks it by the page's rule, so the Node seed can import it) |
 | Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
 | Settle queue schema | `migrations/0008_settle_queue.sql` |
-| Review stylesheet and script | `public/assets/review/v2/review.css`, `public/assets/review/v4/review.js` (`v1`, `v2/review.js` and `v3` stay for cached pages) |
+| Review stylesheet and script | `public/assets/review/v5/` (`v1` to `v4` stay for cached pages; Practice still links `v2/review.css`) |
 | Approved Review drawing (signed in) | `docs/mockups/review.html` |
 | Review reads schema (`lines_settled_today` index) | `migrations/0012_review_reads.sql` |
 | Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v3` script's tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
