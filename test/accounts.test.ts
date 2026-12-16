@@ -93,8 +93,15 @@ describe("Terms at sign-up", () => {
     const result = await browser.post("/sign-up", {
       email: hidden(form, "email"), handle: "marta_r", terms_version: hidden(form, "terms_version"),
     });
-    expectError(await result.text(), "Accept the Terms to create your account.");
+    expectError(await result.text(), "Accept the Terms to continue.");
     expect(await accountCounts()).toEqual({ people: 0, handles: 0, events: 0, sessions: 0 });
+  });
+
+  // `/sign-up` carries the measurement loader, so its visible text must not name the address.
+  it("Sign-up does not show the email address", async () => {
+    const form = await pendingForm(env, browser, email);
+    expect(form).toContain('<p class="acct-lead">Last step.</p>');
+    expect(form.replace(/<[^>]*>/g, "")).not.toContain(email);
   });
 
   it("An accepted sign-up writes the joined event with the Terms version", async () => {

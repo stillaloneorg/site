@@ -480,7 +480,7 @@ const scenarios: Record<string, string> = {
 const helpers = `const q = s => document.querySelector(s), txt = s => (q(s)?.textContent || '').trim();
   const key = (k, el = document.activeElement || document.body, o = {}) => (el || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));`;
 
-const v4Script = new URL("../public/assets/review/v4/review.js", import.meta.url);
+const v5Script = new URL("../public/assets/review/v5/review.js", import.meta.url);
 const fixtureDir = new URL("./fixtures/review-script/", import.meta.url);
 const fixture = (name: string) => readFileSync(new URL(name + ".html", fixtureDir), "utf8");
 // The copied reference lowered these totals for held answers. M-7 keeps the minute
@@ -488,12 +488,13 @@ const fixture = (name: string) => readFileSync(new URL(name + ".html", fixtureDi
 const heldPage = (html: string) => html.replace(
   /(id="(?:f-wait|pill)" data-f="(?:w|pill)">)[\d,]+/g, (_, tag: string) => tag + "6,311",
 );
+const styles = ["tokens", "site"].map(name =>
+  readFileSync(new URL(`../public/assets/v3/${name}.css`, import.meta.url), "utf8")).join("\n") +
+  readFileSync(new URL("../public/assets/review/v5/review.css", import.meta.url), "utf8");
 const pages = {
   line: fixture("line"), next: heldPage(fixture("next")), next3: heldPage(fixture("next3")),
   skipnext: fixture("skipnext"), refused: fixture("refused"), punct: fixture("punct"),
-  layout: fixture("layout").replace("/* styles */", () => ["tokens", "site"].map(name =>
-    readFileSync(new URL(`../public/assets/v3/${name}.css`, import.meta.url), "utf8")).join("\n") +
-    readFileSync(new URL("../public/assets/review/v2/review.css", import.meta.url), "utf8")),
+  layout: fixture("layout").replace("/* styles */", () => styles),
 };
 
 function findChrome() {
@@ -511,7 +512,7 @@ function browserScenario(name: string, body: string, base = pages.line) {
   const work = mkdtempSync(join(tmpdir(), "review-script-"));
   try {
     const html = base.replace("<head>", () => "<head>" + browserPrelude)
-      .replace("</body>", () => `<script>${readFileSync(v4Script, "utf8")}</script><script>(async () => {
+      .replace("</body>", () => `<script>${readFileSync(v5Script, "utf8")}</script><script>(async () => {
         const P = ${JSON.stringify(pages).replaceAll("<", "\\u003c")}; ${helpers}
         try { ${body} } catch (e) { T.log.push('FAIL exception ' + e.message); }
         const o = document.createElement('pre'); o.id = 'results'; o.textContent = T.log.join('\\n');
@@ -538,7 +539,7 @@ function browserScenario(name: string, body: string, base = pages.line) {
 }
 
 for (const [name, body] of Object.entries(scenarios)) {
-  test("v4 " + name, () => browserScenario(name, body, name === "punct" ? pages.punct
+  test("v5 " + name, () => browserScenario(name, body, name === "punct" ? pages.punct
     : name === "zoom loads the full-size copy" ? pages.line.replace('<img src=', '<img data-full="' + fullScan + '" src=') : pages.line));
 }
 
@@ -678,6 +679,49 @@ test("The v3 script stays within 4,750 bytes", () => {
   assert.ok(readFileSync(new URL("../public/assets/review/v3/review.js", import.meta.url)).byteLength <= 4750, "The shipped v3 script exceeds 4,750 bytes");
 });
 
-test("The v4 script stays within 4,850 bytes", () => {
-  assert.ok(readFileSync(v4Script).byteLength <= 4850, "The shipped v4 script exceeds 4,850 bytes");
+test("The v5 script stays within 4,950 bytes", () => {
+  assert.ok(readFileSync(v5Script).byteLength <= 4950, "The shipped v5 script exceeds 4,950 bytes");
+});
+
+test("Double-click zooms on the point clicked and Z on the estimated place", () => {
+  browserScenario("Zoom point", `
+    const s = q('#scan'), img = q('#scan img');
+    // The fraction of the page now at the centre of the frame.
+    const centre = () => { const r = img.getBoundingClientRect(), b = s.getBoundingClientRect();
+      return [(b.left + b.width / 2 - r.left) / r.width, (b.top + b.height / 2 - r.top) / r.height]; };
+    const near = (a, b) => Math.abs(a[0] - b[0]) < .02 && Math.abs(a[1] - b[1]) < .02;
+    const r = img.getBoundingClientRect();
+    s.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: r.left + r.width * .6, clientY: r.top + r.height * .65 }));
+    T.ok('Double-click keeps its point: ' + centre(), s.classList.contains('zoomed') && near(centre(), [.6, .65]));
+    key('z'); T.ok('Z leaves the zoom', !s.classList.contains('zoomed'));
+    s.style.setProperty('--f', '.5');
+    key('z'); T.ok('Z centres the estimate: ' + centre(), near(centre(), [.5, .5]));`,
+  pages.line.replace("</head>", () => "<style>" + styles + "#scan { --scan-h: 300px; }</style></head>")
+    .replace(/<div class="scan-vp" id="scan"([^>]*)>(<img[^>]*>)<\/div>/, '<div class="scan-vp whole" id="scan"$1><div class="pg">$2</div></div>'));
+});
+
+test("Leaving the zoom returns a tall page to its strip", () => {
+  browserScenario("Zoom-out", `
+    const s = q('#scan'), band = q('#scan i');
+    const at = () => band.getBoundingClientRect().top - s.getBoundingClientRect().top;
+    const first = at();
+    T.ok('The band starts inside the frame: ' + first, first > 0 && first < s.clientHeight);
+    key('z'); T.ok('Z scrolls the zoomed page', s.scrollTop > 0);
+    key('z'); T.ok('Z twice restores the band: ' + at(), Math.abs(at() - first) < 1 && s.scrollTop === 0 && s.scrollLeft === 0);
+    key('z'); s.scrollTo(40, s.scrollHeight);
+    key('z'); T.ok('So does Z after scrolling by hand: ' + at(), Math.abs(at() - first) < 1 && s.scrollTop === 0 && s.scrollLeft === 0);`,
+  pages.line.replace("</head>", () => "<style>" + styles + "#scan { --scan-h: 300px; } #scan img { aspect-ratio: 1/2; height: auto; }</style></head>")
+    .replace(/<div class="scan-vp" id="scan"[^>]*>(<img[^>]*>)<\/div>/, '<div class="scan-vp" id="scan" style="--f:.6"><div class="pg">$1<i></i></div></div>'));
+});
+
+test("A line page opens on the scan once", () => {
+  browserScenario("Opening scroll", `
+    const top = () => Math.round(q('#stage').getBoundingClientRect().top);
+    T.ok('The stage starts under the header: ' + top(), scrollY > 0 && (top() === 80 || top() === 152));
+    T.ok('It does not move sideways: ' + scrollX, scrollX === 0);
+    scrollTo({ top: 0, behavior: 'instant' });
+    T.next.push(P.skipnext); key('s'); await T.tick(1000);
+    T.ok('The next line does not scroll again', q('#decide [name=line]').value !== 'L1' && scrollY === 0);`,
+  pages.line.replace("</head>", () => "<style>" + styles + "</style></head>")
+    .replace(/<body([^>]*)>/, '<body$1><div style="height:900px"></div>').replace("</body>", () => '<div style="height:2000px"></div></body>'));
 });
