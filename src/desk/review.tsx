@@ -117,7 +117,7 @@ async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number):
 
 // What Review can offer this person now; a visitor sees the shared minute totals.
 function count(f: Frame, collection: string) {
-  if (f.lines) return collection ? f.lines.by[collection] ?? 0 : Object.values(f.lines.by).reduce((sum, n) => sum + n, 0);
+  if (f.lines) return collection ? Object.hasOwn(f.lines.by, collection) ? f.lines.by[collection] : 0 : Object.values(f.lines.by).reduce((sum, n) => sum + n, 0);
   return collection ? f.totals.as_of === null ? null : f.totals.values["lines_waiting:" + collection] ?? 0
     : f.totals.values.lines_waiting;
 }

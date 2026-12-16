@@ -1946,6 +1946,18 @@ it("The rail counts what Review can offer the person and a visitor still sees th
   expect([await offered(null), await offered(collection), await offered("other-slips")]).toEqual([4, 3, 1]);
 });
 
+it("The rail reads a collection called constructor as empty, not as Object's constructor", async () => {
+  const { reviewer } = await desk();
+  await addPage(1, one, 1);
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+    VALUES ('constructor', 'collection', 'open', json_object('title', 'constructor'), 'sample', 0)`).run();
+  const html = await htmlAt(reviewer.browser, linePath);
+  const values = [...html.matchAll(/<a class="wbar"[\s\S]*?<span class="v">([^<]*)<\/span>/g)].map(row => row[1]);
+  expect(values).toEqual(["1", "1", "0"]);
+  expect(html).not.toContain("function Object");
+  expect(html).not.toContain("NaN");
+});
+
 it("Choosing a collection in the rail leaves the document", async () => {
   const { reviewer } = await desk();
   const sheet = await addPage(1, one, 1);
