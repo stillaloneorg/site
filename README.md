@@ -378,7 +378,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |
-| Static page tests | `test/static-pages.test.ts` |
+| Roadmap's five stops ("What every page builds toward") and their drawings | `src/pages/roadmap-thread.tsx` (the Now, Next and Later items stay in `src/pages/roadmap.tsx`) |
+| Roadmap stylesheet and its one script (the film and the line) | `public/assets/roadmap/v2/roadmap.css` (loaded after `static-pages/v2/pages.css`; `v1` stays for cached pages), `public/assets/static-pages/v1/roadmap.js` |
+| Static page tests | `test/static-pages.test.ts`, `test/roadmap-script.node-test.ts` (the line, in headless Chrome) |
 | Support page (`/support`) and its sections | `src/support/page.tsx`, the `// row 28` block of `src/index.tsx` |
 | Giving links and addresses per environment, their checks and allowed hosts (production's three links and eight crypto addresses set, NIGHT and all of staging `UNSET`; Fred sets an entry only by a pull request that records what he checked in the provider's dashboard or wallet) | `src/support/rails.ts` |
 | Give money, the return notice, the major-gift and records mail drafts and the supporters rendering | `src/support/money.tsx` |

@@ -34,7 +34,7 @@ export async function docs(c: Context<AccountEnv>) {
   const planned = !failed && !available && !contests?.some(slot => slot.project.state !== "approved");
   const canonical = origin + "/docs";
   const description = descriptions.docs;
-  return staticPage(c, { title: "Docs", current: "Docs", script: true, description, canonical,
+  return staticPage(c, { title: "Docs", current: "Docs", script: "pages.js", description, canonical,
     structured: {
       "@context": "https://schema.org", "@type": "WebPage", name: "Docs",
       url: canonical, description, inLanguage: "en",
