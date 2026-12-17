@@ -1174,6 +1174,7 @@ it("The boards do not read the ledger", async () => {
     get(target, key: keyof D1Database) {
       if (key === "prepare") return (sql: string) => {
         const statement = target.prepare(sql);
+        if (/\bFROM ledger\b/i.test(sql)) throw new Error(`ledger read: ${sql}`);
         if (!sql.includes("award_totals")) return statement;
         return { bind: (...args: unknown[]) => { seen.push({ sql, args }); return statement.bind(...args); } };
       };
