@@ -383,35 +383,29 @@ function decision(raw: Passage, other: Passage): "A" | "B" | "open" {
   return leftHyphen ? "A" : "B";
 }
 
-// layout-6: the side holding a word made only of dashes, when no exclusion applies, the other side holds none,
-// the two sides' words are otherwise equal as written, and both or neither has a hyphen break.
-function loneDash(raw: Passage, other: Passage): "A" | "B" | "open" {
-  if (raw.excluded || other.excluded) return "open";
-  const folded = (p: Passage): Passage => ({ ...p, part: p.part.map(t => ({ ...t, text: glyph(t.text) })),
-    previous: p.previous && { ...p.previous, text: glyph(p.previous.text) } });
-  const a = folded(raw), b = folded(other);
-  const words = (part: Token[]) => part.filter(t => !t.brk).map(t => t.text);
-  const rest = (list: string[]) => list.filter(w => !/^-+$/.test(w));
-  const wa = words(a.part), wb = words(b.part), ra = rest(wa), rb = rest(wb);
-  const inA = wa.length > ra.length, inB = wb.length > rb.length;
-  if (inA === inB || !equal(ra, rb) || hasHyphenBreak(a) !== hasHyphenBreak(b)) return "open";
-  return inA ? "A" : "B";
-}
+// layout-6: a word made only of dashes that B has where A has no token is put into A's text. The item must be one
+// layout-5 settled to A, its B side that one word with no break and its A side empty. No word of A left unmatched
+// anywhere on the page may hold a dash that is not set between two letters or digits, so a dash moved from one
+// place to another is never kept twice. Only the side of such an item changes: no item opens or closes and no
+// line break moves.
+const dashWord = /^[-‐‑‒–—―]+$/, looseDash = /(?<![\p{L}\p{N}])[-‐‑‒–—―]|[-‐‑‒–—―](?![\p{L}\p{N}])/u;
 
 export function compare(a: string, b: string): { open: Item[]; fromB: Item[] } {
   const left = tokens(a), right = tokens(b);
   const edits = script(left, right);
   if (!edits) return { open: linePairs(left, right), fromB: [] };
   const readA = spanReader(a, left), readB = spanReader(b, right);
+  let x = 0, unmatchedDash = false;
+  for (const edit of edits) {
+    if (edit === "-" && looseDash.test(left[x].text)) unmatchedDash = true;
+    if (edit !== "+") x++;
+  }
   const open: Item[] = [], fromB: Item[] = [];
-  const read = items(left, right, edits).map(item => {
+  for (const item of items(left, right, edits)) {
     const inA = readA(item.a_start, item.a_end), inB = readB(item.b_start, item.b_end);
-    return { item, side: decision(inA, inB), dash: loneDash(inA, inB) };
-  });
-  // A dash each reading has where the other has none may be one dash in two places: keeping both would double it.
-  const moved = read.some(r => r.dash === "A");
-  for (const { item, side: settled, dash } of read) {
-    const side = dash === "B" && !moved ? "B" : settled;
+    let side = decision(inA, inB);
+    if (side === "A" && !unmatchedDash && !inA.part.length && inB.part.length === 1
+      && !inB.part[0].brk && dashWord.test(inB.part[0].text)) side = "B";
     if (side === "B") fromB.push(item);
     if (side === "open") open.push(item);
   }

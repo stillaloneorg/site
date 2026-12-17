@@ -12,6 +12,7 @@ import { queueChoiceSql, secondChoiceSql, secondFallbackSql, secondTaken } from 
 import { digest, family, key, pairs, partners, projectWinners } from "../src/desk/pairs";
 import { readingStatements, recordReading } from "../src/desk/reading";
 import { write } from "../src/desk/write";
+import { thirdOutcome } from "../src/desk/third";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import worker, { app } from "../src/index";
 import { fooFighter, db, decide, fileRow, first, firstReader, page, crashTestDummy, rows, second, secondReader, waiting, thirdChecked } from "./desk-fixtures";
@@ -640,7 +641,7 @@ it("A neither decision opens a replacement and keeps the passage waiting", async
   const [e4] = await rows(`SELECT id, n, detail FROM events
     WHERE kind = 'items' AND action = 'compared' AND idem_key = 'comparison:p1:a2'`);
   expect(e4.n).toBe(1);
-  expect(current.rule).toBe("layout-6");
+  expect(current.rule).toBe("layout-5");
   expect(JSON.parse(String(e4.detail))).toEqual({ rule: current.rule, a: a.id, b: b.id });
 
   const lines = "SELECT id, status, unit, collection, comparison, a_start, a_end, b_start, b_end FROM lines ORDER BY status";
@@ -772,7 +773,7 @@ async function sendPairs(pages: PageCase[], desk?: Awaited<ReturnType<typeof rea
     expect(events).toHaveLength(1);
     const [e4] = events;
     expect(e4.n).toBe(expected.length);
-    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-6", a, b });
+    expect(JSON.parse(String(e4.detail))).toEqual({ rule: "layout-5", a, b });
     const { results: lines } = await db.prepare(`SELECT id, status, comparison, a_start, a_end, b_start, b_end
       FROM lines WHERE unit = ? ORDER BY id`).bind(page).all<Item & { id: string; status: string; comparison: number }>();
     expect(lines).toHaveLength(expected.length);
@@ -1663,7 +1664,9 @@ describe("layout-5", () => {
     expect(changed.map(p => p.a)).toEqual(["due to darkness. ([redacted])\nsent by A[redacted] to\nseen at [?night?]"]);
   });
 
-  it("A page compared under layout-4 keeps it", () => {
+  it("New comparisons use layout-5 and a page compared under layout-4 keeps it", () => {
+    expect([current.rule, ruleNamed("layout-5").rule, ruleNamed("layout-4").rule, ruleNamed("layout-3").rule, ruleNamed("layout-2").rule])
+      .toEqual(["layout-5", "layout-5", "layout-4", "layout-3", "layout-2"]);
     const a = "due to darkness. ([redacted])", b = "due to darkness. ( [redacted])", { open: [line], fromB } = layout4.compare(a, b);
     expect([line, fromB]).toEqual([item(16, 29, 16, 30), []]);
     const closed = [{ ...line, status: "decided" as const, answer: "b" as const, text: null }];
@@ -1674,49 +1677,72 @@ describe("layout-5", () => {
 });
 
 describe("layout-6", () => {
-  const differ = (a: string, b: string) => JSON.stringify(layout6.compare(a, b)) !== JSON.stringify(layout5.compare(a, b));
+  const same = (a: string, b: string) => expect(layout6.compare(a, b), JSON.stringify([a, b])).toEqual(layout5.compare(a, b));
+  const settle = (rule: typeof layout5 | typeof layout6, a: string, b: string) => rule.settledText(a, b, rule.rule, []).text;
+  // The settled text with every open line left as A.
+  const provisional = (a: string, b: string) => layout6.agreedText(a, b, layout6.compare(a, b).fromB.map(span => ({ span, side: "B" as const })));
 
-  it("A printed dash one reading left out is kept in either order", () => {
+  it("A lone dash one reading has where the other has nothing is kept in either order", () => {
     for (const [without, dashed] of [["Navn:\nStilling:\nSyn:", "Navn:\n— Stilling:\nSyn:"], ["Navn:\nStilling: Syn:", "Navn:\n– Stilling: Syn:"],
-      ["Del\nSlut", "Del\n-\nSlut"], ["Testigos\nSlut", "Testigos -----\nSlut"],
-      ["Navn:\nStilling:\nAdresse:\nDel\nSlut", "Navn:\n— Stilling:\n– Adresse:\nDel\n-\nSlut"]]) {
-      expect(layout5.settledText(without, dashed, "layout-5", []).text, "layout-5 drops it").toBe(without);
-      expect(layout6.settledText(without, dashed, "layout-6", []).text).toBe(dashed);
-      expect(layout6.settledText(dashed, without, "layout-6", []).text).toBe(dashed);
+      ["Testigos\nSlut", "Testigos -----\nSlut"], ["A | | B", "A | - | B"], ["Navn:\nStilling:", "Navn: —\nStilling:"],
+      ["Navn:\nStilling:\nAdresse:\nSlut", "Navn:\n— Stilling:\n– Adresse:\nSlut"]]) {
+      expect(settle(layout5, without, dashed), "layout-5 drops it").toBe(without);
+      expect(settle(layout6, without, dashed)).toBe(dashed);
+      expect(settle(layout6, dashed, without)).toBe(dashed);
+      expect(layout6.compare(without, dashed).open).toEqual(layout5.compare(without, dashed).open);
     }
   });
 
-  it("Words, digits, spacing, line-end hyphens and two different signs settle as under layout-5", () => {
-    for (const [a, b, open] of [["— Stilling:", "— Skilling:", 1], ["Stilling:", "— Skilling:", 1], ["kl. 19 51", "kl. 1951", 1],
-      ["kl. 35 - 36", "kl. 35-36", 1], ["kl. 35 - 36", "kl. 35 36", 1], ["et lys-\nglimt", "et lys glimt", 0], ["et lys-\nglimt", "et lysglimt", 0], ["Felt ?", "Felt %", 1],
-      ["Felt — ti", "Felt + ti", 1], ["[handwritten: SV]", "[handwritten: - SV]", 1], ["Felt", "Felt •", 1],
-      ["A |  | B", "A | - | B", 0], ["sem emi-\ntir", "sem emi -\ntir", 0], ["(Del", "( Del", 0], ["Del", "Del . . .", 0], ["Stilling", "— stilling.", 0]] as const) {
-      const isDashCell = b === "A | - | B";
-      for (const [x, y] of [[a, b], [b, a]]) {
-        expect(layout6.compare(x, y).open, JSON.stringify([x, y])).toHaveLength(open);
-        if (!isDashCell) expect(differ(x, y), JSON.stringify([x, y])).toBe(false);
+  it("A dash that would add, remove or join a line settles as under layout-5", () => {
+    for (const [a, b] of [["Navn:\nStilling:", "Navn: — Stilling:"], ["Del\nSlut", "Del\n-\nSlut"], ["Navn:", "Navn:\n—"]]) {
+      same(a, b);
+      same(b, a);
+    }
+    expect(settle(layout6, "Navn:\nStilling:", "Navn: — Stilling:")).toBe("Navn:\nStilling:");
+  });
+
+  it("A dash moved from one place to another is never kept twice", () => {
+    const pages = [["— Stilling:\nNavn:\nAlder:", "Navn:\n— Alder:"], ["—Stilling:\nNavn:\nAlder:", "Stilling:\nNavn:\n— Alder:"],
+      ["— Stilling: lærer\nAlder:", "Stilling: Lærer\n— Alder:"], ["Felt A:\n—\nFelt B:\nSlut", "Felt A:\nFelt B:\n—\nSlut"],
+      ["et lys-\nglimt\nNavn:", "et lysglimt\n— Navn:"]];
+    for (const [a, b] of pages) {
+      same(a, b);
+      same(b, a);
+      for (const [x, y] of [[a, b], [b, a]]) expect(provisional(x, y).match(/—/g)?.length ?? 0, JSON.stringify([x, y])).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("Only a word A leaves unmatched with a dash outside letters and digits holds the dash back", () => {
+    expect(provisional("Ref. INT-20209\nNavn:\nStilling:", "Ref. INT-2o2o9\nNavn:\n— Stilling:")).toBe("Ref. INT-20209\nNavn:\n— Stilling:");
+    same("[handwritten: 2135 -]\nNavn:\nStilling:", "[handwritten: 2135 - 2142]\nNavn:\n— Stilling:");
+  });
+
+  it("A third reading maps to the same side as under layout-5", () => {
+    const a = "— Stilling:\nNavn:\nAlder:", b = "Navn:\n— Alder:";
+    for (const [x, y] of [[a, b], [b, a]]) {
+      const lines = layout6.compare(x, y).open;
+      for (const c of [a, b]) {
+        expect(thirdOutcome(x, y, c, lines, layout6), JSON.stringify([x, y, c])).toEqual(thirdOutcome(x, y, c, lines, layout5));
       }
     }
-    expect(layout6.settledText("A |  | B", "A | - | B", "layout-6", []).text).toBe("A | - | B");
+    expect(thirdOutcome(a, b, b, layout6.compare(a, b).open, layout6)).toEqual([null]);
   });
 
-  it("One dash in two places is not published twice", () => {
-    const a = "Felt A:\n—\nFelt B:\nSlut", b = "Felt A:\nFelt B:\n—\nSlut";
-    expect(layout6.settledText(a, b, "layout-6", []).text).toBe(a);
-    expect(layout6.settledText(b, a, "layout-6", []).text).toBe(b);
-  });
-
-  it("Outside the lone-dash test the outcome is layout-5's", () => {
+  it("Words, digits, spacing, hyphens and other signs settle as under layout-5", () => {
+    for (const [a, b] of [["— Stilling:", "— Skilling:"], ["Stilling:", "— Skilling:"], ["kl. 19 51", "kl. 1951"], ["kl. 35 - 36", "kl. 35-36"],
+      ["kl. 35 - 36", "kl. 35 36"], ["et lys-\nglimt", "et lys glimt"], ["et lys-\nglimt", "et lysglimt"], ["Felt — ti", "Felt + ti"],
+      ["[handwritten: SV]", "[handwritten: - SV]"], ["Felt", "Felt •"], ["(Del", "( Del"], ["Del", "Del . . ."], ["Stilling", "— stilling."]]) {
+      same(a, b);
+      same(b, a);
+    }
     const pages = comparisons.flatMap(c => c.pages);
     expect(pages.length).toBeGreaterThan(10);
-    expect(pages.filter(({ a, b }) => differ(a, b))).toEqual([]);
-    const a = Array(1500).fill("a").join(" - "), b = Array(1500).fill("b").join(" ");
-    expect(layout6.compare(a, b)).toEqual({ open: [whole(a, b)], fromB: [] });
+    for (const { a, b } of pages) same(a, b);
   });
 
-  it("New comparisons use layout-6 and a page compared under layout-5 keeps it", () => {
+  it("New comparisons still use layout-5 and a page compared under layout-6 keeps it", () => {
     expect([current.rule, ...["layout-6", "layout-5", "layout-4", "layout-3", "layout-2"].map(name => ruleNamed(name).rule)])
-      .toEqual(["layout-6", "layout-6", "layout-5", "layout-4", "layout-3", "layout-2"]);
+      .toEqual(["layout-5", "layout-6", "layout-5", "layout-4", "layout-3", "layout-2"]);
     const a = "Navn:\nStilling:", b = "Navn:\n— Stilling:";
     expect(settledText(a, b, "layout-5", []).text).toBe(a);
     expect(settledText(a, b, "layout-6", []).text).toBe(b);
