@@ -11,7 +11,7 @@ Every commit carries `Signed-off-by:`. Two pull requests: PR 1 fixes the pages a
 
 ## 2. Award totals
 
-- [ ] 2.1 Write `migrations/0026_award_totals.sql`: the table, the two triggers (award added, award changed), then the fill
+- [ ] 2.1 Write `migrations/0026_award_totals.sql`: the table, the two triggers (award added, award changed), then the delete and the fill
 - [ ] 2.2 Read `award_totals` in `groupedSql` (`src/rankings/board.ts`), one row per total with no SQL grouping. `buildBoards` and `placing` take the month's rows for a month and the `all` rows for all time
 - [ ] 2.3 Read the header's points from `award_totals` (`src/accounts/session.ts:118`)
 
@@ -22,24 +22,25 @@ Every commit carries `Signed-off-by:`. Two pull requests: PR 1 fixes the pages a
   - the failure injection on `FROM ledger g` (`test/rankings.test.ts`, `test/team-pages.test.ts`) and on `GROUP BY g.person` (`test/profiles.test.ts`, `test/home-and-work.test.ts`);
   - the number of grouped rows in `test/checking-engine.test.ts`;
   - the list of totals in `test/shared-totals.test.ts` and `test/database-operations.test.ts`, and the latter's lists of dropped tables.
-- [ ] 3.3 Run `npm run typecheck`, `npm test` and `openspec validate add-running-totals --strict`
+- [ ] 3.3 Run `npm run typecheck`, `npm test` and `openspec validate add-running-totals --strict`. Then repeat the local load run of `design.md` at full size with the built code, not the prototype, and record the same table (p50, p95, slowest, not 200) beside the prototype's
 
 ## 4. Records and release
 
-- [ ] 4.1 Put in `docs/d1-size-and-cost.md`: the costs, the command that compares `award_totals` with `ledger`, the rebuild (the migration's fill), and what to do when the notice shows (`design.md` D5)
+- [ ] 4.1 Put in `docs/d1-size-and-cost.md`: the costs, the comparison of `award_totals` with `ledger` (both directions, one SQL statement each, `design.md` D6), the rebuild (the migration's delete and fill), and what to do when the notice shows (`design.md` D5). Say there that the rebuild first empties the table: once the readers have shipped it must run as one atomic batch, never statement by statement, or Rankings can take an empty or month-only table for a good read and keep it for 60 seconds
 - [ ] 4.2 Record C8's results and the local run in the Load test section of `docs/launch-rehearsal.md`
 - [ ] 4.3 Update `CLAUDE.md` and `AGENTS.md` (the new files, and the rule that `meta.changes` counts the triggers' rows), and add a row to `docs/decisions.md`
-- [ ] 4.4 Staging: apply the migration from the branch before the merge, because the merge deploys staging. Run the comparison: no difference
-- [ ] 4.5 Production, in this order: apply the migration; run the comparison; only when it shows no difference, deploy the Worker. On a difference, run the rebuild and compare again. The old code keeps working until the deploy
+- [ ] 4.4 Staging: apply the migration from the branch before the merge, because the merge deploys staging. The delete and the fill run as one atomic batch, or while nothing writes to the source (`design.md` D6). Run the comparison in both directions: no difference
+- [ ] 4.5 Production, in this order: apply the migration, with the delete and the fill as in 4.4; run the comparison in both directions; only when neither shows a difference, deploy the Worker. On a difference, run the rebuild, also as one atomic batch, and compare again. The old code keeps working until the deploy
 - [ ] 4.6 Check that `/status` shows no ledger notice, and read the duration and rows of Rankings' read from D1's insights
-- [ ] 4.7 After the switch to `stillalone.org`, run the alarm workflow by hand once. It must reach the page and pass
+- [ ] 4.7 Once the workflow is on `main`, Fred starts one run that must fail, from a throwaway branch without the 404 line (the address answers 404 until the switch), and confirms that GitHub's email reached him. Delete the branch
+- [ ] 4.8 In the "Switch to public" pull request (`docs/launch.md` D3), remove the 404 line from the workflow and the 404 exception from its requirement. After the switch, run the workflow by hand once. It must reach the page and pass
 
 # PR 2: page counts by document
 
 ## 5. Page counts
 
 - [ ] 5.1 On production, before the build, read the rows of the two jobs from D1's insights. `design.md` expects about 1.55 million for the collection figures, and about 0.31 million a minute (0.60 million every fifth) for the totals. Another figure means the explanation of C8's gap is wrong: stop and look again
-- [ ] 5.2 Write `migrations/0027_document_totals.sql`: the table, the two triggers (page added, page changed), then the fill
+- [ ] 5.2 Write `migrations/0027_document_totals.sql`: the table, the two triggers (page added, page changed), then the delete and the fill
 - [ ] 5.3 Take the page and document counts of `publishTotals` from `document_totals`, the waits from the `read_once` pages, and the mean wait once an hour. Remove the fifth-minute rule for `documents_known`
 - [ ] 5.4 Take the page and document counts of `collectionSql` (`src/home/counts.ts`) from `document_totals`
 
@@ -50,11 +51,11 @@ Every commit carries `Signed-off-by:`. Two pull requests: PR 1 fixes the pages a
   - the fixtures of `test/home-and-work.test.ts` that write a `finished` event without finishing the pages;
   - its three fifth-minute tests of `documents_known`;
   - the lists of dropped tables in `test/database-operations.test.ts`.
-- [ ] 6.3 Run the checks of 3.3
+- [ ] 6.3 Run the checks of 3.3, the full-size local load run with the built code included
 
 ## 7. Records and release
 
-- [ ] 7.1 Add the costs, the comparison and the rebuild of `document_totals` to `docs/d1-size-and-cost.md`, and update `CLAUDE.md`, `AGENTS.md` and `docs/decisions.md`
-- [ ] 7.2 Staging as in 4.4
-- [ ] 7.3 Production as in 4.5. Before the deploy, also check that the documents finished counted from events equal those counted from pages
+- [ ] 7.1 Add the costs, the comparison (both directions) and the rebuild (one atomic batch) of `document_totals` to `docs/d1-size-and-cost.md`, and update `CLAUDE.md`, `AGENTS.md` and `docs/decisions.md`
+- [ ] 7.2 Staging as in 4.4, the atomic batch and both directions of the comparison included
+- [ ] 7.3 Production as in 4.5, with the same two rules. Before the deploy, also check that the documents finished counted from events equal those counted from pages
 - [ ] 7.4 Read the rows of the two jobs from D1's insights and record them beside the expected 0.17 million a minute and 0.88 million every fifth minute

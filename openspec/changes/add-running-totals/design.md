@@ -49,7 +49,7 @@ C8's script and its 10 pages, 10 requests a second for 300 s, against `wrangler 
 | PR 1 and PR 2 | 2,971 | 12 ms | 74 ms | 4.8 s | 0 | 6 |
 | Production at C8 (`main`) | 2,972 | 0.2 to 9.3 s by page | over 30 s | 30 s limit | 486 answers 500, about 410 failures | not recorded |
 
-The slowest requests of the two prototype runs fall in the first minute, when the `hours` job reads the whole ledger because the copy has no hourly record yet. Once it has one, a tick takes 0.09 s. `main`'s run had that record already, from an earlier run with the same result (p95 5,699 ms).
+The slowest requests of the two prototype runs fall in the first minute, when the `hours` job reads the whole ledger because the copy has no hourly record yet. Once it has one, a tick takes 0.09 s. `main`'s run had that record already, from an earlier run with the same result (p95 5,699 ms). Tasks 3.3 and 6.3 repeat the run with the built code.
 
 What this cannot show about production:
 
@@ -105,20 +105,28 @@ code="$(curl -sS --retry 3 -m 60 -o status.html -w '%{http_code}' https://stilla
 if [ "$code" = 404 ]; then echo "Not public yet"; exit 0; fi
 [ "$code" = 200 ]
 grep -q "Totals last published" status.html
+# Keep this line last: bash -e ignores a negated command anywhere else.
 ! grep -oE "more than five minutes old|last totals run failed|ledger has passed [0-9,]+ rows" status.html
 ```
 
-It ran right in four cases: the notice, stale totals, fresh totals and today's 404 [measured, against local copies and the public address]. A failed scheduled run emails the person who last changed the schedule, so Fred makes that commit.
+It ran right in four cases: the notice, stale totals, fresh totals and today's 404 [measured, against local copies and the public address]. A failed scheduled run emails the person who last changed the schedule, so Fred makes that commit. A run started by hand emails the person who started it. No email has been tried yet: task 4.7 forces one failing run and checks that it reaches Fred.
 
-- **Before the public switch it does nothing.** The coming-soon page answers `/status` with 404. The other choice, an Access service token as a repository secret, is more to set up and to remove for a few days with an almost empty ledger. After the switch a 404 would pass unseen; task 4.7 checks the first real run.
+- **Before the public switch it does nothing.** The coming-soon page answers `/status` with 404. The other choice, an Access service token as a repository secret, is more to set up and to remove for a few days with an almost empty ledger. The 404 line stays only until the switch: the "Switch to public" pull request removes it (task 4.8), because after it a 404 is an outage.
 - **When the notice shows:** run the comparison, read Rankings' read and the two jobs in D1's insights, and deploy PR 2 if it is still open. If the comparison is clean and Rankings is under 1 s, a one-line pull request raises the threshold to 500,000. Until then the workflow fails, and emails, once a day.
 - A quiet public repository loses its schedules after 60 days. `docs/launch.md` D2 has the way back.
 
-### D6. Rollout: no gap between the fill and the triggers
+### D6. Rollout: the fill is one atomic batch
 
 `wrangler d1 migrations apply` sends a migration file as one batch. D1 runs a batch as one transaction, and its documentation says a failed migration is rolled back. A failing file left nothing behind in the local runtime; production was not tried.
 
-The order inside each file makes it safe without that promise. The triggers come first, then `DELETE FROM` the totals, then `INSERT OR REPLACE` from the source. A write that lands between any two statements is counted once. 300 runs with random writes between the statements ended with no difference. The desk does not have to pause, and those last statements are also the rebuild command.
+Each file creates the triggers first, then empties the totals (`DELETE FROM`) and fills them from the source (`INSERT OR REPLACE`). The delete and the fill are also the rebuild. **They must run as one atomic batch, or while nothing writes to `ledger` or `units`.** Pausing the desk is not enough for the second: jobs in hand, Review and the minute jobs still write.
+
+The order alone does not make it safe. One write between the `DELETE` and the fill is counted once, but several can leave a wrong row under a key that the source no longer has, and the fill never overwrites it [both reproduced in SQLite by the second review]:
+
+- **0026:** two awards of 10 points on team X. One is held, then both are moved to team Y. X keeps −1 award and −10 points.
+- **0027:** two pages in `d000`. One is held, then both are cut into `d001`. `d000` keeps −1 pages.
+
+The comparison finds such a row only if it looks both ways: totals that the source does not give, and source sums that the totals lack. Each direction is one SQL statement, because the desk stays open while it runs. A row at 0 counts as absent.
 
 On production the comparison runs after the migration and **before** the Worker that reads the totals is deployed. At full size it takes about 10 s for the awards and 2 s for the pages here, so it is run by hand and not by a job.
 
@@ -173,7 +181,7 @@ From the two reviews, not taken:
 ## Risks
 
 - **`meta.changes` counts the triggers' rows.** An award reports 3 changes instead of 1 [measured]. No code in `src/` checks that number on a write to `ledger` or `units` today. The rule goes into `CLAUDE.md`.
-- **GitHub's runners may be refused by Cloudflare.** Not tried. The workflow would then fail and email, and task 4.7 finds it on the first run.
+- **GitHub's runners may be refused by Cloudflare.** Not tried. The workflow would then fail and email, so its first scheduled run finds it.
 
 ## Left as they are
 

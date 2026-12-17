@@ -41,7 +41,7 @@ The pages are not few. The index lists 155,374 real pages, nearly all waiting fo
 ## What Fred should know
 
 - **Cost:** at C8's size with the real pages, the two jobs go from about 59 to about 18 billion rows read a month. On today's pages they go from about 29 (about $4 a month over the included 25 billion) to about 15. Until PR 2 ships, that $4 stays. The triggers add about 6.5 million rows written over a load of C8's size, inside the 50 million included.
-- **Before the public switch the alarm does nothing.** `stillalone.org/status` answers 404 until then, and the workflow passes on a 404. Reading the preview host would need an Access token as a repository secret, for a few days with an almost empty ledger.
+- **Before the public switch the alarm does nothing.** `stillalone.org/status` answers 404 until then, and the workflow passes on a 404. Reading the preview host would need an Access token as a repository secret, for a few days with an almost empty ledger. The "Switch to public" pull request removes that exception, so from then on a 404 fails too.
 - **The daily email stops when the number is raised.** When the notice shows, the checks of `design.md` D5 run, and a one-line pull request raises the threshold to 500,000.
 - **Two definitions move slightly, in PR 2:**
   - "Documents finished" is read from the pages' `finished` state instead of from the `finished` events. The publication job writes both in one batch, and the collection figures already read the pages.
@@ -53,6 +53,7 @@ The pages are not few. The index lists 155,374 real pages, nearly all waiting fo
 - `layout-6`.
 - The collection figures' waiting queue, which grows with the pages waiting to be read and not with history (`design.md`, "Left as they are").
 - The publication job's candidate query, which grows with the documents waiting to be published. It needs a look before step D5 of the launch lifts the pause (`design.md`, "Left as they are").
+- `/review`, `/review/line` and `/sightings` answer 500 when a D1 read fails. This change does not fix that.
 - Anything else not shown slow by measurement.
 
 ## Capabilities

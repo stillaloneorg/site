@@ -30,7 +30,7 @@
 ## ADDED Requirements
 
 ### Requirement: A daily check reads Status
-A scheduled workflow of the repository SHALL request `https://stillalone.org/status` once a day, with no secret, and SHALL fail when the page shows the ledger notice, stale totals or a failed totals run, shows no publication, or does not answer with status 200. A 404 SHALL pass, because the address answers 404 until the site is public.
+A scheduled workflow of the repository SHALL request `https://stillalone.org/status` once a day, with no secret, and SHALL fail when the page shows the ledger notice, stale totals or a failed totals run, shows no publication, or does not answer with status 200. Only until the public switch SHALL a 404 pass, because the address answers 404 until then.
 
 #### Scenario: The daily check fails on what Fred must see
 - **GIVEN** Status with totals published 60 seconds ago, a totals run with outcome `ok` and no ledger notice
@@ -38,5 +38,7 @@ A scheduled workflow of the repository SHALL request `https://stillalone.org/sta
 - **THEN** it passes
 - **AND GIVEN** the ledger notice, totals more than five minutes old, "No totals available" or an answer 500
 - **THEN** it fails
-- **AND GIVEN** an answer 404
+- **AND GIVEN** an answer 404 before the public switch
 - **THEN** it passes and says that the site is not public yet
+- **AND GIVEN** an answer 404 after the public switch
+- **THEN** it fails
