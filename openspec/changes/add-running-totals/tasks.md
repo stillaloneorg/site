@@ -11,14 +11,14 @@ Every commit carries `Signed-off-by:`. Two pull requests: PR 1 fixes the pages a
 
 ## 2. Award totals
 
-- [ ] 2.1 Write `migrations/0026_award_totals.sql`: the table, the two triggers (award added, award changed), then the delete and the fill
-- [ ] 2.2 Read `award_totals` in `groupedSql` (`src/rankings/board.ts`), one row per total with no SQL grouping. `buildBoards` and `placing` take the month's rows for a month and the `all` rows for all time
-- [ ] 2.3 Read the header's points from `award_totals` (`src/accounts/session.ts:118`)
+- [x] 2.1 Write `migrations/0026_award_totals.sql`: the table, the two triggers (award added, award changed), then the delete and the fill
+- [x] 2.2 Read `award_totals` in `groupedSql` (`src/rankings/board.ts`), one row per total with no SQL grouping. `buildBoards` and `placing` take the month's rows for a month and the `all` rows for all time
+- [x] 2.3 Read the header's points from `award_totals` (`src/accounts/session.ts:118`)
 
 ## 3. Tests
 
-- [ ] 3.1 Cover the new scenarios of `points-ledger` and `rankings`. After each write, compare the totals with a fresh sum over `ledger`. Include the members' points of a team page (`src/teams/views.tsx:246`)
-- [ ] 3.2 Update the tests tied to the old read. The prototype found these:
+- [x] 3.1 Cover the new scenarios of `points-ledger` and `rankings`. After each write, compare the totals with a fresh sum over `ledger`. Include the members' points of a team page (`src/teams/views.tsx:246`)
+- [x] 3.2 Update the tests tied to the old read. The prototype found these:
   - the failure injection on `FROM ledger g` (`test/rankings.test.ts`, `test/team-pages.test.ts`) and on `GROUP BY g.person` (`test/profiles.test.ts`, `test/home-and-work.test.ts`);
   - the number of grouped rows in `test/checking-engine.test.ts`;
   - the list of totals in `test/shared-totals.test.ts` and `test/database-operations.test.ts`, and the latter's lists of dropped tables.

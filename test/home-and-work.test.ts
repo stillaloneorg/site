@@ -2080,7 +2080,7 @@ describe("Home people and leaders", () => {
 
   it("A failed board read shows a gap independently of the figures", async () => {
     await homePublication({ documents_finished: 53 });
-    const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/\bGROUP BY\s+g\.person/i) });
+    const { html } = await getHome({ ...testEnv(), DB: homeFailingDb(/\bFROM award_totals a\b/i) });
     const who = await homeSection(html, "Who is doing the work");
     expect(who.text).toContain(gap);
     expect(who.text).not.toContain("No accepted work yet this month.");

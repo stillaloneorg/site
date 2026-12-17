@@ -97,7 +97,7 @@ it("Empty launch, zero awards, no place and failed reads render distinctly", asy
   expect(text(html).match(/No place yet/g)).toHaveLength(2);
   expect(text(html)).toContain("No points yet");
   expect(html.match(/<b>0<\/b>/g)).toHaveLength(2);
-  const boardFailure = await failedPage(`/team/${X.id}`, /FROM ledger g/);
+  const boardFailure = await failedPage(`/team/${X.id}`, /FROM award_totals a/);
   expect(text(boardFailure.html)).toContain("Not available right now");
   expect(boardFailure.html).not.toMatch(/>0</);
   const rosterFailure = await failedPage(`/team/${X.id}`, /ORDER BY since, id LIMIT 201/);
@@ -185,6 +185,8 @@ it("Both periods match row 19 after a move, deletion, late settlement or project
   const otherPage = await get(`/team/${B.id}`);
   expect(otherPage).not.toContain("@past_reader");
   expect(otherPage.match(/class="mr"/g)).toHaveLength(1);
+  // A member's points are the month's: Beta's November award stays out of December.
+  expect(otherPage.match(/<div class="mr"[^>]*>[\s\S]*?<\/div>/)![0]).toContain('<span class="mono">0</span>');
   expect(text(await get("/account/team", A.browser))).toContain("The team's points include work by former members.");
   expect(text(html)).toContain("@project_reader");
   const boards = await get("/rankings?view=teams");
