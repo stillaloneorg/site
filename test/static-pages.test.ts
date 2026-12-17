@@ -257,11 +257,11 @@ describe("row 25: film and pages", () => {
     expect(() => String(Film({ ...planFilm, id: "bad id" }))).toThrow();
   });
 
-  it("The Roadmap film sits under the title, before the paragraph and the tools", async () => {
+  it("The Roadmap film follows the title in the source, before the paragraph and the stops", async () => {
     const html = await getPage(testEnv(), "/roadmap");
-    // P276: one source order for every width; phones no longer move the film after the tool panels.
+    // One source order for every width; roadmap.css puts the film beside the headline on wide screens (RM2a).
     expect((await elements(html, ".roadmap-page > *")).slice(0, 3).map(el => el.attrs.class))
-      .toEqual(["plan-layout", "thread-sec", "roadmap-heading"]);
+      .toEqual(["plan-intro", "thread-sec", "roadmap-heading"]);
     const intro = await elements(await fragment(html, ".plan-intro"), ".plan-intro > *");
     expect(intro.map(el => [el.tag, el.attrs.class])).toEqual([
       ["p", "plan-kicker"], ["h1", undefined], ["figure", "film"], ["p", undefined], ["p", "plan-support"],
