@@ -37,10 +37,10 @@ it("A page moves through its states", async () => {
   const counts = () => rows("SELECT document, pages, held, read_once, read_twice, finished, settled, unread, shown FROM document_totals ORDER BY document");
   const zero = { held: 0, read_once: 0, read_twice: 0, finished: 0, settled: 0, unread: 0, shown: 0 };
   // The registry's insert and its upsert, as in src/registry/sync.ts.
-  const list = (text: string) => db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, scan_use, text_use, state, opened_at, changed_at)
+  const list = () => db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, scan_use, text_use, state, opened_at, changed_at)
     VALUES (?, 'archive', 'archive/f/d000', 'archive/f', ?, 'shown', ?, 'not_started', 0, 0)
     ON CONFLICT(id) DO UPDATE SET text_use = excluded.text_use WHERE units.text_use IS NOT excluded.text_use`);
-  await db.batch([list("publish").bind("archive/f/p001", 1, "publish"), list("publish").bind("archive/f/p002", 2, "publish")]);
+  await db.batch([list().bind("archive/f/p001", 1, "publish"), list().bind("archive/f/p002", 2, "publish")]);
   expect(await counts()).toEqual([{ ...zero, document: "archive/f/d000", pages: 2, unread: 2, shown: 2 }]);
   const steps = [
     "UPDATE units SET document = 'archive/f/d001' WHERE id = 'archive/f/p001'",
@@ -56,10 +56,10 @@ it("A page moves through its states", async () => {
     expect(await documentTotalsDiffer()).toEqual([]);
   }
   // A hold and a release by the registry, then a recut back into the uncut document.
-  await list("held").bind("archive/f/p001", 1, "held").run();
+  await list().bind("archive/f/p001", 1, "held").run();
   expect(await documentTotalsDiffer()).toEqual([]);
   expect(await counts()).toEqual([{ ...zero, document: "archive/f/d001", pages: 1, held: 1, read_once: 1, read_twice: 1, finished: 1 }]);
-  await list("publish").bind("archive/f/p001", 1, "publish").run();
+  await list().bind("archive/f/p001", 1, "publish").run();
   await db.exec("UPDATE units SET document = 'archive/f/d000', state = 'not_started', settled_at = NULL");
   expect(await documentTotalsDiffer()).toEqual([]);
   expect(await counts()).toEqual([{ ...zero, document: "archive/f/d000", pages: 2, unread: 1, shown: 1 }]);
