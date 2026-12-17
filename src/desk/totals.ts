@@ -51,6 +51,8 @@ const counts = {
   project_readers_last_seen: `(SELECT max(a.last_call) FROM people AS p
     JOIN agents AS a ON a.owner = p.id WHERE p.project = 1)`,
   first_event_at: "(SELECT at FROM events ORDER BY id LIMIT 1)",
+  // Ledger rows are never deleted, so the highest id is the count: one row read (the size alarm, D5).
+  ledger_rows: "(SELECT coalesce(max(id), 0) FROM ledger)",
   ...Object.fromEntries(["claude", "gpt", "gemini", "grok", "muse", "other"].flatMap(family => {
     const waiting = `state = 'read_once' AND a_family = '${family}'`;
     return [

@@ -4,10 +4,10 @@ Every commit carries `Signed-off-by:`. Two pull requests: PR 1 fixes the pages a
 
 ## 1. Size alarm (its own commit, so it can merge alone if the rest slips)
 
-- [ ] 1.1 Add `ledger_rows` (`SELECT max(id) FROM ledger`) to the minute totals in `src/desk/totals.ts`
-- [ ] 1.2 Show the notice on Status from 50,000 rows on (`src/pages/status.tsx`), with the threshold as one constant that the sentence also uses
-- [ ] 1.3 Add `.github/workflows/size-alarm.yml`: daily and by hand, the script of `design.md` D5, no secret, no permissions
-- [ ] 1.4 Test 49,999, 50,000 and a missing value in `test/static-pages.test.ts`
+- [x] 1.1 Add `ledger_rows` (`SELECT max(id) FROM ledger`) to the minute totals in `src/desk/totals.ts`
+- [x] 1.2 Show the notice on Status from 50,000 rows on (`src/pages/status.tsx`), with the threshold as one constant that the sentence also uses
+- [x] 1.3 Add `.github/workflows/size-alarm.yml`: daily and by hand, the script of `design.md` D5, no secret, no permissions
+- [x] 1.4 Test 49,999, 50,000 and a missing value in `test/static-pages.test.ts`
 
 ## 2. Award totals
 

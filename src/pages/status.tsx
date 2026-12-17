@@ -6,6 +6,8 @@ import { readTotals } from "../desk/totals";
 import { staticPage } from "./page";
 
 export const STALE_AFTER_SECONDS = 300;
+// From this many ledger rows on, Status shows a notice and the daily check fails (add-running-totals D5).
+export const LEDGER_NOTICE_ROWS = 50_000;
 
 export function utc(seconds: number) {
   return new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
@@ -25,8 +27,9 @@ export async function readPublication(db: D1Database, requested: readonly string
 }
 
 export async function status(c: Context<AccountEnv>) {
-  const { as_of, values, run, fataMorgana } = await readPublication(c.env.DB, ["documents_finished"]);
+  const { as_of, values, run, fataMorgana } = await readPublication(c.env.DB, ["documents_finished", "ledger_rows"]);
   const finished = values.documents_finished;
+  const ledgerRows = values.ledger_rows;
   return staticPage(c, { title: "Status" }, (
     <div class="wrap text-page">
       <h1>Status</h1>
@@ -40,6 +43,8 @@ export async function status(c: Context<AccountEnv>) {
           <Readout label="Finished documents" value={finished === null ? "" : String(finished)}
             detail={finished === null ? "Not published" : ""} />
           {fataMorgana && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
+          {ledgerRows !== null && ledgerRows >= LEDGER_NOTICE_ROWS && <Notice kind="tinted">
+            {`The points ledger has passed ${LEDGER_NOTICE_ROWS.toLocaleString("en-US")} rows.`}</Notice>}
         </>
       )}
       {run === null && <p>Last run: not available</p>}
