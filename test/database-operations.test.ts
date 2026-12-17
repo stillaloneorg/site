@@ -9,7 +9,7 @@ import { clearKept, placing, readBoards } from "../src/rankings/board";
 import { askToJoin, createTeam, currentTeam, declineAsk, expectOf, joinTeam, roster } from "../src/teams/membership";
 import { readTotals } from "../src/desk/totals";
 import { decideLine } from "../src/desk/reading";
-import { awardTotalsDiffer, counts, db, decide, fileRow, first, firstReader, crashTestDummy, fooFighter, page, rows, second, secondReader, thirdChecked } from "./desk-fixtures";
+import { awardTotalsDiffer, counts, documentTotalsDiffer, db, decide, fileRow, first, firstReader, crashTestDummy, fooFighter, page, rows, second, secondReader, thirdChecked } from "./desk-fixtures";
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
 const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
@@ -117,7 +117,7 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "browse_lists", "collection_totals", "hours", "award_totals", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "browse_lists", "collection_totals", "hours", "award_totals", "document_totals", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
@@ -140,6 +140,8 @@ it("The export can be read back into an empty database", async () => {
   expect(await rows("SELECT count(*) AS held FROM ledger WHERE status = 'held'")).toEqual([{ held: 1 }]);
   expect(await rows("SELECT count(*) AS n FROM award_totals WHERE awards > 0")).not.toEqual([{ n: 0 }]);
   expect(await awardTotalsDiffer()).toEqual([]);
+  expect(await rows("SELECT count(*) AS n FROM document_totals")).not.toEqual([{ n: 0 }]);
+  expect(await documentTotalsDiffer()).toEqual([]);
 });
 
 it("Restoring the desk preserves teams, moves, requests and credit", async () => {
@@ -228,7 +230,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     // Drop children first, then rerun the same migrations as the shared test setup; copies and passages are row 16's derived tables.
     // Row 27's tables are not exported and reference people, so they go first.
     for (const table of ["withdrawals", "deletion_links", "account_exports", "copies", "passages", ...tables, "projects", "registry_files",
-      "registry_cursor", "browse_pages", "browse_lists", "collection_totals", "hours", "award_totals", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
+      "registry_cursor", "browse_pages", "browse_lists", "collection_totals", "hours", "award_totals", "document_totals", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
     await db.prepare("DELETE FROM contest_cursor").run();
