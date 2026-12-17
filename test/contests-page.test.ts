@@ -97,6 +97,8 @@ function text(html: string) {
     .replace(/&amp;/g, "&").replace(/&nbsp;|&#160;/g, " ").replace(/&#8722;|&minus;/g, "−")
     .replace(/&#183;|&middot;/g, "·").replace(/\s+/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
 }
+// The cards' decorative pictures hold drawn words; readers skip them.
+const spoken = (html: string) => text(html.replace(/<svg\b(?=[^>]*\baria-hidden="true")[^>]*>[\s\S]*?<\/svg>/gi, ""));
 async function pieces(html: string, selector: string) {
   const found: { tag: string; attrs: Record<string, string> }[] = [];
   const marked = await new HTMLRewriter().on(selector, { element(el) {
@@ -1091,13 +1093,13 @@ describe("3.10 Home Work Docs gallery and page safeguards", () => {
   // mutation: replace the zero-contest Home Science frame with a fabricated open card.
   it("Home with zero contests shows the science projects in preparation", async () => {
     const block = await science(await page("/"), "/");
-    expect(block.text).toMatch(/^Science In preparation Solar images .* In preparation Ships' logbooks .* In preparation Detector contests .* Not available yet$/);
+    expect(spoken(block.html)).toMatch(/^Science In preparation Solar images .* In preparation Ships' logbooks .* In preparation Detector contests .* Not available yet$/);
     expect(block.html).not.toContain("/contests/");
   });
   // mutation: keep "Not available yet" and a count-free switch after a successful empty read.
   it("Work with zero contests shows the projects in preparation and counts 0", async () => {
     const html = await page("/work"), block = await science(html, "/work");
-    expect((await pieces(block.html, "#bandSci"))[0].text).toMatch(/^In preparation Solar images .* In preparation Ships' logbooks .* In preparation Detector contests .*\.$/);
+    expect(spoken((await pieces(block.html, "#bandSci"))[0].html)).toMatch(/^In preparation Solar images .* In preparation Ships' logbooks .* In preparation Detector contests .*\.$/);
     // No totals are published, so the page does not claim that no science project is open.
     expect(block.text).not.toContain("No science project is open yet.");
     expect((await pieces(html, "#segSci"))[0].text).toBe("Science 0 open"); expect(block.html).not.toContain("/contests/");
