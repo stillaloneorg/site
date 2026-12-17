@@ -2,7 +2,7 @@ import { raw } from "hono/html";
 import type { Child } from "hono/jsx";
 
 // One line of one page, followed through five stops. The markup shows every stop's end state;
-// public/assets/roadmap/v1/thread.js draws the pencil line and holds back the stops it has not reached.
+// public/assets/static-pages/v1/roadmap.js draws the pencil line and holds back the stops it has not reached.
 const lineId = "bb-0193-p012-l07";
 const reading = "At approximately 14.30 hrs on 12 March 1952 the object was seen over the control tower by the pilot and the navigator.";
 
@@ -253,7 +253,7 @@ export function Thread() {
       <p class="lede">Follow one line from one page. It is read twice and settled; then its date goes on the Timeline, its names go on the Map, and every word goes into the search engine.</p>
       <div class="stops">
         <svg class="thread-svg" aria-hidden="true" focusable="false">
-          <path class="th-ghost" pathLength="1000" /><path class="th-main" pathLength="1000" />
+          <path class="th-main" />
           <circle class="th-start" r="3.5" /><circle class="th-tip" r="2.6" />
         </svg>
         <div class="rider" aria-hidden="true">

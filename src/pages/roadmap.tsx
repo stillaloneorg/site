@@ -117,21 +117,22 @@ export async function roadmap(c: Context<AccountEnv>) {
   const origin = new URL(c.req.url).origin;
   const canonical = origin + "/roadmap";
   const description = descriptions.roadmap;
-  return staticPage(c, { title: "Roadmap", current: "Roadmap", script: true, description, canonical,
+  return staticPage(c, { title: "Roadmap", current: "Roadmap", script: "roadmap.js", description, canonical,
     structured: {
       "@context": "https://schema.org", "@type": "WebPage", name: "One place where every file can be read, searched and connected.",
       url: canonical, description, inLanguage: "en",
     },
   }, (<>
     <link rel="stylesheet" href="/assets/roadmap/v1/roadmap.css" />
-    <script defer fetchpriority="low" src="/assets/roadmap/v1/thread.js" />
     <div class="wrap roadmap-page">
-      <div class="plan-intro plan-top">
-        <p class="plan-kicker">What we are building toward</p>
-        <h1>One place where every file can be read, searched and connected.</h1>
-        <Film {...planFilm} />
-        <p>We are gathering the world’s scattered UAP records, and the data that could test them, into one archive with one way of reading it. It is open to anyone who wants to check it, and it stays open, for good.</p>
-        <p class="plan-support"><a href="/support"><strong>Support this</strong></a> <span class="note">Hosting, scanning and people’s time.</span></p>
+      <div class="plan-layout">
+        <div class="plan-intro">
+          <p class="plan-kicker">What we are building toward</p>
+          <h1>One place where every file can be read, searched and connected.</h1>
+          <Film {...planFilm} />
+          <p>We are gathering the world’s scattered UAP records, and the data that could test them, into one archive with one way of reading it. It is open to anyone who wants to check it, and it stays open, for good.</p>
+          <p class="plan-support"><a href="/support"><strong>Support this</strong></a> <span class="note">Hosting, scanning and people’s time.</span></p>
+        </div>
       </div>
       <Thread />
 

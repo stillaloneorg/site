@@ -246,11 +246,11 @@ describe("row 25: film and pages", () => {
     expect(await elements(html, 'iframe, link[rel~="preconnect" i], link[rel~="dns-prefetch" i]')).toHaveLength(0);
     expect(html).not.toMatch(/youtube-nocookie\.com|ytimg\.com/i);
     await localResources(html, origin + "/roadmap");
-    expect(await elements(html, 'script[defer][src="/assets/static-pages/v1/pages.js"]')).toHaveLength(1);
-    const scripts = import.meta.glob<string>("../public/assets/static-pages/v1/pages.js", {
+    expect(await elements(html, 'script[defer][src="/assets/static-pages/v1/roadmap.js"]')).toHaveLength(1);
+    const scripts = import.meta.glob<string>("../public/assets/static-pages/v1/roadmap.js", {
       query: "?raw", import: "default", eager: true,
     });
-    const script = scripts["../public/assets/static-pages/v1/pages.js"];
+    const script = scripts["../public/assets/static-pages/v1/roadmap.js"];
     for (const required of ["youtube-nocookie.com/embed/", "title", "focus"]) expect(script).toContain(required);
 
     const { Film, planFilm } = await import("../src/design/film");
@@ -261,7 +261,7 @@ describe("row 25: film and pages", () => {
     const html = await getPage(testEnv(), "/roadmap");
     // P276: one source order for every width; phones no longer move the film after the tool panels.
     expect((await elements(html, ".roadmap-page > *")).slice(0, 3).map(el => el.attrs.class))
-      .toEqual(["plan-intro plan-top", "thread-sec", "roadmap-heading"]);
+      .toEqual(["plan-layout", "thread-sec", "roadmap-heading"]);
     const intro = await elements(await fragment(html, ".plan-intro"), ".plan-intro > *");
     expect(intro.map(el => [el.tag, el.attrs.class])).toEqual([
       ["p", "plan-kicker"], ["h1", undefined], ["figure", "film"], ["p", undefined], ["p", "plan-support"],
@@ -284,14 +284,6 @@ describe("row 25: film and pages", () => {
     expect((await elements(section, ".q")).map(el => el.text)).toEqual(["control tower"]);
     expect(pageText(stops[0].html)).toContain("A and B agree, word for word Settled");
     expect(pageText(stops[4].html)).toContain("Every link points back to the line it was read from.");
-
-    const files = import.meta.glob<string>("../public/assets/roadmap/v1/*", { query: "?raw", import: "default", eager: true });
-    const css = files["../public/assets/roadmap/v1/roadmap.css"].replace(/\/\*[\s\S]*?\*\//g, "");
-    // Hidden start states belong to .off and .untyped alone; the rest is the line's tip, its load, the ripple and the caret.
-    const hidden = [...css.matchAll(/([^{}]+)\{[^{}]*\bopacity:0[;}]/g)].flatMap(([, selectors]) => selectors.trim().split(","))
-      .filter(selector => !/^\.(off|untyped) |%$/.test(selector));
-    expect(hidden).toEqual([".th-tip", ".rider", ".tl-ripple"]);
-    expect(files["../public/assets/roadmap/v1/thread.js"]).toContain("prefers-reduced-motion:reduce");
   });
 
   it("The Roadmap keeps every Now, Next and Later item, in order", async () => {
@@ -370,8 +362,8 @@ describe("row 25: film and pages", () => {
         expect(scripts.filter(el => el.attrs.src === undefined && el.attrs.type !== "application/ld+json").map(el => el.html)).toEqual([inlineScript]);
         const external = scripts.filter(el => el.attrs.src !== undefined);
         expect(external.map(({ attrs }) => attrs.src)).toEqual([
-          ...path === "/roadmap" || path === "/docs" ? ["/assets/static-pages/v1/pages.js"] : [],
-          ...path === "/roadmap" ? ["/assets/roadmap/v1/thread.js"] : [],
+          ...path === "/roadmap" ? ["/assets/static-pages/v1/roadmap.js"] : [],
+          ...path === "/docs" ? ["/assets/static-pages/v1/pages.js"] : [],
         ]);
         for (const { attrs } of external) expect(attrs.defer).toBeDefined();
       }

@@ -5,7 +5,7 @@ import type { AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 
 type PageOptions = {
-  title: string; current?: string; script?: boolean;
+  title: string; current?: string; script?: "pages.js" | "roadmap.js";
   description?: string; canonical?: string; structured?: object;
 };
 
@@ -16,7 +16,7 @@ export async function staticPage(c: Context<AccountEnv>, { title, current, scrip
     <Shell title={title} theme={cookieTheme(c)} current={current} user={user}
       description={description} canonical={canonical} structured={structured}>
       <link rel="stylesheet" href="/assets/static-pages/v2/pages.css" />
-      {script && <script defer src="/assets/static-pages/v1/pages.js" />}
+      {script && <script defer src={"/assets/static-pages/v1/" + script} />}
       {content}
     </Shell>
   );

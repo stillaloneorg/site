@@ -1,17 +1,7 @@
 /* Loaded after static-pages/v2/pages.css, whose panel and drawing classes it builds on.
    Each stop's plain rules are its end state and the way in; .off is the state before the line arrives
-   and the way back. Only thread.js sets .off, so no script and reduced motion both show the end state. */
+   and the way back. Only static-pages/v1/roadmap.js sets .off, so no script and reduced motion both show the end state. */
 .art-defs{position:absolute;overflow:hidden;pointer-events:none}
-
-/* the thread takes the full width, so on desktop the film sits beside the text */
-.plan-top{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,7fr);grid-template-rows:auto auto auto auto 1fr;column-gap:var(--space-7);align-items:start}
-.plan-top>*{grid-column:1}
-.plan-top>.film{grid-column:2;grid-row:1/6;margin:0}
-@media (min-width:1101px){.roadmap-page .plan-top{position:static}}
-@media (max-width:1100px){
-  .plan-top{display:block;max-width:40rem}
-  .plan-top>.film{margin-block:var(--space-5)}
-}
 
 .thread-sec{margin-top:var(--space-8)}
 .thread-sec>h2{font-size:clamp(26px,2.4vw,34px);font-weight:600;letter-spacing:-.025em;line-height:1.15;text-wrap:balance}
@@ -34,12 +24,10 @@
 
 /* the pencil line */
 .thread-svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.th-main,.th-ghost{fill:none;stroke:var(--text);stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1000;stroke-dashoffset:1000}
-.th-main{stroke-opacity:.44;stroke-width:1.7}
-.th-ghost{stroke-opacity:.17}
+.th-main{fill:none;stroke:var(--text);stroke-opacity:.44;stroke-width:1.7;stroke-linecap:round}
 .th-tip{fill:var(--text);fill-opacity:.62;opacity:0;transition:opacity .2s}
 .th-start{fill:var(--page);stroke:var(--text);stroke-opacity:.5;stroke-width:1.4}
-.thread-svg:not([viewBox]){display:none}
+.thread-svg:not([width]){display:none}
 .knot{position:absolute;z-index:3;left:100%;top:64px;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--text);border:1.5px solid var(--text);box-shadow:0 0 0 5px color-mix(in srgb,var(--text) 9%,transparent);transition:background-color .35s,box-shadow .35s}
 .s2>.knot,.s4>.knot{left:0}
 .s5>.knot{left:50%;top:0}
@@ -65,7 +53,7 @@
 .pk{fill:var(--ink);font-family:var(--type-font)}
 .fold{stroke:var(--paper-fold-shadow)}
 .fold-light{stroke:var(--paper-fold-light)}
-.file-mark{opacity:.72;font-family:var(--type-font)}
+.file-mark{font-family:var(--type-font)}
 .file-mark rect{fill:none;stroke:var(--stamp)}
 .file-mark text{fill:var(--stamp)}
 .l-brk{fill:none;stroke:var(--action);stroke-width:1.4}
