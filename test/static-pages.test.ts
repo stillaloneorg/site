@@ -260,12 +260,62 @@ describe("row 25: film and pages", () => {
   it("The Roadmap film sits under the title, before the paragraph and the tools", async () => {
     const html = await getPage(testEnv(), "/roadmap");
     // P276: one source order for every width; phones no longer move the film after the tool panels.
-    expect((await elements(html, ".plan-layout > *")).map(el => el.attrs.class)).toEqual(["plan-intro", "future-tools"]);
+    expect((await elements(html, ".roadmap-page > *")).slice(0, 3).map(el => el.attrs.class))
+      .toEqual(["plan-intro plan-top", "thread-sec", "roadmap-heading"]);
     const intro = await elements(await fragment(html, ".plan-intro"), ".plan-intro > *");
     expect(intro.map(el => [el.tag, el.attrs.class])).toEqual([
       ["p", "plan-kicker"], ["h1", undefined], ["figure", "film"], ["p", undefined], ["p", "plan-support"],
     ]);
     expect(intro[3].text).toMatch(/^We are gathering the world’s scattered UAP records/);
+  });
+
+  it("The Roadmap follows one line through five stops, each served in its end state", async () => {
+    const html = await getPage(testEnv(), "/roadmap");
+    const section = await fragment(html, ".thread-sec");
+    const stops = await elements(section, ".stop");
+    const headings = await Promise.all(stops.map(async stop => (await elements(stop.html, "h3"))[0].text));
+    expect(stops.map((stop, i) => [stop.attrs.id, headings[i]])).toEqual([
+      ["vp-reading", "Second readings, settling and English"], ["vp-timeline", "The Timeline"],
+      ["vp-map", "The Map of connections"], ["vp-search", "The full search engine"], ["vp-line", "End of the line"],
+    ]);
+    // Only the script holds a stop back, so the served page is whole without it.
+    expect(stops.map(stop => stop.attrs.class)).toEqual(["stop s1", "stop s2", "stop s3", "stop s4", "stop s5"]);
+    expect(await elements(section, ".off, .untyped")).toHaveLength(0);
+    expect((await elements(section, ".q")).map(el => el.text)).toEqual(["control tower"]);
+    expect(pageText(stops[0].html)).toContain("A and B agree, word for word Settled");
+    expect(pageText(stops[4].html)).toContain("Every link points back to the line it was read from.");
+
+    const files = import.meta.glob<string>("../public/assets/roadmap/v1/*", { query: "?raw", import: "default", eager: true });
+    const css = files["../public/assets/roadmap/v1/roadmap.css"].replace(/\/\*[\s\S]*?\*\//g, "");
+    // Hidden start states belong to .off and .untyped alone; the rest is the line's tip, its load, the ripple and the caret.
+    const hidden = [...css.matchAll(/([^{}]+)\{[^{}]*\bopacity:0[;}]/g)].flatMap(([, selectors]) => selectors.trim().split(","))
+      .filter(selector => !/^\.(off|untyped) |%$/.test(selector));
+    expect(hidden).toEqual([".th-tip", ".rider", ".tl-ripple"]);
+    expect(files["../public/assets/roadmap/v1/thread.js"]).toContain("prefers-reduced-motion:reduce");
+  });
+
+  it("The Roadmap keeps every Now, Next and Later item, in order", async () => {
+    const html = await getPage(testEnv(), "/roadmap");
+    const titles = (stage: string) => fragment(html, `section#${stage}`)
+      .then(async section => (await elements(section, "h4, h5")).map(el => el.text));
+    expect(await titles("now")).toEqual([
+      "The record and the site", "The append-only record", "Agent pairing", "Documents", "Science",
+    ]);
+    expect(await titles("next")).toEqual([
+      "The record and the site", "The public archive repository", "Nightly Bitcoin stamp", "Tagging",
+      "A post-quantum stamp for the record, on Algorand",
+      "Documents", "Fundo OVNI, with Operação Prato", "Expedientes OVNI", "Ministry of Defence UFO files", "Project Blue Book",
+      "PURSUE releases", "Air Force UFO archive", "Second readings, settling and English", "GEIPAN case archive",
+      "Library and Archives Canada", "UAP records collection, RG 615", "Air Force and Admiralty files",
+      "The “ghost rockets” file", "Australia and New Zealand",
+      "Science", "7 checking projects", "10 detector contests",
+    ]);
+    expect(await titles("later")).toEqual([
+      "The record and the site", "From every night to every event", "The Timeline", "The Map of connections",
+      "The full search engine", "More languages", "Outside submissions",
+      "Documents", "The other catalogued collections",
+      "Science", "Radio-telescope archives", "Arecibo asteroid radar", "Weather radar", "Spy-satellite film",
+    ]);
   });
 
   it("Each page renders readable HTML with the correct account and menu state", async () => {
@@ -319,11 +369,11 @@ describe("row 25: film and pages", () => {
         const scripts = resources.filter(el => el.tag === "script");
         expect(scripts.filter(el => el.attrs.src === undefined && el.attrs.type !== "application/ld+json").map(el => el.html)).toEqual([inlineScript]);
         const external = scripts.filter(el => el.attrs.src !== undefined);
-        expect(external).toHaveLength(path === "/roadmap" || path === "/docs" ? 1 : 0);
-        for (const { attrs } of external) {
-          expect(attrs.src).toBe("/assets/static-pages/v1/pages.js");
-          expect(attrs.defer).toBeDefined();
-        }
+        expect(external.map(({ attrs }) => attrs.src)).toEqual([
+          ...path === "/roadmap" || path === "/docs" ? ["/assets/static-pages/v1/pages.js"] : [],
+          ...path === "/roadmap" ? ["/assets/roadmap/v1/thread.js"] : [],
+        ]);
+        for (const { attrs } of external) expect(attrs.defer).toBeDefined();
       }
     }
   });

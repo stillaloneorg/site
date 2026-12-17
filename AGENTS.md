@@ -182,6 +182,8 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |
 | Film player | `src/design/film.tsx` |
 | Row 25 stylesheet, script and poster | `public/assets/static-pages/v2/pages.css` (`v1/pages.css` stays for cached pages), `public/assets/static-pages/v1/` (script and poster) |
+| Roadmap's five stops ("What every page builds toward") and their drawings | `src/pages/roadmap-thread.tsx` (the Now, Next and Later items stay in `src/pages/roadmap.tsx`) |
+| Roadmap stylesheet and the script that draws its line | `public/assets/roadmap/v1/roadmap.css` (loaded after `static-pages/v2/pages.css`), `public/assets/roadmap/v1/thread.js` |
 | Static page tests | `test/static-pages.test.ts` |
 | Support page (`/support`) and its sections | `src/support/page.tsx`, the `// row 28` block of `src/index.tsx` |
 | Giving links and addresses per environment, their checks and allowed hosts (production's three links and eight crypto addresses set, NIGHT and all of staging `UNSET`; Fred sets an entry only by a pull request that records what he checked in the provider's dashboard or wallet) | `src/support/rails.ts` |
