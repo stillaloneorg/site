@@ -131,3 +131,93 @@ From 50,000 ledger rows (`LEDGER_NOTICE_ROWS` in `src/pages/status.tsx`) Status 
 4. If the comparison is clean and Rankings is under 1 s, open a one-line pull request that raises `LEDGER_NOTICE_ROWS` to 500,000.
 
 Until the public switch the workflow passes on a 404, because `stillalone.org/status` answers 404; the "Switch to public" pull request removes that line. A quiet public repository loses its schedules after 60 days; `docs/launch.md` D2 has the way back.
+
+## Document totals (`add-running-totals` PR 2)
+
+`document_totals` (migration `0027_document_totals.sql`) keeps, for each collection and document, the held pages (`held`) and, over the pages not held, the pages, those read once, read twice, finished, settled, waiting for a reading with a scan that is not `none` (`unread`) and with their scan shown. Two triggers on `units` keep it in the same transaction as the write: one on insert, and one on a change of collection, document, state, settlement, text permission or scan use, which takes the old page off, puts the new one on and drops the row once no page is left, so a recut leaves nothing behind. The registry's upsert fires it too, so a hold and a release count. The minute totals and the collection figures read their page and document counts from it; pages to read are `pages - read_twice`. The minute totals still read `units` for the pages waiting for a second reading (the `read_once` pages, through `units_second_family`) and, on the first minute of each hour or when no totals exist, for the mean wait by family, kept in between (`design.md` D4). The table is derived, so the nightly export leaves it out, and reading an export back fills it.
+
+A write to `units` reports the triggers' rows in `meta.changes`, as a write to `ledger` does [inferred from `ledger`, not measured on `units`]. No code checks that number on a write to `units`.
+
+### Cost
+
+Rows read by the two jobs, `main` and this change, on the same local copies in the local D1 runtime, which reports each query's rows [measured 2026-12-17; the design's prototype figures beside them]:
+
+| Read | Real pages, `main` | Real pages, after | With C8's load, `main` | With C8's load, after |
+| --- | ---: | ---: | ---: | ---: |
+| Minute totals | 310,337 | 177,535 (prototype 173,744) | 722,339 | 229,537 (225,746) |
+| The same, every fifth minute before, once an hour after | 604,245 | 487,828 (329,113) | 1,416,248 | 939,831 (981,136) |
+| Collection figures, every fifth minute | 1,556,746 | 887,433 (880,361) | 2,576,757 | 927,445 (920,369) |
+
+The local D1 runtime counts each row's lookup in the collection filter as a further row read, so a scan of `units` costs about two rows a page. The hourly recount keeps that filter, so that rows of a draft or approved collection never reach the mean; dropping it read 332,910 rows on the real pages and 584,912 with C8's load, about 0.1 billion rows a month less, and was not taken.
+
+| Rows read a month (43,200 minutes) | Real pages | With C8's load |
+| --- | ---: | ---: |
+| Totals before: 34,560 plain minutes + 8,640 fifth minutes | 15.9 billion | 37.2 billion |
+| Collections before: 8,640 runs | 13.5 billion | 22.3 billion |
+| **Before** | **29.4 billion** | **59.5 billion** |
+| Totals after: 42,480 plain minutes + 720 hours | 7.9 billion | 10.4 billion |
+| Collections after: 8,640 runs | 7.7 billion | 8.0 billion |
+| **After** | **15.6 billion** | **18.4 billion** |
+
+25 billion are included, and each further billion costs $1 [estimated from the rows above].
+
+| Change | Rows written before | With the triggers |
+| --- | ---: | ---: |
+| A page's state | 4 | 6 |
+| A file of 6 pages recut | 12 to 18 | 28 to 34 |
+| A file of 6 pages held | 12 | 24 |
+
+[measured on the prototype, `design.md` Cost] A page costs 1 row written when it is added and 2 for each change of document or state: with five changes (cut, first reading, second reading, settlement, publication) about 11 a page, 2.2 million for 200,000 pages [estimated].
+
+On the full local copy (2.44 GB: the 155,374 real pages and C8's load), migration `0027` ran in 3.6 s with Wrangler's start and filled 108,729 rows [measured 2026-12-17].
+
+### Comparison
+
+Run it after the migration and before the deploy of the Worker that reads the table, and again whenever a page count looks wrong. Each direction is one statement, so each reads one consistent state while the desk stays open. Both must return no row. A row whose counts are all 0 fails the first, because a fresh count never gives one.
+
+Totals the pages do not give:
+
+```sql
+WITH fresh AS (
+  SELECT collection, document, count(*) FILTER (WHERE text_use <> 'held') AS pages, count(*) FILTER (WHERE text_use = 'held') AS held,
+    count(*) FILTER (WHERE text_use <> 'held' AND state <> 'not_started') AS read_once,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('read_twice', 'waiting', 'finished')) AS read_twice,
+    count(*) FILTER (WHERE text_use <> 'held' AND state = 'finished') AS finished,
+    count(*) FILTER (WHERE text_use <> 'held' AND settled_at IS NOT NULL) AS settled,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('not_started', 'read_once') AND scan_use <> 'none') AS unread,
+    count(*) FILTER (WHERE text_use <> 'held' AND scan_use = 'shown') AS shown
+  FROM units GROUP BY collection, document)
+SELECT collection, document, pages, held, read_once, read_twice, finished, settled, unread, shown FROM document_totals
+EXCEPT SELECT * FROM fresh;
+```
+
+Counts of the pages the totals lack:
+
+```sql
+WITH fresh AS (
+  SELECT collection, document, count(*) FILTER (WHERE text_use <> 'held') AS pages, count(*) FILTER (WHERE text_use = 'held') AS held,
+    count(*) FILTER (WHERE text_use <> 'held' AND state <> 'not_started') AS read_once,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('read_twice', 'waiting', 'finished')) AS read_twice,
+    count(*) FILTER (WHERE text_use <> 'held' AND state = 'finished') AS finished,
+    count(*) FILTER (WHERE text_use <> 'held' AND settled_at IS NOT NULL) AS settled,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('not_started', 'read_once') AND scan_use <> 'none') AS unread,
+    count(*) FILTER (WHERE text_use <> 'held' AND scan_use = 'shown') AS shown
+  FROM units GROUP BY collection, document)
+SELECT * FROM fresh
+EXCEPT SELECT collection, document, pages, held, read_once, read_twice, finished, settled, unread, shown FROM document_totals;
+```
+
+On the full local copy the two directions took 1.3 s and 0.5 s and returned no row [measured 2026-12-17]. The tests run the same two statements after each write (`documentTotalsDiffer` in `test/desk-fixtures.ts`).
+
+Before production's deploy (task 7.3), also check that the documents finished counted from events equal those counted from pages; both must return the same number:
+
+```sql
+SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
+  AND EXISTS (SELECT 1 FROM units WHERE document = e.document)
+  AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = e.document AND h.text_use = 'held');
+SELECT count(*) FROM document_totals WHERE held = 0 AND finished = pages AND document NOT LIKE '%/d000';
+```
+
+### Rebuild
+
+The rebuild is the migration's last two statements: `DELETE FROM document_totals;` and the `INSERT OR REPLACE … SELECT` fill under it. **The delete first empties the table. Once the readers have shipped, the two must run as one atomic batch, never statement by statement**: between them the minute totals and the collection figures can publish zeros for every page count, and writes between them can leave a wrong row the fill never overwrites, such as a held page cut into another document (`design.md` D6). D1 runs a batch as one transaction, and `wrangler d1 migrations apply` sends a migration file as one batch. Whether `wrangler d1 execute --remote --file` does the same was not tried [unverified]; if it is used, compare again right after. Then run both directions of the comparison.
