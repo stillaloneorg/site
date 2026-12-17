@@ -126,7 +126,7 @@ The order alone does not make it safe. One write between the `DELETE` and the fi
 - **0026:** two awards of 10 points on team X. One is held, then both are moved to team Y. X keeps −1 award and −10 points.
 - **0027:** two pages in `d000`. One is held, then both are cut into `d001`. `d000` keeps −1 pages.
 
-The comparison finds such a row only if it looks both ways: totals that the source does not give, and source sums that the totals lack. Each direction is one SQL statement, because the desk stays open while it runs. A row at 0 counts as absent.
+The comparison finds such a row only if it looks both ways: totals that the source does not give, and source sums that the totals lack. Each direction is one SQL statement, because the desk stays open while it runs. An `award_totals` row at 0 counts as absent. A `document_totals` row whose counts are all 0 fails the comparison.
 
 On production the comparison runs after the migration and **before** the Worker that reads the totals is deployed. At full size it takes about 10 s for the awards and 2 s for the pages here, so it is run by hand and not by a job.
 
