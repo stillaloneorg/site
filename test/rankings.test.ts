@@ -9,7 +9,7 @@ import {
   buildBoards, clearKept, leader, normaliseHandle, openedKinds, placing, readBoards,
   type Board, type BoardId, type Kind, type Scope,
 } from "../src/rankings/board";
-import { fooFighter, db, first, page, second, thirdChecked } from "./desk-fixtures";
+import { awardTotalsDiffer, fooFighter, db, first, page, rows, second, thirdChecked } from "./desk-fixtures";
 import { countingDb, signedInPerson, testEnv } from "./helpers/sign-in";
 
 const december = Date.UTC(2026, 11, 1) / 1000;
@@ -412,7 +412,7 @@ it("The lookup returns status, UTC season, observation time and scope URL", asyn
     ...observed, ...empty, status: "unknown", url: defaultUrl,
   });
   for (const target of [{ person: "reader-a" }, { handle: "alice" }] as const) {
-    expect(await placing(failingDb(/FROM ledger g/i), { ...choice, ...target, at: at + 60 })).toEqual({
+    expect(await placing(failingDb(/FROM award_totals a/i), { ...choice, ...target, at: at + 60 })).toEqual({
       ...empty, season, asOf: null, url: defaultUrl, status: "unavailable",
     });
   }
@@ -552,7 +552,7 @@ it("One grouped read serves both periods until expiry or a new UTC month, and a 
   expect(await readBoards(counted.db, december + 59)).toEqual(current);
   expect(counted.count()).toBe(2);
 
-  expect(await readBoards(failingDb(/FROM ledger g/i), december + 60)).toBeNull();
+  expect(await readBoards(failingDb(/FROM award_totals a/i), december + 60)).toBeNull();
   expect(await readBoards(counted.db, december + 60)).toMatchObject({ month: "2026-12", asOf: december + 60 });
   expect(counted.count()).toBe(3);
   expect(await readBoards(counted.db, december + 59)).toMatchObject({ asOf: december + 59 });
@@ -601,7 +601,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
 
   clearKept();
   const failed = await body(await app.request("https://site.test/rankings", undefined, {
-    ...testEnv(), DB: failingDb(/FROM ledger g/),
+    ...testEnv(), DB: failingDb(/FROM award_totals a/),
   }));
   for (const id of allBoards) {
     const block = section(failed, id);
@@ -1025,7 +1025,7 @@ it("A failed board read is not retried for the finder or You", async () => {
   }
 
   const html = await body(await app.request("https://site.test/rankings?find=alice", { headers: { cookie } }, {
-    ...testEnv(), DB: failingOnce(/FROM ledger g/),
+    ...testEnv(), DB: failingOnce(/FROM award_totals a/),
   }));
   for (const id of allBoards) expect(section(html, id)).toContain("Not available right now");
   const status = html.match(/<p\b[^>]*role="status"[^>]*>[\s\S]*?<\/p>/);
@@ -1098,4 +1098,121 @@ it("People board handles, both finder states and You link to profiles while team
     expect(section(teamHtml, id)).toContain("Profile team");
     expect(section(teamHtml, id)).not.toContain('href="/@');
   }
+});
+
+// add-running-totals: the award totals kept with the ledger, and the reads of Rankings and the header.
+async function award(person: string, unit: string, team: string | null, month: string, points = 10, work = "reading") {
+  const event = await db.prepare(`INSERT INTO events (at, kind, action, idem_key, person)
+    VALUES (?, 'account', 'fixture', ?, ?) RETURNING id`).bind(at, unit, person).first<number>("id");
+  await db.prepare(`INSERT INTO ledger (event, source, person, team, work, collection, unit, points, month, at, status)
+    VALUES (?1, ?1, ?2, ?3, ?4, 'archive', ?5, ?6, ?7, ?8, 'counted')`)
+    .bind(event, person, team, work, unit, points, month, at).run();
+  expect(await awardTotalsDiffer()).toEqual([]);
+  return event!;
+}
+
+function totalsOf(person: string) {
+  return rows(`SELECT period, team, awards, points FROM award_totals WHERE person = ?
+    ORDER BY period, team`, person);
+}
+
+it("An award, a hold and a release", async () => {
+  await addTeam("a", "Team A");
+  await addPerson("reader-a", "alice", "a");
+  const source = await award("reader-a", "november-page", "a", "2026-11");
+  const totals = (awards: number, points: number) => [
+    { period: "2026-11", team: "a", awards, points }, { period: "all", team: "a", awards, points },
+  ];
+  expect(await totalsOf("reader-a")).toEqual(totals(1, 10));
+  await setHold(db, { action: "held", key: "hold-november", sources: [source], at });
+  expect(await awardTotalsDiffer()).toEqual([]);
+  expect(await totalsOf("reader-a")).toEqual(totals(0, 0));
+  await setHold(db, { action: "released", key: "release-november", sources: [source], at: at + 60 });
+  expect(await awardTotalsDiffer()).toEqual([]);
+  expect(await totalsOf("reader-a")).toEqual(totals(1, 10));
+  expect(await rows("SELECT * FROM award_totals WHERE period = '2026-12'")).toEqual([]);
+});
+
+it("A correction by hand is counted", async () => {
+  await addTeam("a", "Team A");
+  await addTeam("b", "Team B");
+  await addPerson("reader-a", "alice", "a");
+  await award("reader-a", "november-page", "a", "2026-11");
+  await db.exec("UPDATE ledger SET points = 5, team = 'b' WHERE unit = 'november-page'");
+  expect(await awardTotalsDiffer()).toEqual([]);
+  expect(await totalsOf("reader-a")).toEqual([
+    { period: "2026-11", team: "a", awards: 0, points: 0 }, { period: "2026-11", team: "b", awards: 1, points: 5 },
+    { period: "all", team: "a", awards: 0, points: 0 }, { period: "all", team: "b", awards: 1, points: 5 },
+  ]);
+  // The comparison looks both ways: a total the ledger does not give, and a sum the totals lack.
+  await db.exec("UPDATE award_totals SET points = 1 WHERE period = 'all' AND team = 'a'");
+  await db.exec("DELETE FROM award_totals WHERE period = '2026-11' AND team = 'b'");
+  expect(await awardTotalsDiffer()).toEqual([
+    { period: "all", person: "reader-a", team: "a", work: "reading", collection: "archive", awards: 0, points: 1 },
+    { period: "2026-11", person: "reader-a", team: "b", work: "reading", collection: "archive", awards: 1, points: 5 },
+  ]);
+});
+
+it("A failed award changes no total", async () => {
+  await addPerson("reader-a", "alice");
+  await award("reader-a", "first-page", null, "2026-12");
+  const before = { ledger: await rows("SELECT * FROM ledger"), totals: await rows("SELECT * FROM award_totals") };
+  await expect(db.batch([
+    db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+      SELECT event, source, person, work, collection, 'second-page', 10, month, at, 'counted' FROM ledger`),
+    db.prepare("INSERT INTO ledger (event) VALUES (NULL)"),
+  ])).rejects.toThrow();
+  expect({ ledger: await rows("SELECT * FROM ledger"), totals: await rows("SELECT * FROM award_totals") }).toEqual(before);
+});
+
+it("The boards do not read the ledger", async () => {
+  pinClock();
+  const env = testEnv();
+  const { person, cookie } = await signedInPerson(env);
+  const seen: { sql: string; args: unknown[] }[] = [];
+  const recording = new Proxy(env.DB, {
+    get(target, key: keyof D1Database) {
+      if (key === "prepare") return (sql: string) => {
+        const statement = target.prepare(sql);
+        if (/\bFROM ledger\b/i.test(sql)) throw new Error(`ledger read: ${sql}`);
+        if (!sql.includes("award_totals")) return statement;
+        return { bind: (...args: unknown[]) => { seen.push({ sql, args }); return statement.bind(...args); } };
+      };
+      return target[key].bind(target);
+    },
+  });
+  async function lines(from: number, to: number) {
+    await db.prepare(`WITH RECURSIVE n(i) AS (SELECT ?1 UNION ALL SELECT i + 1 FROM n WHERE i < ?2)
+      INSERT INTO events (at, kind, action, idem_key, person) SELECT ?3, 'account', 'fixture', 'line-' || i, ?4 FROM n`)
+      .bind(from, to, at, person).run();
+    await db.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+      SELECT id, id, person, 'settling', 'archive', idem_key, 10, '2026-12', at, 'counted' FROM events
+      WHERE action = 'fixture' AND id NOT IN (SELECT source FROM ledger)`).run();
+    expect(await awardTotalsDiffer()).toEqual([]);
+    clearKept();
+    seen.length = 0;
+    const response = await app.request("https://site.test/rankings", { headers: { Cookie: cookie } }, { ...env, DB: recording });
+    expect(response.status).toBe(200);
+    expect(seen.map(({ sql }) => /FROM award_totals a\b/.test(sql) ? "boards" : "header").sort()).toEqual(["boards", "header"]);
+    const measured: Record<string, { rows: number; points: number }> = {};
+    for (const { sql, args } of seen) {
+      const result = await db.prepare(sql).bind(...args).all<{ person?: string; this_month?: number; points: number }>();
+      const points = result.results.filter(row => (row.person ?? person) === person && (row.this_month ?? 1) === 1)
+        .reduce((sum, row) => sum + Number(row.points), 0);
+      measured[/FROM award_totals a\b/.test(sql) ? "boards" : "header"] = { rows: result.meta.rows_read, points };
+    }
+    return measured;
+  }
+  const few = await lines(1, 3);
+  const many = await lines(4, 300);
+  expect(few.boards.points).toBe(30);
+  expect(few.header.points).toBe(30);
+  expect(many.boards.points).toBe(3_000);
+  expect(many.header.points).toBe(3_000);
+  expect(many.boards.rows).toBe(few.boards.rows);
+  expect(many.header.rows).toBe(few.header.rows);
+  const settling = buildBoards((await readBoards(db, Math.floor(Date.now() / 1000)))!, people);
+  expect(board(settling, "settling").ranking.find(entry => entry.name === "@marta_r")?.points).toBe(3_000);
+  const lifetime = buildBoards((await readBoards(db, Math.floor(Date.now() / 1000)))!, { ...people, period: "all" });
+  expect(board(lifetime, "settling").ranking.find(entry => entry.name === "@marta_r")?.points).toBe(3_000);
 });

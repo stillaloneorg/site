@@ -97,7 +97,7 @@ it("Empty launch, zero awards, no place and failed reads render distinctly", asy
   expect(text(html).match(/No place yet/g)).toHaveLength(2);
   expect(text(html)).toContain("No points yet");
   expect(html.match(/<b>0<\/b>/g)).toHaveLength(2);
-  const boardFailure = await failedPage(`/team/${X.id}`, /FROM ledger g/);
+  const boardFailure = await failedPage(`/team/${X.id}`, /FROM award_totals a/);
   expect(text(boardFailure.html)).toContain("Not available right now");
   expect(boardFailure.html).not.toMatch(/>0</);
   const rosterFailure = await failedPage(`/team/${X.id}`, /ORDER BY since, id LIMIT 201/);
@@ -167,7 +167,7 @@ it("Both periods match row 19 after a move, deletion, late settlement or project
   // Accepted ledger fixtures also include a late settlement and an excluded project award.
   for (const [who, team, month, points, work] of [[deleted.person, A.id, "2026-11", 30, "reading"],
     [deleted.person, A.id, "2026-12", 5, "settling"], [project.person, A.id, "2026-12", 90, "reading"],
-    [B.person, B.id, "2026-11", 50, "reading"]] as const) {
+    [B.person, B.id, "2026-11", 50, "reading"], [B.person, B.id, "2026-12", 3, "reading"]] as const) {
     const event = await env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person)
       VALUES (?, 'account', 'fixture', ?, ?) RETURNING id`).bind(at, `${who}:${month}`, who).first<number>("id");
     await env.DB.prepare(`INSERT INTO ledger (event, source, person, team, work, unit, collection, points, status, month, at)
@@ -185,6 +185,8 @@ it("Both periods match row 19 after a move, deletion, late settlement or project
   const otherPage = await get(`/team/${B.id}`);
   expect(otherPage).not.toContain("@past_reader");
   expect(otherPage.match(/class="mr"/g)).toHaveLength(1);
+  // A member's points are the month's: Beta's 3 December points count, its November award stays out.
+  expect(otherPage.match(/<div class="mr"[^>]*>[\s\S]*?<\/div>/)![0]).toContain('<span class="mono">3</span>');
   expect(text(await get("/account/team", A.browser))).toContain("The team's points include work by former members.");
   expect(text(html)).toContain("@project_reader");
   const boards = await get("/rankings?view=teams");

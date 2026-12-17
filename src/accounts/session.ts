@@ -115,8 +115,7 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   const at = now();
   const db = c.env.DB;
   const person = await db.prepare(`SELECT p.id, p.handle, s.last_seen,
-    (SELECT coalesce(sum(points), 0) FROM ledger WHERE person = p.id AND month = ?
-      AND status IN ('counted', 'released')) AS points
+    (SELECT coalesce(sum(points), 0) FROM award_totals WHERE period = ? AND person = p.id) AS points
     FROM sessions s JOIN people p ON p.id = s.person
     WHERE s.id_hash = ? AND p.deleted_at IS NULL AND s.last_seen > ?`)
     .bind(new Date(at * 1000).toISOString().slice(0, 7), idHash, at - lifetimes.sa_session)

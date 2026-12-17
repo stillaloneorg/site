@@ -7,6 +7,22 @@ export async function rows(sql: string, ...args: (string | number)[]) {
   return (await db.prepare(sql).bind(...args).all()).results;
 }
 
+// The two directions of docs/d1-size-and-cost.md's comparison of award_totals with ledger; a row at 0 counts as absent.
+const freshAwards = `WITH fresh AS (
+  SELECT 'all' AS period, person, coalesce(team, '') AS team, work, collection, count(*) AS awards, sum(points) AS points
+  FROM ledger WHERE status <> 'held' GROUP BY person, coalesce(team, ''), work, collection
+  UNION ALL
+  SELECT month, person, coalesce(team, ''), work, collection, count(*), sum(points)
+  FROM ledger WHERE status <> 'held' GROUP BY month, person, coalesce(team, ''), work, collection)`;
+export async function awardTotalsDiffer() {
+  return [
+    ...await rows(`${freshAwards} SELECT period, person, team, work, collection, awards, points FROM award_totals
+      WHERE awards <> 0 OR points <> 0 EXCEPT SELECT * FROM fresh`),
+    ...await rows(`${freshAwards} SELECT * FROM fresh
+      EXCEPT SELECT period, person, team, work, collection, awards, points FROM award_totals`),
+  ];
+}
+
 export async function counts() {
   const tables = ["events", "units", "lines", "people", "agents", "teams", "ledger", "job_runs", "totals"];
   return db.prepare("SELECT " + tables.map(table =>

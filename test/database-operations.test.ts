@@ -9,7 +9,7 @@ import { clearKept, placing, readBoards } from "../src/rankings/board";
 import { askToJoin, createTeam, currentTeam, declineAsk, expectOf, joinTeam, roster } from "../src/teams/membership";
 import { readTotals } from "../src/desk/totals";
 import { decideLine } from "../src/desk/reading";
-import { counts, db, decide, fileRow, first, firstReader, crashTestDummy, fooFighter, page, rows, second, secondReader, thirdChecked } from "./desk-fixtures";
+import { awardTotalsDiffer, counts, db, decide, fileRow, first, firstReader, crashTestDummy, fooFighter, page, rows, second, secondReader, thirdChecked } from "./desk-fixtures";
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
 const scheduledTime = Date.parse("2026-12-01T02:00:00Z");
@@ -94,6 +94,8 @@ it("The export can be read back into an empty database", async () => {
     VALUES (1, ?, 'archive', 'portuguese-file/d001', 'p1', 'original', 'l1', 'l1', 1, 45, 'open')`).bind(filed).run();
   await db.exec("INSERT INTO dispute_people (dispute, person, role, at) VALUES (1, 'settler', 'filer', 45)");
   await db.prepare("UPDATE english SET correction = ? WHERE id = 'export-round'").bind(filed).run();
+  // One held award: reading the export back must fill the award totals without it.
+  await db.exec("UPDATE ledger SET status = 'held' WHERE id = (SELECT min(id) FROM ledger)");
   const tables = ["contest_authors", "contest_cursor", "contest_kits", "contest_rounds", "contest_entries", "contest_batches",
     "contest_prs", "contest_heads", "description_checks", "stamp_files", "publications", "teams", "people", "team_requests", "handles", "agents", "leases", "events",
     "science_batches", "science_parents", "science_items", "disputes", "dispute_people", "english", "flags", "files", "units", "lines", "ledger", "job_runs", "totals"];
@@ -115,7 +117,7 @@ it("The export can be read back into an empty database", async () => {
   }]);
 
   // Copies and passages are derived; dropping the virtual table also drops its shadow tables.
-  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "browse_lists", "collection_totals", "hours", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
+  for (const table of [...tables, "projects", "registry_files", "registry_cursor", "copies", "passages", "browse_pages", "browse_lists", "collection_totals", "hours", "award_totals", "withdrawals", "deletion_links", "account_exports"].reverse()) await db.exec(`DROP TABLE ${table}`);
   // Drop the temporary sign-in tables too so the migrations can run again.
   for (const table of ["sessions", "sign_in_links", "pending_sign_ups", "pairings"]) await db.exec(`DROP TABLE ${table}`);
   await db.exec("DROP TABLE d1_migrations");
@@ -135,6 +137,9 @@ it("The export can be read back into an empty database", async () => {
     }
     expect(await rows(`SELECT * FROM ${table} ORDER BY 1`)).toEqual(original[table]);
   }
+  expect(await rows("SELECT count(*) AS held FROM ledger WHERE status = 'held'")).toEqual([{ held: 1 }]);
+  expect(await rows("SELECT count(*) AS n FROM award_totals WHERE awards > 0")).not.toEqual([{ n: 0 }]);
+  expect(await awardTotalsDiffer()).toEqual([]);
 });
 
 it("Restoring the desk preserves teams, moves, requests and credit", async () => {
@@ -223,7 +228,7 @@ it("Restoring the desk preserves teams, moves, requests and credit", async () =>
     // Drop children first, then rerun the same migrations as the shared test setup; copies and passages are row 16's derived tables.
     // Row 27's tables are not exported and reference people, so they go first.
     for (const table of ["withdrawals", "deletion_links", "account_exports", "copies", "passages", ...tables, "projects", "registry_files",
-      "registry_cursor", "browse_pages", "browse_lists", "collection_totals", "hours", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
+      "registry_cursor", "browse_pages", "browse_lists", "collection_totals", "hours", "award_totals", "sessions", "sign_in_links", "pending_sign_ups", "pairings", "d1_migrations"])
       await db.exec(`DROP TABLE ${table}`);
     await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
     await db.prepare("DELETE FROM contest_cursor").run();
@@ -273,7 +278,7 @@ it("The minute job on an empty migrated database gives 0 and null", async () => 
     agents_24h: 0, documents_known: 0, collections_open: 0, science_open: 0,
     pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_unread: 0, lines_waiting: 0, lines_third_check: 0, lines_settled_today: 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null, science_people_waiting: 0,
-    documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null,
+    documents_finished: 0, volunteers: 0, project_readers_last_seen: null, first_event_at: null, ledger_rows: 0,
     ...Object.fromEntries(["claude", "gpt", "gemini", "grok", "muse", "other"].flatMap(f => [
       ["second_waiting_" + f, 0], ["second_oldest_wait_" + f, null], ["second_mean_wait_" + f, null]])),
     second_waiting_day: 0,
