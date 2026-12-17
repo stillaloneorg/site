@@ -650,6 +650,20 @@ describe("row 25: film and pages", () => {
     page = await main(failRead(DB, "job_runs"));
     expect(pageText(page)).toContain("Last run: not available");
   });
+
+  it("The ledger passes 50,000 rows", async () => {
+    const env = testEnv();
+    const notice = "The points ledger has passed 50,000 rows.";
+    const at = Math.floor(Date.now() / 1000) - 60;
+    const show = async (data: string) => {
+      await env.DB.prepare("INSERT INTO totals (id, as_of, data) VALUES (1, ?1, ?2) ON CONFLICT(id) DO UPDATE SET data = ?2")
+        .bind(at, data).run();
+      return pageText(await fragment(await getPage(env, "/status"), "main"));
+    };
+    expect(await show('{"ledger_rows":49999}')).not.toContain("ledger");
+    expect(await show('{"ledger_rows":50000}')).toContain(notice);
+    expect(await show("{}")).not.toContain("ledger");
+  });
 });
 
 describe("row 25: gallery", () => {

@@ -322,7 +322,7 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
       },
     });
     const placed = await placings(observedDb, "reader-a", at);
-    expect(sql.filter(query => query.includes("GROUP BY g.person"))).toHaveLength(1);
+    expect(sql.filter(query => query.includes("FROM award_totals a"))).toHaveLength(1);
     expect(placed.month).toMatchObject({ status: "placed", asOf: at, boards: { overall: { points: 10 } } });
     expect(placed.all).toMatchObject({ status: "placed", asOf: at, boards: { overall: { points: 20 } } });
     expect(placed.month.season).toEqual(placed.all.season);
@@ -336,7 +336,7 @@ describe("Below-cutoff handles, points and named places agree with Rankings", ()
     const deleted = await placings(db, "reader-b", at);
     for (const period of ["month", "all"] as const) expect(deleted[period].status).toBe("unknown");
     clearKept();
-    const unavailable = await placings(failingDb(/GROUP BY g.person/), "newcomer", at);
+    const unavailable = await placings(failingDb(/FROM award_totals a/), "newcomer", at);
     for (const period of ["month", "all"] as const) expect(unavailable[period]).toMatchObject({ status: "unavailable", asOf: null, boards: {}, kinds: {} });
   });
 
@@ -502,7 +502,7 @@ describe("Verified zero, unknown handle and unavailable source give different pa
 
   it("Keeps an unavailable board separate from zero and a failed identity separate from missing", async () => {
     await addPerson("volunteer", "alice");
-    const html = await (await profileGet("/@alice", profileEnv(failingDb(/GROUP BY g.person/)))).text();
+    const html = await (await profileGet("/@alice", profileEnv(failingDb(/FROM award_totals a/)))).text();
     const card = await cardHtml(html);
     expect(card.match(/Not available right now/g)).toHaveLength(2);
     expect(card).not.toMatch(/>0<|0 points/);
@@ -634,7 +634,7 @@ describe("Public profile rendering and download failures", () => {
   it("Fails each download closed when the person, board, badges or either stylesheet fails", async () => {
     await addPerson("volunteer", "alice");
     for (const environment of [
-      profileEnv(failingDb(/FROM people WHERE handle/)), profileEnv(failingDb(/GROUP BY g.person/)),
+      profileEnv(failingDb(/FROM people WHERE handle/)), profileEnv(failingDb(/FROM award_totals a/)),
       profileEnv(failingDb(/GROUP BY work, collection, month/)),
       profileEnv(db, "/assets/v4/tokens.css"), profileEnv(db, "/assets/profiles/v1/card.css"),
     ]) for (const file of cardFiles) {

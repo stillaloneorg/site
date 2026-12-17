@@ -113,14 +113,30 @@ Expectations are written before the run from `src/desk/leases.ts` and kept with 
 
 ## Load test
 
-Synthetic data generator and its manifest are kept with the rehearsal's records, outside the repository. Its default manifest (200,000 pages, 1,740,000 settled lines, 2,140,000 awards, 2,000 people and agents, one paused collection) writes 6,426,009 rows: 2,340,000 events, 200,000 units, 1,740,000 lines, 2,140,000 ledger rows and the rest small. Counting one write per index entry, including SQLite's automatic and partial indexes, it estimates 45,368,034 rows written with `main` at e81f156 (37,208,034 at d229aa3; migrations `0018` and `0024` add four partial indexes on `events` and `lines` that it charges for every row, though no synthetic row matches their predicates) [estimated: the generator's manifest, a deliberate over-count], above the design's 29.2 million because today's schema has more indexes than the row-03 schema measured on 2026-12-01 (migration `0019` adds `events_person`, a full index on `events`). With today's partial-index predicates the expected count is 29,579,026 [estimated: one write per applicable index under the generator's own model, computed in the second review of PR 153]. With staging's month (about 0.54 million) the ceiling stays under the 50 million included. Results: *(at C8)*.
+Synthetic data generator and its manifest are kept with the rehearsal's records, outside the repository. Its default manifest (200,000 pages, 1,740,000 settled lines, 2,140,000 awards, 2,000 people and agents, one paused collection) writes 6,426,009 rows: 2,340,000 events, 200,000 units, 1,740,000 lines, 2,140,000 ledger rows and the rest small. Counting one write per index entry, including SQLite's automatic and partial indexes, it estimates 45,368,034 rows written with `main` at e81f156 (37,208,034 at d229aa3; migrations `0018` and `0024` add four partial indexes on `events` and `lines` that it charges for every row, though no synthetic row matches their predicates) [estimated: the generator's manifest, a deliberate over-count], above the design's 29.2 million because today's schema has more indexes than the row-03 schema measured on 2026-12-01 (migration `0019` adds `events_person`, a full index on `events`). With today's partial-index predicates the expected count is 29,579,026 [estimated: one write per applicable index under the generator's own model, computed in the second review of PR 153]. With staging's month (about 0.54 million) the ceiling stays under the 50 million included. Results below.
 
-- Month's D1 rows written before the load: *(read at C8)*
-- Rows written by the load: *(measured)*
-- 02:00 export: duration, queries of the 1,000 allowed, rows read and written; the page-size decision of `docs/d1-size-and-cost.md`: *(measured)*
-- Minute totals: duration and rows read: *(measured)*
-- Rankings read at two ledger sizes: rows visited, latency, grouped rows and bytes, against Answer 3 (1 second): *(measured)*
-- Desk and page timings and D1 errors at 10 requests a second for 5 minutes: *(measured)*
+C8 ran on production on 2026-12-16 with the desk paused and no agents, on the index's real pages plus the synthetic load (8,430,000 rows) [measured: the rehearsal's records, outside the repository]. It failed on Rankings and on the 10 requests a second; `add-running-totals` (decision 390) is the fix.
+
+- Month's D1 rows written before the load: 2.47 million [read in the dashboard on 15 December].
+- Rows written by the load: 29,658,662 in 24 hours (`d1 info`), against 29,579,026 expected and the 45.37 million ceiling; the month came to about 32.1 million of the 50 million included. All 33 files loaded, every table equal to the manifest, from 22:30Z on 15 December to 11:33Z on 16 December, an 8-hour stall included (the script did not retry a timeout). The database then held 2.52 GB in 53 tables.
+- 02:00 export: not measured. The cron of 16 December recorded no attempt while the load was importing; a local run against production failed at 1,067 s on an R2 put (the export has no retry on a put), and a preview cannot run a cron to the end. Its size and its missing retry are left to their own change.
+- Minute totals: the live tail showed 16 to 20 ms of CPU and 2.2 to 2.6 s of wall time a tick. D1's insights over 24 hours: the minute totals read about 596,000 rows a run (437 ms) and the collection figures about 2.08 million every fifth minute (1.78 s), about 45 billion rows a month at this size against 25 billion included [estimated from 24 hours].
+- Rankings read at one ledger size (2.14 million synthetic awards and the real ones): 13.4, 14.9 and 13.9 s, 7,213,255 rows read, 4,007 grouped rows, 839 KB. Against Answer 3 (1 second): FAIL. It grows with the ledger and passes 1 s at about 150,000 awards [estimated].
+- Desk and page timings and D1 errors at 10 requests a second for 5 minutes: 2,972 requests over 10 pages from Fred's Mac through the preview host, open loop, 30 s client limit. Pages reading D1 had a p50 of 7.5 to 9.3 s and a p95 over 30 s; `/review` and `/sightings` answered 500 on 243 of about 290 requests each, and every page, `/about` and `/benchmark` included, had 24 to 44 timeouts. FAIL. Desk timings were not measured (no agents ran).
+
+### Local runs of C8's 10 requests a second (`add-running-totals`)
+
+C8's 10 pages, one request a second each for 300 s, open loop with a 30 s client limit, against `wrangler dev --local` on a full copy: the schema at `main`, the 155,374 real pages and 11,855 files of the index at `079b728` (the 138,529 shown pages cut into 87,674 documents of 1.6 pages, assumed), then C8's 33 load files, 2.43 GB. The Worker started cold, the minute job ran every 60 s through `/__scheduled`, and the desk and publication were paused [measured; method in `openspec/changes/add-running-totals/design.md`].
+
+| Run | Code | Requests | p50 | p95 | Slowest | Not 200 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Proposal stage | `main` | 2,970 | 15 ms | 5,708 ms | 9.0 s | 0 |
+| Proposal stage | PR 1 prototype | 2,969 | 13 ms | 78 ms | 5.8 s | 0 |
+| Proposal stage | PR 1 and PR 2 prototype | 2,971 | 12 ms | 74 ms | 4.8 s | 0 |
+| 2026-12-17, load average 21 to 91 | `main` at `82527ef` | 3,000 | 394 ms | over 30 s | 31.3 s | 2,802 |
+| 2026-12-17, load average 22 to 45 | PR 1, built | 3,000 | 204 ms | 2,640 ms | 7.7 s | 0 |
+
+The built code's runs shared the Mac with other sessions' test suites, so their times are not comparable with the prototype's; the two runs of 17 December ran back to back on the same copy. On `main` the first minute tick took 41 s and the second 75 s, the Worker stopped answering behind them and Rankings' read, and the dev server's proxy answered 500 ("Network connection lost") 2,357 times; the other 445 failures were client timeouts. On PR 1 every request answered 200; its slowest requests fall at 67 to 68 s, behind the minute job, which took 1.7 to 5.9 s a tick under that load, and PR 2 shortens it. Production's figures come from D1's insights after each deploy (tasks 4.6 and 7.4).
 
 ## Restricted-material check
 

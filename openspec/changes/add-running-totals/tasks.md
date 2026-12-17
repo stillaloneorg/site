@@ -4,32 +4,32 @@ Every commit carries `Signed-off-by:`. Two pull requests: PR 1 fixes the pages a
 
 ## 1. Size alarm (its own commit, so it can merge alone if the rest slips)
 
-- [ ] 1.1 Add `ledger_rows` (`SELECT max(id) FROM ledger`) to the minute totals in `src/desk/totals.ts`
-- [ ] 1.2 Show the notice on Status from 50,000 rows on (`src/pages/status.tsx`), with the threshold as one constant that the sentence also uses
-- [ ] 1.3 Add `.github/workflows/size-alarm.yml`: daily and by hand, the script of `design.md` D5, no secret, no permissions
-- [ ] 1.4 Test 49,999, 50,000 and a missing value in `test/static-pages.test.ts`
+- [x] 1.1 Add `ledger_rows` (`SELECT max(id) FROM ledger`) to the minute totals in `src/desk/totals.ts`
+- [x] 1.2 Show the notice on Status from 50,000 rows on (`src/pages/status.tsx`), with the threshold as one constant that the sentence also uses
+- [x] 1.3 Add `.github/workflows/size-alarm.yml`: daily and by hand, the script of `design.md` D5, no secret, no permissions
+- [x] 1.4 Test 49,999, 50,000 and a missing value in `test/static-pages.test.ts`
 
 ## 2. Award totals
 
-- [ ] 2.1 Write `migrations/0026_award_totals.sql`: the table, the two triggers (award added, award changed), then the delete and the fill
-- [ ] 2.2 Read `award_totals` in `groupedSql` (`src/rankings/board.ts`), one row per total with no SQL grouping. `buildBoards` and `placing` take the month's rows for a month and the `all` rows for all time
-- [ ] 2.3 Read the header's points from `award_totals` (`src/accounts/session.ts:118`)
+- [x] 2.1 Write `migrations/0026_award_totals.sql`: the table, the two triggers (award added, award changed), then the delete and the fill
+- [x] 2.2 Read `award_totals` in `groupedSql` (`src/rankings/board.ts`), one row per total with no SQL grouping. `buildBoards` and `placing` take the month's rows for a month and the `all` rows for all time
+- [x] 2.3 Read the header's points from `award_totals` (`src/accounts/session.ts:118`)
 
 ## 3. Tests
 
-- [ ] 3.1 Cover the new scenarios of `points-ledger` and `rankings`. After each write, compare the totals with a fresh sum over `ledger`. Include the members' points of a team page (`src/teams/views.tsx:246`)
-- [ ] 3.2 Update the tests tied to the old read. The prototype found these:
+- [x] 3.1 Cover the new scenarios of `points-ledger` and `rankings`. After each write, compare the totals with a fresh sum over `ledger`. Include the members' points of a team page (`src/teams/views.tsx:246`)
+- [x] 3.2 Update the tests tied to the old read. The prototype found these:
   - the failure injection on `FROM ledger g` (`test/rankings.test.ts`, `test/team-pages.test.ts`) and on `GROUP BY g.person` (`test/profiles.test.ts`, `test/home-and-work.test.ts`);
   - the number of grouped rows in `test/checking-engine.test.ts`;
   - the list of totals in `test/shared-totals.test.ts` and `test/database-operations.test.ts`, and the latter's lists of dropped tables.
-- [ ] 3.3 Run `npm run typecheck`, `npm test` and `openspec validate add-running-totals --strict`. Then repeat the local load run of `design.md` at full size with the built code, not the prototype, and record the same table (p50, p95, slowest, not 200) beside the prototype's
+- [x] 3.3 Run `npm run typecheck`, `npm test` and `openspec validate add-running-totals --strict`. Then repeat the local load run of `design.md` at full size with the built code, not the prototype, and record the same table (p50, p95, slowest, not 200) beside the prototype's
 
 ## 4. Records and release
 
-- [ ] 4.1 Put in `docs/d1-size-and-cost.md`: the costs, the comparison of `award_totals` with `ledger` (both directions, one SQL statement each, `design.md` D6), the rebuild (the migration's delete and fill), and what to do when the notice shows (`design.md` D5). Say there that the rebuild first empties the table: once the readers have shipped it must run as one atomic batch, never statement by statement, or Rankings can take an empty or month-only table for a good read and keep it for 60 seconds
-- [ ] 4.2 Record C8's results and the local run in the Load test section of `docs/launch-rehearsal.md`
-- [ ] 4.3 Update `CLAUDE.md` and `AGENTS.md` (the new files, and the rule that `meta.changes` counts the triggers' rows), and add a row to `docs/decisions.md`
-- [ ] 4.4 Staging: apply the migration from the branch before the merge, because the merge deploys staging. The delete and the fill run as one atomic batch, or while nothing writes to the source (`design.md` D6). Run the comparison in both directions: no difference
+- [x] 4.1 Put in `docs/d1-size-and-cost.md`: the costs, the comparison of `award_totals` with `ledger` (both directions, one SQL statement each, `design.md` D6), the rebuild (the migration's delete and fill), and what to do when the notice shows (`design.md` D5). Say there that the rebuild first empties the table: once the readers have shipped it must run as one atomic batch, never statement by statement, or Rankings can take an empty or month-only table for a good read and keep it for 60 seconds
+- [x] 4.2 Record C8's results and the local run in the Load test section of `docs/launch-rehearsal.md`
+- [x] 4.3 Update `CLAUDE.md` and `AGENTS.md` (the new files, and the rule that `meta.changes` counts the triggers' rows), and add a row to `docs/decisions.md`
+- [x] 4.4 Staging: apply the migration from the branch before the merge, because the merge deploys staging. The delete and the fill run as one atomic batch, or while nothing writes to the source (`design.md` D6). Run the comparison in both directions: no difference (2026-12-17: 0026 applied to `stillalone-staging` from bbc9ec1 by `wrangler d1 migrations apply`; 28 ledger rows, 8 totals rows; both directions returned no row)
 - [ ] 4.5 Production, in this order: apply the migration, with the delete and the fill as in 4.4; run the comparison in both directions; only when neither shows a difference, deploy the Worker. On a difference, run the rebuild, also as one atomic batch, and compare again. The old code keeps working until the deploy
 - [ ] 4.6 Check that `/status` shows no ledger notice, and read the duration and rows of Rankings' read from D1's insights
 - [ ] 4.7 Once the workflow is on `main`, Fred starts one run that must fail, from a throwaway branch without the 404 line (the address answers 404 until the switch), and confirms that GitHub's email reached him. Delete the branch
