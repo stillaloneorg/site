@@ -9,6 +9,7 @@ import { clearKept, placing, readBoards } from "../src/rankings/board";
 import { askToJoin, createTeam, currentTeam, declineAsk, expectOf, joinTeam, roster } from "../src/teams/membership";
 import { readTotals } from "../src/desk/totals";
 import { decideLine } from "../src/desk/reading";
+import { runJob } from "../src/desk/jobs";
 import { awardTotalsDiffer, counts, db, decide, fileRow, first, firstReader, crashTestDummy, fooFighter, page, rows, second, secondReader, thirdChecked } from "./desk-fixtures";
 
 const bindings = env as Cloudflare.StagingEnv & { TEST_MIGRATIONS: D1Migration[] };
@@ -140,6 +141,41 @@ it("The export can be read back into an empty database", async () => {
   expect(await rows("SELECT count(*) AS held FROM ledger WHERE status = 'held'")).toEqual([{ held: 1 }]);
   expect(await rows("SELECT count(*) AS n FROM award_totals WHERE awards > 0")).not.toEqual([{ n: 0 }]);
   expect(await awardTotalsDiffer()).toEqual([]);
+});
+
+// R2 answered one of about 870 puts with a 500 in rehearsal C8; the export puts each object at most 3 times.
+function flakyExports(failures: number) {
+  const attempts: string[] = [];
+  const bucket = {
+    put(key: string, value: ArrayBuffer | string) {
+      attempts.push(key);
+      if (key.endsWith(".ndjson.gz") && failures-- > 0) return Promise.reject(new Error("put: We encountered an internal error. Please try again. (10001)"));
+      return bindings.EXPORTS.put(key, value);
+    },
+  } as unknown as R2Bucket;
+  return { bucket, attempts };
+}
+
+it("The export puts a part again after a transient R2 failure", { timeout: 10_000 }, async () => {
+  const at = Date.parse("2026-12-02T02:00:00Z") / 1000;
+  const { bucket, attempts } = flakyExports(1);
+  await runJob(db, "export", at, () => exportDesk(db, bucket, at));
+  expect(attempts[0]).toBe(attempts[1]);
+  expect(await rows("SELECT outcome FROM job_runs WHERE job = 'export'")).toEqual([{ outcome: "ok" }]);
+  expect(await bindings.EXPORTS.get(attempts[0])).toBeTruthy();
+  expect(await bindings.EXPORTS.get("exports/2026-12-02/manifest.json")).toBeTruthy();
+});
+
+it("The export fails after three failed puts of one part", { timeout: 15_000 }, async () => {
+  const at = Date.parse("2026-12-03T02:00:00Z") / 1000;
+  const { bucket, attempts } = flakyExports(3);
+  await expect(runJob(db, "export", at, () => exportDesk(db, bucket, at))).rejects.toThrow("internal error");
+  expect(attempts).toHaveLength(3);
+  expect(new Set(attempts).size).toBe(1);
+  expect(await rows("SELECT outcome, note FROM job_runs WHERE job = 'export'")).toEqual([{
+    outcome: "failed", note: "put: We encountered an internal error. Please try again. (10001)",
+  }]);
+  expect(await bindings.EXPORTS.get("exports/2026-12-03/manifest.json")).toBeNull();
 });
 
 it("Restoring the desk preserves teams, moves, requests and credit", async () => {
