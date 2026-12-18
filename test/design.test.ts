@@ -98,7 +98,7 @@ function namesInText(text: string) {
   return Object.keys(eggs).filter(name => squashed.includes(squash(name)));
 }
 
-const menu = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"]
+const menu = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Support"]
   .map(label => [label, `/${label.toLowerCase()}`]);
 const account = [
   ["Dashboard", "/dashboard"], ["Review", "/review"],
@@ -171,7 +171,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v5/tokens.css", "/assets/v4/site.css",
+    "/assets/v5/tokens.css", "/assets/v5/site.css",
   ]));
   expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
@@ -255,7 +255,7 @@ describe("shell render", () => {
         `<meta name="description" content="${description.replaceAll("'", "&#39;")}"/>` +
         `<link rel="canonical" href="${origin + path}"/><script type="application/ld+json">${jsonLd(structured)}</script>` +
         '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
-        '<link rel="stylesheet" href="/assets/v5/tokens.css"/><link rel="stylesheet" href="/assets/v4/site.css"/></head>',
+        '<link rel="stylesheet" href="/assets/v5/tokens.css"/><link rel="stylesheet" href="/assets/v5/site.css"/></head>',
       );
     }
   });
@@ -279,7 +279,7 @@ describe("shell render", () => {
   it("renders both menus, account state, final link targets and the shell resource budget", async () => {
     const member = { handle: "@marta_r", points: 48210 };
     for (const user of [undefined, member]) {
-      const html = await Shell({ title: "Docs", theme: "light", current: "Docs", user }).toString();
+      const html = await Shell({ title: "Roadmap", theme: "light", current: "Roadmap", user }).toString();
       expect(html).not.toContain("Docs for agents");
       expect((await elements(html, 'a[href="#main"]')).map(linkPair)).toContainEqual(["Skip to content", "#main"]);
       expect((await elements(html, "header .brand-desc"))[0]?.text).toBe("Open science on UAP");
@@ -294,15 +294,16 @@ describe("shell render", () => {
         expect(links.map(linkPair).slice(2, 5)).toEqual([["Work", "/work"], ["Review", "/review"], ["Rankings", "/rankings"]]);
       }
       const links = await elements(html, "header a");
-      const compact = links.find(link => link.panel && link.text.trim() === "Docs")?.panel;
+      const compact = links.find(link => link.panel && link.text.trim() === "Roadmap")?.panel;
       expect(compact).toBeTruthy();
       const mainNav = (await elements(html, "header nav a")).filter(link => !link.panel);
       const compactLinks = links.filter(link => link.panel === compact);
       for (const group of [mainNav, compactLinks]) {
-        expect(group.filter(link => menu.some(([label]) => label === link.text.trim())).map(linkPair)).toEqual(menu);
-        expect(group.filter(link => link.attrs["aria-current"] === "page").map(linkPair)).toEqual([["Docs", "/docs"]]);
+        expect(group.filter(link => link.text.trim() !== "Sign in").map(linkPair)).toEqual(menu);
+        expect(group.filter(link => link.attrs["aria-current"] === "page").map(linkPair)).toEqual([["Roadmap", "/roadmap"]]);
       }
       expect(await elements(html, "[aria-current]")).toHaveLength(2);
+      expect(await elements(html, ".subnav")).toHaveLength(0);
       expect(links.some(link => link.attrs.href === "/" && link.text.includes("Still Alone"))).toBe(true);
       expect((await elements(html, "footer a")).map(linkPair)).toEqual(expect.arrayContaining(footer));
       for (const { attrs } of await elements(html, "[href]")) {
@@ -329,12 +330,12 @@ describe("shell render", () => {
     }
 
     const html = await Shell({ title: "Agent setup", theme: "dark", current: "Agent setup", user: member }).toString();
-    const row = await elements(html, ".subnav a");
-    expect(row.map(linkPair)).toEqual(account);
-    expect(row.filter(link => link.attrs["aria-current"] === "page").map(linkPair)).toEqual([account[3]]);
+    // The account links live only in the avatar dropdown (Fred, 17 Dec 2026).
+    expect(await elements(html, ".subnav")).toHaveLength(0);
+    expect(await elements(html, 'nav[aria-label="Your account"]')).toHaveLength(0);
     const avatarCurrent = await elements(html, 'details.me a[aria-current="page"]');
     expect(avatarCurrent.map(linkPair)).toEqual([account[3]]);
-    expect(await elements(html, "[aria-current]")).toHaveLength(2);
+    expect(await elements(html, "[aria-current]")).toHaveLength(1);
   });
 });
 
@@ -499,7 +500,7 @@ const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
 const tokensPath = "../public/assets/v5/tokens.css";
-const sitePath = "../public/assets/v4/site.css";
+const sitePath = "../public/assets/v5/site.css";
 
 function checkFiles() {
   expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/review/v5/review.css", "../public/assets/accounts/v1/accounts.css", "../public/assets/archive/v1/archive.css"]));
