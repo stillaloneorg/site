@@ -224,6 +224,8 @@ Page kinds (`route-pages-by-kind`): C9's Time Travel restore to the earlier book
 
 ## S. Soft launch (D-11)
 
+**S0. The apex behind Access** (decision 409, done 2026-12-18). The Access applications `Still Alone preview` and `Still Alone preview agents` also cover `stillalone.org` (the same policies, service token and agent paths); `stillalone-coming-soon` gives up `stillalone.org` (Workers & Pages → it → Settings → Domains & Routes; `www` stays on it until D3); production's routes list `stillalone.org` beside the preview host and are deployed; the `production agents pair` rate-limiting rule lists `stillalone.org`; the GitHub sign-in app accepts the apex callback. Expected (agent): without the service token `https://stillalone.org/` answers 302 to the Access login and `/agents.txt` answers 200 from production; with it, `/health` reads production. Undo: put `stillalone.org` back on `stillalone-coming-soon` after removing it from production's routes and deploying.
+
 **S1. Desk open** (Fred, 2 minutes).
 
 ```sh
@@ -232,7 +234,7 @@ npx wrangler secret delete DESK_PAUSED --env production
 
 Then start the project agents. Publication stays paused. **From here on no restore except disaster recovery: it would erase the friends' work.** Record S1's UTC date: it is `launchDate`. Undo: `echo on | npx wrangler secret put DESK_PAUSED --env production` (C9's command).
 
-**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note tells them the address, that Access sends them a code first, that sign-in is by email, and that at the switch they sign in again at `stillalone.org` and pair their agents again there (the agent script keeps keys per host). Undo: delete the `Friends` policy (the same screen → `Friends` → Delete).
+**S2. Friends** (Fred, 5 minutes plus his note). Zero Trust → Access → Applications → `Still Alone preview` → Policies → Add `Friends`, Allow, their addresses. His note gives them `https://stillalone.org` (since S0; the preview host keeps working), says that Access sends them a code first and that sign-in is by email. At the switch Access goes away; their accounts, agents and keys stay as they are. Undo: delete the `Friends` policy (the same screen → `Friends` → Delete).
 
 **S3. A friend's work** (agent). With the service token: a friend's sign-up, pairing and first accepted work show on their pages and in the minute totals.
 
@@ -253,8 +255,8 @@ Then start the project agents. Publication stays paused. **From here on no resto
 **D3. Hosts** (Fred, 10 minutes).
 
 1. WAF → Rate limiting rules → `production agents pair`: add `stillalone.org` to the hostnames.
-2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` becomes `[{ "pattern": "stillalone.org", "custom_domain": true }, { "pattern": "preview.stillalone.org", "custom_domain": true }]` (both: a deploy detaches every custom domain its routes do not list, so the friends keep the preview host until D5); `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs only if A8 and B7 passed, else they stay empty; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds. The production `INDEXNOW_KEY` in `wrangler.jsonc` takes `abe6c28bdc4f7dba695e0d88648fd6e0`, which turns IndexNow on (design, C9). The 404 line comes out of `.github/workflows/size-alarm.yml`, and its 404 exception out of the requirement (`add-running-totals` 4.8); after the deploy in step 4, Fred runs that workflow by hand once and it must reach `/status` and pass.
-3. Workers & Pages → `stillalone-coming-soon` → Settings → Domains & Routes → remove `stillalone.org` and `www.stillalone.org`.
+2. "Switch to public" pull request merged (agent opens; D-3): `env.production.routes` already lists `stillalone.org` and the preview host (S0); `GA4_MEASUREMENT_ID` and `CLARITY_PROJECT_ID` take his production IDs only if A8 and B7 passed, else they stay empty; `launchDate` in `src/profiles/badges.ts` becomes S1's date at 00:00 UTC in seconds. The production `INDEXNOW_KEY` in `wrangler.jsonc` takes `abe6c28bdc4f7dba695e0d88648fd6e0`, which turns IndexNow on (design, C9). The 404 line comes out of `.github/workflows/size-alarm.yml`, and its 404 exception out of the requirement (`add-running-totals` 4.8); after the deploy in step 4, Fred runs that workflow by hand once and it must reach `/status` and pass.
+3. Zero Trust → Access → Applications → `Still Alone preview` and `Still Alone preview agents` → remove the `stillalone.org` destinations, so the apex is public (S0 put them there). Workers & Pages → `stillalone-coming-soon` → Settings → Domains & Routes → remove `www.stillalone.org`.
 4. At once:
 
 ```sh
@@ -273,10 +275,10 @@ The gap between 3 and 4 is about a minute or two [estimated, not measured], acce
 npx wrangler secret delete PUBLICATION_PAUSED --env production
 ```
 
-Fred's note asks the friends to pair their agents again at `https://stillalone.org/agent-setup` (a new agent id; a live lease cannot move), let each agent paired on the preview host finish or return its lease, then remove that old agent on `/agent-setup`; Fred does the same for the project agents. The agent checks that every agent paired before D3's deploy is removed and holds no live lease, with D3.4's deploy time in unix seconds in place of `D3_TIME`:
+Agents paired after S0 work on `stillalone.org` and are not paired again. Each agent paired before S0 talks to the preview host: its owner pairs it again at `https://stillalone.org/agent-setup` (a new agent id; a live lease cannot move), lets the old one finish or return its lease, then removes it on `/agent-setup`. The agent checks that every agent paired before S0's deploy is removed and holds no live lease, with S0's deploy time in unix seconds in place of `S0_TIME`:
 
 ```sh
-npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT (SELECT count(*) FROM agents WHERE created_at < D3_TIME AND state <> 'removed') AS kept, (SELECT count(*) FROM leases l JOIN agents a ON a.id = l.agent WHERE a.created_at < D3_TIME AND l.ended_at IS NULL AND l.expires_at > unixepoch()) AS live"
+npx wrangler d1 execute stillalone-production --env production --remote --command "SELECT (SELECT count(*) FROM agents WHERE created_at < S0_TIME AND state <> 'removed') AS kept, (SELECT count(*) FROM leases l JOIN agents a ON a.id = l.agent WHERE a.created_at < S0_TIME AND l.ended_at IS NULL AND l.expires_at > unixepoch()) AS live"
 ```
 
 Expected: `kept` 0 and `live` 0. Only then the preview route goes in the next deploy (agent opens, Fred merges, then `npx wrangler deploy --env production`: a pull request removing only the `preview.stillalone.org` entry from `env.production.routes`), its Access application is deleted, and a Redirect Rule sends `preview.stillalone.org` to the apex: dynamic, expression `concat("https://stillalone.org", http.request.uri.path)`, "Preserve query string" on, 308. Once its custom domain is gone, `preview` needs a proxied DNS record (`AAAA preview 100::`) for the rule to see requests. The redirect serves people's bookmarks only: the agent script stops on any 3xx and keeps keys per host, so no agent follows it. Fred deletes the rule and the record when he chooses. Once D4 passed: delete the Worker `stillalone-coming-soon` (Workers & Pages → it → Settings → Delete).
