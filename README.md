@@ -240,6 +240,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
 | Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, `src/benchmark/charts.tsx`, the `// row 26` block of `src/index.tsx` |
+| Benchmark lab logo symbols | `src/benchmark/labs.tsx` |
 | Benchmark data (UAP-Bench v2 scoreboard and API cost, aggregates only, one refresh per commit) | `src/benchmark/data.json` |
 | Benchmark import | `node scripts/import-benchmark.ts <scoreboard.json> <api-cost.json>` (`scripts/import-benchmark.ts`) |
 | Benchmark page stylesheet and highlighting script | `public/assets/benchmark/v1/benchmark.css`, `public/assets/benchmark/v1/benchmark.js` (`public/assets/v1/benchmark.css` stays for cached pages) |

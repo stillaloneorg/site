@@ -2,7 +2,7 @@
 
 import type { Context } from "hono";
 import { expect, expectTypeOf, it, vi } from "vitest";
-import { chartSvg, name, type Data, type Row } from "../src/benchmark/page";
+import { chartSvg, models, name, type Data, type Row } from "../src/benchmark/page";
 import committed from "../src/benchmark/data.json";
 import { hasAdvance, textWidth } from "../src/benchmark/text";
 import { Shell } from "../src/design/shell";
@@ -437,6 +437,7 @@ it("Sections follow the approved order", async () => {
   expect(bars).toHaveLength(26);
   expect(bars.slice(0, 13).map(b => b.attrs["aria-label"])).toEqual(bars.slice(13).map(b => b.attrs["aria-label"]));
   expect(await elements(html, "#index .wide .bar path.bar-fill")).toHaveLength(13);
+  expect(await elements(html, "#index .wide .bar rect.glyph")).toHaveLength(0);
   for (const el of await elements(html, "#index .narrow .bar rect.bar-fill")) expect(+el.attrs.width).toBeGreaterThan(+el.attrs.height);
   for (const size of ["wide", "narrow"]) {
     const effortRows = await elements(html, `#effort .${size} g[data-m]`);
@@ -445,6 +446,50 @@ it("Sections follow the approved order", async () => {
   expect(await elements(html, "#effort .small-value")).toHaveLength(0);
   expect(await oneText(html, "#languages .sub")).toMatch(/languages under 10 pages left out\.$/);
   for (const lang of ["English", "Portuguese", "Spanish"]) expect(await oneText(html, "#languages .wide")).toContain(lang);
+});
+
+it("Index bars and legends reference shared lab logos on the page and in the SVG download", async () => {
+  const html = await render({
+    ...committed, rows: [...committed.rows, result("gemini-4-neon", [69, 70, 71])],
+  });
+  const labs = ["anthropic", "google", "meta", "openai", "xai"].map(p => `lab-${p}`);
+  async function checkSymbols(document: string, selector: string, expected: string[]) {
+    const symbols = await elements(document, `${selector}[id^='lab-']`);
+    expect(symbols.map(el => el.attrs.id).sort()).toEqual(expected);
+    for (const id of expected) {
+      const paths = await elements(document, `symbol[id='${id}'] > path`);
+      expect(paths).toHaveLength(1);
+      expect(paths[0].attrs).not.toHaveProperty("fill");
+    }
+  }
+  async function checkBars(document: string, scope: string, count: number) {
+    const selector = `${scope} .bar`;
+    const bars = await elements(document, selector);
+    const logos = await elements(document, "use", selector);
+    expect(bars).toHaveLength(count);
+    for (const [i, { attrs }] of bars.entries()) {
+      const [, lab] = models.get(attrs["data-m"])!;
+      expect(attrs["aria-label"]).toContain(` · ${lab} · `);
+      const marks = logos.filter(logo => logo.group === i);
+      expect(marks).toMatchObject([{ attrs: {
+        href: `#lab-${lab.toLowerCase()}`, class: `paint p-${lab.toLowerCase()}`, "aria-hidden": "true",
+      } }]);
+    }
+  }
+  await checkSymbols(html, "symbol", labs);
+  await checkBars(html, "#index .wide", 14);
+  for (const size of ["wide", "narrow"]) {
+    const legend = `#index .${size} > use`;
+    expect((await elements(html, legend)).map(el => el.attrs.href).sort()).toEqual(labs.map(id => `#${id}`));
+    expect(await elements(html, `#index .${size} > rect.paint`)).toHaveLength(0);
+  }
+  const response = await request("/benchmark/chart/index.svg");
+  expect(response.status).toBe(200);
+  const svg = await response.text();
+  const references = await elements(svg, ".chart use[href^='#lab-']");
+  const used = [...new Set(references.map(el => el.attrs.href.slice(1)))].sort();
+  await checkSymbols(svg, "defs > symbol", used);
+  await checkBars(svg, ".chart", 13);
 });
 
 it("Axes and word budget", async () => {
