@@ -34,7 +34,19 @@ const path = (document: string) => "/archive/" + document.split("/").map(encodeU
 const query = (values: Record<string, string>) => "/archive?" + new URLSearchParams(values);
 const checkedCases = () => (cases as NamedCase[]).filter(item => item.checked);
 export const primaryOf = (project: string) => catalogue.collections.find(primary => primary.id === catalogueIds(project)[0]);
-export const pagesOf = (primary?: Primary) => primary && (primary.pages.measured ?? primary.pages.stated ?? primary.pages.claimed);
+// The first tier with a figure: measured, then stated by the holder, then claimed by others (design.md D-7). `value` only ranks and scales.
+export type Tier = "measured" | "stated" | "claimed";
+type Sized = { pages: Partial<Record<Tier, { as_written: string; value: number } | null>> };
+export function pagesOf(primary?: Sized) {
+  const tier = (["measured", "stated", "claimed"] as const).find(tier => primary?.pages[tier]);
+  return tier && { ...primary!.pages[tier]!, tier };
+}
+const tierWords: Record<Tier, string> = { measured: "measured", stated: "stated by the holder", claimed: "claimed" };
+/** An entry's size as written, with " pages" when it has no unit of its own, then its tier's words; null without a figure. */
+export function sizeWords(primary?: Sized) {
+  const figure = pagesOf(primary);
+  return figure ? `${figure.as_written}${/[\d+]$/.test(figure.as_written) ? " pages" : ""}, ${tierWords[figure.tier]}` : null;
+}
 const countryOf = (project: string) => primaryOf(project)?.country.toLowerCase() ?? project.split("-")[0];
 
 function Examples() {
@@ -113,7 +125,7 @@ function CollectionRows({ projects, progress, failed }: { projects: Project[]; p
         <b>{project?.title ?? primary?.original ?? primary?.english}</b>{primary?.english !== (project?.title ?? primary?.original) && <span class="en">{primary?.english}</span>}
         {project && <Tags project={project} />}</td><td data-label="Holder">{project?.holder ?? primary?.holder}</td>
       <td data-label="Years"><span class="m yrs" title={primary?.years}>{primary?.years || "—"}</span></td>
-      <td data-label="Size · language"><span class="m sz">{project?.holder_units || pagesOf(primary)?.as_written}</span><span class="sub">{project ? languageName(project.language) : primary?.languages}</span></td>
+      <td data-label="Size · language"><span class="m sz">{project ? project.holder_units || pagesOf(primary)?.as_written : sizeWords(primary)}</span><span class="sub">{project ? languageName(project.language) : primary?.languages}</span></td>
       <td data-label="State"><State project={project} primary={primary} progress={finished} /></td>
       <td class="num" data-label="Finished" data-sort={finished?.documents_known ? finished.documents_finished / finished.documents_known : -1}>{project ? <Finished progress={finished} /> : "—"}</td>
       <td class="go">{project ? <a class="link-arrow" href={path(project.id)}>Open</a> : primary?.landing && <a class="link-arrow" href={primary.landing}>Open</a>}</td>
@@ -130,9 +142,9 @@ function CollectionRows({ projects, progress, failed }: { projects: Project[]; p
 
 function largest(code: string) {
   const ranked = catalogue.collections.filter(primary => primary.country === code.toUpperCase()).flatMap(primary =>
-    Object.values(primary.pages).flatMap(pages => pages ? [{ primary, pages }] : []))
+    (Object.entries(primary.pages) as [Tier, { as_written: string; value: number } | null][]).flatMap(([tier, pages]) => pages ? [{ primary, pages, tier }] : []))
     .sort((a, b) => b.pages.value - a.pages.value);
-  return ranked[0] ? ranked[0].primary.english + " · " + ranked[0].pages.as_written : "named in the full catalogue";
+  return ranked[0] ? ranked[0].primary.english + " · " + sizeWords({ pages: { [ranked[0].tier]: ranked[0].pages } }) : "named in the full catalogue";
 }
 
 // The world map of the catalogue, one circle per country; `open` holds the open collections' ids, or null when they could not be read. /archive and Home draw it.
