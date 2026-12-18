@@ -387,9 +387,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Giving links and addresses per environment, their checks and allowed hosts (production's three links and eight crypto addresses set, NIGHT and all of staging `UNSET`; Fred sets an entry only by a pull request that records what he checked in the provider's dashboard or wallet) | `src/support/rails.ts` |
 | Give money, the return notice, the major-gift and records mail drafts and the supporters rendering | `src/support/money.tsx` |
 | Supporters list (a reviewed file in Git; Fred adds a row by pull request) | `src/support/supporters.ts` |
-| Support page stylesheet | `public/assets/support/v1/support.css` |
+| Support page stylesheet | `public/assets/support/v2/support.css` (`v1` stays for cached pages) |
 | Stablecoin marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v1/stablecoins.svg` |
-| Algorand and Midnight marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v2/networks.svg` |
+| Network marks of the crypto summary and rows (one colour, `currentColor`; Simple Icons path data pinned in the file, Midnight the project's own mark) | `public/assets/support/marks/v3/networks.svg` (`v2` stays for cached pages) |
 | Support tests | `test/support.test.ts` |
 | Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |
