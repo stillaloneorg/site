@@ -114,7 +114,7 @@ The loader refuses a wrong environment or origin before any credential, a checko
 Blue Book (`us-bluebook`) is loaded from its fetch records instead of an inventory, and its JPEG 2000 pages also need OpenJPEG (`opj_decompress`). Fred starts the copies run on his Mac; it makes four checked copies of each fetched page (a full-size WebP 90 in the original slot, a 2,576 px reading copy and the page and small copies), uploads them signed with their SHA-256, appends one line a page to `~/bluebook-copies/<env>/copies.jsonl` only after all four are confirmed, resumes from that record, and stops before the projected storage passes 306 GB (a constant, not a flag). It needs `--apply` (there is no dry run) and, on staging, `--only`:
 
 ```sh
-npm run load-scans -- --copies --apply --env production --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
+npm run load-scans -- --copies --apply --env production --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>] [--originals-dir <dir>]
 ```
 
 The lists of the N-th 199 records come from the records; the dry run reads no key, and `--apply` uploads nothing, checks each page's four stored digests eight pages at a time, then writes the lists:
@@ -129,7 +129,7 @@ Before the originals are deleted, `--originals-check` reads only the index's fet
 npm run load-scans -- --originals-check --env production --project us-bluebook --index <checkout> --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
 ```
 
-These runs read the production scans token (`stillalone/cloudflare-r2/prod/site`) only after the target checks, and stop with "The production key reaches another bucket." unless that key is refused on the staging bucket; the copies run and the originals check also read the originals key (`stillalone/cloudflare-r2/prod/bluebook-originals`), with which they send GET and LIST only.
+These runs read the production scans token (`stillalone/cloudflare-r2/prod/site`) only after the target checks, and stop with "The production key reaches another bucket." unless that key is refused on the staging bucket; the copies run and the originals check also read the originals key (`stillalone/cloudflare-r2/prod/bluebook-originals`), with which they send GET and LIST only. A copies run with `--originals-dir <dir>` (the sister series' TIFFs, decision 417) reads each original from `<dir>/<key>` on disk instead and never reads the originals key.
 
 ## Private seed and holds
 
