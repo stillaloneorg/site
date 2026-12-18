@@ -32,22 +32,30 @@ For a signed-in person, the header SHALL replace "Sign in" with:
 - the pill "N lines for you" linking `/review`, where N is the shell's `lines` input, written "100+" at 100 or more, and the pill absent when `lines` is 0 or missing;
 - an avatar chip showing the handle, which opens, at every width, a menu headed by the handle and "N points this month", with the links Dashboard (`/dashboard`), Review (`/review`), Profile and team (`/account`), Agent setup (`/agent-setup`) and Account (`/account#account`), and Sign out.
 
-The points figure SHALL NOT appear in the header row. The avatar menu SHALL be the only place the account links appear: the page SHALL show no second row of links under the header. On account pages the avatar menu marks the current one with `aria-current="page"`. Sign out SHALL be a POST form button. The signed-in shell SHALL take the handle, points and lines as inputs and fetch nothing itself. The count behind `lines` SHALL be read with the session's person read, as at most 100 lines Review can offer that person, and a failed read SHALL leave the input missing, never 0.
+The points figure SHALL NOT appear in the header row. The avatar menu SHALL be the only place the account links appear: the page SHALL show no second row of links under the header, and the menu SHALL NOT list "My public page". On account pages the avatar menu marks the current one with `aria-current="page"`. Sign out SHALL be a POST form button. The pill, the avatar chip's menu and the compact panel's handle line SHALL carry `data-private`.
+
+The signed-in shell SHALL take the handle, points and lines as inputs and fetch nothing itself. `lines` SHALL be counted only for a GET request that renders the shell, by its own statement bound to the signed-in person's id, as at most 100 lines Review can offer that person; a page that already reads Review's count for the person SHALL pass that count instead of reading it again. A scan, a POST, a redirect, an asset or a Review route SHALL NOT run the count. When the count fails, the page SHALL still render, with `lines` missing, never 0.
 
 #### Scenario: The signed-in shell with the current page marked
 - **WHEN** a page is rendered for @marta_r with 48,210 points, 14 lines for her and Agent setup as the current page
 - **THEN** the header shows the pill "14 lines for you" linking `/review` and an avatar chip "@marta_r" in place of "Sign in", and no "48,210 pts" in the header row
 - **AND** the avatar menu's head shows "48,210 points this month", and its Agent setup link carries `aria-current="page"` and is the only link that does
+- **AND** the pill and the avatar menu carry `data-private`, and the menu has no "My public page"
 
-#### Scenario: The pill is absent at zero and on a failed read
-- **WHEN** the same page is rendered with `lines` 0, and again with the count's read failing
-- **THEN** neither response has the pill, and neither shows "0 lines for you"
+#### Scenario: The pill is absent at zero and on a failed count
+- **WHEN** the same page is rendered with 0 lines for her, and again with the count's statement throwing
+- **THEN** both responses are 200 with the avatar chip, neither has the pill, and neither shows "0 lines for you"
 
-#### Scenario: The pill caps its walk
+#### Scenario: The pill caps its count
 - **GIVEN** 140 open lines Review can offer a person and 30 on pages their own agents read
 - **WHEN** a page is rendered for that person
 - **THEN** the pill reads "100+ lines for you"
-- **AND** the count's statement stops after 100 offerable lines
+- **AND** D1's `meta.rows_read` for the count's statement is lower than for `personLines` on the same data
+
+#### Scenario: The count runs only on shell pages
+- **GIVEN** a signed-in person with 3 lines Review can offer
+- **WHEN** the person requests `/roadmap`, a Review scan, `/work`, a POST to `/account` and `/take-part`
+- **THEN** the count's statement runs once, for `/roadmap`; `/take-part` shows "3 lines for you" from its own count without running it again
 
 #### Scenario: The avatar menu
 - **WHEN** a keyboard user opens the avatar chip

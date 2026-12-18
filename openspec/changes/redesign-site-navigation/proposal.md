@@ -10,7 +10,7 @@ Review also places the scan by an estimate (`linePlace`), which lands on the wro
 
 - **Menu (NV2b):**
   - Archive · Take part · Progress · Roadmap · Support. Home is the logo.
-  - Signed in: the theme button, a pill "N lines for you" linking the settling screen (absent at 0), and an avatar menu with Dashboard, Review, Profile and team, Agent setup, Account and Sign out.
+  - Signed in: the theme button, a pill "N lines for you" linking the settling screen (absent at 0), and an avatar menu with Dashboard, Review, Profile and team, Agent setup, Account and Sign out. "My public page" leaves the menu (Fred NQ3a).
   - Signed out: the theme button and Sign in.
   - The footer's The work column becomes Archive, Take part, Progress, Benchmark, Docs. YouTube follows X under Elsewhere.
 - **Home (HM1a, drawing A1):**
@@ -21,7 +21,7 @@ Review also places the scan by an estimate (`linePlace`), which lands on the wro
   - It absorbs Work, Review's landing page and Practice.
   - The settle door carries a practice line. The agent door carries the command and the next job.
   - Documents is a shelf with the selected collection's progress and oldest waiting work.
-  - Coming next lists catalogued collections, and Science the 17 planned projects. How points work follows.
+  - Coming next lists catalogued collections, and Science the registry's contests and then the 17 planned projects. How points work follows.
   - Work's language, model-family and search filters and its Documents/Science switch go.
 - **Progress (`/progress`, drawing A "Every page, once"):**
   - It merges Analytics and Rankings in one scroll, with no tabs and no "Mission control".
@@ -32,12 +32,13 @@ Review also places the scan by an estimate (`linePlace`), which lands on the wro
   - Sighting places are lists with counts, never on the map. The Sightings hub's browsing moves here.
 - **Settling screen (drawing B "Magnifier", revised):**
   - Every Review route renders bare, with a 48 px focus bar and no site menu.
-  - It opens on a band of the page around the estimated line, with the estimate outlined and "Look for: <the line's shared text>". ↑/↓ move the outline one line. The 3× zoom opens only on the line the person chose (Z). A and B stay visible throughout.
+  - On every page it opens on a band of the page around the estimated line, with the estimate outlined and "Look for: <the text both readings share>". ↑/↓ move the outline one line. The 3× zoom opens only on the line the person chose (Z). A and B stay visible throughout.
+  - Every POST keeps its sign-in and same-origin guards, and the scan keeps its access checks and cache rules.
   - "Can't find this line on the page" (F) sends the line back like Skip, writing nothing.
   - No position is presented as certain.
-- **Coming soon is a first-class state:** full-strength art, a stamp (In preparation, Catalogued, On the list), what opens it and one real denominator. Never a disabled button, a dashed empty box or a row of bare zeros.
+- **Coming soon is a first-class state:** the drawings' own art, a stamp (In preparation, Catalogued, On the list), what opens it and one real denominator with its source. Never a disabled button, a dashed empty box or a row of bare zeros (Fred NQ1a, NQ2a).
 - **Addresses:**
-  - `/work`, `/practice`, `/analytics`, `/rankings` and `/sightings` answer 301 to their new page and anchor.
+  - `/work`, `/practice`, `/analytics`, `/rankings` and `/sightings` answer 301 to their new page and anchor, before any session read.
   - `/review`, every `/review/*` route and post, `/work/<id>`, `/sightings/*` browse pages, `/cases/<slug>`, `/disputes/*`, `/team/*`, `/@handle` and `/benchmark` stay.
 - **Dashboard (NV4a):** stays a page, reached from the avatar menu. Take part shows a one-line status that links to it.
 - **Benchmark:** stays its own page.
@@ -46,7 +47,8 @@ Not in this change (one line each, in `design.md`):
 - measured line positions (follow-up);
 - a mixed queue across kinds;
 - pages by decade;
-- rank movement and other figures without a source today;
+- rank movement and other figures without a source today, including the settling screen's contact sheet and skipped count;
+- live sky coverage and planned cards replaced by registry projects, until a project opens;
 - a real-line preview on Take part;
 - the unpicked options.
 
@@ -68,37 +70,44 @@ Most of these capabilities have their base in a change merged on `main` and not 
 | `translation-pipeline` | Flag pages in the settling screen's frame | `match-review-mockup` |
 | `disputes` | The Disputes count moves from a tab to the queue menu | `add-disputes` |
 | `checking-engine` | Science decisions leave the tab | `add-checking-engine` |
+| `profiles` | No "My public page" in the avatar menu; links to the boards go to Progress | `add-profiles-and-badges` |
+| `contest-rounds` | Home and Take part show contests; Docs links Take part | `add-contest-rounds` |
+| `support` | "Settle a line" links `/take-part#practice` | `add-support-and-giving` |
+| `tracking-and-consent` | The measured pages list names `/progress` and `/take-part` | `show-consent-notice-by-region` |
+| `design-system` | The egg sweep renders the new pages; the case filter's slug | `widen-easter-eggs` |
 
 No new capability. Every page has an owner today: Take part takes Work's (`home-and-work`), and Progress takes Analytics' (`analytics-page`).
 
 ## Impact
 
-- **Routes:** two new (`/take-part`, `/progress`). Five answer 301. `/review` changes content, not address. The full table and every caller are in `design.md` D-1.
+- **Routes:** two new (`/take-part`, `/progress`). Five answer 301 from one block registered before the session middleware. `/review` changes content, not address. The full table and every caller are in `design.md` D-1.
+- **Order:** a measurement step on a full-size local D1 (D-13), then six parts: Take part, Progress, Archive, the settling screen, the shell, Home (`design.md` Migration Plan).
 - **Code:**
   - `src/design/shell.tsx`;
-  - `src/accounts/session.ts` (the pill's capped count);
+  - `src/accounts/session.ts` (`shellUser`) and `src/desk/settle.ts` (`offerableLines`, `sitting()`'s `control` column);
   - `src/home/page.tsx`;
   - `src/home/take-part.tsx` (new; from `work.tsx` and `practice.tsx`, which are removed);
   - `src/home/coming.ts` (new; replaces `preparingScience`);
   - `src/home/counts.ts` (`pages_finished`);
   - `src/progress/page.tsx` (new; replaces `src/analytics/page.tsx` and the route handler of `src/rankings/page.tsx`);
-  - `src/benchmark/page.tsx` (exports the index card);
-  - `src/archive/browse.tsx`;
-  - `src/discovery/pages.tsx`, `sitemap.ts`, `llms.ts` and `indexing.ts`;
+  - `src/benchmark/page.tsx` (exports `Card` and the logo symbol);
+  - `src/archive/browse.tsx` (`pagesOf` returns its tier), `src/archive/search.ts`;
+  - `src/discovery/membership.ts` (new), `browse.ts`, `pages.tsx`, `sitemap.ts`, `llms.ts` and `indexing.ts`;
   - `src/desk/review.tsx`, `src/desk/flags.tsx`, `src/disputes/review-page.tsx` and `src/science/review.tsx` (the frame);
-  - `src/index.tsx` (routes and redirects);
+  - `src/profiles/page.tsx`, `card.tsx`, `images.tsx`, `editor.tsx`; `src/contests/page.tsx`; `src/pages/docs.tsx`; `src/support/page.tsx`;
+  - `src/index.tsx` (routes and the redirect block);
   - the callers listed in D-1.
-- **Interfaces:** the shell's `user` gains `lines` (19 call sites). `rankingsUrl` returns `/progress?…#people` (callers: `src/rankings/page.tsx`, `src/teams/views.tsx`). `secondReadWords` moves from `src/home/work.tsx` to `src/home/take-part.tsx` (caller: `test/home-and-work.test.ts`).
-- **Assets:** new versioned files in D-9. Tokens are unchanged.
-- **Database:** no migration. One more field in `collection_totals` JSON and one capped subquery in the session read.
+- **Interfaces:** the shell's `user` gains `lines`, from one helper at every call site. `rankingsUrl` returns `/progress?…#people`. `secondReadWords` moves from `src/home/work.tsx` to `src/home/take-part.tsx` (caller: `test/home-and-work.test.ts`). `pagesOf` returns its tier.
+- **Assets:** new versioned files in D-9, including `public/assets/art/v1/art.svg` if the theme check passes in all three engines. Tokens are unchanged.
+- **Database:** no migration unless D-13 shows one is needed and Fred agrees. One more field in `collection_totals` JSON.
 - **Docs to update at build** (not edited here):
-  - `CLAUDE.md` and `AGENTS.md` ("Where things live" and "State");
+  - `CLAUDE.md` and `AGENTS.md` ("Where things live", "State", invariant 11);
   - `README.md` (Analytics and Rankings);
   - `docs/home-and-work-cost.md`;
   - `docs/discoverability-cost.md`;
   - `docs/launch.md` and `docs/launch-rehearsal.md` (routes checked at launch);
   - `docs/contest-rounds-cost.md` (Work);
-  - `docs/archive-pages-cost.md` (Archive reads);
-  - `docs/settle-queue-cost.md` (Review reads);
+  - `docs/archive-pages-cost.md` (Archive reads, D-13);
+  - `docs/settle-queue-cost.md` (Review reads, D-13);
   - `scripts/gallery-screenshots.sh`.
-- **Decisions:** rows 396 to 405 in `docs/decisions.md`.
+- **Decisions:** rows 396 to 408 in `docs/decisions.md`.

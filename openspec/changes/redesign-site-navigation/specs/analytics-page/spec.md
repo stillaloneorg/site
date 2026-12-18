@@ -66,24 +66,42 @@ Progress SHALL show "as of" with the publication time in Status's `HH:MM UTC` fo
 - "Which AI model reads best";
 - "How points work".
 
-The page SHALL NOT contain "Mission control". It SHALL load no page script apart from the same-origin measurement loader of the tracking-and-consent capability, for a visitor who allowed at least one measurement tool. It SHALL draw no per-page DOM node. It SHALL carry a description, its canonical address and `WebPage` structured data, and SHALL be indexed. A visitor's response SHALL carry `Cache-Control: private, no-cache` and a signed-in person's `private, no-store`.
+The page SHALL NOT contain "Mission control". It SHALL load no executable page script apart from the same-origin measurement loader of the tracking-and-consent capability, for a visitor who allowed at least one measurement tool. It SHALL draw no per-page DOM node. It SHALL carry a description, its canonical address and `WebPage` structured data, and SHALL be indexed. A visitor's response SHALL carry `Cache-Control: private, no-cache` and a signed-in person's `private, no-store`.
 
 #### Scenario: One scroll without scripts
 - **WHEN** `/progress` is requested with JavaScript disabled
 - **THEN** the response is 200, Progress carries `aria-current="page"`, the five anchors link to sections present on the page in that order, and no tab or view switch is present
-- **AND** with no measurement ID configured, the HTML has no `script` element other than the shell's inline script
+- **AND** with no measurement ID configured, the HTML has no executable `script` element other than the shell's inline script; its `WebPage` structured data is a `script` of type `application/ld+json`
 
 ### Requirement: The record from the collection figures
-"Every page, once" SHALL be one server-made SVG. It SHALL draw each open or paused collection as a block of cells, one per measured page (`pages_known`), grouped by country, with cells filled by count in this order: finished (`pages_finished`), settled, read twice, read once, not started. The three smallest collections SHALL also be drawn enlarged 8×. Its caption SHALL say that cells are coloured by count, not by which page is in which state.
+"Every page, once" SHALL be one server-made SVG. It SHALL draw each open or paused collection as a block of cells, one per measured page (`pages_known`), grouped by country, with cells filled by count in five disjoint stages derived from the cumulative figures:
+- published: `pages_finished`;
+- settled: `pages_settled` − `pages_finished`;
+- read twice: `pages_read_twice` − `pages_settled`;
+- read once: `pages_read_once` − `pages_read_twice`;
+- not started: `pages_known` − `pages_read_once`.
 
-"Collection by collection" SHALL draw one river per open or paused collection, through Measured, Read once, Read twice, Settled and Published, from the same `collection_totals` rows, with channel height drawn to the square root of pages. After them come the four largest catalogued collections not open, outlined at the holder's stated size, labelled "stated by the holder" or "estimated", with the stamp "Catalogued" and their opener.
+The five stages SHALL sum to `pages_known`. A row where any stage would be negative SHALL be drawn as a gap, never clamped. The three smallest collections SHALL also be drawn enlarged 8×. Its caption SHALL say that cells are coloured by count, not by which page is in which state.
 
-A `collection_totals` row older than 900 seconds, or missing, SHALL draw its collection as a gap, never as zeros. The minute job SHALL add `pages_finished` (pages of documents whose pages are all finished and none held) to each `collection_totals` row, from the same query.
+"Collection by collection" SHALL draw one river per open or paused collection, through Measured, Read once, Read twice, Settled and Published, from the same `collection_totals` rows and stages, with channel height drawn to the square root of pages. After them come the four largest catalogued collections not open that have a page figure, outlined at that figure, labelled by its tier ("measured", "stated by the holder" or "claimed"), with the stamp "Catalogued" and their opener.
+
+A `collection_totals` row older than 900 seconds, or missing, SHALL draw its collection as a gap, never as zeros. The minute job SHALL add `pages_finished` to each `collection_totals` row, from the same query, with the predicate `documents_finished` uses: the pages of documents whose pages are all finished and none held.
 
 #### Scenario: The wall carries no per-page nodes
 - **GIVEN** two open collections with 128,730 and 1,616 measured pages, the first with 40 pages read twice
 - **WHEN** `/progress` is requested
 - **THEN** "Every page, once" is one `svg` element with fewer than 200 descendant elements, and its accessible text names both collections with their measured pages and the 40 read twice
+
+#### Scenario: Stages are disjoint and sum to the measured pages
+- **GIVEN** a collection row with `pages_known` 100, `pages_read_once` 60, `pages_read_twice` 40, `pages_settled` 30 and `pages_finished` 10, and a second row with `pages_settled` 30 and `pages_finished` 35
+- **WHEN** `/progress` is requested
+- **THEN** the first collection's stages are 10 published, 20 settled, 10 read twice, 20 read once and 40 not started, summing to 100
+- **AND** the second collection is drawn as a gap
+
+#### Scenario: Finished pages leave out documents with a held page
+- **GIVEN** a finished document of 3 pages and a document of 2 finished pages and 1 held page
+- **WHEN** the fifth-minute job writes `collection_totals`
+- **THEN** the collection's `pages_finished` is 3
 
 #### Scenario: A stale collection is a gap
 - **GIVEN** a collection whose `collection_totals` row is 901 seconds old
@@ -91,36 +109,42 @@ A `collection_totals` row older than 900 seconds, or missing, SHALL draw its col
 - **THEN** its block and river read "Not available right now" and draw no stage
 
 ### Requirement: The sky from the planned projects
-The sky section SHALL draw each of the 17 planned projects of `src/home/coming.ts`, checking projects first, as a grid of cells at its recorded scale, one cell per unit or per stated number of units. Each grid shows "0 of <denominator> <unit>", the scale, its stamp and its opener. A contest or checking project in the registry SHALL replace its planned grid with its own coverage from the minute totals or its contest read. A project without a recorded denominator SHALL show its stamp and opener and no grid.
+The sky section SHALL draw each of the 17 planned projects of `src/home/coming.ts`, checking projects first, as one SVG grid of cells at its recorded scale, drawn as a pattern with fewer than 200 descendant elements. Each grid shows "0 of <denominator> <unit>", the scale, its stamp and its opener. A project without a sourced denominator SHALL show its drawing, stamp and opener and no grid or number. The sky SHALL take no figure from the registry or the totals.
 
 #### Scenario: The Sun before it opens
-- **GIVEN** `src/home/coming.ts` records Solar images at 10,912 days, one cell per day, and no science project is in the registry
+- **GIVEN** `src/home/coming.ts` records Solar images at 10,912 days with its source, one cell per day
 - **WHEN** `/progress` is requested
-- **THEN** the sky section shows "0 of 10,912 days", "In preparation" and its opener, drawn as one SVG
+- **THEN** the sky section shows "0 of 10,912 days", "In preparation" and its opener, drawn as one SVG with fewer than 200 descendant elements
 
 ### Requirement: Activity from the hourly record
-"Activity" SHALL draw two charts from `hours`, reading at most 720 rows:
+"Activity" SHALL draw two charts from the `hours` rows Home already reads:
 - pages read and lines settled per UTC day over the last 30 days;
 - `agents_24h` at each of the last 24 hours, labelled "Agents in the 24 hours before each hour".
 
-With no accepted work in the period, the first SHALL say "No accepted work in the last 30 days." and draw no bars. A failed read SHALL show "Not available right now".
+An hour with no row SHALL be drawn as a gap, not as zero. When the rows of the 30 days exist and hold no accepted work, the first chart SHALL say "No accepted work in the last 30 days." and draw no bars. A failed read SHALL show "Not available right now".
 
 #### Scenario: An empty month
-- **GIVEN** no `hours` row in the last 30 days
+- **GIVEN** a row for every hour of the last 30 days, each with 0 pages and 0 decisions
 - **WHEN** `/progress` is requested
 - **THEN** "Activity" says "No accepted work in the last 30 days." and draws no bar
 
+#### Scenario: Missing hours are gaps
+- **GIVEN** rows for the last 10 days only, some with accepted work
+- **WHEN** `/progress` is requested
+- **THEN** the first 20 days are drawn as gaps and the chart does not say "No accepted work in the last 30 days."
+
 ### Requirement: The Benchmark section reuses the first chart
-"Which AI model reads best" SHALL show the index chart that opens `/benchmark`, drawn by the same function from the same `src/benchmark/data.json`, with its headline, "Download SVG" linking `/benchmark/chart/index.svg` and "Full agent benchmark" linking `/benchmark`. The repository SHALL hold no second copy of benchmark data.
+"Which AI model reads best" SHALL show the index chart that opens `/benchmark`, rendered by the same `Card` from the same `src/benchmark/data.json`, in both its wide and its narrow variant, with the `benchmark-logo` symbol both variants reference defined once on the page, its headline, "Download SVG" linking `/benchmark/chart/index.svg` and "Full agent benchmark" linking `/benchmark`. The repository SHALL hold no second copy of benchmark data.
 
 #### Scenario: Progress and Benchmark draw the same chart
 - **WHEN** `/progress` and `/benchmark` are requested
-- **THEN** the chart markup of Progress's Benchmark section equals the wide `index` chart of `/benchmark`, and its headline equals `/benchmark`'s chart heading
+- **THEN** the markup of Progress's Benchmark chart, wide and narrow, equals the `index` chart of `/benchmark`, and its headline equals `/benchmark`'s chart heading
+- **AND** Progress defines `#benchmark-logo` once, and every `use` of it resolves
 - **AND** the section links `/benchmark` and `/benchmark/chart/index.svg`
 
 ### Requirement: Old address of Analytics
-`GET /analytics`, with any query, SHALL answer 301 to `/progress` and read nothing.
+`GET /analytics`, with any query, SHALL answer 301 to `/progress`. Its handler SHALL be registered before the session middleware and SHALL read and write nothing.
 
 #### Scenario: An old bookmark
-- **WHEN** `/analytics?view=work` is requested
-- **THEN** the response is 301 with `Location` `/progress`
+- **WHEN** `/analytics?view=work` is requested, with no cookie and with a session cookie due for refresh
+- **THEN** both responses are 301 with `Location` `/progress`, no D1 statement ran and no `Set-Cookie` is sent

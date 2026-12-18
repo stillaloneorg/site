@@ -20,7 +20,7 @@ Progress SHALL show the boards under "The boards", inside the section `#people`.
 
 The controls SHALL be links and GET forms to `/progress` ending in `#people`: People or Teams, This month or All time, and a collection. An unknown value, including a well-formed collection that is not an open or paused collection, SHALL fall back to the default (People, This month, all collections). A collection SHALL match `[a-z0-9-]+` and be escaped wherever it is printed. A handle searched SHALL be trimmed, lose one leading `@`, be lowercased and match the handle pattern. Each board SHALL be a labelled table, and each kind board SHALL sit in a disclosure that is open by default. The collection choice SHALL list every registry project of kind `collection` in state `open` or `paused`, including those with no awards. With no accepted work, the section SHALL say "First place on every board is open." and list the boards as open.
 
-Team boards SHALL describe a team in this capability's words, never as people "on the same address". `rankingsUrl` SHALL return `/progress` addresses ending in `#people`. Where other requirements of this capability name `/rankings`, they name `/progress` with the same parameters. No egg name SHALL appear in visible text, ARIA text or URLs.
+The season chip, the boards and their controls SHALL be rendered by Progress; `src/rankings/page.tsx` keeps only the exports other capabilities import. Team boards SHALL describe a team in this capability's words, never as people "on the same address". `rankingsUrl` SHALL return `/progress` addresses ending in `#people`. Where other requirements of this capability name `/rankings`, they name `/progress` with the same parameters. No egg name SHALL appear in visible text, ARIA text or URLs.
 
 #### Scenario: The boards work without script
 - **WHEN** `/progress?view=teams&period=all` is requested with JavaScript disabled
@@ -35,7 +35,7 @@ Team boards SHALL describe a team in this capability's words, never as people "o
 - **THEN** every board link on it starts with `/progress?` or is `/progress#people`, never `/rankings`
 
 ### Requirement: Old address of Rankings
-`GET /rankings` SHALL answer 301 to `/progress#people`, carrying `view`, `period`, `collection` and `find` when present, in that order, and dropping any other parameter, before `#people`. It SHALL read nothing.
+`GET /rankings` SHALL answer 301 to `/progress#people`, carrying `view`, `period`, `collection` and `find` when present, in that order, and dropping any other parameter, before `#people`. Its handler SHALL be registered before the session middleware and SHALL read and write nothing.
 
 #### Scenario: A shared board link keeps its scope
 - **WHEN** `/rankings?period=all&view=teams&utm=x` is requested
