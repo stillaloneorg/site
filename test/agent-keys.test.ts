@@ -319,10 +319,10 @@ it("Handlers log no key, claim or token", async () => {
 });
 
 // Decision AT1a: /agents/me carries the owner's points this month, read like the header's.
-async function award(label: string, points: number, { status = "counted", month = "strftime('%Y-%m', 'now')" } = {}) {
+async function award(label: string, points: number, { status = "counted", month = "strftime('%Y-%m', 'now')", owner = person } = {}) {
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO events (at, kind, action, idem_key, person, collection, document, item)
-      VALUES (unixepoch(), 'work', 'reading', ?1, ?2, 'archive', 'file/d001', ?1)`).bind("me-points-" + label, person),
+      VALUES (unixepoch(), 'work', 'reading', ?1, ?2, 'archive', 'file/d001', ?1)`).bind("me-points-" + label, owner),
     env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
       SELECT id, id, person, 'reading', collection, item, ?, ${month}, unixepoch(), ? FROM events WHERE idem_key = ?`)
       .bind(points, status, "me-points-" + label),
@@ -342,11 +342,25 @@ it("/agents/me gives the owner's points this month, as the header shows them", a
   await award("b", 25);
   await award("held", 5, { status: "held" });
   await award("last-month", 100, { month: "strftime('%Y-%m', 'now', 'start of month', '-1 day')" });
-  const reply = await expectStatus(key, 200, "active") as unknown as { points_this_month: number };
+  // Another owner's awards this month count only for them.
+  const { person: other } = await signedInPerson(env, { handle: "other_owner", email: "other@example.org" }, device(env));
+  await award("other", 1000, { owner: other });
+  const reply = await expectStatus(key, 200, "active") as unknown as { points_this_month: number } & Record<string, unknown>;
   expect(reply.points_this_month).toBe(35);
   expect(reply.points_this_month).toBe(await headerPoints());
-  // The reply names no owner.
+  // The reply is exactly these keys and names no owner.
+  expect(Object.keys(reply).sort()).toEqual(["agent", "points_this_month", "status", "version"]);
+  expect(Object.keys(reply.agent as object).sort()).toEqual(["effort", "family", "id", "model", "name", "tool"]);
   expect(JSON.stringify(reply)).not.toContain(person);
+  expect(JSON.stringify(reply)).not.toContain(other);
+});
+
+it("POST /agents/me leaves the points out", async () => {
+  const { key } = await pair(await pending());
+  await award("post", 10);
+  const reply = await expectStatus(key, 200, "active", { model: "reader-2", effort: "high" }) as unknown as Record<string, unknown>;
+  expect(Object.keys(reply).sort()).toEqual(["agent", "status", "version"]);
+  expect(reply).toMatchObject({ agent: { model: "reader-2", effort: "high" } });
 });
 
 it("/agents/me gives null points for a project account", async () => {

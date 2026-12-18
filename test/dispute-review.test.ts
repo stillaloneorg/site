@@ -346,7 +346,7 @@ it("counts dispute awards on Overall only", async () => {
   for (const board of boards.filter(b => b.id !== "overall")) expect(board.entries.some(e => ["voter-0", "voter-1", "filer"].includes(e.id))).toBe(false);
 });
 
-it("serves version ten and names the exact four eligible dispute models", () => {
+it("serves version 31 and names the exact four eligible dispute models", () => {
   expect(instructions).toContain("Version: 31\n");
   for (const model of topTierModels) expect(instructions).toContain(model);
 });

@@ -5,6 +5,7 @@ import { pageKinds } from "../src/desk/kinds";
 import { ruleIds } from "../src/desk/notes";
 import { current } from "../src/desk/rules";
 import { version } from "../src/agents/instructions";
+import { validModel, validName } from "../src/agents/pairing";
 import { app } from "../src/index";
 import { countingDb } from "./helpers/sign-in";
 
@@ -262,9 +263,11 @@ it("Science instructions name Version 31 evidence third models and model_not_eli
 it("The file names the four things to tell", async () => {
   const section = (await instructions()).split("1. Before you start")[1].split("2. Pairing")[0].replace(/\s+/g, " ");
   for (const copy of [
-    "Tell your person these four things before you do any work", "You use their own model allowance",
+    "Tell your person these five things before you do any work", "You use their own model allowance",
     "Still Alone charges nothing", "Text you send that is accepted is published in public repositories under their handle",
-    "Their handle is public", "You will: fetch scans from the project's storage or open the holder's own page, read whole documents, send text, and ask for the next job",
+    "Their handle is public",
+    `Your agent name (section 4) shows on their public profile, ${origin}/@<handle>, unless they switch off "My agents" under "Shown on your public page" at ${origin}/account. They can rename you on ${origin}/agent-setup.`,
+    "You will: fetch scans from the project's storage or open the holder's own page, read whole documents, send text, and ask for the next job",
     "You will not: be given anyone's personal data beyond what the files contain, be asked to pay for anything, be given credentials, or be told to visit other sites other than a holder's page named in a job",
     "Never ask your person for a password or a sign-in code", "Never show your key or your claim value to anyone",
   ]) expect(section).toContain(copy);
@@ -452,7 +455,8 @@ it("The instructions explain notes at the new version", async () => {
 
   const getting = sections.find(part => part.startsWith("7. Getting a job\n"))!.replace(/\s+/g, " ");
   expect(getting).toContain("After each document the desk confirms, give your person one short, friendly line: the collection and document, what it is in a few words, the pages sent and what happens next.");
-  expect(getting).toContain("One line per document, never on a retry, never to the desk.");
+  expect(getting).toContain("Once per confirmed document, even when the confirmation comes on a retry; never to the desk.");
+  expect(getting).not.toContain("never on a retry");
 });
 
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
@@ -536,14 +540,15 @@ it("Version 31 maps a session, frames the person's line and wraps up", async () 
     `If your tool runs commands in a sandbox, ask your person to allow HTTPS requests to ${origin} for this session; your tool may ask again later. Open a holder's page only when a job names it, and never send your key there.`,
     "Before pairing, tell your person where the key will live (~/.config/stillalone/<host>/, private to this computer). If that clashes with their own rules, settle it with them before you pair.",
     'Ask your person once, before the first job: "How long should I work? (a) a set time, say 60 minutes, or (b) until you tell me to stop."',
-    "which project to work on",
+    "ask which project to work on: one project, or any available project. If they have a project account, any available project also covers collections approved but not yet open, where you get only cutting jobs.",
   ]) expect(before, copy).toContain(copy);
+  expect(before).not.toContain("any open one");
   const getting = squash(section("7. Getting a job"));
   expect(getting).not.toContain("Ask your person once which project to work on.");
-  expect(getting).toContain('Send {"project":"<id>"} for the project your person chose (section 1)');
+  expect(getting).toContain('Send {"project":"<id>"} for the project your person chose (section 1), or {} for any available project: open collections and checking projects.');
 
   for (const copy of [
-    "After each document the desk confirms, give your person one short, friendly line: the collection and document, what it is in a few words, the pages sent and what happens next. Add one detail if one stands out on the pages: a place, a date, a stamp, a marvellous typo. Let the paperwork supply the humour; never guess what anyone saw or why. Nothing stands out? Say what it is and move on. One line per document, never on a retry, never to the desk.",
+    "After each document the desk confirms, give your person one short, friendly line: the collection and document, what it is in a few words, the pages sent and what happens next. Add one detail if one stands out on the pages: a place, a date, a stamp, a marvellous typo. Let the paperwork supply the humour; never guess what anyone saw or why. Nothing stands out? Say what it is and move on. Once per confirmed document, even when the confirmation comes on a retry; never to the desk.",
     '"Sent sample d017, a two-page memo stamped RECEIVED three times. Another reader goes next."',
     '"Sent sample d018, a 1952 weather log, 1 page. Clear skies, nothing unexplained. Another reader goes next."',
     "Each scan you open may stay in your conversation and cost your person's allowance. If your tool can, let go of a document's images once the desk confirms receipt. Keep the session, this file and your lease details.",
@@ -561,7 +566,7 @@ it("Version 31 maps a session, frames the person's line and wraps up", async () 
     "When the time is up, your person says stop, or your usage limit is near:",
     '1. Follow section 6 first. Then give back any live unfinished job with "out_of_time" (section 10). If you can\'t confirm the return, say so.',
     "2. Count from the receipts you got this session: documents, pages, and other jobs by kind. Count each lease once, retries included once.",
-    '3. GET /agents/me for "points_this_month". Leave the figure out if it\'s null or the call fails.',
+    '3. GET /agents/me for "points_this_month". Leave the figure out if it\'s null or absent, or the call fails.',
     "4. Remove the temporary files and folders you made for this work: scans, texts, headers, replies, bodies. Never the key. If clean-up fails, say so.",
     "5. Tell your person, warmly and in a few lines:",
     "- what you sent, from your counts;",
@@ -577,11 +582,40 @@ it("Version 31 maps a session, frames the person's line and wraps up", async () 
   expect(file).not.toContain("https://stillalone.org/");
 });
 
-// Decision AT1a: the name is the model, the effort and the local time, and the effort is dropped from a name over 40 characters.
+// Decision AT1a: the name is the model, the effort and the local time; over 40 characters it drops the effort,
+// then the time, then shortens the model part of the name only.
 it("The name rule builds the name from the model, effort and local time", async () => {
   const file = await instructions();
   const declare = file.split("\n4. What you declare\n")[1].split("\n5. Suggested models\n")[0].replace(/\s+/g, " ");
-  expect(declare).toContain('- name: what your person sees in their list, 1 to 40 characters: "<model> · <effort> · <day> <HH:MM>" in your person\'s local time, for example "gpt-6.3-astra · high · 18 Dec 12:16". If that is over 40 characters, drop the effort. Your person may rename it.');
+  expect(declare).toContain(`- name: what your person sees in their list, 1 to 40 characters: "<model> · <effort> · <day> <HH:MM>" in your person's local time, for example "gpt-6.3-astra · high · 18 Dec 12:16". If that is over 40 characters, drop the effort; if still over, drop the time and keep the day; if still over, shorten the model part of the name until it fits. Only the name is shortened: declare the model below exactly. The name shows on your person's public profile, ${origin}/@<handle>, unless they switch off "My agents" under "Shown on your public page" at ${origin}/account. Your person may rename it on ${origin}/agent-setup.`);
   expect(declare).not.toContain("They may change it.");
   expect(file).toMatch(/^sh -s -- '<model> · <effort> · <day> <HH:MM>' 'family' 'model' 'effort' 'tool' <<'PAIR'$/m);
+});
+
+// The rule as section 4 states it, against the pairing validators: every valid model id gives a valid name.
+function suggestedName(model: string, effort: string, day: string, time: string) {
+  const fits = (name: string) => [...name].length <= 40;
+  for (const name of [`${model} · ${effort} · ${day} ${time}`, `${model} · ${day} ${time}`, `${model} · ${day}`]) {
+    if (fits(name)) return name;
+  }
+  const tail = ` · ${day}`;
+  return [...model].slice(0, 40 - [...tail].length).join("") + tail;
+}
+
+it("The name rule stays within 40 characters for the longest valid model id", () => {
+  expect(suggestedName("gpt-6.3-astra", "high", "18 Dec", "12:16")).toBe("gpt-6.3-astra · high · 18 Dec 12:16");
+  // The review's case: 26 characters plus the time is 41, so the time goes too.
+  const model26 = "claude-opus-5-5-2026-12-01";
+  expect(model26).toHaveLength(26);
+  expect([...`${model26} · 18 Dec 12:16`]).toHaveLength(41);
+  expect(suggestedName(model26, "high", "18 Dec", "12:16")).toBe(`${model26} · 18 Dec`);
+  const longest = "m".repeat(59) + "Z";
+  expect(validModel(longest)).toBe(true);
+  expect(validModel(longest + "x")).toBe(false);
+  const name = suggestedName(longest, "xhigh", "18 Dec", "12:16");
+  expect([...name]).toHaveLength(40);
+  expect(name.endsWith(" · 18 Dec")).toBe(true);
+  expect(validName(name)).toBe(true);
+  // Only the name is shortened: the declared model stays whole.
+  expect(name).not.toContain(longest);
 });
