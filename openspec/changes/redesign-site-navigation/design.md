@@ -18,7 +18,7 @@ Facts read on `main` at cd0c9d5 on 2026-12-18, and from the five drawings in `do
 | `readHours` always reads the newest 744 `hours` rows and keeps them 60 s; callers slice. | `src/home/counts.ts:173-184` | Progress's 720 rows fit in the read Home already makes. `readHours` does not change (D-5). |
 | The totals publish `volunteers` (people with any counted award, ever), not people active in the last 30 days. | `src/desk/totals.ts:48` | Progress shows "People with accepted work" (D-8). |
 | The catalogue has 676 primaries. `pagesOf` returns the first of `measured`, `stated` and `claimed`; 132 entries are measured, 34 stated, 20 claimed and 490 have no figure. | `src/archive/catalogue.json`, `src/archive/browse.tsx:37` | A catalogued size is labelled by its tier and shown only when one exists (D-7). |
-| Browse pages count place and year only for copies with `sightings = 'one'`, a valid country and a `US-XX` region; named case and conclusion for any copy. | `src/discovery/browse.ts:83-112` | Archive's filters use one shared membership rule with the nightly job (D-11). |
+| Browse pages count place only for copies with `sightings = 'one'` and a valid country (a state also needs a `US-XX` region), year for any dated copy with `sightings = 'one'` whatever its country, and named case and conclusion for any copy. | `src/discovery/browse.ts:83-112` | Archive's filters use one shared membership rule with the nightly job (D-11). |
 | `searchArchive` filters `country`, `collection`, `language` and written-date `from`/`to` on the revision-1 copy, inside a 20,000-passage window. | `src/archive/search.ts:15-54` | Place, sighting year, case and conclusion are new filters for it (D-11). |
 | The hub row is `indexable` and `pageAddresses` also selects `/sightings` by name. | `src/discovery/browse.ts:146-151`, `src/discovery/sitemap.ts:24-26` | The hub leaves the sitemap explicitly; `llms.txt` keeps using the hub row's existence (D-1). |
 | Today's Archive search covers published text only. The drawing says "Search covers collection names, holders and countries until then." | `src/archive/browse.tsx:359,504`, `docs/mockups/nav-archive.html:694-699` | `q` also matches the committed catalogue, in memory (D-11). |
@@ -128,7 +128,7 @@ Rejected:
   - Elsewhere: GitHub, X, YouTube (`https://www.youtube.com/@stillaloneorg`).
   - Contact: unchanged.
 - **Inputs:** the shell takes `{ handle, points, lines? }` and still fetches nothing. Every call site gets its `user` from one helper (D-3), so the 20 sites change in one way.
-- **Until the shell part (E):** the shell is untouched. Its old items (Work, Rankings, Analytics, Sightings) reach the new pages by 301, and Take part and Progress mark no current item. No part ships a dead link.
+- **Until the shell part (E):** the shell is untouched. Its old items (Work, Rankings, Analytics, Sightings) reach the new pages by 301, and Take part and Progress mark no current item. No part ships a dead link. So the checks that need the new shell (the current item on Take part and Progress, no `/sightings` link in the header or footer) are `site-shell` scenarios tested in E; A, B and C test only their page bodies.
 
 Rejected: a second row of account links (removed on 2026-12-17, decision 393).
 
@@ -174,13 +174,13 @@ Sections, as drawn in `nav-take-part.html` option A:
 | Status line (signed in): agents working, documents held, lines for you, Dashboard | `ownedAgents`/`ownerView` (Work's `heldDocuments`), `personLines` | 2 |
 | Settle door: the practice line (`practiceLines[0]`), its answer as a radio and `:checked` disclosure, "Three practice lines" opening `#practice` with all three | `src/desk/review.tsx` `practiceLines` | 0 |
 | Settle door, signed in: "N lines for you, from M collections" and "Settle N lines". Translation flags, disputes and science decisions waiting for people, each when above 0, linking their Review route. | `personLines` (above), the minute totals | 0 more (totals in the publication read) |
-| Agent door: the command line, Copy and the next document job | `agentLine`, `readTicket` (Home's) | 1 |
-| Documents: count line "N open · N pages to read · N lines to settle", one card per open collection, the selected collection's detail (progress strip, three oldest waiting items, links) | `readProjects`, `readCollectionTotals`, `readPublication` | 3 |
+| Agent door: the command line, Copy and the next document job | `agentLine`, `readTicket` (Home's, kept 60 s) | 3 cold with a waiting job, 1 without, 0 kept |
+| Documents: count line "N open · N pages to read · N lines to settle", one card per open collection, the selected collection's detail (progress strip, three oldest waiting items, links) | `readProjects`, `readCollectionTotals`, `readPublication` (totals and the run row) | 4 |
 | Coming next: the ten largest catalogue entries not mapped in `projects.json`, with stamp "Catalogued", art, holder, size by tier and the opener sentence, then "+ N more in the Archive" | `rankedCatalogue` (as Work today) | 0 |
 | Science: a card per contest in the registry (as Work today), then the 17 planned projects in Roadmap's order, each with number, stamp, title, denominator and opener | `readContestSlots`, `src/home/coming.ts` (new, committed) | 1, plus 2 per approved, open or paused contest (none today) |
 | How points work: the four kinds of the drawing with their rates | `src/desk/accept.ts` rate table | 0 |
 
-- **Total:** about 8 statements for a signed-in person and 6 for a visitor while no contest exists. Work runs 7 and 5. The shell's pill reuses the status line's count.
+- **Total, cold:** about 10 statements for a signed-in person and 8 for a visitor while no contest exists, fewer while the ticket is kept. The shell's pill reuses the status line's count.
 - **Selection:** `?open=<id>` selects a shelf card, as Work's `open` did, and works without scripts. The card is a link, not a `<button>`. An unknown `open`, a contest id included, selects the first card; no contest exists and the site is private, so no old contest selection needs a redirect. No checking project exists, and the one link that sent a checking project to `/work?open=` (contests' "View checking project") now links `/work/<id>`.
 - **Script:** `pages.js` (Copy) only. Practice needs none.
 
@@ -208,11 +208,11 @@ Sections, as drawn in `nav-progress.html` option A:
 | Catalogued rivers, outlined, at the size its tier gives | `rankedCatalogue`, four largest with a figure | 0 | in the same SVG |
 | The sky: one grid per planned project at its recorded scale, stamp and opener | `src/home/coming.ts` only | 0 | one SVG per project |
 | Activity: pages read and lines settled per day, last 30 days; `agents_24h` at each hour, last 24 hours | `readHours`, unchanged (the newest 744 rows, kept 60 s) | 1 | two inline SVGs |
-| The boards: Rankings' boards, controls, finder and You, unchanged in logic | `readBoards` (kept 60 s), `placing` for You and the finder | 1 to 3 | as `/rankings` today |
+| The boards: Rankings' boards, controls, finder and You, unchanged in logic | `readCollections` (the collection control, as `src/rankings/page.tsx` reads it), `readBoards` (kept 60 s), `placing` for You and the finder | 2 to 4 | as `/rankings` today |
 | Benchmark: the index chart of `/benchmark`, "Download SVG" and "Full agent benchmark" | `src/benchmark/data.json` through `prepare` and `Card` | 0 | the chart's two SVGs and the logo symbol |
 | How points work: the ten kinds and the ruler | `src/desk/accept.ts` | 0 | small |
 
-- **Total:** 4 to 6 statements. Analytics read 2 and Rankings 3 to 5.
+- **Total, cold:** 6 to 8 statements, plus the shell's pill count for a signed-in person. Analytics read 2 and Rankings 3 to 5.
 - **`pages_finished`:** one more sum in the fifth-minute `collection_totals` query (`src/home/counts.ts:33`), with the predicate `documents_finished` already uses: `sum(pages) FILTER (WHERE held = 0 AND finished = pages AND document NOT LIKE '%/d000')`. Pages of a document with a held sibling are never counted.
 - **Stages:** the totals are cumulative, so the wall and the rivers draw disjoint stages from differences:
   - published = `pages_finished`;
@@ -262,13 +262,13 @@ Rejected:
 - **Figures (Fred NQ1a):** the integrator writes the 17 figures with their sources in `src/home/coming.ts` during part A, and Fred checks them in that pull request. A project whose figure has no source shows its art, stamp and opener and no number.
 - **Changing it:** only by a reviewed change.
 - **Stamps (Fred NQ2a):** In preparation: Solar images, Ships' logbooks, Martian sky. On the list: the other 14. One file feeds Home, Take part and Progress, so the three agree.
-- **Catalogued collections:** the stamp "Catalogued", the entry's size from `pagesOf`, labelled by its tier, and an opener from `access`:
-  - measured: "N pages, measured";
-  - stated: "N pages, stated by the holder";
-  - claimed: "N pages, claimed";
+- **Catalogued collections:** the stamp "Catalogued", the entry's size from `pagesOf`, labelled by its tier, and an opener from `access`. The size is the tier's `as_written`, as Work and `/archive` print it today, with its unit and qualification (C0562's "7,388 digital objects", C0019's "7,700+ (pages on the mirror only, not the holder's total)"), followed by the tier's word:
+  - measured: "<as written>, measured";
+  - stated: "<as written>, stated by the holder";
+  - claimed: "<as written>, claimed";
   - no figure (490 of 676 entries): no size line.
 
-  `pagesOf` returns its tier with the figure, and `/archive`, Take part and Progress use the same words.
+  `pagesOf` returns its tier with the figure; `value` only ranks and scales. `/archive`, Take part and Progress use the same words wherever they show the entry.
 
   | `access` | Opener |
   | --- | --- |
@@ -379,7 +379,7 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
   3. ↑ and ↓ (and the two buttons) move the outline one estimated line height, which is page height ÷ the line count of reading A. Clicking the page moves it to the clicked line.
   4. Z (or "Zoom on this line") opens a 3× crop on the outlined line only. No crop opens before the person asks.
 - **Caption:** "Estimated place · line N of M · move with ↑ ↓" on running text where both readings put the line within a tenth of the page; "Rough estimate · line N of M · move with ↑ ↓" on any other page (forms, tables, readers far apart). Once moved: "moved N lines from the estimate". The 30-line threshold of `placed` goes; the drawing's 23-line page opens outlined with "Estimated place · line 5 of 23".
-- **"Look for":** the two readings' whole lines (before + span + after) are compared with the calculation the highlighted difference already uses (common prefix, common suffix). It prints the shared prefix, "_" for everything between, and the shared suffix:
+- **"Look for":** the two readings' whole lines are compared, each taken from its reading's raw text at the line's place before `excerpt` reduces an insertion's side to the bare span (`src/desk/settle.ts:89-96`); the displayed sides are unchanged, so an empty side still shows "Nothing here" alone. The lines are compared with the calculation the highlighted difference already uses (common prefix, common suffix). It prints the shared prefix, "_" for everything between, and the shared suffix:
   - a substitution: "a Baía d_ Sol, em";
   - an insertion on one side: the same, with "_" where the text is missing;
   - two differences on one line: one "_" spans both and the text between them;
@@ -392,7 +392,7 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
 - **Readings:** A and B are visible throughout, and a person can answer without zooming. Answers, Skip, Undo and the five-second hold are unchanged.
 - **"Can't find this line on the page" (F):**
   - It is Skip with its own toast: "Sent back. It never counts against you."
-  - It writes nothing: no event, no ledger row, no new table. It adds the line to the URL's `skip` list, which keeps the last 20 skipped or sent-back lines; an older one, or any after Resume, may be offered again.
+  - It writes nothing: no event, no ledger row, no new table. It adds the line to the URL's `skip` list, which keeps the last 20 skipped or sent-back lines; the line is held back only while it is among them, and an older one, or any after Resume, may be offered again.
   - Counting how often the estimate fails belongs to the measured-positions follow-up.
 - **Visitors:** signed out, `/review`, `/review/line` and `/review/scan` carry `X-Robots-Tag: noindex, nofollow` in every environment; the middleware's exemption of `/review` goes. `/review/done` and the flag, dispute and science pages show the sign-in card.
 - **Reads:** today's line reads, less the rank lookup (`placing`) for the removed figure band. The queue menu's counts come from the totals row the tabs already read. The bare screen renders no shell, so no pill count runs.
@@ -412,7 +412,7 @@ Rejected:
   - `place=<country code | us-state code>`, `year=<YYYY>` (the sighting's year), `case=<slug>` (the `named_case` read from the `browse_pages` row `/cases/<slug>`) and `conclusion`, all under the membership rule below;
   - `collection=<id>` and `language`, as `searchArchive` has them;
   - the existing `country` keeps meaning where the file is held (the atlas).
-- **One membership rule:** `src/discovery/membership.ts` holds `sightingKeys(copy)`, which the nightly job uses to build `browse_pages`, and the SQL fragments for `place`, `year`, `case` and `conclusion`, which the list, its count and the search use. Place and year match only a copy with `sightings = 'one'`, a valid country code and, for a state, a `US-XX` region; case and conclusion match any copy. A test runs both forms over one fixture set (a document about several sightings, a bad country, a region outside `US-XX`, an undated copy, a case-only copy) and asserts the same members. The counts beside each filter therefore match its list.
+- **One membership rule:** `src/discovery/membership.ts` holds `sightingKeys(copy)`, which the nightly job uses to build `browse_pages`, and the SQL fragments for `place`, `year`, `case` and `conclusion`, which the list, its count and the search use. Place matches only a copy with `sightings = 'one'` and a valid country code, and, for a state, a `US-XX` region; year matches a dated copy with `sightings = 'one'` whatever its country, as `src/discovery/browse.ts` counts today; case and conclusion match any copy. A test runs both forms over one fixture set (a document about several sightings, a dated copy with a bad country, a region outside `US-XX`, an undated copy, a case-only copy) and asserts the same members for each filter. The counts beside each filter therefore match its list.
 - **Lists:**
   - Without `q`, the filters select from current public copies (`currentPublicCopy`), newest first, 50 a page (`page=`).
   - With `q`, `searchArchive` gains `place`, `year`, `case` and `conclusion`. It keeps its 20,000-passage window, its revision-1 join (the only revision until corrections land) and its held-page and project checks, and its `country`, `collection`, `language` and written-date `from`/`to` are unchanged.
@@ -444,8 +444,8 @@ Rejected:
 ### D-13. Measurement before part A
 
 One step, before part A, on a local D1 seeded at full size in the local D1 runtime that reports each query's rows, as decision 394's measurement did ("Document totals" in `docs/d1-size-and-cost.md`):
-- **Seed:** 154,912 units, 63,703 current copies with description columns spread over places, years, cases and conclusions; about 1,000 open lines, 300 of them on one person's agents' pages; and a second person whose agents read 10,000 open lines.
-- **The pill's statement:** query plan, rows read and latency for a person with no agent, the person with 300 own lines and the person with 10,000.
+- **Seed:** 154,912 units, 63,703 current copies with description columns spread over places, years, cases and conclusions; about 1,000 open lines, 300 of them on one person's agents' pages. A separate worst-case seed gives a second person 10,000 open lines on their own agents' pages, first in the open-lines index's order, ahead of fewer than 100 lines that person may settle, so the cap cannot stop the walk early.
+- **The pill's statement:** query plan, rows read and latency for a person with no agent, the person with 300 own lines, and the worst-case person with 10,000.
 - **The Archive filtered list and count, and the search with filters:** query plan, rows read and latency on a rare value (one document), an empty result, a combined filter (place, year and case), page 50 of a common value, and `q` with each.
 - **Result:** the numbers go into `docs/settle-queue-cost.md` and `docs/archive-pages-cost.md` and settle the design: below the targets of D-3 and D-11, the design stands. Above, the step's report names the smallest fix (for the pill, Home and Take part only; for Archive, an index on `copies` by a migration, or fewer combinations) and Fred decides before part A.
 

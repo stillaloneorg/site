@@ -41,7 +41,7 @@ Archive SHALL hold the browsing the Sightings hub held: sighting place, sighting
 
 #### Scenario: A browse page's breadcrumb starts at Archive
 - **WHEN** `/sightings/place/us` is rendered
-- **THEN** its breadcrumb's first entry is "Archive" linking `/archive`, in the page and in its JSON-LD, and no link names `/sightings` alone
+- **THEN** its breadcrumb's first entry is "Archive" linking `/archive`, in the page and in its JSON-LD, and no breadcrumb entry links `/sightings` alone
 
 #### Scenario: A filtered list
 - **WHEN** `/sightings/place/us?decade=1950s` and `/archive` with published documents are rendered
@@ -61,9 +61,11 @@ It SHALL NOT list `/work`, `/rankings`, `/analytics`, `/practice` or `/sightings
 - **THEN** no `noindex` page is listed
 
 #### Scenario: Moved pages leave the sitemap
-- **GIVEN** published documents and a nightly `browse_pages` with the hub row, indexable browse pages and a case page
+- **GIVEN** published documents, a nightly `browse_pages` with the hub row, indexable browse pages and a case page, and a previous production sitemap that lists `/work`, `/rankings`, `/sightings` and the same browse pages and case page
 - **WHEN** the sitemap and the IndexNow comparison are built in production
-- **THEN** both list `/take-part`, `/progress`, the indexable browse pages and the case page, and none of `/work`, `/rankings`, `/analytics`, `/practice` and `/sightings`
+- **THEN** the sitemap lists `/take-part`, `/progress`, the indexable browse pages and the case page, and none of `/work`, `/rankings`, `/analytics`, `/practice` and `/sightings`
+- **AND** the IndexNow list holds the added `/take-part` and `/progress` and the removed `/work`, `/rankings` and `/sightings`, and none of the unchanged browse pages or the case page
+- **AND** with no previous sitemap, the comparison returns nothing and no ping is sent
 - **AND** `llms.txt` written from the same rows links `/archive` in its "Browse" section
 
 ### Requirement: llms.txt

@@ -21,7 +21,7 @@ A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either fo
 #### Scenario: Error pages are counted under a fixed label, without the path or a notice
 - **GIVEN** both vars hold test values
 - **WHEN** `/no-such-page/zq7mail@example.org?t=zq7token` (404) and, with a session cookie and a database whose reads throw, `/status?x=zq7mail` (500) are requested with both choice cookies `granted`
-- **THEN** each response carries one `v3` loader with `data-label` equal to `/404` or `/500` respectively and `data-ga`, no `data-route`, no `data-clarity` and no `aside.consent`
+- **THEN** each response carries one `v4` loader with `data-label` equal to `/404` or `/500` respectively and `data-ga`, no `data-route`, no `data-clarity` and no `aside.consent`
 - **AND** neither response contains `no-such-page`, `zq7mail` or `zq7token`
 - **AND** with only `__Host-sa_recordings=granted`, neither response carries the loader
 - **AND** each keeps `Referrer-Policy: no-referrer` and carries `Cache-Control: private, no-store`
@@ -35,7 +35,13 @@ A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either fo
 #### Scenario: Signed-in pages are eligible and private
 - **GIVEN** both test values, a valid session, and both cookies `granted`
 - **WHEN** `/dashboard`, `/agent-setup` and `/roadmap` are requested
-- **THEN** each response contains one `v3` loader with `data-route` equal to its path and `data-ga` and `data-clarity` equal to the test values, and `Cache-Control` containing `private, no-store`
+- **THEN** each response contains one `v4` loader with `data-route` equal to its path and `data-ga` and `data-clarity` equal to the test values, and `Cache-Control` containing `private, no-store`
+
+#### Scenario: Personal figures are masked from recordings
+- **GIVEN** both test values, a signed-in person with agents, lines Review can offer and points this month, and both cookies `granted`
+- **WHEN** `/take-part` and `/roadmap` are requested
+- **THEN** the pill, the avatar menu with its head, the compact panel's handle line and Take part's status line carry `data-private`
+- **AND** with every `data-private` element removed, neither header holds the handle, the points figure or the pill's count, and Take part holds no status line
 
 #### Scenario: Pages without a cache header become private
 - **GIVEN** both test values

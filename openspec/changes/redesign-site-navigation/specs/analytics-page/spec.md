@@ -56,7 +56,7 @@ Progress SHALL show "as of" with the publication time in Status's `HH:MM UTC` fo
 ## ADDED Requirements
 
 ### Requirement: Progress in the shell
-`GET /progress` SHALL reproduce option A ("Every page, once") of `docs/mockups/nav-progress.html`, server-rendered in the shell with Progress marked current, as one scroll with no tabs and no views. It SHALL contain, in this order:
+`GET /progress` SHALL reproduce option A ("Every page, once") of `docs/mockups/nav-progress.html`, server-rendered in the shell (Progress marked current once the shell part lands, `site-shell`'s "Current page marking"), as one scroll with no tabs and no views. It SHALL contain, in this order:
 - the title "Progress" with "as of";
 - the totals row;
 - the anchor row The record (`#record`), The sky (`#sky`), The people (`#people`), Benchmark (`#benchmark`) and Points (`#points`), as links;
@@ -70,7 +70,7 @@ The page SHALL NOT contain "Mission control". It SHALL load no executable page s
 
 #### Scenario: One scroll without scripts
 - **WHEN** `/progress` is requested with JavaScript disabled
-- **THEN** the response is 200, Progress carries `aria-current="page"`, the five anchors link to sections present on the page in that order, and no tab or view switch is present
+- **THEN** the response is 200, the five anchors link to sections present on the page in that order, and no tab or view switch is present
 - **AND** with no measurement ID configured, the HTML has no executable `script` element other than the shell's inline script; its `WebPage` structured data is a `script` of type `application/ld+json`
 
 ### Requirement: The record from the collection figures
@@ -83,7 +83,7 @@ The page SHALL NOT contain "Mission control". It SHALL load no executable page s
 
 The five stages SHALL sum to `pages_known`. A row where any stage would be negative SHALL be drawn as a gap, never clamped. The three smallest collections SHALL also be drawn enlarged 8×. Its caption SHALL say that cells are coloured by count, not by which page is in which state.
 
-"Collection by collection" SHALL draw one river per open or paused collection, through Measured, Read once, Read twice, Settled and Published, from the same `collection_totals` rows and stages, with channel height drawn to the square root of pages. After them come the four largest catalogued collections not open that have a page figure, outlined at that figure, labelled by its tier ("measured", "stated by the holder" or "claimed"), with the stamp "Catalogued" and their opener.
+"Collection by collection" SHALL draw one river per open or paused collection, through Measured, Read once, Read twice, Settled and Published, from the same `collection_totals` rows and stages, with channel height drawn to the square root of pages. After them come the four largest catalogued collections not open that have a page figure, outlined at that figure's `value`, labelled with its figure as written and its tier (`home-and-work`'s "Catalogued sizes follow their tier"), with the stamp "Catalogued" and their opener.
 
 A `collection_totals` row older than 900 seconds, or missing, SHALL draw its collection as a gap, never as zeros. The minute job SHALL add `pages_finished` to each `collection_totals` row, from the same query, with the predicate `documents_finished` uses: the pages of documents whose pages are all finished and none held.
 

@@ -19,8 +19,8 @@ Home SHALL be reached by the logo and SHALL NOT be a menu item. Docs, About and 
 The main navigation and the compact panel SHALL each render the five items. When one is current, both copies SHALL carry `aria-current="page"`, the action colour and a 2 px underline. Archive SHALL be current on `/archive` and every page under it; Take part on `/take-part`; Progress on `/progress`; Roadmap on `/roadmap`; Support on `/support`. No other link in the header SHALL carry `aria-current` on that page, except that on an account page the avatar menu marks its own link. If the current page is outside the five items, neither menu SHALL mark one.
 
 #### Scenario: The current page is marked
-- **WHEN** `/progress` is rendered
-- **THEN** the Progress link in each menu has `aria-current="page"` and is drawn in the action colour with a 2 px underline
+- **WHEN** `/progress` and `/take-part` are rendered
+- **THEN** on each, its own link in each menu has `aria-current="page"` and is drawn in the action colour with a 2 px underline
 - **AND** no other link in the header has `aria-current`
 
 #### Scenario: A page outside the menu marks nothing

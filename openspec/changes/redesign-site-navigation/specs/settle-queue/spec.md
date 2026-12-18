@@ -167,16 +167,16 @@ The end state SHALL show "N settled · N points" and the mix "N readings chosen 
 - **THEN** it shows "4 settled · 40 points", "2 readings chosen · 1 written · 1 can't read" and the finished document, and no skipped count, contact sheet, median or seconds
 
 ### Requirement: The settling screen signed out
-Without a signed-in person, `/review` and `/review/line` SHALL show an open line of the open collections (or of the chosen one), read only. It is the first in the open-lines index's order within a walk of at most 100 open lines that has both readings and its comparison, is on a page whose text may be published, and was not among the visitor's last 20 views. It is shown with its scan where it may be shown or the holder's link, both readings labelled A and B only, and, in place of the answers, "Sign in to settle this line" and "Next line". It SHALL hold no form and no decision id. `/review/scan` SHALL serve a visitor only the current scan of a page with such a line whose scan may be shown. Signed-out `/review`, `/review/line` and `/review/scan` responses SHALL carry `X-Robots-Tag: noindex, nofollow` in every environment, `/review` included. `/review/done` and the flag, dispute and science routes SHALL show a sign-in card. Nothing a visitor does SHALL be stored.
+Without a signed-in person, `/review` and `/review/line` SHALL show an open line of the open collections (or of the chosen one), read only. It is the first in the open-lines index's order within a walk of at most 100 open lines that has both readings and its comparison, is on a page whose text may be published, and was not among the visitor's last 20 views. It is shown with its scan where it may be shown or the holder's link, both readings labelled A and B only, and, in place of the answers, "Sign in to settle this line" and "Next line". It SHALL hold no decision form and no decision id; the consent notice's form of the tracking-and-consent capability is the only form it may carry. `/review/scan` SHALL serve a visitor only the current scan of a page with such a line whose scan may be shown. Signed-out `/review`, `/review/line` and `/review/scan` responses SHALL carry `X-Robots-Tag: noindex, nofollow` in every environment, `/review` included. `/review/done` and the flag, dispute and science routes SHALL show a sign-in card. Nothing a visitor does SHALL be stored.
 
 #### Scenario: A visitor looks at a waiting line read only
 - **GIVEN** an open project with one open line on a shown page, one on a holder-linked page and one on a held page
 - **WHEN** a visitor without a session requests `/review`, follows "Next line" until the empty state, and requests each shown page's scan
 - **THEN** the shown page's line shows both readings labelled A and B, its scan URL and "Sign in to settle this line", the holder-linked line shows "This page's scan is on the holder's site." and no image, and the held page's line is never shown
-- **AND** no response holds a form, a decision id, an agent, owner, model or family, and the `/review`, line and scan responses carry `X-Robots-Tag: noindex, nofollow`, in production as on staging
+- **AND** no response holds a form other than the consent notice's, a decision id, an agent, owner, model or family, and the `/review`, line and scan responses carry `X-Robots-Tag: noindex, nofollow`, in production as on staging
 
 ### Requirement: Look for the line, then zoom on it
-The loupe's caption SHALL print "Look for:" with the text the two readings share around the difference: the two whole lines are compared by the calculation that highlights the differing letters (common prefix and common suffix), and the caption prints the shared prefix, "_" for everything between, and the shared suffix. When the two lines share no text at either end, the caption SHALL print no "Look for" line.
+The loupe's caption SHALL print "Look for:" with the text the two readings share around the difference: the two whole lines, each taken from its reading's text at the line's place before an insertion's side is reduced to its bare span, are compared by the calculation that highlights the differing letters (common prefix and common suffix), and the caption prints the shared prefix, "_" for everything between, and the shared suffix. When the two lines share no text at either end, the caption SHALL print no "Look for" line. The displayed sides SHALL be unchanged: an empty side still shows "Nothing here" alone.
 
 ↑ and ↓ (and their two buttons) SHALL move the outline one estimated line height, page height over reading A's line count, on the page pane and the band. Clicking the page pane SHALL move the outline to the clicked height. The caption SHALL say "at the estimate", or "moved N lines from the estimate" once moved. Z (or "Zoom on this line") SHALL open a 3× crop of the outlined line only, and Escape or Z again SHALL close it. No crop SHALL open before the person asks for it.
 
@@ -192,11 +192,12 @@ Without scripts, the band and the whole page SHALL show. Each estimated line wit
 - **GIVEN** lines whose readings are "a Baía de Sol, em" and "a Baía do Sol, em"; "a Baía do Sol, em" and "a Baía Sol, em"; "o disco às 19h40 sobre a baía" and "o disco as 19h40 sobre a baia"; and "Hal" and "Cop"
 - **WHEN** each line is offered
 - **THEN** the captions read "Look for: a Baía d_ Sol, em", "Look for: a Baía _Sol, em", "Look for: o disco _a" and no "Look for" line
+- **AND** on the second line, where B's side of the difference is empty, B still shows "Nothing here" alone
 
 ### Requirement: Can't find this line on the page
 The screen SHALL offer "Can't find this line on the page" (F), with the line "Sends it back. It never counts against you.", wherever Skip is offered on a line. It SHALL act as Skip:
 - nothing is written: no event, no ledger row, no timing;
-- the line joins the URL's `skip` list, which keeps the last 20 skipped or sent-back lines, so it is not offered again while it is among them; after Resume it may be offered again;
+- the line joins the URL's `skip` list, which keeps the last 20 skipped or sent-back lines, so it is not offered again while it is among them; once 20 later lines have been skipped or sent back, or after Resume, it may be offered again;
 - with scripts, it shows the toast "Sent back. It never counts against you." with Undo.
 
 It SHALL change no figure of the person.
@@ -204,4 +205,5 @@ It SHALL change no figure of the person.
 #### Scenario: Can't find writes nothing
 - **GIVEN** a person on a line, with and without scripts
 - **WHEN** the person presses F, or follows "Can't find this line on the page"
-- **THEN** nothing is written, the next line is offered, the sent-back line is not offered again in the sitting, and the settled count is unchanged
+- **THEN** nothing is written, the next line is offered, the sent-back line is not offered again while it is among the last 20 in `skip`, and the settled count is unchanged
+- **AND** after 20 more lines are skipped or sent back, or after Resume, the line may be offered again
