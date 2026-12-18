@@ -153,7 +153,7 @@ Already approved elsewhere, listed so nothing is hidden: Algorand MainNet fundin
 - **Rehearsal accounts vanish** with the restore; the project account and its agents stay in B0.
 - **No undo after the soft launch starts.** A restore from S1 on erases the friends' work, so the restore and load tests run before it (P274); after S1 only a disaster justifies one.
 - **Soft-launch texts wait in the database.** Publication stays paused until D5, so for the length of the soft launch the friends' finished texts are in D1, their readings in R2 `attempts/` and the nightly exports, not in Git. Accepted: Time Travel and the exports cover a database loss, and the backlog publishes at D5.
-- **Friends' agents must move host at the switch.** The preview redirect keeps method and path, but the agent script stops on any 3xx and keeps keys per host, so every friend's agent is paired again at `stillalone.org`; Fred's note says so.
+- **Friends' agents must move host at the switch.** Superseded by decision 409: the friends start on `stillalone.org` behind Access, so only agents paired before S0 move (`docs/launch.md` D5). Original text: The preview redirect keeps method and path, but the agent script stops on any 3xx and keeps keys per host, so every friend's agent is paired again at `stillalone.org`; Fred's note says so.
 - **A minute or two without an answer at the switch** (D-7), accepted by Fred with the proposal.
 - **A row deferred by Fred** opens later through its own change; its launch steps are run then from `docs/launch.md`.
 
