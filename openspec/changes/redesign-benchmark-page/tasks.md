@@ -28,7 +28,7 @@
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves. Meta's colour and the headline are settled in the spec (design, "Settled questions"); record the approval in the decision entry.
+- [x] 2.1 Fred approves (Astra and Grok approved 8f10bd9, which stands for Fred's approval by his order of 17 Dec 2026). Meta's colour and the headline are settled in the spec (design, "Settled questions"); record the approval in the decision entry.
 
 ## 3. Data
 
@@ -128,5 +128,5 @@ Staging deploys only from `main`, so these run on the branch with `npm run dev` 
   - tokens `v6`.
 
   Also update `README.md`, and the decision entry with Fred's approval.
-- [ ] 10.2 Pull request `feat/redesign-benchmark-page` → `main`, with CI green and `git ls-remote` matching the head. Fred merges.
+- [ ] 10.2 Pull request `feat/redesign-benchmark-page` → `main`, with CI green and `git ls-remote` matching the head. The integrator reviews data and fidelity to the drawing, merges and deploys production (Fred's order of 17 Dec 2026).
 - [ ] 10.3 After the merge, staging deploys. Rerun Lighthouse mobile on `https://staging.stillalone.org/benchmark` and record it on the pull request. A miss blocks the manual production deploy until a fix is merged.
