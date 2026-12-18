@@ -34,13 +34,13 @@
 
 ## 4. Part A: Take part (`/take-part`, 301 from `/work` and `/practice`)
 
-- [ ] 4.1 Tests first: "Take part without scripts", "Signed-in doors name the work waiting for the person", "Practice works without scripts and sends nothing", "Science before any project is open" (Take part only), "A planned project without a source", "Practice works without scripts and sends nothing" with measurement on, "Launch with one open collection", "Catalogued sizes follow their tier" (Take part and `/archive`, sizes as written with their tier), "Old Work links land on Take part", "A redirect reads and writes nothing", "A collection opened later"; the `contest-rounds` and `support` deltas' scenarios
-- [ ] 4.2 `src/home/coming.ts`: the 17 planned projects (D-7) with NQ2a's stamps and the figures and sources of NQ1a; it replaces `preparingScience`, and Home's and Work's callers are updated
-- [ ] 4.3 `pagesOf` returns its tier; Archive and Take part print the tier's words (D-7); Progress prints them in part B
-- [ ] 4.4 `src/home/take-part.tsx` from `work.tsx` and `practice.tsx` (D-4); move `secondReadWords` and update `test/home-and-work.test.ts`; delete `work.tsx` and `practice.tsx`
-- [ ] 4.5 Art as drawn, inline, with lossless minification only (D-9); Take part's measured bytes and staging Lighthouse result in the pull request, with an exception asked of Fred if over target
-- [ ] 4.6 `public/assets/take-part/v1/take-part.css`; `public/assets/v6/site.css` (`v5` plus `.stamp`), linked by the shell
-- [ ] 4.7 Routes: `/take-part`; the redirect block before `session` with `/work` and `/practice`; the `/work/<id>` and `/contests/<project>` breadcrumbs; contests' "View checking project" → `/work/<id>`; Home's `joinHref` → `/take-part?open=<id>#documents`; the callers of D-1 that link `/work` or `/practice` (Collection page, Docs, Support); sitemap and indexing rows; the egg table rows of D-9
+- [x] 4.1 Tests first: "Take part without scripts", "Signed-in doors name the work waiting for the person", "Practice works without scripts and sends nothing", "Science before any project is open" (Take part only), "A planned project without a source", "Practice works without scripts and sends nothing" with measurement on, "Launch with one open collection", "Catalogued sizes follow their tier" (Take part and `/archive`, sizes as written with their tier), "Old Work links land on Take part", "A redirect reads and writes nothing", "A collection opened later"; the `contest-rounds` and `support` deltas' scenarios
+- [ ] 4.2 `src/home/coming.ts`: the 17 planned projects (D-7) with NQ2a's stamps and the figures and sources of NQ1a; it replaces `preparingScience`, and Home's and Work's callers are updated. Built with the 17 projects, stamps and openers; every figure ships `null` with no source (TODO NQ1a in the file) until the integrator writes them (2.2)
+- [x] 4.3 `pagesOf` returns its tier; Archive and Take part print the tier's words (D-7); Progress prints them in part B
+- [x] 4.4 `src/home/take-part.tsx` from `work.tsx` and `practice.tsx` (D-4); move `secondReadWords` and update `test/home-and-work.test.ts`; delete `work.tsx` and `practice.tsx`
+- [ ] 4.5 Art as drawn, inline, with lossless minification only (D-9); Take part's measured bytes and staging Lighthouse result in the pull request, with an exception asked of Fred if over target. Art inline and bytes measured (`docs/home-and-work-cost.md`: visitor 257,213 B, 49,216 B gzipped); staging Lighthouse and the exception are owed
+- [x] 4.6 `public/assets/take-part/v1/take-part.css`; `public/assets/v6/site.css` (`v5` plus `.stamp`), linked by the shell
+- [x] 4.7 Routes: `/take-part`; the redirect block before `session` with `/work` and `/practice`; the `/work/<id>` and `/contests/<project>` breadcrumbs; contests' "View checking project" → `/work/<id>`; Home's `joinHref` → `/take-part?open=<id>#documents`; the callers of D-1 that link `/work` or `/practice` (Collection page, Docs, Support); sitemap and indexing rows; the egg table rows of D-9
 - [ ] 4.8 Part checks; pull request; Fred merges
 
 ## 5. Part B: Progress (`/progress`, 301 from `/analytics` and `/rankings`)

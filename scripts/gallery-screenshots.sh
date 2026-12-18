@@ -110,8 +110,7 @@ if (id && secret) {
 }
 const paths = [
   ["home", "/"],
-  ["work", "/work"],
-  ["practice", "/practice"],
+  ["take-part", "/take-part"],
   ["gallery", "/_gallery"],
   ["roadmap", "/roadmap"],
   ["support", "/support"],

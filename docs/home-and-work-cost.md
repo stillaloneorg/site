@@ -111,6 +111,19 @@ Raw bytes against the targets of the design's "Performance budget" [measured: `w
 - About 49 KB of Work's HTML is the 12 inline drawing symbols; moving them to an external SVG loses the token colours in the dark theme. `shelf.js` is D-11's arrows, drag, wheel, snap and meter; `work.js` is the filtering, phone switch, tiles, menu submit and hint.
 - **Accepted exception** (P246 "353.2a", 2026-12-04): the three stay above their targets on the condition that the phone performance score passes the site budget on staging (task 6.2). If it does not, the exception lapses and the bytes are cut in a follow-up change.
 
+## Take part (`redesign-site-navigation`, part A)
+
+Work and Practice became Take part (`/take-part`); `/work` and `/practice` answer 301 before the session, with no D1 read. The rows above stay as Work measured them. Take part's bytes, from `wrangler dev --local` with three open collections [measured: `wc -c` and `gzip -9 -c | wc -c`, 2026-12-18]:
+
+| File | Raw | gzip -9 | Target (raw) |
+| --- | ---: | ---: | ---: |
+| `GET /take-part`, visitor | 257,213 B | 49,216 B | ≤ 120 KB |
+| `GET /take-part`, signed in | 258,358 B | 49,552 B | ≤ 120 KB |
+| `public/assets/take-part/v1/take-part.css` | 21,917 B | 5,092 B | ≤ 24 KB |
+| `public/assets/v6/site.css` | 21,609 B | 4,789 B | ≤ 21.5 KB |
+
+- About 208 KB of the HTML is the 17 science drawings and the 10 catalogue crops, inline as drawn with lossless minification only (D-9). The HTML is over its target; the staging Lighthouse result and any exception belong to the pull request (task 4.5).
+
 ## Owed
 
 - Rows read and written on staging, under D1's own counts.
