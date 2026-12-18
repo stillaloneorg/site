@@ -39,23 +39,23 @@ Every commit carries `Signed-off-by:`. Two pull requests: PR 1 fixes the pages a
 
 ## 5. Page counts
 
-- [ ] 5.1 On production, before the build, read the rows of the two jobs from D1's insights. `design.md` expects about 1.55 million for the collection figures, and about 0.31 million a minute (0.60 million every fifth) for the totals. Another figure means the explanation of C8's gap is wrong: stop and look again
-- [ ] 5.2 Write `migrations/0027_document_totals.sql`: the table, the two triggers (page added, page changed), then the delete and the fill
-- [ ] 5.3 Take the page and document counts of `publishTotals` from `document_totals`, the waits from the `read_once` pages, and the mean wait once an hour. Remove the fifth-minute rule for `documents_known`
-- [ ] 5.4 Take the page and document counts of `collectionSql` (`src/home/counts.ts`) from `document_totals`
+- [x] 5.1 On production, before the build, read the rows of the two jobs from D1's insights. `design.md` expects about 1.55 million for the collection figures, and about 0.31 million a minute (0.60 million every fifth) for the totals. Another figure means the explanation of C8's gap is wrong: stop and look again (2026-12-17: production's data was wiped after the rehearsal (C9), so its insights cannot show these figures. Measured instead with `main` in the local D1 runtime on the index's real pages at `079b728`: 1,556,746 for the collection figures, 310,337 a minute and 604,245 every fifth for the totals; with C8's load added, 2,576,757, 722,339 and 1,416,248, against the design's 2,572,491, 722,764 and 1,416,707)
+- [x] 5.2 Write `migrations/0027_document_totals.sql`: the table, the two triggers (page added, page changed), then the delete and the fill
+- [x] 5.3 Take the page and document counts of `publishTotals` from `document_totals`, the waits from the `read_once` pages, and the mean wait once an hour. Remove the fifth-minute rule for `documents_known`
+- [x] 5.4 Take the page and document counts of `collectionSql` (`src/home/counts.ts`) from `document_totals`
 
 ## 6. Tests
 
-- [ ] 6.1 Cover the new scenarios of `shared-totals` and `reading-pipeline`. After each write, compare the counts with a fresh count over `units`
-- [ ] 6.2 Update the tests tied to the old reads:
+- [x] 6.1 Cover the new scenarios of `shared-totals` and `reading-pipeline`. After each write, compare the counts with a fresh count over `units`
+- [x] 6.2 Update the tests tied to the old reads:
   - the fixtures of `test/home-and-work.test.ts` that write a `finished` event without finishing the pages;
   - its three fifth-minute tests of `documents_known`;
   - the lists of dropped tables in `test/database-operations.test.ts`.
-- [ ] 6.3 Run the checks of 3.3, the full-size local load run with the built code included
+- [x] 6.3 Run the checks of 3.3, the full-size local load run with the built code included
 
 ## 7. Records and release
 
-- [ ] 7.1 Add the costs, the comparison (both directions) and the rebuild (one atomic batch) of `document_totals` to `docs/d1-size-and-cost.md`, and update `CLAUDE.md`, `AGENTS.md` and `docs/decisions.md`
+- [x] 7.1 Add the costs, the comparison (both directions) and the rebuild (one atomic batch) of `document_totals` to `docs/d1-size-and-cost.md`, and update `CLAUDE.md`, `AGENTS.md` and `docs/decisions.md`
 - [ ] 7.2 Staging as in 4.4, the atomic batch and both directions of the comparison included
 - [ ] 7.3 Production as in 4.5, with the same two rules. Before the deploy, also check that the documents finished counted from events equal those counted from pages
 - [ ] 7.4 Read the rows of the two jobs from D1's insights and record them beside the expected 0.17 million a minute and 0.88 million every fifth minute

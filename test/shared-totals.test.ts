@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { runJob } from "../src/desk/jobs";
 import { publishTotals, readTotals } from "../src/desk/totals";
-import { db, page, rows, thirdChecked, waiting } from "./desk-fixtures";
+import { db, documentTotalsDiffer, page, rows, thirdChecked, waiting } from "./desk-fixtures";
 
 it("Two readers at the same moment get the same values and as_of", async () => {
   const { a, b } = await waiting(["l1"]);
@@ -9,16 +9,17 @@ it("Two readers at the same moment get the same values and as_of", async () => {
   await db.exec("UPDATE people SET project = 1 WHERE id = 'reader-a'");
   await db.exec("UPDATE agents SET last_call = CASE owner WHEN 'reader-a' THEN 11 ELSE 22 END");
   await db.exec("INSERT INTO events (at, kind, action, idem_key, document) VALUES (1, 'finished', 'merged', 'f1', 'old/d001'), (2, 'finished', 'merged', 'f2', 'portuguese-file/d001'), (3, 'finished', 'merged', 'f3', 'portuguese-file/d001')");
+  // The publication job marks the pages finished with the event; documents_finished counts the pages.
+  await db.exec("UPDATE units SET state = 'finished' WHERE document = 'portuguese-file/d001'");
   const firstEvent = await db.prepare("SELECT at FROM events ORDER BY id LIMIT 1").first("at");
-  // The last fifth minute, so documents_known is recounted (P242).
-  const at = Math.floor(Date.now() / 300_000) * 300;
+  const at = Math.floor(Date.now() / 60_000) * 60;
   await publishTotals(db, at);
   const reads = await Promise.all([readTotals(db), readTotals(db)]);
   expect(reads[0]).toEqual({ as_of: at, values: {
     disputes_open: 0, disputes_waiting: 0, disputes_last: 0, disputes_last_accepted: 0,
     disputes_last_kept: 0, disputes_last_uncertain: 0, disputes_last_overtaken: 0,
     agents_24h: 0, documents_known: 1, collections_open: 0, science_open: 0,
-    pages_known: 2, pages_read_once: 1, pages_read_twice: 1, pages_unread: 0, lines_waiting: 1, lines_third_check: 0, lines_settled_today: 0, "lines_waiting:archive": 1, "lines_third_check:archive": 0,
+    pages_known: 2, pages_read_once: 2, pages_read_twice: 2, pages_unread: 0, lines_waiting: 1, lines_third_check: 0, lines_settled_today: 0, "lines_waiting:archive": 1, "lines_third_check:archive": 0,
     english_waiting: 0, english_oldest_wait: null, flags_waiting: 0, flags_oldest_wait: null, science_people_waiting: 0,
     documents_finished: 1, volunteers: 0, project_readers_last_seen: 11, first_event_at: firstEvent, ledger_rows: 0,
     second_waiting_claude: 0, second_oldest_wait_claude: null, second_mean_wait_claude: null,
@@ -30,6 +31,71 @@ it("Two readers at the same moment get the same values and as_of", async () => {
     second_waiting_day: 0,
   } });
   expect(reads[1]).toEqual(reads[0]);
+});
+
+it("A page moves through its states", async () => {
+  const counts = () => rows("SELECT document, pages, held, read_once, read_twice, finished, settled, unread, shown FROM document_totals ORDER BY document");
+  const zero = { held: 0, read_once: 0, read_twice: 0, finished: 0, settled: 0, unread: 0, shown: 0 };
+  // The registry's insert and its upsert, as in src/registry/sync.ts.
+  const list = () => db.prepare(`INSERT INTO units (id, collection, document, file, holder_page, scan_use, text_use, state, opened_at, changed_at)
+    VALUES (?, 'archive', 'archive/f/d000', 'archive/f', ?, 'shown', ?, 'not_started', 0, 0)
+    ON CONFLICT(id) DO UPDATE SET text_use = excluded.text_use WHERE units.text_use IS NOT excluded.text_use`);
+  await db.batch([list().bind("archive/f/p001", 1, "publish"), list().bind("archive/f/p002", 2, "publish")]);
+  expect(await counts()).toEqual([{ ...zero, document: "archive/f/d000", pages: 2, unread: 2, shown: 2 }]);
+  const steps = [
+    "UPDATE units SET document = 'archive/f/d001' WHERE id = 'archive/f/p001'",
+    "UPDATE units SET document = 'archive/f/d001' WHERE id = 'archive/f/p002'",
+    "UPDATE units SET state = 'read_once' WHERE id = 'archive/f/p001'",
+    "UPDATE units SET state = 'read_twice', settled_at = 5 WHERE id = 'archive/f/p001'",
+    "UPDATE units SET state = 'waiting', settled_at = NULL WHERE id = 'archive/f/p002'",
+    "UPDATE units SET state = 'finished' WHERE document = 'archive/f/d001'",
+    "UPDATE units SET scan_use = 'none' WHERE id = 'archive/f/p002'",
+  ];
+  for (const step of steps) {
+    await db.exec(step);
+    expect(await documentTotalsDiffer()).toEqual([]);
+  }
+  // A hold and a release by the registry, then a recut back into the uncut document.
+  await list().bind("archive/f/p001", 1, "held").run();
+  expect(await documentTotalsDiffer()).toEqual([]);
+  expect(await counts()).toEqual([{ ...zero, document: "archive/f/d001", pages: 1, held: 1, read_once: 1, read_twice: 1, finished: 1 }]);
+  await list().bind("archive/f/p001", 1, "publish").run();
+  expect(await documentTotalsDiffer()).toEqual([]);
+  await db.exec("UPDATE units SET document = 'archive/f/d000', state = 'not_started', settled_at = NULL");
+  expect(await documentTotalsDiffer()).toEqual([]);
+  expect(await counts()).toEqual([{ ...zero, document: "archive/f/d000", pages: 2, unread: 1, shown: 1 }]);
+});
+
+it("A failed write changes no count", async () => {
+  await page("p1");
+  const before = await rows("SELECT * FROM document_totals");
+  await expect(db.batch([
+    db.prepare("UPDATE units SET state = 'read_once' WHERE id = 'p1'"),
+    db.prepare("INSERT INTO units (id) VALUES ('broken')"),
+  ])).rejects.toThrow(/NOT NULL/);
+  expect(await rows("SELECT * FROM document_totals")).toEqual(before);
+  expect(await documentTotalsDiffer()).toEqual([]);
+});
+
+it("A finished document is counted from its pages", async () => {
+  await page("p1");
+  await page("p2");
+  // The publication job's batch: the finished event and the pages' state (src/desk/publication.ts).
+  await db.batch([
+    db.prepare("INSERT INTO events (at, kind, action, idem_key, document) VALUES (1, 'finished', 'merged', 'f1', 'portuguese-file/d001')"),
+    db.prepare("UPDATE units SET state = 'finished', changed_at = 1 WHERE document = 'portuguese-file/d001'"),
+  ]);
+  // A document with a finished event but a page not finished is not counted, as the events alone would count it.
+  await db.prepare(`INSERT INTO units (id, collection, document, state, opened_at, changed_at) VALUES
+    ('p3', 'archive', 'portuguese-file/d002', 'finished', 0, 0), ('p4', 'archive', 'portuguese-file/d002', 'read_twice', 0, 0)`).run();
+  await db.exec("INSERT INTO events (at, kind, action, idem_key, document) VALUES (2, 'finished', 'merged', 'f2', 'portuguese-file/d002')");
+  await publishTotals(db, 60);
+  expect((await readTotals(db, ["documents_finished", "documents_known"])).values)
+    .toEqual({ documents_finished: 1, documents_known: 2 });
+  await db.exec("UPDATE units SET text_use = 'held' WHERE id = 'p2'");
+  await publishTotals(db, 120);
+  expect((await readTotals(db, ["documents_finished", "documents_known"])).values)
+    .toEqual({ documents_finished: 0, documents_known: 1 });
 });
 
 it("A total whose read failed comes back as a gap", async () => {
@@ -61,7 +127,6 @@ it("A failed read of the totals row gives gaps for every total", async () => {
 });
 
 it("A job that ran with nothing to change records success", async () => {
-  // Fifth minutes, so documents_known is recounted on each run (P242).
   await runJob(db, "totals", 300, () => publishTotals(db, 300));
   await page();
   await runJob(db, "totals", 600, () => publishTotals(db, 600));

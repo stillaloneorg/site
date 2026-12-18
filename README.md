@@ -247,6 +247,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Rankings page | `src/rankings/page.tsx`, the `// row 19` block of `src/index.tsx` |
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
 | Award totals behind Rankings and the header's points (two triggers on `ledger`), their comparison, rebuild and cost | `migrations/0026_award_totals.sql`, "Award totals" in `docs/d1-size-and-cost.md` |
+| Page counts by document behind the minute totals and the collection figures (two triggers on `units`), their comparison, rebuild and cost | `migrations/0027_document_totals.sql`, "Document totals" in `docs/d1-size-and-cost.md` |
 | Rankings page stylesheet | `public/assets/rankings/v3/rankings.css` (`v1` and `v2` stay for cached pages) |
 | Rankings tests | `test/rankings.test.ts` |
 | Contest page, chart downloads and gallery section | `src/contests/page.tsx`, `src/contests/gallery.tsx`, the `// row 32` block of `src/index.tsx` |

@@ -16,7 +16,6 @@ import { crashTestDummy, db, fileRow, fooFighter, page, rows, thirdChecked } fro
 const hour = Date.parse("2026-12-04T12:00:00Z") / 1000;
 const day = 86400;
 const at = hour + 120;
-// documents_known is recounted only on a fifth minute (P242 "345.2a").
 const fifth = hour + 5 * 60;
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
@@ -220,7 +219,7 @@ describe("counts", () => {
     await project();
     for (let n = 1; n <= 40; n++) {
       const document = "archive/file/d" + String(n).padStart(3, "0");
-      await addPage("page-" + n, { document });
+      await addPage("page-" + n, { document, state: n <= 2 ? "finished" : undefined });
       if (n <= 2) await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document)
         VALUES (?, 'finished', 'merged', ?, ?)`).bind(at, "finished-" + n, document).run();
     }
@@ -231,33 +230,39 @@ describe("counts", () => {
       .toEqual({ documents_known: 40, documents_finished: 2 });
   });
 
-  it("Documents known is recounted only on a fifth minute and kept from the last count in between", async () => {
+  it("Documents known is counted every minute", async () => {
     await project();
-    for (let n = 1; n <= 30; n++) await addPage("page-" + n, { document: "archive/file/d" + String(n).padStart(3, "0") });
-    // The units scan of the recount shows in the rows the publishing statement reads.
+    await addPage("one");
+    await publishTotals(db, hour + 6 * 60);
+    expect((await readTotals(db, ["documents_known", "pages_known"])).values)
+      .toEqual({ documents_known: 1, pages_known: 1 });
+    await addPage("late", { document: "archive/file/d002" });
+    await publishTotals(db, hour + 7 * 60);
+    expect((await readTotals(db, ["documents_known", "pages_known"])).values)
+      .toEqual({ documents_known: 2, pages_known: 2 });
+  });
+
+  it("More pages in a document do not cost more", async () => {
+    await project();
+    const documents = Array.from({ length: 10 }, (_, n) => "archive/file/d" + String(n + 1).padStart(3, "0"));
+    const add = async (from: number, to: number) => {
+      for (const document of documents) for (let p = from; p < to; p++) await addPage(document + "/p" + p, { document });
+    };
     const batch = vi.spyOn(db, "batch");
     const publishRows = async (when: number) => {
       batch.mockClear();
       await publishTotals(db, when);
       return (await batch.mock.results[0].value as D1Result[])[1].meta.rows_read;
     };
-    const counted = await publishRows(fifth);
-    await addPage("late", { document: "archive/file/d031" });
-    for (const minute of [6, 7, 9]) {
-      expect(await publishRows(hour + minute * 60)).toBeLessThan(counted - 25);
-      expect((await readTotals(db, ["documents_known", "pages_known"])).values)
-        .toEqual({ documents_known: 30, pages_known: 31 });
-    }
-    expect(await publishRows(hour + 10 * 60)).toBeGreaterThan(counted);
-    expect((await readTotals(db, ["documents_known"])).values).toEqual({ documents_known: 31 });
-  });
-
-  it("Documents known has no value before its first fifth-minute count", async () => {
-    await project();
-    await addPage("one");
-    await publishTotals(db, hour + 6 * 60);
+    await add(0, 2);
+    await publishTotals(db, hour);
+    const small = await publishRows(hour + 60);
+    await add(2, 20);
+    expect(await publishRows(hour + 120)).toBe(small);
     expect((await readTotals(db, ["documents_known", "pages_known"])).values)
-      .toEqual({ documents_known: null, pages_known: 1 });
+      .toEqual({ documents_known: 10, pages_known: 200 });
+    // The hour's recount of the mean wait reads the pages.
+    expect(await publishRows(hour + 3600)).toBeGreaterThan(small + 200);
   });
 
   it("Documents known leaves out draft and approved collections", async () => {
@@ -1610,19 +1615,17 @@ describe("Home published figures", () => {
     expect((await homeOne(finished.html, ".hair i")).attrs.style).toMatch(/width:\s*5(?:\.0)?%/);
   });
 
-  it("Between recounts Home reads the last stored documents known, and before the first it shows a gap", async () => {
+  it("Home reads documents known from each minute's totals", async () => {
     await project();
     await addPage("one", { document: "archive/file/d001" });
     await publishTotals(db, hour - 60);
     let finished = await homeReadout((await getHome()).html, "Documents finished");
-    expect(finished.text).toBe(`Documents finished ${gap}`);
-    expect(await homeElements(finished.html, ".hair, .of")).toHaveLength(0);
-    await publishTotals(db, hour);
+    expect(finished.text).toBe("Documents finished 0 of 1");
     await addPage("two", { document: "archive/file/d002" });
     await publishTotals(db, hour + 60);
     await clearHome();
     finished = await homeReadout((await getHome()).html, "Documents finished");
-    expect(finished.text).toBe("Documents finished 0 of 1");
+    expect(finished.text).toBe("Documents finished 0 of 2");
   });
 
   it("Missing, stale and failed collection totals leave gaps in cards and table", async () => {
@@ -2716,6 +2719,7 @@ describe("Home fills without a deploy", () => {
     expect(homeText(html)).not.toContain("Fixture case"); // Famous cases belong to Work, not Home.
     await db.prepare(`INSERT INTO events (at, kind, action, idem_key, document)
       VALUES (?, 'finished', 'merged', 'home-finished', 'fresh-records/file/d031')`).bind(hour + 362).run();
+    await db.prepare("UPDATE units SET state = 'finished' WHERE document = 'fresh-records/file/d031'").run();
     vi.setSystemTime(new Date((hour + 420) * 1000));
     await tick(hour + 420);
     html = (await getHome()).html;

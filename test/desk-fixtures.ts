@@ -23,6 +23,26 @@ export async function awardTotalsDiffer() {
   ];
 }
 
+// The two directions of docs/d1-size-and-cost.md's comparison of document_totals with units; a row whose counts
+// are all 0 fails it.
+const freshPages = `WITH fresh AS (
+  SELECT collection, document, count(*) FILTER (WHERE text_use <> 'held') AS pages, count(*) FILTER (WHERE text_use = 'held') AS held,
+    count(*) FILTER (WHERE text_use <> 'held' AND state <> 'not_started') AS read_once,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('read_twice', 'waiting', 'finished')) AS read_twice,
+    count(*) FILTER (WHERE text_use <> 'held' AND state = 'finished') AS finished,
+    count(*) FILTER (WHERE text_use <> 'held' AND settled_at IS NOT NULL) AS settled,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('not_started', 'read_once') AND scan_use <> 'none') AS unread,
+    count(*) FILTER (WHERE text_use <> 'held' AND scan_use = 'shown') AS shown
+  FROM units GROUP BY collection, document)`;
+const pageColumns = "collection, document, pages, held, read_once, read_twice, finished, settled, unread, shown";
+
+export async function documentTotalsDiffer() {
+  return [
+    ...await rows(`${freshPages} SELECT ${pageColumns} FROM document_totals EXCEPT SELECT * FROM fresh`),
+    ...await rows(`${freshPages} SELECT * FROM fresh EXCEPT SELECT ${pageColumns} FROM document_totals`),
+  ];
+}
+
 export async function counts() {
   const tables = ["events", "units", "lines", "people", "agents", "teams", "ledger", "job_runs", "totals"];
   return db.prepare("SELECT " + tables.map(table =>
