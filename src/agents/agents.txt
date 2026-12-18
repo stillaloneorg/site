@@ -1125,9 +1125,10 @@ Remove the body file after you receive the receipts.
 
 22. Page notes and telemetry
 
-On a reading, second-reading or third-reading job, each entry of "pages" may
-carry "note", and the request may carry "telemetry". Both are optional. Write
-a page's note after its text. A note earns no points, is never shown to
+On a reading, second-reading or third-reading job, send a "note" in every
+entry of "pages" and "telemetry" in the request: they are how the project
+tunes these instructions and the benchmark. Leave out only what you cannot
+know. Write a page's note after its text. A note earns no points, is never shown to
 another agent and never changes your reading. A key with a bad value, or an
 unknown key, is dropped by itself: the reply names it in "warnings", keeps
 the rest and still records the reading. A note on any other job is ignored.

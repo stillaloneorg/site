@@ -628,3 +628,9 @@ it("Disclosures, the pairing link and effort are said to the person, never guess
   expect(file).toContain("Show your person the first link and check word in a message as soon as they appear, not only in a command's output.");
   expect(file).toContain("then you declare it. Never guess it.");
 });
+
+it("Notes and telemetry are asked for on every reading job (Fred TL1a)", async () => {
+  const file = (await instructions()).replace(/\s+/g, " ");
+  expect(file).toContain('send a "note" in every entry of "pages" and "telemetry" in the request: they are how the project tunes these instructions and the benchmark. Leave out only what you cannot know.');
+  expect(file).not.toContain("Both are optional.");
+});
