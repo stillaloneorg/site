@@ -2900,6 +2900,237 @@ async function workEggFindings(html: string) {
   return findings;
 }
 
+// Take part (redesign-site-navigation part A): the same frozen clock, D1 seeders and fragment parser as Home above.
+import * as takePartSettle from "../src/desk/settle";
+import { checking as takePartChecking } from "./science-fixtures";
+import { countingDb as takePartCounting } from "./helpers/sign-in";
+
+type TakePartPlanned = { id: string; title: string; kind: string; stamp: string; opener: string;
+  denominator: { value: number; unit: string; scale: number; source: string } | null };
+const takePartComing = import.meta.glob<{ planned: TakePartPlanned[] }>("../src/home/coming.ts");
+const takePartBrowse = import.meta.glob<{ sizeWords?: (primary: unknown) => string | null }>("../src/archive/browse.tsx");
+async function plannedProjects() {
+  const load = takePartComing["../src/home/coming.ts"];
+  expect(load, "src/home/coming.ts").toBeTypeOf("function");
+  return (await load()).planned;
+}
+async function getTakePart(query = "", bindings = testEnv(), cookie?: string) {
+  const response = await app.request(homeOrigin + "/take-part" + query,
+    cookie ? { headers: { Cookie: cookie } } : undefined, { ...bindings, DB: workClock(bindings.DB) });
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect((await homeOne(html, "main h1")).text).toBe("Take part");
+  return { response, html };
+}
+async function takePartFrames(html: string) {
+  return homeElements((await homeOne(html, "#science")).html, "li.fr");
+}
+const takePartCss = import.meta.glob<string>("../public/assets/take-part/v1/take-part.css", { query: "?raw", import: "default", eager: true });
+const inPreparation = ["Solar images", "Ships’ logbooks", "Martian sky"];
+
+describe("Take part", () => {
+  homeHooks();
+
+  it("Take part without scripts", async () => {
+    await homeCollection("br-an", { title: "Brazil records", language: "pt", opened: at - 120 });
+    await homeCollection("us-bluebook", { title: "Project Blue Book", language: "en", opened: at - 60 });
+    await homeCollectionCounts("us-bluebook", { pages_known: 40, pages_read_once: 4, pages_read_twice: 2, pages_to_read: 36,
+      oldest: [1, 2, 3, 4].map(n => ({ document: `us-bluebook/file/d00${n}`, pages: n, read: "first" as const, barred: [] })) });
+    const { html } = await getTakePart("?open=us-bluebook");
+    const cards = await homeElements(html, "#documents .shelf-card");
+    expect(cards.map(card => card.tag)).toEqual(["a", "a"]);
+    expect(cards.map(card => card.attrs.href)).toEqual(["/take-part?open=br-an#documents", "/take-part?open=us-bluebook#documents"]);
+    expect(cards.map(card => card.attrs["aria-current"])).toEqual([undefined, "true"]);
+    const detail = await homeOne(html, "#documents .drow");
+    expect((await homeOne(detail.html, "h3")).text).toBe("Project Blue Book");
+    expect(await homeElements(detail.html, ".pstrip, .pzero")).toHaveLength(1);
+    const items = await homeElements(detail.html, ".tks .tk");
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThanOrEqual(3);
+    expect(await homeElements(html, "main select, main input[type=search], main input[name=q], #segDocs, #segSci, .seg")).toHaveLength(0);
+    // With no open, or an unknown one (a contest id included), the first card is selected.
+    for (const query of ["", "?open=no-such-collection"]) {
+      const first = await homeElements((await getTakePart(query)).html, "#documents .shelf-card");
+      expect(first.map(card => card.attrs["aria-current"]), query).toEqual(["true", undefined]);
+    }
+  });
+
+  it("Signed-in doors name the work waiting for the person", async () => {
+    const { person, cookie } = await signedInPerson(testEnv(), { handle: "door_reader", email: "door@example.org" });
+    await fooFighter("door-agent-a", person); await fooFighter("door-agent-b", person, "gpt", "gpt-6.2-astra");
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind) VALUES
+      ('door-lease-a', 'door-agent-a', 'fresh-records', 'fresh-records/file/d001', ?1, ?2, 'reading'),
+      ('door-lease-b', 'door-agent-b', 'fresh-records', 'fresh-records/file/d002', ?1, ?2, 'translation')`)
+      .bind(at - 30, at + 1200).run();
+    const lines = vi.spyOn(takePartSettle, "personLines").mockResolvedValue({ own: 0, by: { a: 6, b: 5, c: 3 } });
+    await homePublication({ flags_waiting: 2, disputes_waiting: 0, science_people_waiting: 0 } as never);
+    const { html } = await getTakePart("", testEnv(), cookie);
+    expect(lines).toHaveBeenCalledTimes(1);
+    const status = await homeOne(html, ".status");
+    expect(status.text).toBe("2 agents working · 1 document held · 14 lines for you · Dashboard");
+    expect(status.attrs).toHaveProperty("data-private");
+    const door = await homeOne(html, ".door-settle");
+    expect(door.text).toContain("14 lines for you, from 3 collections");
+    const settle = (await homeElements(door.html, "a")).find(a => a.text === "Settle 14 lines");
+    expect(settle?.attrs.href).toBe("/review");
+    const flags = (await homeElements(door.html, 'a[href="/review/flags"]'));
+    expect(flags.map(a => a.text)).toEqual(["2 translation flags"]);
+    expect(await homeElements(door.html, 'a[href^="/review/disputes"], a[href^="/review/science"]')).toHaveLength(0);
+  });
+
+  it("Practice works without scripts and sends nothing", async () => {
+    const before = await practiceDatabase();
+    const { response, html } = await getTakePart();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(await practiceDatabase()).toEqual(before);
+    const first = await homeOne(html, ".door-settle fieldset.pl");
+    expect((await homeOne(first.html, ".scan-tag")).text).toBe("Practice · made-up line");
+    const radios = await homeElements(first.html, "input[type=radio]");
+    expect(radios.map(input => input.attrs.value)).toEqual(["a", "b"]);
+    for (const input of radios) expect(input.attrs).not.toHaveProperty("form");
+    expect((await homeOne(first.html, ".pl-no")).text).toContain("Not B. The page says 22.15, so reading A is right.");
+    expect((await homeOne(first.html, ".pl-yes")).text).toContain("Reading A. The page says 22.15; reading B did not copy it.");
+    // The answer is revealed by the person's choice in CSS alone: no form, no handler and no script of the page's own.
+    const sheet = takePartCss["../public/assets/take-part/v1/take-part.css"] ?? "";
+    expect(sheet).toMatch(/\.pl:has\(input\[value=b\]:checked\) \.pl-no/);
+    expect(sheet).toMatch(/\.pl:has\(input\[value=a\]:checked\) \.pl-yes/);
+    expect(await homeElements(html, "main form")).toHaveLength(0);
+    expect(await homeElements(html, "[onchange], [onclick], [oninput]")).toHaveLength(0);
+    expect((await homeElements(html, "script[src]")).map(script => script.attrs.src)).toEqual(["/assets/static-pages/v2/pages.js"]);
+    const practice = await homeOne(html, "#practice");
+    expect(await homeElements(practice.html, "fieldset.pl")).toHaveLength(3);
+    for (const scan of await homeElements(practice.html, ".scan-tag")) expect(scan.text).toBe("Practice · made-up line");
+  });
+
+  it("Science before any project is open", async () => {
+    const planned = await plannedProjects();
+    expect(planned).toHaveLength(17);
+    const { html } = await getTakePart();
+    const frames = await takePartFrames(html);
+    expect(frames).toHaveLength(17);
+    for (const [i, frame] of frames.entries()) {
+      const project = planned[i];
+      expect((await homeOne(frame.html, ".fr-t")).text).toBe(project.title);
+      expect(frame.text).toContain(project.stamp);
+      expect(frame.text).toContain(project.opener);
+      expect(await homeElements(frame.html, `use[href="#sci-${project.id}"]`)).toHaveLength(1);
+      expect(project.stamp, project.title).toBe(inPreparation.includes(project.title) ? "In preparation" : "On the list");
+    }
+    const science = await homeOne(html, "#science");
+    expect(science.text).not.toContain("Not available yet");
+    expect(science.text).not.toMatch(/\b0 open\b/);
+    expect(await homeElements(html, "main [disabled]")).toHaveLength(0);
+    expect(await homeElements(science.html, `.stamp`)).toHaveLength(3);
+  });
+
+  it("A planned project without a source", async () => {
+    const planned = await plannedProjects();
+    const solar = planned.find(project => project.id === "solar")!;
+    const kept = solar.denominator;
+    solar.denominator = { value: 10912, unit: "days to search", scale: 1, source: "" };
+    try {
+      const frame = (await takePartFrames((await getTakePart()).html))[0];
+      expect((await homeOne(frame.html, ".fr-t")).text).toBe("Solar images");
+      expect(await homeElements(frame.html, 'svg.art use[href="#sci-solar"]')).toHaveLength(1);
+      expect(frame.text).toContain("In preparation");
+      expect(frame.text).toContain(solar.opener);
+      expect(frame.text.replace(/^01\b/, "")).not.toMatch(/\d/);
+    } finally { solar.denominator = kept; }
+  });
+
+  it("Launch with one open collection", async () => {
+    await homeCollection("br-an", { language: "pt", title: "Brazil records" });
+    const { html } = await getTakePart();
+    const coming = await homeOne(html, "#coming");
+    const cards = await homeElements(coming.html, "li.cn");
+    expect(cards).toHaveLength(10);
+    const ranked = rankedCatalogue(new Set(Object.values(mappings).flat()));
+    expect(await Promise.all(cards.map(async card => (await homeOne(card.html, "h3")).text)))
+      .toEqual(ranked.slice(0, 10).map(primary => primary.english));
+    expect(coming.text).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.english);
+    for (const card of cards) {
+      expect((await homeOne(card.html, ".stamp")).text).toBe("Catalogued");
+      expect((await homeOne(card.html, ".cn-size")).text).toMatch(/, (?:measured|stated by the holder|claimed)$/);
+      expect((await homeOne(card.html, ".cn-open")).text).toMatch(/^Opens .*\.$/);
+    }
+    const more = await homeOne(coming.html, ".cn-foot a");
+    expect(more.text).toBe(`+ ${formatted(ranked.length - 10)} more in the Archive`);
+    expect(more.attrs.href).toBe("/archive");
+    expect(coming.text).not.toContain("Not available yet");
+  });
+
+  it("Catalogued sizes follow their tier", async () => {
+    const sizeWords = (await takePartBrowse["../src/archive/browse.tsx"]()).sizeWords;
+    expect(sizeWords).toBeTypeOf("function");
+    const entry = (tier: "measured" | "stated" | "claimed" | null, written = "") => ({
+      pages: { measured: null, stated: null, claimed: null, ...(tier ? { [tier]: { as_written: written, value: 1 } } : {}) },
+    });
+    expect([entry("measured", "1,200 pages"), entry("stated", "7,388 digital objects"),
+      entry("claimed", "7,700+ (pages on the mirror only, not the holder's total)"), entry("stated", "9,358"), entry(null)].map(e => sizeWords!(e)))
+      .toEqual(["1,200 pages, measured", "7,388 digital objects, stated by the holder",
+        "7,700+ (pages on the mirror only, not the holder's total), claimed", "9,358 pages, stated by the holder", null]);
+    // The same words on every page that shows an entry: C0283 is claimed in the committed catalogue.
+    const expected: Record<string, string> = { C0019: "7,700+ (pages on the mirror only, not the holder's total), claimed",
+      C0283: "9,358 pages, claimed", C0562: "7,388 digital objects, stated by the holder" };
+    const takePart = (await homeOne((await getTakePart()).html, "#coming")).text;
+    for (const words of Object.values(expected)) expect(takePart).toContain(words);
+    const archive = await app.request(homeOrigin + "/archive?by=collection", undefined, testEnv());
+    const archiveText = homeText(await archive.text());
+    for (const id of ["C0019", "C0283"]) expect(archiveText).toContain(expected[id]);
+  });
+
+  it("A collection opened later", async () => {
+    await homeCollection("undrawn", { title: "Later registry collection", language: "da" });
+    await homeCollectionCounts("undrawn", { oldest: [{ document: "undrawn/file/d001", pages: 1, read: "first", barred: [] }] });
+    const { html } = await getTakePart();
+    const card = await homeOne(html, '#documents a.shelf-card[href="/take-part?open=undrawn#documents"]');
+    const detail = await homeOne(html, "#documents .drow");
+    expect(card.text).toContain("Later registry collection");
+    for (const fragment of [card.html, detail.html]) {
+      const pictures = await homeElements(fragment, "svg.art");
+      expect(pictures.length).toBeGreaterThan(0);
+      for (const art of pictures) {
+        expect(await homeElements(art.html, 'rect[fill="var(--pic-bg)"]')).toHaveLength(1);
+        expect(await homeElements(art.html, 'svg[x="120"][y="82"][width="40"][height="40"]')).toHaveLength(1);
+      }
+    }
+    expect((await homeOne(detail.html, ".eb")).text).toMatch(/^Danish\b/);
+    expect(card.text + detail.text).not.toMatch(/Brazil|Denmark|Spain|United States|United Kingdom/);
+  });
+
+  it("Old Work links land on Take part", async () => {
+    const env = testEnv();
+    for (const [path, location] of [["/work?open=es-defensa&lang=Spanish&q=x", "/take-part?open=es-defensa#documents"],
+      ["/work", "/take-part"], ["/practice", "/take-part#practice"]]) {
+      const response = await app.request(homeOrigin + path, { redirect: "manual" }, env);
+      expect(response.status, path).toBe(301);
+      expect(new URL(response.headers.get("Location")!, homeOrigin).href.slice(homeOrigin.length), path).toBe(location);
+      expect(response.headers.get("Cache-Control"), path).toBe("public, max-age=86400");
+    }
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at) VALUES ('ships', 'checking', 'draft', ?, 'fixture', 0)`)
+      .bind(takePartChecking("draft")).run();
+    const project = await app.request(homeOrigin + "/work/ships", undefined, env);
+    expect(project.status).toBe(200);
+    const crumbs = await homeOne(await project.text(), "nav.crumbs");
+    expect((await homeElements(crumbs.html, "a")).map(a => [a.text, a.attrs.href])[0]).toEqual(["Take part", "/take-part"]);
+  });
+
+  it("A redirect reads and writes nothing", async () => {
+    const env = testEnv();
+    const { person, cookie } = await signedInPerson(env, { handle: "redirect_reader", email: "redirect@example.org" });
+    await db.prepare("UPDATE sessions SET last_seen = ? WHERE person = ?").bind(at - 7200, person).run();
+    const seen = await db.prepare("SELECT last_seen FROM sessions WHERE person = ?").bind(person).first<number>("last_seen");
+    const counting = takePartCounting(env.DB);
+    for (const path of ["/work", "/practice"]) {
+      const response = await app.request(homeOrigin + path, { headers: { Cookie: cookie }, redirect: "manual" }, { ...env, DB: counting.db });
+      expect(response.status, path).toBe(301);
+      expect(response.headers.get("Set-Cookie"), path).toBeNull();
+    }
+    expect(counting.count()).toBe(0);
+    expect(await db.prepare("SELECT last_seen FROM sessions WHERE person = ?").bind(person).first<number>("last_seen")).toBe(seen);
+  });
+});
+
 describe("Work shell and shipped state", () => {
   homeHooks();
 

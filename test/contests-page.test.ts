@@ -235,8 +235,8 @@ async function docsItem(html: string) {
   const found = (await pieces(html, "li")).filter(s => s.text.startsWith("Detector contests"));
   expect(found).toHaveLength(1); return found[0];
 }
-async function science(html: string, path: "/" | "/work") {
-  const found = await pieces(html, path === "/" ? "#shelfSci" : "#colSci"); expect(found).toHaveLength(1); return found[0];
+async function science(html: string, path: "/" | "/take-part") {
+  const found = await pieces(html, path === "/" ? "#shelfSci" : "#science"); expect(found).toHaveLength(1); return found[0];
 }
 
 async function practice(status: NonNullable<Entry["revisions"][number]["practice"]>["status"], score: number | null = null, reason: string | null = null) {
@@ -1034,7 +1034,8 @@ describe("3.8 Candidates for checking", () => {
     await seed(); await project("open", "checking", "invented-checking"); await saveBatch({ destination: "invented-checking" });
     const checking = await section(await page(), "Candidates for checking");
     const href = await link(checking.html, "View checking project"); expect(new URL(href, origin).origin).toBe(origin);
-    expect(href).toContain("invented-checking");
+    expect(href).toBe("/work/invented-checking");
+    const crumbs = await pieces(await page(), "nav.crumbs a"); expect(crumbs.map(a => [a.text, a.attrs.href])[0]).toEqual(["Take part", "/take-part"]);
   });
   // mutation: coerce a failed delivery read into No run on real data yet.
   it("A failed hand-off read shows a local gap and leaves the round usable", async () => {
@@ -1089,29 +1090,29 @@ describe("3.9 Privacy on pages and charts", () => {
   });
 });
 
-describe("3.10 Home Work Docs gallery and page safeguards", () => {
+describe("3.10 Home Take part Docs gallery and page safeguards", () => {
   // mutation: replace the zero-contest Home Science frame with a fabricated open card.
   it("Home with zero contests shows the science projects in preparation", async () => {
     const block = await science(await page("/"), "/");
-    expect(spoken(block.html)).toMatch(/^Science In preparation Solar images .* In preparation Ships' logbooks .* In preparation Detector contests .* Not available yet$/);
+    expect(spoken(block.html)).toMatch(/^Science In preparation Solar images .* In preparation Ships’ logbooks .* In preparation Martian sky .* Not available yet$/);
     expect(block.html).not.toContain("/contests/");
   });
-  // mutation: keep "Not available yet" and a count-free switch after a successful empty read.
-  it("Work with zero contests shows the projects in preparation and counts 0", async () => {
-    const html = await page("/work"), block = await science(html, "/work");
-    expect(spoken((await pieces(block.html, "#bandSci"))[0].html)).toMatch(/^In preparation Solar images .* In preparation Ships' logbooks .* In preparation Detector contests .*\.$/);
-    // No totals are published, so the page does not claim that no science project is open.
-    expect(block.text).not.toContain("No science project is open yet.");
-    expect((await pieces(html, "#segSci"))[0].text).toBe("Science 0 open"); expect(block.html).not.toContain("/contests/");
-    // The switch is phone-only; the column itself carries the count on a desktop.
-    expect((await pieces(block.html, ".th .sub"))[0].text).toBe("0 open");
+  // mutation: show a contest card, "Not available yet" or a bare "0 open" before any contest project exists.
+  it("No contest project yet", async () => {
+    const html = await page("/take-part"), block = await science(html, "/take-part");
+    const frames = await pieces(block.html, "li.fr");
+    expect(frames).toHaveLength(17);
+    for (const frame of frames) expect(frame.text).toMatch(/(?:In preparation|On the list) .*Opens with /);
+    expect(block.html).not.toContain("/contests/"); expect(await pieces(block.html, "li.br")).toHaveLength(0);
+    expect(block.text).not.toContain("Not available yet"); expect(block.text).not.toMatch(/\b0 open\b/);
   });
-  // mutation: decide the no-open message from contests.length, so a paused contest hides it and the column's count.
-  it("Work with only a paused contest says none is open, counts 0 and keeps the paused row", async () => {
-    await seed("open", "paused"); const html = await page("/work"), block = await science(html, "/work");
-    expect((await pieces(block.html, "#bandSci"))[0].text).toContain("No detector contests are open yet.");
-    expect((await pieces(block.html, ".th .sub"))[0].text).toBe("0 open");
-    expect((await pieces(block.html, "#bdSci"))[0].text).toContain(title);
+  // mutation: decide the no-open message from contests.length, so a paused contest hides it.
+  it("No contest open", async () => {
+    await seed("open", "paused"); const html = await page("/take-part"), block = await science(html, "/take-part");
+    expect(block.text).toContain("No detector contests are open yet.");
+    expect(block.text.indexOf("No detector contests are open yet.")).toBeLessThan(block.text.indexOf("Solar images"));
+    expect((await pieces(block.html, "li.br"))[0].text).toContain(title);
+    expect(await pieces(block.html, "li.fr")).toHaveLength(17);
   });
   // mutation: leave Home's contest slots unavailable after an open contest is mirrored.
   it("Home shows one open contest from the mirror without claiming any sky checks", async () => {
@@ -1121,13 +1122,12 @@ describe("3.10 Home Work Docs gallery and page safeguards", () => {
     expect((await section(html, "Where the work is")).text).toContain(title);
     const sky = (await pieces(html, ".ticket")).find(t => t.text.includes("Next sky job")); expect(sky!.text).toContain("Not available yet");
   });
-  // mutation: keep an open mirrored contest out of Work's Science column and expanded row.
-  it("Work's open contest shows the count rules close and page-first entry action", async () => {
-    await seed(); await observe(); const html = await page(`/work?open=${projectId}`), block = await science(html, "/work");
+  // mutation: keep an open mirrored contest out of Take part's Science section and expanded row.
+  it("Take part's open contest shows the count rules close and page-first entry action", async () => {
+    await seed(); await observe(); const html = await page(`/take-part?open=${projectId}`), block = await science(html, "/take-part");
     for (const words of [title, "Detector contest", "Open for entries", "1 entry", "How a round works",
       "Programs are scored on a fresh hidden set made after entries close.", "Standings · top three detectors", "No official scores yet."]) expect(block.text).toContain(words);
     expect(block.text).toMatch(/Closes .*6 December 2026,? 23:59 UTC/); expect(await link(block.html, "Enter the contest")).toBe(url);
-    expect((await pieces(html, "#segSci"))[0].text).toContain("1");
   });
   // mutation: pass a null Home document ticket whenever a contest strip read fails.
   it("A partial Home round failure leaves the document and checking frames unchanged", async () => {
@@ -1143,19 +1143,19 @@ describe("3.10 Home Work Docs gallery and page safeguards", () => {
     expect(block.text).not.toMatch(/\b0 entries\b/);
     expect((await pieces(html, ".ticket")).map(t => t.text)).toEqual((await pieces(healthy, ".ticket")).map(t => t.text));
   });
-  // mutation: substitute zero entries when Work cannot read the round.
-  it("A partial Work round failure leaves documents usable and a local Science gap", async () => {
-    await seed(); const healthy = await page("/work"), fail = failedDb(/\b(?:FROM|JOIN)\s+contest_rounds\b/i);
-    const html = await page("/work", { ...testEnv(), DB: fail.db }); expect(fail.count()).toBeGreaterThan(0);
-    const block = await science(html, "/work"); expect(block.text).toContain("Round information is unavailable."); expect(block.text).toContain("—");
+  // mutation: substitute zero entries when Take part cannot read the round.
+  it("A partial Take part round failure leaves documents usable and a local Science gap", async () => {
+    await seed(); const healthy = await page("/take-part"), fail = failedDb(/\b(?:FROM|JOIN)\s+contest_rounds\b/i);
+    const html = await page("/take-part", { ...testEnv(), DB: fail.db }); expect(fail.count()).toBeGreaterThan(0);
+    const block = await science(html, "/take-part"); expect(block.text).toContain("Round information is unavailable."); expect(block.text).toContain("—");
     expect(block.text).not.toMatch(/\b0 entries\b/);
-    expect((await pieces(html, "#colDocs"))[0].text).toBe((await pieces(healthy, "#colDocs"))[0].text);
+    expect((await pieces(html, "#documents"))[0].text).toBe((await pieces(healthy, "#documents"))[0].text);
   });
   // mutation: silently cut off a tie crossing the top-three preview boundary.
-  it("A third-place tie keeps one preview row and links all tied programs", async () => {
+  it("Tie across third place", async () => {
     await seed("scored"); const value = round("scored"); value.results[1].official.score = 1;
     value.standings!.ranked[1].score = 1; value.standings!.ranked[2].place = 3; await fourth(value, 0, 3); await saveRound(value);
-    const html = await page(`/work?open=${projectId}`), block = await science(html, "/work");
+    const html = await page(`/take-part?open=${projectId}`), block = await science(html, "/take-part");
     expect(block.text).toContain("More programs share this place"); const href = await link(block.html, "More programs share this place");
     expect(href).toContain(url); expect(block.text).toContain("See all standings");
     const table = (await pieces(block.html, "table")).find(t => t.text.includes("PR author")); expect(table).toBeDefined();
@@ -1168,11 +1168,11 @@ describe("3.10 Home Work Docs gallery and page safeguards", () => {
     await seed("announced"); const block = await science(await page("/"), "/");
     expect(block.text).toContain("Practice open"); expect(block.text).toContain("Coming in a few days"); expect(block.text).not.toContain("Closes");
   });
-  // mutation: omit announced contests from Work's open count or use a dated close.
-  it("Work counts announced practice as open and shows Coming in a few days", async () => {
-    await seed("announced"); const html = await page(`/work?open=${projectId}`), block = await science(html, "/work");
+  // mutation: omit announced contests from Take part or use a dated close.
+  it("Take part counts announced practice as open and shows Coming in a few days", async () => {
+    await seed("announced"); const html = await page(`/take-part?open=${projectId}`), block = await science(html, "/take-part");
     expect(block.text).toContain("Practice open"); expect(block.text).toContain("Coming in a few days"); expect(block.text).not.toContain("Closes");
-    expect((await pieces(html, "#segSci"))[0].text).toContain("1"); expect(await link(block.html, "Enter the contest")).toBe(url);
+    expect(block.text).not.toContain("No detector contests are open yet."); expect(await link(block.html, "Enter the contest")).toBe(url);
   });
   // mutation: keep the old human-only checking sentence in planned Docs.
   it("Docs state A uses the approved agent-first checking sentence", async () => {
@@ -1182,26 +1182,26 @@ describe("3.10 Home Work Docs gallery and page safeguards", () => {
     expect(item.text).not.toContain("Candidates will await human checking.");
   });
   // mutation: keep the planned Docs state once dated contest intake opens.
-  it("Docs state B explains pull requests practice and weekly standings", async () => {
+  it("First contest opens", async () => {
     await seed(); const item = await docsItem(await page("/docs"));
     expect(item.text).toContain("Submit a detector program by pull request. The kit explains how to prepare the file. Practice scores are separate from weekly standings.");
-    expect(await link(item.html, "Find a contest on Work")).toContain("/work");
+    expect(await link(item.html, "Find a contest on Take part")).toBe("/take-part#science");
   });
   // mutation: treat announced practice as planned rather than available in Docs.
   it("Docs state B also applies while round one is announced", async () => {
     await seed("announced"); const item = await docsItem(await page("/docs"));
-    expect(item.text).toContain("Submit a detector program by pull request."); await link(item.html, "Find a contest on Work"); expect(item.text).not.toContain("Planned");
+    expect(item.text).toContain("Submit a detector program by pull request."); await link(item.html, "Find a contest on Take part"); expect(item.text).not.toContain("Planned");
   });
   // mutation: advertise entry in Docs while every known contest is paused.
   it("Docs state C says that no contest is taking entries", async () => {
     await seed("open", "paused"); const item = await docsItem(await page("/docs"));
-    expect(item.text).toContain("No contest is taking entries now."); expect(await link(item.html, "View contests on Work")).toContain("/work");
+    expect(item.text).toContain("No contest is taking entries now."); expect(await link(item.html, "View contests on Take part")).toBe("/take-part#science");
   });
   // mutation: replace an unavailable Docs opening read with the no-intake sentence.
-  it("Docs state D reports a failed read and keeps View Work", async () => {
+  it("Docs state D reports a failed read and keeps View Take part", async () => {
     await seed(); const fail = failedDb(/\b(?:FROM|JOIN)\s+contest_rounds\b/i), html = await page("/docs", { ...testEnv(), DB: fail.db });
     expect(fail.count()).toBeGreaterThan(0); const item = await docsItem(html); expect(item.text).toContain("Contest openings could not be read.");
-    expect(item.text).not.toContain("No contest is taking entries now."); await link(item.html, "View Work");
+    expect(item.text).not.toContain("No contest is taking entries now."); expect(await link(item.html, "View Take part")).toBe("/take-part#science");
   });
   // mutation: fetch GitHub on each contest view instead of using the D1 mirror.
   it("Page and chart views use D1 alone and make no outbound fetch", async () => {
