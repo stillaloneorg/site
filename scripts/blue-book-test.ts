@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -22,7 +22,9 @@ test("Four checked copies preserve dimensions, types, digests and catalogue posi
   const images = [{ key: firstKey, body: jpeg }, { key: "597821/100/2-gray.JP2", body: grayJp2 },
     { key: "595175/100/3-rgb.jp2", body: rgbJp2 }, { key: "597821/100/4-large.JPEG", body: large }];
   f.inputs(images);
-  success(await f.invoke());
+  const result = await f.invoke();
+  success(result);
+  assert.match(result.stdout, /^Pages done: JPEG=2 JPEG 2000=2$/m);
   assert.equal(f.objects.size, 16);
   const saved = f.saved().sort((a, b) => a.position - b.position);
   for (const [i, image] of images.entries()) {
@@ -102,6 +104,61 @@ test("Sister-series TIFF pages are read from --originals-dir, checked against th
   assert.equal(absent.code, 1);
   assert.match(absent.stderr, /--originals-dir must be an existing folder/);
   assert.equal(existsSync(f.marker), false);
+});
+
+// Mutation: refuse the earlier record's pages as unknown, redo or read a recorded page, move an earlier position,
+// or decode a JPEG with the TIFF page-count check.
+test("A combined catalogue keeps the earlier copies record and copies only the new local TIFF pages", async t => {
+  const f = await blueBookFixture(t);
+  const tiff = await sharp({ create: { width: 16, height: 12, channels: 3, background: "#808080" } }).tiff().toBuffer();
+  f.inputs([{ key: firstKey, body: jpeg }]);
+  success(await f.invoke());
+  const before = f.recordText();
+  assert.equal(f.saved().length, 1);
+  const sister = [{ key: "23857158/101/1-page.tif", body: tiff }, { key: "23857159/102/1-page.tiff", body: tiff }];
+  f.inputs([{ key: firstKey, body: jpeg }, ...sister]);
+  f.originals.clear();
+  f.requests.length = 0; f.originalRequests.length = 0;
+  const folder = join(f.dir, "originals");
+  for (const image of sister) {
+    mkdirSync(dirname(join(folder, image.key)), { recursive: true });
+    writeFileSync(join(folder, image.key), image.body);
+  }
+  const result = await f.invoke([...f.args, "--only", "101", "--only", "102", "--originals-dir", folder]);
+  success(result);
+  assert.match(result.stdout, /^Pages done: JPEG=1 JPEG 2000=0 TIFF=2$/m);
+  assert.ok(f.recordText().startsWith(before));
+  assert.deepEqual(f.saved().map(row => [row.key, row.record, row.position]).sort(),
+    [["23857158/101/1-page.tif", "101", 1], ["23857159/102/1-page.tiff", "102", 1], [firstKey, "100", 1]]);
+  assert.equal(puts(f).length, 8);
+  assert.equal(puts(f).some(r => r.includes("/us-bluebook/100/")), false);
+  assert.deepEqual(f.originalRequests, []);
+});
+
+// Mutation: read a file through a symlink that leaves --originals-dir, or refuse a symlink that stays inside it.
+test("A symlink out of --originals-dir is refused before its file is read", async t => {
+  const f = await blueBookFixture(t);
+  const tiff = await sharp({ create: { width: 16, height: 12, channels: 3, background: "#808080" } }).tiff().toBuffer();
+  const images = [{ key: "23857158/100/1-inside.tif", body: tiff }, { key: "23857158/100/2-file.tif", body: tiff },
+    { key: "23857159/100/3-folder.tif", body: tiff }];
+  f.inputs(images);
+  f.originals.clear();
+  const folder = join(f.dir, "originals"), outside = join(f.dir, "outside");
+  mkdirSync(join(folder, "23857158", "100"), { recursive: true });
+  mkdirSync(join(outside, "100"), { recursive: true });
+  writeFileSync(join(folder, "kept.tif"), tiff);
+  writeFileSync(join(outside, "page.tif"), tiff);
+  writeFileSync(join(outside, "100", "3-folder.tif"), tiff);
+  symlinkSync(join(folder, "kept.tif"), join(folder, images[0].key));
+  symlinkSync(join(outside, "page.tif"), join(folder, images[1].key));
+  mkdirSync(join(folder, "23857159"));
+  symlinkSync(join(outside, "100"), join(folder, "23857159", "100"));
+  const result = await f.invoke([...f.args, "--originals-dir", folder]);
+  assert.equal(result.code, 1, result.stderr);
+  assert.deepEqual(f.saved().map(row => row.key), ["23857158/100/1-inside.tif"]);
+  assert.match(result.stdout, /refused 23857158\/100\/2-file.tif: The original resolves outside --originals-dir/);
+  assert.match(result.stdout, /refused 23857159\/100\/3-folder.tif: The original resolves outside --originals-dir/);
+  assert.equal(puts(f).length, 4);
 });
 
 // Mutation: skip the full/read/page/small dimension checks, aspect check or F pixel check.

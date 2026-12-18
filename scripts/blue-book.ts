@@ -1,10 +1,10 @@
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { parseArgs, promisify } from "node:util";
 
 export const ACCOUNT_ID = "bce2723632624f142068cc982049c38c";
@@ -111,10 +111,11 @@ export function copiesArguments(args: string[]) {
   if (values.project !== "us-bluebook") fail("--copies requires --project us-bluebook");
   if (!values.pages || !values.originals) fail("--copies needs --pages and --originals");
   if (values.parallel !== undefined && !/^([1-9]|1[0-6])$/.test(values.parallel)) fail("--parallel must be a whole number from 1 to 16");
-  const originalsDir = values["originals-dir"];
+  // The root is resolved once; each page's file is resolved again and must stay inside it.
+  let originalsDir = values["originals-dir"];
   if (originalsDir !== undefined) {
     let folder = false;
-    try { folder = originalsDir !== "" && statSync(originalsDir).isDirectory(); } catch {}
+    try { folder = originalsDir !== "" && statSync(originalsDir).isDirectory(); originalsDir = realpathSync(originalsDir); } catch { folder = false; }
     if (!folder) fail("--originals-dir must be an existing folder");
   }
   return { env: values.env as Environment, pages: values.pages, originals: values.originals, originalsDir, missing: values.missing, only: values.only ?? [],
@@ -241,13 +242,17 @@ export async function encodeCopies(pixels: Pixels): Promise<CopyBodies> {
     small: await image().flatten({ background: "#ffffff" }).resize({ width: 240 }).jpeg({ quality: 80 }).toBuffer(),
   };
 }
-export async function makeCheckedCopies(source: Buffer, encoder = encodeCopies) {
+export async function makeCheckedCopies(source: Buffer, encoder = encodeCopies, format?: Format) {
   const sharp = imageDecoder();
-  let pixels: Pixels, pages: number | undefined;
-  try { pages = (await sharp(source).metadata()).pages; pixels = await sharp(source).raw().toBuffer({ resolveWithObject: true }); }
+  // One key is one page: sharp would silently decode only the first page of a multi-page TIFF.
+  if (format === "tiff") {
+    let pages: number | undefined;
+    try { pages = (await sharp(source).metadata()).pages; } catch { fail("Could not decode the original."); }
+    if (pages !== undefined && pages > 1) fail(`The original holds ${pages} pages; a key must hold one page.`);
+  }
+  let pixels: Pixels;
+  try { pixels = await sharp(source).raw().toBuffer({ resolveWithObject: true }); }
   catch { fail("Could not decode the original."); }
-  // One key is one page: sharp would silently decode only the first page of a multi-page file.
-  if (pages !== undefined && pages > 1) fail(`The original holds ${pages} pages; a key must hold one page.`);
   const { width, height, channels } = pixels.info;
   let bodies: CopyBodies;
   try { bodies = await encoder(pixels); } catch { fail("Could not encode the copies."); }
@@ -278,7 +283,11 @@ export async function makeCheckedCopies(source: Buffer, encoder = encodeCopies) 
 }
 async function readOriginal(page: Page, client: Client | undefined, endpoint: string, originalsDir: string | undefined) {
   if (originalsDir !== undefined) {
-    try { return await readFile(join(originalsDir, page.key)); } catch { fail("Could not read the original from --originals-dir"); }
+    let file: string;
+    try { file = await realpath(join(originalsDir, page.key)); } catch { fail("Could not read the original from --originals-dir"); }
+    const inside = relative(originalsDir, file);
+    if (!inside || inside.startsWith("..") || isAbsolute(inside)) fail("The original resolves outside --originals-dir");
+    try { return await readFile(file); } catch { fail("Could not read the original from --originals-dir"); }
   }
   const url = `${endpoint}/stillalone-bluebook-originals/${page.key.split("/").map(encodeURIComponent).join("/")}`;
   const response = await safeFetch(client!.fetch.bind(client), url, { method: "GET", redirect: "error" });
@@ -288,7 +297,7 @@ async function readOriginal(page: Page, client: Client | undefined, endpoint: st
 async function preparePage(page: Page, original: Original, client: Client | undefined, endpoint: string, originalsDir?: string) {
   const source = await readOriginal(page, client, endpoint, originalsDir);
   if (sha256(source) !== original.sha256) fail("The original differs from the fetch record.");
-  if (page.format !== "jp2") return makeCheckedCopies(source);
+  if (page.format !== "jp2") return makeCheckedCopies(source, encodeCopies, page.format);
   const dir = mkdtempSync(join(tmpdir(), "blue-book-page-"));
   try {
     const input = join(dir, "original.jp2"), output = join(dir, "original.tif");
@@ -350,7 +359,8 @@ export async function runCopies(args: string[]) {
   function send(event: Event) { queue.push(event); wake?.(); wake = undefined; }
   function report() {
     console.log(`Projected storage: ${storageWords(projectStorage(counts, means, admitted).bytes)}`);
-    console.log(`Pages done: JPEG=${done.jpeg.count} JPEG 2000=${done.jp2.count} TIFF=${done.tiff.count}`);
+    // The TIFF counter shows only when the catalogue has TIFF pages, so a Blue Book-only run prints as before.
+    console.log(`Pages done: JPEG=${done.jpeg.count} JPEG 2000=${done.jp2.count}` + (counts.tiff ? ` TIFF=${done.tiff.count}` : ""));
     console.log("GB stored: " + kinds.map(kind => `${kind}=${(formats.reduce((sum, format) => sum + done[format].bytes[kind], 0) / 10 ** 9).toFixed(6)}`).join(" "));
   }
   async function worker() {
