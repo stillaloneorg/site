@@ -27,10 +27,10 @@
 
 ## 3. Measurement before part A (D-13)
 
-- [ ] 3.1 Seed a local D1 at full size as D-13 lists, and the separate worst-case seed of 10,000 own lines ahead of fewer than 100 offerable ones, in the local D1 runtime that reports each query's rows
-- [ ] 3.2 The pill's statement: query plan, rows read and latency for a person with no agent, with 300 own lines and with 10,000
-- [ ] 3.3 The Archive filtered list, its count and the search with filters: query plan, rows read and latency on a rare value, an empty result, a combined filter, page 50 and with `q`
-- [ ] 3.4 Record the numbers in `docs/settle-queue-cost.md` and `docs/archive-pages-cost.md`. Below the targets, go on. Above, report the smallest fix and wait for Fred's decision.
+- [x] 3.1 Seed a local D1 at full size as D-13 lists, and the separate worst-case seed of 10,000 own lines ahead of fewer than 100 offerable ones, in the local D1 runtime that reports each query's rows
+- [x] 3.2 The pill's statement: query plan, rows read and latency for a person with no agent, with 300 own lines and with 10,000
+- [x] 3.3 The Archive filtered list, its count and the search with filters: query plan, rows read and latency on a rare value, an empty result, a combined filter, page 50 and with `q`
+- [x] 3.4 Record the numbers in `docs/settle-queue-cost.md` and `docs/archive-pages-cost.md`. Below the targets, go on. Above, report the smallest fix and wait for Fred's decision. Result: the pill misses (50,996 rows, 14 ms for 10,000 own lines; fix proposed: Home and Take part only); Archive stands (at most 129,747 rows, 54 ms).
 
 ## 4. Part A: Take part (`/take-part`, 301 from `/work` and `/practice`)
 

@@ -107,6 +107,28 @@ Month at 128,733 pages, with the review's traffic (1,000 Browse views, 500 resul
 
 Before the fix round the same traffic read about 36 billion rows a month on the Archive alone (the review's figure). The jobs not listed (registry sync, leases, publication) are unchanged by this change.
 
+## Filtered lists at 63,703 copies (`redesign-site-navigation` D-13)
+
+**Method.** The `base` seed of `scripts/measure/navigation.ts` (see "The header's pill at full size" in `docs/settle-queue-cost.md`): 63,703 current ready copies, revision 1, with description columns spread over 21 sighting countries (one bad code), 51 states, 86 years (10% undated), 40 named cases plus one with a single document, and the conclusions; 637,030 passages, ten a copy, with `object` in 4 of 10. `src/discovery/membership.ts` does not exist yet, so the script writes D-11's place, year and case fragments itself, and adds them to `currentPublicCopy` (read from `src/discovery/fields.ts`) for the list (newest first, 50 a page) and its count, and to `searchArchive`'s statement for `q`. Rows are `meta.rows_read`; ms the median of 5 `meta.duration`, then the wall time through the platform proxy, summed over the request's statements (the Worker runs them in parallel) [measured 2026-12-18, Apple M1 under other load].
+
+Plans: list and count `SEARCH c USING INDEX copies_ready`, then per copy the revision probe (`copies` primary key), `units_held` and the `projects` primary key; with `q`, `passages` MATCH with the rowid floor, then `copies` by primary key and the same probes.
+
+| Request | Rows read | SQL ms (wall) |
+| --- | ---: | ---: |
+| `browse_pages` read (216 rows), in every request below | 216 | 0 (7) |
+| Rare (`place=uy`, one document): list + count | 127,626 | 41 (65) |
+| Empty (`year=1939`) | 127,622 | 38 (59) |
+| Combined (`place=us-ar&year=1953&case=Case 03`, 64 documents) | 113,568 | 35 (56) |
+| Common (`place=us`, 27,530 documents), page 1 | 119,181 | 47 (88) |
+| Common, page 50 | 129,747 | 39 (61) |
+| Rare case (one document) | 127,626 | 54 (87) |
+| `q` + rare: hits + the window count | 79,998 | 29 (44) |
+| `q` + empty | 79,998 | 25 (42) |
+| `q` + combined: hits + window count + 5 copies | 80,033 | 25 (52) |
+| `q` + common (page 50 slices the same hits in memory) | 32,706 | 14 (47) |
+
+**Verdict: design stands.** The worst filtered request reads 129,747 rows and 54 ms of SQL against D-11's 500,000 rows and 100 ms. Without `q` the list and the count read each current copy about once (no index on the description columns), so both grow with the copies: about 2 rows a copy per request. Production took 2 to 4 times this Mac's time in `add-running-totals`; at that ratio the slowest request would pass 100 ms, so the time is owed on staging. Rows carry over.
+
 ## Owed on staging (task 8.2)
 
 - Lighthouse mobile, INP and bytes on staging for Browse, results, Collection, File and Document, and for Review's line page with the page copy (local figures above).
