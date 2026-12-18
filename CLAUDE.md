@@ -164,6 +164,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Discoverability reads, writes and cost | `docs/discoverability-cost.md` |
 | Remote database reset (staging only) | `scripts/reset-db.sh` |
 | D1 measurement and cost projection | `docs/d1-size-and-cost.md` |
+| Navigation reads at full size (D-13 of `redesign-site-navigation`, local D1 only) | `node scripts/measure/navigation.ts <seed\|run> <base\|worst>` (`scripts/measure/navigation.ts`); results in `docs/settle-queue-cost.md` and `docs/archive-pages-cost.md` |
 | Project registry validator, GitHub reader and sync | `src/registry/` (`validate.ts`, `github.ts`, `sync.ts`) |
 | `GITHUB_APP_KEY` type declaration | `src/registry/env.d.ts` |
 | Registry migration | `migrations/0002_registry.sql` |
