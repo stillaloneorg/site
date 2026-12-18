@@ -245,7 +245,9 @@ export async function encodeCopies(pixels: Pixels): Promise<CopyBodies> {
 export async function makeCheckedCopies(source: Buffer, encoder = encodeCopies, format?: Format) {
   const sharp = imageDecoder();
   // One key is one page: sharp would silently decode only the first page of a multi-page TIFF.
-  if (format === "tiff") {
+  // The bytes decide, not the extension, so a TIFF under another extension is checked too.
+  const head = source.subarray(0, 4).toString("hex");
+  if (format === "tiff" || ["49492a00", "4d4d002a", "49492b00", "4d4d002b"].includes(head)) {
     let pages: number | undefined;
     try { pages = (await sharp(source).metadata()).pages; } catch { fail("Could not decode the original."); }
     if (pages !== undefined && pages > 1) fail(`The original holds ${pages} pages; a key must hold one page.`);

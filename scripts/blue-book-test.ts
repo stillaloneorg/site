@@ -68,7 +68,7 @@ test("Changed and undecodable originals are refused by key without uploads", asy
 });
 
 // Mutation: drop a sister-series key, decode TIFF as JPEG 2000, read --originals-dir pages from R2 or its credential,
-// skip the local SHA-256 check, or decode only the first page of a multi-page TIFF.
+// skip the local SHA-256 check, or decode only the first page of a multi-page TIFF, even under a .jpg key.
 test("Sister-series TIFF pages are read from --originals-dir, checked against the manifest and never touch the originals bucket", async t => {
   const f = await blueBookFixture(t);
   const tiff = await sharp({ create: { width: 16, height: 12, channels: 3, background: "#808080" } }).tiff({ compression: "lzw" }).toBuffer();
@@ -78,7 +78,7 @@ test("Sister-series TIFF pages are read from --originals-dir, checked against th
   assert.equal((await sharp(twoPages).metadata()).pages, 2);
   const images = [{ key: "23857158/100/1-page.tif", body: tiff }, { key: "23857159/100/2-page.TIFF", body: tiff },
     { key: "23857158/100/3-changed.tif", body: tiff }, { key: "23857158/100/4-absent.tif", body: tiff },
-    { key: "23857159/100/5-two-pages.tiff", body: twoPages }];
+    { key: "23857159/100/5-two-pages.tiff", body: twoPages }, { key: "23857159/100/6-disguised.jpg", body: twoPages }];
   f.inputs(images);
   f.originals.clear();
   const folder = join(f.dir, "originals");
@@ -92,6 +92,7 @@ test("Sister-series TIFF pages are read from --originals-dir, checked against th
   assert.match(result.stdout, /refused 23857158\/100\/3-changed.tif: The original differs from the fetch record\./);
   assert.match(result.stdout, /refused 23857158\/100\/4-absent.tif: Could not read the original from --originals-dir/);
   assert.match(result.stdout, /refused 23857159\/100\/5-two-pages.tiff: The original holds 2 pages; a key must hold one page\./);
+  assert.match(result.stdout, /refused 23857159\/100\/6-disguised.jpg: The original holds 2 pages; a key must hold one page\./);
   assert.deepEqual(f.originalRequests, []);
   assert.doesNotMatch(readFileSync(f.marker, "utf8"), /bluebook-originals/);
   const saved = f.saved().sort((a, b) => a.position - b.position);
