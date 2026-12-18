@@ -14,7 +14,7 @@ import { buildBoards, leader, readBoards, type Entry } from "../rankings/board";
 import benchmark from "../benchmark/data.json";
 import { latestSupporters } from "../support/money";
 import { supporters, type Supporter } from "../support/supporters";
-import { Art, ArtDefs, ArtSymbols, collectionArt, PreparingCards, preparingScience, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
+import { Art, ArtDefs, ArtSymbols, collectionArt, inPreparation, PreparingCards, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
 import { descriptions, webSite } from "../discovery/site";
@@ -50,7 +50,7 @@ export function clearHomeKept() {
 function hit<T>(kept: Keep<T> | null, db: D1Database, at: number): kept is Keep<T> {
   return kept !== null && kept.db === db && at >= kept.at && at - kept.at < 60;
 }
-async function readTicket(db: D1Database, at: number): Promise<Ticket | null | undefined> {
+export async function readTicket(db: D1Database, at: number): Promise<Ticket | null | undefined> {
   if (hit(ticketKeep, db, at)) return ticketKeep.value;
   try {
     const choice = await db.prepare(queueChoiceSql).bind(at, null, null).first<{ collection: string; document: string }>();
@@ -230,7 +230,7 @@ function shelfLead(collections: number | null, science: number | null) {
     + " open today. The rest are waiting their turn.";
 }
 type Counts = NonNullable<Awaited<ReturnType<typeof readCollectionTotals>>>[number]["data"];
-function joinHref(id: string) { return `/work?open=${encodeURIComponent(id)}#r-${encodeURIComponent(id)}`; }
+function joinHref(id: string) { return `/take-part?open=${encodeURIComponent(id)}#documents`; }
 function sourceLine(project: Project) {
   const country = collectionArt(project.id)?.country;
   return (project.data.holder ?? "") + (country ? ", " + country : "");
@@ -473,7 +473,7 @@ export async function home(c: Context<AccountEnv>) {
     </div><table class="tbl"><thead><tr>{["Collection · holder", "Size · language", "Read once", "Read twice", "Settled", "Translated", "Lines waiting"].map(label => <th scope="col">{label}</th>)}<th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>
       <tr class="grp"><th colspan={8} scope="colgroup">Documents</th></tr>
       {projects?.length ? projects.map(project => <CollectionRow project={project} counts={counts(project.id)} />) : <tr class="row na-row"><td colspan={8}><NA text={projects === null ? gap : "No collection is open yet."} /></td></tr>}
-    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr>{contests === null ? <tr class="row sci na-row"><td colspan={8}>— Project counts unavailable.</td></tr> : contests.length ? contests.filter(slot => slot.project.state !== "approved").map(slot => <tr class="row sci"><td class="c-name"><b>{slot.project.data.title}</b><span>Detector contest</span></td><td class="c-size">{slot.project.data.unit_total == null ? slot.project.data.unit : `${slot.project.data.unit_total} ${slot.project.data.unit ?? ""}`}</td><td colspan={5}>{contestPhase(slot.project, slot.strip, at)} · <ContestClose strip={slot.strip} at={at} />{!slot.strip && <> — Round information is unavailable.</>}</td><td class="c-join"><a class="btn btn-outline btn-sm" href={contestUrl(slot.project.id)}>View contest</a></td></tr>) : preparingScience.map(([title, line]) => <tr class="row sci"><td class="c-name"><b>{title}</b><span>{line}</span></td><td class="sci-cell" colspan={6}>In preparation</td><td class="c-join" /></tr>)}</tbody></table></div></section>
+    </tbody><tbody><tr class="grp"><th colspan={8} scope="colgroup">Science</th></tr>{contests === null ? <tr class="row sci na-row"><td colspan={8}>— Project counts unavailable.</td></tr> : contests.length ? contests.filter(slot => slot.project.state !== "approved").map(slot => <tr class="row sci"><td class="c-name"><b>{slot.project.data.title}</b><span>Detector contest</span></td><td class="c-size">{slot.project.data.unit_total == null ? slot.project.data.unit : `${slot.project.data.unit_total} ${slot.project.data.unit ?? ""}`}</td><td colspan={5}>{contestPhase(slot.project, slot.strip, at)} · <ContestClose strip={slot.strip} at={at} />{!slot.strip && <> — Round information is unavailable.</>}</td><td class="c-join"><a class="btn btn-outline btn-sm" href={contestUrl(slot.project.id)}>View contest</a></td></tr>) : inPreparation.map(project => <tr class="row sci"><td class="c-name"><b>{project.title}</b><span>{project.opener}</span></td><td class="sci-cell" colspan={6}>{project.stamp}</td><td class="c-join" /></tr>)}</tbody></table></div></section>
     <section class="section wrap" style="padding-top:0" aria-labelledby="nowH"><div class="sec-head"><h2 id="nowH" class="h2-live">The last 24 hours <GreenFireball /></h2><span class="lead">Accepted work, hour by hour</span></div>
       <div class="now-grid"><StackChart hours={hours} at={at} /><div><h3 class="sr-only">Latest events</h3><ul class="feed" id="feed" aria-live="off">{feed?.map(entry => <li><span class="ev-time">{age(entry.at, at)}</span><span><span class="ev-head">{entry.title}</span> <span class="ev-ids mono">· {entry.text}</span></span></li>)}</ul>
         {feed === null ? <NA text={gap} /> : feed.length === 0 ? <NA text="Nothing accepted yet." /> : null}<p class="asof mono">as of {time(at)}</p></div></div></section>
