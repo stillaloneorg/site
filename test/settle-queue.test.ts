@@ -2160,6 +2160,6 @@ it("Versioned Review assets fit their budgets and preserve the cached assets", a
   const { reviewer } = await desk();
   for (const path of ["/about", "/review", linePath, "/review/done", "/review/flags", "/missing"]) {
     const response = await reviewer.browser.get(path);
-    expect(await response.text()).toContain('href="/assets/v5/tokens.css"');
+    expect(await response.text()).toContain('href="/assets/v6/tokens.css"');
   }
 });

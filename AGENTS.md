@@ -20,7 +20,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | --- | --- |
 | Health response | `src/index.tsx` |
 | Indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
-| Design tokens | `public/assets/v5/tokens.css` (`v1` to `v4` stay for cached pages; `v4` adds the row 23 drawing colours, `v5` the Document's "Finished" chip text, `--finished-text`) |
+| Design tokens | `public/assets/v6/tokens.css` (`v1` to `v5` stay for cached pages; `v6` adds the Benchmark chart and language colours) |
 | Site stylesheet and font faces | `public/assets/v5/site.css` (`public/assets/v2/site.css`, `v3/site.css` and `v4/site.css` stay for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
@@ -28,11 +28,11 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Shell, components and gallery | `src/design/` |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
-| Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, the `// row 26` block of `src/index.tsx` |
-| Benchmark data (copied scoreboard, one refresh per commit) | `src/benchmark/data.json` |
-| Benchmark import | `node scripts/import-benchmark.ts <scoreboard dir> <status.md>` (`scripts/import-benchmark.ts`) |
-| Benchmark page stylesheet | `public/assets/v1/benchmark.css` |
-| Benchmark tests | `test/benchmark.test.ts` |
+| Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, `src/benchmark/charts.tsx`, the `// row 26` block of `src/index.tsx` |
+| Benchmark data (aggregate scoreboard and API cost, one refresh per commit) | `src/benchmark/data.json`, prepared for charts in `src/benchmark/board.ts` |
+| Benchmark import | `node scripts/import-benchmark.ts <scoreboard.json> <api-cost.json>` (`scripts/import-benchmark.ts`) |
+| Benchmark page stylesheet and highlighting script | `public/assets/benchmark/v1/benchmark.css`, `public/assets/benchmark/v1/benchmark.js` (`public/assets/v1/benchmark.css` stays for cached pages) |
+| Benchmark tests | `test/benchmark.test.ts`, `test/benchmark-import.node-test.ts`, `test/benchmark-script.node-test.ts` |
 | Rankings page | `src/rankings/page.tsx`, the `// row 19` block of `src/index.tsx` |
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
 | Award totals behind Rankings and the header's points (two triggers on `ledger`), their comparison, rebuild and cost | `migrations/0026_award_totals.sql`, "Award totals" in `docs/d1-size-and-cost.md` |
