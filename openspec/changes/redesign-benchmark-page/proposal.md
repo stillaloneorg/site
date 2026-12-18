@@ -18,10 +18,10 @@ The page follows the approved drawing (`docs/mockups/benchmark-round3.html`), in
 
 1. **Opening.**
    - Kicker: "UAP-Bench v2".
-   - A headline computed from the data: "Fable 5.2 reads UAP files best; all three of its runs beat every other model…".
+   - A headline computed from the data: "Fable 5.2 reads UAP files best; all three of its runs beat every other model at its best effort".
    - One lede sentence.
    - The run line: date · pages · documents · models · runs.
-2. **Index**, the headline chart. One vertical bar per model at its best effort, sorted, in provider colours, with the score on the bar and a run-range tick. The model and effort label sits under each bar.
+2. **Index**, the headline chart. One vertical bar per model at its best effort, sorted, in provider colours, with the score on the bar and a run-range tick. The model and effort label sits under each bar. On phones the same chart is drawn as horizontal bars, as in the drawing.
 3. **Cost.** Index against API-equivalent dollars per page, on a log axis, for all 64 settings:
    - one faint line per model through its efforts;
    - the Pareto line;
@@ -31,8 +31,8 @@ The page follows the approved drawing (`docs/mockups/benchmark-round3.html`), in
 5. **Effort.** One dumbbell per model with three or more efforts, from its lowest effort to its highest.
 6. **Pairs.** Reader pairs at each model's best effort: lines left to a person against wrong lines published, as the mean over run pairs. The chart has its Pareto line, and beside it are the ten pairs with the fewest wrong lines published.
 7. **Kinds.** A heatmap of the index by kind of page, at best effort.
-8. **Languages.** A dot plot of the index on English, Portuguese and Spanish pages, at best effort.
-9. **All results.** The 64-row table, collapsed, sortable by GET links.
+8. **Languages.** A dot plot of the index on English, Portuguese and Spanish pages, at best effort. No other language has enough pages to show.
+9. **All results.** The 64-row table, collapsed, sortable by GET links, with every plotted pair in a second table under it.
 10. **How it is measured.** Five lines and a link to the full method.
 
 Every chart:
@@ -58,8 +58,11 @@ Removed from the page:
 ## What Fred should know
 
 - **The axes.** The drawing uses log axes for cost and time, and starts the scatter, dumbbell and dot-plot axes near the data. This reverses row 26's "every numeric axis starts at zero". The index bars still start at zero. The spec delta says so.
-- **The headline.** As written, "all three of its runs beat every other model" is true against each model at its best effort. It is not true against every setting: one run of Opus 5.5 at medium effort (85.23) is above Fable 5.2's lowest run (85.19). Open Question 2.
-- **Meta's colour.** The drawing draws Meta in blue. The site's provider token for Meta is gold, and Review and Profiles use it too. Open Question 1.
+- **The headline.** The drawing's "all three of its runs beat every other model" is true only against each model at its best effort: one run of Opus 5.5 at medium effort (85.23) is above Fable 5.2's lowest run (85.19). The page ends the sentence with "at its best effort", and the spec holds the full sentence.
+- **Meta's colour.** The drawing draws Meta in blue. The page keeps the site's gold, as on Review and Profiles; the spec holds it.
+- **Danish.** The drawing as delivered carried a Danish index on all 64 rows, from one page. That is a per-page figure, so it has been stripped from the committed drawing, and the import keeps any language under 10 pages from 3 documents out of `data.json`.
+- **The CSV.** The drawing offers no CSV, so `/benchmark/scoreboard.csv` does not change.
+- **Measuring before merge.** Staging deploys only from `main`. The budget is measured on the branch with `npm run dev` for the pull request, and Lighthouse is rerun on staging after the merge, before the manual production deploy.
 - **Pairs.** The pairs chart moves from first runs at any effort to the mean over nine run pairs at each model's best effort, as drawn.
 - **The script.** It ships as `/assets/benchmark/v1/benchmark.js` rather than inline. That keeps the shell's one-inline-script rule, caches the script for a year, and follows Work and Roadmap.
 
@@ -88,13 +91,13 @@ Removed from the page:
   - `test/benchmark.test.ts`;
   - a new `test/benchmark-script.node-test.ts` in headless Chrome, as Roadmap's;
   - `test/design.test.ts` for the tokens;
-  - `test/discoverability.test.ts` for the CSV columns.
+  - the tests that name the shell's `v5/tokens.css`, moved to `v6`.
 - **Outside the repository:**
   - the harness's `export.py` writes the per-language figures;
   - the approved cost file is read as it is.
 - **Database, routes and agent text:** none.
 - **Documents:**
-  - `docs/mockups/benchmark-round3.html`, the approved drawing, with its fonts pointed at `/assets/fonts/v1/`;
+  - `docs/mockups/benchmark-round3.html`, the approved drawing, with its fonts pointed at `/assets/fonts/v1/` and the Danish figures stripped;
   - `docs/decisions.md`;
   - `CLAUDE.md` and `AGENTS.md` ("Where things live": the stylesheet, the import's usage line, which still names the v1 arguments, and tokens `v6`);
   - `README.md`.

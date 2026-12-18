@@ -7,65 +7,107 @@
 ## 1. Proposal
 
 - [x] 1.1 Read `main` at a472c7f: row 26 and its three later deltas, `page.tsx`, `import-benchmark.ts`, `benchmark.css`, the site-shell budget, and the approved drawing, its generator and the cost file
-- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-11, two Open Questions), `tasks.md` and the `benchmark-page` delta
+- [x] 1.2 Write `proposal.md`, `design.md` (D-1 to D-11), `tasks.md` and the `benchmark-page` delta
 - [x] 1.3 Copy the drawing to `docs/mockups/benchmark-round3.html`, with fonts from `/assets/fonts/v1/`; add the draft decision to `docs/decisions.md`
 - [x] 1.4 `openspec validate redesign-benchmark-page --strict` green
-- [ ] 1.5 Pull request `feat/redesign-benchmark-page--proposal` → `main`
+- [x] 1.5 Pull request #231, `feat/redesign-benchmark-page--proposal` → `main`
+- [x] 1.6 Revise after the two reviews of 7fe441b:
+  - merge `origin/main` and number the decision 395 (393 is on `main`, 394 goes to #229);
+  - strip `da` from the drawing's embedded data;
+  - settle Meta's colour and the headline in the spec;
+  - drop the CSV change;
+  - write the input key lists and the output projection;
+  - keep the drawing's two width exceptions;
+  - add "All pairs" and the no-script keyboard scenario;
+  - add a changed-data fixture for each title;
+  - 404 only for retired ids;
+  - "no cost reported";
+  - the v6 test updates;
+  - the measurement path before merge.
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves and answers or accepts the defaults of Open Questions 1 (Meta's colour) and 2 (the headline's last words). Record the answers in `design.md` and in the decision entry.
+- [ ] 2.1 Fred approves. Meta's colour and the headline are settled in the spec (design, "Settled questions"); record the approval in the decision entry.
 
 ## 3. Data
 
-- [ ] 3.1 Outside the repository: `export.py` writes `languages` on each row and `language_pages` at the top (D-6). Check that its figures equal the drawing's embedded `D.rows[].lang` for all 64 rows, to 0.01, and record the check in the pull request.
-- [ ] 3.2 Tests first: "Imports reproduce the hashes and failed refreshes preserve the copy". The test covers two hashes, byte-identical output, nothing copied beyond the three cost fields, and the eight refused inputs, including Danish with 1 page.
-- [ ] 3.3 `scripts/import-benchmark.ts`: a second argument, the cost join and checks, and the language floor. `node --test` and `npm test` are green.
-- [ ] 3.4 Test first: "The committed refresh only adds keys", comparing with `git show a472c7f:src/benchmark/data.json`.
-- [ ] 3.5 Import the new `scoreboard.json` and the approved cost file. Commit `data.json` alone with both hashes.
+- [ ] 3.1 Outside the repository: `export.py` writes `languages` on each row, only for languages with at least 10 pages from 3 documents, and `language_pages` at the top (D-6). It writes `written` as the date of the last scored run (2026-12-13). Check that its `en`, `pt` and `es` figures equal the drawing's embedded `D.rows[].lang` for all 64 rows, to 0.01, and record the check in the pull request. No other language is compared or written.
+- [ ] 3.2 Tests first: "Imports reproduce the hashes and failed refreshes preserve the copy". The test covers:
+  - two hashes and byte-identical output;
+  - a cost file carrying `source`, `method`, prices and tokens, of which nothing is written beyond the three cost fields;
+  - a language under the floor dropped from `language_pages`;
+  - the ten refused inputs, including a cost row with an unknown key, an API cost of 0, and `da` with 1 page.
+- [ ] 3.3 `scripts/import-benchmark.ts`: a second argument, one key list per input, the fixed output projection, the cost join and checks, and the language floor. `node --test` and `npm test` are green.
+- [ ] 3.4 Test first: "The committed refresh only adds keys", comparing with `git show a472c7f:src/benchmark/data.json`. Only `sources[0].sha256` may differ, and `"da"` appears nowhere.
+- [ ] 3.5 Import the new `scoreboard.json` and the approved cost file. Commit `data.json` alone. Record both SHA-256 values in the pull request twice: from the import's printout, and from `shasum -a 256` on each file. Give the command that rebuilds the file byte for byte from them.
 
 ## 4. Tokens, stylesheet and text widths
 
-- [ ] 4.1 Tests first: "Benchmark colours come from the v6 tokens". The test covers v5 values kept, the eight new tokens in both themes, the 4.5:1 checks including bar ink on `--provider-*-text`, and no easter-egg token in the new stylesheet.
-- [ ] 4.2 Add `public/assets/v6/tokens.css` and point the shell at it. Keep `v5`.
+- [ ] 4.1 Tests first: "Benchmark colours come from the v6 tokens". The test covers:
+  - v5 values kept, with `--provider-meta` and `--provider-meta-text` gold as in v5;
+  - the eight new tokens in both themes;
+  - the 4.5:1 checks, including bar ink on `--provider-*-text`;
+  - no easter-egg token in the new stylesheet.
+- [ ] 4.2 Add `public/assets/v6/tokens.css` and point the shell at it. Keep `v5`, which the contest downloads (`src/contests/page.tsx`) still read.
 - [ ] 4.3 Add `public/assets/benchmark/v1/benchmark.css`, ported from the drawing's `page.css` with plain token names and classes in place of inline styles. Keep `public/assets/v1/benchmark.css`.
 - [ ] 4.4 Add `src/benchmark/text.ts`, the advance widths measured from the self-hosted Inter (400, 500, 600) and JetBrains Mono. Test: every character in the committed labels is in the table, and the fallback width is the table's widest.
 
 ## 5. Page
 
 - [ ] 5.1 Tests first:
-  - "The committed data gives the approved titles" and "Titles follow other data" (D-2);
+  - "The committed data gives the approved titles", "Titles follow other data", "Overlapping run ranges give the cautious headline whatever the medians" and "Each chart's title follows changed data" (D-2);
   - "Sections follow the approved order" and "Axes and word budget";
   - "Pair labels name the measure, the runs and the best pairs";
   - "Missing values differ from measured zero";
   - "Sorting works without JavaScript";
-  - the three route scenarios, including "Anonymous rendering needs no D1, loads one deferred script and is complete without it".
-- [ ] 5.2 Port the title rules and their neutral names into `page.tsx` (one function per chart, from `gen.py`), then the opening, the run line and the source line.
-- [ ] 5.3 Port `place()` and the seven chart functions from `chart.js`, one commit each, in D-1's order. Each is drawn at 1038 px and 332 px, with marks named by `aria-label`.
-- [ ] 5.4 Test: for the committed data, the labels each drawing keeps equal the drawing's prerendered labels, and no two kept labels overlap by their computed boxes.
-- [ ] 5.5 Add "All results" with GET sort links, and "How it is measured". Remove everything D-7 lists. `ranked`, `models`, `name`, `Row` and `Data` stay exported.
-- [ ] 5.6 Set the CSS switch point between the two drawings (D-3) and record the width chosen.
+  - the three route scenarios, including the full `h1` and the `Dataset` name, and "Anonymous rendering needs no D1, loads one deferred script and is complete without it".
+- [ ] 5.2 Port the title rules and their neutral names into `page.tsx` (one function per chart, from `gen.py`), then the opening, the run line and the source line. The `Dataset` `name` comes from the computed `h1`.
+- [ ] 5.3 Port `place()` from `chart.js`, then each chart function in its own commit, in D-1's order. Marks are named by `aria-label`, with `data-tip` only on the cost and time label buttons:
+  - [ ] 5.3.1 `index`: `barsA` at 1038 px, and `barsB` (horizontal bars) at 332 px;
+  - [ ] 5.3.2 `cost` at 1038 and 332 px;
+  - [ ] 5.3.3 `time` at 1038 and 332 px;
+  - [ ] 5.3.4 `effort` at 1038 and 332 px;
+  - [ ] 5.3.5 `pairs` at 610 and 332 px, with the list of ten;
+  - [ ] 5.3.6 `kinds` at 1038 and 332 px;
+  - [ ] 5.3.7 `languages` at 1038 and 332 px, from `language_pages` only.
+- [ ] 5.4 Test, for the committed data and at each drawing's own width:
+  - no two kept labels overlap by their computed boxes;
+  - the required labels of D-3 are kept.
+
+  The screenshots of 9.4 list any other label the drawing keeps and the build drops.
+- [ ] 5.5 Add "All results" with GET sort links, its note "— means no cost was reported", and the "All pairs" table under it. Add "How it is measured". Remove everything D-7 lists. `ranked`, `models`, `name`, `Row` and `Data` stay exported.
+- [ ] 5.6 Set the CSS switch point between the two drawings and the pairs list's stacking (D-3), and record the width chosen.
 
 ## 6. Downloads
 
-- [ ] 6.1 Tests first: "Each download link returns its own labelled SVG" and "The whole logo name shows in a chart download with any fallback font", for the seven new ids, with the old ids answering 404.
+- [ ] 6.1 Tests first: "Each download link returns its own labelled SVG" and "The whole logo name shows in a chart download with any fallback font", for the seven ids. The six retired ids answer 404, and `pairs` and `kinds` answer 200.
 - [ ] 6.2 `chartSvg` builds the 1600×900 frame and reads `/assets/v6/tokens.css` and `/assets/benchmark/v1/benchmark.css`.
-- [ ] 6.3 Add the new columns to `/benchmark/scoreboard.csv` (D-6), and update its test in `test/discoverability.test.ts`.
 
-## 7. Highlighting script
+## 7. Highlighting script and keyboard
 
-- [ ] 7.1 Test first, `test/benchmark-script.node-test.ts` in headless Chrome as Roadmap's: "Hover, pin and Escape in headless Chrome", and the request count after load.
-- [ ] 7.2 `public/assets/benchmark/v1/benchmark.js`, from the drawing's `interact.js` (tooltip text from `aria-label`, no `window.__ix`). Test: the served file is at most 3,072 bytes.
+- [ ] 7.1 Tests first, in `test/benchmark-script.node-test.ts` in headless Chrome, as Roadmap's:
+  - "Hover, pin and Escape in headless Chrome", with the Right and Left presses at 1440 and 390 px and no page error;
+  - "Every plotted figure is reachable without scripts";
+  - the request count after load.
+- [ ] 7.2 Write `public/assets/benchmark/v1/benchmark.js` from the drawing's `interact.js` with D-5's three changes: `data-tip` or `aria-label`, arrow keys inside the focused mark's own `<svg>`, and no `window.__ix`. Test: the served file is at most 3,072 bytes.
 
 ## 8. Callers and checks
 
-- [ ] 8.1 `recommend`, Work, Home and Agent setup tests pass unchanged: `test/third-agent.test.ts`, `test/home-and-work.test.ts` and the agents tests.
+- [ ] 8.1 Move the tests that name the shell's tokens path to `v6`:
+  - `test/home-and-work.test.ts` (lines 788, 930, 2439);
+  - `test/settle-queue.test.ts` (line 2163);
+  - `test/design.test.ts` (lines 174, 258, 502);
+  - `test/benchmark.test.ts` (lines 119, 444);
+  - `test/roadmap-script.node-test.ts` (line 45).
+
+  Line numbers are as at the merge of `main` 7406363. The `recommend`, Work, Home and Agent setup tests pass with no other change: `test/third-agent.test.ts`, `test/home-and-work.test.ts` and the agents tests.
 - [ ] 8.2 `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh` are green.
 
-## 9. Budget, measured on staging and recorded in the pull request
+## 9. Budget, measured before merge and recorded in the pull request
 
-- [ ] 9.1 HTML bytes of `/benchmark`, uncompressed and gzip, before and after. The targets are at most 300,000 and 50,000 (D-10).
-- [ ] 9.2 Lighthouse mobile on staging `/benchmark`, with the command: performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1.
+Staging deploys only from `main`, so these run on the branch with `npm run dev` (D-10).
+- [ ] 9.1 HTML bytes of `/benchmark`, uncompressed and gzip (`gzip -9`), before and after. The targets are at most 300,000 and 50,000 (D-10).
+- [ ] 9.2 Lighthouse mobile on the local `/benchmark`, with the command: performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1.
 - [ ] 9.3 Page height at 1440 px and 390 px and the D-11 word count, against the drawing (about 6,630 px, 8,100 px and 520 words).
 - [ ] 9.4 Screenshots at 1440 and 390, in light and dark, with scripts on and off, next to the drawing's `shots/`, with every visible difference listed.
 
@@ -76,5 +118,6 @@
   - the import usage `node scripts/import-benchmark.ts <scoreboard.json> <api-cost.json>`;
   - tokens `v6`.
 
-  Also update `README.md`, and the decision entry with the answers of 2.1.
+  Also update `README.md`, and the decision entry with Fred's approval.
 - [ ] 10.2 Pull request `feat/redesign-benchmark-page` → `main`, with CI green and `git ls-remote` matching the head. Fred merges.
+- [ ] 10.3 After the merge, staging deploys. Rerun Lighthouse mobile on `https://staging.stillalone.org/benchmark` and record it on the pull request. A miss blocks the manual production deploy until a fix is merged.
