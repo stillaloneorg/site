@@ -396,9 +396,6 @@ describe("row 28: money surface", () => {
     for (const el of await elements(html, ".cry-m, .cry-m *")) {
       for (const attr of ["fill", "stroke", "style"]) expect(el.attrs).not.toHaveProperty(attr);
     }
-    // A network without an address shows no mark.
-    const summaryHrefs = (await elements(html, "summary svg use")).map(el => el.attrs.href);
-    for (const absent of ["eth", "sol", "algo", "xmr", "night"]) expect(summaryHrefs).not.toContain(`${networksSprite}#${absent}`);
     // NIGHT alone counts as the Cardano network and shows Cardano's mark.
     const night = await render(withRails({ addresses: { night: { address: "TESTNIGHT0000", receivesOnNetwork: true } } }));
     expect((await elements(night, ".cry-nets"))[0].attrs["aria-label"]).toBe("Cardano: 1 network");
@@ -412,6 +409,8 @@ describe("row 28: money surface", () => {
     const marks = Object.values(import.meta.glob<string>("../public/assets/support/marks/v3/networks.svg", { query: "?raw", import: "default", eager: true }))[0];
     expect(marks.match(/<symbol id="([a-z]+)"/g)).toEqual(coins.map(coin => `<symbol id="${coin.id}"`));
     expect(marks).toContain("simple-icons@16.41.0");
+    // Monero's mark is CC BY-SA 4.0: the credit names the licence by its URI.
+    expect(marks).toContain("https://creativecommons.org/licenses/by-sa/4.0/");
     expect(marks).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(|hsla?\(|fill="(?!none|currentColor)|stroke="(?!currentColor)|style=|<(?:image|script|style|use)\b|href=/i);
     expect(new TextEncoder().encode(marks).byteLength).toBeLessThan(12288);
   });

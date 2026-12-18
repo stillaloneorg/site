@@ -1,5 +1,5 @@
 import { Notice } from "../design/components";
-import { accepted, coins, readyRails, type Coin, type CoinId, type Hosts, type Rails } from "./rails";
+import { accepted, readyRails, type Coin, type CoinId, type Hosts, type Rails } from "./rails";
 import type { Supporter } from "./supporters";
 
 function ExternalIcon() {
@@ -15,14 +15,10 @@ function NetworkMark({ id, class: className }: { id: CoinId; class: string }) {
 }
 
 // The summary shows one mark per network, in the list's order; NIGHT is sent on Cardano, so it shows Cardano's.
-const networkMark: Partial<Record<CoinId, CoinId>> = { night: "ada" };
-
 function networkMarks(ready: readonly { coin: Coin }[]) {
   const seen = new Map<string, { id: CoinId; name: string }>();
   for (const { coin } of ready) {
-    if (seen.has(coin.network)) continue;
-    const id = networkMark[coin.id] ?? coin.id;
-    seen.set(coin.network, { id, name: coins.find(other => other.id === id)!.name });
+    if (!seen.has(coin.network)) seen.set(coin.network, coin.id === "night" ? { id: "ada", name: "Cardano" } : { id: coin.id, name: coin.name });
   }
   return [...seen.values()];
 }
