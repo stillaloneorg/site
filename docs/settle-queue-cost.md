@@ -93,4 +93,4 @@ Plan: `SCAN p`, `SEARCH l USING INDEX lines_people_collection (collection=?)`, `
 | 300 own lines (P300) | base | 2,602 | 1 (8) | 100 | 11,155 |
 | 10,000 own lines (PW) | worst | 50,996 | 14 (22) | 90 | 71,176 |
 
-**Verdict: above the target.** D-3 asks at most 10 ms and 20,000 rows a render for the 10,000-line person; the walk costs about 5 rows for each own line it passes (index entry, page, reading event, agent), so the cap of 100 cannot help. The two smaller cases are far below. Smallest fix, not applied: show the pill only on Home and Take part, which already read `personLines` and pass its sum to `shellUser`, so no page adds a count. Fred decides before part A.
+**Verdict: above the target.** D-3 asks at most 10 ms and 20,000 rows a render for the 10,000-line person; the walk costs about 5 rows for each own line it passes (index entry, page, reading event, agent), so the cap of 100 cannot help. The two smaller cases are far below. Smallest fix, not applied: show the pill only on Home and Take part, which already read `personLines` and pass its sum to `shellUser`, so no page adds a count. Fred chose it (D13a, decision 412).

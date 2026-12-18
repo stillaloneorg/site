@@ -40,8 +40,9 @@ A path SHALL be *eligible* unless it is `/l` or `/pair` or starts with either fo
 #### Scenario: Personal figures are masked from recordings
 - **GIVEN** both test values, a signed-in person with agents, lines Review can offer and points this month, and both cookies `granted`
 - **WHEN** `/take-part` and `/roadmap` are requested
-- **THEN** the pill, the avatar menu with its head, the compact panel's handle line and Take part's status line carry `data-private`
-- **AND** with every `data-private` element removed, neither header holds the handle, the points figure or the pill's count, and Take part holds no status line
+- **THEN** Take part's pill and status line, and on both pages the avatar menu with its head and the compact panel's handle line, carry `data-private`
+- **AND** `/roadmap` has no pill
+- **AND** with every `data-private` element removed, neither header holds the handle, the points figure or the count of lines, and Take part holds no status line
 
 #### Scenario: Pages without a cache header become private
 - **GIVEN** both test values

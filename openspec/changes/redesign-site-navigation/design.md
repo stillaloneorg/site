@@ -13,7 +13,7 @@ Facts read on `main` at cd0c9d5 on 2026-12-18, and from the five drawings in `do
 | Review v5's script swaps `#rv`, `#hp` and `#mp` from the next page; it tolerates a missing element. | `public/assets/review/v5/review.js:3-6` | The settling screen ships before the shell part, so no shell change runs under v5's live pages (Migration Plan). |
 | Skip writes nothing. The skipped ids travel in the URL (`skip=`, last 20); Resume starts a new list. | `src/desk/review.tsx:54-63,540` | "Can't find this line on the page" is a Skip with its own words and the same bound (D-10). |
 | `sitting()` returns the count, points, median and seconds of the sitting's decisions from one statement; each decision's detail stores its `control`. `finishedDocuments` lists the documents the sitting helped finish. Skips and the lines' scans are not stored. | `src/desk/settle.ts:333-356`, `src/desk/reading.ts:117,200` | The end state shows count, points, the mix of answers (one more column of the same statement) and finished documents. No "skipped" figure and no contact sheet (D-10). |
-| `personLines` counts what Review can offer a person by walking every open line (`lines_people_collection`), with ownership probes per line. | `src/desk/settle.ts:51-71`, `src/desk/reading.ts:113` | Too heavy for every request. The pill counts on shell page renders only, capped, as its own statement (D-3). |
+| `personLines` counts what Review can offer a person by walking every open line (`lines_people_collection`), with ownership probes per line. | `src/desk/settle.ts:51-71`, `src/desk/reading.ts:113` | Too heavy for every request. The pill shows only on Home and Take part, which already read it for the status line (D-3, Fred D13a). |
 | `collection_totals` holds, per open or paused collection, pages known, read once, read twice and settled, and documents known and finished (`held = 0 AND finished = pages`), every fifth minute. It holds no finished-page count. | `src/home/counts.ts:11-14,33-40`, `migrations/0027_document_totals.sql` | `pages_finished` is added with the documents' own predicate (D-5). |
 | `readHours` always reads the newest 744 `hours` rows and keeps them 60 s; callers slice. | `src/home/counts.ts:173-184` | Progress's 720 rows fit in the read Home already makes. `readHours` does not change (D-5). |
 | The totals publish `volunteers` (people with any counted award, ever), not people active in the last 30 days. | `src/desk/totals.ts:48` | Progress shows "People with accepted work" (D-8). |
@@ -114,7 +114,7 @@ Rejected:
 - **Signed out:** the theme button and "Sign in".
 - **Signed in:**
   - the theme button;
-  - the pill "N lines for you", linking `/review`, absent at 0 and when its count is missing, marked `data-private` as the points figure was;
+  - on Home and Take part only, the pill "N lines for you", linking `/review`, absent at 0 and when its count is missing, marked `data-private` as the points figure was (Fred D13a);
   - the avatar chip.
 - **Avatar menu:**
   - Its head is the handle and "N points this month", marked `data-private`.
@@ -134,29 +134,18 @@ Rejected: a second row of account links (removed on 2026-12-17, decision 393).
 
 ### D-3. The pill's count
 
-- **Where it runs:** only when a page renders the shell for a signed-in person on a GET request. One helper, `shellUser(c, lines?)` in `src/accounts/session.ts`, returns `{ handle, points, lines }`. Scans, POSTs (including a POST that re-renders a form with an error), redirects, assets, `/desk/*` and the bare settling screen never run it. The session read is unchanged.
-- **The statement:** its own statement, `offerableLines(db, person)` in `src/desk/settle.ts`, with `?1` bound explicitly to the authenticated person's id:
-
-  ```sql
-  SELECT count(*) FROM (SELECT 1 FROM projects p CROSS JOIN lines l INDEXED BY lines_people_collection ON l.collection = p.id
-     JOIN units u ON u.id = l.unit
-     WHERE p.kind = 'collection' AND p.state = 'open' AND l.status = 'open' AND l.third IS NOT NULL
-       AND <readable> AND <hasPair> AND <eligible: ?1 = the person> LIMIT 100)
-  ```
-
-  `readable`, `hasPair` and `eligible` are `personLines`'s own, so the count matches what Review offers. A person who owns no agent skips the probes, as `personLines` does.
-- **Failure:** the helper catches the statement's error and returns `lines` missing. The pill is left out, never shown as 0, and the request does not fail (invariant 2).
-- **Reuse:** Home and Take part already read `personLines` for the status line; they pass its sum to `shellUser` and run no second count.
-- **Wording:** 100 shows as "100+ lines for you".
-- **Bound:** the cap stops at 100 offerable lines, but the walk also passes the person's own lines and lines it cannot offer. The observable bound in the tests is D1's `meta.rows_read`: the capped statement reads fewer rows than `personLines` on the same data. The numbers at full size come from D-13 (target: at most 10 ms and 20,000 rows read per render for a person whose agents read 10,000 open lines).
+- **Where it shows (Fred D13a):** only on Home and Take part, for a signed-in person. Those pages already read `personLines` for the status line and pass its sum to the one helper, `shellUser(c, lines?)` in `src/accounts/session.ts`, which returns `{ handle, points, lines }`. Every other page calls `shellUser(c)` with no count: its header has no pill and runs no statement for one. The session read is unchanged.
+- **Failure:** when the status line's count fails, `lines` is missing. The pill is left out, never shown as 0, and the request does not fail (invariant 2).
+- **Wording:** 100 or more shows as "100+ lines for you".
+- **Measured (D-13):** a capped statement of its own on every shell page read 50,996 rows in 14 ms for a person whose agents read 10,000 open lines, against a target of 20,000 rows and 10 ms (`docs/settle-queue-cost.md`).
 
 Rejected:
+- A capped statement of its own on every shell page (`offerableLines`): D-13 measured it above the target, since the walk passes the person's own lines before the cap can stop it.
 - A subquery in the session read: it would run on every request with a cookie (scans, posts, redirects), and its failure would fail sign-in.
 - `personLines` on every page: it walks every open line.
 - The minute totals' `lines_waiting`: it counts lines on the person's own agents' pages, which Review never offers them.
 - A cookie cache: a second source for one figure.
 
-If D-13 misses the target, the step's report proposes showing the pill only on Home and Take part, where the count is already read, and Fred decides before part A.
 
 ### D-4. Take part
 
@@ -212,7 +201,7 @@ Sections, as drawn in `nav-progress.html` option A:
 | Benchmark: the index chart of `/benchmark`, "Download SVG" and "Full agent benchmark" | `src/benchmark/data.json` through `prepare` and `Card` | 0 | the chart's two SVGs and the logo symbol |
 | How points work: the ten kinds and the ruler | `src/desk/accept.ts` | 0 | small |
 
-- **Total, cold:** 6 to 8 statements, plus the shell's pill count for a signed-in person. Analytics read 2 and Rankings 3 to 5.
+- **Total, cold:** 6 to 8 statements; the header has no pill and no count. Analytics read 2 and Rankings 3 to 5.
 - **`pages_finished`:** one more sum in the fifth-minute `collection_totals` query (`src/home/counts.ts:33`), with the predicate `documents_finished` already uses: `sum(pages) FILTER (WHERE held = 0 AND finished = pages AND document NOT LIKE '%/d000')`. Pages of a document with a held sibling are never counted.
 - **Stages:** the totals are cumulative, so the wall and the rivers draw disjoint stages from differences:
   - published = `pages_finished`;
@@ -448,6 +437,7 @@ One step, before part A, on a local D1 seeded at full size in the local D1 runti
 - **The pill's statement:** query plan, rows read and latency for a person with no agent, the person with 300 own lines, and the worst-case person with 10,000.
 - **The Archive filtered list and count, and the search with filters:** query plan, rows read and latency on a rare value (one document), an empty result, a combined filter (place, year and case), page 50 of a common value, and `q` with each.
 - **Result:** the numbers go into `docs/settle-queue-cost.md` and `docs/archive-pages-cost.md` and settle the design: below the targets of D-3 and D-11, the design stands. Above, the step's report names the smallest fix (for the pill, Home and Take part only; for Archive, an index on `copies` by a migration, or fewer combinations) and Fred decides before part A.
+- **Measured (2026-12-18):** the pill's statement missed (50,996 rows, 14 ms for 10,000 own lines), and Fred chose D13a: the pill shows only on Home and Take part (D-3). Archive stands (at most 129,747 rows, 54 ms).
 
 ## Departures from the drawings (for Fred's review)
 
@@ -462,7 +452,7 @@ One step, before part A, on a local D1 seeded at full size in the local D1 runti
 
 ## Risks / Trade-offs
 
-- The pill adds one statement to each signed-in shell page. D-13 measures it; above the target it is limited to Home and Take part.
+- The pill shows only on Home and Take part (Fred D13a, after D-13 measured a count on every page above the target). Elsewhere a person reaches their lines from the avatar menu's Review.
 - The art kept as drawn, inline, puts Home, Take part, Progress and Archive over their byte targets. The binding check is Lighthouse on staging; bytes over target need Fred's exception.
 - The 301s drop Work's `lang`, `fam` and `q` and the Analytics `view` parameter. Bookmarks with them land on the page without the filter.
 - The settling screen moves the line's place only by the person's eye. A wrong estimate now costs one key press, not a wrong decision.

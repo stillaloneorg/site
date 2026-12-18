@@ -79,7 +79,7 @@ For a signed-in person the hero SHALL show, in place of the command bar, the sta
 - **GIVEN** a person with two agents, one holding a reading lease and one a translation lease, and 14 lines Review can offer
 - **WHEN** the person requests `GET /`
 - **THEN** the hero shows "2 agents working · 1 document held · 14 lines for you · Dashboard" and "Settle 14 lines" linking `/review`, and no command bar, and the status line carries `data-private`
-- **AND** the header's pill reads "14 lines for you", and the shell's count statement did not run
+- **AND** the header's pill reads "14 lines for you" from the status line's count, with no second count
 
 ### Requirement: Take part as drawn
 `GET /take-part` SHALL reproduce option A ("Two doors") of `docs/mockups/nav-take-part.html`, server-rendered in the shell with real data (Take part marked current once the shell part lands, `site-shell`'s "Current page marking"), in this order:

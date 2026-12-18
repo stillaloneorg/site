@@ -10,7 +10,7 @@ Review also places the scan by an estimate (`linePlace`), which lands on the wro
 
 - **Menu (NV2b):**
   - Archive · Take part · Progress · Roadmap · Support. Home is the logo.
-  - Signed in: the theme button, a pill "N lines for you" linking the settling screen (absent at 0), and an avatar menu with Dashboard, Review, Profile and team, Agent setup, Account and Sign out. "My public page" leaves the menu (Fred NQ3a).
+  - Signed in: the theme button, on Home and Take part only, a pill "N lines for you" linking the settling screen (absent at 0; Fred D13a), and an avatar menu with Dashboard, Review, Profile and team, Agent setup, Account and Sign out. "My public page" leaves the menu (Fred NQ3a).
   - Signed out: the theme button and Sign in.
   - The footer's The work column becomes Archive, Take part, Progress, Benchmark, Docs. YouTube follows X under Elsewhere.
 - **Home (HM1a, drawing A1):**
@@ -84,7 +84,7 @@ No new capability. Every page has an owner today: Take part takes Work's (`home-
 - **Order:** a measurement step on a full-size local D1 (D-13), then six parts: Take part, Progress, Archive, the settling screen, the shell, Home (`design.md` Migration Plan).
 - **Code:**
   - `src/design/shell.tsx`;
-  - `src/accounts/session.ts` (`shellUser`) and `src/desk/settle.ts` (`offerableLines`, `sitting()`'s `control` column);
+  - `src/accounts/session.ts` (`shellUser`) and `src/desk/settle.ts` (`sitting()`'s `control` column);
   - `src/home/page.tsx`;
   - `src/home/take-part.tsx` (new; from `work.tsx` and `practice.tsx`, which are removed);
   - `src/home/coming.ts` (new; replaces `preparingScience`);
