@@ -231,7 +231,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | --- | --- |
 | Page and health route | `src/index.tsx` |
 | Indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
-| Design tokens | `public/assets/v3/tokens.css` (`v1` and `v2` stay for cached pages) |
+| Design tokens | `public/assets/v6/tokens.css` (`v1` to `v5` stay for cached pages) |
 | Site stylesheet and font faces | `public/assets/v5/site.css` (`public/assets/v2/site.css`, `v3/site.css` and `v4/site.css` stay for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
@@ -239,11 +239,11 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Shell, components and gallery | `src/design/` |
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
-| Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, the `// row 26` block of `src/index.tsx` |
-| Benchmark data (UAP-Bench v2 scoreboard, aggregates only, one refresh per commit) | `src/benchmark/data.json` |
-| Benchmark import | `node scripts/import-benchmark.ts <scoreboard.json>` (`scripts/import-benchmark.ts`; the file comes from the v2 harness's `export.py`) |
-| Benchmark page stylesheet | `public/assets/v1/benchmark.css` |
-| Benchmark tests | `test/benchmark.test.ts` |
+| Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, `src/benchmark/charts.tsx`, the `// row 26` block of `src/index.tsx` |
+| Benchmark data (UAP-Bench v2 scoreboard and API cost, aggregates only, one refresh per commit) | `src/benchmark/data.json` |
+| Benchmark import | `node scripts/import-benchmark.ts <scoreboard.json> <api-cost.json>` (`scripts/import-benchmark.ts`) |
+| Benchmark page stylesheet and highlighting script | `public/assets/benchmark/v1/benchmark.css`, `public/assets/benchmark/v1/benchmark.js` (`public/assets/v1/benchmark.css` stays for cached pages) |
+| Benchmark tests | `test/benchmark.test.ts`, `test/benchmark-import.node-test.ts`, `test/benchmark-script.node-test.ts` |
 | Rankings page | `src/rankings/page.tsx`, the `// row 19` block of `src/index.tsx` |
 | Rankings boards, kept rows, opened kinds and the `placing()` lookup | `src/rankings/board.ts` (opened kinds in `openedKinds`) |
 | Award totals behind Rankings and the header's points (two triggers on `ledger`), their comparison, rebuild and cost | `migrations/0026_award_totals.sql`, "Award totals" in `docs/d1-size-and-cost.md` |

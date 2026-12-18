@@ -871,7 +871,8 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
 
   const benchmark = await body(await app.request("https://site.test/benchmark", undefined, env));
   const scripts = (page: string) => page.match(/<script/g)?.length ?? 0;
-  expect(scripts(html)).toBe(scripts(benchmark));
+  expect(scripts(benchmark)).toBe(scripts(html) + 1);
+  expect(benchmark).toMatch(/<script[^>]*src="\/assets\/benchmark\/v1\/benchmark\.js"[^>]*\bdefer\b/);
 
   for (const value of html.matchAll(/\b(?:href|src)="([^"]*)"/g)) {
     const url = value[1];

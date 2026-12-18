@@ -42,7 +42,7 @@ function scenario(body: string, { script = true, width = 1440 } = {}) {
     "/usr/bin/chromium", "/usr/bin/chromium-browser",
   ].find((path): path is string => !!path && existsSync(path));
   assert.ok(chrome, "Chrome not found: set CHROME_PATH");
-  const css = ["v5/tokens.css", "v5/site.css", "static-pages/v2/pages.css", "roadmap/v2/roadmap.css"].map(asset).join("\n");
+  const css = ["v6/tokens.css", "v5/site.css", "static-pages/v2/pages.css", "roadmap/v2/roadmap.css"].map(asset).join("\n");
   const file = join(work, "scenario.html");
   // --dump-dom paints no frames: timers stand in for them, scroll() and resized() send their own events, and transitions end at once.
   // The reduced-motion setting is a switch the scenario turns: calm(true).
