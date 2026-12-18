@@ -384,27 +384,28 @@ function decision(raw: Passage, other: Passage): "A" | "B" | "open" {
 }
 
 // layout-6: a word made only of dashes that B has where A has no token is put into A's text. The item must be one
-// layout-5 settled to A, its B side that one word with no break and its A side empty. No word of A left unmatched
-// anywhere on the page may hold a dash that is not set between two letters or digits, so a dash moved from one
-// place to another is never kept twice. Only the side of such an item changes: no item opens or closes and no
-// line break moves.
-const dashWord = /^[-‐‑‒–—―]+$/, looseDash = /(?<![\p{L}\p{N}])[-‐‑‒–—―]|[-‐‑‒–—―](?![\p{L}\p{N}])/u;
+// layout-5 settled to A, its B side that one word with no break and its A side empty. Every word of A that holds a
+// dash or a minus sign, anywhere on the page, must be aligned with a word of B that is the same byte for byte, so a
+// dash moved from one place to another is never kept twice and no line's words lose a dash that an inserted one could
+// stand for. Only the side of such an item changes: no item opens or closes and no line break moves.
+const dashWord = /^[-‐‑‒–—―]+$/, dash = /[-‐‑‒–—―−]/;
 
 export function compare(a: string, b: string): { open: Item[]; fromB: Item[] } {
   const left = tokens(a), right = tokens(b);
   const edits = script(left, right);
   if (!edits) return { open: linePairs(left, right), fromB: [] };
   const readA = spanReader(a, left), readB = spanReader(b, right);
-  let x = 0, unmatchedDash = false;
+  let x = 0, y = 0, exact = true;
   for (const edit of edits) {
-    if (edit === "-" && looseDash.test(left[x].text)) unmatchedDash = true;
+    if (edit !== "+" && dash.test(left[x].text) && (edit === "-" || left[x].text !== right[y].text)) exact = false;
     if (edit !== "+") x++;
+    if (edit !== "-") y++;
   }
   const open: Item[] = [], fromB: Item[] = [];
   for (const item of items(left, right, edits)) {
     const inA = readA(item.a_start, item.a_end), inB = readB(item.b_start, item.b_end);
     let side = decision(inA, inB);
-    if (side === "A" && !unmatchedDash && !inA.part.length && inB.part.length === 1
+    if (side === "A" && exact && !inA.part.length && inB.part.length === 1
       && !inB.part[0].brk && dashWord.test(inB.part[0].text)) side = "B";
     if (side === "B") fromB.push(item);
     if (side === "open") open.push(item);

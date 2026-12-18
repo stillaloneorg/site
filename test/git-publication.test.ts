@@ -140,7 +140,7 @@ it("The rendered files match the shared fixture", async () => {
   // And layout-5 pages with a byte copy of this one.
   expect(await hash(layout5Source)).toBe("2647f76ebc18b55c5e4ae0909b128bbc38b3f439ff77ea31ba4289c60e050416");
   // And layout-6 pages with a byte copy of this one.
-  expect(await hash(layout6Source)).toBe("a39f806902992c35ee5f6b4b8f27f9aa4f3e7529c59751436d1bfa4daffef24a");
+  expect(await hash(layout6Source)).toBe("dbeceda885152fdd3712abc726f2cfdd8ec1d6b1c0cb74b034211f0058154a33");
   expect(audit(result).pages.every((page: { rule: string }) => page.rule === "layout-2")).toBe(true);
   expect(result.files.find(f => f.path === root + "d001.description.md")).toBeDefined();
   expect(result.files.map(f => f.path)).toEqual([...fixture.keys()].filter(p => p !== "SHA256SUMS").sort());

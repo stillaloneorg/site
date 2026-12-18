@@ -1704,34 +1704,38 @@ describe("layout-6", () => {
   it("A dash moved from one place to another is never kept twice", () => {
     const pages = [["— Stilling:\nNavn:\nAlder:", "Navn:\n— Alder:"], ["—Stilling:\nNavn:\nAlder:", "Stilling:\nNavn:\n— Alder:"],
       ["— Stilling: lærer\nAlder:", "Stilling: Lærer\n— Alder:"], ["Felt A:\n—\nFelt B:\nSlut", "Felt A:\nFelt B:\n—\nSlut"],
-      ["et lys-\nglimt\nNavn:", "et lysglimt\n— Navn:"]];
+      ["Navn—Stilling:\nAdresse:\nAlder:", "Navn Stilling:\nAdresse:\n— Alder:"],
+      ["Navn-Stilling:\nAdresse:\nAlder:", "Navn Stilling:\nAdresse:\n- Alder:"],
+      ["Navn − Stilling:\nAdresse:\nAlder:", "Navn Stilling:\nAdresse:\n— Alder:"]];
     for (const [a, b] of pages) {
       same(a, b);
       same(b, a);
-      for (const [x, y] of [[a, b], [b, a]]) expect(provisional(x, y).match(/—/g)?.length ?? 0, JSON.stringify([x, y])).toBeLessThanOrEqual(1);
+      for (const [x, y] of [[a, b], [b, a]]) expect(provisional(x, y).match(/[-‐‑‒–—―−]/g)?.length, JSON.stringify([x, y])).toBe(1);
     }
   });
 
-  it("Only a word A leaves unmatched with a dash outside letters and digits holds the dash back", () => {
-    expect(provisional("Ref. INT-20209\nNavn:\nStilling:", "Ref. INT-2o2o9\nNavn:\n— Stilling:")).toBe("Ref. INT-20209\nNavn:\n— Stilling:");
-    same("[handwritten: 2135 -]\nNavn:\nStilling:", "[handwritten: 2135 - 2142]\nNavn:\n— Stilling:");
+  it("A word of A with a dash that B does not match byte for byte holds the dash back", () => {
+    for (const [a, b] of [["Ref. INT-20209\nNavn:\nStilling:", "Ref. INT-2o2o9\nNavn:\n— Stilling:"],
+      ["[handwritten: 2135 -]\nNavn:\nStilling:", "[handwritten: 2135 - 2142]\nNavn:\n— Stilling:"],
+      ["Del — to\nNavn:\nStilling:", "Del - to\nNavn:\n— Stilling:"]]) same(a, b);
+    expect(provisional("Del — to\nNavn:\nStilling:", "Del — to\nNavn:\n– Stilling:")).toBe("Del — to\nNavn:\n– Stilling:");
   });
 
   it("A third reading maps to the same side as under layout-5", () => {
-    const a = "— Stilling:\nNavn:\nAlder:", b = "Navn:\n— Alder:";
-    for (const [x, y] of [[a, b], [b, a]]) {
+    const pages = [["— Stilling:\nNavn:\nAlder:", "Navn:\n— Alder:"], ["Stilling: — lærer\nNavn:\nAlder:", "-\nNavn:\n— Alder:"]];
+    for (const [a, b] of pages) for (const [x, y] of [[a, b], [b, a]]) {
       const lines = layout6.compare(x, y).open;
       for (const c of [a, b]) {
         expect(thirdOutcome(x, y, c, lines, layout6), JSON.stringify([x, y, c])).toEqual(thirdOutcome(x, y, c, lines, layout5));
       }
     }
-    expect(thirdOutcome(a, b, b, layout6.compare(a, b).open, layout6)).toEqual([null]);
+    for (const [a, b] of pages) expect(thirdOutcome(a, b, b, layout6.compare(a, b).open, layout6), JSON.stringify([a, b])).toEqual([null]);
   });
 
   it("Words, digits, spacing, hyphens and other signs settle as under layout-5", () => {
     for (const [a, b] of [["— Stilling:", "— Skilling:"], ["Stilling:", "— Skilling:"], ["kl. 19 51", "kl. 1951"], ["kl. 35 - 36", "kl. 35-36"],
       ["kl. 35 - 36", "kl. 35 36"], ["et lys-\nglimt", "et lys glimt"], ["et lys-\nglimt", "et lysglimt"], ["Felt — ti", "Felt + ti"],
-      ["[handwritten: SV]", "[handwritten: - SV]"], ["Felt", "Felt •"], ["(Del", "( Del"], ["Del", "Del . . ."], ["Stilling", "— stilling."]]) {
+      ["[handwritten: SV]", "[handwritten: - SV]"], ["Felt", "Felt •"], ["(Del", "( Del"], ["Del", "Del . . ."], ["Stilling", "— stilling."], ["et lys-\nglimt\nNavn:", "et lysglimt\n— Navn:"]]) {
       same(a, b);
       same(b, a);
     }
