@@ -2439,7 +2439,7 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v5/tokens.css", "/assets/v4/site.css", "/assets/home/v1/art.css", "/assets/home/v4/home.css",
+        "/assets/v5/tokens.css", "/assets/v5/site.css", "/assets/home/v1/art.css", "/assets/home/v4/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
