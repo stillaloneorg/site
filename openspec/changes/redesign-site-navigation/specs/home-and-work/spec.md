@@ -152,7 +152,7 @@ The list SHALL end with "+ N more in the Archive" linking `/archive`, with the c
 - **THEN** the three read "N pages, measured", "N pages, stated by the holder" and "N pages, claimed" on every page, and the fourth shows no size line
 
 ### Requirement: Old addresses of Work and Practice
-`GET /work` SHALL answer 301 to `/take-part`, or to `/take-part?open=<id>#documents` when it carries `open=<id>`, dropping every other parameter. `GET /practice` SHALL answer 301 to `/take-part#practice`. Both handlers SHALL be registered before the session middleware, read and write nothing, and send `Cache-Control: public, max-age=86400`. `GET /work/<id>` and every POST SHALL be untouched; `/work/<id>` stays the checking project page, with its breadcrumb's parent "Take part" linking `/take-part`. On Take part, an `open` that names a contest of its own contest read SHALL answer 301 to `/contests/<id>`, and an unknown `open` SHALL select the first card. The contest page's "View checking project" SHALL link `/work/<id>`.
+`GET /work` SHALL answer 301 to `/take-part`, or to `/take-part?open=<id>#documents` when it carries `open=<id>`, dropping every other parameter. `GET /practice` SHALL answer 301 to `/take-part#practice`. Both handlers SHALL be registered before the session middleware, read and write nothing, and send `Cache-Control: public, max-age=86400`. `GET /work/<id>` and every POST SHALL be untouched; `/work/<id>` stays the checking project page, with its breadcrumb's parent "Take part" linking `/take-part`. On Take part, an `open` that names no shelf card, a contest id included, SHALL select the first card. The contest page's "View checking project" SHALL link `/work/<id>`.
 
 #### Scenario: Old Work links land on Take part
 - **WHEN** `/work?open=es-defensa&lang=Spanish&q=x`, `/work` and `/practice` are requested
@@ -163,8 +163,3 @@ The list SHALL end with "+ N more in the Archive" linking `/archive`, with the c
 - **GIVEN** a session cookie whose last refresh is more than an hour old
 - **WHEN** `/work` and `/practice` are requested with it
 - **THEN** both answer 301, no D1 statement ran, no `Set-Cookie` is sent and the session's `last_seen` is unchanged
-
-#### Scenario: An old contest selection reaches its contest
-- **GIVEN** an open contest `c-test` in the registry
-- **WHEN** `/work?open=c-test` is requested and its redirect followed
-- **THEN** `/take-part?open=c-test` answers 301 with `Location` `/contests/c-test`

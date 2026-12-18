@@ -34,18 +34,18 @@
 
 ## 4. Part A: Take part (`/take-part`, 301 from `/work` and `/practice`)
 
-- [ ] 4.1 Tests first: "Take part without scripts", "Signed-in doors name the work waiting for the person", "Practice works without scripts and sends nothing", "Science before any project is open" (Take part only), "A planned project without a source", "Launch with one open collection", "Catalogued sizes follow their tier", "Old Work links land on Take part", "A redirect reads and writes nothing", "An old contest selection reaches its contest", "A collection opened later"; the `contest-rounds` and `support` deltas' scenarios
+- [ ] 4.1 Tests first: "Take part without scripts", "Signed-in doors name the work waiting for the person", "Practice works without scripts and sends nothing", "Science before any project is open" (Take part only), "A planned project without a source", "Launch with one open collection", "Catalogued sizes follow their tier" (Take part and `/archive`), "Old Work links land on Take part", "A redirect reads and writes nothing", "A collection opened later"; the `contest-rounds` and `support` deltas' scenarios
 - [ ] 4.2 `src/home/coming.ts`: the 17 planned projects (D-7) with NQ2a's stamps and the figures and sources of NQ1a; it replaces `preparingScience`, and Home's and Work's callers are updated
-- [ ] 4.3 `pagesOf` returns its tier; Archive, Take part and Progress print the tier's words (D-7)
+- [ ] 4.3 `pagesOf` returns its tier; Archive and Take part print the tier's words (D-7); Progress prints them in part B
 - [ ] 4.4 `src/home/take-part.tsx` from `work.tsx` and `practice.tsx` (D-4); move `secondReadWords` and update `test/home-and-work.test.ts`; delete `work.tsx` and `practice.tsx`
-- [ ] 4.5 Art as drawn (D-9): the theme check of `art.svg` in Chrome, Safari and Firefox, recorded in the pull request; then the below-the-fold drawings in `public/assets/art/v1/art.svg`, or inline if any engine fails
+- [ ] 4.5 Art as drawn, inline, with lossless minification only (D-9); Take part's measured bytes and staging Lighthouse result in the pull request, with an exception asked of Fred if over target
 - [ ] 4.6 `public/assets/take-part/v1/take-part.css`; `public/assets/v6/site.css` (`v5` plus `.stamp`), linked by the shell
-- [ ] 4.7 Routes: `/take-part`; the redirect block before `session` with `/work` and `/practice`; the `/work/<id>` and `/contests/<project>` breadcrumbs; contests' "View checking project" → `/work/<id>`; the callers of D-1 that link `/work` or `/practice` (Collection page, Docs, Support); sitemap and indexing rows; the egg table rows of D-9
+- [ ] 4.7 Routes: `/take-part`; the redirect block before `session` with `/work` and `/practice`; the `/work/<id>` and `/contests/<project>` breadcrumbs; contests' "View checking project" → `/work/<id>`; Home's `joinHref` → `/take-part?open=<id>#documents`; the callers of D-1 that link `/work` or `/practice` (Collection page, Docs, Support); sitemap and indexing rows; the egg table rows of D-9
 - [ ] 4.8 Part checks; pull request; Fred merges
 
 ## 5. Part B: Progress (`/progress`, 301 from `/analytics` and `/rankings`)
 
-- [ ] 5.1 Tests first: every scenario of the `analytics-page` and `rankings` deltas, "Science before any project is open" (Progress), the `profiles` delta's "Profile links point at Progress" and the `tracking-and-consent` delta's "Pages a person browses carry measurement"
+- [ ] 5.1 Tests first: every scenario of the `analytics-page` and `rankings` deltas, "Science before any project is open" and "Catalogued sizes follow their tier" (Progress), the `profiles` delta's "Profile links point at Progress" and the `tracking-and-consent` delta's "Pages a person browses carry measurement"
 - [ ] 5.2 `pages_finished` in the fifth-minute `collection_totals` query (`src/home/counts.ts`) with the documents' predicate, and the disjoint stages with their sum test (D-5)
 - [ ] 5.3 `src/progress/page.tsx`: totals row, anchor row, wall and rivers SVGs, sky grids, activity, boards (moved from `src/rankings/page.tsx`, which keeps its exports for profiles), Benchmark section (`Card` and `BenchmarkLogo` exported, D-6), points
 - [ ] 5.4 `rankingsUrl` returns `/progress?…#people`; update `src/rankings/page.tsx`, `src/teams/views.tsx`, `src/profiles/page.tsx`, `card.tsx`, `images.tsx` and `editor.tsx`; delete `src/analytics/page.tsx`
@@ -54,7 +54,7 @@
 
 ## 6. Part C: Archive filters, atlas band and the Sightings hub
 
-- [ ] 6.1 Tests first: every scenario of the `archive-pages` and `discoverability` deltas, and the `design-system` delta's "Rendered pages and their headers carry no egg"
+- [ ] 6.1 Tests first: every scenario of the `archive-pages` and `discoverability` deltas but "The settling screen in production" (part D), and the `design-system` delta's "Rendered pages and their headers carry no egg"
 - [ ] 6.2 `src/discovery/membership.ts` (`sightingKeys` and its SQL fragments), used by `src/discovery/browse.ts`, the list, the count and `searchArchive`, with the test that both forms give the same members
 - [ ] 6.3 `src/archive/browse.tsx`: filters (`place`, `year`, `case`, `collection`, `conclusion`, `language`) on one list without `q` and through `searchArchive` with `q`; the catalogue search; `rel="nofollow"` filter links; the atlas band; the being-read and catalogued grids; "Where and when"; the `browse_pages` read
 - [ ] 6.4 `src/discovery/pages.tsx`: delete the hub, breadcrumb root "Archive" in the page and `BreadcrumbList`; `/sightings` in the redirect block; `sitemap.ts` (no hub address), `llms.ts`
@@ -63,7 +63,7 @@
 
 ## 7. Part D: The settling screen
 
-- [ ] 7.1 Tests first: every scenario of the `settle-queue`, `translation-pipeline`, `disputes` and `checking-engine` deltas; the script's scenarios in headless Chrome (`test/review-script.node-test.ts`); the scan-report entry in `test/removals-and-reports.test.ts`
+- [ ] 7.1 Tests first: every scenario of the `settle-queue`, `translation-pipeline`, `disputes` and `checking-engine` deltas, and the `discoverability` delta's "The settling screen in production"; the script's scenarios in headless Chrome (`test/review-script.node-test.ts`); the scan-report entry in `test/removals-and-reports.test.ts`
 - [ ] 7.2 `src/desk/review.tsx`: the bare frame and focus bar, the queue menu, `/review` serving the next line, page pane and loupe on the page copy, the outline on every page, "Look for", no-script zoom links, F, empty and end states, the scan-report entry; remove the landing, tabs, rail and speed bars, and the middleware's `/review` exemption
 - [ ] 7.3 `sitting()` returns each decision's `control` from the same statement (D-10)
 - [ ] 7.4 `src/desk/flags.tsx`, `src/disputes/review-page.tsx`, `src/science/review.tsx` in the frame

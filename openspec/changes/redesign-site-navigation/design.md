@@ -22,10 +22,9 @@ Facts read on `main` at cd0c9d5 on 2026-12-18, and from the five drawings in `do
 | `searchArchive` filters `country`, `collection`, `language` and written-date `from`/`to` on the revision-1 copy, inside a 20,000-passage window. | `src/archive/search.ts:15-54` | Place, sighting year, case and conclusion are new filters for it (D-11). |
 | The hub row is `indexable` and `pageAddresses` also selects `/sightings` by name. | `src/discovery/browse.ts:146-151`, `src/discovery/sitemap.ts:24-26` | The hub leaves the sitemap explicitly; `llms.txt` keeps using the hub row's existence (D-1). |
 | Today's Archive search covers published text only. The drawing says "Search covers collection names, holders and countries until then." | `src/archive/browse.tsx:359,504`, `docs/mockups/nav-archive.html:694-699` | `q` also matches the committed catalogue, in memory (D-11). |
-| The 17 science drawings are 204 KB raw (36.6 KB gzip) in the drawings; with whitespace and precision trimmed, 194 KB raw (28.6 KB gzip). | measured 2026-12-18 on `nav-take-part.html` | Fred NQ2a: the art ships as drawn. Below-the-fold art may come from one cached file (D-9). |
-| An SVG file referenced by `<use href="/file.svg#id">`, whose own `<style>` uses `var()`, takes the page's token values in both themes. | headless Chrome, 2026-12-18: sampled pixels matched each theme's values | Chrome only so far; the part's pull request repeats the check in Safari and Firefox before any art leaves the page (D-9). |
+| The 17 science drawings are 204 KB raw (36.6 KB gzip) in the drawings; with whitespace and precision trimmed, 194 KB raw (28.6 KB gzip). | measured 2026-12-18 on `nav-take-part.html` | Fred NQ2a: the art ships as drawn, inline; a page over its byte target asks Fred for an exception (D-9). |
 | `/benchmark`'s first chart is `Card` for id `index`, two SVGs (wide and narrow) that reference `#benchmark-logo`, a symbol defined once in `BenchmarkContent`. | `src/benchmark/page.tsx:159-174,254-257`, `src/benchmark/charts.tsx:107` | Progress renders `Card` and the logo symbol (D-6). |
-| Work's `open` takes collection ids and contest ids. Contests' "View checking project" links `/work?open=<destination>`. | `src/home/work.tsx:52`, `src/contests/page.tsx:284` | The 301 keeps `open`; Take part sends a contest id to its contest page, and the contest page links `/work/<id>` directly (D-1, D-4). |
+| Work's `open` takes collection ids and contest ids. Contests' "View checking project" links `/work?open=<destination>`. No link in `src/` sends a contest id to `/work?open=`: contest cards link `/contests/<id>`. | `src/home/work.tsx:52`, `src/contests/page.tsx:284` | The 301 keeps `open`; an `open` Take part does not know, a contest id included, selects the first card. The contest page links `/work/<id>` directly (D-1, D-4). |
 
 ## Goals / Non-Goals
 
@@ -56,7 +55,7 @@ Non-goals (each in one line):
 | `/progress` | New. Progress. | Fred's menu. |
 | `/review` | The settling screen: the next line, with the same query parameters `/review/line` takes (`collection`, `document`, `sitting`, `skip`, `held`). | One address for the pill and the avatar menu. Every post, script and test keeps its route. |
 | `/review/line`, `/review/scan`, `/review/done`, `/review/flags`, `/review/flag`, `/review/disputes…`, `/review/science…` | Unchanged addresses, drawn in the settling screen's frame. | Posts and the script keep working. |
-| `/work` | 301 to `/take-part`. With `open=<id>`, 301 to `/take-part?open=<id>#documents`. Other parameters are dropped. | Work's filters are gone. `open` still selects a shelf card; a contest id goes on to its contest page (D-4). |
+| `/work` | 301 to `/take-part`. With `open=<id>`, 301 to `/take-part?open=<id>#documents`. Other parameters are dropped. | Work's filters are gone. `open` still selects a shelf card; an unknown one selects the first card (D-4). |
 | `/practice` | 301 to `/take-part#practice`. | The three lines live on Take part. |
 | `/analytics` (any query) | 301 to `/progress`. | One page now. |
 | `/rankings?<query>` | 301 to `/progress?<view, period, collection, find>#people`. Unknown parameters are dropped. | Board links and handle finders keep their scope. |
@@ -72,7 +71,7 @@ Non-goals (each in one line):
 
 Callers that name a moved route, all changed in the part that moves it:
 - `src/design/shell.tsx` (`paths`, `main`, footer columns): the shell part (E).
-- `src/home/page.tsx`: `/practice` ×3 (lines 219, 420, 472), `/work` and `joinHref` (233, 255), `/rankings` ×2 (363, 370), `/analytics` (480): Home's part (F). Until then they reach the new pages by 301.
+- `src/home/page.tsx`: `joinHref` (233) → `/take-part?open=<id>#documents` in part A, with Take part's `open`. `/practice` ×3 (lines 219, 420, 472), `/work` (255, 457), `/rankings` ×2 (363, 370), `/analytics` (480): Home's part (F). Until then they reach the new pages by 301.
 - `src/home/work.tsx`: deleted in part A (`rowHref`, the case chips, the canonical address, the form `action` and the empty-state link go with it).
 - `src/archive/collection.tsx:55` (Join → `/take-part?open=<id>#documents`).
 - `src/science/project.tsx:203` and `src/contests/page.tsx:327` (breadcrumb "Take part"); `src/contests/page.tsx:284` ("View checking project" → `/work/<destination>`).
@@ -182,7 +181,7 @@ Sections, as drawn in `nav-take-part.html` option A:
 | How points work: the four kinds of the drawing with their rates | `src/desk/accept.ts` rate table | 0 |
 
 - **Total:** about 8 statements for a signed-in person and 6 for a visitor while no contest exists. Work runs 7 and 5. The shell's pill reuses the status line's count.
-- **Selection:** `?open=<id>` selects a shelf card, as Work's `open` did, and works without scripts. The card is a link, not a `<button>`. An `open` naming a contest Take part has read answers 301 to `/contests/<id>`; an unknown `open` selects the first card. No checking project exists, and the one link that sent a checking project to `/work?open=` (contests' "View checking project") now links `/work/<id>`.
+- **Selection:** `?open=<id>` selects a shelf card, as Work's `open` did, and works without scripts. The card is a link, not a `<button>`. An unknown `open`, a contest id included, selects the first card; no contest exists and the site is private, so no old contest selection needs a redirect. No checking project exists, and the one link that sent a checking project to `/work?open=` (contests' "View checking project") now links `/work/<id>`.
 - **Script:** `pages.js` (Copy) only. Practice needs none.
 
 Rejected:
@@ -308,7 +307,7 @@ Rejected:
 | Progress · Benchmark, points | Real committed data, rate table | same | — |
 | Archive · filters | Sighting place, year, named case: In preparation with "0 of N pages published". Collection: real list. | Real counts from `browse_pages` | — |
 | Archive · atlas band, countries | Real catalogue | same | — |
-| Archive · results | Search over the catalogue; being read (real gauges "0 of N pages published") and catalogued grids | Documents, newest first, 50 a page | — |
+| Archive · results | Search over the catalogue; being read (real gauges "0 of N pages published") and the catalogued grid (five cards, then "N more") | Documents, newest first, 50 a page | — |
 | Archive · Where and when | Three coming-soon cards with labelled examples | Lists with counts, never on the map | — |
 | Settling screen | Real lines, empty and end states | same | "Position checked", contact sheet, skipped count |
 
@@ -320,7 +319,6 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
 | --- | --- | --- | --- |
 | `public/assets/v6/site.css` | A | `v5` plus `.stamp`, the first part that renders a stamp; the shell links `v6` | ≤ 21.5 KB raw (v5: 20.7 KB) |
 | `public/assets/take-part/v1/take-part.css` | A | New page | ≤ 24 KB raw |
-| `public/assets/art/v1/art.svg` | A, if the theme check passes | Below-the-fold drawings (below) | measured in part A |
 | `public/assets/progress/v1/progress.css` | B | New page, including the index card rules | ≤ 20 KB raw |
 | `public/assets/archive/v5/archive.css` | C | Filters sheet, atlas band, grids, results | ≤ 58 KB raw (v4: 56.5 KB) |
 | `public/assets/review/v6/review.css` | D | Bare screen, focus bar, page pane, loupe | ≤ 26 KB raw (v5: 23.9 KB) |
@@ -336,25 +334,20 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
 - The 17 science pictures and the collection and catalogue pictures are the drawings' own art, kept as drawn.
 - Only lossless minification: whitespace, number precision that draws the same pixels at the drawn size, and defs shared between drawings. Nothing is redrawn.
 - Each page carries only the symbols it shows.
-- First-screen art stays inline: Home's tickets and Archive's atlas band.
-- Below-the-fold static art (the science pictures, the catalogue country pictures, the collection tiles and cards, Home's before and after) may come from one versioned, cached file, `public/assets/art/v1/art.svg`, referenced by `<use href="/assets/art/v1/art.svg#id">`:
-  - Its own `<style>` holds the drawings' class rules with `var()` only, no colour literal (invariant 10). The token values reach it by inheritance through the `<use>` element.
-  - Shown in headless Chrome on 2026-12-18: a page with light and dark token values and such a file drew each theme's values.
-  - Part A repeats the check in Chrome, Safari and Firefox with a two-theme fixture and records the result in its pull request. If any engine fails, every drawing stays inline and the pages ask for the exception below.
-  - Server-made pictures (Home's world map, the wall, rivers and sky grids, the benchmark chart) stay inline.
+- Every drawing is inline in the page's HTML, as drawn, with its class rules using `var()` only, no colour literal (invariant 10). No separate art file is added.
 
 **Bytes per page,** a rough total from the drawings (option and state as picked, art bytes plus the rest of the section, plus about 6 KB for the shell's header and footer), measured on 2026-12-18 with `gzip -9`:
 
-| Page (state) | All art inline: raw / gzip | Below-the-fold art from `art.svg`: raw / gzip | HTML target | Verdict |
-| --- | --- | --- | --- | --- |
-| Home A1 (new visitor) | 375 KB / 67 KB | about 145 KB / 30 KB | ≤ 120 KB | Over in both. The world map (46 KB) is server-made and stays. |
-| Take part A (new / full) | 316 / 327 KB, 52 / 55 KB | about 111 / 123 KB, 15 / 18 KB | ≤ 120 KB | Inline: over. File: about at target. |
-| Progress A (today / full data) | 318 / 352 KB, 57 / 61 KB | about 113 / 148 KB, 20 / 25 KB | ≤ 120 KB | Inline: over. File: within today, over with full boards. |
-| Archive A (today / full / filtered) | 134 / 153 / 90 KB, 18 / 22 / 12 KB | about 77 / 95 / 90 KB | ≤ 90 KB | Inline: over except filtered. File: about at target. |
-| Settling screen B (line / end), bare, no shell | 18 / 16 KB, 5 / 3 KB, plus the scan | same | ≤ 40 KB plus the scan | Within. |
+| Page (state) | Art inline: raw / gzip | HTML target | Verdict |
+| --- | --- | --- | --- |
+| Home A1 (new visitor) | 375 KB / 67 KB | ≤ 120 KB | Over. |
+| Take part A (new / full) | 316 / 327 KB, 52 / 55 KB | ≤ 120 KB | Over. |
+| Progress A (today / full data) | 318 / 352 KB, 57 / 61 KB | ≤ 120 KB | Over. |
+| Archive A (today / full / filtered) | 134 / 153 / 90 KB, 18 / 22 / 12 KB | ≤ 90 KB | Over except filtered. Today and full count the catalogued grid as drawn (D-11). |
+| Settling screen B (line / end), bare, no shell | 18 / 16 KB, 5 / 3 KB, plus the scan | ≤ 40 KB plus the scan | Within. |
 
-- `art.svg` itself would be about 350 KB raw and 50 KB gzip, fetched once and cached for a year, never on the first screen's critical path.
-- Where a page exceeds its target, the part's pull request records the measured bytes and the staging Lighthouse result and asks Fred for an exception, as P246 did. The binding rule stays site-shell's budget (≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, on staging, mobile).
+- Where a page exceeds its target, the part's pull request records the measured bytes and the staging Lighthouse result and asks Fred for an exception, as P246 did (Fred NQ2a). The binding rule stays site-shell's budget (≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, on staging, mobile).
+- A shared, cached art file is not part of this change. It would be proposed separately only if a page fails the staging Lighthouse budget.
 
 **Easter-egg names (invariant 11),** one line each for the names whose listed files this change moves; `test/design.test.ts`'s table is edited in that part:
 - `green-fireball`: `src/analytics/page.tsx` and `src/home/work.tsx` leave its row; `src/progress/page.tsx` (part B) and `src/home/take-part.tsx` (part A) join it, and the test file that replaces `test/analytics.test.ts`.
@@ -426,6 +419,7 @@ Rejected:
   - With `q`, the committed catalogue's English and original titles, holders and country names are matched in memory, with no read, and matching collections are listed under "Collections". Before any document is published that is the only result, as drawn: "Search covers collection names, holders and countries until then."
 - **Filter lists and counts:** from `browse_pages` (`SELECT path, kind, value, documents` for kinds `country`, `state`, `year`, `case`, `conclusion`, plus the hub row's "undetermined"). One read of a few hundred rows, built nightly.
 - **Links:** every filter link carries `rel="nofollow"`, as the browse pages' filters do. Filtered addresses are `noindex` by the indexing table.
+- **Catalogued grid, as drawn:** the five largest catalogue primaries not being read (`rankedCatalogue`), then "N more catalogued collections are listed by country in the atlas above." No other catalogued card is rendered on `/archive`; the rest appear only under `/archive?country=<code>`. This bounds the page: D-9's Archive bytes were measured on the drawing's five cards.
 - **Sizes:** catalogued entries carry the size by tier of D-7, and no figure when the catalogue has none.
 - **Map:** one map, where files are held. Sighting places never go on the map. They appear as lists with counts (NV3a).
 - **Reads:**
@@ -469,7 +463,7 @@ One step, before part A, on a local D1 seeded at full size in the local D1 runti
 ## Risks / Trade-offs
 
 - The pill adds one statement to each signed-in shell page. D-13 measures it; above the target it is limited to Home and Take part.
-- The art kept as drawn makes pages heavy. Home is over its byte target even with the shared file. The binding check is Lighthouse on staging; bytes over target need Fred's exception.
+- The art kept as drawn, inline, puts Home, Take part, Progress and Archive over their byte targets. The binding check is Lighthouse on staging; bytes over target need Fred's exception.
 - The 301s drop Work's `lang`, `fam` and `q` and the Analytics `view` parameter. Bookmarks with them land on the page without the filter.
 - The settling screen moves the line's place only by the person's eye. A wrong estimate now costs one key press, not a wrong decision.
 
