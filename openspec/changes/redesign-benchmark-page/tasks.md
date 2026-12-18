@@ -24,6 +24,7 @@
   - "no cost reported";
   - the v6 test updates;
   - the measurement path before merge.
+- [x] 1.7 Revise after the two reviews of db377da: the three old assertions (8.2), dependent titles in the changed-data fixtures, the Chrome test in `package.json`, the 332 px label exception, Enter on "All results" before its sort links, one tooltip source order with the mark selector, and the pairs list stacking below 944 px of card width.
 
 ## 2. Gate: Fred approves the proposal
 
@@ -89,7 +90,9 @@
   - "Hover, pin and Escape in headless Chrome", with the Right and Left presses at 1440 and 390 px and no page error;
   - "Every plotted figure is reachable without scripts";
   - the request count after load.
-- [ ] 7.2 Write `public/assets/benchmark/v1/benchmark.js` from the drawing's `interact.js` with D-5's three changes: `data-tip` or `aria-label`, arrow keys inside the focused mark's own `<svg>`, and no `window.__ix`. Test: the served file is at most 3,072 bytes.
+
+  Add the file to the `test` script's `node --test` list in `package.json`, which names each file, so `npm test` and CI run it.
+- [ ] 7.2 Write `public/assets/benchmark/v1/benchmark.js` from the drawing's `interact.js` with D-5's three changes: `data-tip` or `aria-label`, with bars and pairs found by `.bar` and `.dot`, arrow keys inside the focused mark's own `<svg>`, and no `window.__ix`. Test: the served file is at most 3,072 bytes.
 
 ## 8. Callers and checks
 
@@ -100,8 +103,14 @@
   - `test/benchmark.test.ts` (lines 119, 444);
   - `test/roadmap-script.node-test.ts` (line 45).
 
-  Line numbers are as at the merge of `main` 7406363. The `recommend`, Work, Home and Agent setup tests pass with no other change: `test/third-agent.test.ts`, `test/home-and-work.test.ts` and the agents tests.
-- [ ] 8.2 `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh` are green.
+  Line numbers are as at the merge of `main` 7406363.
+- [ ] 8.2 Update the three assertions on the old page that D-7 removes:
+  - `test/third-agent.test.ts:1716`, "Benchmark intro": the opening paragraph is gone, so the new text is the method's "Two blind readers; a third model, then a person, settles disagreements.", and the old text stays absent;
+  - `test/third-agent.test.ts:1843–1847`, "Departure 21": the suggestion line is removed (REMOVED "Suggestion line"), so the test checks that `/benchmark` contains neither "Agent setup suggests a model for each kind of work." nor "red mark";
+  - `test/rankings.test.ts:872–874`: `/benchmark` now has one more `<script` than `/rankings`, its deferred `/assets/benchmark/v1/benchmark.js`, so the test expects the count plus one and that `src`.
+
+  The `recommend`, Work, Home and Agent setup tests pass with no other change: the rest of `test/third-agent.test.ts`, `test/home-and-work.test.ts` and the agents tests.
+- [ ] 8.3 `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh` are green.
 
 ## 9. Budget, measured before merge and recorded in the pull request
 

@@ -138,8 +138,10 @@ With scripts disabled, every figure a chart plots SHALL be in text that the keyb
 #### Scenario: Every plotted figure is reachable without scripts
 - **GIVEN** `/benchmark` rendered from the committed data and opened in headless Chrome at 1440 px and at 390 px with JavaScript disabled
 - **WHEN** Tab is pressed until focus leaves `<main>`
-- **THEN** focus reaches each bar, each best-effort label of the cost and time charts, each Pareto pair, the "All results" summary and each sort link, and never an element of the hidden drawing
-- **AND** with "All results" opened by keyboard, every setting's index, cost and minutes and every plotted pair's two figures can be read in its tables
+- **THEN** focus reaches each bar, each best-effort label of the cost and time charts, each Pareto pair and the "All results" summary, and never an element of the hidden drawing
+- **WHEN** Enter is pressed on the "All results" summary and Tab is pressed again until focus leaves `<main>`
+- **THEN** focus reaches each sort link
+- **AND** every setting's index, cost and minutes and every plotted pair's two figures can be read in its tables
 - **AND** no element in the hidden drawing is in the accessibility tree
 
 ### Requirement: Save each chart as an image
@@ -226,15 +228,15 @@ The effort title SHALL count a model's change between its lowest and highest eff
   - languages: Portuguese scores above English;
 - **WHEN** the page is rendered from each fixture
 - **THEN** the cost title names that model, effort and price; the time title that model and speed; the effort title reads "Thinking harder moves 9 of 13 models by a point or more", counting the fall of 1.2 as a point or more; the pairs title that model and its count; the kinds title "Typed pages are the hardest for 7 models"; and the languages title is "Index by language of the page"
-- **AND** in each fixture the six other titles equal the committed data's, and each download's title equals its card's
+- **AND** in each fixture, every title whose D-2 rule reads none of the changed figures equals the committed data's, while a title whose rule reads a changed figure may change with it (the time fixture's new slow end is the top index, so the `h1` and the index title name that model too), and each download's title equals its card's
 
 ### Requirement: Highlighting on hover and focus
 `/assets/benchmark/v1/benchmark.js` SHALL do the following:
 - On pointer hover, focus or tap of a model's mark, dim every other model's marks in that chart.
-- Show a polite live-region tooltip inside the card, with the text of the mark's `aria-label`.
+- Show a polite live-region tooltip inside the card, with the mark's tooltip text as the last item gives it.
 - On click, Enter or Space, pin that model. Escape SHALL clear every pin.
 - On Left and Right, move focus by position through one model's efforts, or through the pairs, among the marks of the focused mark's own drawing only. It SHALL never measure or focus a mark of the hidden drawing.
-- Take the tooltip text from the mark's `data-tip` where it has one, and otherwise from its `aria-label`.
+- Take the tooltip text from the mark's `data-tip` where it has one, and otherwise from its `aria-label`. A mark is an element of the chart that matches `[data-m]`, `[data-tip]`, `.bar` or `.dot`, so bars and pairs, which carry no `data-tip`, stay marks.
 
 The script SHALL make no request and change no figure. Without it, every mark SHALL keep its `aria-label`.
 
@@ -242,6 +244,7 @@ The script SHALL make no request and change no figure. Without it, every mark SH
 - **GIVEN** `/benchmark` rendered from the committed data and opened in headless Chrome at 1440 px
 - **WHEN** the pointer moves over Fable 5.2's best-effort dot in the cost chart
 - **THEN** the chart carries `hl-on`, only Fable 5.2's marks carry `on`, and the card's tooltip shows that dot's `aria-label`
+- **AND** the pointer over a bar of the index chart or a Pareto pair shows that mark's `aria-label`, and over Fable 5.2's label button in the cost chart its `data-tip`
 - **WHEN** the dot is clicked, the pointer leaves, and then Escape is pressed
 - **THEN** the highlight stays after the pointer leaves and is cleared by Escape
 - **WHEN** Fable 5.2's label in the cost chart is focused by Tab, and then Right and Left are pressed
