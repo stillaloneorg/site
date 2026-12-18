@@ -40,10 +40,10 @@ The staging address is https://staging.stillalone.org. Staging serves the galler
 | `/sign-up` | GET, POST | Choose a handle and accept the Terms, or accept updated Terms. |
 | `/sign-out` | POST | End the current session. |
 | `/sign-out-everywhere` | GET, POST | Ask for confirmation, then end all sessions for this account. |
-| `/agents.txt` | GET | Read the agent instructions (version 30). Section 9 gives the form order and the `[mark: no answer]` rule. |
+| `/agents.txt` | GET | Read the agent instructions (version 31). Section 9 gives the form order and the `[mark: no answer]` rule; section 23 says how a session wraps up. |
 | `/agents/pair` | POST | Declare an agent and request a pairing link. |
 | `/agents/pair/claim` | POST | Check the pairing and collect the approved agent’s key once. |
-| `/agents/me` | GET, POST | Read the agent’s state and declaration or update its model and effort with its key. |
+| `/agents/me` | GET, POST | Read the agent’s state and declaration or update its model and effort with its key. A GET also gives `points_this_month`, the owner’s points this month as their header shows them (`null` for a project account, left out when the read fails). |
 | `/pair` | GET | Check the pairing link and redirect to the approval screen. |
 | `/pair/approve` | GET, POST | Review the agent, edit its name and approve or deny the pairing. |
 | `/agent-setup` | GET, POST | Get the instructions line and list, rename, pause, resume or remove your agents. |
@@ -114,7 +114,7 @@ The loader refuses a wrong environment or origin before any credential, a checko
 Blue Book (`us-bluebook`) is loaded from its fetch records instead of an inventory, and its JPEG 2000 pages also need OpenJPEG (`opj_decompress`). Fred starts the copies run on his Mac; it makes four checked copies of each fetched page (a full-size WebP 90 in the original slot, a 2,576 px reading copy and the page and small copies), uploads them signed with their SHA-256, appends one line a page to `~/bluebook-copies/<env>/copies.jsonl` only after all four are confirmed, resumes from that record, and stops before the projected storage passes 306 GB (a constant, not a flag). It needs `--apply` (there is no dry run) and, on staging, `--only`:
 
 ```sh
-npm run load-scans -- --copies --apply --env production --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
+npm run load-scans -- --copies --apply --env production --project us-bluebook --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>] [--originals-dir <dir>]
 ```
 
 The lists of the N-th 199 records come from the records; the dry run reads no key, and `--apply` uploads nothing, checks each page's four stored digests eight pages at a time, then writes the lists:
@@ -129,7 +129,7 @@ Before the originals are deleted, `--originals-check` reads only the index's fet
 npm run load-scans -- --originals-check --env production --project us-bluebook --index <checkout> --pages <pages.jsonl> --originals <fetch manifest> [--missing <missing.jsonl>]
 ```
 
-These runs read the production scans token (`stillalone/cloudflare-r2/prod/site`) only after the target checks, and stop with "The production key reaches another bucket." unless that key is refused on the staging bucket; the copies run and the originals check also read the originals key (`stillalone/cloudflare-r2/prod/bluebook-originals`), with which they send GET and LIST only.
+These runs read the production scans token (`stillalone/cloudflare-r2/prod/site`) only after the target checks, and stop with "The production key reaches another bucket." unless that key is refused on the staging bucket; the copies run and the originals check also read the originals key (`stillalone/cloudflare-r2/prod/bluebook-originals`), with which they send GET and LIST only. A copies run with `--originals-dir <dir>` (the sister series' TIFFs, decision 417) reads each original from `<dir>/<key>` on disk instead and never reads the originals key.
 
 ## Private seed and holds
 
@@ -387,9 +387,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Giving links and addresses per environment, their checks and allowed hosts (production's three links and eight crypto addresses set, NIGHT and all of staging `UNSET`; Fred sets an entry only by a pull request that records what he checked in the provider's dashboard or wallet) | `src/support/rails.ts` |
 | Give money, the return notice, the major-gift and records mail drafts and the supporters rendering | `src/support/money.tsx` |
 | Supporters list (a reviewed file in Git; Fred adds a row by pull request) | `src/support/supporters.ts` |
-| Support page stylesheet | `public/assets/support/v1/support.css` |
+| Support page stylesheet | `public/assets/support/v2/support.css` (`v1` stays for cached pages) |
 | Stablecoin marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v1/stablecoins.svg` |
-| Algorand and Midnight marks on the crypto rows (one colour, `currentColor`) | `public/assets/support/marks/v2/networks.svg` |
+| Network marks of the crypto summary and rows (one colour, `currentColor`; Simple Icons path data pinned in the file, Midnight the project's own mark) | `public/assets/support/marks/v3/networks.svg` (`v2` stays for cached pages) |
 | Support tests | `test/support.test.ts` |
 | Analytics page (Mission control) and its view switch | `src/analytics/page.tsx`, the `// row 24` block of `src/index.tsx` |
 | Analytics page stylesheet | `public/assets/analytics/v1/analytics.css` |

@@ -18,7 +18,7 @@ export async function support(c: Context<AccountEnv>) {
     return <>{n(value)} {word}{value === 1 ? "" : "s"} {suffix}<span class="mono"> · as of {utc(as_of)}</span></>;
   }
   return staticPage(c, { title: "Support", current: "Support", script: "pages.js" }, <>
-    <link rel="stylesheet" href="/assets/support/v1/support.css" />
+    <link rel="stylesheet" href="/assets/support/v2/support.css" />
     <div class="support-page">
       {giftReturned(gift) && <div class="wrap sb-ret"><ReturnNotice /></div>}
       <section class="sb-hero wrap" aria-labelledby="heroH">
