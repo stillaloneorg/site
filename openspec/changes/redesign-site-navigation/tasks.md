@@ -18,11 +18,11 @@
 - [x] 1.1 Read `main` at cd0c9d5, the five drawings, the shell, Home, Work, Practice, Review, Analytics, Rankings, Archive, Sightings and the specs that own them
 - [x] 1.2 Copy the five drawings to `docs/mockups/nav-*.html` (asset paths only) with their README rows; write `proposal.md`, `design.md` and the deltas; decisions 396 to 405
 - [x] 1.3 Round 1 of review (Astra and Fable, both CHANGES) and Fred's answers NQ1a, NQ2a and NQ3a folded in; decisions 406 to 408; `openspec validate redesign-site-navigation --strict` green
-- [ ] 1.4 Integrator opens the proposal pull request `feat/redesign-site-navigation--proposal` → `main`
+- [x] 1.4 Integrator opens the proposal pull request `feat/redesign-site-navigation--proposal` → `main`
 
 ## 2. Gate: Fred approves the proposal
 
-- [ ] 2.1 Fred approves the proposal, its eight departures and D-13's targets. The three Open Questions are answered (`design.md`, "Answers to the Open Questions").
+- [x] 2.1 (NV1a, NV2a, decision 410) Fred approves the proposal, its eight departures and D-13's targets. The three Open Questions are answered (`design.md`, "Answers to the Open Questions").
 - [ ] 2.2 The science figures follow NQ1a: the integrator writes the 17 figures with their sources in `src/home/coming.ts` in part A, and Fred checks them in that pull request (task 4.2).
 
 ## 3. Measurement before part A (D-13)
