@@ -292,7 +292,7 @@ export async function support(c: Context<AccountEnv>) {
               <h3>Settle a line</h3>
               <p>Where two readings disagree, you look at the scan and decide, by hand.</p>
               <p class="live-line">{activity(values.lines_waiting, "line", "waiting for a person")}</p>
-              <a class="btn btn-primary" href="/practice">Settle a line</a>
+              <a class="btn btn-primary" href="/take-part#practice">Settle a line</a>
             </div>
           </article>
         </div>

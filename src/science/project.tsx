@@ -200,7 +200,7 @@ export async function scienceProject(c: Context<AccountEnv>): Promise<Response> 
   return c.html(html`<!DOCTYPE html>${<Shell title={project.title} theme={cookieTheme(c)} current="Work">
     <link rel="stylesheet" href="/assets/science/v1/science.css" />
     <div class="science-project"><section class="wrap dhead" aria-labelledby="project-title"><nav class="crumbs" aria-label="Breadcrumb"><ol>
-      <li><a href="/work">Work</a></li><li><span aria-current="page">{project.title}</span></li></ol></nav>
+      <li><a href="/take-part">Take part</a></li><li><span aria-current="page">{project.title}</span></li></ol></nav>
       <div class="pj-head"><div class="pj-id"><p class="science-label">Science</p><h1 id="project-title">{project.title}</h1><p class="pj-holder">{project.holder}</p></div>
         <div class="facts"><span class={"stt st-" + project.state}><i aria-hidden="true" />{stateWords[project.state]}</span>
           {project.state === "draft" && <span>Waiting for approval</span>}{project.state === "approved" && <span>Waiting to open</span>}

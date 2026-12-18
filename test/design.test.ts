@@ -26,11 +26,11 @@ const eggs: Record<string, RegExp[]> = {
   "venus": [css, design], "lgm-1": [css, design], "angel-hair": [css, design],
   "font-blue-book": [css, design], "motion-go-fast": [css, design], "ice-crystal-halo": [css, design],
   "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],
-  "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
+  "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/design\.test\.ts$/, /^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/, /^\.\.\/test\/discoverability\.test\.ts$/],
   "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/third-agent\.test\.ts$/, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/, /^\.\.\/test\/document-descriptions\.test\.ts$/, /^\.\.\/test\/dispute-review\.test\.ts$/],
-  "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/work\.tsx$/],
+  "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/],
   "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
   "bentwaters-woodbridge": [/^\.\.\/src\/archive\/document\.tsx$/],
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
@@ -42,10 +42,7 @@ const eggs: Record<string, RegExp[]> = {
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
   "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
-// Registry data, written by whoever maintains the registry, shown as written on /work (P175).
-// P317 widens it to document descriptions (named_cases, dNNN.description.md, Archive titles, chips and JSON-LD);
-// no page in this sweep renders a described document, so only /work needs the rewriter.
-const workRegistryData = async (html: string) => { const cases = (await elements(html, ".case-chip")).map(el => el.text.trim()); return new HTMLRewriter().on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } }).on('input[name="q"]', { element(el) { if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value"); } }).transform(new Response(html)).text(); };
+// Registry data written by whoever maintains the registry is outside the rule where invariant 11 lists it.
 // P270 permits registry case names in their own page identity and in links to case pages only.
 async function caseRegistryData(html: string, requestPath?: string) {
   const rows = (await testEnv().DB.prepare("SELECT path, value FROM browse_pages WHERE kind = ?")
@@ -136,8 +133,7 @@ async function elements(html: string, selector: string) {
 
 type Match = Awaited<ReturnType<typeof elements>>[number];
 
-async function eggsInPage(html: string, svg = false, catalogueNames = false, work = false, requestPath?: string) {
-  if (work) html = await workRegistryData(html);
+async function eggsInPage(html: string, svg = false, catalogueNames = false, requestPath?: string) {
   html = await caseRegistryData(html, requestPath);
   // Holders’ own catalogue names are not project-chosen eggs.
   if (catalogueNames) for (const primary of catalogue.collections) for (const name of [primary.english, primary.original, primary.holder]) {
@@ -171,7 +167,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v6/tokens.css", "/assets/v5/site.css",
+    "/assets/v6/tokens.css", "/assets/v6/site.css",
   ]));
   expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
@@ -255,7 +251,7 @@ describe("shell render", () => {
         `<meta name="description" content="${description.replaceAll("'", "&#39;")}"/>` +
         `<link rel="canonical" href="${origin + path}"/><script type="application/ld+json">${jsonLd(structured)}</script>` +
         '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
-        '<link rel="stylesheet" href="/assets/v6/tokens.css"/><link rel="stylesheet" href="/assets/v5/site.css"/></head>',
+        '<link rel="stylesheet" href="/assets/v6/tokens.css"/><link rel="stylesheet" href="/assets/v6/site.css"/></head>',
       );
     }
   });
@@ -403,13 +399,13 @@ it("Rendered pages and their headers carry no egg", async () => {
   const findings: string[] = [];
   for (const path of [
     "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
-    "/", "/work", "/work?q=Washington%201952", "/practice", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
+    "/", "/take-part", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
     "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);
     if (path !== "/health") {
-      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg"), path === "/archive", new URL(path, origin).pathname === "/work"))
+      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg"), path === "/archive"))
         .map(finding => `${path}: ${finding}`));
     }
     for (const [header, value] of response.headers) {
@@ -500,7 +496,7 @@ const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
 const tokensPath = "../public/assets/v6/tokens.css";
-const sitePath = "../public/assets/v5/site.css";
+const sitePath = "../public/assets/v6/site.css";
 
 function checkFiles() {
   expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", "../public/assets/v5/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/review/v5/review.css", "../public/assets/accounts/v1/accounts.css", "../public/assets/archive/v1/archive.css"]));
@@ -738,7 +734,7 @@ it("Case names from data are allowed in page identities and links while card tit
         expect((await elements(html, "title"))[0].text).toBe("Washington (1952): UFO sighting records · Still Alone");
       }
       // The hub's JSON-LD case links are exempt; other names remain scanned.
-      expect(await eggsInPage(html, false, address.startsWith("/archive"), false, address), address)
+      expect(await eggsInPage(html, false, address.startsWith("/archive"), address), address)
         .toEqual([]);
     }
     expect(await eggsInPage(await caseRegistryData(`<html><script type="application/ld+json">{"name":${JSON.stringify(name)}}</script></html>`, "/sightings"))).toContain("text: washington-1952");

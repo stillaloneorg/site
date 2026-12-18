@@ -48,7 +48,7 @@ it.each(["text", "signal"] as const)("P1 draft text and signal projects show Wai
   const html = await page();
   for (const word of ["Not open yet", "Waiting for approval", "How this project works", "Opening criteria", "Public evidence with credit."]) expect(html).toContain(word);
   for (const word of ["Search coverage", "Entry log", "Help check this project", "Review decisions", 'class="crit-mark"']) expect(html).not.toContain(word);
-  expect(html).toContain('href="/work"');
+  expect(html).toContain('<li><a href="/take-part">Take part</a></li>');
 });
 it.each(["text", "signal"] as const)("P2 approved text and signal projects show Waiting to open without log or coverage for %s", async path => {
   await seed(path, "approved");

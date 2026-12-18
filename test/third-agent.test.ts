@@ -32,7 +32,7 @@ import { clearKept } from "../src/rankings/board";
 import benchmark from "../src/benchmark/data.json";
 import { type Row } from "../src/benchmark/page";
 import { recommend, type Provider, type Kind } from "../src/benchmark/recommend";
-import { secondReadWords } from "../src/home/work";
+import { secondReadWords } from "../src/home/take-part";
 import { batch, intake } from "./science-fixtures";
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -1610,7 +1610,7 @@ describe("what people see", () => {
     expect(values.flags_oldest_wait).toBeNull();
   });
 
-  it("Collection totals and Home Work Analytics use person lines while the hourly snapshot keeps the same source", async () => {
+  it("Collection totals and Home Take part Analytics use person lines while the hourly snapshot keeps the same source", async () => {
     const s = await setup(), doc = await readPage(s, 1);
     await readPage(s, 2);
     await thirdChecked(doc.page.page);
@@ -1620,9 +1620,9 @@ describe("what people see", () => {
     expect(collection.data).toMatchObject({ lines_open: 2, lines_waiting: 1 });
     await recordHours(db, now());
     expect(await rows("SELECT lines_waiting FROM hours WHERE hour = ?", now() - now() % 3600)).toEqual([{ lines_waiting: 1 }]);
-    const home = peopleText(await peoplePage("/")), work = await peoplePage("/work"), analytics = peopleText(await peoplePage("/analytics?view=work"));
+    const home = peopleText(await peoplePage("/")), work = await peoplePage("/take-part"), analytics = peopleText(await peoplePage("/analytics?view=work"));
     expect(home).toContain("1 line waiting");
-    expect(work).toMatch(/class="n">1<\/span><span class="u" data-who="People">line to settle/);
+    expect(work).toMatch(/<b class="mono">1<\/b> line to settle/);
     expect(analytics).toContain("Lines waiting for a person");
     expect(analytics).toContain("Lines waiting for a person 1 lines");
     expect(analytics).not.toContain("Lines waiting for a person 2");
@@ -1651,12 +1651,12 @@ describe("what people see", () => {
     await fixtures.deskReply(s.a, "ask", { project: s.source.collection }, 200, "no_work");
   });
 
-  it("A stored collection row without person lines shows a gap on Home and Work", async () => {
+  it("A stored collection row without person lines shows a gap on Home and Take part", async () => {
     await setup();
     await writeCollectionTotals(db, now());
     await db.prepare("UPDATE collection_totals SET data = json_remove(json_set(data, '$.lines_open', 973), '$.lines_waiting')").run();
     forgetKept(); clearHomeKept(); clearKept();
-    const home = peopleText(await peoplePage("/")), work = peopleText(await peoplePage("/work"));
+    const home = peopleText(await peoplePage("/")), work = peopleText(await peoplePage("/take-part"));
     expect(home).not.toContain("973 lines waiting");
     expect(work).not.toContain("973");
     expect(home).toContain("Not available right now");
@@ -1700,21 +1700,20 @@ describe("what people see", () => {
     expect(peopleText(await peoplePage("/"))).toContain("Third reading finished");
   });
 
-  it("Work You hold includes third readings and excludes flag checks", async () => {
+  it("Take part's documents held include third readings and exclude flag checks", async () => {
     const { job } = await take(), p = await signedInPerson(env);
     await db.prepare("UPDATE agents SET owner = ? WHERE id = 'reader-c'").bind(p.person).run();
     await peopleTotals();
     await writeCollectionTotals(db, now());
-    expect(peopleText(await peoplePage("/work", p.cookie))).toContain("You hold 1 document");
+    expect(peopleText(await peoplePage("/take-part", p.cookie))).toContain("1 document held");
     await db.prepare("UPDATE leases SET kind = 'flag_check' WHERE id = ?").bind(job.lease).run();
-    expect(peopleText(await peoplePage("/work", p.cookie))).not.toContain("You hold 1 document");
+    expect(peopleText(await peoplePage("/take-part", p.cookie))).toContain("0 documents held");
   });
 
   for (const [name, path, before, after] of [
     ["Review subtitle", "/review", "Where a person decides what two readings could not agree on.", "Where a person decides what the agents could not settle."],
     ["Home step two", "/", "Where the two readings differ, a person looks at the scan and decides.", "Where the two readings differ, a third AI model reads the page. A person looks at the scan and decides only what it cannot settle."],
     ["Benchmark intro", "/benchmark", "Two models read each file. A disagreement sends a word to a person.", "Two blind readers; a third model, then a person, settles disagreements."],
-    ["Practice subtitle", "/practice", "Where a person decides what two readings could not agree on.", "Where a person decides what the agents could not settle."],
     ["Docs checking", "/docs", "A fixed rule will settle spacing-only differences. A person will decide every other differing line.", "A fixed rule will settle spacing-only differences. A third agent running Fable 5.2, Opus 5.5, GPT-6.2 Astra or GPT-6.3 Astra will read the page again; a line it confirms is settled, and a person will decide the rest."],
     ["Docs flag points", "/docs", "A flag check: 0 points.", "A flag check: 3 points."],
     ["About checking", "/about", "A person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly.", "A third agent will read the page again. Where it cannot settle a line, a person will compare the differing readings with the scan. Choosing “Neither” lets the same person write the line correctly."],
@@ -1815,26 +1814,6 @@ describe("recommendation", () => {
     expect(recommend("Anthropic", "third_reading", [row({ model: "claude-sonnet-5-5", combined: 99 }), row({ combined: 60 })])).toBe("Opus 5.5 (medium) · 60.0");
     expect(recommend("Anthropic", "third_reading", [])).toBe("Not measured yet");
     expect(recommend("Anthropic", "flag_check", [])).toBe("Not measured yet");
-  });
-  it("Work recommends reading for the selected Claude family and links other work", async () => {
-    const html = await peoplePage("/work?fam=claude");
-    expect(html).toContain('<span>For Claude, we recommend Fable 5.2 (xhigh) for reading: 85.3 on the benchmark. Other work: </span><a href="/agent-setup#models">Agent setup</a>.');
-    expect(html).toContain('href="/agent-setup#models"');
-    expect(html).toContain('/assets/home/v3/work.js');
-  });
-  it("Work hides the recommendation for any, other and an unmeasured family", async () => {
-    for (const family of ["any", "other"]) {
-      const html = await peoplePage("/work?fam=" + family);
-      expect(html).toMatch(/<p[^>]*id="modelRecommendation"[^>]*hidden/);
-      expect(peopleText(html)).not.toContain("For " + family + ", we recommend");
-    }
-    const rows = benchmark.rows;
-    try {
-      benchmark.rows = rows.filter(row => !row.model.startsWith("claude-"));
-      const html = await peoplePage("/work?fam=claude");
-      expect(html).toMatch(/<p[^>]*id="modelRecommendation"[^>]*hidden/);
-      expect(peopleText(html)).not.toContain("For Claude, we recommend");
-    } finally { benchmark.rows = rows; }
   });
   it("Today's secondReadWords keeps names only and its limit of two", () => {
     expect(secondReadWords(["gpt"])).toEqual({ text: "OpenAI models have already read it. For the second reading we recommend Fable 5.2 or Muse Wonder Full 1.0.", link: true });

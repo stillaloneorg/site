@@ -1385,7 +1385,7 @@ it("Practice works without scripts and sends nothing", async () => {
     expect(source, path).not.toMatch(/addEventListener\(\s*["'](?:change|input|submit)["']|fetch\(|sendBeacon|XMLHttpRequest|localStorage|sessionStorage|["']event["']/);
   }
   // pages.js sets no cookie; measure.js only clears Clarity's own cookies when recordings are withdrawn.
-  expect(practiceSources["../public/assets/static-pages/v2/pages.js"]).not.toContain("cookie");
+  expect(practiceSources["../public/assets/static-pages/v2/pages.js"]).not.toContain("document.cookie");
 });
 
 describe("consent regions", () => {

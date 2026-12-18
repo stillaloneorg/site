@@ -52,7 +52,7 @@ function Progress({ project, totals, language }: { project: Project; totals: Tot
     })}
     <div class="cp-wait"><span>{totals.lines_waiting === undefined || totals.pages_to_read === undefined ? gap
       : `${number(totals.lines_waiting)} line${totals.lines_waiting === 1 ? "" : "s"} waiting · ${number(totals.pages_to_read)} page${totals.pages_to_read === 1 ? "" : "s"} to read`}</span>
-      {project.state === "open" && <a class="btn btn-outline btn-sm" href={"/work?open=" + encodeURIComponent(project.id) + "#r-" + encodeURIComponent(project.id)}>Join</a>}</div>
+      {project.state === "open" && <a class="btn btn-outline btn-sm" href={"/take-part?open=" + encodeURIComponent(project.id) + "#documents"}>Join</a>}</div>
     <p class="cp-foot-note">{finished(totals) === gap ? gap : "Finished " + finished(totals)}</p>
   </aside>;
 }

@@ -21,6 +21,12 @@ app.use("*", measurement);
 app.post("/terms", ...postGuards, choose);
 // end row 33
 
+// redesign-site-navigation: moved addresses answer 301 before the session middleware, so they read and write nothing (D-1).
+import { moved } from "./home/moved";
+
+moved(app);
+// end redesign-site-navigation
+
 app.get("/favicon.ico", (c) => c.env.ASSETS.fetch(new Request(new URL("/assets/v1/icon.svg", c.req.url))));
 
 // row 04: accounts and sign-in
@@ -33,12 +39,10 @@ app.route("/", accounts);
 
 // row 23: home and work
 import { home } from "./home/page";
-import { work } from "./home/work";
-import { practice } from "./home/practice";
+import { takePart } from "./home/take-part";
 
 app.get("/", home);
-app.get("/work", work);
-app.get("/practice", practice);
+app.get("/take-part", takePart);
 // end row 23
 
 app.get("/health", (c) => {
