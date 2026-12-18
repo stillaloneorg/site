@@ -334,7 +334,8 @@ function imageStyle(css: ChartCss) {
     // The later :root blocks only adjust the site gutter.
     if (declarations.length) themes.push(`${selector} { ${declarations.join(" ")} }`);
   }
-  const chartStyles = css.chart.split("/* SVG styles */")[1] ?? "";
+  const chartStyles = css.chart.split("/* SVG styles */")[1];
+  if (chartStyles === undefined) throw new Error("Missing SVG styles marker");
   return themes.join("\n") + chartStyles;
 }
 
@@ -342,10 +343,11 @@ function knownChart(id: string): id is ChartId {
   return (chartIds as readonly string[]).includes(id);
 }
 
-export function chartSvg(data: Data, id: string, _params: URLSearchParams, theme: Theme, css: ChartCss): string | null {
+export function chartSvg(data: Data, id: string, theme: Theme, css: ChartCss): string | null {
   if (!knownChart(id)) return null;
   const b = prepare(data), copy = cards(b)[id], width = 1600, height = 900, pad = 64, innerWidth = width - pad * 2;
-  const title = wrap(copy.title, innerWidth - 360, 50, 600), subtitle = wrap(copy.sub, innerWidth, 22, 400);
+  // The serif fallback can be wider than the Inter advances used by wrap.
+  const title = wrap(copy.title, (innerWidth - 360) * 0.85, 50, 600), subtitle = wrap(copy.sub, innerWidth, 22, 400);
   const top = 132 + 56 * (title.length - 1) + 28 * subtitle.length;
   const available = height - top - 58, drawing = draw(id, b, innerWidth, available), scale = Math.min(1, available / drawing.height);
   return (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width={width} height={height} data-theme={theme}
@@ -359,6 +361,7 @@ export function chartSvg(data: Data, id: string, _params: URLSearchParams, theme
     {subtitle.map((line, i) => <text x={pad} y={top - 24 - (subtitle.length - 1 - i) * 28} font-size="22" class="muted">{line}</text>)}
     <g class="chart" transform={`translate(${pad + (innerWidth - innerWidth * scale) / 2} ${top}) scale(${scale})`}>{drawing.svg}</g>
     <text x={pad} y={height - 32} font-size="17" class="muted">{b.source}</text>
+    <text x={width - pad} y={height - 32} font-size="17" class="muted" text-anchor="end">{units[id]}</text>
     {copy.note && <text x={pad} y={height - 12} font-size="13" class="muted">{copy.note}</text>}
   </svg>).toString();
 }
@@ -371,14 +374,13 @@ export async function benchmarkChart(c: Context<{ Bindings: Cloudflare.Env }, "/
     if (!response.ok) throw new Error("Stylesheet unavailable");
     return response.text();
   }
-  let css: ChartCss;
+  let svg: string | null;
   try {
     const [tokens, chart] = await Promise.all([stylesheet("/assets/v6/tokens.css"), stylesheet(cssPath)]);
-    css = { tokens, chart };
+    svg = chartSvg(data, id, cookieTheme(c), { tokens, chart });
   } catch {
     return c.text("Chart styles unavailable.", 503);
   }
-  const svg = chartSvg(data, id, new URLSearchParams(), cookieTheme(c), css);
   const slug = data.bench.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return new Response(svg, { headers: {
     "Content-Type": "image/svg+xml; charset=utf-8",

@@ -135,8 +135,7 @@
 .bench-svg .hollow{stroke:var(--text-2);stroke-width:2}
 .bench-svg .bar-ink{fill:var(--chart-bar-ink)}
 .bench-svg .range-tick{stroke:var(--text);stroke-width:1.5}
-.bench-svg .wide .range-tick,.bench-svg.wide .range-tick,.bench-svg.download .range-tick{stroke:var(--chart-bar-ink);opacity:.75}
-.bench-svg .zero{fill:var(--text)}
+.bench-svg .range-tick.on-bar{stroke:var(--chart-bar-ink);opacity:.75}
 .bench-svg .bar-grid{stroke:var(--text-2);stroke-dasharray:1 4;opacity:.45}
 .bench-svg .grid{stroke:var(--chart-rule)}
 .bench-svg .base{stroke:var(--text-2);opacity:.7}
@@ -155,9 +154,6 @@
 .bench-svg .pair-ring{fill:none;stroke:var(--surface);stroke-width:1.2}
 .bench-svg .dumbbell{stroke-width:4.2;stroke-linecap:round;opacity:.45}
 .bench-svg .mid{fill:var(--text-2);opacity:.8}
-.bench-svg .small-value{fill:var(--text-2);font-family:var(--mono)}
-.bench-svg .heat-lo{fill:var(--heat-lo)}
-.bench-svg .heat-hi{fill:var(--heat-hi)}
 .bench-svg .heat-ink{fill:var(--heat-ink)}
 .bench-svg .heat-ink-2{fill:var(--heat-ink-2)}
 .bench-svg .lang-en{fill:var(--lang-en)}

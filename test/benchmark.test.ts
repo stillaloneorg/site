@@ -419,7 +419,7 @@ it("Each chart's title follows changed data", async () => {
     ids.forEach((key, i) => { if (!affected.includes(key)) expect(found[i]).toBe(approved[i]); });
     if (id === "time") expect(found[0]).toBe("Opus 5.5 reads UAP files best");
     for (const [i, key] of ids.entries()) {
-      const svg = chartSvg(data, key, new URLSearchParams(), "light", css);
+      const svg = chartSvg(data, key, "light", css);
       expect((await oneText(svg!, "svg > title")).replaceAll("&#39;", "'")).toBe(found[i].replaceAll("&#39;", "'"));
     }
   }
@@ -452,6 +452,10 @@ it("Axes and word budget", async () => {
   expect(encoder.encode(html).length).toBeLessThanOrEqual(300_000);
   for (const axis of await elements(html, "#index .chart > svg")) {
     expect(axis.attrs["aria-label"]).toBe("UAP-Bench index, 0 to 100");
+  }
+  const [base] = await elements(html, "#index .wide line.base");
+  for (const bar of await elements(html, "#index .wide .bar-fill")) {
+    expect(bar.attrs.d.endsWith(`V${base.attrs.y1}Z`)).toBe(true);
   }
   expect(await elements(html, "#index .chart .tick")).toHaveLength(0);
   for (const id of ["cost", "time"]) expect(await oneText(html, `#${id} .wide .axis-x`)).toContain("(log scale)");
@@ -534,8 +538,10 @@ it("Each download link returns its own labelled SVG", async () => {
   const html = await served();
   const links = await elements(html, "figure a[download]");
   expect(links.map(el => el.attrs.href)).toEqual(ids.map(id => `/benchmark/chart/${id}.svg`));
+  const markSelector = "[data-m][aria-label]:not(.placed-label)";
   for (const [i, id] of ids.entries()) {
-    const marks = (await elements(html, `#${id} .wide [aria-label]`)).filter(el => el.attrs.class?.includes("mark") || el.attrs.tabindex !== undefined);
+    const marks = await elements(html, `#${id} .wide ${markSelector}`);
+    expect(marks.length, id).toBeGreaterThan(0);
     for (const [cookie, theme] of [[undefined, "light"], ["theme=dark", "dark"]] as const) {
       const response = await request(links[i].attrs.href, testEnv(), cookie);
       expect(response.status, id).toBe(200);
@@ -549,7 +555,9 @@ it("Each download link returns its own labelled SVG", async () => {
       expect(svg).toContain("UAP-Bench v2 · 68 pages, 32 documents · 3 runs each · stillalone.org/benchmark");
       expect(svg).toContain("Still Alone");
       expect(svg).toMatch(/<desc id="desc">[^<]+<\/desc>/);
-      const saved = (await elements(svg, ".chart [aria-label]")).filter(el => el.attrs.class?.includes("mark") || el.attrs.tabindex !== undefined);
+      const units = await oneText(svg, "svg.download > desc");
+      expect((await elements(svg, "svg.download > text")).map(el => el.text)).toContain(units);
+      const saved = await elements(svg, `.chart ${markSelector}`);
       expect(saved.map(el => el.attrs["aria-label"]).sort()).toEqual(marks.map(el => el.attrs["aria-label"]).sort());
       checkSvgStyle(svg, id);
     }

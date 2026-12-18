@@ -166,7 +166,7 @@ function labels(items: ReturnType<typeof place>, record: boolean) {
     const points = leader(label, box);
     return <g class={label.cls ? `placed-label ${label.cls}` : "placed-label"} data-m={label.model} data-label-for={record ? label.point : undefined}
       data-box={record ? [box.x, box.y, box.x + box.w, box.y + box.h].map(round).join(" ") : undefined}
-      tabindex={label.button ? 0 : undefined} role={label.button ? "button" : undefined}
+      tabindex={label.button ? 0 : undefined} role={label.button ? "button" : "img"}
       aria-pressed={label.button ? "false" : undefined} data-tip={label.button ? label.tip : undefined}
       aria-label={label.button ?? label.tip}>
       {points && path(points, "leader")}
@@ -229,11 +229,15 @@ function bars(b: Board, frame: Frame): Drawing {
     {best.map((r, i) => {
       const x = pad + slot * (i + 0.5), yt = y(r.combined), x0 = x - bar / 2, radius = round(Math.min(4, bar / 6));
       const min = r.combined_min, max = r.combined_max;
+      const low = y(min ?? r.combined), high = y(max ?? r.combined);
+      const cap = (at: number) => horizontal(x - bar * 0.11, at, x + bar * 0.11);
       return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(r)}>
         {rect(x - slot / 2, top, slot, base - top + 10 + glyphSize, "hit")}
         <path d={`M${round(x0)} ${round(base)}V${round(Math.min(base, yt + radius))}q0 -${radius} ${radius} -${radius}H${round(x0 + bar - radius)}q${radius} 0 ${radius} ${radius}V${round(base)}Z`} class="bar-fill" />
-        {numeric(min) && numeric(max) && <path class="range-tick" d={vertical(x, y(min), y(max)) +
-          [min, max].map(n => horizontal(x - bar * 0.11, y(n), x + bar * 0.11)).join("")} />}
+        {numeric(min) && numeric(max) && <>
+          {low >= yt && <path class="range-tick on-bar" d={vertical(x, low, Math.max(yt, high)) + cap(low) + (high >= yt ? cap(high) : "")} />}
+          {high < yt && <path class="range-tick" d={vertical(x, Math.min(yt, low), high) + cap(high) + (low < yt ? cap(low) : "")} />}
+        </>}
         {text(x, Math.max(yt, y(min ?? r.combined)) + 7 + score * 0.82, Math.round(r.combined), { size: score, anchor: "middle", cls: "mono semibold bar-ink" })}
         {glyph(x, base + 10 + glyphSize / 2, glyphSize, r.provider)}
         {text(x + size * 0.3, base + 20 + glyphSize + size * 0.3,
@@ -299,7 +303,7 @@ function scatter(b: Board, frame: Frame, kind: "cost" | "time"): Drawing {
     {text(right, bottom + size * 2.9, cost ? costUnits : timeUnits, { size, anchor: "end", cls: "axis-x muted" })}
     {groups.map((rs, i) => {
       const row = rs[0].row, id = `benchmark-${kind}-${w}-${i}`, tip = row.name + " · " + rs.map(p => p.row.effort).join(", ");
-      return <g class={`series ${provider(row.provider)}`} data-m={row.model} aria-label={tip}>
+      return <g class={`series ${provider(row.provider)}`} data-m={row.model} role="img" aria-label={tip}>
         <path id={id} d={pathData(rs.map(pos))} /><use href={`#${id}`} class="series-hit" />
       </g>;
     })}
@@ -318,7 +322,7 @@ function scatter(b: Board, frame: Frame, kind: "cost" | "time"): Drawing {
       }));
       const positions = place(items, rs.map(pos), bounds, own.map(p => p.box));
       const leaders = positions.map(({ label, box }) => pathData(leader(label, box) ?? [])).join("");
-      return <g class={`hl ${provider(rs[0].row.provider)}`} data-m={model} display="none" aria-label={rs[0].row.name}>
+      return <g class={`hl ${provider(rs[0].row.provider)}`} data-m={model} display="none">
         {leaders && <path class="leader" d={leaders} />}
         <text class="halo semibold">{positions.map(({ label, box }) =>
           <tspan x={round(box.x)} y={round(box.y + label.size * 0.93)}>{label.text}</tspan>)}</text>

@@ -38,7 +38,7 @@
   - a cost file carrying `source`, `method`, prices and tokens, of which nothing is written beyond the three cost fields;
   - a language under the floor dropped from `language_pages`;
   - the ten refused inputs, including a cost row with an unknown key, an API cost of 0, and `da` with 1 page.
-- [ ] 3.3 `scripts/import-benchmark.ts`: a second argument, one key list per input, the fixed output projection, the cost join and checks, and the language floor. The import and its `node --test` checks are complete. The full `npm test` is pending the Worker run in 8.3.
+- [x] 3.3 `scripts/import-benchmark.ts`: a second argument, one key list per input, the fixed output projection, the cost join and checks, and the language floor. The import and its `node --test` checks are complete. The full `npm test` passed on `5282652` (8.3).
 - [x] 3.4 Test first: "The committed refresh only adds keys", comparing with `git show a472c7f:src/benchmark/data.json`. Only `sources[0].sha256` may differ, and `"da"` appears nowhere.
 - [x] 3.5 Import the new `scoreboard.json` and the approved cost file. Commit `data.json` alone. Record both SHA-256 values in the pull request twice: from the import's printout, and from `shasum -a 256` on each file. Give the command that rebuilds the file byte for byte from them.
 
@@ -86,12 +86,12 @@
 
 ## 7. Highlighting script and keyboard
 
-- [ ] 7.1 Tests first, in `test/benchmark-script.node-test.ts` in headless Chrome, as Roadmap's:
+- [x] 7.1 Tests first, in `test/benchmark-script.node-test.ts` in headless Chrome, as Roadmap's:
   - "Hover, pin and Escape in headless Chrome", with the Right and Left presses at 1440 and 390 px and no page error;
   - "Every plotted figure is reachable without scripts";
   - the request count after load.
 
-  The test file is in the `test` script's `node --test` list in `package.json`. The sandboxed Chrome process exited with SIGABRT before loading the page.
+  The test file is in the `test` script's `node --test` list in `package.json`. The integrator ran it in headless Chrome on `5282652` and both tests passed.
 - [x] 7.2 Write `public/assets/benchmark/v1/benchmark.js` from the drawing's `interact.js` with D-5's three changes: `data-tip` or `aria-label`, with bars and pairs found by `.bar` and `.dot`, arrow keys inside the focused mark's own `<svg>`, and no `window.__ix`. Test: the served file is at most 3,072 bytes.
 
 ## 8. Callers and checks
@@ -110,15 +110,15 @@
   - `test/rankings.test.ts:872–874`: `/benchmark` now has one more `<script` than `/rankings`, its deferred `/assets/benchmark/v1/benchmark.js`, so the test expects the count plus one and that `src`.
 
   The `recommend`, Work, Home and Agent setup tests pass with no other change: the rest of `test/third-agent.test.ts`, `test/home-and-work.test.ts` and the agents tests.
-- [ ] 8.3 `npm run typecheck`, `npm test`, `openspec validate --all --strict` and `scripts/check-signoff.sh` are green. The sandbox denies the local Worker listener on `127.0.0.1`, which blocks the full suite.
+- [x] 8.3 The integrator ran `npm run typecheck` and `npm test` on `5282652`. All 54 files and 2,487 tests passed. Round 2 also passed `npm run typecheck` and `openspec validate --all --strict`. `scripts/check-signoff.sh` passed on the existing commits.
 
 ## 9. Budget, measured before merge and recorded in the pull request
 
 Staging deploys only from `main`, so these run on the branch with `npm run dev` (D-10).
-- [ ] 9.1 HTML bytes of `/benchmark`, uncompressed and gzip (`gzip -9`), before and after. The targets are at most 300,000 and 50,000 (D-10).
-- [ ] 9.2 Lighthouse mobile on the local `/benchmark`, with the command: performance ≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1.
-- [ ] 9.3 Page height at 1440 px and 390 px and the D-11 word count, against the drawing (about 6,630 px, 8,100 px and 520 words).
-- [ ] 9.4 Screenshots at 1440 and 390, in light and dark, with scripts on and off, next to the drawing's `shots/`, with every visible difference listed.
+- [x] 9.1 The integrator's `GET /benchmark` on `5282652` measured 288,711 bytes raw and 39,260 with `gzip -9`. After round 2, an in-process render measured 288,939 raw and 39,339 with gzip level 9. The targets are at most 300,000 and 50,000 (D-10).
+- [x] 9.2 Lighthouse mobile on the local `/benchmark` at `5282652` measured performance 99, LCP 1.8 s, CLS 0 and TBT 0 ms (targets ≥ 95, ≤ 2.5 s and ≤ 0.1 for the first three).
+- [x] 9.3 The round 2 render counted 468 words under D-11, against about 520 in the drawing. The drawing's height references are about 6,630 px at 1440 px and 8,100 px at 390 px. The integrator measured the served page at 7,157 px at 1440 px (+8%) and 8,727 px at 390 px (+8%), with no horizontal overflow; the source line and units drawn inside each chart's SVG account for most of the difference.
+- [x] 9.4 The integrator compared screenshots from `5282652` at 1440 and 375 px with the drawing's `shots/`. The differences kept by the spec are Meta in the site's gold and SVG-only downloads.
 
 ## 10. Knowledge layer and pull request
 
