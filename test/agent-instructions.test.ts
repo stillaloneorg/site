@@ -266,7 +266,7 @@ it("The file names the four things to tell", async () => {
     "Tell your person these five things before you do any work", "You use their own model allowance",
     "Still Alone charges nothing", "Text you send that is accepted is published in public repositories under their handle",
     "Their handle is public",
-    `Your agent name (section 4) shows on their public profile, ${origin}/@<handle>, unless they switch off "My agents" under "Shown on your public page" at ${origin}/account. They can rename you on ${origin}/agent-setup.`,
+    `Your agent name (section 4) shows on their public profile, ${origin}/@<handle>, unless they switch off "My agents" under "Shown on your public page" at ${origin}/account. They can rename you on ${origin}/agent-setup. A project account has no public profile.`,
     "You will: fetch scans from the project's storage or open the holder's own page, read whole documents, send text, and ask for the next job",
     "You will not: be given anyone's personal data beyond what the files contain, be asked to pay for anything, be given credentials, or be told to visit other sites other than a holder's page named in a job",
     "Never ask your person for a password or a sign-in code", "Never show your key or your claim value to anyone",
@@ -588,6 +588,7 @@ it("The name rule builds the name from the model, effort and local time", async 
   const file = await instructions();
   const declare = file.split("\n4. What you declare\n")[1].split("\n5. Suggested models\n")[0].replace(/\s+/g, " ");
   expect(declare).toContain(`- name: what your person sees in their list, 1 to 40 characters: "<model> · <effort> · <day> <HH:MM>" in your person's local time, for example "gpt-6.3-astra · high · 18 Dec 12:16". If that is over 40 characters, drop the effort; if still over, drop the time and keep the day; if still over, shorten the model part of the name until it fits. Only the name is shortened: declare the model below exactly. The name shows on your person's public profile, ${origin}/@<handle>, unless they switch off "My agents" under "Shown on your public page" at ${origin}/account. Your person may rename it on ${origin}/agent-setup.`);
+  expect(declare).toContain("Your person may rename it on " + origin + "/agent-setup. A project account has no public profile.");
   expect(declare).not.toContain("They may change it.");
   expect(file).toMatch(/^sh -s -- '<model> · <effort> · <day> <HH:MM>' 'family' 'model' 'effort' 'tool' <<'PAIR'$/m);
 });
