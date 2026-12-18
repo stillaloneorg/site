@@ -3,10 +3,11 @@
 // Take part in headless Chrome: the Worker's own /take-part response (the real app, its measurement middleware and
 // stylesheets), served on localhost. A person chooses B then A on the first practice line (scenario "Practice works
 // without scripts and sends nothing" of redesign-site-navigation's home-and-work delta), and an open contest's row is
-// laid out at desktop and phone widths.
+// laid out at desktop and phone widths. The 17 science drawings from the sprite draw as their inline originals did, in
+// both themes, at desktop and phone widths (Fred NB1a, decision 418).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import { extname, join, normalize } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { after, before, test } from "node:test";
 import { fileURLToPath, URL } from "node:url";
+import { inflateSync } from "node:zlib";
 import { createViteServer } from "vitest/node";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -56,6 +58,7 @@ const emptyDb = { prepare: (sql: string) => statement(sql), batch: async (list: 
 
 const ga = "G-PRACTICE00", clarity = "practice00";
 let server: Server, origin = "";
+let scienceArt: Record<string, { viewBox: string; body: string }> = {}, scienceSprite = "";
 const served: string[] = [];
 const types: Record<string, string> = { ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
 
@@ -65,7 +68,11 @@ before(async () => {
     cacheDir: join(work, "vite"), server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true },
     plugins: [{ name: "text", enforce: "pre" as const, load: (id: string) => id.endsWith(".txt") ? `export default ${JSON.stringify(readFileSync(id, "utf8"))};` : undefined }] });
   let app: { fetch: (request: Request, env: object, context: object) => Promise<Response> };
-  try { app = (await vite.ssrLoadModule("/src/index.tsx")).default; } finally { await vite.close(); }
+  try {
+    app = (await vite.ssrLoadModule("/src/index.tsx")).default;
+    ({ scienceArt } = await vite.ssrLoadModule("/src/home/coming-art.ts"));
+    ({ scienceSprite } = await vite.ssrLoadModule("/src/home/coming.ts"));
+  } finally { await vite.close(); }
   const env = { DB: emptyDb, ENVIRONMENT: "staging", GA4_MEASUREMENT_ID: ga, CLARITY_PROJECT_ID: clarity };
   server = createServer(async (request, response) => {
     served.push(request.method + " " + request.url);
@@ -252,4 +259,108 @@ test("An open contest's row keeps Work's layout at desktop and phone widths", as
       assert.equal(await page.evaluate(`document.querySelector("#science").textContent.includes("Standings · top three detectors")`), true);
     }, "/take-part?open=" + project.id);
   } finally { rows = () => []; }
+});
+
+// An 8-bit RGB or RGBA PNG, as Chrome's screenshots are, decoded to RGBA.
+function png(base64: string) {
+  const bytes = Buffer.from(base64, "base64"), idat: Buffer[] = [];
+  let width = 0, height = 0, channels = 0;
+  for (let at = 8; at < bytes.length;) {
+    const length = bytes.readUInt32BE(at), type = bytes.toString("latin1", at + 4, at + 8), data = bytes.subarray(at + 8, at + 8 + length);
+    if (type === "IHDR") {
+      [width, height] = [data.readUInt32BE(0), data.readUInt32BE(4)];
+      assert.equal(data[8], 8, "8-bit samples");
+      channels = ({ 2: 3, 6: 4 } as Record<number, number>)[data[9]];
+      assert.ok(channels && data[12] === 0, "RGB or RGBA, not interlaced");
+    } else if (type === "IDAT") idat.push(data);
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), stride = width * channels, out = Buffer.alloc(width * height * 4);
+  let previous = Buffer.alloc(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)], line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? line[x - channels] : 0, b = previous[x], c = x >= channels ? previous[x - channels] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      line[x] = (line[x] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][filter]) & 255;
+    }
+    for (let x = 0; x < width; x++) for (let k = 0; k < 4; k++) out[(y * width + x) * 4 + k] = k < channels ? line[x * channels + k] : 255;
+    previous = line;
+  }
+  return { width, height, data: out };
+}
+
+// The largest difference in any channel, how many pixels differ at all and how many by more than 6 levels.
+function compare(a: ReturnType<typeof png>, b: ReturnType<typeof png>) {
+  assert.deepEqual([a.width, a.height], [b.width, b.height]);
+  let max = 0, changed = 0, over = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    const d = Math.max(...[0, 1, 2, 3].map(k => Math.abs(a.data[i + k] - b.data[i + k])));
+    if (d) changed++;
+    if (d > 6) over++;
+    max = Math.max(max, d);
+  }
+  return { max, changed, over, pixels: a.width * a.height };
+}
+
+test("The 17 science drawings draw from the sprite as they did inline, in both themes, at 1440 and 390 px", async () => {
+  const ids = Object.keys(scienceArt);
+  assert.equal(ids.length, 17);
+  const inline = `<svg width="0" height="0" class="art-defs" aria-hidden="true" focusable="false"><defs>${ids.map(id =>
+    `<symbol id="sci-${id}" viewBox="${scienceArt[id].viewBox}">${scienceArt[id].body}</symbol>`).join("")}</defs></svg>`;
+  // src/home/science-sprite.ts moves the colour of five paint servers to the shapes. A drawing that uses none of them
+  // draws exactly; a mask rounds to 8 bits; the two paper drawings also composite page and shadow apart, which moves a
+  // few edge pixels further (measured 2026-12-18: at most 6 and 19 levels of 255).
+  const kind = (id: string) => /url\(#art-def-pageShadow\)/.test(scienceArt[id].body) ? "paper"
+    : /url\(#art-def-(?:corona|plateVig|paperVig|grain)\)/.test(scienceArt[id].body) ? "mask" : "exact";
+  const bound = { exact: 0, mask: 6, paper: 20 } as const;
+  const shots = process.env.TAKE_PART_SHOTS;
+  if (shots) mkdirSync(shots, { recursive: true });
+  for (const width of [1440, 390]) {
+    const drawn: Record<string, Buffer[]> = {};
+    for (const theme of ["light", "dark"]) await browser(width, false, [{ name: "theme", value: theme }], async page => {
+      assert.equal(await page.evaluate("document.documentElement.dataset.theme"), theme);
+      // The sprite is one same-origin request, answered as SVG; no symbol of it is inline.
+      const answers = page.events.filter(event => event.method === "Network.responseReceived" && new URL(event.params.response.url).pathname === scienceSprite);
+      assert.deepEqual(answers.map(event => [event.params.response.status, event.params.response.mimeType]), [[200, "image/svg+xml"]]);
+      assert.equal(await page.evaluate(`document.querySelectorAll("symbol[id^=sci-]").length`), 0);
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#science .fr-pic use")].map(use => use.getAttribute("href"))`),
+        ids.map(id => `${scienceSprite}#sci-${id}`));
+      const capture = async () => {
+        const frames: Buffer[] = [];
+        for (let i = 0; i < ids.length; i++) {
+          const clip = await page.evaluate(`(() => { const svg = document.querySelectorAll("#science .fr-pic svg.art")[${i}];
+            svg.scrollIntoView({ block: "center", behavior: "instant" }); const r = svg.getBoundingClientRect();
+            return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }; })()`);
+          await new Promise(resolve => setTimeout(resolve, 60));
+          frames.push(Buffer.from((await page.devtools("Page.captureScreenshot", { format: "png", clip })).data, "base64"));
+        }
+        return frames;
+      };
+      const sprite = await capture();
+      // The same frames from the drawings' original inline symbols, against the page's own ArtDefs.
+      await page.evaluate(`document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(inline)});
+        for (const use of document.querySelectorAll("#science .fr-pic use")) use.setAttribute("href", "#" + use.getAttribute("href").split("#")[1]); true`);
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const original = await capture();
+      for (const [i, id] of ids.entries()) {
+        const { max, changed, over, pixels } = compare(png(sprite[i].toString("base64")), png(original[i].toString("base64")));
+        const where = `${id} at ${width} px, ${theme}: a channel moved by ${max} on ${changed} of ${pixels} pixels (${over} by more than 6)`;
+        if (process.env.TAKE_PART_SHOTS) console.log(where);
+        assert.ok(max <= bound[kind(id)], where);
+        assert.ok(over <= pixels / 100, where);
+        if (shots) {
+          writeFileSync(join(shots, `${width}-${theme}-${id}-sprite.png`), sprite[i]);
+          writeFileSync(join(shots, `${width}-${theme}-${id}-inline.png`), original[i]);
+        }
+      }
+      drawn[theme] = sprite;
+    });
+    // The tokens reach the sprite's shapes: each drawing changes with the theme.
+    for (const [i, id] of ids.entries()) {
+      const { changed } = compare(png(drawn.light[i].toString("base64")), png(drawn.dark[i].toString("base64")));
+      const { width: w, height: h } = png(drawn.light[i].toString("base64"));
+      assert.ok(changed > w * h / 2, `${id} at ${width} px follows the theme (${changed} of ${w * h} pixels change)`);
+    }
+  }
 });

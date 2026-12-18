@@ -20,8 +20,8 @@ import { personLines } from "../desk/settle";
 import { descriptions } from "../discovery/site";
 import { readPublication } from "../pages/status";
 import { Art, ArtDefs, ArtSymbols, collectionArt, PracticeCrop, ShelfIcon, type ArtPlacement } from "./art";
-import { figure, planned } from "./coming";
-import { catalogueArt, scienceArt } from "./coming-art";
+import { figure, planned, scienceSprite } from "./coming";
+import { catalogueArt } from "./coming-art";
 import { readCollectionTotals } from "./counts";
 import { readTicket } from "./page";
 import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, words, type Project } from "./shared";
@@ -108,9 +108,9 @@ function CataloguePicture({ code, nth }: { code: string; nth: number }) {
   return <svg class="art" viewBox={list ? list[nth % list.length] : art.viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
     <use href={`#arch-${key}`} width={width} height={height} /></svg>;
 }
+// The catalogue crops stay inline; the 17 science drawings come from `scienceSprite` (Fred NB1a, decision 418).
 function ArtLibrary({ countries }: { countries: string[] }) {
   return <svg width="0" height="0" class="art-defs" aria-hidden="true" focusable="false"><defs>
-    {planned.map(project => <symbol id={`sci-${project.id}`} viewBox={scienceArt[project.id].viewBox}>{raw(scienceArt[project.id].body)}</symbol>)}
     {countries.map(key => <symbol id={`arch-${key}`} viewBox={catalogueArt[key].viewBox}>{raw(catalogueArt[key].body)}</symbol>)}
   </defs></svg>;
 }
@@ -326,7 +326,7 @@ export async function takePart(c: Context<AccountEnv>) {
         <div class="sheet"><ol class="frames">{planned.map((project, i) => {
           const shown = figure(project), preparing = project.stamp === "In preparation";
           return <li class={"fr" + (preparing ? " fr-prep" : "")}><span class="fr-n mono">{String(i + 1).padStart(2, "0")}</span>
-            <a class="fr-pic" href="/roadmap#next" aria-label={`${project.title} on the Roadmap`}><svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href={`#sci-${project.id}`} width="280" height="204" /></svg>
+            <a class="fr-pic" href="/roadmap#next" aria-label={`${project.title} on the Roadmap`}><svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href={`${scienceSprite}#sci-${project.id}`} width="280" height="204" /></svg>
               {preparing && <span class="stamp">{project.stamp}</span>}</a>
             <p class="fr-t">{project.title}</p>{preparing ? shown && <p class="fr-m mono"><b>{shown}</b></p> : <p class="fr-m mono"><span class="otl">{project.stamp}</span>{shown && <> · <b>{shown}</b></>}</p>}
             <p class="fr-o">{project.opener}</p></li>;

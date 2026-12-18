@@ -10,9 +10,12 @@
 // for Fred to check in the part A pull request. `scale` is the units one cell of the Progress sky stands for, so each
 // grid has at most about 200 cells. A project without a sourced figure shows no number.
 
+/** The 17 drawings' sprite (Fred NB1a, decision 418), written by scripts/science-sprite.ts; Take part's frames use it. */
+export const scienceSprite = "/assets/take-part/art/v1/science.svg";
+
 export type Denominator = { value: number; unit: string; scale: number; source: string };
 export type PlannedProject = {
-  /** The art symbol's key in src/home/coming-art.ts. */
+  /** The art symbol's key in src/home/coming-art.ts and `scienceSprite`. */
   id: string;
   title: string;
   kind: "checking" | "contest";

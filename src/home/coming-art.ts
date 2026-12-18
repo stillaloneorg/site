@@ -1,6 +1,8 @@
 // The approved drawings' science and catalogue art (docs/mockups/nav-take-part.html), kept as drawn (Fred NQ2a).
 // Lossless minification only: empty element pairs self-closed, leading zeros dropped and whitespace between tags removed.
 // Each symbol uses the shared filters of ArtDefs (src/home/art.tsx) and the class rules of art.css and take-part.css.
+// The science drawings reach Take part through the sprite src/home/science-sprite.ts builds from them (decision 418);
+// after changing one, run `node scripts/science-sprite.ts` with a new sprite version.
 type Drawing = { viewBox: string; body: string };
 
 /** The 17 planned science projects' pictures, keyed by the id in src/home/coming.ts. */

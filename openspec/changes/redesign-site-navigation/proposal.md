@@ -98,7 +98,7 @@ No new capability. Every page has an owner today: Take part takes Work's (`home-
   - `src/index.tsx` (routes and the redirect block);
   - the callers listed in D-1.
 - **Interfaces:** the shell's `user` gains `lines`, from one helper at every call site. `rankingsUrl` returns `/progress?…#people`. `secondReadWords` moves from `src/home/work.tsx` to `src/home/take-part.tsx` (caller: `test/home-and-work.test.ts`). `pagesOf` returns its tier.
-- **Assets:** new versioned files in D-9. The drawings' art is inline in each page; no art file is added. Tokens are unchanged.
+- **Assets:** new versioned files in D-9. The drawings' art is inline in each page; no art file is added, except Take part's science sprite (Fred NB1a, decision 418, D-9). Tokens are unchanged.
 - **Database:** no migration unless D-13 shows one is needed and Fred agrees. One more field in `collection_totals` JSON.
 - **Docs to update at build** (not edited here):
   - `CLAUDE.md` and `AGENTS.md` ("Where things live", "State", invariant 11);

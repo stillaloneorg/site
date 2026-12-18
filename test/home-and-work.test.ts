@@ -4,6 +4,9 @@ import worker, { app } from "../src/index";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import { SupportBlock } from "../src/home/page";
 import { inPreparation } from "../src/home/art";
+import { scienceSprite } from "../src/home/coming";
+import { buildScienceSprite, keptDefs, movedRules, spriteRules } from "../src/home/science-sprite";
+import scienceSvg from "../public/assets/take-part/art/v1/science.svg?raw";
 import homeCssV1 from "../public/assets/home/v1/home.css?raw";
 import homeCssV2 from "../public/assets/home/v2/home.css?raw";
 import homeCssV3 from "../public/assets/home/v3/home.css?raw";
@@ -2878,6 +2881,8 @@ async function takePartFrames(html: string) {
   return homeElements((await homeOne(html, "#science")).html, "li.fr");
 }
 const takePartCss = import.meta.glob<string>("../public/assets/take-part/v1/take-part.css", { query: "?raw", import: "default", eager: true });
+const takePartArtCss = import.meta.glob<string>("../public/assets/home/v1/art.css", { query: "?raw", import: "default", eager: true });
+const takePartArtTsx = import.meta.glob<string>("../src/home/art.tsx", { query: "?raw", import: "default", eager: true });
 const preparedTitles = ["Solar images", "Ships’ logbooks", "Martian sky"];
 
 describe("Take part", () => {
@@ -2986,7 +2991,7 @@ describe("Take part", () => {
       expect((await homeOne(frame.html, ".fr-t")).text).toBe(project.title);
       expect(frame.text).toContain(project.stamp);
       expect(frame.text).toContain(project.opener);
-      expect(await homeElements(frame.html, `use[href="#sci-${project.id}"]`)).toHaveLength(1);
+      expect(await homeElements(frame.html, `use[href="${scienceSprite}#sci-${project.id}"]`)).toHaveLength(1);
       expect(project.stamp, project.title).toBe(preparedTitles.includes(project.title) ? "In preparation" : "On the list");
     }
     const science = await homeOne(html, "#science");
@@ -3004,7 +3009,7 @@ describe("Take part", () => {
     try {
       const frame = (await takePartFrames((await getTakePart()).html))[0];
       expect((await homeOne(frame.html, ".fr-t")).text).toBe("Solar images");
-      expect(await homeElements(frame.html, 'svg.art use[href="#sci-solar"]')).toHaveLength(1);
+      expect(await homeElements(frame.html, `svg.art use[href="${scienceSprite}#sci-solar"]`)).toHaveLength(1);
       expect(frame.text).toContain("In preparation");
       expect(frame.text).toContain(solar.opener);
       expect(frame.text.replace(/^01\b/, "")).not.toMatch(/\d/);
@@ -3293,9 +3298,42 @@ describe("Take part HTTP and asset contracts", () => {
     // Each symbol a page draws is defined once, and only the symbols it shows.
     const defined = (await homeElements(html, "symbol")).map(el => el.attrs.id);
     expect(new Set(defined).size).toBe(defined.length);
-    const used = new Set((await homeElements(html, "use")).map(el => el.attrs.href.slice(1)));
+    const hrefs = (await homeElements(html, "use")).map(el => el.attrs.href);
+    const used = new Set(hrefs.filter(href => href.startsWith("#")).map(href => href.slice(1)));
     for (const id of defined) expect(used.has(id), id).toBe(true);
     for (const id of used) expect(defined.includes(id), id).toBe(true);
+    // The science drawings are the one file outside the page: the versioned sprite, each symbol of it used once.
+    const outside = hrefs.filter(href => !href.startsWith("#"));
+    expect(scienceSprite).toMatch(/^\/assets\/take-part\/art\/v\d+\/science\.svg$/);
+    expect(outside).toEqual((await plannedProjects()).map(project => `${scienceSprite}#sci-${project.id}`));
+    for (const href of outside) expect(scienceSvg).toContain(`<symbol id="${href.split("#")[1]}" `);
+    expect(defined.filter(id => id.startsWith("sci-"))).toEqual([]);
+  });
+
+  it("The science sprite is built from the drawings, with the page's class rules and no colour of its own", async () => {
+    // node scripts/science-sprite.ts wrote the committed file; a drawing changed without it fails here.
+    expect(scienceSvg).toBe(buildScienceSprite());
+    expect((scienceSvg.match(/<symbol /g) ?? [])).toHaveLength(17);
+    const css = takePartCss["../public/assets/take-part/v1/take-part.css"] + "\n" + takePartArtCss["../public/assets/home/v1/art.css"];
+    for (const rule of spriteRules) expect(css, rule).toContain(rule);
+    for (const def of keptDefs) expect(takePartArtTsx["../src/home/art.tsx"], def).toContain(def);
+    // Every class a drawing names has its rule in the sprite, since the page's sheets do not reach an external <use>.
+    const ruled = new Set([...spriteRules, ...movedRules].map(rule => rule.slice(1, rule.indexOf("{"))));
+    for (const [, names] of scienceSvg.matchAll(/ class="([^"]+)"/g)) for (const name of names.split(" ")) expect(ruled.has(name), name).toBe(true);
+    // Invariant 10: colours come from tokens. The paint servers carry none; every paint is a var() or none.
+    expect(scienceSvg).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/i);
+    expect(scienceSvg).not.toMatch(/(?:fill|stroke|stop-color|flood-color|lighting-color)="(?!none"|url\(#|var\()/);
+    expect(scienceSvg).not.toMatch(/<feFlood|@import|xlink:href|href="(?!#)/);
+  });
+
+  it("Take part's visitor HTML stays under 120 KB with three open collections", async () => {
+    for (const [id, language] of [["br-an", "pt"], ["uk-tna", "en"], ["dk-forsvaret", "da"]]) {
+      await homeCollection(id, { language, title: id });
+      await homeCollectionCounts(id, { pages_known: 900, pages_to_read: 400, lines_waiting: 12 });
+    }
+    const { html } = await getTakePart();
+    expect(await homeElements(html, "#documents .shelf-card")).toHaveLength(3);
+    expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120 * 1024);
   });
 
   it("Take part's CSS and rendered paints use tokens and reserve Copy without script", async () => {
