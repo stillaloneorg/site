@@ -490,4 +490,4 @@ One step, before part A, on a local D1 seeded at full size in the local D1 runti
 2. **NQ2a, stamps and art.** In preparation: Solar images, Ships' logbooks and Martian sky; the other 14 On the list. Verbatim: "but you had a bunch of nice pics in the mockups, use those?" The 17 science pictures and the collection pictures are the drawings' art, kept as drawn, with lossless minification only (D-9).
 3. **NQ3a, avatar menu.** "My public page" leaves the avatar menu (D-2).
 
-No question is open. Departure 8 (the case slug in `?case=`) waits for Fred's approval with the rest of the proposal.
+No question is open. Departure 8 (the case slug in `?case=`) was approved by Fred (NV2a, decision 410).

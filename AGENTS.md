@@ -29,6 +29,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Gallery screenshots | `scripts/gallery-screenshots.sh` |
 | Design tests | `test/design.test.ts` |
 | Benchmark page, charts and SVG downloads | `src/benchmark/page.tsx`, `src/benchmark/charts.tsx`, the `// row 26` block of `src/index.tsx` |
+| Benchmark lab logo symbols | `src/benchmark/labs.tsx` |
 | Benchmark data (aggregate scoreboard and API cost, one refresh per commit) | `src/benchmark/data.json`, prepared for charts in `src/benchmark/board.ts` |
 | Benchmark import | `node scripts/import-benchmark.ts <scoreboard.json> <api-cost.json>` (`scripts/import-benchmark.ts`) |
 | Benchmark page stylesheet and highlighting script | `public/assets/benchmark/v1/benchmark.css`, `public/assets/benchmark/v1/benchmark.js` (`public/assets/v1/benchmark.css` stays for cached pages) |

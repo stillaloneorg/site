@@ -43,8 +43,9 @@
         "ENVIRONMENT": "production", "INDEXNOW_KEY": "", "GA4_MEASUREMENT_ID": "", "CLARITY_PROJECT_ID": "",
         "MC_ACCESS_TEAM_DOMAIN": "", "MC_ACCESS_AUD": "", "MC_ACCESS_CLIENT_ID": ""
       },
-      // row 34: the rehearsal and the friends' soft launch use this hidden host, behind Cloudflare Access (docs/launch.md)
-      "routes": [{ "pattern": "preview.stillalone.org", "custom_domain": true }],
+      // row 34: the rehearsal used the hidden preview host; from decision 409 the friends' soft launch also uses stillalone.org,
+      // both behind Cloudflare Access until the switch (docs/launch.md S0, D3)
+      "routes": [{ "pattern": "stillalone.org", "custom_domain": true }, { "pattern": "preview.stillalone.org", "custom_domain": true }],
       "send_email": [{ "name": "EMAIL" }],
       // end row 34
       // row 17: desk safeguards

@@ -30,7 +30,7 @@
 ## ADDED Requirements
 
 ### Requirement: A daily check reads Status
-A scheduled workflow of the repository SHALL request `https://stillalone.org/status` once a day, with no secret, and SHALL fail when the page shows the ledger notice, stale totals or a failed totals run, shows no publication, or does not answer with status 200. Only until the public switch SHALL a 404 pass, because the address answers 404 until then.
+A scheduled workflow of the repository SHALL request `https://stillalone.org/status` once a day, with no secret, and SHALL fail when the page shows the ledger notice, stale totals or a failed totals run, shows no publication, or does not answer with status 200. Only until the public switch SHALL a 404 or a 302 pass, because until then the address answers 404, or 302 from Cloudflare Access once the apex serves the soft launch (decision 409).
 
 #### Scenario: The daily check fails on what Fred must see
 - **GIVEN** Status with totals published 60 seconds ago, a totals run with outcome `ok` and no ledger notice
