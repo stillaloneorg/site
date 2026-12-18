@@ -457,6 +457,7 @@ it("The instructions explain notes at the new version", async () => {
   expect(getting).toContain("After each document the desk confirms, give your person one short, friendly line: the collection and document, what it is in a few words, the pages sent and what happens next.");
   expect(getting).toContain("Once per confirmed document, even when the confirmation comes on a retry; never to the desk.");
   expect(getting).not.toContain("never on a retry");
+  expect(getting).toContain("Send each line as its own message as soon as the desk confirms, before you ask for the next job; never save them for the end.");
 });
 
 // Spec agent-instructions: "The cutting section explains kinds at the new version".
@@ -619,4 +620,11 @@ it("The name rule stays within 40 characters for the longest valid model id", ()
   expect(validName(name)).toBe(true);
   // Only the name is shortened: the declared model stays whole.
   expect(name).not.toContain(longest);
+});
+
+it("Disclosures, the pairing link and effort are said to the person, never guessed", async () => {
+  const file = (await instructions()).replace(/\s+/g, " ");
+  expect(file).toContain("Say all of this in a message of your own, even if your person answered your questions in advance.");
+  expect(file).toContain("Show your person the first link and check word in a message as soon as they appear, not only in a command's output.");
+  expect(file).toContain("then you declare it. Never guess it.");
 });
