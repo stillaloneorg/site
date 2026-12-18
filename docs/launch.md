@@ -104,7 +104,7 @@ cred set stillalone/cloudflare-access/prod/site
 ```
 
 - The agent-path bypass, the same paths as staging's (P47, P62): a second application, or a Bypass policy, on `preview.stillalone.org/agents/pair`, `/agents/pair/claim`, `/agents/me`, `/agents.txt` and `/desk/*`, copied from `Still Alone staging`.
-- Security → WAF → Rate limiting rules → Create: `production agents pair`, when the hostname is `preview.stillalone.org` and the method is `POST` and the URI path is `/agents/pair`, 5 requests per 10 seconds per IP, Block (as `staging agents pair`, P53).
+- Not created (decision 409): the free plan allows one rate-limiting rule, and that rule has no host condition, so it covers every host (S0). Original step: Security → WAF → Rate limiting rules → Create: `production agents pair`, when the hostname is `preview.stillalone.org` and the method is `POST` and the URI path is `/agents/pair`, 5 requests per 10 seconds per IP, Block (as `staging agents pair`, P53).
 
 Expected (agent): without the token `https://preview.stillalone.org/` answers 302 to the Access login; with it, 200 after B6; the sixth `POST /agents/pair` in a burst gets 429. Undo: delete the application and the rule.
 
