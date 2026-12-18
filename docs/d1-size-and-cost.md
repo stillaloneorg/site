@@ -148,7 +148,7 @@ Rows read by the two jobs, `main` and this change, on the same local copies in t
 | The same, every fifth minute before, once an hour after | 604,245 | 487,828 (329,113) | 1,416,248 | 939,831 (981,136) |
 | Collection figures, every fifth minute | 1,556,746 | 887,433 (880,361) | 2,576,757 | 927,445 (920,369) |
 
-The local D1 runtime counts each row's lookup in the collection filter as a further row read, so a scan of `units` costs about two rows a page. The hourly recount keeps that filter, so that rows of a draft or approved collection never reach the mean; dropping it read 332,910 rows on the real pages and 584,912 with C8's load, about 0.1 billion rows a month less, and was not taken.
+The local D1 runtime counts each row's lookup in the collection filter as a further row read, so a scan of `units` costs about two rows a page. The hourly recount keeps that filter, so that rows of a draft or approved collection never reach the mean; dropping it read 332,910 rows on the real pages and 584,912 with C8's load, 0.112 billion rows a month less on the real pages and 0.256 billion with C8's load (720 recounts), and was not taken.
 
 | Rows read a month (43,200 minutes) | Real pages | With C8's load |
 | --- | ---: | ---: |
@@ -209,14 +209,13 @@ EXCEPT SELECT collection, document, pages, held, read_once, read_twice, finished
 
 On the full local copy the two directions took 1.3 s and 0.5 s and returned no row [measured 2026-12-17]. The tests run the same two statements after each write (`documentTotalsDiffer` in `test/desk-fixtures.ts`).
 
-Before production's deploy (task 7.3), also check that the documents finished counted from events equal those counted from pages; both must return the same number:
+Before production's deploy (task 7.3), also check that the documents finished counted from events, as `main` counts them, equal those counted from pages, as this change counts them, with each side's own filters (held pages, and draft and approved collections). It reads `units`, so it runs before and after `0027`; the two columns must be equal. One statement reads one state, so a hold or a publication while it runs cannot show a false difference:
 
 ```sql
-SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished'
-  AND EXISTS (SELECT 1 FROM units WHERE document = e.document)
-  AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = e.document AND h.text_use = 'held');
-SELECT count(*) FROM document_totals WHERE held = 0 AND finished = pages AND document NOT LIKE '%/d000';
+SELECT (SELECT count(DISTINCT document) FROM events AS e WHERE kind = 'finished' AND EXISTS (SELECT 1 FROM units WHERE document = e.document) AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = e.document AND h.text_use = 'held')) AS from_events, (SELECT count(*) FROM (SELECT document FROM units WHERE document NOT LIKE '%/d000' AND collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved')) GROUP BY document HAVING count(*) FILTER (WHERE text_use = 'held') = 0 AND count(*) FILTER (WHERE state <> 'finished') = 0)) AS from_pages;
 ```
+
+It fits on one line for `npx wrangler d1 execute stillalone-<environment> --env <environment> --remote --command "…"`. After `0027` the comparison above shows that `document_totals` gives the same count from pages.
 
 ### Rebuild
 

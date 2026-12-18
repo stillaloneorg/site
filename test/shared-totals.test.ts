@@ -60,6 +60,7 @@ it("A page moves through its states", async () => {
   expect(await documentTotalsDiffer()).toEqual([]);
   expect(await counts()).toEqual([{ ...zero, document: "archive/f/d001", pages: 1, held: 1, read_once: 1, read_twice: 1, finished: 1 }]);
   await list().bind("archive/f/p001", 1, "publish").run();
+  expect(await documentTotalsDiffer()).toEqual([]);
   await db.exec("UPDATE units SET document = 'archive/f/d000', state = 'not_started', settled_at = NULL");
   expect(await documentTotalsDiffer()).toEqual([]);
   expect(await counts()).toEqual([{ ...zero, document: "archive/f/d000", pages: 2, unread: 1, shown: 1 }]);
@@ -84,13 +85,17 @@ it("A finished document is counted from its pages", async () => {
     db.prepare("INSERT INTO events (at, kind, action, idem_key, document) VALUES (1, 'finished', 'merged', 'f1', 'portuguese-file/d001')"),
     db.prepare("UPDATE units SET state = 'finished', changed_at = 1 WHERE document = 'portuguese-file/d001'"),
   ]);
+  // A document with a finished event but a page not finished is not counted, as the events alone would count it.
+  await db.prepare(`INSERT INTO units (id, collection, document, state, opened_at, changed_at) VALUES
+    ('p3', 'archive', 'portuguese-file/d002', 'finished', 0, 0), ('p4', 'archive', 'portuguese-file/d002', 'read_twice', 0, 0)`).run();
+  await db.exec("INSERT INTO events (at, kind, action, idem_key, document) VALUES (2, 'finished', 'merged', 'f2', 'portuguese-file/d002')");
   await publishTotals(db, 60);
   expect((await readTotals(db, ["documents_finished", "documents_known"])).values)
-    .toEqual({ documents_finished: 1, documents_known: 1 });
+    .toEqual({ documents_finished: 1, documents_known: 2 });
   await db.exec("UPDATE units SET text_use = 'held' WHERE id = 'p2'");
   await publishTotals(db, 120);
   expect((await readTotals(db, ["documents_finished", "documents_known"])).values)
-    .toEqual({ documents_finished: 0, documents_known: 0 });
+    .toEqual({ documents_finished: 0, documents_known: 1 });
 });
 
 it("A total whose read failed comes back as a gap", async () => {
@@ -122,7 +127,6 @@ it("A failed read of the totals row gives gaps for every total", async () => {
 });
 
 it("A job that ran with nothing to change records success", async () => {
-  // Fifth minutes, so documents_known is recounted on each run (P242).
   await runJob(db, "totals", 300, () => publishTotals(db, 300));
   await page();
   await runJob(db, "totals", 600, () => publishTotals(db, 600));

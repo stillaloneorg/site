@@ -11,7 +11,8 @@ const closures = `(SELECT json_object('disputes_last', count(*), ${outcomes.map(
     WHERE d.state = 'closed' AND ${disputeVisible} ORDER BY d.closed_at DESC, d.id DESC LIMIT 50))`;
 
 // The page and document counts share one pass over document_totals (migration 0027); waits come from the
-// read_once pages, and the mean wait is recounted over units on the first minute of each hour. Each scalar subquery runs once.
+// read_once pages, and the mean wait is recounted over units on the first minute of each hour: SQLite fills `means` only when
+// a CASE takes it, so other minutes do not read it. Each scalar subquery runs once.
 const notDraft = "collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))";
 const recount = "(?1 % 3600 < 60 OR NOT EXISTS (SELECT 1 FROM totals WHERE id = 1))";
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"];
@@ -103,7 +104,7 @@ export async function publishTotals(db: D1Database, at: number) {
         GROUP BY a_family
       ), means AS MATERIALIZED (
         SELECT ${families.map(family => `round(avg(b_wait) FILTER (WHERE b_family = '${family}')) AS ${family}`).join(", ")}
-        FROM units WHERE ${recount} AND text_use <> 'held' AND ${notDraft}
+        FROM units WHERE text_use <> 'held' AND ${notDraft}
       ) INSERT INTO totals (id, as_of, data)
       SELECT 1, ?1, json_patch(json_patch(json_patch(json_patch(json_object(${fields}), ${closures}),
         (SELECT json_group_object('lines_waiting:' || collection, waiting) FROM line_counts)),

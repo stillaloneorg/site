@@ -16,7 +16,6 @@ import { crashTestDummy, db, fileRow, fooFighter, page, rows, thirdChecked } fro
 const hour = Date.parse("2026-12-04T12:00:00Z") / 1000;
 const day = 86400;
 const at = hour + 120;
-// documents_known is recounted only on a fifth minute (P242 "345.2a").
 const fifth = hour + 5 * 60;
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
