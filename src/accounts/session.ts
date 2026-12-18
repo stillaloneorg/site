@@ -4,6 +4,7 @@ import { html } from "hono/html";
 import { jsx, type Child } from "hono/jsx";
 import { Card, Notice } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
+import { monthPoints, pointsMonth } from "./points";
 
 export type AccountEnv = { Bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv };
 type Person = { id: string; handle: string; points: number };
@@ -114,11 +115,10 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   const idHash = await hash(token);
   const at = now();
   const db = c.env.DB;
-  const person = await db.prepare(`SELECT p.id, p.handle, s.last_seen,
-    (SELECT coalesce(sum(points), 0) FROM award_totals WHERE period = ? AND person = p.id) AS points
+  const person = await db.prepare(`SELECT p.id, p.handle, s.last_seen, ${monthPoints("p.id")} AS points
     FROM sessions s JOIN people p ON p.id = s.person
     WHERE s.id_hash = ? AND p.deleted_at IS NULL AND s.last_seen > ?`)
-    .bind(new Date(at * 1000).toISOString().slice(0, 7), idHash, at - lifetimes.sa_session)
+    .bind(pointsMonth(at), idHash, at - lifetimes.sa_session)
     .first<Person & { last_seen: number }>();
   if (!person) {
     writeCookie(c, "sa_session", "");

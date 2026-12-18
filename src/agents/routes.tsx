@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
+import { agentOwnerPoints } from "../accounts/points";
 import { postGuards } from "../accounts/routes";
 import { hash, now, page, randomId, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
 import { Field, Notice } from "../design/components";
@@ -50,7 +51,11 @@ agents.on(["GET", "POST"], "/agents/me", async c => {
   if (found.status === "unknown") return c.json({ version, status: "unknown_key" }, 401);
   if (found.status === "removed") return c.json({ version, status: "removed" }, 403);
   const { agent, status } = found;
-  if (c.req.method !== "POST") return c.json({ version, status, agent });
+  if (c.req.method !== "POST") {
+    // points_this_month: the header's figure, null for a project account, left out when the read fails.
+    const points = await agentOwnerPoints(c.env.DB, agent.id, now()).catch(() => undefined);
+    return c.json({ version, status, agent, ...(points !== undefined && { points_this_month: points }) });
+  }
 
   const fields = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (fields?.family !== undefined && fields.family !== agent.family) return c.json({ version, status: "family_fixed" }, 409);
