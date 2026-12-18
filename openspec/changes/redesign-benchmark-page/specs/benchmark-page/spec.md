@@ -232,7 +232,7 @@ The effort title SHALL count a model's change between its lowest and highest eff
 
 ### Requirement: Highlighting on hover and focus
 `/assets/benchmark/v1/benchmark.js` SHALL do the following:
-- On pointer hover, focus or tap of a model's mark, dim every other model's marks in that chart.
+- On pointer hover, focus or tap of a model's mark, dim every other model's marks in that chart. Each mark that belongs to a model, bars included, SHALL carry that model's `data-m`; a pair's dot carries the pair's `data-m`.
 - Show a polite live-region tooltip inside the card, with the mark's tooltip text as the last item gives it.
 - On click, Enter or Space, pin that model. Escape SHALL clear every pin.
 - On Left and Right, move focus by position through one model's efforts, or through the pairs, among the marks of the focused mark's own drawing only. It SHALL never measure or focus a mark of the hidden drawing.

@@ -111,6 +111,8 @@ Left out: the drawing's PNG downloads at 1600×900 and 1200×1200. They need ras
 - Left and Right look only at the `.dot` marks in the focused mark's own `<svg>`, which is the drawing on screen. The drawing's script queried every `.dot` in the chart, the hidden drawing's included, and called `getBBox()` on them;
 - `window.__ix` is dropped, since nothing redraws.
 
+Highlighting and pinning read `dataset.m`, so the server gives every mark of a model its `data-m`, the headline bars included (the drawing's bars lacked it), and each pair dot the pair's.
+
 It loads with `defer` from the page's own origin. Its size is about 2.4 KB [the drawing's minified copy is 2,385 bytes]; the spec caps it at 3,072 bytes. It keeps the polite live region and the `preventDefault` on Space.
 
 The hidden drawing carries no `inert`. `display: none` already takes it out of the tab order and the accessibility tree. Which drawing is hidden depends on the viewport, so a fixed `inert` would disable the one on screen at some width. Setting it from the script would add a resize listener for no gain.
