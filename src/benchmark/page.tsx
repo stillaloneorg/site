@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import type { Child } from "hono/jsx";
+import { raw } from "hono/html";
 import { Logo } from "../design/logo";
 import { cookieTheme, Shell, type Theme } from "../design/shell";
 import data from "./data.json";
@@ -144,13 +145,24 @@ function PairList({ board }: { board: Board }) {
 const cssPath = "/assets/benchmark/v1/benchmark.css";
 const scriptPath = "/assets/benchmark/v1/benchmark.js";
 
+function chartMarkup(svg: Child) {
+  // Hono has already escaped the values. HTML permits unquoted simple attributes
+  // and SVG permits self-closing empty elements inside the drawing.
+  return raw(String(svg).replace(/<([a-z][\w:-]*)((?: [\w:-]+="[^"]*")*)>(<\/\1>)?/gi,
+    (_tag, name: string, attributes: string, empty?: string) => {
+      const compact = attributes.replace(/( [\w:-]+=)"([\w.#%+-]+)"|( [\w:-]+="[^"]*")/g,
+        (_attr, key: string, value: string, quoted: string) => quoted ?? key + value);
+      return `<${name}${compact}${empty ? " />" : ">"}`;
+    }));
+}
+
 function Card({ board, id, copy }: { board: Board; id: ChartId; copy: Copy }) {
   const chart = <div class="chart">
     {(["wide", "narrow"] as const).map(size => {
       const width = size === "wide" ? wideWidth(id) : 332;
       const { svg, height } = draw(id, board, width);
       return <svg class={`${size} bench-svg`} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
-        role="group" aria-label={units[id]}>{svg}</svg>;
+        role="group" aria-label={units[id]}>{chartMarkup(svg)}</svg>;
     })}
   </div>;
   return <figure class="card" id={id} aria-labelledby={`${id}-heading`}>
@@ -206,7 +218,7 @@ function resultCell(r: Row, key: Sort): Child {
 function Results({ board, params }: { board: Board; params: URLSearchParams }) {
   const selected = sort(params);
   const rows = [...board.data.rows].sort((a, b) => compare(value(a, selected.key), value(b, selected.key), selected.dir === "asc"));
-  return <details class="results card" id="results" open={selected.open}>
+  const details = <details class="results card" id="results" open={selected.open}>
     <summary><span class="sum-title">All results</span><span class="sum-meta">{rows.length} model-effort settings · click a column to sort</span></summary>
     <div class="tbl-scroll"><table class="tbl">
       {[4, 5, 4, 3].map(span => <colgroup span={span} />)}
@@ -220,17 +232,19 @@ function Results({ board, params }: { board: Board; params: URLSearchParams }) {
         </th>;
       })}</tr></thead>
       <tbody>{rows.map(row => <tr data-row={row.row}>{keys.map((key, i) =>
-        <td class={i < 2 ? "l" : undefined} data-col={key}>{resultCell(row, key)}</td>)}</tr>)}</tbody>
+        <td class={i < 2 ? "l" : undefined}>{resultCell(row, key)}</td>)}</tr>)}</tbody>
     </table></div>
     <p class="note">Index: median of {board.runCount} runs. $ / page (API): tokens priced at API list price, {date(board.data.cost_prices_read)} (* tokens partly estimated). $ / run reported: what the tool reported for one {count(board.data.pages_scored)}-page run; — means no cost was reported.</p>
     <h2 class="pairs-table-title">All pairs</h2>
     <div class="tbl-scroll"><table class="tbl">
       <thead><tr><th scope="col" class="l">Pair</th><th scope="col">Lines left to a person per 100</th>
         <th scope="col">Wrong lines published per 100</th><th scope="col">On the Pareto line</th></tr></thead>
-      <tbody>{board.pairs.map(p => <tr data-pair={p.id}><th scope="row" class="l">{pairName(p)}</th>
+      <tbody>{board.pairs.map((p, i) => <tr data-pair={i}><th scope="row" class="l">{pairName(p)}</th>
         <td>{fixed(p.x)}</td><td>{fixed(p.y)}</td><td>{p.front ? "Yes" : "No"}</td></tr>)}</tbody>
     </table></div>
   </details>;
+  // Cell and row end tags are optional in these tables.
+  return raw(String(details).replace(/<\/t[dh]>(?=<t[dh]\b|<\/tr>)|<\/tr>(?=<tr\b|<\/t(?:head|body)>)/g, ""));
 }
 
 export function BenchmarkContent({ data, params }: { data: Data; params: URLSearchParams }) {
@@ -238,6 +252,9 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
   return <>
     <link rel="stylesheet" href={cssPath} />
     <div class="benchmark">
+      <svg class="bench-svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+        <symbol id="benchmark-logo" viewBox="0 0 318 120" class="logo-frame"><Logo /></symbol>
+      </svg>
       <section class="hero" id="opening">
         <p class="kicker mono">{data.bench}</p>
         <h1>{indexTitle(board).headline}</h1>

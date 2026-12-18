@@ -96,8 +96,15 @@ async function browser(width: number, scripts: boolean, run: (page: {
       await new Promise(resolve => setTimeout(resolve, 30));
     }
     assert.equal(await evaluate("document.readyState === 'complete' && !!document.querySelector('#results')"), true);
+    if (scripts) {
+      await devtools("Runtime.evaluate", { expression: "document.fonts.ready.then(() => true)", awaitPromise: true });
+      assert.equal(await evaluate("document.querySelectorAll('.benchmark .tip').length"), 7, "the file fixture loaded benchmark.js");
+    }
     const key = async (key: string, code: number) => {
-      for (const type of ["rawKeyDown", "keyUp"]) await devtools("Input.dispatchKeyEvent", { type, key, windowsVirtualKeyCode: code });
+      // Native summary activation uses Enter's character event.
+      const down = key === "Enter" ? { type: "keyDown", text: "\r", unmodifiedText: "\r" } : { type: "rawKeyDown" };
+      await devtools("Input.dispatchKeyEvent", { ...down, key, windowsVirtualKeyCode: code });
+      await devtools("Input.dispatchKeyEvent", { type: "keyUp", key, windowsVirtualKeyCode: code });
     };
     await run({ evaluate, key, devtools, events });
     assert.deepEqual(events.filter(event => event.method === "Runtime.exceptionThrown"), []);
@@ -118,7 +125,7 @@ test("Hover, pin and Escape in headless Chrome", async () => {
     async function hover(selector: string) {
       const pos = await evaluate(`(() => {
         const mark = document.querySelector(${JSON.stringify(selector)});
-        mark.scrollIntoView({ block: 'center' });
+        mark.scrollIntoView({ block: 'center', behavior: 'instant' });
         const box = mark.getBoundingClientRect();
         return {x: box.x + box.width / 2, y: box.y + box.height / 2};
       })()`);
@@ -150,21 +157,21 @@ test("Hover, pin and Escape in headless Chrome", async () => {
     const labelFocused = () => evaluate(`document.activeElement.matches(${JSON.stringify(label)})`);
     for (let i = 0; i < 75 && !await labelFocused(); i++) await key("Tab", 9);
     assert.equal(await labelFocused(), true);
-    const byX = (selector: string) => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})]
+    const byX = (selector: string, attr: string) => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})]
       .sort((a,b) => a.getBBox().x + a.getBBox().width/2 - b.getBBox().x - b.getBBox().width/2)
-      .map(el => el.dataset.point)`);
-    const active = () => evaluate("document.activeElement.dataset.point");
-    const efforts = await byX(cost + " .dot" + model);
+      .map(el => el.getAttribute(${JSON.stringify(attr)}))`);
+    const active = (attr: string) => evaluate(`document.activeElement.getAttribute(${JSON.stringify(attr)})`);
+    const efforts = await byX(cost + " .dot" + model, "data-point");
     for (const [expected, direction, code] of [[efforts[0], "ArrowRight", 39], [efforts[1], "ArrowRight", 39], [efforts[0], "ArrowLeft", 37]]) {
       await key(direction, code);
-      assert.equal(await active(), expected);
+      assert.equal(await active("data-point"), expected);
       assert.equal(await evaluate(`document.activeElement.closest('svg').matches('${svg}')`), true);
     }
     const pair = `#pairs ${svg} .dot`;
-    const pairs = await byX(pair);
-    const starting = await evaluate(`(() => { const e = document.querySelector('${pair}.front'); e.focus(); return e.dataset.point; })()`);
+    const pairs = await byX(pair, "data-m");
+    const starting = await evaluate(`(() => { const e = document.querySelector('${pair}.front'); e.focus(); return e.dataset.m; })()`);
     await key("ArrowRight", 39);
-    assert.equal(await active(), pairs[Math.min(pairs.indexOf(starting) + 1, pairs.length - 1)]);
+    assert.equal(await active("data-m"), pairs[Math.min(pairs.indexOf(starting) + 1, pairs.length - 1)]);
     assert.equal(await evaluate(`document.activeElement.closest('svg').matches('${svg}')`), true);
     assert.equal(requests(), before);
   });
@@ -210,9 +217,14 @@ test("Every plotted figure is reachable without scripts", async () => {
       if (!await evaluate("!!document.activeElement.closest('main')")) break;
     }
     assert.equal(new Set(links).size, 16);
-    assert.deepEqual(await evaluate(`[document.querySelectorAll('#results tr[data-row] td[data-col="index"]').length,
-      document.querySelectorAll('#results tr[data-row] td[data-col="api"]').length,
-      document.querySelectorAll('#results tr[data-row] td[data-col="minutes"]').length,
-      document.querySelectorAll('#results tr[data-pair]').length]`), [64, 64, 64, 59]);
+    assert.deepEqual(await evaluate(`(() => {
+      const rows = [...document.querySelectorAll('#results tr[data-row]')];
+      const counts = ['index', 'api', 'minutes'].map(key => {
+        const index = document.querySelector('#results th a[href^="/benchmark?sort=' + key + '&"]').parentElement.cellIndex;
+        return rows.filter(row => row.cells[index]?.textContent.trim()).length;
+      });
+      const pairs = [...document.querySelectorAll('#results tr[data-pair]')];
+      return [...counts, pairs.filter(row => row.cells[1]?.textContent.trim() && row.cells[2]?.textContent.trim()).length];
+    })()`), [64, 64, 64, 59]);
   });
 });

@@ -105,7 +105,7 @@ function effortData(byModel: Map<string, ChartRow[]>) {
     if (rows.length < 3 || named.length < 2) return [];
     const low = named[0], high = named[named.length - 1];
     return [{ low, high, middle: rows.filter(r => r !== low && r !== high), gain: Number((high.combined - low.combined).toFixed(2)) }];
-  }).sort((a, b) => b.gain - a.gain);
+  }).sort((a, b) => b.gain - a.gain || a.low.model.localeCompare(b.low.model));
 }
 
 export function prepare(data: Data) {

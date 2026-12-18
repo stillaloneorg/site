@@ -1,5 +1,4 @@
 import type { Child } from "hono/jsx";
-import { Logo } from "../design/logo";
 import {
   apiPrice, fixed, kindNames, languageNames, median, missing, modelLabel, numeric, pairName,
   type Board, type ChartRow, type ReadingPair,
@@ -15,7 +14,7 @@ const personUnits = "Lines left to a person per 100";
 const wrongUnits = "Wrong lines published per 100";
 const languageUnits = "UAP-Bench index on that language’s pages";
 export const units: Record<ChartId, string> = {
-  index: indexUnits, cost: `${indexUnits} · ${costUnits}`, time: `${indexUnits} · ${timeUnits}`,
+  index: `${indexUnits}, 0 to 100`, cost: `${indexUnits} · ${costUnits}`, time: `${indexUnits} · ${timeUnits}`,
   effort: indexUnits, pairs: `${personUnits} · ${wrongUnits}`, kinds: indexUnits, languages: languageUnits,
 };
 
@@ -30,21 +29,29 @@ const langClass = (language: string) => `lang-${language}`;
 
 type TextOptions = { size?: number; anchor?: "middle" | "end"; cls?: string; rotate?: number };
 function text(x: number, y: number, value: Child, { size = 13, anchor, cls, rotate }: TextOptions = {}) {
-  return <text x={round(x)} y={round(y)} font-size={round(size)} text-anchor={anchor} class={cls}
+  return <text x={round(x) || undefined} y={round(y)} font-size={round(size) === 13 ? undefined : round(size)} text-anchor={anchor} class={cls}
     transform={rotate ? `rotate(${rotate} ${round(x)} ${round(y)})` : undefined}>{value}</text>;
 }
 function line(x1: number, y1: number, x2: number, y2: number, cls: string) {
   return <line x1={round(x1)} y1={round(y1)} x2={round(x2)} y2={round(y2)} class={cls} />;
 }
 function rect(x: number, y: number, width: number, height: number, cls: string, rx?: number) {
-  return <rect x={round(x)} y={round(y)} width={round(width)} height={round(height)} rx={rx} class={cls} />;
+  return <rect x={round(x) || undefined} y={round(y)} width={round(width)} height={round(height)} rx={rx} class={cls} />;
 }
 function circle(x: number, y: number, r: number, cls: string) {
   return <circle cx={round(x)} cy={round(y)} r={round(r)} class={cls} />;
 }
-function path(points: { x: number; y: number }[], cls: string, model?: string, label?: string) {
-  return points.length ? <path d={points.map((p, i) => `${i ? "L" : "M"}${round(p.x)} ${round(p.y)}`).join("")}
-    class={cls} data-m={model} aria-label={label} /> : null;
+function pathData(points: Position[]) {
+  return points.map((p, i) => `${i ? "L" : "M"}${round(p.x)} ${round(p.y)}`).join("");
+}
+function path(points: Position[], cls: string) {
+  return points.length ? <path d={pathData(points)} class={cls} /> : null;
+}
+function horizontal(x1: number, y: number, x2: number) {
+  return `M${round(x1)} ${round(y)}H${round(x2)}`;
+}
+function vertical(x: number, y1: number, y2: number) {
+  return `M${round(x)} ${round(y1)}V${round(y2)}`;
 }
 function splitDot(x: number, y: number, r: number, left: string, right: string) {
   const arc = `M${round(x)} ${round(y - r)}a${round(r)} ${round(r)} 0 0`;
@@ -97,7 +104,7 @@ function header(width: number, f: number, items: Legend[], wordmark: boolean) {
     return <>{mark}{label}</>;
   });
   const logo = wordmark && <g aria-hidden="true">
-    <svg x={width - logoWidth} y={round(logoY - 24)} width={104} height={39} class="logo-frame"><Logo /></svg>
+    <use href="#benchmark-logo" x={width - logoWidth} y={round(logoY - 24)} width={104} height={39} />
     {text(width, logoY, "· UAP-Bench", { size, anchor: "end", cls: "wordmark serif semibold" })}
   </g>;
   return { svg: <>{logo}{legend}</>, height: (items.length ? y : wordmark ? logoY : 0) + f * 0.9 };
@@ -108,8 +115,8 @@ type Dot = Position & { r: number };
 type Box = Position & { w: number; h: number; lead?: Position };
 type Bounds = { left: number; right: number; top: number; bottom: number };
 type Label = Dot & {
-  point: string; text: string; size: number; weight: 400 | 500 | 600; priority: number; leads: number[];
-  model?: string; cls?: string; tip?: string; button?: string;
+  point?: number; text: string; size: number; weight: 400 | 500 | 600; priority: number; leads: number[];
+  model?: string | number; cls?: string; tip?: string; button?: string;
 };
 const angles = [0, 8, 15, 1, 9, 7, 14, 2, 10, 6, 13, 3, 11, 5, 12, 4];
 
@@ -147,16 +154,22 @@ function place(items: Label[], circles: Dot[], limits: Bounds, reserved: Box[] =
   for (const label of missed) put(label, false);
   return kept;
 }
+function leader(label: Label, box: Box) {
+  if (!box.lead) return;
+  const { x, y } = box.lead;
+  const k = (label.r + 1.5) / Math.hypot(x - label.x, y - label.y);
+  return [{ x: label.x + (x - label.x) * k, y: label.y + (y - label.y) * k }, box.lead];
+}
+
 function labels(items: ReturnType<typeof place>, record: boolean) {
   return items.map(({ label, box }) => {
-    const d = box.lead && Math.hypot(box.lead.x - label.x, box.lead.y - label.y);
-    const k = d ? (label.r + 1.5) / d : 0;
-    return <g class={`placed-label ${label.cls ?? ""}`} data-m={label.model} data-label-for={record ? label.point : undefined}
-      data-box={record ? [box.x, box.y, box.w, box.h].map(v => v.toFixed(3)).join(" ") : undefined}
+    const points = leader(label, box);
+    return <g class={label.cls ? `placed-label ${label.cls}` : "placed-label"} data-m={label.model} data-label-for={record ? label.point : undefined}
+      data-box={record ? [box.x, box.y, box.x + box.w, box.y + box.h].map(round).join(" ") : undefined}
       tabindex={label.button ? 0 : undefined} role={label.button ? "button" : undefined}
       aria-pressed={label.button ? "false" : undefined} data-tip={label.button ? label.tip : undefined}
       aria-label={label.button ?? label.tip}>
-      {box.lead && line(label.x + (box.lead.x - label.x) * k, label.y + (box.lead.y - label.y) * k, box.lead.x, box.lead.y, "leader")}
+      {points && path(points, "leader")}
       {label.text.split("\n").map((s, i) => text(box.x, box.y + label.size * (0.93 + 1.18 * i), s,
         { size: label.size, cls: `halo weight-${label.weight}` }))}
     </g>;
@@ -166,8 +179,10 @@ function labels(items: ReturnType<typeof place>, record: boolean) {
 type Frame = { width: number; f: number; phone: boolean; wordmark: boolean; height?: number };
 type Drawing = { svg: Child; height: number };
 
-function barTip(b: Board, row: ChartRow) {
-  return `${modelLabel(row)} · index ${fixed(row.combined)}\nRuns: ${row.per_run.map(r => fixed(r.combined)).join(" · ")}\nBy effort: ${b.byModel.get(row.model)!.map(r => r.effort + " " + fixed(r.combined)).join(" · ")}`;
+function barTip(row: ChartRow) {
+  const { combined_min: min, combined_max: max } = row;
+  const range = numeric(min) && numeric(max) ? `${fixed(min)}–${fixed(max)}` : missing;
+  return `${modelLabel(row)} · index ${fixed(row.combined)} · run range ${range}`;
 }
 
 function bars(b: Board, frame: Frame): Drawing {
@@ -175,23 +190,22 @@ function bars(b: Board, frame: Frame): Drawing {
   const head = header(w, f, legendProviders(b, "glyph"), wordmark);
   const top = head.height + f * (phone ? 0.8 : 1.2), size = Math.max(13, f * 0.95);
   const best = b.best, glyphSize = f * 1.5;
-  const ticks = [0, 20, 40, 60, 80, 100];
+  const ticks = [20, 40, 60, 80, 100];
   if (phone) {
     const start = Math.max(0, ...best.map(r => measure(r.name, size, 500))) + 10;
     const end = w - measure("100.0", f * 1.05, "mono") - 8;
     const x = lin(0, 100, start, end), row = f * 3.1, bar = Math.min(row * 0.6, f * 1.9), base = top + row * best.length;
-    const height = base + 20;
+    const height = base + 4;
     return { height, svg: <>{head.svg}
-      {ticks.map(v => <>{line(x(v), top, x(v), base, v ? "bar-grid" : "base")}
-        {text(x(v), base + 15, v, { anchor: "middle", cls: v ? "tick" : "tick zero" })}</>)}
+      <path class="bar-grid" d={ticks.map(v => vertical(x(v), top, base)).join("")} />
+      {line(start, top, start, base, "base")}
       {best.map((r, i) => {
         const y = top + row * (i + 0.5), min = r.combined_min, max = r.combined_max;
-        return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(b, r)}>
+        return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(r)}>
           {rect(0, y - row / 2, w, row, "hit")}
           {rect(start, y - bar / 2, Math.max(0, x(r.combined) - start), bar, "bar-fill", 4)}
-          {numeric(min) && numeric(max) && <>
-            {line(x(min), y, x(max), y, "range-tick")}
-            {[min, max].map(n => line(x(n), y - bar * 0.15, x(n), y + bar * 0.15, "range-tick"))}</>}
+          {numeric(min) && numeric(max) && <path class="range-tick" d={horizontal(x(min), y, x(max)) +
+            [min, max].map(n => vertical(x(n), y - bar * 0.15, y + bar * 0.15)).join("")} />}
           {text(0, y - 2, r.name, { size, cls: "medium plain" })}
           {text(0, y + 14, r.effort, { cls: "muted" })}
           {text(Math.max(x(r.combined), x(max ?? r.combined)) + 7, y + f * 0.37, fixed(r.combined), { size: f * 1.05, cls: "mono semibold plain" })}
@@ -210,17 +224,16 @@ function bars(b: Board, frame: Frame): Drawing {
   const base = top + plot, y = lin(0, 100, base, top), bar = Math.min(76, slot * 0.66);
   const score = Math.max(13, Math.min(f * 1.25, bar * 0.42));
   return { height: base + bottom, svg: <>{head.svg}
-    {ticks.map(v => <>{line(pad, y(v), w - 8, y(v), v ? "bar-grid" : "base")}
-      {text(pad - 4, y(v) + 4, v, { anchor: "end", cls: v ? "tick" : "tick zero" })}</>)}
+    <path class="bar-grid" d={ticks.map(v => horizontal(pad, y(v), w - 8)).join("")} />
+    {line(pad, base, w - 8, base, "base")}
     {best.map((r, i) => {
       const x = pad + slot * (i + 0.5), yt = y(r.combined), x0 = x - bar / 2, radius = round(Math.min(4, bar / 6));
       const min = r.combined_min, max = r.combined_max;
-      return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(b, r)}>
+      return <g class={`bar ${provider(r.provider)}`} data-m={r.model} tabindex="0" role="img" aria-label={barTip(r)}>
         {rect(x - slot / 2, top, slot, base - top + 10 + glyphSize, "hit")}
         <path d={`M${round(x0)} ${round(base)}V${round(Math.min(base, yt + radius))}q0 -${radius} ${radius} -${radius}H${round(x0 + bar - radius)}q${radius} 0 ${radius} ${radius}V${round(base)}Z`} class="bar-fill" />
-        {numeric(min) && numeric(max) && <>
-          {line(x, y(min), x, y(max), "range-tick")}
-          {[min, max].map(n => line(x - bar * 0.11, y(n), x + bar * 0.11, y(n), "range-tick"))}</>}
+        {numeric(min) && numeric(max) && <path class="range-tick" d={vertical(x, y(min), y(max)) +
+          [min, max].map(n => horizontal(x - bar * 0.11, y(n), x + bar * 0.11)).join("")} />}
         {text(x, Math.max(yt, y(min ?? r.combined)) + 7 + score * 0.82, Math.round(r.combined), { size: score, anchor: "middle", cls: "mono semibold bar-ink" })}
         {glyph(x, base + 10 + glyphSize / 2, glyphSize, r.provider)}
         {text(x + size * 0.3, base + 20 + glyphSize + size * 0.3,
@@ -235,12 +248,12 @@ function series(lo: number, hi: number, step: number) {
   return Array.from({ length: Math.max(0, Math.floor((hi - lo) / step + 1e-9) + 1) }, (_, i) => lo + i * step);
 }
 function xGrid(ticks: number[], x: (v: number) => number, top: number, bottom: number, f: number, format: (v: number) => string = String) {
-  return ticks.map(v => <>{line(x(v), top, x(v), bottom, "grid")}
-    {text(x(v), bottom + f * 1.4, format(v), { size: f, anchor: "middle", cls: "tick" })}</>);
+  return <><path class="grid" d={ticks.map(v => vertical(x(v), top, bottom)).join("")} />
+    {ticks.map(v => text(x(v), bottom + f * 1.4, format(v), { size: f, anchor: "middle", cls: "tick" }))}</>;
 }
 function yGrid(ticks: number[], y: (v: number) => number, left: number, right: number, f: number, format: (v: number) => string = String) {
-  return ticks.map(v => <>{line(left, y(v), right, y(v), "grid")}
-    {text(left - 8, y(v) + f * 0.35, format(v), { size: f, anchor: "end", cls: "tick" })}</>);
+  return <><path class="grid" d={ticks.map(v => horizontal(left, y(v), right)).join("")} />
+    {ticks.map(v => text(left - 8, y(v) + f * 0.35, format(v), { size: f, anchor: "end", cls: "tick" }))}</>;
 }
 const rowTip = (row: ChartRow, cost: boolean) =>
   `${modelLabel(row)} · index ${fixed(row.combined)} · ${numeric(row.usd_api_per_page) ? apiPrice(row.usd_api_per_page) : missing} a page · ${fixed(row.minutes_per_page_median, 2)} min a page` +
@@ -249,6 +262,7 @@ const rowTip = (row: ChartRow, cost: boolean) =>
 function scatter(b: Board, frame: Frame, kind: "cost" | "time"): Drawing {
   const { width: w, phone, f, wordmark } = frame, cost = kind === "cost";
   const { points, frontier } = b[kind], onFront = new Set(frontier);
+  const pointIds = new Map(points.map((p, i) => [p, i]));
   const size = Math.max(13, f - 1);
   const head = header(w, f, [...legendProviders(b, "dot"), ...scatterLegend], wordmark);
   const xs = points.map(p => p.x), ys = points.map(p => p.y);
@@ -264,7 +278,7 @@ function scatter(b: Board, frame: Frame, kind: "cost" | "time"): Drawing {
     const r = p.row, best = r.best, front = onFront.has(p);
     if (!best && (!front || phone)) return [];
     const text = best ? phone ? r.name.replace(/^(.{17,})$/, s => s.replace(/^(\S+ \S+) /, "$1\n")) : modelLabel(r) : r.effort;
-    return [{ ...pos(p), point: r.row, text, size: Math.max(13, best ? f * 0.95 : f * 0.82),
+    return [{ ...pos(p), point: pointIds.get(p), text, size: Math.max(13, best ? f * 0.95 : f * 0.82),
       weight: best ? 600 : 400, priority: best ? front ? 120 : 100 : 50,
       leads: best ? [14, 26, 40, 56, 76, 100, 130] : [12, 22, 34, 48],
       model: r.model, cls: best ? provider(r.provider) : "fl muted",
@@ -283,26 +297,31 @@ function scatter(b: Board, frame: Frame, kind: "cost" | "time"): Drawing {
     {xGrid(cost ? [0.001, 0.01, 0.1, 1] : [0.1, 0.3, 1, 3, 10], x, top, bottom, size, v => cost ? "$" + v : String(v))}
     {text(0, top - f * 0.9, indexUnits, { size, cls: "axis-y muted" })}
     {text(right, bottom + size * 2.9, cost ? costUnits : timeUnits, { size, anchor: "end", cls: "axis-x muted" })}
-    {groups.map(rs => {
-      const row = rs[0].row, points = rs.map(pos), tip = row.name + " · " + rs.map(p => p.row.effort).join(", ");
-      return <>{path(points, `series ${provider(row.provider)}`, row.model, tip)}{path(points, "series-hit", row.model, tip)}</>;
+    {groups.map((rs, i) => {
+      const row = rs[0].row, id = `benchmark-${kind}-${w}-${i}`, tip = row.name + " · " + rs.map(p => p.row.effort).join(", ");
+      return <g class={`series ${provider(row.provider)}`} data-m={row.model} aria-label={tip}>
+        <path id={id} d={pathData(rs.map(pos))} /><use href={`#${id}`} class="series-hit" />
+      </g>;
     })}
     {path(frontier.map(pos), "frontier")}
     {[...points].sort((a, b) => Number(onFront.has(a)) - Number(onFront.has(b)) || Number(a.row.best) - Number(b.row.best)).map(p => {
       const { row } = p, dot = pos(p), front = onFront.has(p);
       return <circle cx={round(dot.x)} cy={round(dot.y)} r={round(dot.r)}
         class={`dot ${front ? "front " : ""}${row.best ? "best " : ""}${cost && row.tokens_estimated ? "hollow" : "paint"} ${provider(row.provider)}`}
-        opacity={front || row.best ? undefined : 0.7} data-m={row.model} data-point={row.row} tabindex="-1" role="img" aria-label={rowTip(row, cost)} />;
+        opacity={front || row.best ? undefined : 0.7} data-m={row.model} data-point={pointIds.get(p)} tabindex="-1" role="img" aria-label={rowTip(row, cost)} />;
     })}
     {labels(placed, wordmark)}
     {wordmark && groups.map(rs => {
       const model = rs[0].row.model, own = placed.filter(p => p.label.model === model && p.label.button);
       const items = rs.filter(p => !p.row.best || phone || !own.length).map(p => ({
-        ...pos(p), point: p.row.row, text: p.row.effort, size: 13, weight: 600 as const, priority: 100,
-        cls: provider(p.row.provider), leads: [10, 18, 28, 40, 56],
+        ...pos(p), text: p.row.effort, size: 13, weight: 600 as const, priority: 100, leads: [10, 18, 28, 40, 56],
       }));
-      return <g class="hl" data-m={model} display="none" aria-label={rs[0].row.name}>
-        {labels(place(items, rs.map(pos), bounds, own.map(p => p.box)), false)}
+      const positions = place(items, rs.map(pos), bounds, own.map(p => p.box));
+      const leaders = positions.map(({ label, box }) => pathData(leader(label, box) ?? [])).join("");
+      return <g class={`hl ${provider(rs[0].row.provider)}`} data-m={model} display="none" aria-label={rs[0].row.name}>
+        {leaders && <path class="leader" d={leaders} />}
+        <text class="halo semibold">{positions.map(({ label, box }) =>
+          <tspan x={round(box.x)} y={round(box.y + label.size * 0.93)}>{label.text}</tspan>)}</text>
       </g>;
     })}
     {line(left, bottom, right, bottom, "base")}
@@ -338,8 +357,6 @@ function effort(b: Board, frame: Frame): Drawing {
         {middle.map(r => circle(x(r.combined), y, 3, "mid"))}
         {circle(x(low.combined), y, f * 0.36, `hollow ${p}`)}
         {circle(x(high.combined), y, f * 0.4, `paint ${p} edge`)}
-        {text(left + 8, y + 13, [low, ...middle, high].map(r => fixed(r.combined)).join(" · "),
-          { size: 10, cls: "small-value" })}
       </g>;
     })}
   </> };
@@ -360,9 +377,10 @@ function pairs(b: Board, frame: Frame): Drawing {
   const ymax = ys.length ? Math.ceil((Math.max(...ys) + 0.25) * 2) / 2 : 5;
   const x = lin(xmin, xmax, left, right), y = lin(ymin, ymax, bottom, top);
   const front = b.pairs.filter(p => p.front).sort((a, b) => a.x - b.x), r = f * 0.46;
+  const pointIds = new Map(b.pairs.map((p, i) => [p, i]));
   const pos = (p: ReadingPair) => ({ x: x(p.x), y: y(p.y), r });
   const placed = place(front.map((p, i) => ({
-    ...pos(p), point: p.id, model: p.id, tip: pairTip(p), text: phone ? p.a.name + " +\n" + p.b.name : pairName(p), size: Math.max(13, f * 0.95),
+    ...pos(p), point: pointIds.get(p), model: pointIds.get(p), tip: pairTip(p), text: phone ? p.a.name + " +\n" + p.b.name : pairName(p), size: Math.max(13, f * 0.95),
     priority: 100 - i, weight: 500, leads: [14, 26, 40, 56, 76, 100, 130, 160, 190],
   })), front.map(pos), { left: left + 2, right: right - 2, top: top + 2, bottom: bottom - 2 });
   return { height, svg: <>{head.svg}
@@ -373,9 +391,9 @@ function pairs(b: Board, frame: Frame): Drawing {
     {text(0, top - f * 0.9, wrongUnits, { size, cls: "muted axis-y" })}
     {text(right, bottom + size * 2.9, personUnits, { size, cls: "muted axis-x", anchor: "end" })}
     {b.pairs.filter(p => !p.front).map(p => <circle cx={round(x(p.x))} cy={round(y(p.y))} r={round(f * 0.26)}
-      class="dot faint" data-m={p.id} data-point={p.id} tabindex="-1" role="img" aria-label={pairTip(p)} />)}
+      class="dot faint" data-m={pointIds.get(p)} tabindex="-1" role="img" aria-label={pairTip(p)} />)}
     {path(front.map(pos), "frontier")}
-    {front.map(p => <g class="dot front" data-m={p.id} data-point={p.id} tabindex="0" role="img" aria-label={pairTip(p)}>
+    {front.map(p => <g class="dot front" data-m={pointIds.get(p)} tabindex="0" role="img" aria-label={pairTip(p)}>
       {splitDot(x(p.x), y(p.y), r, p.a.provider, p.b.provider)}
     </g>)}
     {labels(placed, wordmark)}
@@ -396,8 +414,8 @@ function kinds(b: Board, frame: Frame): Drawing {
   const keyEnd = left + cw * types.length, keyWidth = Math.min(28, cw * types.length / 14), keyStart = keyEnd - 6 * keyWidth;
   const keyY = height - 12;
   function heat(x: number, y: number, width: number, height: number, ratio: number) {
-    return <>{rect(x, y, width, height, "heat-lo", 3)}
-      <rect x={round(x)} y={round(y)} width={round(width)} height={round(height)} rx="3" class="heat-hi" opacity={ratio.toFixed(2)} /></>;
+    return <rect x={round(x)} y={round(y)} width={round(width)} height={round(height)} rx="3"
+      fill={`color-mix(in srgb,var(--heat-hi) ${Math.round(ratio * 100)}%,var(--heat-lo))`} />;
   }
   return { height, svg: <>{head.svg}
     {!phone && text(left - 16, top - f * 0.7, "Index", { anchor: "end", cls: "semibold muted" })}

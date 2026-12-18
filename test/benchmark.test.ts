@@ -438,13 +438,22 @@ it("Sections follow the approved order", async () => {
   expect(bars.slice(0, 13).map(b => b.attrs["aria-label"])).toEqual(bars.slice(13).map(b => b.attrs["aria-label"]));
   expect(await elements(html, "#index .wide .bar path.bar-fill")).toHaveLength(13);
   for (const el of await elements(html, "#index .narrow .bar rect.bar-fill")) expect(+el.attrs.width).toBeGreaterThan(+el.attrs.height);
+  for (const size of ["wide", "narrow"]) {
+    const effortRows = await elements(html, `#effort .${size} g[data-m]`);
+    expect(effortRows.slice(-3).map(row => row.attrs["data-m"])).toEqual(["claude-fable-5-2", "claude-opus-5-5", "gpt-6.2-astra"]);
+  }
+  expect(await elements(html, "#effort .small-value")).toHaveLength(0);
   expect(await oneText(html, "#languages .sub")).toMatch(/languages under 10 pages left out\.$/);
   for (const lang of ["English", "Portuguese", "Spanish"]) expect(await oneText(html, "#languages .wide")).toContain(lang);
 });
 
 it("Axes and word budget", async () => {
   const html = await served();
-  expect(await oneText(html, "#index .wide .zero")).toBe("0");
+  expect(encoder.encode(html).length).toBeLessThanOrEqual(300_000);
+  for (const axis of await elements(html, "#index .chart > svg")) {
+    expect(axis.attrs["aria-label"]).toBe("UAP-Bench index, 0 to 100");
+  }
+  expect(await elements(html, "#index .chart .tick")).toHaveLength(0);
   for (const id of ["cost", "time"]) expect(await oneText(html, `#${id} .wide .axis-x`)).toContain("(log scale)");
   const withoutCharts = await new HTMLRewriter().on("main svg, main details, main script", {
     element(element) { element.remove(); },
@@ -487,7 +496,11 @@ it("Missing values differ from measured zero", async () => {
   const a = { ...pageRow("grok"), errors: { added: 0 }, kinds: { other: null }, minutes_per_page_median: 0 };
   const b = { ...pageRow("claude-opus-5-5"), usd_reported_per_run: 6.16, minutes_per_page_median: null };
   const html = await render(fixture([a, b]));
-  const cell = (row: Row, col: string) => oneText(html, `tr[data-row="${row.row}"] [data-col="${col}"]`);
+  const headings = await elements(html, "#results thead a");
+  const cell = async (row: Row, col: string) => {
+    const index = headings.findIndex(({ attrs }) => attrs.href.startsWith(`/benchmark?sort=${col}&`));
+    return (await elements(html, `tr[data-row="${row.row}"] td`))[index].text;
+  };
   expect(await cell(a, "added")).toBe("0");
   expect(await cell(a, "other")).toBe("not measured yet");
   expect(await cell(a, "reported")).toBe("—");
@@ -554,15 +567,18 @@ it("Kept labels do not overlap and required labels are kept at both widths", asy
       const drawings = await elements(html, `${scope} .placed-label[data-box]`);
       const labels = drawings.map(el => el.attrs["data-box"].split(" ").map(Number));
       expect(labels.length).toBeGreaterThan(0);
-      for (const [i, [x, y, w, h]] of labels.entries()) {
-        for (const [u, v, a, b] of labels.slice(i + 1)) {
-          expect(x < u + a && x + w > u && y < v + b && y + h > v, scope).toBe(false);
+      for (const [i, [left, top, right, bottom]] of labels.entries()) {
+        for (const [l, t, r, b] of labels.slice(i + 1)) {
+          expect(left < r && right > l && top < b && bottom > t, scope).toBe(false);
         }
       }
       const required = (await elements(html, `${scope} .dot.front`))
         .filter(el => id === "pairs" || size === "wide" || el.attrs.class.split(" ").includes("best"));
       expect(required.length).toBeGreaterThan(0);
-      for (const dot of required) expect(drawings.map(label => label.attrs["data-label-for"])).toContain(dot.attrs["data-point"]);
+      for (const dot of required) {
+        const point = dot.attrs[id === "pairs" ? "data-m" : "data-point"];
+        expect(drawings.map(label => label.attrs["data-label-for"])).toContain(point);
+      }
       if (id !== "pairs") expect(await elements(html, `${scope} .placed-label[role="button"]`)).toHaveLength(13);
     }
   }
