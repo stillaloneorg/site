@@ -6,6 +6,7 @@ import { cookieTheme, Shell, type Theme } from "../design/shell";
 import data from "./data.json";
 import { descriptions } from "../discovery/site";
 import { draw, units, wideWidth, type ChartId } from "./charts";
+import { LabSymbols } from "./labs";
 import { wrap } from "./text";
 import {
   apiPrice, chartIds, compare, count, effortRank, errorNames, fixed, groups, kindNames, languageNames, mean, missing, models, name,
@@ -254,6 +255,7 @@ export function BenchmarkContent({ data, params }: { data: Data; params: URLSear
     <div class="benchmark">
       <svg class="bench-svg" width="0" height="0" aria-hidden="true" style="position:absolute">
         <symbol id="benchmark-logo" viewBox="0 0 318 120" class="logo-frame"><Logo /></symbol>
+        <LabSymbols />
       </svg>
       <section class="hero" id="opening">
         <p class="kicker mono">{data.bench}</p>
@@ -354,6 +356,7 @@ export function chartSvg(data: Data, id: string, theme: Theme, css: ChartCss): s
     class="bench-svg download" role="img" aria-labelledby="title desc">
     <title id="title">{copy.title}</title><desc id="desc">{units[id]}</desc>
     <style dangerouslySetInnerHTML={{ __html: imageStyle(css) }} />
+    {id === "index" && <defs><LabSymbols providers={b.providers} /></defs>}
     <rect class="frame" width={width} height={height} />
     <svg x={width - pad - 334} y="40" width="172" height="64" class="logo-frame"><Logo /></svg>
     <text class="serif semibold" x={width - pad} y="80" font-size="22" text-anchor="end">· {data.bench}</text>

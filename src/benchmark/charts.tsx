@@ -3,6 +3,7 @@ import {
   apiPrice, fixed, kindNames, languageNames, median, missing, modelLabel, numeric, pairName,
   type Board, type ChartRow, type ReadingPair,
 } from "./board";
+import { labLogoId } from "./labs";
 import { textWidth as measure, wrap } from "./text";
 
 export type ChartId = "index" | "cost" | "time" | "effort" | "pairs" | "kinds" | "languages";
@@ -59,19 +60,25 @@ function splitDot(x: number, y: number, r: number, left: string, right: string) 
     <path d={`${arc} 1 0 ${round(2 * r)}Z`} class={`paint ${provider(right)}`} />
     {circle(x, y, r, "pair-ring")}</>;
 }
-const glyphs: Record<string, string> = { Anthropic: "A", OpenAI: "O", Meta: "M", xAI: "x", Google: "G" };
-function glyph(x: number, y: number, s: number, p: string) {
+function labMark(x: number, y: number, s: number, p: string) {
+  const id = labLogoId(p);
+  return id && <use href={`#${id}`} x={round(x - s / 2)} y={round(y - s / 2)}
+    width={round(s)} height={round(s)} class={`paint ${provider(p)}`} aria-hidden="true" />;
+}
+function barLabMark(x: number, y: number, s: number, p: string) {
+  const logo = labMark(x, y, s, p);
+  if (logo) return logo;
   return <>
     {rect(x - s / 2, y - s / 2, s, s, `glyph ${provider(p)}`, 3)}
-    {text(x, y + s * 0.22, glyphs[p] ?? "?", { size: s * 0.67, anchor: "middle", cls: `mono semibold ${provider(p)}` })}
+    {text(x, y + s * 0.22, "?", { size: s * 0.67, anchor: "middle", cls: `mono semibold ${provider(p)}` })}
   </>;
 }
 
-type Legend = { label: string; kind: "glyph" | "dot" | "language" | "quad" | "pareto" | "faint" | "split" | "hollow" | "ring"; paint?: string };
+type Legend = { label: string; kind: "lab" | "dot" | "language" | "quad" | "pareto" | "faint" | "split" | "hollow" | "ring"; paint?: string };
 function legendMark(item: Legend, f: number, x: number, y: number) {
   const r = f * 0.35;
   switch (item.kind) {
-    case "glyph": return rect(x - r, y - r, 2 * r, 2 * r, "paint " + provider(item.paint!), 2);
+    case "lab": return labMark(x, y, 2 * r, item.paint!) ?? rect(x - r, y - r, 2 * r, 2 * r, "paint " + provider(item.paint!), 2);
     case "dot": return circle(x, y, r, "paint " + provider(item.paint!));
     case "language": return circle(x, y, r, langClass(item.paint!));
     case "quad": return rect(x - f * 0.65, y - f * 0.45, f * 1.3, f * 0.9, "quad-key", 2);
@@ -82,7 +89,7 @@ function legendMark(item: Legend, f: number, x: number, y: number) {
     case "faint": return circle(x, y, r / 1.5, "faint");
   }
 }
-const legendProviders = (b: Board, kind: "glyph" | "dot"): Legend[] => b.providers.map(p => ({ kind, label: p, paint: p }));
+const legendProviders = (b: Board, kind: "lab" | "dot"): Legend[] => b.providers.map(p => ({ kind, label: p, paint: p }));
 const scatterLegend: Legend[] = [{ kind: "quad", label: "Most attractive quadrant" }, { kind: "pareto", label: "Pareto line" }];
 
 function header(width: number, f: number, items: Legend[], wordmark: boolean) {
@@ -182,12 +189,12 @@ type Drawing = { svg: Child; height: number };
 function barTip(row: ChartRow) {
   const { combined_min: min, combined_max: max } = row;
   const range = numeric(min) && numeric(max) ? `${fixed(min)}–${fixed(max)}` : missing;
-  return `${modelLabel(row)} · index ${fixed(row.combined)} · run range ${range}`;
+  return `${modelLabel(row)} · ${row.provider} · index ${fixed(row.combined)} · run range ${range}`;
 }
 
 function bars(b: Board, frame: Frame): Drawing {
   const { width: w, f, phone, wordmark } = frame;
-  const head = header(w, f, legendProviders(b, "glyph"), wordmark);
+  const head = header(w, f, legendProviders(b, "lab"), wordmark);
   const top = head.height + f * (phone ? 0.8 : 1.2), size = Math.max(13, f * 0.95);
   const best = b.best, glyphSize = f * 1.5;
   const ticks = [20, 40, 60, 80, 100];
@@ -239,7 +246,7 @@ function bars(b: Board, frame: Frame): Drawing {
           {high < yt && <path class="range-tick" d={vertical(x, Math.min(yt, low), high) + cap(high) + (low < yt ? cap(low) : "")} />}
         </>}
         {text(x, Math.max(yt, y(min ?? r.combined)) + 7 + score * 0.82, Math.round(r.combined), { size: score, anchor: "middle", cls: "mono semibold bar-ink" })}
-        {glyph(x, base + 10 + glyphSize / 2, glyphSize, r.provider)}
+        {barLabMark(x, base + 10 + glyphSize / 2, glyphSize, r.provider)}
         {text(x + size * 0.3, base + 20 + glyphSize + size * 0.3,
           <>{r.name}<tspan class="muted weight-400"> ({r.effort})</tspan></>,
           { size, cls: "medium plain", anchor: "end", rotate: -45 })}
