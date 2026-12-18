@@ -20,8 +20,9 @@ jobs:
         run: |
           set -euo pipefail
           code="$(curl -sS --retry 3 -m 60 -o status.html -w '%{http_code}' https://stillalone.org/status)"
-          # Remove this line in the "Switch to public" pull request: after the switch a 404 is an outage.
-          if [ "$code" = 404 ]; then echo "Not public yet"; exit 0; fi
+          # Remove this line in the "Switch to public" pull request: after the switch a 404 or a 302 is an outage.
+          # Before it, 302 is Cloudflare Access in front of the apex (docs/launch.md S0).
+          if [ "$code" = 404 ] || [ "$code" = 302 ]; then echo "Not public yet"; exit 0; fi
           [ "$code" = 200 ]
           grep -q "Totals last published" status.html
           # Keep this line last: bash -e ignores a negated command anywhere else.
