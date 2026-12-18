@@ -20,7 +20,7 @@ const paths = new Map([
   ["Removal requests", "/removal-requests"], ["GitHub", "https://github.com/stillaloneorg"],
   ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
 ]);
-const main = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Docs", "Support", "About"];
+const main = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Support"];
 const account = ["Dashboard", "Review", "Profile and team", "Agent setup"];
 
 type HeaderProps = {
@@ -88,11 +88,6 @@ export function Header({ theme, current, user }: HeaderProps) {
           </div>
         </div>
       </header>
-      {user && (
-        <nav class="subnav" aria-label="Your account">
-          <div class="wrap">{account.map(label => navLink(label, current))}</div>
-        </nav>
-      )}
     </>
   );
 }
@@ -164,7 +159,7 @@ export function Shell({ title, theme, current, user, children, description, cano
         {structured !== undefined && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structured) }} />}
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
         <link rel="stylesheet" href="/assets/v5/tokens.css" />
-        <link rel="stylesheet" href="/assets/v4/site.css" />
+        <link rel="stylesheet" href="/assets/v5/site.css" />
       </head>
       <body>
         <a class="saucer-skip" href="#main">Skip to content</a>
