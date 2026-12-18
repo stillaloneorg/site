@@ -159,7 +159,7 @@ export function Shell({ title, theme, current, user, children, description, cano
         {structured !== undefined && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structured) }} />}
         <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
         <link rel="stylesheet" href="/assets/v5/tokens.css" />
-        <link rel="stylesheet" href="/assets/v4/site.css" />
+        <link rel="stylesheet" href="/assets/v5/site.css" />
       </head>
       <body>
         <a class="saucer-skip" href="#main">Skip to content</a>

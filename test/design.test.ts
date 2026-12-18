@@ -171,7 +171,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v5/tokens.css", "/assets/v4/site.css",
+    "/assets/v5/tokens.css", "/assets/v5/site.css",
   ]));
   expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
@@ -255,7 +255,7 @@ describe("shell render", () => {
         `<meta name="description" content="${description.replaceAll("'", "&#39;")}"/>` +
         `<link rel="canonical" href="${origin + path}"/><script type="application/ld+json">${jsonLd(structured)}</script>` +
         '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
-        '<link rel="stylesheet" href="/assets/v5/tokens.css"/><link rel="stylesheet" href="/assets/v4/site.css"/></head>',
+        '<link rel="stylesheet" href="/assets/v5/tokens.css"/><link rel="stylesheet" href="/assets/v5/site.css"/></head>',
       );
     }
   });
@@ -299,7 +299,7 @@ describe("shell render", () => {
       const mainNav = (await elements(html, "header nav a")).filter(link => !link.panel);
       const compactLinks = links.filter(link => link.panel === compact);
       for (const group of [mainNav, compactLinks]) {
-        expect(group.filter(link => menu.some(([label]) => label === link.text.trim())).map(linkPair)).toEqual(menu);
+        expect(group.filter(link => link.text.trim() !== "Sign in").map(linkPair)).toEqual(menu);
         expect(group.filter(link => link.attrs["aria-current"] === "page").map(linkPair)).toEqual([["Roadmap", "/roadmap"]]);
       }
       expect(await elements(html, "[aria-current]")).toHaveLength(2);
@@ -500,7 +500,7 @@ const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
 const tokensPath = "../public/assets/v5/tokens.css";
-const sitePath = "../public/assets/v4/site.css";
+const sitePath = "../public/assets/v5/site.css";
 
 function checkFiles() {
   expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/review/v5/review.css", "../public/assets/accounts/v1/accounts.css", "../public/assets/archive/v1/archive.css"]));

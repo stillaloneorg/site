@@ -16,12 +16,12 @@ Docs and About SHALL NOT be in the menu; the footer links to both. The logo's na
 - **AND** neither menu contains "Docs" or "About", and the footer links to `/docs` and `/about`
 
 ### Requirement: Current page marking
-The main navigation and the compact panel SHALL each render the nine items. When one is current, both copies SHALL carry `aria-current="page"`, the action colour and a 2 px underline. No other link SHALL carry `aria-current` on that page, except that Review, which is also in the avatar menu, is marked there too for a signed-in person. If the current page is outside the nine items, neither menu SHALL mark one.
+The main navigation and the compact panel SHALL each render the nine items. When one is current, both copies SHALL carry `aria-current="page"`, the action colour and a 2 px underline. No other link in the header SHALL carry `aria-current` on that page, except that Review, which is also in the avatar menu, is marked there too for a signed-in person. If the current page is outside the nine items, neither menu SHALL mark one.
 
 #### Scenario: The current page is marked
 - **WHEN** a page is rendered with Roadmap as the current page
 - **THEN** the Roadmap link in each menu has `aria-current="page"` and is drawn in the action colour with a 2 px underline
-- **AND** no other link has `aria-current`
+- **AND** no other link in the header has `aria-current`
 
 ### Requirement: Signed-in header
 For a signed-in person, the header SHALL replace "Sign in" with two things:

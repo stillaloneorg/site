@@ -232,7 +232,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Page and health route | `src/index.tsx` |
 | Indexing header table, `robots.txt`, page descriptions and the project's structured data | `src/discovery/indexing.ts` (`indexingRules`), `src/discovery/robots.ts`, `src/discovery/site.ts` |
 | Design tokens | `public/assets/v3/tokens.css` (`v1` and `v2` stay for cached pages) |
-| Site stylesheet and font faces | `public/assets/v4/site.css` (`public/assets/v2/site.css` and `v3/site.css` stay for cached pages) |
+| Site stylesheet and font faces | `public/assets/v5/site.css` (`public/assets/v2/site.css`, `v3/site.css` and `v4/site.css` stay for cached pages) |
 | Self-hosted fonts and their licences | `public/assets/fonts/v1/` |
 | Static asset headers | `public/_headers` |
 | Site icon and `/favicon.ico` | `public/assets/v1/icon.svg`, the `/favicon.ico` route in `src/index.tsx` |
