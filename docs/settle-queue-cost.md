@@ -80,3 +80,17 @@ Measured on 2026-12-04 in the local Workers test pool with a throwaway test that
 ## Third checks (row 29)
 
 Since row 29 Review offers only lines whose third check is done (`third IS NOT NULL`), through the partial index `lines_people_collection` (migration `0024`). With half of the open lines still waiting for a third check, a signed-in offer over all collections reads 6,553 rows at 1,000 open lines and 64,373 at 10,000, about 13 rows per line waiting for a person as above; signed out the walk reads 621 and 1,741 rows [measured: `docs/third-agent-cost.md`]. Lines waiting for a third check add no rows to these walks.
+
+## The header's pill at full size (`redesign-site-navigation` D-13)
+
+**Method.** `node scripts/measure/navigation.ts seed <base|worst>` builds a fresh local D1 under `.wrangler/measure/<seed>` from every migration at `64fd47d` and seeds it deterministically: 154,912 pages in five open collections, 63,703 finished documents with current copies, 20,000 decided lines and 500 lines waiting for the third agent. `base` adds 1,000 open lines with a third reading, 300 of them on pages P300's agents read first, placed first in `lines_people_collection`'s order. `worst` instead has 10,000 open lines on pages PW's agents read, first in that order, then 90 lines PW may settle. `run` prints `EXPLAIN QUERY PLAN`, `meta.rows_read` and the median of 5 `meta.duration` (and of the wall time through Wrangler 4.171 platform proxy) of D-3's statement and of `personLines`, with the fragments read from `src/`. Apple M1 under other load (load average 10 to 28) [measured 2026-12-18].
+
+Plan: `SCAN p`, `SEARCH l USING INDEX lines_people_collection (collection=?)`, `SEARCH u` by primary key, the owner probe `agents_owner` once, then per line the `events` and `agents` primary keys.
+
+| Person | Seed | Pill rows | Pill SQL ms (wall) | Count | `personLines` rows |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Owns no agent (P0) | base | 201 | 0 (17) | 100 | 3,999 |
+| 300 own lines (P300) | base | 2,602 | 1 (8) | 100 | 11,155 |
+| 10,000 own lines (PW) | worst | 50,996 | 14 (22) | 90 | 71,176 |
+
+**Verdict: above the target.** D-3 asks at most 10 ms and 20,000 rows a render for the 10,000-line person; the walk costs about 5 rows for each own line it passes (index entry, page, reading event, agent), so the cap of 100 cannot help. The two smaller cases are far below. Smallest fix, not applied: show the pill only on Home and Take part, which already read `personLines` and pass its sum to `shellUser`, so no page adds a count. Fred chose it (D13a, decision 412).
