@@ -104,20 +104,20 @@ Take part SHALL hold no language, model-family or search filter and no Documents
 - **THEN** the settle door shows "14 lines for you, from 3 collections" and "Settle 14 lines", a link to `/review/flags` for the 2 flags, and no disputes link
 
 ### Requirement: Practice on Take part stores nothing
-Take part SHALL show the three made-up practice lines (`practiceLines`) under `#practice`, each with readings A and B, labelled "Practice · made-up line", and its answer revealed by the person's choice without scripts. The first line SHALL also appear in the settle door. Nothing a visitor does in practice SHALL be sent or stored.
+Take part SHALL show the three made-up practice lines (`practiceLines`) under `#practice`, each with readings A and B, labelled "Practice · made-up line", and its answer revealed by the person's choice without scripts. The first line SHALL also appear in the settle door. The site SHALL neither send nor store anything a visitor does in practice: no request to the site, no cookie, no stored value, no measurement event of its own. With measurement granted, the consented tools record the page as the Terms describe (a page view; Clarity's session recording, clicks included); that is the only telemetry allowed.
 
 #### Scenario: Practice works without scripts and sends nothing
 - **WHEN** a visitor with JavaScript disabled chooses B on the first practice line, then A
 - **THEN** the page shows "Not B. The page says 22.15, so reading A is right." and then "Reading A. The page says 22.15; reading B did not copy it."
 - **AND** no request is made and nothing is written
-- **AND** with both measurement IDs set and both choice cookies `granted`, the measurement loader is the page's only added script, and choosing B then A submits no form and changes no address
+- **AND** with JavaScript enabled, both measurement IDs set and both choice cookies `granted`, the measurement loader is the page's only added script, and choosing B then A submits no form, changes no address, makes no request to the site's origin, sets no cookie or storage key, and the site fires no custom measurement event (the tools' own page view and recording, as the Terms describe, are allowed)
 
 ### Requirement: Coming soon is a first-class state
 Work that is not live SHALL be shown as coming soon. Each item SHALL show:
 - its drawing at full strength;
 - a stamp: "In preparation", "On the list", or "Catalogued" for a catalogued collection;
 - one sentence on what opens it;
-- one real denominator with its unit: for a planned project, as recorded with its source in `src/home/coming.ts`; for a catalogued collection, the figure `pagesOf` returns as written in the catalogue (`as_written`, with its own unit and qualification), followed by its tier ("measured", "stated by the holder" or "claimed"). An item with no sourced figure SHALL show its drawing, stamp and opener and no number.
+- one real denominator with its unit: for a planned project, as recorded with its source in `src/home/coming.ts`; for a catalogued collection, the figure `pagesOf` returns as written in the catalogue (`as_written`, with its own unit and qualification; one ending in a digit or "+" takes " pages", as Work does today), followed by its tier ("measured", "stated by the holder" or "claimed"). An item with no sourced figure SHALL show its drawing, stamp and opener and no number.
 
 A coming-soon item SHALL NOT be a disabled button, a dashed empty box, "Not available yet" or a row of bare zeros. A measured zero SHALL be shown with its denominator. Every picture of work that has not happened SHALL carry the word "Illustration" or "Example".
 
@@ -157,10 +157,10 @@ The list SHALL end with "+ N more in the Archive" linking `/archive`, with the c
 - **THEN** "Coming next" lists ten entries, none of them `br-an`'s catalogue entry, each with "Catalogued", its size labelled by its tier and an opener sentence, and ends with "+ N more in the Archive"
 
 #### Scenario: Catalogued sizes follow their tier
-- **GIVEN** catalogue entries with a measured figure written "1,200 pages", a stated one written "7,388 digital objects", a claimed one written "7,700+ (pages on the mirror only, not the holder's total)", and one with no figure
+- **GIVEN** catalogue entries with a measured figure written "1,200 pages", a stated one written "7,388 digital objects", a claimed one written "7,700+ (pages on the mirror only, not the holder's total)", a stated one written "9,358" (C0283), and one with no figure
 - **WHEN** each is shown on Take part, `/archive` and Progress, on each page that shows it
-- **THEN** they read "1,200 pages, measured", "7,388 digital objects, stated by the holder" and "7,700+ (pages on the mirror only, not the holder's total), claimed", the same on every page, and the fourth shows no size line
-- **AND** Progress's catalogued rivers, which draw only entries with a figure, leave the fourth out
+- **THEN** they read "1,200 pages, measured", "7,388 digital objects, stated by the holder" and "7,700+ (pages on the mirror only, not the holder's total), claimed" and "9,358 pages, stated by the holder", the same on every page, and the last shows no size line
+- **AND** Progress's catalogued rivers, which draw only entries with a figure, leave the last out
 
 ### Requirement: Old addresses of Work and Practice
 `GET /work` SHALL answer 301 to `/take-part`, or to `/take-part?open=<id>#documents` when it carries `open=<id>`, dropping every other parameter. `GET /practice` SHALL answer 301 to `/take-part#practice`. Both handlers SHALL be registered before the session middleware, read and write nothing, and send `Cache-Control: public, max-age=86400`. `GET /work/<id>` and every POST SHALL be untouched; `/work/<id>` stays the checking project page, with its breadcrumb's parent "Take part" linking `/take-part`. On Take part, an `open` that names no shelf card, a contest id included, SHALL select the first card. The contest page's "View checking project" SHALL link `/work/<id>`.

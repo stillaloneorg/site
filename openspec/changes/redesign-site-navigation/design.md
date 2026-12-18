@@ -262,7 +262,7 @@ Rejected:
 - **Figures (Fred NQ1a):** the integrator writes the 17 figures with their sources in `src/home/coming.ts` during part A, and Fred checks them in that pull request. A project whose figure has no source shows its art, stamp and opener and no number.
 - **Changing it:** only by a reviewed change.
 - **Stamps (Fred NQ2a):** In preparation: Solar images, Ships' logbooks, Martian sky. On the list: the other 14. One file feeds Home, Take part and Progress, so the three agree.
-- **Catalogued collections:** the stamp "Catalogued", the entry's size from `pagesOf`, labelled by its tier, and an opener from `access`. The size is the tier's `as_written`, as Work and `/archive` print it today, with its unit and qualification (C0562's "7,388 digital objects", C0019's "7,700+ (pages on the mirror only, not the holder's total)"), followed by the tier's word:
+- **Catalogued collections:** the stamp "Catalogued", the entry's size from `pagesOf`, labelled by its tier, and an opener from `access`. The size is the tier's `as_written`, as Work and `/archive` print it today, with its unit and qualification (C0562's "7,388 digital objects", C0019's "7,700+ (pages on the mirror only, not the holder's total)"), followed by the tier's word. As `sizeLine` in `src/home/work.tsx` does today, an `as_written` that ends in a digit or "+" (no unit of its own, as C0197's "about 100,000" and C0283's "9,358") takes " pages"; one helper does this for every page:
   - measured: "<as written>, measured";
   - stated: "<as written>, stated by the holder";
   - claimed: "<as written>, claimed";
