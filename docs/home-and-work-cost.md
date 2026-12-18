@@ -119,9 +119,11 @@ Work and Practice became Take part (`/take-part`); `/work` and `/practice` answe
 | --- | ---: | ---: | ---: |
 | `GET /take-part`, visitor | 257,213 B | 49,216 B | ≤ 120 KB |
 | `GET /take-part`, signed in | 258,358 B | 49,552 B | ≤ 120 KB |
-| `public/assets/take-part/v1/take-part.css` | 21,917 B | 5,092 B | ≤ 24 KB |
+| `public/assets/take-part/v1/take-part.css` (fix round 1: the collapsed doors) | 22,941 B | 5,275 B | ≤ 24 KB |
+| `public/assets/take-part/v1/contest-rows.css` (fix round 1; linked only while the registry has a contest) | 2,888 B | 1,006 B | — |
 | `public/assets/v6/site.css` | 21,609 B | 4,789 B | ≤ 21.5 KB |
 
+- The two stylesheet rows were measured again after fix round 1 of #239 (`wc -c`, `gzip -9 -c | wc -c`); the HTML rows are the first measurement and were not taken again.
 - About 208 KB of the HTML is the 17 science drawings and the 10 catalogue crops, inline as drawn with lossless minification only (D-9). The HTML is over its target; the staging Lighthouse result and any exception belong to the pull request (task 4.5).
 
 ## Owed

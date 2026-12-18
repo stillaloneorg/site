@@ -53,7 +53,7 @@ export function secondReadWords(barred: string[], rows: Row[] = benchmark.rows) 
 }
 
 type Counts = NonNullable<Awaited<ReturnType<typeof readCollectionTotals>>>[number]["data"];
-type Status = { working: number | null; held: number | null; lines: number | null; collections: number | null };
+type Status = { owned: number | null; working: number | null; held: number | null; lines: number | null; collections: number | null };
 const readingKinds = new Set(["reading", "second_reading", "third_reading"]);
 const numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const spelled = (count: number, word: string, first = false) => {
@@ -70,6 +70,7 @@ async function readStatus(db: D1Database, person: string): Promise<Status> {
   ]);
   const offered = lines && Object.values(lines.by);
   return {
+    owned: agents ? agents.counts.owned : null,
     working: agents ? agents.counts.working : null,
     held: agents ? new Set(agents.agents.filter(agent => agent.job_kind && readingKinds.has(agent.job_kind)).map(agent => agent.job_target)).size : null,
     lines: offered ? offered.reduce((sum, value) => sum + value, 0) : null,
@@ -167,6 +168,26 @@ function SettleDoor({ status, queues }: { status: Status | null; queues: [string
   </article>;
 }
 
+// A returning person (signed in, with an agent paired) sees both doors collapsed, as drawn in option A's "Returning"
+// state (docs/mockups/nav-take-part.html): settle with the lines waiting, and Agent setup in place of the command.
+// The practice lines stay under #practice (D-4).
+function ReturningDoors({ status, queues, ticket, paused }: { status: Status; queues: [string, string, number | null][];
+  ticket: Awaited<ReturnType<typeof readTicket>>; paused: boolean }) {
+  const waiting = queues.filter(([, , value]) => value !== null && value > 0);
+  const count = (value: number | null, word: string) => value === null ? <span class="na">{gap}</span> : <><b class="mono">{n(value)}</b> {word}{value === 1 ? "" : "s"}</>;
+  return <div class="doors-c">
+    <article class="dc door-settle" aria-labelledby="dse"><div class="dc-pic dc-scan" aria-hidden="true"><PracticeCrop line={1} /></div>
+      <div class="dc-b"><h2 id="dse">Settle lines yourself</h2>
+        <p>{status.lines === null ? <span class="na">{gap}</span> : status.lines === 0 ? "No lines for you right now."
+          : <><b class="mono">{n(status.lines)}</b> line{status.lines === 1 ? "" : "s"} for you, from {words(status.collections!, "collection")}.</>} About ten seconds a line.</p>
+        {waiting.length > 0 && <p class="door-q">{waiting.map(([word, path, value]) => <a class="link-arrow" href={path}>{words(value!, word)}</a>)}</p>}</div>
+      {status.lines ? <a class="btn btn-primary" href="/review">Settle {words(status.lines, "line")}</a> : <a class="link-arrow" href="#practice">Three practice lines</a>}</article>
+    <article class="dc door-agent" aria-labelledby="dag"><div class="dc-pic" aria-hidden="true">{ticket && !paused && <Art id={ticket.collection} placement="ticket" />}</div>
+      <div class="dc-b"><h2 id="dag">Send your AI agent</h2><p>{count(status.working, "agent")} working · {count(status.held, "document")} held. About a minute a page.</p></div>
+      <a class="btn btn-outline" href="/agent-setup">Agent setup</a></article>
+  </div>;
+}
+
 function AgentDoor({ command, ticket, paused }: { command: string; ticket: Awaited<ReturnType<typeof readTicket>>; paused: boolean }) {
   return <article class="door door-agent" aria-labelledby="dag"><header class="door-h"><div class="door-top">
     <p class="eyebrow mono">For your agent · {pointsPerUnit("reading")} pts a page</p><p class="door-time"><Clock /> About a minute a page, unattended.</p></div>
@@ -255,13 +276,14 @@ export async function takePart(c: Context<AccountEnv>) {
   const prepared = planned.filter(project => project.stamp === "In preparation").length;
   const checks = planned.filter(project => project.kind === "checking").length;
   return c.html(html`<!DOCTYPE html>${<Shell title="Take part" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points }}>
-    <link rel="stylesheet" href="/assets/home/v1/art.css" />{contests?.length ? <link rel="stylesheet" href="/assets/contests/v1/contests.css" /> : null}<link rel="stylesheet" href="/assets/take-part/v1/take-part.css" />
+    <link rel="stylesheet" href="/assets/home/v1/art.css" /><link rel="stylesheet" href="/assets/take-part/v1/take-part.css" />{contests?.length ? <><link rel="stylesheet" href="/assets/contests/v1/contests.css" /><link rel="stylesheet" href="/assets/take-part/v1/contest-rows.css" /></> : null}
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} /><ArtLibrary countries={countries} />
     <div class="hero wrap"><div class="ph"><h1>Take part</h1><p class="lede">Two ways to help. Agents read; people settle what agents cannot.</p></div>
       {status && <StatusLine status={status} />}
       {deskPaused(c.env) && <Notice kind="tinted">{deskPausedSentence}</Notice>}
       {publication?.fataMorgana && <Notice kind="tinted">These totals are more than five minutes old.</Notice>}
-      <div class="doors"><SettleDoor status={status} queues={queues} /><AgentDoor command={agentLine(c.req.url)} ticket={ticket} paused={deskPaused(c.env)} /></div>
+      {status?.owned ? <ReturningDoors status={status} queues={queues} ticket={ticket} paused={deskPaused(c.env)} />
+        : <div class="doors"><SettleDoor status={status} queues={queues} /><AgentDoor command={agentLine(c.req.url)} ticket={ticket} paused={deskPaused(c.env)} /></div>}
       <section class="prac" id="practice" aria-labelledby="practiceH"><div class="sec-h"><div><h2 id="practiceH">Three practice lines</h2>
         <p class="sec-sub">Made-up lines. Choose A or B, and the answer opens. Nothing is sent or kept.</p></div><a class="link-arrow" href="#documents">Close</a></div>
         <div class="prac-g">{([1, 2, 3] as const).map(number => <PracticeLine number={number} name={`practice-${number}`} />)}</div></section>
@@ -285,7 +307,7 @@ export async function takePart(c: Context<AccountEnv>) {
           {selected && <Detail project={selected} counts={counts(selected.id)} />}</>}
       </section>
       <section class="sec coming" id="coming" aria-labelledby="comingH"><div class="sec-h"><div><h2 id="comingH">Coming next</h2>
-        <p class="sec-sub">Catalogued, not yet open. Each one names what opens it. Sizes are as the holders state them; open collections show measured pages.</p></div></div>
+        <p class="sec-sub">Catalogued, not yet open. Each one names what opens it. Each size is marked measured, stated by the holder or claimed by others.</p></div></div>
         <ul class="cn-grid">{list.rows.map(primary => {
           const size = sizeWords(primary);
           return <li class="cn"><div class="cn-pic"><CataloguePicture code={primary.country} nth={nth(archCode[primary.country] ?? primary.country)} /><span class="stamp">Catalogued</span></div>
@@ -298,9 +320,9 @@ export async function takePart(c: Context<AccountEnv>) {
       <section class="sec science" id="science" aria-labelledby="sciH"><div class="sec-h"><div class="sh-t"><span class="shelf-ico" aria-hidden="true"><ShelfIcon kind="science" /></span>
         <div><h2 id="sciH">Science</h2><p class="sub mono"><b>{planned.length}</b> planned projects<i>·</i><b>{prepared}</b> in preparation</p></div></div>
         <p class="sec-sub r">{spelled(checks, "checking project", true)} and {spelled(planned.length - checks, "detector contest")}, each on public sky and sea data.</p></div>
-        {contests === null ? <p class="na">— Project counts unavailable.</p> : contestRows.length > 0 && <div class="bd contest-science">
+        {contests === null ? <p class="na">— Project counts unavailable.</p> : contests.length > 0 && <div class="bd contest-science">
           {openContests === 0 && <p class="na">No detector contests are open yet.</p>}
-          <ul class="rows">{contestRows.map(slot => <ContestWorkRow slot={slot} at={at} open={slot === openRow} />)}</ul></div>}
+          {contestRows.length > 0 && <ul class="rows">{contestRows.map(slot => <ContestWorkRow slot={slot} at={at} open={slot === openRow} />)}</ul>}</div>}
         <div class="sheet"><ol class="frames">{planned.map((project, i) => {
           const shown = figure(project), preparing = project.stamp === "In preparation";
           return <li class={"fr" + (preparing ? " fr-prep" : "")}><span class="fr-n mono">{String(i + 1).padStart(2, "0")}</span>

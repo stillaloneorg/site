@@ -100,7 +100,7 @@ function OpenRows({ projects, selected, progress, failed }: { projects: Project[
         <State project={project} progress={totals} /></div><div class="coll-n">
         <h4><a href={path(project.id)}>{project.title}</a></h4>
         {primary && primary.original !== project.title && <p class="en">{primary.original}</p>}
-        <p class="meta">{project.holder}<br /><span class="mono">{[primary?.years, project.holder_units || pagesOf(primary)?.as_written, languageName(project.language)].filter(Boolean).join(" · ")}</span></p>
+        <p class="meta">{project.holder}<br /><span class="mono">{[primary?.years, project.holder_units || sizeWords(primary), languageName(project.language)].filter(Boolean).join(" · ")}</span></p>
         {(totals?.pages_known === undefined || totals?.pages_settled === undefined) && <p class="meta">— Collection progress unavailable.</p>}
       </div><div class="coll-f"><Finished progress={totals} /><a class="link-arrow" href={path(project.id)}>Open</a></div></li>;
     })}</ul> : <div class="coll-empty"><b>{selected ? `No collection is open in ${countryName(selected)} yet.` : "No collections are open yet."}</b>
@@ -125,7 +125,7 @@ function CollectionRows({ projects, progress, failed }: { projects: Project[]; p
         <b>{project?.title ?? primary?.original ?? primary?.english}</b>{primary?.english !== (project?.title ?? primary?.original) && <span class="en">{primary?.english}</span>}
         {project && <Tags project={project} />}</td><td data-label="Holder">{project?.holder ?? primary?.holder}</td>
       <td data-label="Years"><span class="m yrs" title={primary?.years}>{primary?.years || "—"}</span></td>
-      <td data-label="Size · language"><span class="m sz">{project ? project.holder_units || pagesOf(primary)?.as_written : sizeWords(primary)}</span><span class="sub">{project ? languageName(project.language) : primary?.languages}</span></td>
+      <td data-label="Size · language"><span class="m sz">{project ? project.holder_units || sizeWords(primary) : sizeWords(primary)}</span><span class="sub">{project ? languageName(project.language) : primary?.languages}</span></td>
       <td data-label="State"><State project={project} primary={primary} progress={finished} /></td>
       <td class="num" data-label="Finished" data-sort={finished?.documents_known ? finished.documents_finished / finished.documents_known : -1}>{project ? <Finished progress={finished} /> : "—"}</td>
       <td class="go">{project ? <a class="link-arrow" href={path(project.id)}>Open</a> : primary?.landing && <a class="link-arrow" href={primary.landing}>Open</a>}</td>
@@ -140,11 +140,11 @@ function CollectionRows({ projects, progress, failed }: { projects: Project[]; p
     {largestRest.map(primary => row({ primary }))}</tbody></table></div><Tiers /></>;
 }
 
-function largest(code: string) {
-  const ranked = catalogue.collections.filter(primary => primary.country === code.toUpperCase()).flatMap(primary =>
-    (Object.entries(primary.pages) as [Tier, { as_written: string; value: number } | null][]).flatMap(([tier, pages]) => pages ? [{ primary, pages, tier }] : []))
-    .sort((a, b) => b.pages.value - a.pages.value);
-  return ranked[0] ? ranked[0].primary.english + " · " + sizeWords({ pages: { [ranked[0].tier]: ranked[0].pages } }) : "named in the full catalogue";
+// Each entry ranks once, by the figure of its first tier (pagesOf), as rankedCatalogue does.
+export function largest(code: string, collections: Primary[] = catalogue.collections) {
+  const top = collections.filter(primary => primary.country === code.toUpperCase() && pagesOf(primary))
+    .sort((a, b) => pagesOf(b)!.value - pagesOf(a)!.value)[0];
+  return top ? top.english + " · " + sizeWords(top) : "named in the full catalogue";
 }
 
 // The world map of the catalogue, one circle per country; `open` holds the open collections' ids, or null when they could not be read. /archive and Home draw it.

@@ -1114,6 +1114,14 @@ describe("3.10 Home Take part Docs gallery and page safeguards", () => {
     expect((await pieces(block.html, "li.br"))[0].text).toContain(title);
     expect(await pieces(block.html, "li.fr")).toHaveLength(17);
   });
+  // mutation: gate the no-open message on the visible rows, so an approved-only registry hides it.
+  it("No contest open, with only an approved contest", async () => {
+    await project("approved"); const html = await page("/take-part"), block = await science(html, "/take-part");
+    expect(block.text).toContain("No detector contests are open yet.");
+    expect(block.text.indexOf("No detector contests are open yet.")).toBeLessThan(block.text.indexOf("Solar images"));
+    expect(await pieces(block.html, "li.br")).toHaveLength(0); expect(block.html).not.toContain("/contests/");
+    expect(await pieces(block.html, "li.fr")).toHaveLength(17);
+  });
   // mutation: leave Home's contest slots unavailable after an open contest is mirrored.
   it("Home shows one open contest from the mirror without claiming any sky checks", async () => {
     await seed(); await observe(); const html = await page("/"), shelf = await science(html, "/");

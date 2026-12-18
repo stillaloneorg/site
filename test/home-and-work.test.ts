@@ -2860,7 +2860,7 @@ import { countingDb as takePartCounting } from "./helpers/sign-in";
 type TakePartPlanned = { id: string; title: string; kind: string; stamp: string; opener: string;
   denominator: { value: number; unit: string; scale: number; source: string } | null };
 const takePartComing = import.meta.glob<{ planned: TakePartPlanned[] }>("../src/home/coming.ts");
-const takePartBrowse = import.meta.glob<{ sizeWords?: (primary: unknown) => string | null }>("../src/archive/browse.tsx");
+const takePartBrowse = import.meta.glob<{ sizeWords?: (primary: unknown) => string | null; largest?: (code: string, collections: unknown) => string }>("../src/archive/browse.tsx");
 async function plannedProjects() {
   const load = takePartComing["../src/home/coming.ts"];
   expect(load, "src/home/coming.ts").toBeTypeOf("function");
@@ -2928,6 +2928,27 @@ describe("Take part", () => {
     const flags = (await homeElements(door.html, 'a[href="/review/flags"]'));
     expect(flags.map(a => a.text)).toEqual(["2 translation flags"]);
     expect(await homeElements(door.html, 'a[href^="/review/disputes"], a[href^="/review/science"]')).toHaveLength(0);
+  });
+
+  it("A returning person sees both doors collapsed, with Agent setup and the practice lines kept", async () => {
+    const { person, cookie } = await signedInPerson(testEnv(), { handle: "back_again", email: "back@example.org" });
+    await fooFighter("back-agent", person);
+    vi.spyOn(takePartSettle, "personLines").mockResolvedValue({ own: 0, by: { a: 6, b: 5, c: 3 } });
+    const { html } = await getTakePart("", testEnv(), cookie);
+    expect(await homeElements(html, ".doors, .door, .cmd")).toHaveLength(0);
+    const doors = await homeElements(html, ".doors-c > article.dc");
+    expect(doors.map(door => door.attrs.class)).toEqual(["dc door-settle", "dc door-agent"]);
+    expect(doors[0].text).toContain("14 lines for you, from 3 collections. About ten seconds a line.");
+    expect((await homeOne(doors[0].html, "a.btn")).attrs.href).toBe("/review");
+    expect(doors[1].text).toContain("0 agents working · 0 documents held. About a minute a page.");
+    const setup = await homeOne(doors[1].html, "a.btn");
+    expect([setup.text, setup.attrs.href]).toEqual(["Agent setup", "/agent-setup"]);
+    expect(await homeElements((await homeOne(html, "#practice")).html, "fieldset.pl")).toHaveLength(3);
+    // A signed-in person with no agent yet still gets the two full doors, the practice line and the command.
+    const first = await signedInPerson(testEnv(), { handle: "first_time", email: "first@example.org" });
+    const fresh = (await getTakePart("", testEnv(), first.cookie)).html;
+    expect(await homeElements(fresh, ".doors-c")).toHaveLength(0);
+    expect(await homeElements(fresh, ".doors .door-settle fieldset.pl, .doors .door-agent .cmd")).toHaveLength(2);
   });
 
   it("Practice works without scripts and sends nothing", async () => {
@@ -3009,6 +3030,7 @@ describe("Take part", () => {
     expect(more.text).toBe(`+ ${formatted(ranked.length - 10)} more in the Archive`);
     expect(more.attrs.href).toBe("/archive");
     expect(coming.text).not.toContain("Not available yet");
+    expect((await homeOne(coming.html, ".sec-sub")).text).toBe("Catalogued, not yet open. Each one names what opens it. Each size is marked measured, stated by the holder or claimed by others.");
   });
 
   it("Catalogued sizes follow their tier", async () => {
@@ -3029,6 +3051,20 @@ describe("Take part", () => {
     const archive = await app.request(homeOrigin + "/archive?by=collection", undefined, testEnv());
     const archiveText = homeText(await archive.text());
     for (const id of ["C0019", "C0283"]) expect(archiveText).toContain(expected[id]);
+  });
+
+  it("Each catalogue entry ranks once, by its first tier", async () => {
+    // Denmark C0175 and Spain C0189 state and claim the same figure: the stated one is shown, never the claimed copy.
+    const archive = await app.request(homeOrigin + "/archive", undefined, testEnv());
+    const titles = (await homeElements(await archive.text(), "#circles title")).map(title => title.text);
+    expect(titles.find(title => title.startsWith("Denmark,"))).toContain("Largest: Danish Air Force UFO archive · 329 pages, stated by the holder.");
+    expect(titles.find(title => title.startsWith("Spain,"))).toContain("Largest: Spanish Air Force declassified UFO case files · 1,900 pages, stated by the holder.");
+    // A measured figure outranks the same entry's larger claim: the entry ranks by 10, below another's stated 500.
+    const largest = (await takePartBrowse["../src/archive/browse.tsx"]()).largest!;
+    const sized = (id: string, english: string, pages: Record<string, { as_written: string; value: number } | null>) =>
+      ({ id, english, country: "ZZ", pages: { measured: null, stated: null, claimed: null, ...pages } });
+    expect(largest("zz", [sized("X1", "Measured small", { measured: { as_written: "10", value: 10 }, claimed: { as_written: "10,000", value: 10000 } }),
+      sized("X2", "Stated middle", { stated: { as_written: "500", value: 500 } })])).toBe("Stated middle · 500 pages, stated by the holder");
   });
 
   it("A collection opened later", async () => {
