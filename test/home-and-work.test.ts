@@ -2996,8 +2996,14 @@ describe("Take part", () => {
     const takePart = (await homeOne((await getTakePart()).html, "#coming")).text;
     for (const words of Object.values(expected)) expect(takePart).toContain(words);
     for (const [id, country] of [["C0019", "au"], ["C0283", "gb"]]) {
-      const archive = await app.request(homeOrigin + "/archive?country=" + country, undefined, testEnv());
-      expect(homeText(await archive.text())).toContain(expected[id]);
+      const entries = catalogue.collections.filter(row => row.country === country.toUpperCase());
+      const index = entries.findIndex(row => row.id === id);
+      expect(index).toBeGreaterThanOrEqual(0);
+      const path = "/archive?country=" + country + "&catalogue_page=" + (Math.floor(index / 20) + 1);
+      const archive = await app.request(homeOrigin + path, undefined, testEnv());
+      const card = (await homeElements(await archive.text(), "a.ccat"))[index % 20];
+      expect(card.text).toContain(entries[index].english);
+      expect(card.text).toContain(expected[id]);
     }
   });
 

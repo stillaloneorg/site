@@ -246,6 +246,19 @@ async function browseChoices(db: D1Database, projects: Project[]) {
 }
 type Browse = Awaited<ReturnType<typeof browseChoices>>;
 
+const cataloguePageSize = 20;
+function pageNumber(value: string | null, size: number) {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 1 && page <= Number.MAX_SAFE_INTEGER / size ? page : 1;
+}
+
+// Paging changes only one list. Filter links and forms start both lists over.
+function pageLink(url: string, field: "page" | "catalogue_page", page: number) {
+  const params = new URL(url).searchParams;
+  params.set(field, String(page));
+  return "/archive?" + params;
+}
+
 function validated(input: URLSearchParams, options: Choices) {
   const params = new URLSearchParams();
   for (const field of fields) {
@@ -261,8 +274,8 @@ function validated(input: URLSearchParams, options: Choices) {
   if (input.get("english") === "1") params.set("english", "1");
   const words = input.get("q")?.trim();
   if (words) params.set("q", words);
-  const page = Number(input.get("page"));
-  if (Number.isSafeInteger(page) && page > 1 && page <= Number.MAX_SAFE_INTEGER / 50) params.set("page", String(page));
+  const page = pageNumber(input.get("page"), 50);
+  if (page > 1) params.set("page", String(page));
   return params;
 }
 
@@ -392,8 +405,10 @@ function Atlas({ params, projects, failed, options, matches }: { params: URLSear
     </section>;
 }
 
-function Collections({ projects, entries, progress, failed, today, totals, more }: { projects: Project[]; entries: Primary[];
-  progress: Map<string, Progress>; failed: boolean; today: boolean; totals?: Progress; more: number }) {
+function Collections({ projects, entries, progress, failed, today, totals, more, paging }: { projects: Project[]; entries: Primary[];
+  progress: Map<string, Progress>; failed: boolean; today: boolean; totals?: Progress; more: number; paging?: { url: string; page: number } }) {
+  const end = paging ? paging.page * cataloguePageSize : entries.length;
+  const shown = paging ? entries.slice(end - cataloguePageSize, end) : entries;
   return <>
     <div class="sec-head"><div><h2>Collections</h2>{today && <p>Documents appear here as they are published. Search covers collection names, holders and countries until then.</p>}</div>
       {failed ? <p>— Collection status unavailable.</p> : (projects.length || entries.length) ? <span class="sec-count mono"><b>{projects.length}</b> being read · <b>{number(entries.length + more)}</b> catalogued</span> : null}</div>
@@ -406,11 +421,15 @@ function Collections({ projects, entries, progress, failed, today, totals, more 
           <span>{p.state === "paused" && <span class="chip">Paused</span>} <Tags project={p} /></span>
           <Gauge totals={progress.get(p.id)} /></span></a>)}</div></>}
     {entries.length > 0 && <><h3 class="sub-h">{failed ? "Catalogued" : "Catalogued, not yet open"}</h3>
-      <div class="grid5">{entries.map(entry => <a class="ccat" href={entry.landing ?? undefined}>
+      <div class="grid5">{shown.map(entry => <a class="ccat" href={entry.landing ?? undefined}>
         <span class="cc-pic"><CountryArt code={entry.country} /><span class="stamp on-art">Catalogued</span></span>
         <span class="cc-b"><b>{entry.english || entry.original}</b><span class="cc-h">{entry.holder} · {countryName(entry.country)}</span>
           {sizeWords(entry) && <span class="cc-l mono">{sizeWords(entry)}</span>}
           <span class="cc-h">{accessOpener(entry.access)}</span></span></a>)}</div></>}
+    {paging && (paging.page > 1 || end < entries.length) && <nav class="more-row" aria-label="Catalogue pages">
+      {paging.page > 1 && <a class="btn btn-quiet" rel="nofollow" href={pageLink(paging.url, "catalogue_page", paging.page - 1)}>Previous page</a>}
+      {end < entries.length && <a class="btn btn-quiet" rel="nofollow" href={pageLink(paging.url, "catalogue_page", paging.page + 1)}>Next page</a>}
+    </nav>}
     {more > 0 && <p class="quiet">{number(more)} more catalogued collections are listed by country in the atlas above. <a class="arrow" href="#countries">Open the country list</a></p>}
   </>;
 }
@@ -509,7 +528,7 @@ async function Results({ c, url, finished, projects, result }: { c: Context<Acco
           signedOut={c.env.ENVIRONMENT === "staging" && !c.var.person}
           passages={<Matches copy={copy} hits={result.hits.filter(h => h.document === document)} pair={pairs.get(document) ?? null} index={index} />} /></div>;
       })}</div>
-    {remaining > 0 && <div class="more-row"><a class="btn btn-quiet" rel="nofollow" href={change(url.searchParams, "page", String(result.page + 1))}>Show {count(remaining, "more document")}</a></div>}
+    {remaining > 0 && <div class="more-row"><a class="btn btn-quiet" rel="nofollow" href={pageLink(c.req.url, "page", result.page + 1)}>Show {count(remaining, "more document")}</a></div>}
   </>;
 }
 
@@ -550,6 +569,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   }
   const publication = await readPublication(db, ["documents_finished"]), finished = publication.values.documents_finished;
   const snapshot = now(), browse = await browseChoices(db, projects);
+  const cataloguePage = pageNumber(url.searchParams.get("catalogue_page"), cataloguePageSize);
   const params = validated(url.searchParams, browse.options);
   url.search = params.toString();
   const country = params.get("country"), collection = params.get("collection"), words = fold(params.get("q") ?? "");
@@ -625,12 +645,13 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
           {!rows && <p>— Finished documents unavailable.</p>}
           <div class={active.length ? "dlist" : "dgrid"}>{copies.map(copy => <Card copy={copy} project={projects.find(p => p.id === copy.collection)}
             signedOut={c.env.ENVIRONMENT === "staging" && !c.var.person} />)}</div>
-          <div class="more-row">{page > 1 && <a class="btn btn-quiet" rel="nofollow" href={change(params, "page", String(page - 1))}>Previous page</a>}
-            {(where ? total !== null && total > page * 50 : copies.length === 50) && <a class="btn btn-quiet" rel="nofollow" href={change(params, "page", String(page + 1))}>Next page</a>}</div>
+          <div class="more-row">{page > 1 && <a class="btn btn-quiet" rel="nofollow" href={pageLink(c.req.url, "page", page - 1)}>Previous page</a>}
+            {(where ? total !== null && total > page * 50 : copies.length === 50) && <a class="btn btn-quiet" rel="nofollow" href={pageLink(c.req.url, "page", page + 1)}>Next page</a>}</div>
         </> : null)}
         {showCollections && (!words || selected.length > 0 || entries.length > 0 || today) &&
           <Collections projects={selected} progress={progress} entries={entries} failed={registryFailed} today={today}
-            totals={selected.length === projects.length ? totals : undefined} more={matching.length - entries.length} />}
+            totals={selected.length === projects.length ? totals : undefined} more={matching.length - entries.length}
+            paging={country || words ? { url: c.req.url, page: cataloguePage } : undefined} />}
       </section>
       <Sightings params={params} browse={browse} totals={totals} />
       <Holders />

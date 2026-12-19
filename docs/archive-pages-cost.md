@@ -12,6 +12,17 @@ Row 16, `add-archive-and-document-pages`. Figures are tagged [measured] or [esti
 
 The file is bundled with the Worker and never sent whole to a browser.
 
+Country and text searches show 20 catalogue matches per page (`catalogue_page`). Document results use `page` independently. The Worker slices the matches in memory before rendering the cards.
+
+Raw HTML bytes [measured] in the local Worker with six open collections and no published documents (`test/archive.test.ts`). The budget is 120,000 bytes.
+
+| Request | Before paging | First page |
+| --- | ---: | ---: |
+| `/archive` (five highlights) | 78,973 | 78,973 |
+| `/archive?q=ufo` | 290,227 | 85,169 |
+| `/archive?country=us` | 188,915 | 83,027 |
+| `/archive?q=a` | 491,149 | 85,652 |
+
 ## Display copies of scans (D-8, 312.1a)
 
 Measured locally on the staging slice's holder file (20 pages), with nothing uploaded:

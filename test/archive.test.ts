@@ -1043,6 +1043,12 @@ describe("Archive Browse and results", () => {
       expect(map).not.toMatch(/Largest:|Open now|(?:cx|cy|r)="[\d-]+\.\d{2}/);
       expect(map).toContain("catalogued. 1 being read.");
       expect(new TextEncoder().encode(html).byteLength).toBeLessThan(count === 1 ? 110_000 : 120_000);
+      if (count === 6) for (const query of ["?q=ufo", "?country=us", "?q=a"]) {
+        const filtered = await request("/archive" + query);
+        expect(new TextEncoder().encode(filtered).byteLength, query).toBeLessThan(120_000);
+        expect(results(filtered).match(/class="ccat"/g), query).toHaveLength(20);
+        expect(filtered).toContain(`rel="nofollow" href="/archive${query}&amp;catalogue_page=2">Next page</a>`);
+      }
     }
   });
 
@@ -1160,6 +1166,40 @@ describe("Archive Browse and results", () => {
     const html = await request("/archive?country=fr");
     expect(results(html).match(/class="ccat"/g)).toHaveLength(catalogue.countries.FR.collections);
     expect(html).toContain('href="/archive?country=br"');
+  });
+  it("Pages country matches in catalogue order and keeps the total past the last page", async () => {
+    const names = catalogue.collections.filter(row => row.country === "US").map(row => row.english || row.original);
+    const shown = (html: string) => [...results(html).matchAll(/class="cc-b"><b>(.*?)<\/b>/g)]
+      .map(([, title]) => text(title).replaceAll("&quot;", '"'));
+    const path = "/archive?country=us&catalogue_page=";
+    const second = await request(path + 2);
+    expect(shown(second)).toEqual(names.slice(20, 40));
+    expect(second).toContain('rel="canonical" href="https://site.test/archive"');
+    expect(second).toContain('rel="nofollow" href="/archive?country=us&amp;catalogue_page=1">Previous page</a>');
+    expect(second).toContain('rel="nofollow" href="/archive?country=us&amp;catalogue_page=3">Next page</a>');
+    expect(second).toContain('href="/archive?country=br"');
+    expect(second).not.toContain('name="catalogue_page"');
+    const last = Math.ceil(names.length / 20);
+    const final = await request(path + last), past = await request(path + (last + 1));
+    expect(shown(final)).toEqual(names.slice((last - 1) * 20));
+    expect(shown(past)).toEqual([]);
+    for (const html of [second, final, past]) expect(text(results(html))).toContain(names.length + " catalogued");
+    for (const html of [final, past]) {
+      expect(results(html)).toContain("Previous page");
+      expect(results(html)).not.toContain("Next page");
+    }
+  });
+  it("Catalogue and finished text links change only their own page", async () => {
+    for (let i = 1; i <= 11; i++) await copy(i);
+    await db.prepare("INSERT INTO passages (text, document, line, lang) SELECT 'UFO', document, 'p001-l1', 'original' FROM copies").run();
+    await total(11);
+    const path = "/archive?q=ufo&english=1&tag=a&tag=b&catalogue_page=2";
+    const first = await request(path), second = await request(path + "&page=2");
+    expect(first).toContain('href="/archive?q=ufo&amp;english=1&amp;tag=a&amp;tag=b&amp;catalogue_page=2&amp;page=2">Show 1 more document</a>');
+    expect(ids(second)).toEqual(["d001"]);
+    expect(second).toContain('rel="nofollow" href="/archive?q=ufo&amp;english=1&amp;tag=a&amp;tag=b&amp;catalogue_page=3&amp;page=2">Next page</a>');
+    expect(results(second).match(/class="ccat"/g)).toHaveLength(20);
+    expect(second).toContain('href="/archive?english=1&amp;q=ufo&amp;country=br"');
   });
   it("A failed totals read", async () => {
     await total(3, at - 301);
