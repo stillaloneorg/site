@@ -370,6 +370,22 @@ describe("row 25: film and pages", () => {
     }
   });
 
+  it("Roadmap moves Blue Book, Forsvaret, Spain and PURSUE to Now with their registry labels", async () => {
+    const env = testEnv();
+    const projects = [
+      ["us-bluebook", /Project Blue Book/, "open"], ["dk-forsvaret", /Air Force UFO archive/, "paused"],
+      ["es-defensa", /Expedientes OVNI/, "open"], ["us-pursue", /PURSUE releases/, "open"],
+    ] as const;
+    for (const [id, , state] of projects) await env.DB.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at)
+      VALUES (?, 'collection', ?, '{}', 'fixture', 1)`).bind(id, state).run();
+    const html = await getPage(env, "/roadmap");
+    const now = await fragment(html, "section#now"), next = await fragment(html, "section#next");
+    for (const [, title, state] of projects) {
+      await expectLabel(now, title, state === "open" ? "Open" : "Paused");
+      expect(pageText(next)).not.toMatch(title);
+    }
+  });
+
   it("Roadmap distinguishes planned, open, paused and unavailable", async () => {
     const env = testEnv();
     const { DB } = env;

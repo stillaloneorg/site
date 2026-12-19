@@ -1475,6 +1475,23 @@ describe("Archive collection, file and document states", () => {
     expect(plain(await (await get()).text())).toContain("Open: 0% settled");
   });
 
+  it("199 of 200 settled pages stay below 100% and only a fully published file is Finished", async () => {
+    await db.prepare(`INSERT INTO units (id, collection, file, document, holder_page, state, text_use, scan_use, opened_at, changed_at, settled_at)
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+      SELECT ?1 || '/p' || i, ?2, ?1, ?1 || CASE WHEN i < 200 THEN '/d001' ELSE '/d002' END,
+        i, 'read_twice', 'publish', 'shown', 1, 2, CASE WHEN i < 200 THEN 3 END FROM n`).bind(file, collection).run();
+    await progress({ ...totals, pages_known: 200, pages_settled: 199 });
+    const state = async () => plain((await (await get()).text()).split('data-label="State"')[1].split("</td>")[0]);
+    expect(await state()).toContain("In progress · 99%");
+    expect(plain(await (await get()).text())).toContain("Open: 99% settled");
+    await db.prepare("UPDATE units SET settled_at = 3 WHERE holder_page = 200").run();
+    expect(await state()).toContain("All lines settled");
+    await finished();
+    expect(await state()).toContain("All lines settled");
+    await finished(file + "/d002");
+    expect(await state()).toContain("Finished");
+  });
+
   it("S06 files page eight references only, with paging and local sort controls", async () => {
     await unit();
     for (let n = 9; n >= 1; n--) await db.prepare("INSERT INTO files (id, collection, opened_at, cut_at) VALUES (?, ?, 1, 2)")
