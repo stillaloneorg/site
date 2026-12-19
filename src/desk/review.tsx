@@ -2,45 +2,37 @@ import { Hono, type Context } from "hono";
 import { html, raw } from "hono/html";
 import type { Child } from "hono/jsx";
 import { postGuards } from "../accounts/routes";
-import { now, randomId, requirePerson, reviewDocument, type AccountEnv } from "../accounts/session";
-import { Card } from "../design/components";
-import { cookieTheme, Shell } from "../design/shell";
+import { now, randomId, reviewDocument, type AccountEnv } from "../accounts/session";
+import { Logo } from "../design/logo";
+import { cookieTheme } from "../design/shell";
 import { disputeScanObject } from "../disputes/read";
-import { placing } from "../rankings/board";
+import { ArtDefs, collectionArt } from "../home/art";
+import { figure, planned } from "../home/coming";
+import { scienceArt } from "../home/coming-art";
 import { ReportDialog } from "../removals/report";
 import { pointsPerUnit } from "./accept";
 import { decideLine } from "./reading";
-import { finishedDocuments, linePlace, nextLine, openProjects, personLines, publicLine, publicScanObject, scanObject, sitting as readSitting, unreadPages,
-  type Offer, type OfferedLine, type PersonLines, type Side } from "./settle";
+import { difference, finishedDocuments, linePlace, nextLine, openProjects, publicLine, publicScanObject, scanObject, sitting as readSitting,
+  type Offer, type OfferedLine, type Side } from "./settle";
 import { readTotals } from "./totals";
 
 export const review = new Hono<AccountEnv>();
-// The application's session middleware has loaded the optional person before Review.
+// Only the public offer and scan may show a visitor a reading. Disputes and
+// science have their own sign-in cards and evidence checks.
 review.use("*", async (c, next) => {
+  const path = c.req.path;
+  const visitor = !c.var.person;
+  const publicView = c.req.method === "GET" && ["/review", "/review/line", "/review/scan"].includes(path);
   c.header("Cache-Control", "private, no-store");
-  if (c.req.path === "/review/disputes" || c.req.path.startsWith("/review/disputes/")) {
-    await next();
-    c.header("Cache-Control", "private, no-store");
-    return;
+  if (visitor && !publicView && !path.startsWith("/review/disputes") &&
+    !(c.req.method === "GET" && path.startsWith("/review/science"))) {
+    return reviewPage(c, <div class="state-card"><h1>Sign in to continue</h1><p>This page needs an account.</p>
+      <a class="btn btn-primary" href="/sign-in?next=%2Freview">Sign in</a></div>);
   }
-  if (c.req.method === "GET" && (["/review", "/review/line", "/review/scan"].includes(c.req.path)
-    || c.req.path === "/review/science" || c.req.path.startsWith("/review/science/"))) {
-    await next();
-    if (!c.var.person && c.req.path !== "/review") {
-      c.header("X-Robots-Tag", "noindex, nofollow");
-      // A visitor's browser may keep a scan it was shown (owner decision P204, 2026-12-04); never a shared cache, never a signed-in person.
-      if (c.req.path !== "/review/scan" || c.res.status !== 200) c.header("Cache-Control", "private, no-store");
-    }
-    return;
-  }
-  return requirePerson(c, next);
+  await next();
+  if (visitor && publicView) c.header("X-Robots-Tag", "noindex, nofollow");
+  if (!visitor || path !== "/review/scan" || c.res.status !== 200) c.header("Cache-Control", "private, no-store");
 });
-
-// Flags share the Review frame and figures, with immediate, script-free decisions.
-export async function reviewPage(c: Context<AccountEnv>, content: Child, toast?: Child, status: 200 | 404 | 422 = 200,
-  science?: { rail: Child; right?: Child; totals: Awaited<ReturnType<typeof readTotals>> }, totals?: Awaited<ReturnType<typeof readTotals>>) {
-  return renderReview(c, await figures(c, now(), science?.totals ?? totals), content, undefined, undefined, toast, status, science);
-}
 
 function integer(value: unknown): number | null {
   return typeof value === "string" && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
@@ -67,114 +59,91 @@ function publicLineUrl(collection: string, skip: string[] = [], document = "") {
 const format = (value: number | null) => value?.toLocaleString("en-US") ?? "–";
 const rate = pointsPerUnit("settling");
 type Timing = Awaited<ReturnType<typeof readSitting>>;
+type Totals = Awaited<ReturnType<typeof readTotals>>;
 type Frame = {
-  collection: string; document: string; sitting: number; skip: string[]; state: "start" | "line" | "empty" | "end";
-  projects: Awaited<ReturnType<typeof openProjects>>; totals: Awaited<ReturnType<typeof readTotals>>;
-  timing: Timing; rank: string; lines: PersonLines | null; held: number; signedOut: boolean;
+  collection: string; document: string; sitting: number; skip: string[]; state: "line" | "empty" | "end";
+  projects: Awaited<ReturnType<typeof openProjects>>; totals: Totals; timing: Timing; signedOut: boolean;
 };
 
-function median(seconds: number[]) {
-  const sorted = [...seconds].sort((a, b) => a - b), middle = (sorted.length - 1) / 2;
-  return sorted.length ? Number(((sorted[Math.floor(middle)] + sorted[Math.ceil(middle)]) / 2).toFixed(1)) : null;
-}
-
-function heldSeconds(values: string[]) {
-  return values.filter(value => /^-?\d+$/.test(value) && Number.isInteger(Number(value)))
-    .slice(0, 20).map(value => Math.min(3600, Math.max(0, Number(value))));
-}
-
-function ordinal(place: number) {
-  const last = place % 100;
-  return place + (last >= 11 && last <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place % 10] ?? "th");
-}
-
-type Figures = Pick<Frame, "totals" | "rank">;
-
-async function figures(c: Context<AccountEnv>, at: number, publication?: Awaited<ReturnType<typeof readTotals>>): Promise<Figures> {
-  const [totals, rank] = await Promise.all([
-    publication ? Promise.resolve(publication) : readTotals(c.env.DB),
-    c.var.person ? placing(c.env.DB, { person: c.var.person.id, period: "month", collection: null, at }).then(result =>
-      result.status === "no_place" || result.status === "placed" && !result.boards.settling ? "No place yet"
-        : result.status === "placed" ? ordinal(result.boards.settling!.place) : "–").catch(() => "–") : Promise.resolve(""),
-  ]);
-  return { totals, rank };
-}
-
 async function frame(c: Context<AccountEnv>, state: Frame["state"], at: number): Promise<Frame> {
-  const collection = c.req.query("collection") ?? "", person = c.var.person?.id;
-  const document = reviewDocument(c.req.query("document"));
-  const sitting = sittingTime(c.req.query("sitting"), at), skip = (c.req.queries("skip") ?? []).slice(-20);
-  const [projects, { totals, rank }, timing, lines] = await Promise.all([
-    openProjects(c.env.DB), figures(c, at), person ? readSitting(c.env.DB, person, sitting)
-      : Promise.resolve<Timing>({ seconds: [], median: null, count: 0, points: 0 }),
-    person ? personLines(c.env.DB, person, collection || null, document) : null,
+  const person = c.var.person?.id, sitting = sittingTime(c.req.query("sitting"), at);
+  const [projects, totals, timing] = await Promise.all([
+    openProjects(c.env.DB), readTotals(c.env.DB), person ? readSitting(c.env.DB, person, sitting)
+      : Promise.resolve<Timing>({ controls: [], count: 0, points: 0 }),
   ]);
-  const held = person && state === "line" ? heldSeconds(c.req.queries("held") ?? []) : [];
-  const seconds = [...timing.seconds, ...held];
-  return { state, collection, document, sitting, skip, projects, totals, rank, signedOut: !person, lines, held: held.length,
-    timing: { seconds, median: median(seconds), count: timing.count + held.length, points: timing.points + held.length * rate } };
+  // The last held answer can take the person to the empty state, too.
+  const held = person && state !== "end" ? (c.req.queries("held") ?? []).filter(v => /^-?\d+$/.test(v)).slice(0, 20).length : 0;
+  return { state, collection: c.req.query("collection") ?? "", document: reviewDocument(c.req.query("document")),
+    sitting, skip: (c.req.queries("skip") ?? []).slice(-20), projects, totals, signedOut: !person,
+    timing: { ...timing, count: timing.count + held } };
 }
 
-// What Review can offer this person now; a visitor sees the shared minute totals.
-function count(f: Frame, collection: string) {
-  if (f.lines) return collection ? Object.hasOwn(f.lines.by, collection) ? f.lines.by[collection] : 0 : Object.values(f.lines.by).reduce((sum, n) => sum + n, 0);
-  return collection ? f.totals.as_of === null ? null : f.totals.values["lines_waiting:" + collection] ?? 0
-    : f.totals.values.lines_waiting;
-}
+const queues = [
+  ["/review", "Lines", "SETTLE", "lines_waiting"],
+  ["/review/flags", "Translation flags", "TRANSLATION FLAG", "flags_waiting"],
+  ["/review/disputes", "Disputes", "DISPUTE", "disputes_waiting"],
+  ["/review/science", "Science decisions", "SCIENCE DECISION", "science_people_waiting"],
+] as const;
 
-function orderedProjects(f: Frame) {
-  return [...f.projects].sort((a, b) => (count(f, b.id) ?? 0) - (count(f, a.id) ?? 0) || a.title.localeCompare(b.title, "en"));
-}
+type PageOptions = { f?: Frame; line?: OfferedLine; reference?: string; totals?: Totals; toast?: Child; status?: 200 | 404 | 422 };
 
-function Keys({ full = false }: { full?: boolean }) {
-  const words = full ? ["Choose reading A or B", "Neither: write the highlighted part yourself",
-    "Can't read it: records [illegible]", "Skip: no points, someone else gets the line",
-    "Undo the last answer, for 5 seconds", "Zoom the scan in or out", "Pause the session"]
-    : ["Reading A or B", "Neither: write it", "Can't read it", "Skip, no points", "Undo, for 5 seconds", "Zoom the scan"];
-  return <dl class="keys">{words.map((word, i) => <><dt>{(i === 0 ? ["1", "2"] : [["N", "I", "S", "U", "Z", "P"][i - 1]]).map(key => <kbd>{key}</kbd>)}</dt><dd>{word}</dd></>)}</dl>;
-}
-
-function Bars({ seconds, median }: Timing) {
-  const times = seconds.slice(-20), width = 248 / 20;
-  const y = (s: number) => 56 - Math.max(3, Math.min(16, s) / 16 * 44);
-  return <svg class="spk" id="spk" data-f="spk" data-s={times.join(",")} viewBox="0 0 248 56" preserveAspectRatio="none"
-    role="img" aria-label="Seconds spent on each line this session">
-    {times.map((s, i) => <rect class={i === times.length - 1 ? "b last" : "b"} x={(i * width + 1).toFixed(1)}
-      y={y(s).toFixed(1)} width={(width - 2).toFixed(1)} height={(56 - y(s)).toFixed(1)} rx="1" />)}
-    {median !== null && <line class="md" x1="0" x2="248" y1={y(median).toFixed(1)} y2={y(median).toFixed(1)} />}
-  </svg>;
-}
-
-function Rail({ f }: { f: Frame }) {
-  // The counts are of whole collections, so choosing one leaves a document.
-  const scopeUrl = (id: string) => f.signedOut ? publicLineUrl(id) : f.state === "line" ? lineUrl(id, f.sitting, []) + "&chosen=1"
-    : f.state === "start" ? "/review?" + new URLSearchParams({ collection: id })
-      : f.state === "end" ? "/review/done?" + new URLSearchParams({ collection: id, sitting: String(f.sitting) })
-        : lineUrl(id, f.sitting, []);
-  const rows = [{ id: "", title: "All open collections", holder: "The server picks the next line" }, ...orderedProjects(f)];
-  return <aside class="st-left" aria-label="Queue and session"><h2 class="sr-only">Queue and session</h2>
-    <div class="sbox" id="take"><h3>Take lines from <span>{rate} pts a line</span></h3>
-      <div class="wq">{rows.map(project => <a class="wbar" href={scopeUrl(project.id)} aria-current={project.id === f.collection ? "true" : undefined}>
-        <span class="lb"><b>{project.title}</b><small>{project.holder}</small></span><span class="v">{format(count(f, project.id))}</span>
-        {count(f, project.id) !== null && count(f, "") !== null && <span class="tr"><i
-          style={"width:" + Math.min(100, (count(f, project.id) ?? 0) / (count(f, "") || 1) * 100).toFixed(1) + "%"} /></span>}
-      </a>)}</div>
-    </div>
-    {!f.signedOut && <><div class="sbox"><h3>This session <span id="s-med" data-f="med">{f.timing.median !== null && `median ${f.timing.median} s a line`}</span></h3>
-      <div class="sess-fig"><b id="s-n" data-f="n">{format(f.timing.count)}</b><span>lines settled · <span class="mono" id="s-p" data-f="p">{format(f.timing.points)}</span> pts</span></div>
-      <Bars {...f.timing} />
-      {!!f.lines?.own && <p class="own"><b>{format(f.lines.own)}</b>{f.lines.own === 1 ? " line from your agents' pages is not shown to you; it goes to someone else."
-        : " lines from your agents' pages are not shown to you; they go to someone else."}</p>}
-    </div>
-    <div class="sbox"><h3>Keys</h3><Keys /></div></>}
-  </aside>;
-}
-
-function Shortcuts() {
-  return <div popover="auto" id="shortcuts" class="overlay keys-card" role="dialog" aria-label="Keyboard shortcuts">
-    <div class="ovl-h"><h2>Keyboard shortcuts</h2><button type="button" class="ib" popovertarget="shortcuts" popovertargetaction="hide" autofocus aria-label="Close">×</button></div>
-    <div class="ovl-b"><Keys full /></div>
-  </div>;
+export async function reviewPage(c: Context<AccountEnv>, content: Child, options: PageOptions = {}) {
+  const { f, line, toast, status = 200 } = options;
+  const signed = !!c.var.person, path = c.req.path;
+  const queue = path.startsWith("/review/flag") ? 1 : path.startsWith("/review/disputes") ? 2 : path.startsWith("/review/science") ? 3 : 0;
+  const totals = f?.totals ?? options.totals ?? await readTotals(c.env.DB);
+  const report = signed && line?.scan_ok && line.scan_use === "shown";
+  const dark = (c.req.query("theme") ?? cookieTheme(c)) === "dark";
+  // A refused frame never links back to the evidence request.
+  const toggle = new URL(path === "/review/science/frame" ? "/review/science" : c.req.url, c.req.url);
+  toggle.searchParams.set("theme", dark ? "light" : "dark");
+  const url = signed && f ? lineUrl(f.collection, f.sitting, f.skip, f.document) : undefined;
+  const pause = f && lineUrl(f.collection, f.sitting, [], f.document).replace("/line?", "/done?");
+  const ref = line ? reference(line) : { short: options.reference, full: options.reference };
+  return c.html(html`<!DOCTYPE html>${
+    <html lang="en" data-theme={dark ? "dark" : "light"}><head>
+      <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+      <title>{queues[queue][1]} · Still Alone</title>
+      <link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+      <link rel="stylesheet" href="/assets/v6/tokens.css" />
+      <link rel="stylesheet" href="/assets/v6/site.css" />
+      <link rel="stylesheet" href="/assets/review/v6/review.css" />
+      {queue === 2 && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
+      {queue === 3 && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
+      {f && <><script defer src="/assets/review/v6/review.js" />
+        <script defer src="/assets/removals/v1/report.js" /></>}
+    </head><body>
+      <div id="rv" data-state={f?.state ?? ["gate", "flags", "disputes", "science"][queue]} data-u={url}
+        data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
+        <div class="fb">
+          <a class="fb-logo" href="/take-part" aria-label="Leave settling: back to Take part"><Logo /></a>
+          <span class="fb-div" />
+          <div class="kind"><button type="button" popovertarget="queues" aria-label={"Choose queue, " + queues[queue][1]}><b>{queues[queue][2]} ▾</b></button>
+            {ref.short && <span class="ref" title={ref.full}>{ref.short}</span>}</div>
+          <nav popover="auto" id="queues" aria-label="Queues">
+            {queues.map(([href, label, , key], i) => <a href={href} aria-current={i === queue ? "page" : undefined}>{label} {(signed || f) && <span class="n">{format(totals.values[key])}</span>}</a>)}
+          </nav>
+          <div class="fb-r">
+            {signed && f && <><span class="ctr" aria-live="polite" data-private><b id="s-n" data-f="n">{format(f.timing.count)}</b> <span class="w">settled</span></span>
+              <a class="fbb" id="pause" href={pause} aria-keyshortcuts="P" aria-label="Pause" accesskey="p"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/></svg><span class="lbl">Pause</span> <kbd>P</kbd></a></>}
+            <button class="fbi" type="button" popovertarget="help" aria-label="Help and keys" aria-keyshortcuts="?"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></button>
+            <a class="theme-btn" href={toggle.pathname + toggle.search} aria-label={dark ? "Light theme" : "Dark theme"}><svg class="sun" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg><svg class="moon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg></a>
+          </div>
+        </div>
+        <main id="main">{f ? content : <section class="wrap panel" id={queue === 2 ? "dispute-review" : queue === 3 ? "science" : "flags"}>{content}</section>}</main>
+        <div id="help" popover="auto" class="help-pop" aria-label="Help">
+          <h2>Three rules</h2><ol class="rules">{["The page is the authority: copy what is there, mistakes included.",
+            "Nothing from knowledge: if it is cut off, it stays cut off.", "Not sure? Skip. A wrong answer costs more than no answer."].map((rule, i) =>
+            <li>{rulePictures[i]}<p>{rule}</p></li>)}</ol>
+          <h2>Keys</h2><dl class="keys"><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>Reading A or B</dd><dt><kbd>3</kbd></dt><dd>Arbiter’s English, on flags</dd><dt><kbd>N</kbd></dt><dd>Neither: write the highlighted part yourself</dd><dt><kbd>I</kbd></dt><dd>Can’t read it</dd><dt><kbd>T</kbd></dt><dd>Write English, on flags</dd><dt><kbd>S</kbd></dt><dd>Skip, no points</dd><dt><kbd>U</kbd></dt><dd>Undo, for 5 s</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>Move the outline a line</dd><dt><kbd>Z</kbd></dt><dd>Zoom on the line</dd><dt><kbd>F</kbd></dt><dd>Can’t find the line</dd>{signed && f && <><dt><kbd>P</kbd></dt><dd>Pause</dd></>}</dl>
+          {report && <button type="button" popovertarget="scan-report">Report a problem with this scan</button>}
+        </div>
+        {report && <><link rel="stylesheet" href="/assets/removals/v2/removals.css" />
+          <ReportDialog id="scan-report" reference={scanReference(line)} /></>}
+      </div>
+      <div id="toast">{f && signed ? <Toast c={c} f={f} /> : toast}</div>
+    </body></html>
+  }`, status);
 }
 
 const refusals: Record<string, string> = {
@@ -199,70 +168,11 @@ function Toast({ c, f }: { c: Context<AccountEnv>; f: Frame }) {
   return null;
 }
 
-function settlePage(c: Context<AccountEnv>, f: Frame, content: Child, right?: Child) {
-  return renderReview(c, f, content, right, f);
-}
-
-function renderReview(c: Context<AccountEnv>, f: Figures, content: Child, right?: Child,
-  settle?: Frame, toast?: Child, status: 200 | 404 | 422 = 200, science?: { rail: Child; right?: Child }) {
-  const person = c.var.person, disputes = c.req.path === "/review/disputes" || c.req.path.startsWith("/review/disputes/"), flags = !settle;
-  return c.html(html`<!DOCTYPE html>${
-    <Shell title="Review" current="Review" theme={cookieTheme(c)} user={person && { handle: "@" + person.handle, points: person.points + (settle?.held ?? 0) * rate }}>
-      <link rel="stylesheet" href="/assets/review/v5/review.css" />
-      {disputes && <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" />}
-      {science && <link rel="stylesheet" href="/assets/science/v1/science.css" />}
-      {!flags && <script defer src="/assets/review/v5/review.js" />}
-      <div id="rv" class={person ? "review-frame" : "review-frame pub"} data-state={settle?.state ?? (science ? "science" : "flags")} data-held={settle?.held || undefined}
-        data-u={person && settle ? lineUrl(settle.collection, settle.sitting, settle.skip, settle.document) : undefined} data-undone="Undone. The line is back." data-lost="That answer was not recorded.">
-        <div class="wrap"><div class="rv-top"><div class="rv-head"><h1>Review</h1>
-          <p class="rv-sub">Where a person decides what the agents could not settle. Lines from your own agents' pages are never offered to you.</p></div>
-          {(person || !disputes) && <div class="rv-fig" aria-label="Waiting for people">
-            <div><span>Lines waiting</span><b id="f-wait" data-f="w">{format(f.totals.values.lines_waiting)}</b></div>
-            <div><span>Settled today, everyone</span><b data-f="today">{format(f.totals.values.lines_settled_today)}</b></div>
-            {person && <div><span>Your rank in settling</span><b data-f="rank">{f.rank}</b></div>}
-            <div><span>Science decisions waiting</span><b>{f.totals.values.science_people_waiting?.toLocaleString("en-US") ?? "—"}</b>
-              {f.totals.values.science_people_waiting == null && <small>Not available right now</small>}</div>
-          </div>}</div>
-          <nav class="tabs" aria-label="Review"><a class="tab" href="/review" aria-current={flags ? undefined : "page"}>Settle {(person || !disputes) && <span class="n" id="pill" data-f="pill">{format(f.totals.values.lines_waiting)}</span>}</a>
-            <a class="tab" href="/review/flags" aria-current={flags && !disputes && !science ? "page" : undefined}>Translation flags {person && <span class="n">{format(f.totals.values.flags_waiting)}</span>}</a>
-            <a class="tab" href="/review/disputes" aria-current={disputes ? "page" : undefined}>Disputes {person && <span class="n">{format(f.totals.values.disputes_waiting)}</span>}</a>
-            <a class="tab" href="/review/science" aria-current={science ? "page" : undefined}>Science decisions {(person || !disputes) && <span class="n">{f.totals.values.science_people_waiting?.toLocaleString("en-US") ?? "—"}</span>}</a></nav>
-          <script>{html`if(matchMedia("(max-width:820px)").matches)document.querySelector('.tabs [aria-current="page"]')?.scrollIntoView({block:"nearest",inline:"nearest"});`}</script>
-        </div>
-        {flags ? <section class="wrap panel" id={disputes ? "dispute-review" : "flags"}>{science ? <div class="st">{science.rail}<div class="st-main">{content}</div><aside class="st-right">{science.right}</aside></div> : content}</section>
-          : <section class="wrap panel" id="settle"><div class="st"><Rail f={settle!} /><div class="st-main">{content}</div><aside class="st-right">{right}</aside></div></section>}
-        {!flags && person && <Shortcuts />}
-      </div>
-      <div id="toast">{flags ? toast : person ? <Toast c={c} f={settle!} /> : undefined}</div>
-    </Shell>
-  }`, status);
-}
-
-const rulePictures = [html`<svg viewBox="0 0 300 140" aria-hidden="true"><rect x="28" y="38" width="118" height="64" rx="3" class="pp"/><rect x="28" y="38" width="118" height="64" rx="3" filter="url(#grain)" opacity=".5"/><text x="40" y="63" class="pk" font-size="13" style="white-space:pre">was recieved</text><text x="40" y="86" class="pk" font-size="13" opacity=".8">at 2140 hrs</text><line class="ul" x1="71.2" x2="133.6" y1="67.5" y2="67.5"/><path d="M156 70h23M174 65l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="190" y="56" width="82" height="28" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/><text x="231" y="74" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text)" font-size="12">recieved</text></svg>`,
-html`<svg viewBox="0 0 300 140" aria-hidden="true"><path d="M20 38H152L149 46 155 54 150 62 154 70 149 78 155 86 150 94 153 102H20z" class="pp"/><path d="M20 38H152L149 46 155 54 150 62 154 70 149 78 155 86 150 94 153 102H20z" filter="url(#grain)" opacity=".5"/><text x="30" y="63" class="pk" font-size="13">Maj. H. Quintan</text><text x="30" y="86" class="pk" font-size="13" opacity=".8">USAF, Project</text><path d="M161 56h17M173 51l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="185" y="42" width="96" height="26" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/><text x="233" y="59" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text)" font-size="12">Quintan</text><rect x="185" y="76" width="96" height="26" rx="6" fill="none" style="stroke:var(--text-2)" stroke-width="1" stroke-dasharray="3 2"/><text x="233" y="93" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text-2)" font-size="12" text-decoration="line-through">Quintanilla</text></svg>`,
+const rulePictures = [html`<svg viewBox="0 0 300 140" aria-hidden="true"><rect x="28" y="38" width="118" height="64" rx="3" class="pp"/><rect x="28" y="38" width="118" height="64" rx="3" fill="none"/><text x="40" y="63" class="pk" font-size="13" style="white-space:pre">was recieved</text><text x="40" y="86" class="pk" font-size="13" opacity=".8">at 2140 hrs</text><line class="ul" x1="71.2" x2="133.6" y1="67.5" y2="67.5"/><path d="M156 70h23M174 65l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="190" y="56" width="82" height="28" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/><text x="231" y="74" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text)" font-size="12">recieved</text></svg>`,
+html`<svg viewBox="0 0 300 140" aria-hidden="true"><path d="M20 38H152L149 46 155 54 150 62 154 70 149 78 155 86 150 94 153 102H20z" class="pp"/><path d="M20 38H152L149 46 155 54 150 62 154 70 149 78 155 86 150 94 153 102H20z" fill="none"/><text x="30" y="63" class="pk" font-size="13">Maj. H. Quintan</text><text x="30" y="86" class="pk" font-size="13" opacity=".8">USAF, Project</text><path d="M161 56h17M173 51l5 5-5 5" style="stroke:var(--text-2)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="185" y="42" width="96" height="26" rx="6" style="fill:var(--surface);stroke:var(--action)" stroke-width="1.4"/><text x="233" y="59" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text)" font-size="12">Quintan</text><rect x="185" y="76" width="96" height="26" rx="6" fill="none" style="stroke:var(--text-2)" stroke-width="1" stroke-dasharray="3 2"/><text x="233" y="93" text-anchor="middle" style="font-family:var(--type-font);fill:var(--text-2)" font-size="12" text-decoration="line-through">Quintanilla</text></svg>`,
 html`<svg viewBox="0 0 300 140" aria-hidden="true"><path d="M150 37v78M132 115h36" fill="none" style="stroke:var(--text-2)" stroke-width="1.6" stroke-linecap="round"/><path d="M74.74 47.58L52.74 77.6M74.74 47.58L96.74 77.6M225.26 26.42L203.26 56.4M225.26 26.42L247.26 56.4" fill="none" style="stroke:var(--text-2)" stroke-width="1"/><path d="M52.74 77.6Q74.74 90.6 96.74 77.6Z" fill="none" style="stroke:var(--text-2)" stroke-width="1.2" stroke-linejoin="round"/><rect x="65.74" y="65.6" width="18" height="12" rx="1.5" style="fill:var(--text)" opacity=".8"/><path d="M203.26 56.4Q225.26 69.4 247.26 56.4Z" fill="none" style="stroke:var(--text-2)" stroke-width="1.2" stroke-dasharray="2 2" stroke-linejoin="round"/><line x1="74.74" y1="47.58" x2="225.26" y2="26.42" style="stroke:var(--text)" stroke-width="1.8" stroke-linecap="round"/><circle cx="150" cy="37" r="3" style="fill:var(--text)"/><text x="74.74" y="102" text-anchor="middle" style="font-family:var(--mono);fill:var(--text)" font-size="12">a wrong answer</text><text x="225.26" y="81" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">a skip</text></svg>`];
 
-export function RuleCards({ pictures = rulePictures }: { pictures?: Child[] } = {}) {
-  return <div class="rule-cards">{["The page is the authority: copy what is there, mistakes included.",
-      "Nothing from knowledge: if it is cut off, it stays cut off.", "Not sure? Skip. A wrong answer costs more than no answer."].map((rule, i) =>
-      <div class="rule">{pictures[i]}<span class="n">{i + 1} of 3</span><p>{rule}</p></div>)}</div>;
-}
-
-review.get("/", async c => {
-  const f = await frame(c, "start", now());
-  return settlePage(c, f, <div class="stage"><svg width="0" height="0" class="filters" aria-hidden="true" focusable="false"><defs>{html`<filter id="grain" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="1.05" numOctaves="2" seed="7" stitchTiles="stitch" result="n"/>
-      <feColorMatrix in="n" type="matrix" values="0 0 0 0 .32  0 0 0 0 .25  0 0 0 0 .13  0 0 0 .7 -.25"/>
-    </filter>`}</defs></svg>
-    <h2 class="rules-h">Three rules, once per session</h2>
-    <p class="rules-sub">About ten seconds a line. One person decides each line, so care matters more than speed.</p>
-    <RuleCards />
-    {f.signedOut && <Practice />}
-    <div class="rules-go">{f.signedOut ? <><a class="btn btn-primary btn-lg" href={f.document ? "/sign-in?next=" + encodeURIComponent(publicLineUrl("", [], f.document)) : "/sign-in?next=/review"}>Sign in to settle lines</a>
-      <a class="btn btn-quiet" href={publicLineUrl("", [], f.document)}>Look at a waiting line</a></>
-      : <a class="btn btn-primary btn-lg" href={"/review/line?" + new URLSearchParams({ collection: f.collection, ...(f.document ? { document: f.document } : {}) })}>Start settling</a>}</div>
-  </div>);
-});
+const queuePicture = html`<svg class="stack-art" viewBox="0 0 200 148" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><rect class="cb" width="200" height="148"/><path class="ci" stroke-width="1" d="M6 120.5H194"/><rect class="cw" x="16" y="56" width="26" height="64"/><rect class="ci" x="16" y="56" width="26" height="64" stroke-width=".6"/><rect class="cb" x="21" y="64" width="16" height="11"/><rect class="ci" x="21" y="64" width="16" height="11" stroke-width=".45"/><rect class="cif" x="24" y="82" width="10" height="1.6" opacity=".5"/><rect class="cif" x="25" y="108" width="8" height="4" rx="2" opacity=".3"/><rect class="cw" x="45" y="49" width="26" height="71"/><rect class="ci" x="45" y="49" width="26" height="71" stroke-width=".6"/><rect class="cb" x="50" y="57" width="16" height="11"/><rect class="ci" x="50" y="57" width="16" height="11" stroke-width=".45"/><rect class="cif" x="53" y="75" width="10" height="1.6" opacity=".5"/><rect class="cif" x="54" y="108" width="8" height="4" rx="2" opacity=".3"/><rect class="cw" x="74" y="42" width="26" height="78"/><rect class="ci" x="74" y="42" width="26" height="78" stroke-width=".6"/><rect class="cb" x="79" y="50" width="16" height="11"/><rect class="ci" x="79" y="50" width="16" height="11" stroke-width=".45"/><rect class="cif" x="82" y="68" width="10" height="1.6" opacity=".5"/><rect class="cif" x="83" y="108" width="8" height="4" rx="2" opacity=".3"/><rect class="cw" x="103" y="56" width="26" height="64"/><rect class="ci" x="103" y="56" width="26" height="64" stroke-width=".6"/><rect class="cb" x="108" y="64" width="16" height="11"/><rect class="ci" x="108" y="64" width="16" height="11" stroke-width=".45"/><rect class="cif" x="111" y="82" width="10" height="1.6" opacity=".5"/><rect class="cif" x="112" y="108" width="8" height="4" rx="2" opacity=".3"/><rect class="cw" x="132" y="49" width="26" height="71"/><rect class="ci" x="132" y="49" width="26" height="71" stroke-width=".6"/><rect class="cb" x="137" y="57" width="16" height="11"/><rect class="ci" x="137" y="57" width="16" height="11" stroke-width=".45"/><rect class="cif" x="140" y="75" width="10" height="1.6" opacity=".5"/><rect class="cif" x="141" y="108" width="8" height="4" rx="2" opacity=".3"/><rect class="cw" x="161" y="42" width="26" height="78"/><rect class="ci" x="161" y="42" width="26" height="78" stroke-width=".6"/><rect class="cb" x="166" y="50" width="16" height="11"/><rect class="ci" x="166" y="50" width="16" height="11" stroke-width=".45"/><rect class="cif" x="169" y="68" width="10" height="1.6" opacity=".5"/><rect class="cif" x="170" y="108" width="8" height="4" rx="2" opacity=".3"/><text class="cm-t" x="29" y="72.4" font-size="6.5" text-anchor="middle" font-weight="600">24</text></svg>`;
 
 export const practiceLines = [
     { ref: "practice · p001 · l4", texts: ["arrived at 21.40 hrs and remained until 22.15", "arrived at 21.40 hrs and remained until 22.45"] as [string, string], readings: [<>arrived at 21.40 hrs and remained until 22.<mark>1</mark>5</>,
@@ -276,26 +186,12 @@ export const practiceLines = [
       answer: "The page is cut off after “Hal”. Nothing from knowledge: reading A. If you could not tell, Skip would also have been right." },
 ].map(example => ({ ...example, right: "a" as const, why: example.answer }));
 
-export type PracticeLine = (typeof practiceLines)[number];
-
-function Practice() {
-  return <section class="prac" aria-labelledby="pracH"><h3 id="pracH">Three practice lines</h3><p>Made-up lines. Decide, then open the answer.</p>
-    {practiceLines.map(example => <div class="prac-ex"><span class="ref">{example.ref}</span><div class="readings">
-      {example.readings.map((text, i) => <div class="reading"><span class="tg">{"AB"[i]}</span><span class="tx">{text}</span></div>)}
-    </div><details class="hint"><summary><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" /></svg>The answer</summary><p class="hv">{example.answer}</p></details></div>)}
-  </section>;
-}
-
 function Reading({ side, other, fragment = false, spanOnly = false }: { side: Side; other: Side; fragment?: boolean; spanOnly?: boolean }) {
   const span = spanOnly ? side.span.trim() : side.span;
   if (!span || (!span.trim() && other.span.trim())) return <span class="note">Nothing here</span>;
-  const a = Array.from(span), b = Array.from(spanOnly ? other.span.trim() : other.span);
-  let start = 0, end = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
-  const changed = a.slice(start, a.length - end).join("");
+  const { prefix, suffix, changed } = difference(span, spanOnly ? other.span.trim() : other.span);
   const mark = /^\s+$/.test(span) ? <mark><span aria-label={/[\r\n]/.test(span) ? "line break" : "space"}>{/[\r\n]/.test(span) ? "⏎" : "␣"}</span></mark>
-    : <>{a.slice(0, start).join("")}<mark>{changed || <span title="nothing here">‸</span>}</mark>{a.slice(a.length - end).join("")}</>;
+    : <>{prefix}<mark>{changed || <span title="nothing here">‸</span>}</mark>{suffix}</>;
   return <>{fragment && "…"}{!spanOnly && (fragment ? Array.from(side.before).slice(-6).join("") : side.before)}{mark}
     {!spanOnly && (fragment ? Array.from(side.after).slice(0, 5).join("") : side.after)}{fragment && "…"}</>;
 }
@@ -310,26 +206,6 @@ function scanReference(line: OfferedLine) {
   return `${file} · ${line.document.split("/").at(-1)} · p${String(line.holder_page).padStart(3, "0")}`;
 }
 
-function Topbar({ f, line }: { f: Frame; line?: OfferedLine }) {
-  const emptyRef = `${f.collection || "All open collections"} · 0 lines waiting`;
-  const ref = line ? reference(line) : { short: emptyRef, full: emptyRef };
-  const report = !f.signedOut && line?.scan_ok && line.scan_use === "shown";
-  return <><div class="tbar"><a class="ib" href={f.signedOut ? "/review" : "/dashboard"} aria-label={f.signedOut ? "Back to Review" : "Back to the dashboard"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></a>
-    <div class="tb-ref"><span class="mono" title={ref.full}><span class="ref-wide">{ref.short}</span><span class="ref-small">{ref.short.length > 26 ? ref.short.slice(0, 7) + "…" + ref.short.slice(-17) : ref.short}</span></span>
-      <span class="coll">{line?.title ?? f.projects.find(p => p.id === f.collection)?.title}</span></div>
-    {!f.signedOut && <><span class="counter" aria-live="polite"><b id="c-n" data-f="cn">{format(f.timing.count)}</b> settled · <b id="c-p" data-f="cp">{format(f.timing.points)}</b> pts
-      {f.held > 0 && <span class="plus" aria-hidden="true">+{rate}</span>}</span>
-    <button class="ib" type="button" popovertarget="more" aria-label="More">⋯</button>
-    <div class="dd" popover="auto" id="more"><a id="pause" href={"/review/done?" + new URLSearchParams({ collection: f.collection, ...(f.document ? { document: f.document } : {}), sitting: String(f.sitting) })} autofocus aria-keyshortcuts="P">Pause <kbd>P</kbd></a>
-      <a href="#take" id="chg">Change collection</a><button type="button" popovertarget="shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button>
-      {report && <button type="button" popovertarget="scan-report">Report a problem with this scan</button>}</div></>}
-  </div>
-    {report && <><link rel="stylesheet" href="/assets/removals/v2/removals.css" />
-      <script defer src="/assets/removals/v1/report.js" />
-      <ReportDialog id="scan-report" reference={scanReference(line)} /></>}
-  </>;
-}
-
 export function ZoomIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5M11 8.5v5M8.5 11h5" /></svg>;
 }
@@ -338,47 +214,42 @@ export function PageIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M8.5 13h7" stroke-width="2.6" opacity=".5" /><path d="M8.5 9h5M8.5 17h7" stroke-linecap="round" /></svg>;
 }
 
-const position = (line: OfferedLine) => "--f:" + linePlace(line.line_number, line.line_count).toFixed(3);
-
-// The frame opens on the strip around the estimated place, marked with a band, or on the whole page when the place is uncertain.
-// The stylesheet and the script put the band within the page's margins: 7% of its height at the top and at the foot.
-function ScanFrame({ line, scan }: { line: OfferedLine; scan: string }) {
-  const tag = `Scan · p${String(line.holder_page).padStart(3, "0")} · line ${line.line_number}${line.placed ? "" : " · place uncertain"}`;
+function Loupe({ line, scan }: { line: OfferedLine; scan: string }) {
+  const { line_number: n, line_count: count } = line;
   const full = line.scan_read_sha256 && line.scan_page_sha256
     ? "/review/scan?page=" + encodeURIComponent(line.page) + "&v=" + encodeURIComponent(line.scan_sha256 ?? "") : undefined;
-  return <div class={line.scan_ok && line.scan_use === "shown" ? "scan" : "scan unavailable"}>
-    <span class="scan-tag">{tag}</span>
-    {!line.scan_ok ? <p>The scan for this page is unavailable.</p> : line.scan_use === "holder_link" ?
-      <div><p>This page's scan is on the holder's site.</p><a href={line.holder_url!} rel="noopener noreferrer" target="_blank">Open page {line.holder_page} there</a></div> : <>
-        <div class={line.placed ? "scan-vp" : "scan-vp whole"} id="scan" style={position(line)}><div class="pg"><img src={scan} data-full={full} alt="Page scan" fetchpriority="high" />{line.placed && <i />}</div></div>
-        <span class="scan-hint">Double-click to zoom</span><div class="scan-tools">
-          <a class="tool" id="zoom-link" href={full ?? scan} aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span></a>
-          <button class="tool" type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false" aria-label="Zoom"><ZoomIcon /><span class="tl">Zoom</span> <kbd>Z</kbd></button>
-          <button class="tool" type="button" popovertarget="whole" aria-label="Whole page"><PageIcon /><span class="tl">Whole page</span></button>
-        </div></>}
-  </div>;
+  // Five adjacent targets select a crop by CSS without requesting another image.
+  const places = [-2, -1, 0, 1, 2].map(step => n + step).filter(i => i > 0 && i <= count);
+  return <figure class="loupe">
+    <div class="glass">
+      {places.map(i => <span class="target" id={"zoom-" + i} data-step={i - n} />)}
+      <div id="scan" class="band-v"><img src={scan} data-full={full} alt="Page scan" fetchpriority="high" /></div>
+      <span class="tag"><span>1.5×</span><span>3×</span></span>
+    </div>
+    <figcaption class="lcap est-cap">
+      {line.lookFor && <p class="match">Look for: <span class="m-tx">{line.lookFor}</span></p>}
+      <p class="est-l"><svg viewBox="0 0 16 10" aria-hidden="true"><rect x="1" y="1" width="14" height="8" rx="1.5" /></svg>
+        <span>{line.placed ? "Estimated place" : "Rough estimate"} · line {n} of {count} · move with ↑ ↓</span></p>
+      <div class="band-ctl">
+        {[-1, 1].map(step => <button class="mv" type="button" data-mv={step} aria-keyshortcuts={step < 0 ? "ArrowUp" : "ArrowDown"}
+          aria-label={"Move the outline " + (step < 0 ? "up" : "down") + " one line"}>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d={step < 0 ? "M8 13V3M4 7l4-4 4 4" : "M8 3v10M4 9l4 4 4-4"} /></svg></button>)}
+        <span id="offset" aria-live="polite">at the estimate</span>
+        <button class="zb" type="button" id="zoom" aria-keyshortcuts="Z" aria-pressed="false"><ZoomIcon />
+          <span>Zoom on this line</span><span>Back to band</span> <kbd>Z</kbd></button>
+      </div>
+      <div class="no-script">Zoom on this line {places.map(i => <a id={i === n ? "zoom-link" : undefined} href={"#zoom-" + i}
+        aria-label={i === n ? "Zoom on this line" : "Zoom on line " + i}>{i}</a>)}<a href="#main">Back to band</a></div>
+    </figcaption>
+  </figure>;
 }
 
-function PagePreview({ line, scan }: { line: OfferedLine; scan: string }) {
-  return <><button class="thumb" type="button" popovertarget="whole" style={position(line)} aria-label="Open the whole page"><img src={scan} alt="" />{line.placed && <i />}</button>
-    <div class="thumb-cap"><span>Page {line.holder_page} of {line.page_count}</span><span class="mono">line {line.line_number}</span></div>
-    <div popover="auto" id="whole" class="overlay" role="dialog" aria-label="Whole page"><div class="ovl-h"><div><h2>Whole page</h2><p>{reference(line).full}</p></div>
-      <button class="ib" type="button" popovertarget="whole" popovertargetaction="hide" autofocus aria-label="Close">×</button></div>
-      <div class="ovl-b"><div class="whole-image" style={position(line)}><img src={scan} alt="Page scan" loading="lazy" />{line.placed && <><i /><span class="line-tag">l{line.line_number}</span></>}</div></div>
-    </div></>;
-}
-
-// The example path is presentation only: it accepts no scan, form or decision state.
-export function LineReadings(props: { line: OfferedLine; signedOut?: boolean } | { example: PracticeLine }) {
-  if ("example" in props) return <div class="reads readings" role="group" aria-label="The two readings">
-    {props.example.readings.map((text, i) => <button class="rb reading" type="button" data-k={i}>
-      <span class="tg">{"AB"[i]}</span><span class="tx">{raw(text.toString().replaceAll('<mark title="nothing here">', '<mark class="gap" title="nothing here">'))}</span>
-      <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><kbd>{i + 1}</kbd>
-    </button>)}
-  </div>;
+function LineReadings(props: { line: OfferedLine; signedOut?: boolean }) {
   const { line, signedOut = false } = props;
   const readable = line.a.span.trim() === "[illegible]" ? line.b : line.a;
   const unreadable = readable === line.a ? line.b : line.a;
+  const chip = line.kind === "word" && [line.a, line.b].every(side => side.span.trim() && Array.from(side.span.trim()).length <= 6);
   return <>
     {line.kind === "punct" && <div class="pline"><input class="sr-only" type="radio" name="show" id="show-a" checked /><input class="sr-only" type="radio" name="show" id="show-b" />
       <span class="tx la"><Reading side={line.a} other={line.b} /></span><span class="tx lb"><Reading side={line.b} other={line.a} /></span>
@@ -387,7 +258,9 @@ export function LineReadings(props: { line: OfferedLine; signedOut?: boolean } |
       {(["a", "b"] as const).map((answer, i) => <button class={"reading" + (line.kind === "punct" ? " frag frag-" + answer : "")} type={signedOut ? "button" : "submit"} name={signedOut ? undefined : "answer"} value={signedOut ? undefined : answer}
         popovertarget={signedOut ? "signin" : undefined}
         aria-keyshortcuts={String(i + 1)} data-t={signedOut ? undefined : `Settled · <b>+${rate}</b>`} formnovalidate={!signedOut}>
-        <span class="tg">{answer.toUpperCase()}</span><span class="tx">{line.kind === "illegible" ? <><small>Reading {answer.toUpperCase()}</small>
+        <span class="tg">{answer.toUpperCase()}</span>
+        {chip && <span class="chip" aria-hidden="true"><Reading side={line[answer]} other={line[answer === "a" ? "b" : "a"]} spanOnly /></span>}
+        <span class="tx">{line.kind === "illegible" ? <><small>Reading {answer.toUpperCase()}</small>
           {line[answer].span.trim() === "[illegible]" ? "It is not readable" : <>I can read it: <Reading side={line[answer]} other={line[answer === "a" ? "b" : "a"]} spanOnly /></>}</>
           : <Reading side={line[answer]} other={line[answer === "a" ? "b" : "a"]} fragment={line.kind === "punct"} />}</span>
         <svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{!signedOut && <kbd>{i + 1}</kbd>}
@@ -401,12 +274,28 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
   const skipUrl = f.signedOut ? publicLineUrl(f.collection, [...f.skip, line.id], f.document) : lineUrl(f.collection, f.sitting, [...f.skip, line.id], f.document);
   const signin = "/sign-in?next=" + encodeURIComponent(f.document ? publicLineUrl("", [], f.document)
     : "/review/line?" + new URLSearchParams({ collection: line.collection }));
-  return <><Topbar f={f} line={line} /><div class="stage" id="stage">
-    <ScanFrame line={line} scan={scan} />
+  const shown = line.scan_ok && line.scan_use === "shown";
+  const country = collectionArt(line.collection)?.country;
+  const page = `Page ${line.holder_page} of ${line.page_count}`;
+  const diff = difference(line.a.span.trim(), line.b.span.trim());
+  const singleLetter = /^\p{L}$/u;
+  return <div class="split" data-line={line.line_number} data-count={line.line_count}
+    style={`--f:${linePlace(line.line_number, line.line_count)};--count:${line.line_count}`}>
+    <div class="lbox">
+      <div class="lbox-cap"><p class="mono">{page}</p><p>{country && country + " · "}{line.title}</p></div>
+      {shown ? <><div class="paper"><img src={scan} alt={page} /><i class="est-mk" /></div>
+        <p class="lbox-foot mono">Click a line, or use ↑ ↓, to move the outline</p></> :
+        !line.scan_ok ? <p>The scan for this page is unavailable.</p> :
+        <div><p>This page's scan is on the holder's site.</p><a href={line.holder_url!} rel="noopener noreferrer" target="_blank">Open page {line.holder_page} there</a></div>}
+    </div>
+    <div class="rcol" data-private>
+      {shown && <Loupe line={line} scan={scan} />}
+      <div class="ask small"><h1>Which does the page show?</h1>
+        {singleLetter.test(diff.changed) && singleLetter.test(diff.other) && <p>The readings differ in one letter.</p>}</div>
     {f.signedOut ? <>
       <LineReadings line={line} signedOut />
       <div popover="auto" id="signin" class="toast" role="status"><span>Sign in to settle this line.</span><a class="btn btn-sm" href={signin}>Sign in</a></div>
-      <div class="signbox qrow"><a class="btn btn-primary" href={signin}>Sign in to settle this line</a><a class="qb" href={skipUrl}>Next line</a></div>
+      <div class="signbox"><a class="btn btn-primary" href={signin}>Sign in to settle this line</a><a class="qb" href={skipUrl}>Next line</a></div>
     </> : line.scan_ok ? <form method="post" action="/review/line" id="decide">
       <input type="hidden" name="line" value={line.id} /><input type="hidden" name="decision" value={randomId(16)} />
       <input type="hidden" name="scan" value={line.scan_sha256 ?? ""} /><input type="hidden" name="served_at" value={served_at} />
@@ -425,18 +314,14 @@ function RobertsonPanel({ line, f, served_at, scan }: { line: OfferedLine; f: Fr
           <button class="btn btn-quiet btn-sm" type="reset">Cancel</button><button class="btn btn-primary btn-sm" type="submit" name="answer" value="text" data-t={`Your text was recorded · <b>+${rate}</b>`}>Save this line</button></div>
       </div>
     </form> : <div class="qrow"><a class="qb" id="skip" href={skipUrl} aria-keyshortcuts="S" data-t="Skipped. The line goes to someone else.">Skip <kbd>S</kbd></a></div>}
-    <div class="dprog"><span>Line {line.progress.place} of {line.progress.total} waiting in this document</span><span class="segs" aria-hidden="true">
-      {Array.from({ length: line.progress.total }, (_, i) => <i class={i + 1 < line.progress.place ? "done" : i + 1 === line.progress.place ? "cur" : ""} />)}</span></div>
-  </div></>;
+    {!f.signedOut && <a class="qb qb-find" id="find" href={skipUrl} aria-keyshortcuts="F" data-t="Sent back. It never counts against you.">
+      <span class="qf">Can't find this line on the page<small>Sends it back. It never counts against you.</small></span><kbd>F</kbd></a>}
+    <p class="dprog">Line {line.progress.place} of {line.progress.total} waiting in this document</p>
+    </div>
+  </div>;
 }
 
-function Shelf({ pages, capped, third }: { pages: number | null; capped: boolean; third: number | null }) {
-  return <svg class="ill" viewBox="0 0 320 120" overflow="visible" aria-hidden="true"><rect class="shelf" x="40" y="70" width="240" height="10" rx="2" />
-    {[60, 118, 176].map(x => <rect x={x} y="30" width="44" height="40" rx="3" fill="none" style="stroke:var(--text-2)" stroke-dasharray="3 3" />)}
-    <text x="160" y="104" text-anchor="middle" style="font-family:var(--mono);fill:var(--text-2)" font-size="12">0 lines waiting · {third !== null && third > 0 ? `${format(third)} waiting for a third check` : <>{capped ? "1,000+" : format(pages)} {pages === 1 ? "page" : "pages"} to read first</>}</text></svg>;
-}
-
-review.get("/line", async c => {
+async function showLine(c: Context<AccountEnv>) {
   const at = now(), collection = c.req.query("collection") ?? "", skip = (c.req.queries("skip") ?? []).slice(-20);
   const document = reviewDocument(c.req.query("document"));
   let picked: Offer, f: Frame;
@@ -450,34 +335,38 @@ review.get("/line", async c => {
     picked = publicOffer;
     f = { ...visitorFrame, state: picked.state === "line" ? "line" : "empty" };
   }
-  const offer = picked; // A const, so the `repair` test below narrows it.
+  const offer = picked;
   if (offer.state === "line") {
     const line = offer.line, scan = "/review/scan?page=" + encodeURIComponent(line.page)
       + (line.scan_page_sha256 ? "&size=page" : "") + "&v=" + encodeURIComponent(line.scan_page_sha256 || line.scan_sha256 || "");
-    return settlePage(c, f, <RobertsonPanel line={line} f={f} served_at={at} scan={scan} />,
-      line.scan_ok && line.scan_use === "shown" ? <PagePreview line={line} scan={scan} /> : undefined);
+    return reviewPage(c, <RobertsonPanel line={line} f={f} served_at={at} scan={scan} />, { f, line });
   }
-  const empty = count(f, collection) === 0;
-  const third = (collection ? f.totals.values["lines_third_check:" + collection] : f.totals.values.lines_third_check) ?? null;
-  const chosenTitle = f.projects.find(project => project.id === collection)?.title;
-  const other = orderedProjects(f).find(project => project.id !== collection && (count(f, project.id) ?? 0) > 0);
+  const third = f.totals.values[collection ? "lines_third_check:" + collection : "lines_third_check"];
+  const title = f.projects.find(project => project.id === collection)?.title;
   const repair = offer.state === "empty" && offer.withheld.length > 0;
-  const own = offer.state === "own_work";
-  const shelf = !document && empty && !own && !repair;
-  const pages = shelf ? collection ? await unreadPages(c.env.DB, collection) : f.totals.values.pages_unread ?? null : null;
-  const heading = repair ? "Some lines are waiting for repair." : document ? "Nothing waiting here." : own || empty ? "Nothing waiting here." : "Nothing is waiting here for you now.";
-  return settlePage(c, f, <>{empty && !own && !repair && <Topbar f={f} />}<div class="state-card stage">
-    {shelf && <Shelf pages={pages} capped={!!collection && pages === 1001} third={third} />}<h2>{heading}</h2>
-    {own ? <p>The lines waiting here are on pages your agents read. Someone else settles them.</p> : document && !repair ? <p>No lines are waiting in this document.</p> : document ? null : empty && !repair && <p>
-      {third !== null && third > 0 ? `${chosenTitle ? `${chosenTitle} has no lines` : "No collection has lines"} for a person yet: ${format(third)} ${third === 1 ? "is" : "are"} waiting for a third check by an agent.`
-        : other ? `${chosenTitle ?? "All open collections"} has no lines for a person yet: agents are still reading them.`
-          : chosenTitle ? `${chosenTitle} has no lines for a person yet: agents are still reading them.`
-            : "No collection has lines for a person yet: agents are still reading them."}
-      {other && <> {format(count(f, other.id))} lines wait in {other.title}.</>}</p>}
-    <div class="btns">{repair ? <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(collection, [...skip, ...offer.withheld], document) : lineUrl(collection, f.sitting, [...skip, ...offer.withheld], document)}>Try other lines</a>
-      : <>{!document && empty && other && !own && <a class="btn btn-primary" href={f.signedOut ? publicLineUrl(other.id) : lineUrl(other.id, f.sitting, [])}>Switch to {other.title}</a>}{!f.signedOut && <a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a>}</>}</div>
-  </div></>);
-});
+  const next = planned.find(project => project.kind === "checking" && project.stamp === "In preparation");
+  const art = next && scienceArt[next.id];
+  const reason = repair ? "Some lines are waiting for repair." : offer.state === "own_work" ? "The lines waiting here are on pages your agents read. Someone else settles them."
+    : document ? "No lines are waiting in this document." : skip.length ? "You have reached the end of this selection."
+    : third && third > 0 ? `${title ? title + " has no lines" : "No collection has lines"} for a person yet: ${format(third)} ${third === 1 ? "is" : "are"} waiting for a third check by an agent.`
+    : "They appear when two agent readings differ and a third agent cannot settle them.";
+  return reviewPage(c, <div class="split">
+    <div class="lbox lbox-art"><div class="lbox-cap"><p class="mono">Queue for you</p><p>Lines, translation flags, disputes, science decisions</p></div>
+      {queuePicture}</div>
+    <div class="rcol calm-r">
+      <h1 class="calm-h">No lines are waiting for you.</h1><p class="calm-p">{reason}</p>
+      <p class="calm-s">{f.projects.length} {f.projects.length === 1 ? "collection is" : "collections are"} open for reading.</p>
+      {repair && <a href={f.signedOut ? publicLineUrl(collection, [...skip, ...offer.withheld], document) : lineUrl(collection, f.sitting, [...skip, ...offer.withheld], document)}>Try other lines</a>}
+      {!f.signedOut && queues.slice(1).map(([href, label, , key]) => (f.totals.values[key] ?? 0) > 0 && <a href={href}>{label}</a>)}
+      <div class="btns"><a class="btn btn-primary" href="/take-part#practice">Three practice lines</a><a class="btn btn-quiet" href="/take-part">Back to Take part</a></div>
+      {next && art && <article class="soon"><ArtDefs /><div class="soon-art"><svg viewBox={art.viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true">{raw(art.body)}</svg></div>
+        <div class="soon-b"><span class="stamp">{next.stamp}</span><h2>{next.title}</h2><p>{next.opener}</p>
+          {figure(next) && <p class="den">{figure(next)}</p>}</div></article>}
+    </div>
+  </div>, { f });
+}
+review.get("/", showLine);
+review.get("/line", showLine);
 
 review.post("/line", ...postGuards, async c => {
   const fields = await c.req.parseBody({ all: true });
@@ -532,11 +421,15 @@ review.get("/scan", async c => {
 review.get("/done", async c => {
   const f = await frame(c, "end", now());
   const documents = await finishedDocuments(c.env.DB, c.var.person!.id, f.sitting);
-  return settlePage(c, f, <div class="state-card stage"><h2>Session paused</h2><p>Thank you. Here is what this stretch did.</p>
-    <dl class="sum"><div><dt>Lines settled</dt><dd>{format(f.timing.count)}</dd></div><div><dt>Points</dt><dd>{format(f.timing.points)}</dd></div>
-      <div><dt>Median per line</dt><dd>{f.timing.median === null ? "–" : f.timing.median + " s"}</dd></div></dl>
-    {documents.length > 0 && <><h3 class="finished-heading">Documents this session helped finish</h3><ul class="fin">{documents.map(id => <li><span class="mono">{id}</span></li>)}</ul></>}
-    <p class="come-back">Come back tomorrow: <b class="mono">{format(f.totals.values.lines_waiting)}</b> are still waiting.</p>
-    <div class="btns"><a class="btn btn-primary" href={lineUrl(f.collection, f.sitting, [], f.document)}>Resume</a><a class="btn btn-quiet" href="/dashboard">Back to the dashboard</a></div>
-  </div>);
+  const { count, points, controls } = f.timing;
+  const chosen = controls.filter(control => control === "a" || control === "b").length;
+  return reviewPage(c, <div class="end" data-private>
+    <p class="eyebrow">This session</p>
+    <h1 class="big"><span class="mono">{format(count)}</span> settled <i>·</i> <span class="mono">{format(points)}</span> points</h1>
+    <p class="bars-k">{format(chosen)} {chosen === 1 ? "reading" : "readings"} chosen · {controls.filter(c => c === "text").length} written · {controls.filter(c => c === "illegible").length} can't read</p>
+    <div class="btns"><a class="btn btn-primary" href={lineUrl(f.collection, f.sitting, [], f.document)}>Next line</a>
+      <a class="btn btn-quiet" href="/take-part">Back to Take part</a></div>
+    <div class="end-docs"><h2>Documents this session helped finish</h2>
+      {documents.length ? <ul class="fin">{documents.map(id => <li><span class="mono">{id}</span></li>)}</ul> : <p>None yet.</p>}</div>
+  </div>, { f });
 });

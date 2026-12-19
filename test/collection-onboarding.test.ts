@@ -207,15 +207,20 @@ it("A guessed cutting lease and a closed Review scan are refused", async () => {
   }), { headers: { Cookie: cookie } }), env);
   expect((await reviewScan()).status).toBe(404);
   // Give the page an otherwise eligible open line, so only the collection's state refuses the scan.
-  const event = await db.prepare("SELECT min(id) AS id FROM events").first<number>("id");
+  const reading = (key: string) => db.prepare(`INSERT INTO events (at, kind, action, idem_key, ref)
+    VALUES (20, 'work', 'reading', ?, ?) RETURNING id`).bind(key, file + "/p001").first<number>("id");
+  const first = await reading("first"), second = await reading("second");
   await db.batch([
-    db.prepare("UPDATE units SET reading_a = ?1, reading_b = ?1 WHERE id = ?2").bind(event, file + "/p001"),
+    db.prepare("UPDATE units SET reading_a = ?1, reading_b = ?2 WHERE id = ?3").bind(first, second, file + "/p001"),
     db.prepare(`INSERT INTO lines (id, unit, status, opened_at, collection, comparison, third, a_start, a_end, b_start, b_end)
-      VALUES ('closed-line', ?, 'open', 0, ?, ?, ?, 0, 5, 0, 5)`).bind(file + "/p001", collection, event, event),
+      VALUES ('closed-line', ?, 'open', 0, ?, ?, ?, 0, 5, 0, 5)`).bind(file + "/p001", collection, first, second),
   ]);
   expect((await reviewScan()).status).toBe(404);
   await move("open");
   expect((await reviewScan()).status).toBe(200);
+  // Reusing the only reading in both slots must not unlock the scan.
+  await db.prepare("UPDATE units SET reading_b = reading_a WHERE id = ?").bind(file + "/p001").run();
+  expect((await reviewScan()).status).toBe(404);
   await noPoints();
 });
 

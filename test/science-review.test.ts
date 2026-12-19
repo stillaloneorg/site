@@ -150,8 +150,8 @@ it("R6 incomplete checks wait for independent checks", async () => {
 it("R7 missing science totals are a gap in the rail and header", async () => {
   await seed(); await db.exec("UPDATE totals SET data = json_remove(data, '$.science_people_waiting', '$.\"science_people:ships\"')");
   const p = await person(), html = await text(p.browser.get("/review/science"));
-  expect(html).toContain("<h2>Not available right now</h2>"); expect(html).toContain("Science decisions waiting");
-  expect(html).toMatch(/Science decisions <span class="n">—<\/span>/);
+  expect(html).toContain("<h1>Not available right now</h1>"); expect(html).toContain("Science decisions waiting");
+  expect(html).toMatch(/Science decisions <span class="n">–<\/span>/);
 });
 it("R7 old science totals retain counts with the five minute sentence", async () => {
   await seed(); await db.exec("UPDATE totals SET as_of = unixepoch() - 301");
@@ -179,7 +179,7 @@ it("C3 signal shows marked comparison known objects tests and guarded frame byte
   expect((await p.browser.get(url)).status).toBe(404);
   expect((await p.browser.get(url.replace("n=0", "n=-1"))).status).toBe(404);
 });
-it("F23 a closed item's thumbnail and frames follow D-6: the decider's receipt has none and the frame route refuses", async () => {
+it("The decider after the item closes", async () => {
   await seed(true); const p = await person(), url = "/review/science/frame?item=ships/entry-1&n=0";
   await p.bindings.SCANS.put("science/ships/" + "a".repeat(64), "frame bytes", { customMetadata: { sha256: "a".repeat(64) }, httpMetadata: { contentType: "image/png" } });
   expect(await text(p.browser.get(url))).toBe("frame bytes");
@@ -227,7 +227,7 @@ it("C7 script free POST redirects to receipt and same person repeat returns the 
   expect(before).toMatchObject([{ work: "science_decision", points: pointsPerUnit("science_decision") }]);
   expect(await fixtures.rows("SELECT state,final,lead FROM science_items")).toEqual([{ state: "closed", final: "weather", lead: 0 }]);
 });
-it("Two people decide at once C8 pays one and hides receipt and evidence from the other", async () => {
+it("Two people decide at once", async () => {
   await seed(); const a = await person("first_person"), b = await person("other_person");
   const responses = await Promise.all([a.browser.post(path, answer), b.browser.post(path, answer)]);
   const html = await Promise.all(responses.map(async (r, n) => r.status === 303 ? text([a,b][n].browser.get(redirect(r))) : r.text()));
@@ -235,7 +235,7 @@ it("Two people decide at once C8 pays one and hides receipt and evidence from th
   const loser = html.find(h => h.includes("Someone else has already decided this item."));
   expect(loser).toBeDefined(); noEvidence(loser!); expect(loser).not.toMatch(/SD-\d/);
   // V5: the item's header and label stay above the notice, as drawn.
-  expect(loser).toMatch(/class="tbar"[\s\S]*?Remark 1[\s\S]*?<h3>Entry decision<\/h3>[\s\S]*?class="rcat"><i aria-hidden="true"><\/i>The third agent could not tell<\/span>[\s\S]*?<div class="state-card"><h2>Someone else has already decided this item\.<\/h2>/);
+  expect(loser).toMatch(/class="fb"[\s\S]*?Remark 1[\s\S]*?<h1>Entry decision<\/h1>[\s\S]*?class="rcat"><i aria-hidden="true"><\/i>The third agent could not tell<\/span>[\s\S]*?<div class="state-card"><h2>Someone else has already decided this item\.<\/h2>/);
   expect(await fixtures.rows("SELECT work,points FROM ledger")).toEqual([{ work: "science_decision", points: 10 }]);
 });
 it("C9 unknown and closed stranger items are unavailable without evidence", async () => {
@@ -250,7 +250,7 @@ it("C10 published decider receipt closes form and links View published result", 
   const html = await text(p.browser.get(path)); expect(html).toContain("View published result");
   expect(html).toContain('href="/work/ships'); expect(html).not.toContain("Waiting for publication"); noEvidence(html);
 });
-it("Own agent's item GET frame and POST refuse A B C and removed agents", async () => {
+it("Own agent's item", async () => {
   await seed(true); const p = await person();
   for (const slot of ["a", "b", "c"]) for (const state of ["active", "removed"]) {
     await db.prepare("UPDATE agents SET owner = ?, state = ? WHERE id = ?").bind(p.person, state, "agent-" + slot).run();
@@ -272,7 +272,7 @@ it("Owner check is inside the write when C becomes owned after GET", async () =>
   const response = await app.request(origin + path, { method: "POST", headers: { Cookie: p.cookie, Origin: origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(answer) }, { ...p.bindings, DB: racing });
   expect(await response.text()).toContain("You cannot decide work by your own agents."); await noWrites();
 });
-it("Skip writes nothing leaves item available and offers another", async () => {
+it("Skip", async () => {
   await seed(false, 2); const p = await person();
   const next = redirect(await p.browser.post(path, { choice: "skip" })); expect(next).toContain("skip=entry-1");
   const html = await text(p.browser.get(next)); expect(html).toContain("/review/science/ships/entry-2");
@@ -312,15 +312,30 @@ it("Project account science decision has zero receipt points and no ledger", asy
   await p.browser.post(path, answer); expect(await text(p.browser.get(path))).toMatch(/SD-\d{4,}[^<]+ · 0 points/);
   expect(await fixtures.rows("SELECT * FROM ledger")).toEqual([]);
 });
-it("Fourth science tab pill and header appear on every Review page including unread totals", async () => {
-  await seed(); const p = await person();
+it("Science decisions in the queue menu", async () => {
+  await seed(false, 2);
+  const p = await person();
   for (const url of ["/review", "/review/flags", "/review/flag?lang=pt", "/review/line", "/review/done", "/review/science", path]) {
-    const html = await text(p.browser.get(url)); expect(html).toContain('href="/review/science"');
-    expect(html).toMatch(/Science decisions <span class="n">1<\/span>/); expect(html).toContain("Science decisions waiting");
-    expect(html).toContain('document.querySelector(\'.tabs [aria-current="page"]\')'); expect(html).toContain("scrollIntoView");
+    const html = await text(p.browser.get(url));
+    expect(html).toMatch(/href="\/review\/science"[^>]*>Science decisions <span class="n">2<\/span>/);
+    expect(html).not.toMatch(/<header|<footer|class="tabs"/);
+    if (url.startsWith("/review/science")) {
+      expect(html).toContain("SCIENCE DECISION");
+      expect(html).toContain("2 waiting");
+    }
   }
   await db.exec("UPDATE totals SET data = json_remove(data, '$.science_people_waiting')");
-  expect(await text(p.browser.get("/review"))).toMatch(/Science decisions <span class="n">—<\/span>/);
+  expect(await text(p.browser.get("/review"))).toContain('Science decisions <span class="n">–</span>');
+});
+
+it("Science POST requires a person and the same origin", async () => {
+  await seed();
+  const p = await person();
+  expect(await text(device(p.bindings).post(path, answer))).toContain("Sign in");
+  const denied = await app.request(origin + path, { method: "POST", headers: { Cookie: p.cookie, Origin: "https://elsewhere.example" },
+    body: new URLSearchParams(answer) }, p.bindings);
+  expect(denied.status).toBe(403);
+  await noWrites();
 });
 it("Science item is private with native keyboard form and no decision script", async () => {
   await seed(); const p = await person(), response = await p.browser.get(path), html = await response.text();

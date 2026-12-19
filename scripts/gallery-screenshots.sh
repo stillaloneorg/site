@@ -34,7 +34,7 @@ fi
 
 mkdir -p -- "$out"
 profile=$(mktemp -d)
-"$chrome" --headless=new --hide-scrollbars --no-first-run --remote-debugging-port=0 \
+"$chrome" --headless=new --use-mock-keychain --password-store=basic --hide-scrollbars --no-first-run --remote-debugging-port=0 \
   --user-data-dir="$profile" about:blank 2>/dev/null &
 chrome_pid=$!
 cleanup() {
