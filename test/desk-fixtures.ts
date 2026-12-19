@@ -43,6 +43,36 @@ export async function documentTotalsDiffer() {
   ];
 }
 
+// The two directions of docs/d1-size-and-cost.md's comparison of collection_counts with units, grouped by document
+// and then by collection; a row whose counts are all 0 counts as absent.
+const freshCollections = `WITH documents AS (
+  SELECT collection, document, count(*) FILTER (WHERE text_use <> 'held') AS pages, count(*) FILTER (WHERE text_use = 'held') AS held,
+    count(*) FILTER (WHERE text_use <> 'held' AND state <> 'not_started') AS read_once,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('read_twice', 'waiting', 'finished')) AS read_twice,
+    count(*) FILTER (WHERE text_use <> 'held' AND state = 'finished') AS finished,
+    count(*) FILTER (WHERE text_use <> 'held' AND settled_at IS NOT NULL) AS settled,
+    count(*) FILTER (WHERE text_use <> 'held' AND state IN ('not_started', 'read_once') AND scan_use <> 'none') AS unread,
+    count(*) FILTER (WHERE text_use <> 'held' AND scan_use = 'shown') AS shown
+  FROM units GROUP BY collection, document
+), fresh AS (
+  SELECT collection, sum(pages) AS pages, sum(held) AS held, sum(read_once) AS read_once, sum(read_twice) AS read_twice,
+    sum(settled) AS settled, sum(unread) AS unread, sum(shown) AS shown,
+    count(*) FILTER (WHERE pages > 0 AND held = 0 AND document NOT LIKE '%/d000') AS documents_known,
+    count(*) FILTER (WHERE pages > 0 AND held = 0 AND document NOT LIKE '%/d000' AND finished = pages) AS documents_finished,
+    coalesce(sum(pages) FILTER (WHERE pages > 0 AND held = 0 AND document NOT LIKE '%/d000' AND finished = pages), 0) AS pages_finished
+  FROM documents GROUP BY collection)`;
+const collectionColumns = "collection, pages, held, read_once, read_twice, settled, unread, shown, documents_known, documents_finished, pages_finished";
+
+export async function collectionCountsDiffer() {
+  return [
+    ...await rows(`${freshCollections} SELECT ${collectionColumns} FROM collection_counts
+      WHERE pages <> 0 OR held <> 0 OR read_once <> 0 OR read_twice <> 0 OR settled <> 0 OR unread <> 0 OR shown <> 0
+        OR documents_known <> 0 OR documents_finished <> 0 OR pages_finished <> 0
+      EXCEPT SELECT * FROM fresh`),
+    ...await rows(`${freshCollections} SELECT * FROM fresh EXCEPT SELECT ${collectionColumns} FROM collection_counts`),
+  ];
+}
+
 export async function counts() {
   const tables = ["events", "units", "lines", "people", "agents", "teams", "ledger", "job_runs", "totals"];
   return db.prepare("SELECT " + tables.map(table =>

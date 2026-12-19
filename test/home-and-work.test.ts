@@ -370,6 +370,20 @@ describe("counts", () => {
     expect((await collectionRow()).data.pages_translated).toBe(2);
   });
 
+  it("A new English round supersedes a ready round opened at the same time", async () => {
+    await project();
+    await addPage("one", { state: "read_twice", settled: 1 });
+    await addPage("two", { state: "read_twice", settled: 1 });
+    await addPage("held", { state: "read_twice", settled: 1, text: "held" });
+    await db.prepare(`INSERT INTO english (id, document, collection, opened_at, ready_at) VALUES
+      ('round-a', 'archive/file/d001', 'archive', 10, 20), ('round-b', 'archive/file/d001', 'archive', 10, NULL)`).run();
+    await writeCollectionTotals(db, at);
+    expect((await collectionRow()).data.pages_translated).toBe(0);
+    await db.exec("UPDATE english SET ready_at = 30 WHERE id = 'round-b'");
+    await writeCollectionTotals(db, at + 300);
+    expect((await collectionRow()).data.pages_translated).toBe(2);
+  });
+
   it("Text only collections count pages without inventing shown scans", async () => {
     await project();
     await addPage("linked", { scan: "holder_link" });
@@ -511,6 +525,137 @@ describe("counts", () => {
     expect((await collectionRow()).data.oldest).toEqual([
       { document: "archive/file/d003", pages: 1, read: "second", barred: ["claude"] },
     ]);
+  });
+
+  it("A hold affects a whole document and only one page of the inventory", async () => {
+    await project();
+    await addPage("one", { state: "finished", settled: 1 });
+    await addPage("two", { state: "finished", settled: 1 });
+    const both = async (when: number) => {
+      await publishTotals(db, when);
+      await writeCollectionTotals(db, when);
+      const { values } = await readTotals(db, ["pages_known", "documents_known", "documents_finished"]);
+      const { data } = await collectionRow();
+      return [values, { pages_known: data.pages_known, documents_known: data.documents_known,
+        documents_finished: data.documents_finished, pages_finished: data.pages_finished }];
+    };
+    await db.exec("UPDATE units SET text_use = 'held' WHERE id = 'two'");
+    expect(await both(fifth)).toEqual([{ pages_known: 1, documents_known: 0, documents_finished: 0 },
+      { pages_known: 1, documents_known: 0, documents_finished: 0, pages_finished: 0 }]);
+    await db.exec("UPDATE units SET text_use = 'publish' WHERE id = 'two'");
+    expect(await both(fifth + 300)).toEqual([{ pages_known: 2, documents_known: 1, documents_finished: 1 },
+      { pages_known: 2, documents_known: 1, documents_finished: 1, pages_finished: 2 }]);
+  });
+
+  it("Visibility changes without a page write", async () => {
+    await project("archive", "approved");
+    await addPage("unread");
+    const both = async (when: number) => {
+      await publishTotals(db, when);
+      await writeCollectionTotals(db, when);
+      const { values } = await readTotals(db, ["pages_known", "pages_unread"]);
+      const row = await db.prepare("SELECT data FROM collection_totals WHERE collection = 'archive'").first<string>("data");
+      return { values, oldest: row === null ? null : (JSON.parse(row) as CollectionCounts).oldest.length };
+    };
+    expect(await both(fifth)).toEqual({ values: { pages_known: 0, pages_unread: 0 }, oldest: null });
+    await db.exec("UPDATE projects SET state = 'open'");
+    expect(await both(fifth + 300)).toEqual({ values: { pages_known: 1, pages_unread: 1 }, oldest: 1 });
+    await db.exec("UPDATE projects SET state = 'paused'");
+    expect(await both(fifth + 600)).toEqual({ values: { pages_known: 1, pages_unread: 0 }, oldest: 0 });
+    await db.exec("UPDATE projects SET state = 'draft'");
+    expect(await both(fifth + 900)).toEqual({ values: { pages_known: 0, pages_unread: 0 }, oldest: null });
+  });
+
+  it("The earliest page breaks a tie between first reads", async () => {
+    await project();
+    await addPage("z", { document: "archive/file/d001", opened: 1 });
+    await addPage("a", { document: "archive/file/d001", opened: 2 });
+    await addPage("b", { document: "archive/file/d002", opened: 1 });
+    await writeCollectionTotals(db, at);
+    expect((await collectionRow()).data.oldest).toEqual([
+      { document: "archive/file/d002", pages: 1, read: "first", barred: [] },
+      { document: "archive/file/d001", pages: 2, read: "first", barred: [] },
+    ]);
+  });
+
+  it("Three pages of one document fill one of the three first reads", async () => {
+    await project();
+    await project("uncut");
+    await db.exec("UPDATE files SET cut_at = NULL WHERE collection = 'uncut'");
+    for (const [id, opened] of [["a1", 1], ["a2", 2], ["a3", 3]] as const) await addPage(id, { opened });
+    await addPage("uncut-first", { collection: "uncut", opened: 0 });
+    await addPage("no-link", { document: "archive/file/d002", scan: "holder_link", opened: 4 });
+    await db.exec("UPDATE units SET holder_url = NULL WHERE id = 'no-link'");
+    await addPage("linked", { document: "archive/file/d003", scan: "holder_link", opened: 5 });
+    await addPage("later-a", { document: "archive/file/d004", opened: 6 });
+    await addPage("a4", { opened: 7 });
+    await addPage("later-b", { document: "archive/file/d005", opened: 8 });
+    await writeCollectionTotals(db, at);
+    expect((await collectionRow()).data.oldest).toEqual([
+      { document: "archive/file/d001", pages: 4, read: "first", barred: [] },
+      { document: "archive/file/d003", pages: 1, read: "first", barred: [] },
+      { document: "archive/file/d004", pages: 1, read: "first", barred: [] },
+    ]);
+    expect((await collectionRow("uncut")).data.oldest).toEqual([]);
+  });
+
+  it("An expired lease makes first reads visible without a write", async () => {
+    await project();
+    for (let n = 1; n <= 4; n++) await addPage("page-" + n, { document: "archive/file/d00" + n, opened: n });
+    await crashTestDummy("owner");
+    await fooFighter("leaser", "owner");
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
+      VALUES ('live', 'leaser', 'archive', 'archive/file/d001', ?1 - 60, ?1 + 60, NULL, 'reading')`).bind(at).run();
+    const documents = async (when: number) => {
+      await writeCollectionTotals(db, when);
+      return (await collectionRow()).data.oldest.map(item => item.document);
+    };
+    expect(await documents(at + 59)).toEqual(["archive/file/d002", "archive/file/d003", "archive/file/d004"]);
+    expect(await documents(at + 60)).toEqual(["archive/file/d001", "archive/file/d002", "archive/file/d003"]);
+  });
+
+  it("A second read takes precedence over a first read of the same document", async () => {
+    await project();
+    await addPage("first", { opened: 1 });
+    await addPage("second", { family: "grok", opened: 5 });
+    await writeCollectionTotals(db, at);
+    expect((await collectionRow()).data.oldest).toEqual([
+      { document: "archive/file/d001", pages: 1, read: "second", barred: ["grok"] },
+    ]);
+  });
+
+  it("Adding later documents leaves the reads bounded", async () => {
+    await project();
+    const add = (from: number, to: number) => db.prepare(`WITH RECURSIVE n(d) AS (SELECT ?1 UNION ALL SELECT d + 1 FROM n WHERE d < ?2)
+      INSERT INTO units (id, collection, document, file, scan_use, text_use, state, opened_at, changed_at)
+      SELECT 'archive/file/d' || printf('%05d', d) || '/p001', 'archive', 'archive/file/d' || printf('%05d', d), 'archive/file',
+        'shown', 'publish', 'not_started', d, d FROM n`).bind(from, to - 1).run();
+    await add(1, 4);
+    const batch = vi.spyOn(db, "batch");
+    const read = async (run: () => Promise<unknown>) => {
+      batch.mockClear();
+      await run();
+      return (await batch.mock.results[0].value as D1Result[])[1].meta.rows_read;
+    };
+    // Warm rows, so both measured runs update the published rows.
+    await publishTotals(db, hour);
+    await writeCollectionTotals(db, hour);
+    const before = [await read(() => publishTotals(db, hour + 60)), await read(() => writeCollectionTotals(db, fifth))];
+    // A later key exists once a fourth document is added, so each index seek reads one more step to end its range.
+    await add(4, 5);
+    const fourth = [await read(() => publishTotals(db, hour + 120)), await read(() => writeCollectionTotals(db, fifth + 300))];
+    expect(fourth[0]).toBe(before[0]);
+    expect(fourth[1] - before[1]).toBeLessThanOrEqual(1);
+    await add(5, 10_004);
+    const after = [await read(() => publishTotals(db, hour + 180)), await read(() => writeCollectionTotals(db, fifth + 600))];
+    expect(after).toEqual(fourth);
+    expect((await collectionRow()).data).toMatchObject({ pages_known: 10_003, documents_known: 10_003, oldest: [
+      { document: "archive/file/d00001", pages: 1, read: "first", barred: [] },
+      { document: "archive/file/d00002", pages: 1, read: "first", barred: [] },
+      { document: "archive/file/d00003", pages: 1, read: "first", barred: [] },
+    ] });
+    // The hour's mean still recounts the pages.
+    expect(await read(() => publishTotals(db, hour + 3600))).toBeGreaterThan(before[0] + 10_000);
   });
 
   it("Hourly record", async () => {
