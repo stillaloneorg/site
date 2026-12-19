@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
-import type { AccountEnv } from "../accounts/session";
+import { shellUser, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { ComparedWording, DisputeChip, DisputeIcon, ReviewerEntry } from "./components";
 import { additions, answers, archiveLinks, kinds, passageRef, report, sourcePage, utc, type Claim } from "./read";
@@ -9,7 +9,7 @@ export async function disputePage(c: Context<AccountEnv>) {
   c.header("Cache-Control", "private, no-cache");
   const ref = c.req.param("ref") ?? "";
   const shell = (content: Parameters<typeof Shell>[0]["children"], status: 200 | 404 = 200) => c.html(html`<!DOCTYPE html>${
-    <Shell title={status === 404 ? "Report not found." : "Dispute " + ref} theme={cookieTheme(c)}>
+    <Shell title={status === 404 ? "Report not found." : "Dispute " + ref} theme={cookieTheme(c)} user={shellUser(c)}>
       <link rel="stylesheet" href="/assets/disputes/v1/disputes.css" /><div class="wrap dispute-public">{content}</div>
     </Shell>}`, status);
   try {
