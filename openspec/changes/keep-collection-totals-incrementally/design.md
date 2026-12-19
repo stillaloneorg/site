@@ -2,7 +2,7 @@
 
 ### Statement inventory before the change
 
-The [D1 report](../../../docs/d1-size-and-cost.md#document-totals-add-running-totals-pr-2) gives the three expensive reads for the two jobs, without a breakdown of batch overhead or individual CTEs. The figures below use its built-code measurements. The hourly read replaces an ordinary minute, including on a fifth minute. The first publication also takes that path.
+The [D1 report](../../../docs/d1-size-and-cost.md#document-totals-add-running-totals-pr-2) measured the three expensive reads after migration 0027 on 17 December 2026. The hourly read replaces an ordinary minute, including on a fifth minute. The first publication also takes that path.
 
 To check the smaller statements I ran the current SQL at `f7fb232` against SQLite 3.54.0 in memory on 2026-12-19. As in `scripts/measure/navigation.ts`, use all migrations, five open collections and a fixed clock. This reconstruction uses [the rehearsal's](../../../docs/launch-rehearsal.md#local-runs-of-c8s-10-requests-a-second-add-running-totals) 155,374 pages, 138,529 shown and awaiting a first read in 87,674 documents, the remainder uncut with no scan. Assume 1,055 uncut files among 11,855, one current hour, warm totals, no ledger activity, leases, lines or rounds. The earlier prototype used different cuts.
 
@@ -33,39 +33,51 @@ The two upserts include the following work.
 
 ## Goals / Non-Goals
 
-Remove both whole-document scans and the grouping of all first-read pages. Keep the same JSON, one consistent publication per job and today's freshness rules. The hourly mean alone costs 720 × (487,828 − 177,535) = 223,410,960 reads per month. Keeping it avoids six sets of sums and denominators and preserves the hourly test. A collection counter alone leaves most of the fifth-minute bill.
+Remove the two document scans and the grouping of the entire first-read queue. Keep the same JSON, publication times and project filters. Keep the hourly mean scan, which costs 720 × (487,828 − 177,535) = 223,410,960 reads per month on the seed. Second reads, lines and family exclusions stay live because eligibility changes with time and leases.
 
 ## Decisions
 
-### One contribution per document
+### Part A. Sum document contributions by collection
 
-Extend 0027 in a new migration. Keep `units` → `document_totals` → `collection_counts` in the same transaction. The last table has one primary key, `collection`. Triggers on document insert, update and delete add, apply the difference or subtract the contribution below. Skip unchanged contributions. A move between keys removes the old contribution and adds the new one. A cursor would miss holds and recuts. Trigger writes count in `meta.changes`. Never check it on writes to `units` or `ledger`.
+Keep `units` → `document_totals` → `collection_counts` in one transaction. Leave 0027's unit triggers alone. Key the new table by collection. On `document_totals`, add the contribution after insert, subtract it after delete and apply the difference on `AFTER UPDATE OF pages, held, read_once, read_twice, finished, settled, unread, shown` only. A recut or key correction already changes the old and new document counts through 0027. Never check `meta.changes` on writes to `units` or `ledger`.
 
-- Sum `pages`, `held`, `read_once`, `read_twice`, `settled`, `unread` and `shown`. Derive pages to read as pages less read twice. Only `unread` requires a scan other than `none` among the two measures of remaining work.
-- A document contributes one known if it has pages, no hold and no `/d000` suffix. If also `finished = pages`, add one finished document and **all** its pages to pages finished. A transient empty row in 0027 contributes nothing. Drop an empty collection row when pages plus held reaches zero.
-- Apply the current project predicates in the publishing statements. The minute excludes draft and approved, and counts unread only for open collections. The fifth minute still deletes obsolete snapshots and upserts open and paused rows together. For a missing count check the collection prefix in `document_totals` before publishing an empty collection. A missing sum for existing documents must fail the batch.
-- For `pages_translated`, start with `english`, select the newest round per document by descending `opened_at, id`, then test readiness. Look up that document's non-held pages by key. This trades a probe for every document for a pass over English rounds. No triggers on translation writes.
+- Sum `pages`, `held`, `read_once`, `read_twice`, `settled`, `unread` and `shown`. Pages to read are pages less read twice. Only `unread` requires a scan other than `none` among the two measures of remaining work.
+- Count one known document when `pages > 0`, `held = 0` and the id does not end in `/d000`. If also `finished = pages`, count one finished document and all its pages as finished. A transient empty document contributes nothing.
+- The minute excludes draft and approved projects and counts unread only for open collections. The fifth minute still publishes open and paused collections together. Keep the `LEFT JOIN` and `coalesce(…, 0)` in `src/home/counts.ts`. An absent sum and an all-zero row give the same counts. The comparison below detects drift outside the publication path.
+- For `pages_translated`, start with `english`, select the newest round per document by descending `opened_at, id`, then test readiness. Look up that document's non-held pages by key. A pending newer round supersedes a ready one.
 
-### Take three first reads before merging
+### Part B. Stop at the third distinct first-read document
 
-Extend the existing unit triggers to keep the count, minimum `opened_at` and minimum `id` of readable `not_started` pages on each document. Use `readable` from `src/desk/leases.ts`, including the holder URL check. Cover changes to both keys, state, permissions, URL, opening time and page id. Maintain the minima independently. On removal of a minimum, look up the remaining eligible pages of that document through `units_document`. No candidates means two null minima.
+For each open collection with at most 174 lines waiting for people, use three nested `LIMIT 1` probes in the fifth-minute statement. Follow `units_first_read(collection, opened_at, id)` (0005), as the desk does in `src/desk/leases.ts`. No new column, trigger or index is needed for Part B.
 
-Index `(collection, first_at, first_id)` where `first_pages > 0`. For each open collection under the first-read brake (at most 174 lines waiting for people), walk that index in order. Check the candidate's file is cut via its first page, skip live leases at the tick and documents in `second_documents`, then stop at three. A document belongs to one file. Apply the brake before walking. Merge those three with eligible second reads in the same order and take three. A fourth first read already has three predecessors. Limiting pages instead can return three pages of one document.
-
-Keep the entire second queue for family totals and the distinct barred families in menu order. Expiry and the 24-hour boundary can change an answer without a write. Keeping queue eligibility in triggers would need a clock.
+1. Seek the earliest eligible page in `(opened_at, id)` order. Use the index predicate (`not_started`, publishable text, scan other than `none`) and check readability including the holder URL, a cut file, no live lease at the tick and no entry in `second_documents`.
+2. Resume after each winning page's key and exclude the documents already picked. Stop at three distinct documents or exhaustion. Three pages can belong to one document.
+3. Count eligible first-read pages for only those documents via `units_document`, including each winning page. Merge with second reads and take the oldest three. A fourth first read already has three predecessors. Keep the full second queue for family totals and the barred families in menu order.
 
 ## Risks / Trade-offs
 
+First reads now break ties with the id of the earliest eligible page, replacing the document's independent `min(id)` across all eligible pages. This can change which three items Take part displays (`src/home/take-part.tsx`, line 196). Desk assignment and second-read ordering stay unchanged.
+
+The cost grows with each skipped page. We estimate that a permanently skipped prefix of 100,000 pages adds roughly 0.9 billion reads per month at one index visit per page × 8,640 runs. Eligibility lookups can add more. We accept this cost to avoid maintaining per-document queue state.
+
 ### Read model
 
-Let `r = pages / 155374`. The [proposal](proposal.md) scales today's measured mix as `r × (42480 × 177535 + 720 × 487828 + 8640 × 887433)`. After the change budget `43200 × 3000 + 720 × 310293 × r + 8640 × 5000` rows. Divide by a billion and charge $1 for each billion above 25, prorated.
+The measured seed gives (42,480 × 177,535 + 720 × 487,828 + 8,640 × 887,433) ≈ 15.56 billion reads per 30 days. At the same mix, that reaches 25 billion near 250,000 pages and about 100 billion at one million.
 
-- **Planning assumptions, pending local D1 verification.** About two reads per document at 87,674 cut documents leave 2,187 of the minute's 177,535 even before removing uncut documents. Round up to 3,000 including five collection rows. Allow 1,000 reads per collection on the fifth minute for joins and three early candidates with no skips. Test both budgets on the same seed before deployment.
-- **Busy queues.** Every extra 10,000 reads per minute adds 0.432 billion a month. Every extra 10,000 per fifth minute adds 0.0864 billion. Many skipped candidates, open lines, second reads or English rounds can dominate. Carrying the entire measured C8 increment of 2.88 billion unchanged gives 4.49 billion at a million real pages **plus** C8. Scaling that increment with the audit instead gives 20.15 billion. Neither is a ceiling.
-- **Write cost.** With one insert and five changes, 0027 makes about 11 document contributions per page. Budget about 11 extra collection writes per page before empty-row cleanup, plus index maintenance. At one million pages processed in a month those 11 million writes alone cost $0 with the full 50 million included or $11 with it exhausted. Inventory alone implies no monthly ingestion. [D1 prices](https://developers.cloudflare.com/d1/platform/pricing/#billing-metrics), read 2026-12-19, add $1 per million excess writes and $0.75 per GB-month above 5 GB. Measure index writes and bytes, trigger reads and repeated minimum removal on large cuts before rollout.
+All figures below are **estimates to measure** for the two main publication statements at one million pages, five collections, little active work and a short skipped prefix.
+
+| Work | Reads in 30 days | Billions |
+| --- | ---: | ---: |
+| Minute base, including hourly ticks | 3,000 × 43,200 | 0.13 |
+| Hourly mean increment, retained | (487,828 − 177,535) × (1,000,000 / 155,374) × 720 | 1.44 |
+| Fifth minute | 10,000–20,000 × 8,640 | 0.09–0.17 |
+
+The sum is 1.654–1.740 billion. Rounding each end up to the next tenth gives a planning estimate of **1.7–1.8 billion reads per month ($0)** for both parts. If only Part A ships, grouping all first reads still costs roughly 39–40 billion reads per month, bringing the fallback to **about 41 billion ($16)**. Both assume the full [Workers Paid D1 allowance](https://developers.cloudflare.com/d1/platform/pricing/#billing-metrics) of 25 billion reads, then $0.001 per million. Busy second queues, open lines and English rounds can increase either estimate.
+
+Each changed document contribution also writes a collection row. With one insert and five changes per page, 0027 can produce about 11 such writes per page processed. Measure the added reads and writes on the seed.
 
 ## Migration Plan
 
-1. On staging and then production, apply the migration as one D1 batch before deploying the reader. Fill the extended document rows from grouped units and the collection sums from those rows. Install triggers in that transaction, avoiding double addition during the fill. Both tables are derived and omitted from export. Restoring units repopulates both.
-2. Run two single-statement checks per level, each with a fresh CTE. Compare every key and field of the extended documents against 0027's fresh grouping plus the first-read fields. Compare collections against the contributions above grouped from **fresh units by document**, independently of stored documents. Run `stored EXCEPT fresh` and `fresh EXCEPT stored`. Require no rows, including no extra all-zero rows.
-3. On a mismatch keep or restore the old Worker. Rebuild both levels from units in one atomic D1 batch. Delete the documents with collection triggers active, clear any residual sums, then insert fresh documents once so the triggers refill the sums. Never run the delete and fill separately or reuse the old fill without the new fields. Repeat both comparisons and compare both publications at the same tick before switching readers. A failed batch rolls back. Check deployed reads in D1 Insights.
+1. In one batch, create `collection_counts`, `DELETE` its contents, then use plain `INSERT … SELECT` grouped from `document_totals`. Install the collection triggers in that batch. Leave the existing document rows intact.
+2. Before switching readers, run the two-way comparison once per environment, staging then production, as for 0027. Group fresh units by document and then by collection. Check every key and count with `stored EXCEPT fresh` and `fresh EXCEPT stored`. Ignore only rows with every count zero. Any difference indicates drift.
+3. On drift, keep the old reader and rebuild in one atomic batch. Delete document rows, clear residual collection sums, then insert fresh document counts from units once. The installed triggers refill the collection sums. For the fill and every rebuild use **plain INSERT after DELETE**, never `INSERT OR REPLACE` as in 0027 line 64. Without `recursive_triggers`, an implicit replacement delete skips the delete trigger and the insert can double-count the contribution. Both tables stay out of the nightly export. Restoring units fills both.

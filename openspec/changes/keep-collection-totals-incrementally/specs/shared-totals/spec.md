@@ -25,22 +25,22 @@ The database SHALL keep page and document sums by collection from the running do
 - **AND** neither publication includes the collection while draft or approved
 
 #### Scenario: A measured zero and a failed read
-- **GIVEN** an empty open collection and one with documents
-- **WHEN** the jobs succeed
-- **THEN** the empty collection has measured zero counts
-- **WHEN** a required sum is missing for existing documents or its query fails
-- **THEN** the affected publication fails without replacing the last successful snapshot
+- **GIVEN** an open collection with no running count row
+- **WHEN** the collection figures run successfully
+- **THEN** the collection has zero page and document counts
+- **WHEN** a publication query fails
+- **THEN** the last successful snapshot remains intact
 - **AND** a failed read of a published snapshot yields a gap
 
-### Requirement: Collection figures visit first reads in document order
+### Requirement: Collection figures select first reads by earliest page
 
-The database SHALL keep the count of readable `not_started` pages and the independent minima of opening time and page id by document as pages change. The fifth-minute publication SHALL take at most three eligible first-read documents per open collection in that order before merging with second reads for the oldest three. It SHALL retain the cut, readability, live lease, first-read backlog and second-read precedence rules. Family counts SHALL cover all eligible second reads.
+For each open collection under the first-read brake, the fifth-minute publication SHALL visit eligible first-read pages in `(opened_at, id)` order until it finds three distinct documents or exhausts the queue. It SHALL order each document by its earliest eligible page and count all eligible first-read pages for just those documents before merging with second reads for the oldest three. It SHALL retain the cut, readability, live lease and second-read precedence rules. Family counts SHALL cover all eligible second reads.
 
-#### Scenario: The earliest page and smallest id differ
-- **GIVEN** a document with readable first pages `z` opened at 1 and `a` at 2, and another with page `b` opened at 1
+#### Scenario: The earliest page breaks a tie
+- **GIVEN** one document with eligible pages `z` opened at 1 and `a` at 2, and another with eligible page `b` opened at 1
 - **WHEN** the collection figures run
-- **THEN** the first document sorts first with two pages
-- **AND** after page `a` loses its only holder link and becomes unreadable, the other document sorts first
+- **THEN** the document with page `b` sorts first because `b` precedes `z` at time 1
+- **AND** the document with pages `z` and `a` appears once with two pages
 
 #### Scenario: An expired lease makes work visible without a write
 - **GIVEN** four otherwise eligible first reads in order and a live lease on the first
@@ -70,10 +70,10 @@ The fifth-minute publication SHALL count non-held pages of current documents who
 
 ### Requirement: Running counts can be checked and rebuilt
 
-Operators SHALL be able to compare both levels against fresh counts from units in both directions and rebuild them in one atomic batch. The nightly export SHALL omit the derived counts. Restoring units SHALL reproduce them.
+Operators SHALL be able to compare collection sums against fresh counts from units in both directions and rebuild both levels in one atomic batch. The fill and any rebuild SHALL use plain `INSERT` after `DELETE`, never `INSERT OR REPLACE`. The nightly export SHALL omit the derived counts. Restoring units SHALL reproduce them.
 
-#### Scenario: Extra and missing rows are detectable
-- **GIVEN** an extra all-zero row and a missing row
+#### Scenario: Extra and missing contributions are detectable
+- **GIVEN** an extra nonzero collection row, a missing sum for a populated collection and an all-zero row for an empty collection
 - **WHEN** the operator compares both directions
-- **THEN** each difference is reported
-- **AND** after an atomic rebuild both directions at both levels return no rows
+- **THEN** the comparison reports the extra nonzero row and the missing sum
+- **AND** the all-zero row is equivalent to an absent row for the empty collection
