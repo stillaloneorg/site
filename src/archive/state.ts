@@ -105,24 +105,34 @@ export async function documentState(db: D1Database, document: string): Promise<D
 export const publishedSql = `EXISTS (SELECT 1 FROM events e WHERE e.kind = 'finished'
   AND e.idem_key = 'publication:' || d.document || ':1')`;
 
-export async function fileDocuments(db: D1Database, file: string) {
+const documentsPerPage = 50;
+
+export async function fileDocuments(db: D1Database, file: string, page = 1) {
+  const offset = (page - 1) * documentsPerPage;
+  if (!Number.isSafeInteger(offset) || offset < 0) return undefined;
   try {
+    // Count before LIMIT. Held rows keep their place, while d000 only distinguishes an uncut file from an empty one.
     // Publication predicates mirror publicationState: existing E6/publications win,
     // then readiness (open, cut, fully settled, English ready), then English pending.
     const rows = await db.prepare(`WITH documents AS (
         SELECT u.document, u.file, ${aggregate} FROM units u WHERE u.file = ?1 GROUP BY u.document
+      ), listed AS (
+        SELECT *, count(*) OVER () AS total FROM documents WHERE document <> ?1 || '/d000'
+        ORDER BY document LIMIT ?2 OFFSET ?3
       ) SELECT d.*, f.cut_at, p.state AS project_state, p.kind AS project_kind, p.data ->> '$.language' AS language,
+        CASE WHEN d.document IS NULL THEN EXISTS (SELECT 1 FROM documents) END AS uncut,
         r.state AS publication, c.state AS copy_state,
         ${publishedSql} AS published,
         (SELECT count(*) FROM english e WHERE e.document = d.document) AS english_rounds,
         (SELECT count(*) FROM english e WHERE e.document = d.document AND e.ready_at IS NOT NULL) AS english_ready
-      FROM files f JOIN projects p ON p.id = f.collection LEFT JOIN documents d ON d.file = f.id
+      FROM files f JOIN projects p ON p.id = f.collection LEFT JOIN listed d ON d.file = f.id
       LEFT JOIN publications r ON r.document = d.document AND r.revision = 1
       LEFT JOIN copies c ON c.document = d.document AND c.revision = 1
-      WHERE f.id = ?1 ORDER BY d.document`).bind(file).all<DeskRow & { published: number }>();
-    if (!rows.results.length) return undefined;
-    const current = rows.results.filter(row => row.document);
-    const documents = current.filter(row => !row.document.endsWith("/d000")).map(row => {
+      WHERE f.id = ?1 ORDER BY d.document`).bind(file, documentsPerPage, offset)
+      .all<DeskRow & { published: number; total: number | null; uncut: number | null }>();
+    const first = rows.results[0];
+    if (!first || (page > 1 && !first.document)) return undefined;
+    const documents = rows.results.filter(row => row.document).map(row => {
       let publication: string | null = null;
       if (row.published) publication = "published";
       else if (["opening", "open"].includes(row.publication ?? "")) publication = "publishing";
@@ -134,6 +144,6 @@ export async function fileDocuments(db: D1Database, file: string) {
       }
       return stateOf(row.document, row, publication);
     });
-    return { cutAt: rows.results[0].cut_at, uncut: current.length > 0 && documents.length === 0, documents };
+    return { cutAt: first.cut_at, uncut: !!first.uncut, documents, page, last: Math.ceil((first.total ?? 0) / documentsPerPage) };
   } catch { return null; }
 }

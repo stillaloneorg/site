@@ -118,6 +118,7 @@ function Files({ project, result, page, dir }: {
 }
 
 function Documents({ result, file, project }: { result: Awaited<ReturnType<typeof fileDocuments>>; file: string; project: Project }) {
+  const address = (n: number) => path(file) + (n === 1 ? "" : "?page=" + n);
   return <section aria-labelledby="flH"><h2 id="flH">Documents in {file.slice(project.id.length + 1)}</h2>
     <div class="ft-wrap"><table class="ft"><thead><tr>{["Document", "Pages", "State"].map(label => <th scope="col">{label}</th>)}</tr></thead><tbody>
       {!result ? <tr><td colspan={3}>— Document list unavailable.</td></tr> : result.uncut ?
@@ -129,11 +130,23 @@ function Documents({ result, file, project }: { result: Awaited<ReturnType<typeo
               {row.chip && <span class="state-b">{row.chip}</span>}{row.message && row.message !== row.chip && <span class="sub">{row.message}</span>}
             </td></tr>)}
         </>}
-    </tbody></table></div><p class="cp-foot-note"><a href={path(project.id)}>Back to collection</a></p>
+    </tbody></table></div>
+    {result && result.last > 1 && <nav class="file-paging" aria-label="Document pages">
+      {result.page > 1 && <a href={address(result.page - 1)} rel="prev">Previous</a>}
+      <span>Page {result.page} of {result.last}</span>
+      {result.page < result.last && <a href={address(result.page + 1)} rel="next">Next</a>}
+    </nav>}
+    <p class="cp-foot-note"><a href={path(project.id)}>Back to collection</a></p>
   </section>;
 }
 
-async function collectionPage(c: Context<AccountEnv>, project: Project, file?: string, documents?: Awaited<ReturnType<typeof fileDocuments>>) {
+async function collectionPage(c: Context<AccountEnv>, project: Project, file?: string) {
+  const pages = c.req.queries("page") ?? [];
+  const written = pages[0] ?? "1";
+  const requested = Number(written);
+  if (file && (!/^[1-9]\d*$/.test(written) || pages.length > 1)) return archiveNotFound(c);
+  const documents = file ? await fileDocuments(c.env.DB, file, requested) : null;
+  if (documents === undefined) return archiveNotFound(c);
   const data = JSON.parse(project.data) as { title: string; holder: string; language: string; holder_units?: string };
   const primary = primaryOf(project.id);
   const country = project.id.split("-")[0];
@@ -143,7 +156,6 @@ async function collectionPage(c: Context<AccountEnv>, project: Project, file?: s
   const tier = tiers.find(([, pages]) => pages);
   const size = tier?.[1]?.as_written || data.holder_units;
   const totals = await readProgress(c.env.DB, project.id);
-  const requested = Number(c.req.query("page") ?? 1);
   const page = Number.isSafeInteger(requested) && requested > 0 && requested <= Math.floor(Number.MAX_SAFE_INTEGER / 8) ? requested : 1;
   const dir = c.req.query("dir") === "desc" ? "desc" : "asc";
   const files = file ? null : await filesPage(c.env.DB, project.id, page, dir);
@@ -238,8 +250,7 @@ export async function archiveFile(c: Context<AccountEnv>) {
   const project = await archiveProject(c.env.DB, c.req.param("project") ?? "");
   if (!project) return archiveNotFound(c);
   const file = project.id + "/" + c.req.param("file");
-  const documents = await fileDocuments(c.env.DB, file);
-  return documents === undefined ? archiveNotFound(c) : collectionPage(c, project, file, documents);
+  return collectionPage(c, project, file);
 }
 
 export async function archiveLine(c: Context<AccountEnv>) {
