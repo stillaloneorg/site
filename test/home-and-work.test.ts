@@ -2888,6 +2888,13 @@ const preparedTitles = ["Solar images", "Ships’ logbooks", "Martian sky"];
 describe("Take part", () => {
   homeHooks();
 
+  it("How a reading is checked links to the checking section of Docs", async () => {
+    await homeCollection("us-bluebook", { title: "Project Blue Book", language: "en" });
+    const { html } = await getTakePart();
+    const links = await homeElements(html, "#documents .drow-links a");
+    expect(links.find(link => link.text === "How a reading is checked")?.attrs.href).toBe("/docs#checking");
+  });
+
   it("Take part without scripts", async () => {
     await homeCollection("br-an", { title: "Brazil records", language: "pt", opened: at - 120 });
     await homeCollection("us-bluebook", { title: "Project Blue Book", language: "en", opened: at - 60 });
