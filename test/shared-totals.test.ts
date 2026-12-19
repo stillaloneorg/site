@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { runJob } from "../src/desk/jobs";
 import { publishTotals, readTotals } from "../src/desk/totals";
-import { db, documentTotalsDiffer, page, rows, thirdChecked, waiting } from "./desk-fixtures";
+import { collectionCountsDiffer, db, documentTotalsDiffer, page, rows, thirdChecked, waiting } from "./desk-fixtures";
+import { writeCollectionTotals } from "../src/home/counts";
 
 it("Two readers at the same moment get the same values and as_of", async () => {
   const { a, b } = await waiting(["l1"]);
@@ -54,27 +55,99 @@ it("A page moves through its states", async () => {
   for (const step of steps) {
     await db.exec(step);
     expect(await documentTotalsDiffer()).toEqual([]);
+  expect(await collectionCountsDiffer()).toEqual([]);
+    expect(await collectionCountsDiffer()).toEqual([]);
   }
   // A hold and a release by the registry, then a recut back into the uncut document.
   await list().bind("archive/f/p001", 1, "held").run();
   expect(await documentTotalsDiffer()).toEqual([]);
+  expect(await collectionCountsDiffer()).toEqual([]);
   expect(await counts()).toEqual([{ ...zero, document: "archive/f/d001", pages: 1, held: 1, read_once: 1, read_twice: 1, finished: 1 }]);
   await list().bind("archive/f/p001", 1, "publish").run();
   expect(await documentTotalsDiffer()).toEqual([]);
+  expect(await collectionCountsDiffer()).toEqual([]);
   await db.exec("UPDATE units SET document = 'archive/f/d000', state = 'not_started', settled_at = NULL");
   expect(await documentTotalsDiffer()).toEqual([]);
+  expect(await collectionCountsDiffer()).toEqual([]);
   expect(await counts()).toEqual([{ ...zero, document: "archive/f/d000", pages: 2, unread: 1, shown: 1 }]);
 });
 
 it("A failed write changes no count", async () => {
   await page("p1");
   const before = await rows("SELECT * FROM document_totals");
+  const collections = await rows("SELECT * FROM collection_counts");
   await expect(db.batch([
     db.prepare("UPDATE units SET state = 'read_once' WHERE id = 'p1'"),
     db.prepare("INSERT INTO units (id) VALUES ('broken')"),
   ])).rejects.toThrow(/NOT NULL/);
   expect(await rows("SELECT * FROM document_totals")).toEqual(before);
+  expect(await rows("SELECT * FROM collection_counts")).toEqual(collections);
   expect(await documentTotalsDiffer()).toEqual([]);
+  expect(await collectionCountsDiffer()).toEqual([]);
+});
+
+it("Collection counts follow cuts, recuts and moves between collections", async () => {
+  const unit = db.prepare(`INSERT INTO units (id, collection, document, file, scan_use, state, opened_at, changed_at)
+    VALUES (?, 'archive', 'archive/f/d000', 'archive/f', 'shown', 'not_started', 0, 0)`);
+  await db.batch(["p1", "p2", "p3"].map(id => unit.bind(id)));
+  const steps = [
+    // A cut from d000, a recut that moves the last page out of d002, and a correction into another collection.
+    "UPDATE units SET document = 'archive/f/d001' WHERE id IN ('p1', 'p2')",
+    "UPDATE units SET document = 'archive/f/d002' WHERE id = 'p3'",
+    "UPDATE units SET state = 'finished' WHERE id = 'p3'",
+    "UPDATE units SET document = 'archive/f/d001' WHERE id = 'p3'",
+    "UPDATE units SET state = 'finished' WHERE document = 'archive/f/d001'",
+    "UPDATE units SET collection = 'other', document = 'other/f/d001' WHERE id = 'p2'",
+    "UPDATE units SET text_use = 'held' WHERE id = 'p1'",
+    "UPDATE units SET text_use = 'publish', document = 'archive/f/d000' WHERE id = 'p1'",
+  ];
+  for (const step of steps) {
+    await db.exec(step);
+    expect(await documentTotalsDiffer()).toEqual([]);
+    expect(await collectionCountsDiffer()).toEqual([]);
+  }
+  expect(await rows(`SELECT collection, pages, documents_known, documents_finished, pages_finished
+    FROM collection_counts ORDER BY collection`)).toEqual([
+    { collection: "archive", pages: 2, documents_known: 1, documents_finished: 1, pages_finished: 1 },
+    { collection: "other", pages: 1, documents_known: 1, documents_finished: 1, pages_finished: 1 },
+  ]);
+});
+
+it("The comparison finds extra and missing collection counts, and the rebuild restores both levels", async () => {
+  await page("p1");
+  await page("p2");
+  await db.exec("UPDATE units SET collection = 'second', document = 'second/f/d001' WHERE id = 'p2'");
+  await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at) VALUES
+    ('archive', 'collection', 'open', '{}', 'sample', 0), ('second', 'collection', 'open', '{}', 'sample', 0),
+    ('empty', 'collection', 'open', '{}', 'sample', 0)`).run();
+  await publishTotals(db, 60);
+  await writeCollectionTotals(db, 300);
+  const published = await rows("SELECT data FROM totals UNION ALL SELECT data FROM (SELECT data FROM collection_totals ORDER BY collection)");
+  // An extra nonzero row, a missing sum for a populated collection, and an all-zero row for an empty one.
+  await db.exec("INSERT INTO collection_counts VALUES ('ghost', 1, 0, 0, 0, 0, 0, 0, 1, 0, 0)");
+  await db.exec("DELETE FROM collection_counts WHERE collection = 'second'");
+  await db.exec("INSERT INTO collection_counts VALUES ('empty', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)");
+  expect((await collectionCountsDiffer()).map(row => row.collection).sort()).toEqual(["ghost", "second"]);
+  // The rebuild of docs/d1-size-and-cost.md, one atomic batch; the triggers refill the collection sums.
+  await db.batch([
+    db.prepare("DELETE FROM document_totals"),
+    db.prepare("DELETE FROM collection_counts"),
+    db.prepare(`INSERT INTO document_totals (collection, document, pages, held, read_once, read_twice, finished, settled, unread, shown)
+      SELECT collection, document, count(*) FILTER (WHERE text_use <> 'held'), count(*) FILTER (WHERE text_use = 'held'),
+        count(*) FILTER (WHERE text_use <> 'held' AND state <> 'not_started'),
+        count(*) FILTER (WHERE text_use <> 'held' AND state IN ('read_twice', 'waiting', 'finished')),
+        count(*) FILTER (WHERE text_use <> 'held' AND state = 'finished'),
+        count(*) FILTER (WHERE text_use <> 'held' AND settled_at IS NOT NULL),
+        count(*) FILTER (WHERE text_use <> 'held' AND state IN ('not_started', 'read_once') AND scan_use <> 'none'),
+        count(*) FILTER (WHERE text_use <> 'held' AND scan_use = 'shown')
+      FROM units GROUP BY collection, document`),
+  ]);
+  expect(await documentTotalsDiffer()).toEqual([]);
+  expect(await collectionCountsDiffer()).toEqual([]);
+  await publishTotals(db, 60);
+  await writeCollectionTotals(db, 300);
+  expect(await rows("SELECT data FROM totals UNION ALL SELECT data FROM (SELECT data FROM collection_totals ORDER BY collection)"))
+    .toEqual(published);
 });
 
 it("A finished document is counted from its pages", async () => {
