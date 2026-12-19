@@ -185,7 +185,7 @@ it("One scroll without scripts", async () => {
   const scripts = (await localResources(html, url)).filter(r => r.tag === "script");
   expect(scripts).toHaveLength(2);
   expect(scripts.every(s => !s.attrs.src)).toBe(true);
-  expect(JSON.parse(scripts.find(s => s.attrs.type === "application/ld+json")!.text)).toMatchObject({ "@type": "WebPage", name: "Progress", url });
+  expect(JSON.parse(scripts.find(s => s.attrs.type === "application/ld+json")!.html.replace(/^<script[^>]*>|<\/script>$/g, ""))).toMatchObject({ "@type": "WebPage", name: "Progress", url });
 });
 
 async function collection(env: Env, id: string, title: string, counts: number[], age = 0, paused = false) {
@@ -205,6 +205,8 @@ it("The wall carries no per-page nodes", async () => {
   expect(pageText(svg)).toMatch(/Blue Book.*128,730.*40 read twice/);
   expect(pageText(svg)).toMatch(/FBI.*1,616/);
   expect(svg).toContain("scale(8)");
+  // Both complete runs, including the last published page, must also appear in the enlargement.
+  expect(svg.match(/url\(#stage-4\)/g)).toHaveLength(2);
 });
 
 it("Stages are disjoint and sum to the measured pages", async () => {
@@ -325,7 +327,7 @@ it("Progress and Benchmark draw the same chart", async () => {
   expect(chart).toBe(await fragment(await getPage(env, "/benchmark"), "#index"));
   expect(await elements(chart, "svg.wide, svg.narrow")).toHaveLength(2);
   expect(progress.match(/id="benchmark-logo"/g)).toHaveLength(1);
-  expect(chart.match(/href="#benchmark-logo"/g)).toHaveLength(2);
+  expect(await elements(chart, 'use[href="#benchmark-logo"]')).toHaveLength(2);
   expect(chart).toContain('href="/benchmark/chart/index.svg"');
   expect(progress).toContain('href="/benchmark">Full agent benchmark');
   expect(progress).not.toContain("benchmark.css");
@@ -348,3 +350,10 @@ async function redirects(from: string, to: string) {
 it("An old bookmark", () => redirects("/analytics?view=work", path));
 it("A shared board link keeps its scope", () => redirects("/rankings?period=all&view=teams&utm=x", "/progress?view=teams&period=all#people"));
 it("A finder keeps only its board parameters", () => redirects("/rankings?find=%40reader&collection=dk&x=3", "/progress?collection=dk&find=%40reader#people"));
+
+it("Progress keeps the chart and the boards within its stylesheet budget", () => {
+  const sheets = import.meta.glob<string>("../public/assets/progress/v1/progress.css", {
+    query: "?raw", import: "default", eager: true,
+  });
+  expect(new TextEncoder().encode(sheets["../public/assets/progress/v1/progress.css"]).length).toBeLessThanOrEqual(20_000);
+});

@@ -23,7 +23,7 @@ const fifth = hour + 5 * 60;
 const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
 type CollectionCounts = {
-  pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number;
+  pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number; pages_finished: number;
   pages_to_read: number; pages_translated: number; lines_open: number; lines_waiting: number; pages_scan_shown: number;
   documents_known: number; documents_finished: number;
   second_by_family: Record<Family, number>;
@@ -33,7 +33,7 @@ let serial = 0;
 
 function zeroCounts(): CollectionCounts {
   return {
-    pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0,
+    pages_known: 0, pages_read_once: 0, pages_read_twice: 0, pages_settled: 0, pages_finished: 0,
     pages_to_read: 0, pages_translated: 0, lines_open: 0, lines_waiting: 0, pages_scan_shown: 0,
     documents_known: 0, documents_finished: 0,
     second_by_family: { claude: 0, gpt: 0, gemini: 0, grok: 0, muse: 0, other: 0 }, oldest: [],
