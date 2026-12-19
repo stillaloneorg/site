@@ -82,7 +82,11 @@ export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask
     stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", jpeg)]);
 }
 
-// The pages `--render` takes: two images, a JPEG 2000 or a JBIG2 image, or no image (born-digital drawing), on 144 x 288 pt.
+// An inline stencil of `width` x `height` samples, all painting the fill colour, placed by the matrix.
+export const inlineMask = (width: number, height: number, matrix: string) =>
+  `q ${matrix} cm BI /IM true /W ${width} /H ${height} /BPC 1 ID ${"\x00".repeat(Math.ceil(width / 8) * height)} EI Q `;
+// The pages `--render` takes: two images, a JPEG 2000 or a JBIG2 image, no image (born-digital drawing), or the JPEG
+// under tiny inline stencils (a 1×1 box and a 4×4 square, as on FAA's and DIA's pages), on 144 x 288 pt.
 // The JBIG2 stream is a page information segment and an all-white MMR generic region, the stencil's G4 rows.
 function jbig2() {
   const segment = (number: number, type: number, data: Buffer) => {
@@ -97,7 +101,8 @@ function jbig2() {
   for (let i = 0; i < bits.length; i++) if (bits[i] === "1") g4[i >> 3] |= 128 >> (i & 7);
   return Buffer.concat([segment(0, 48, page), segment(1, 39, Buffer.concat([region, g4]))]);
 }
-export function renderPdf(kind: "multiple" | "jpx" | "jbig2" | "none") {
+export function renderPdf(kind: "multiple" | "jpx" | "jbig2" | "none" | "tiny") {
+  if (kind === "tiny") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q 0 g " + inlineMask(1, 1, "40 0 0 10 20 30") + inlineMask(4, 4, "40 0 0 40 60 120"));
   if (kind === "multiple") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q " + white("72 0 0 72 36 108"));
   if (kind === "none") return stencilPdf("0 g 10 10 50 50 re f 2 w 0 0 m 144 288 l S");
   const image = kind === "jpx" ? stream("/Type /XObject /Subtype /Image /Width 16 /Height 12 /Filter /JPXDecode", grayJp2)

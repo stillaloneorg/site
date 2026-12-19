@@ -254,8 +254,10 @@ function poppler(command: string, args: string[]) {
 }
 type Stencil = { width: number; height: number; fill: boolean; render: string[] };
 // With --render, a page refused for one of these reasons is stored as the whole page rendered (decision 419).
-type Reason = "multiple-images" | "jpx-jbig2" | "no-image";
-const reasons: Reason[] = ["multiple-images", "jpx-jbig2", "no-image"];
+type Reason = "multiple-images" | "jpx-jbig2" | "no-image" | "tiny-stencil";
+const reasons: Reason[] = ["multiple-images", "jpx-jbig2", "no-image", "tiny-stencil"];
+// The largest stencil --render draws over a page's image: 16 samples hold no legible mark, and FAA's and DIA's are at most that.
+const tinyStencil = 16;
 type PageScan = { name: string } | Stencil | { reason: Reason; note: string };
 // Poppler's version, read once, goes into the dry run's report, each rendered page's list comment and a refusal.
 let rendererVersion: string | undefined;
@@ -282,8 +284,11 @@ function inspectImages(pdf: string, render: boolean): (PageScan | LoaderError)[]
   });
 }
 function inspectPage(page: number, rows: string[][], size: [number, number] | undefined, render: boolean): PageScan {
-  // A stencil the rule above did not take stays refused with today's message, with or without --render (decision 360).
-  const renderable = render && !rows.some(columns => columns[2] === "stencil");
+  // A stencil the rule above did not take stays refused with today's message, with or without --render (decision 360),
+  // unless --render is given and every stencil on the page has at most 16 samples (decision 419).
+  const stencils = rows.filter(columns => columns[2] === "stencil");
+  const tiny = render && stencils.length > 0 && stencils.every(columns => Number(columns[3]) * Number(columns[4]) <= tinyStencil);
+  const renderable = render && (!stencils.length || tiny);
   const refuse = (reason: Reason, note: string, message: string): PageScan => renderable ? { reason, note } : fail(message);
   // Extent in points along the image's own axes; a quarter turn shows as the swapped pairing.
   const extent = (columns: string[]) => [Number(columns[3]) / Number(columns.at(-4)) * 72, Number(columns[4]) / Number(columns.at(-3)) * 72];
@@ -302,7 +307,7 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
     }
   }
   let image: { name: string; object: string } | undefined;
-  for (const columns of rows) {
+  for (const columns of tiny ? rows.filter(columns => columns[2] !== "stencil") : rows) {
     const [, number, type, width, height, , , , encoding] = columns;
     // A second placement of the same embedded stream is caught by the render check.
     const object = columns.slice(10, 12).join(" ");
@@ -315,6 +320,8 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
     image = { name: `p-${number.padStart(3, "0")}.${encoding === "jpeg" ? "jpg" : "png"}`, object };
   }
   if (!image) return refuse("no-image", "no embedded image", `page ${page}: missing embedded image`);
+  // Extracting the image alone would drop what the tiny stencils paint over it, so the page is drawn whole.
+  if (tiny) return { reason: "tiny-stencil", note: `tiny stencils of at most ${tinyStencil} samples` };
   return { name: image.name };
 }
 function visibleDrawing(svg: string, stencil?: Stencil) {
