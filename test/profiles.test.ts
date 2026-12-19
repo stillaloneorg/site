@@ -1272,6 +1272,5 @@ it("Profile links point at Progress", async () => {
   for (const file of cardFiles) expect(await (await profileGet("/@alice/" + file)).text()).toContain("See on Progress");
   const editor = await (await profileGet("/account", environment, cookie)).text();
   expect(editor).toContain("Your handle still appears on Progress");
-  // The old menu and footer stay until part E.
-  for (const html of [profile, editor]) expect(html.match(/<main[\s\S]*?<\/main>/)?.[0]).not.toMatch(/Rankings|\/rankings/);
+  for (const html of [profile, editor]) expect(html).not.toMatch(/Rankings|\/rankings/);
 });

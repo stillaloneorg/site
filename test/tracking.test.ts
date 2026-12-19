@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
+import { fooFighter } from "./desk-fixtures";
+import * as settle from "../src/desk/settle";
 import { app } from "../src/index";
 import { eligiblePath, measurement } from "../src/tracking/consent";
 import { countingDb, device, hidden, origin, pendingForm, redirect, sendLink, signedInPerson, testEnv } from "./helpers/sign-in";
@@ -883,20 +885,34 @@ describe("row 33: tracking and consent", () => {
     }
   });
 
-  it("The signed-in header's points and account menu are masked from recordings", async () => {
+  it("Personal figures are masked from recordings", async ({ onTestFinished }) => {
     const env = trackingEnv();
-    const { cookie } = await signedInPerson(env, { handle: "masked_one" });
-    for (const path of ["/roadmap", "/progress", "/dashboard"]) {
+    const { person, cookie } = await signedInPerson(env, { handle: "masked_one" });
+    await fooFighter("masked-agent", person);
+    const lines = vi.spyOn(settle, "personLines").mockResolvedValue({ own: 2, by: { a: 73 } });
+    onTestFinished(() => { lines.mockRestore(); });
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO events (at, kind, action, idem_key, person) VALUES (unixepoch(), 'work', 'reading', 'masked', ?)").bind(person),
+      env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+        SELECT id, id, person, 'reading', 'archive', 'page', 48210, strftime('%Y-%m','now'), unixepoch(), 'counted'
+        FROM events WHERE idem_key = 'masked'`),
+    ]);
+    for (const path of ["/take-part", "/roadmap", "/progress", "/dashboard"]) {
       const html = await (await app.request(origin + path, { headers: { Cookie: cookie + "; " + grantedBoth } }, env)).text();
+      await expectLoader(html, path, "G-TEST123", "clarity-test");
       const marked: string[] = [];
-      await new HTMLRewriter().on("header .pts, header details.me, header .me-line", { element(el) {
-        marked.push(el.tagName + ":" + el.hasAttribute("data-private"));
+      await new HTMLRewriter().on("header .for-you, header details.me, header .me-id, header .me-line, main .status.mono", { element(el) {
+        marked.push(el.getAttribute("class") + ":" + el.hasAttribute("data-private"));
       } }).transform(new Response(html)).text();
-      expect(marked, path).toEqual(["span:true", "details:true", "div:true"]);
-      const header = (html.match(/<header[\s\S]*?<\/header>/) ?? [""])[0];
+      const common = ["me:true", "me-id:true", "me-line:true"];
+      expect(marked, path).toEqual(path === "/take-part" ? ["for-you:true", ...common, "status mono:true"] : common);
+      expect(html).toContain("48,210");
       const masked = await new HTMLRewriter().on("[data-private]", { element(el) { el.remove(); } })
-        .transform(new Response(header)).text();
-      expect(masked, path).not.toMatch(/masked_one| pts</);
+        .transform(new Response(html)).text();
+      const header = masked.match(/<header[\s\S]*?<\/header>/)?.[0];
+      expect(header, path).toBeDefined();
+      expect(header, path).not.toMatch(/masked_one|48,210|\b73\b| pts</);
+      expect(masked, path).not.toContain('class="status mono"');
     }
   });
 
