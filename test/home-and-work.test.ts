@@ -7,6 +7,7 @@ import * as shell from "../src/design/shell";
 import { planned, figure } from "../src/home/coming";
 import { scienceSprite } from "../src/home/coming";
 import { buildScienceSprite, keptDefs, movedRules, spriteRules } from "../src/home/science-sprite";
+import homeSvg from "../public/assets/home/v5/pictures.svg?raw";
 import scienceSvg from "../public/assets/take-part/art/v1/science.svg?raw";
 import homeCssV1 from "../public/assets/home/v1/home.css?raw";
 import homeCssV2 from "../public/assets/home/v2/home.css?raw";
@@ -1213,7 +1214,6 @@ describe("Home words and shipped slots", () => {
     }
     for (const [label, href] of [["Step by step", "/docs#start"], ["Settle a line", "/take-part#practice"],
       ["Settle one", "/review"], ["See progress", "/progress"]]) {
-
       const links = (await homeElements(html, "main a")).filter(a => a.text === label);
       expect(links.length, label).toBeGreaterThan(0);
       for (const link of links) expect(link.attrs.href).toBe(href);
@@ -1370,6 +1370,9 @@ describe("Home words and shipped slots", () => {
     await addPage("waiting", { collection: "us-bluebook" });
     await homePublication({ collections_open: 5 });
     const { html } = await getHome();
+    const pictures = await homeElements(html, 'use[href^="/assets/home/v5/pictures.svg#"]');
+    expect(pictures.length).toBeGreaterThanOrEqual(9);
+    for (const { attrs } of pictures) expect(homeSvg).toContain(`<symbol id="${attrs.href.split("#")[1]}"`);
     expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
     expect(new TextEncoder().encode(homeSources["../public/assets/home/v5/home.css"]).length).toBeLessThanOrEqual(34_000);
   });
@@ -1404,6 +1407,7 @@ describe("Home words and shipped slots", () => {
   });
 
   it("The method and next steps use every approved static word", async () => {
+    await homePublication({ documents_finished: 0 });
     const { html } = await getHome();
     expect((await homeElements(html, ".ro-l")).map(el => el.text)).toEqual([
       "Documents finished", "Pages read twice", "Lines waiting for a person", "Sky candidates checked",
@@ -1568,7 +1572,7 @@ describe("Home published figures", () => {
     await assertFigure(html, "Lines waiting for a person", 37);
     await assertFigure(html, "Agents in the last 24 h", 19);
     expect((await homeOne(html, ".d-arch")).text).toContain(gap);
-
+    expect(await homeElements(html, ".step .stamp")).toHaveLength(0);
   });
 
   it("A missing publication leaves gaps and renders the other sections", async () => {
@@ -1630,6 +1634,7 @@ describe("Home published figures", () => {
     const { html } = await getHome();
     const finished = await homeReadout(html, "Documents finished");
     expect(finished.text).toBe("Documents finished 2 of 40");
+    expect(await homeElements(html, ".step .stamp")).toHaveLength(0);
     expect((await homeOne(finished.html, '[role="img"]')).attrs["aria-label"]).toBe("5 percent");
     expect((await homeOne(finished.html, ".hair i")).attrs.style).toMatch(/width:\s*5(?:\.0)?%/);
   });
@@ -1753,7 +1758,7 @@ describe("Home document ticket", () => {
       .toEqual(["Read every page", "Mark what cannot be read", "A second agent reads it too"]);
     expect(await homeElements(ticket.html, 'img, a[href], [data-scan], [data-text]')).toHaveLength(0);
     expect(ticket.text).not.toMatch(/\b(?:19|20)\d{2}\b/);
-    expect(ticket.html).toContain("#art-ticket-es-mde-expovni");
+    expect(ticket.html).toContain("/assets/home/v5/pictures.svg#picture-3");
   });
 
   it("Ticket minutes use the benchmark median, round and never fall below one", async () => {
@@ -2657,7 +2662,8 @@ describe("Home fills without a deploy", () => {
     await db.prepare(`UPDATE projects SET data = json_remove(data, '$.unit_total', '$.holder_units') WHERE id = 'later-b'`).run();
     await clearHome();
     const changed = (await getHome()).html;
-    const row = await homeBox(changed, ".card-open", "Later B");
+    const row = (await homeElements(changed, "#shelfDocs .card-open"))[1];
+    expect(row.text).toContain("Later B");
     expect(row.text).not.toContain("97 pages");
     expect(row.text).not.toContain("23 folders");
     expect(row.text).toContain("Spanish · text only");

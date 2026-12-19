@@ -61,6 +61,7 @@ const emptyDb = { prepare: (sql: string) => statement(sql), batch: async (list: 
 
 const ga = "G-PRACTICE00", clarity = "practice00";
 let server: Server, origin = "";
+let clearHomeKept: () => void;
 let scienceArt: Record<string, { viewBox: string; body: string }> = {}, scienceSprite = "";
 const served: string[] = [];
 const types: Record<string, string> = { ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
@@ -73,6 +74,7 @@ before(async () => {
   let app: { fetch: (request: Request, env: object, context: object) => Promise<Response> };
   try {
     app = (await vite.ssrLoadModule("/src/index.tsx")).default;
+    ({ clearHomeKept } = await vite.ssrLoadModule("/src/home/page.tsx"));
     ({ scienceArt } = await vite.ssrLoadModule("/src/home/coming-art.ts"));
     ({ scienceSprite } = await vite.ssrLoadModule("/src/home/coming.ts"));
   } finally { await vite.close(); }
@@ -80,6 +82,7 @@ before(async () => {
   server = createServer(async (request, response) => {
     served.push(request.method + " " + request.url);
     const path = new URL(request.url!, origin).pathname;
+    if (path === "/favicon.ico") { response.writeHead(204).end(); return; }
     if (path.startsWith("/assets/")) {
       const file = normalize(join(root, "public", path));
       if (!file.startsWith(join(root, "public", "assets")) || !existsSync(file)) { response.writeHead(404).end(); return; }
@@ -451,6 +454,8 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
 
 // Home uses the same real Worker, local assets and isolated Chrome as Take part.
 test("Home signed out keeps the queue in the first screen", async () => {
+  // Take part may still be keeping its empty ticket for this D1 binding.
+  clearHomeKept();
   const document = "us-bluebook/file/d001";
   rows = sql => {
     if (sql.includes("FROM sessions s JOIN people p")) return [{ id: "reader", handle: "reader", last_seen: Date.now() / 1000, points: 34 }];
@@ -467,6 +472,7 @@ test("Home signed out keeps the queue in the first screen", async () => {
         const layout = await page.evaluate(`(() => {
           const box = selector => {
             const el = document.querySelector(selector);
+            if (!el) throw new Error("Missing " + selector);
             const { top, bottom, height } = el.getBoundingClientRect();
             return { selector, top, bottom, height, visible: el.checkVisibility({ visibilityProperty: true }) };
           };
@@ -476,7 +482,7 @@ test("Home signed out keeps the queue in the first screen", async () => {
         assert.equal(layout.width, width);
         for (const box of layout.boxes) assert.ok(box.visible && box.height > 0 && box.top >= 0 && box.bottom <= layout.height,
           JSON.stringify({ width, signedIn, box }));
-        assert.equal(await page.evaluate('document.querySelectorAll("main .pts").length'), 0);
+        assert.ok(await page.evaluate('[...document.querySelectorAll(".pts")].every(el => el.checkVisibility())'));
         await page.devtools("Runtime.evaluate", { expression: 'document.querySelector("#skySlot").scrollIntoView({block:"nearest",inline:"end",behavior:"instant"})' });
         assert.ok(await page.evaluate('document.querySelector("#skySlot").getBoundingClientRect().right <= innerWidth'));
         assert.equal(await page.evaluate(`(() => {
@@ -485,6 +491,10 @@ test("Home signed out keeps the queue in the first screen", async () => {
           range.dispatchEvent(new Event("input"));
           return getComputedStyle(range.closest(".ba")).getPropertyValue("--pos").trim();
         })()`), "75%");
+        if (signedIn && width === 390) {
+          await page.devtools("Emulation.setDeviceMetricsOverride", { width: 820, height: 900, deviceScaleFactor: 1, mobile: false });
+          assert.ok(await page.evaluate('[...document.querySelectorAll(".pts")].every(el => el.checkVisibility())'));
+        }
       }, "/");
     }
   } finally { rows = () => []; }
