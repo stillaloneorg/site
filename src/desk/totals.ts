@@ -10,7 +10,7 @@ const closures = `(SELECT json_object('disputes_last', count(*), ${outcomes.map(
   FROM (SELECT d.outcome FROM disputes d INDEXED BY disputes_closed
     WHERE d.state = 'closed' AND ${disputeVisible} ORDER BY d.closed_at DESC, d.id DESC LIMIT 50))`;
 
-// The page and document counts share one pass over document_totals (migration 0027); waits come from the
+// The page and document counts sum one row per collection of collection_counts (migration 0029); waits come from the
 // read_once pages, and the mean wait is recounted over units on the first minute of each hour: SQLite fills `means` only when
 // a CASE takes it, so other minutes do not read it. Each scalar subquery runs once.
 const notDraft = "collection NOT IN (SELECT id FROM projects WHERE state IN ('draft', 'approved'))";
@@ -21,8 +21,8 @@ const counts = {
   disputes_waiting: `(SELECT count(*) FROM disputes d INDEXED BY disputes_open WHERE d.state = 'open'
     AND d.third IS NOT NULL AND d.vote_3 IS NULL AND ${disputeVisible})`,
   agents_24h: "(SELECT count(*) FROM agents WHERE state <> 'removed' AND last_call >= ?1 - 86400)",
-  // A document with a held page leaves the count, as it leaves documents_finished (row 16 D-4).
-  documents_known: "count(*) FILTER (WHERE held = 0 AND document NOT LIKE '%/d000')",
+  // A document with a held page leaves the count, as it leaves documents_finished (row 16 D-4; migration 0029).
+  documents_known: "coalesce(sum(documents_known), 0)",
   collections_open: "(SELECT count(*) FROM projects WHERE kind = 'collection' AND state = 'open')",
   science_open: "(SELECT count(*) FROM projects WHERE kind <> 'collection' AND state = 'open')",
   pages_known: "coalesce(sum(pages), 0)",
@@ -44,7 +44,7 @@ const counts = {
   flags_oldest_wait: `(SELECT max(0, ?1 - min(f.opened_at)) FROM flags f JOIN english e ON e.id = f.round WHERE f.status = 'open' AND f.third IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM units u WHERE u.document = e.document AND u.text_use = 'held'))`,
   // The publication job marks a document's pages finished in the same batch as its finished event.
-  documents_finished: "count(*) FILTER (WHERE held = 0 AND finished = pages AND document NOT LIKE '%/d000')",
+  documents_finished: "coalesce(sum(documents_finished), 0)",
   volunteers: `(SELECT count(*) FROM people AS p WHERE EXISTS
     (SELECT 1 FROM ledger WHERE person = p.id AND status IN ('counted', 'released')))`,
   project_readers_last_seen: `(SELECT max(a.last_call) FROM people AS p
@@ -109,7 +109,7 @@ export async function publishTotals(db: D1Database, at: number) {
       SELECT 1, ?1, json_patch(json_patch(json_patch(json_patch(json_object(${fields}), ${closures}),
         (SELECT json_group_object('lines_waiting:' || collection, waiting) FROM line_counts)),
         (SELECT json_group_object('lines_third_check:' || collection, third_check) FROM line_counts)), ${science})
-      FROM document_totals WHERE ${notDraft}
+      FROM collection_counts WHERE ${notDraft}
       ON CONFLICT(id) DO UPDATE SET as_of = excluded.as_of, data = excluded.data
       RETURNING data`).bind(at),
   ]);
