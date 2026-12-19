@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import data from "../src/benchmark/data.json";
-import archiveCases from "../src/archive/cases.json";
 import { catalogue } from "../src/archive/catalogue";
 import archiveProjects from "../src/archive/projects.json";
 import { csvField, type Row } from "../src/benchmark/page";
@@ -94,7 +93,7 @@ describe("Site discoverability", () => {
   });
 
   // Mutation: src/discovery/indexing.ts indexing drops the staging header or replaces it with noindex alone.
-  it("Staging keeps noindex and nofollow on pages and missing routes", async () => {
+  it("Staging stays out of search", async () => {
     for (const path of ["/", "/about", "/missing-discovery-page", "/robots.txt"]) {
       const response = await app.request(origin + path, undefined, testEnv());
       expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex, nofollow");
@@ -687,8 +686,8 @@ describe("Sightings pages and their incoming links", () => {
     for (const heading of [...country, ...shownCase].filter(el => ["Filters", "Documents"].includes(el.text))) expect(heading.attrs.class).toBe("sr-only");
   });
 
-  // Mutation: browsePage renders without an exact row lookup or sightingsHub invents chips for missing rows.
-  it("Missing and differently spelled browse addresses are the site 404 and have no hub chip", async () => {
+  // Mutation: browsePage renders without an exact row lookup or Archive invents filters for missing rows.
+  it("Missing and differently spelled browse addresses are the site 404 and have no filter", async () => {
     await page("/sightings", { kind: "hub", value: "" });
     await page();
     for (const path of [statePath, "/sightings/year/1952", "/cases/missing", "/sightings/place/US", "/sightings/place/%75s"]) {
@@ -696,7 +695,7 @@ describe("Sightings pages and their incoming links", () => {
       expect(response.status, path).toBe(404);
       expect(await response.text()).toContain("Page not found");
     }
-    expect(await links(await body("/sightings"), ".sg-chips a")).toEqual([countryPath]);
+    expect(await links(await body("/archive"), '#filters a[href*="place="]')).toEqual(["/archive?place=us"]);
   });
 
   // Mutation: browsePage keeps page=1 in canonical, drops page=2, or reads another page's stored list.
@@ -816,14 +815,14 @@ describe("Sightings pages and their incoming links", () => {
     expect((await elements(html, 'a.rk[aria-current="true"] .n'))[0].text).toBe("1");
   });
 
-  // Mutation: browsePage accepts unknown or multiple filters or allows a filter on a case page or the hub.
-  it("Unknown repeated and combined filters and all case and hub filters return 404", async () => {
+  // Mutation: browsePage accepts unknown or multiple filters or allows a filter on a case page.
+  it("Unknown repeated and combined filters and all case filters return 404", async () => {
     await page(countryPath, { facets: { decade: { "1950s": 1 }, conclusion: { unidentified: 1 } } });
     await page("/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" });
     for (const query of ["decade=1940s", "decade=1950s&conclusion=unidentified", "decade=1950s&decade=1950s", "place=zz"]) {
       expect((await get(countryPath + "?" + query)).status).toBe(404);
     }
-    for (const field of ["decade", "conclusion", "place"]) for (const path of ["/cases/levelland-1957", "/sightings"]) {
+    for (const field of ["decade", "conclusion", "place"]) for (const path of ["/cases/levelland-1957"]) {
       expect((await get(path + "?" + field + "=1950s")).status).toBe(404);
     }
     const html = await body("/cases/levelland-1957");
@@ -864,14 +863,14 @@ describe("Sightings pages and their incoming links", () => {
   // Mutation: title/scope/headerLine changes any approved title, breadcrumb, range, percentage or meta-description form.
   it("Every page kind has the approved title header crumbs and description", async () => {
     const cases: [string, PageOptions, string, string, string[]][] = [
-      [countryPath, {}, "UFO sighting records in United States", "in United States", ["Sightings", "United States"]],
-      [statePath, { kind: "state", value: "nm" }, "UFO sighting records in New Mexico, United States", "in New Mexico, United States", ["Sightings", "United States", "New Mexico"]],
-      ["/sightings/year/1952", { kind: "year", value: "1952" }, "UFO sighting records from 1952", "from 1952", ["Sightings", "1950s", "1952"]],
-      ["/sightings/decade/1950s", { kind: "decade", value: "1950s" }, "UFO sighting records from the 1950s", "from the 1950s", ["Sightings", "1950s"]],
-      ["/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" }, "Levelland (1957): UFO sighting records", "in the Levelland (1957) case", ["Sightings", "Levelland (1957)"]],
+      [countryPath, {}, "UFO sighting records in United States", "in United States", ["Archive", "United States"]],
+      [statePath, { kind: "state", value: "nm" }, "UFO sighting records in New Mexico, United States", "in New Mexico, United States", ["Archive", "United States", "New Mexico"]],
+      ["/sightings/year/1952", { kind: "year", value: "1952" }, "UFO sighting records from 1952", "from 1952", ["Archive", "1950s", "1952"]],
+      ["/sightings/decade/1950s", { kind: "decade", value: "1950s" }, "UFO sighting records from the 1950s", "from the 1950s", ["Archive", "1950s"]],
+      ["/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" }, "Levelland (1957): UFO sighting records", "in the Levelland (1957) case", ["Archive", "Levelland (1957)"]],
     ];
     for (const [value, tail] of [["unidentified", "left unidentified"], ["astronomical", "explained as astronomical objects"], ["aircraft", "explained as aircraft"], ["balloon", "explained as balloons"], ["other_explained", "with other explanations"], ["insufficient_data", "closed for insufficient data"], ["open", "still open"]]) {
-      cases.push(["/sightings/conclusion/" + value.replaceAll("_", "-"), { kind: "conclusion", value }, "UFO sighting records " + tail, tail, ["Sightings", tail[0].toUpperCase() + tail.slice(1)]]);
+      cases.push(["/sightings/conclusion/" + value.replaceAll("_", "-"), { kind: "conclusion", value }, "UFO sighting records " + tail, tail, ["Archive", tail[0].toUpperCase() + tail.slice(1)]]);
     }
     for (const [path, options, title, scope, crumbs] of cases) {
       await page(path, { ...options, documents: 1204, first: 1947, last: 1969, unidentified: 470, places: ["New Mexico", "Texas"] });
@@ -914,72 +913,72 @@ describe("Sightings pages and their incoming links", () => {
     expect(json.mainEntity.itemListElement.map((item: { url: string }) => item.url)).toEqual((await links(html, ".rs-card h3 a")).map(path => origin + path));
     expect(json.breadcrumb.itemListElement.map((item: { name: string }) => item.name)).toEqual((await elements(html, ".crumbs a, .crumbs [aria-current]")).map(el => el.text));
     expect(json.breadcrumb.itemListElement.at(-1)).not.toHaveProperty("item");
-    expect(json.breadcrumb.itemListElement.slice(0, -1).map((item: { item: string }) => item.item)).toEqual([origin + "/sightings", origin + countryPath]);
+    expect(json.breadcrumb.itemListElement.slice(0, -1).map((item: { item: string }) => item.item)).toEqual([origin + "/archive", origin + countryPath]);
     await db.prepare("UPDATE copies SET summary_reported_at = ?, summary = ? WHERE document = ?").bind(null, "", document).run();
     expect(await elements(await body(statePath), ".sg-sum")).toHaveLength(0);
     await db.prepare("UPDATE copies SET summary = ? WHERE document = ?").bind("A reported light.", document).run();
     expect((await elements(await body(statePath), ".sg-sum"))[0].text).toBe("A reported light.");
   });
 
-  // Mutation: sightingsHub changes category sorting, invents a missing chip, drops the undetermined line, or builds JSON-LD from a different list.
-  it("The hub shows existing categories in the approved order with sorted chips and matching structured data", async () => {
-    await page("/sightings", { kind: "hub", value: "", undetermined: 1 });
-    for (const [path, options] of [
-      [countryPath, { documents: 4 }], ["/sightings/place/br", { value: "br", documents: 4 }], ["/sightings/place/ca", { value: "ca", documents: 8 }],
-      [statePath, { kind: "state", value: "nm" }], [countryPath + "/az", { kind: "state", value: "az" }],
-      ["/sightings/decade/1960s", { kind: "decade", value: "1960s" }], ["/sightings/decade/1950s", { kind: "decade", value: "1950s" }],
-      ["/sightings/year/1957", { kind: "year", value: "1957" }], ["/sightings/year/1952", { kind: "year", value: "1952" }],
-      ["/sightings/conclusion/open", { kind: "conclusion", value: "open" }], ["/sightings/conclusion/aircraft", { kind: "conclusion", value: "aircraft" }],
-      ["/cases/socorro-1964", { kind: "case", value: "Socorro (1964)" }], ["/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" }],
-    ] as [string, PageOptions][]) await page(path, options);
-    const html = await body("/sightings");
-    expect((await elements(html, ".rr h2")).map(el => el.text)).toEqual(["By place", "By year", "By conclusion", "By named case"]);
-    expect(await links(html, ".sg-first > .sg-chips a")).toEqual(["/sightings/place/ca", "/sightings/place/br", countryPath]);
-    expect(await links(html, ".sg-sub .sg-chips a")).toEqual([countryPath + "/az", statePath]);
-    expect(await links(html, ".sg-wall h3 a")).toEqual(["/sightings/decade/1950s", "/sightings/decade/1960s"]);
-    expect(await links(html, ".sg-wall li a")).toEqual(["/sightings/year/1952", "/sightings/year/1957"]);
-    expect(await links(html, 'section[aria-labelledby="hConc"] li a')).toEqual(["/sightings/conclusion/aircraft", "/sightings/conclusion/open"]);
-    expect(await links(html, ".sg-last li a")).toEqual(["/cases/levelland-1957", "/cases/socorro-1964"]);
-    expect((await elements(html, ".sg-none"))[0].text).toBe("Location undetermined: 1 document");
-    const json = structured(html);
-    expect(json.name).toBe((await elements(html, "h1"))[0].text);
-    expect(json.description).toBe((await elements(html, "p.lead"))[0].text);
-    const shown = await elements(html, ".sg-chips a, .sg-wall a");
-    expect(json.mainEntity.itemListElement.map((item: { url: string }) => item.url)).toEqual(shown.map(el => origin + el.attrs.href));
-    expect(json.mainEntity.itemListElement.map((item: { name: string }) => item.name)).toEqual(shown.map(el => el.text.trim().replace(/\s+[\d,]+$/, "")));
-    expect((await elements(html, 'link[rel="canonical"]'))[0].attrs.href).toBe(origin + "/sightings");
+  it("A noindex page in production", async () => {
+    expect((await onSite("/status")).headers.get("X-Robots-Tag")).toBe("noindex");
   });
 
-  // Mutation: sightingsHub treats a missing hub as 404, emits JSON-LD/empty sections, or removes its production noindex.
-  it("The empty hub keeps its approved words and menu link without categories or structured data", async () => {
-    const response = await onSite("/sightings"), html = await response.text();
+  it("A document page in production", async () => {
+    const response = await onSite("/archive/" + await copy(1));
     expect(response.status).toBe(200);
-    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
-    expect((await elements(html, "h1"))[0].text).toBe("UFO sighting records by place, year and conclusion");
-    expect((await elements(html, ".pg .lead"))[0].text).toBe("Where and when the sightings in published documents happened. Counts are of documents: three memos on one event count three.");
-    expect((await elements(html, ".sg-uap"))[0].text).toBe("The files say UFO, and so do most searches. Governments now say UAP, unidentified anomalous phenomena; so does the rest of this site.");
-    expect(html).toContain("No documents finished yet.");
-    expect(await elements(html, '.archive-page .rr, script[type="application/ld+json"]')).toHaveLength(0);
-    expect(await links(html, '.nav a[aria-current="page"], .menu-panel a[aria-current="page"]')).toEqual(["/sightings", "/sightings"]);
+    expect(response.headers.get("X-Robots-Tag")).toBeNull();
   });
 
-  // Mutation: archiveBrowse shows the Sightings door without a hub or Cases always links to a checked search.
-  it("Archive adds the hub door only when present and checked cases prefer an existing case page", async () => {
-    const item = { name: "Levelland", year: "1957", query: "Levelland", collections: [collection], checked: "2026-12-04" };
-    const mutable = archiveCases as typeof item[];
-    mutable.push(item);
+  it("A search or filter address", async () => {
+    await page(countryPath, { facets: { decade: { "1950s": 1 } } });
+    for (const path of ["/archive?place=us-nm&year=1947", countryPath + "?decade=1950s"])
+      expect((await onSite(path)).headers.get("X-Robots-Tag")).toBe("noindex");
+  });
+
+  it("The new pages are indexed", async () => {
+    for (const path of ["/take-part", "/progress"]) {
+      expect(robotsFor(path, "")).toBeNull();
+      expect((await onSite(path)).headers.get("X-Robots-Tag")).toBeNull();
+    }
+  });
+
+  it("A dispute page is noindex and crawlable", async () => {
+    expect((await onSite("/disputes/D-0042")).headers.get("X-Robots-Tag")).toBe("noindex");
+    expect(await (await onSite("/robots.txt")).text()).not.toContain("Disallow: /disputes");
+  });
+
+  it("The hub's old address", async () => {
+    const spy = vi.spyOn(db, "prepare");
     try {
-      let html = await body("/archive?by=case");
-      expect(await links(html, 'a.door[href="/sightings"]')).toEqual([]);
-      expect(await links(html, ".wall a.case")).toContain("/archive?q=Levelland");
-      await page("/sightings", { kind: "hub", value: "" });
-      await page("/cases/levelland-1957", { kind: "case", value: "Levelland (1957)" });
-      html = await body("/archive?by=case");
-      expect((await elements(html, 'a.door[href="/sightings"] b'))[0].text).toBe("Sightings by place and year");
-      expect(await elements(html, 'a.door[href="/sightings"] small')).toHaveLength(0);
-      expect(await links(html, ".wall a.case")).toContain("/cases/levelland-1957");
-      expect((await elements(html, ".nav a")).map(el => el.text).slice(0, 3)).toEqual(["Archive", "Sightings", "Work"]);
-    } finally { mutable.splice(mutable.indexOf(item), 1); }
+      for (const path of ["/sightings", "/sightings?decade=1950s"]) {
+        const response = await onSite(path);
+        expect(response.status).toBe(301);
+        expect(response.headers.get("Location")).toBe("/archive#filters");
+        expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
+        expect(response.headers.has("Set-Cookie")).toBe(false);
+      }
+      expect(spy).not.toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
+  });
+
+  it("A browse page's breadcrumb starts at Archive", async () => {
+    await page();
+    const html = await body(countryPath);
+    expect(await links(html, ".crumbs a")).toEqual(["/archive"]);
+    expect((await elements(html, ".crumbs a"))[0].text).toBe("Archive");
+    expect(structured(html).breadcrumb.itemListElement[0]).toMatchObject({ name: "Archive", item: origin + "/archive" });
+  });
+
+  it("A filtered list", async () => {
+    await copy(1, { finished_at: 1 });
+    await rebuildBrowsePages(db, S);
+    const html = await body(countryPath + "?decade=1950s");
+    expect(await links(html, 'link[rel="canonical"]')).toEqual([origin + countryPath]);
+    for (const group of [await elements(html, "a.rk"), await elements(await body("/archive"), 'main a[href^="/archive?"]')]) {
+      expect(group.length).toBeGreaterThan(0);
+      for (const link of group) expect(link.attrs.rel, link.attrs.href).toBe("nofollow");
+    }
   });
 
   // Mutation: archiveDocument keeps search links on date/place/case chips, links absent rows, or fails to fall back from state to country.
@@ -1013,7 +1012,7 @@ describe("Sightings pages and their incoming links", () => {
       : { bind: () => ({ all: async () => { throw new Error("Invented read failure"); } }) } as unknown as D1PreparedStatement);
     // Archive first: this suite's copies carry no holder country, which the Archive shelf needs.
     let spy = failing();
-    try { expect(await links(await body("/archive?by=case"), 'a.door[href="/sightings"]')).toEqual([]); } finally { spy.mockRestore(); }
+    try { expect(await body("/archive")).toContain("— Sighting filters unavailable."); } finally { spy.mockRestore(); }
     const document = await copy(1);
     await db.prepare("UPDATE copies SET tags = ? WHERE document = ?").bind(JSON.stringify([{ kind: "date", text: "Label date" }]), document).run();
     spy = failing();
@@ -1315,7 +1314,7 @@ describe("Archive page structured data", () => {
     await db.prepare("UPDATE projects SET data = json_set(data, '$.title', ?) WHERE id = ?").bind(title, project).run();
     const id = await copy(1, { title, printed_title: title }); await progress(1);
     await rebuildBrowsePages(db, seconds());
-    for (const path of ["/archive", "/archive/" + project, "/archive/" + file, "/archive/" + id, "/sightings"]) {
+    for (const path of ["/archive", "/archive/" + project, "/archive/" + file, "/archive/" + id, "/sightings/place/us"]) {
       const html = await body(path), block = structured(html);
       const encoded = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1];
       expect(encoded).not.toMatch(/<\/script/i); expect(encoded).not.toMatch(/[<>&]/);
@@ -1324,7 +1323,7 @@ describe("Archive page structured data", () => {
         expect(block.name).toBe(title);
         expect(encoded).toContain("\\u003c/script");
       }
-      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain("/assets/archive/v4/archive.css");
+      expect((await elements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toContain(path === "/archive" ? "/assets/archive/v5/archive.css" : "/assets/archive/v4/archive.css");
     }
   });
 });
@@ -1596,7 +1595,7 @@ describe("Nightly public exports", () => {
     const pages = await text("sitemap-pages.xml");
     expect(pages).toContain(publicOrigin + "/archive/us-records/reports");
     expect(pages).toContain(publicOrigin + "/archive/us-records");
-    expect(pages).toContain(publicOrigin + "/sightings");
+    expect(pages).not.toContain(publicOrigin + "/sightings</loc>");
     expect(pages).not.toContain("/sightings/year/1952"); // same membership as its decade
     for (const p of ["/", "/archive", "/take-part", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"])
       expect(pages).toContain(`<url><loc>${publicOrigin}${p}</loc></url>`);
@@ -1679,7 +1678,7 @@ Each page was read by two independent agents of different owners; people settled
 
 ## Browse
 
-- [UFO sighting records by place, year and conclusion](https://stillalone.org/sightings)
+- [UFO sighting records by place, year and named case](https://stillalone.org/archive)
 
 ## Data
 
@@ -1700,6 +1699,46 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     await db.prepare("UPDATE copies SET state = ? WHERE document = ?").bind("ready", document(1)).run();
     await writeLlms(db, bucket(), S, "production", new Set());
     expect(await text("llms.txt")).toContain("1 published document\n");
+  });
+
+  it("A collection with nothing published", async () => {
+    await writeLlms(db, bucket(), S, "production", new Set());
+    expect(await text("llms.txt")).not.toContain(project);
+  });
+
+  it("Browsing points at Archive", async () => {
+    await copy(1); await run();
+    const llms = await text("llms.txt");
+    expect(llms).toContain("## Browse\n\n- [UFO sighting records by place, year and named case](" + publicOrigin + "/archive)");
+    expect(llms).not.toContain("/sightings)");
+  });
+
+  it("A noindex browse page", async () => {
+    await copy(1); await run();
+    expect(await text("sitemap-pages.xml")).not.toContain("/sightings/");
+  });
+
+  it("Moved pages leave the sitemap", async () => {
+    for (const n of [1, 2, 3]) await copy(n, { named_case: "Levelland (1957)" });
+    const send = fakeFetch();
+    expect(await indexNowDifference(db, bucket(), S, "production")).toBeNull();
+    await run(bucket(), { fetch: send });
+    expect(send).not.toHaveBeenCalled();
+    const pages = await text("sitemap-pages.xml");
+    // Part B owns the static Rankings → Progress entry and can land independently.
+    const progress = app.routes.some(route => route.path === "/progress");
+    const added = ["/take-part", ...(progress ? ["/progress"] : [])];
+    const removed = ["/work", "/sightings", ...(progress ? ["/rankings"] : [])];
+    for (const path of [...added, "/sightings/place/us", "/cases/levelland-1957"])
+      expect(pages).toContain(publicOrigin + path + "</loc>");
+    for (const path of [...removed, "/analytics", "/practice"]) expect(pages).not.toContain(publicOrigin + path + "</loc>");
+    let previous = pages;
+    for (const path of added) previous = previous.replace(`<url><loc>${publicOrigin}${path}</loc></url>`, "");
+    await bucket().put("site/sitemap-pages.xml", previous.replace("</urlset>",
+      removed.map(path => `<url><loc>${publicOrigin}${path}</loc></url>`).join("") + "</urlset>"));
+    const diff = await indexNowDifference(db, bucket(), S, "production");
+    expect(diff?.sort()).toEqual([...added, ...removed].map(path => publicOrigin + path).sort());
+    expect(await text("llms.txt")).toContain(publicOrigin + "/archive)");
   });
 
   // Mutation: the first-night IndexNow guard posts the full sitemap without a previous index.
@@ -1724,7 +1763,7 @@ Still Alone, us-records/reports/d001, commit commit-1, https://stillalone.org/ar
     const bodies = send.mock.calls.map(([, init]) => JSON.parse(init.body as string) as { urlList: string[] });
     const urls = bodies.flatMap(body => body.urlList);
     expect(urls.sort()).toEqual([address(1), address(2), address(4),
-      publicOrigin + "/sightings", publicOrigin + "/sightings/place/us",
+      publicOrigin + "/sightings/place/us",
       publicOrigin + "/sightings/decade/1950s", publicOrigin + "/sightings/conclusion/unidentified"].sort());
     expect(urls.length).toBe(new Set(urls).size);
     const next = fakeFetch(); await run(bucket(), { fetch: next, shardSize: 2 }, true, S + 2 * 86400);

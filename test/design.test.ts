@@ -43,7 +43,7 @@ const eggs: Record<string, RegExp[]> = {
   "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
 // Registry data written by whoever maintains the registry is outside the rule where invariant 11 lists it.
-// P270 permits registry case names in their own page identity and in links to case pages only.
+// P270 permits registry case names in their own page identity and links. Decision 410 also permits the Archive case filter.
 async function caseRegistryData(html: string, requestPath?: string) {
   const rows = (await testEnv().DB.prepare("SELECT path, value FROM browse_pages WHERE kind = ?")
     .bind("case").all<{ path: string; value: string }>()).results;
@@ -58,6 +58,18 @@ async function caseRegistryData(html: string, requestPath?: string) {
         .replaceAll(row.value.replace(/\s*\(\d{4}\)$/, ""), ""), chunk.text));
     },
   });
+  if (requestPath?.split("?")[0] === "/archive") {
+    const slugs = new Set(rows.map(row => row.path.slice("/cases/".length)));
+    reader.on('a[href^="/archive?"]', { element(el) {
+      const url = new URL(el.getAttribute("href")!, origin);
+      if (slugs.has(url.searchParams.get("case") ?? "")) url.searchParams.delete("case");
+      el.setAttribute("href", url.href);
+    } }).on('input[name="case"]', { element(el) {
+      if (slugs.has(el.getAttribute("value") ?? "")) el.removeAttribute("value");
+    } }).on(".case-name", { text(chunk) {
+      chunk.replace(rows.reduce((text, row) => text.replaceAll(row.value, ""), chunk.text));
+    } });
+  }
   if (page) {
     const strip = (text: string) => text.replaceAll(page.value, "");
     reader.on("h1, title, .sg-head, .crumbs", { text(chunk) { chunk.replace(strip(chunk.text)); } })
@@ -396,8 +408,11 @@ it("Rendered pages and their headers carry no egg", async () => {
       SELECT id, id, person, 'reading', collection, item, 10, '1970-01', 1, 'counted'
       FROM events WHERE idem_key = 'profile-page-credit'`),
   ]);
+  await env.DB.prepare(`INSERT INTO browse_pages (path, kind, value, documents, indexable, header, members, lastmod, snapshot)
+    VALUES ('/cases/washington-1952', 'case', 'Washington (1952)', 1, 1, '{}', 'fixture', 1, 1)`).run();
   const findings: string[] = [];
   for (const path of [
+    "/archive?case=washington-1952",
     "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
     "/", "/take-part", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
     "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
@@ -405,7 +420,9 @@ it("Rendered pages and their headers carry no egg", async () => {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);
     if (path !== "/health") {
-      findings.push(...(await eggsInPage(await response.text(), path.endsWith(".svg"), path === "/archive"))
+      const html = await response.text();
+      if (path.startsWith("/archive?case=")) expect(html).toContain('name="case" value="washington-1952"');
+      findings.push(...(await eggsInPage(html, path.endsWith(".svg"), path.startsWith("/archive"), path))
         .map(finding => `${path}: ${finding}`));
     }
     for (const [header, value] of response.headers) {
@@ -731,7 +748,7 @@ it("Case names from data are allowed in page identities and links while card tit
   const mutable = archiveCases as typeof item[];
   mutable.push(item);
   try {
-    for (const address of [path, "/sightings", "/archive?by=case", "/archive/" + document]) {
+    for (const address of [path, "/archive?case=washington-1952", "/archive/" + document]) {
       const response = await app.request(origin + address, undefined, env);
       expect(response.status, address).toBe(200);
       const html = await response.text();
@@ -739,7 +756,7 @@ it("Case names from data are allowed in page identities and links while card tit
         expect((await elements(html, "h1"))[0].text).toBe("Washington (1952): UFO sighting records");
         expect((await elements(html, "title"))[0].text).toBe("Washington (1952): UFO sighting records · Still Alone");
       }
-      // The hub's JSON-LD case links are exempt; other names remain scanned.
+      // The Archive's case filter links are exempt; other names remain scanned.
       expect(await eggsInPage(html, false, address.startsWith("/archive"), address), address)
         .toEqual([]);
     }
