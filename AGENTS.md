@@ -125,7 +125,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in each rule's file and `rules.ts` picks it by the page's rule, so the Node seed can import it) |
 | Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
 | Settle queue schema | `migrations/0008_settle_queue.sql` |
-| Review stylesheet and script | `public/assets/review/v6/` (`v1` to `v5` stay for cached pages) |
+| Review stylesheet and script | `public/assets/review/v7/review.css`, `public/assets/review/v6/review.js` (older versions stay for cached pages) |
 | Approved settling screen | Option B of `docs/mockups/nav-settle.html`, revised in D-10 of `redesign-site-navigation` |
 | Review reads schema (`lines_settled_today` index) | `migrations/0012_review_reads.sql` |
 | Settle queue tests | `test/settle-queue.test.ts`, `test/review-script.node-test.ts` (`npm test` runs it; the `v5` and `v6` tests run in headless Chrome, found from `CHROME_PATH` or the usual paths, with the pages in `test/fixtures/review-script/`) |
