@@ -185,7 +185,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Scan and sync measurements | `docs/scans-and-sync-cost.md` |
 | Accepted decisions | `docs/decisions.md` |
 | Removal rule page and scan report dialog | `src/removals/` (`rule.tsx`, `report.tsx`; Review's Help menu uses the dialog) |
-| Removal stylesheet and copy script | `public/assets/removals/v2/removals.css`, `public/assets/removals/v1/report.js` (`v1/removals.css` stays for cached pages) |
+| Removal stylesheet and copy script | `public/assets/removals/v3/removals.css` for the rule page, `public/assets/removals/v2/removals.css` for Review, `public/assets/removals/v1/report.js` (`v1/removals.css` stays for cached pages) |
 | Withdrawal, deletion and export schema | `migrations/0019_removals_and_reports.sql` |
 | Withdrawal operator command and its tests | `scripts/withdraw.ts`, `scripts/withdraw-test.ts` (run `node --test scripts/withdraw-test.ts`) |
 | Removals, holds, withdrawals and reports runbook | `docs/withdrawals.md` |

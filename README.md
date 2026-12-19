@@ -391,7 +391,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Checking engine tests and fixtures | `test/checking-engine.test.ts`, `test/science-review.test.ts`, `test/science-project.test.ts`, `test/science-publication.test.ts`, `test/science-fixtures.ts` |
 | Checking engine cost | `docs/checking-engine-cost.md` |
 | Contribution rules and decision history | `CONTRIBUTING.md`, `docs/decisions.md` |
-| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v2/removals.css`, `public/assets/removals/v1/report.js` |
+| Removal rule page, scan report dialog and their assets | `src/removals/`, `public/assets/removals/v3/removals.css` for the rule page, `public/assets/removals/v2/removals.css` for Review, `public/assets/removals/v1/report.js` (`v1/removals.css` stays for cached pages) |
 | Withdrawal command, its tests and the runbook | `scripts/withdraw.ts`, `scripts/withdraw-test.ts`, `docs/withdrawals.md` |
 | Withdrawal, deletion and export schema | `migrations/0019_removals_and_reports.sql` |
 | Static pages, routes and 404/500 handlers | `src/pages/` (launch check `draftMarks` in `terms.tsx`, `STALE_AFTER_SECONDS` in `status.tsx`) |

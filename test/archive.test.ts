@@ -141,6 +141,7 @@ describe("Document page", () => {
     await publish(); const html = await (await get("?page=p002&view=both")).text();
     expect(html).toContain("size=page&amp;v=" + digest); expect(html).toContain("size=small&amp;v=" + small);
     expect(html).toContain('loading="lazy"'); expect(html).toContain('width="1000"');
+    expect(html).not.toMatch(/<img class="scan-image"[^>]*\bheight=/);
     expect(html).toContain("?page=p001"); expect(html).not.toContain("v=" + originalDigest);
     expect(html).not.toMatch(/src="(?:https:\/\/example.org\/holder|[^\"]*scans\/br-paper)/);
   });
