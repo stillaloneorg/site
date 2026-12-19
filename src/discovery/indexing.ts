@@ -5,7 +5,6 @@ type IndexingRule = { path: string; below?: boolean; indexing: "index" | "noinde
 
 export const indexingRules: readonly IndexingRule[] = [
   { path: "/review", below: true, indexing: "noindex" },
-  { path: "/analytics", indexing: "noindex" },
   { path: "/status", indexing: "noindex" },
   { path: "/dashboard", indexing: "noindex" },
   { path: "/agent-setup", indexing: "noindex" },
@@ -40,10 +39,16 @@ export function robotsFor(pathname: string, search: string): "noindex" | null {
 
 export const indexing: MiddlewareHandler<{ Bindings: { ENVIRONMENT: string } }> = async (c, next) => {
   await next();
+  const html = /^text\/html\s*(?:;|$)/i.test(c.res.headers.get("Content-Type") ?? "");
+  if (html) c.header("Content-Security-Policy", "frame-ancestors 'none'");
   if (c.env.ENVIRONMENT !== "production") {
     c.header("X-Robots-Tag", "noindex, nofollow");
-  } else if (!c.res.headers.has("X-Robots-Tag")) {
+  } else {
     const url = new URL(c.req.url);
+    if (html && url.protocol === "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+      c.header("Strict-Transport-Security", "max-age=31536000");
+    }
+    if (c.res.headers.has("X-Robots-Tag")) return;
     // Any other host, such as the workers.dev address, would be an indexable duplicate of the site.
     if (url.origin !== siteOrigin("production") || robotsFor(url.pathname, url.search)) c.header("X-Robots-Tag", "noindex");
   }

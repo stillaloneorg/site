@@ -45,11 +45,11 @@
 
 ## 5. Part B: Progress (`/progress`, 301 from `/analytics` and `/rankings`)
 
-- [ ] 5.1 Tests first: every scenario of the `analytics-page` and `rankings` deltas (the current menu item is checked in part E), "Science before any project is open" and "Catalogued sizes follow their tier" (Progress), the `profiles` delta's "Profile links point at Progress" and the `tracking-and-consent` delta's "Pages a person browses carry measurement"
-- [ ] 5.2 `pages_finished` in the fifth-minute `collection_totals` query (`src/home/counts.ts`) with the documents' predicate, and the disjoint stages with their sum test (D-5)
-- [ ] 5.3 `src/progress/page.tsx`: totals row, anchor row, wall and rivers SVGs, sky grids, activity, boards (moved from `src/rankings/page.tsx`, which keeps its exports for profiles), Benchmark section (`Card` and `BenchmarkLogo` exported, D-6), points
-- [ ] 5.4 `rankingsUrl` returns `/progress?…#people`; update `src/rankings/page.tsx`, `src/teams/views.tsx`, `src/profiles/page.tsx`, `card.tsx`, `images.tsx` and `editor.tsx`; delete `src/analytics/page.tsx`
-- [ ] 5.5 `public/assets/progress/v1/progress.css`; `/analytics` and `/rankings` in the redirect block; sitemap and indexing rows; the egg table rows of D-9
+- [x] 5.1 Tests first: every scenario of the `analytics-page` and `rankings` deltas (the current menu item is checked in part E), "Science before any project is open" and "Catalogued sizes follow their tier" (Progress), the `profiles` delta's "Profile links point at Progress" and the `tracking-and-consent` delta's "Pages a person browses carry measurement"
+- [x] 5.2 `pages_finished` in the fifth-minute `collection_totals` query (`src/home/counts.ts`) with the documents' predicate, and the disjoint stages with their sum test (D-5)
+- [x] 5.3 `src/progress/page.tsx`: totals row, anchor row, wall and rivers SVGs, sky grids, activity, boards (moved from `src/rankings/page.tsx`, which keeps its exports for profiles), Benchmark section (`Card` and `BenchmarkLogo` exported, D-6), points
+- [x] 5.4 `rankingsUrl` returns `/progress?…#people`; update `src/rankings/page.tsx`, `src/teams/views.tsx`, `src/profiles/page.tsx`, `card.tsx`, `images.tsx` and `editor.tsx`; delete `src/analytics/page.tsx`
+- [x] 5.5 `public/assets/progress/v1/progress.css`; `/analytics` and `/rankings` in the redirect block; sitemap and indexing rows; the egg table rows of D-9
 - [ ] 5.6 Part checks; pull request; Fred merges
 
 ## 6. Part C: Archive filters, atlas band and the Sightings hub
@@ -63,11 +63,11 @@
 
 ## 7. Part D: The settling screen
 
-- [ ] 7.1 Tests first: every scenario of the `settle-queue`, `translation-pipeline`, `disputes` and `checking-engine` deltas, and the `discoverability` delta's "The settling screen in production"; the script's scenarios in headless Chrome (`test/review-script.node-test.ts`); the scan-report entry in `test/removals-and-reports.test.ts`
-- [ ] 7.2 `src/desk/review.tsx`: the bare frame and focus bar, the queue menu, `/review` serving the next line, page pane and loupe on the page copy, the outline on every page, "Look for", no-script zoom links, F, empty and end states, the scan-report entry; remove the landing, tabs, rail and speed bars, and the middleware's `/review` exemption
-- [ ] 7.3 `sitting()` returns each decision's `control` from the same statement (D-10)
-- [ ] 7.4 `src/desk/flags.tsx`, `src/disputes/review-page.tsx`, `src/science/review.tsx` in the frame
-- [ ] 7.5 `public/assets/review/v6/review.css` and `review.js` (≤ 6,144 B); the egg table row of D-9
+- [x] 7.1 Tests first: every scenario of the `settle-queue`, `translation-pipeline`, `disputes` and `checking-engine` deltas, and the `discoverability` delta's "The settling screen in production"; the script's scenarios in headless Chrome (`test/review-script.node-test.ts`); the scan-report entry in `test/removals-and-reports.test.ts`
+- [x] 7.2 `src/desk/review.tsx`: the bare frame and focus bar, the queue menu, `/review` serving the next line, page pane and loupe on the page copy, the outline on every page, "Look for", no-script zoom links, F, empty and end states, the scan-report entry; remove the landing, tabs, rail and speed bars, and the middleware's `/review` exemption
+- [x] 7.3 `sitting()` returns each decision's `control` from the same statement (D-10)
+- [x] 7.4 `src/desk/flags.tsx`, `src/disputes/review-page.tsx`, `src/science/review.tsx` in the frame
+- [x] 7.5 `public/assets/review/v6/review.css` and `review.js` (≤ 6,144 B); the egg table row of D-9
 - [ ] 7.6 A test pass on staging by Fred or a volunteer on uneven pages (forms, two-column, short pages): each line found with the outline and ↑/↓ or sent back with F; note the count of F presses in the pull request
 - [ ] 7.7 Part checks; pull request; Fred merges
 

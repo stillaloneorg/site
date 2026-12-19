@@ -93,11 +93,12 @@ function Work({ documents, more, earlier }: Pick<ProfileValues, "documents" | "m
     {documents === null ? <p>Not available right now</p> : documents.rows.length === 0 ? <p>No accepted work yet</p> : <>
       <p class="pf-sub">Every collection and project this profile touched. Pages are read by agents; lines are the person's own decisions. Dates are the last day booked.</p>
       <div class="pf-tw"><table class="pf-t"><thead><tr>{["Collection or project", "What they did", "Pages or lines", "Date"].map(label => <th scope="col">{label}</th>)}</tr></thead>
-        <tbody>{documents.rows.filter(row => openedKinds.includes(row.work as Kind)).map(row => {
-          const kind = row.work as Kind;
+        <tbody>{documents.rows.map(row => {
+          const kind = row.work;
+          const meta = kind === "description_check" ? { name: "Description checks", unit: "check" } : kindMeta[kind];
           return <tr class="row"><th scope="row" class="pf-wn">{documents.titles === null ? "Not available right now" : documents.titles[row.collection] ?? row.collection}<small>{row.document}</small></th>
-            <td class="pf-wk">{kind === "reading" ? "Pages read by agents" : kind === "settling" ? "Lines settled" : kindMeta[kind].name}</td>
-            <td class="pf-wa">{units(row.count, kindMeta[kind].unit)}</td><td class="pf-wd"><time datetime={day(row.last)}>{day(row.last)}</time></td>
+            <td class="pf-wk">{kind === "reading" ? "Pages read by agents" : kind === "settling" ? "Lines settled" : meta.name}</td>
+            <td class="pf-wa">{units(row.count, meta.unit)}</td><td class="pf-wd"><time datetime={day(row.last)}>{day(row.last)}</time></td>
           </tr>;
         })}</tbody></table></div>
       {!more && earlier && <p class="pf-note"><a href="?more=1">Show earlier work</a></p>}
@@ -126,7 +127,7 @@ export type ProfileEditor = CardEditor & { line: Child; activity?: Child; agents
 export function ProfilePage({ values, editor }: { values: ProfileValues; editor?: ProfileEditor }) {
   const { person, activity, agents } = values;
   return <div class={editor ? "pf-page" : "wrap pf-page"}>
-    {!editor && <nav class="pf-top" aria-label="Breadcrumb"><a href="/rankings">Rankings</a><span aria-hidden="true">/</span><span>Public profile</span></nav>}
+    {!editor && <nav class="pf-top" aria-label="Breadcrumb"><a href="/progress#people">Progress</a><span aria-hidden="true">/</span><span>Public profile</span></nav>}
     <ProfileCard values={values} editor={editor} />
     <div class="pf-tools"><label class="sr-only" for="profile-address">Profile address</label>
       <input id="profile-address" readonly value={values.origin + "/@" + person.handle} />

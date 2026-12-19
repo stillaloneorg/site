@@ -279,7 +279,7 @@ it("Boundary ties, handles below the list and You use the same ranks", async () 
   const observedAt = Math.floor(Date.now() / 1000);
   const tied = board(buildBoards(await read(observedAt), { view: "people", period: "all", collection: null }), "settling");
   expect(tied.moreTied).toBe(5);
-  const tiedPage = await body(await app.request("https://site.test/rankings?period=all", undefined, testEnv()));
+  const tiedPage = await body(await app.request("https://site.test/progress?period=all", undefined, testEnv()));
   expect(section(tiedPage, "settling")).toContain("and 5 more tied · use Find a volunteer");
 
   // Two leaders, seven at third and three at tenth. Ten more settlers score one line each.
@@ -390,14 +390,14 @@ it("The lookup returns status, UTC season, observation time and scope URL", asyn
   const season = { month: "2026-12", start: december, end: Date.UTC(2027, 0, 1) / 1000 };
   const observed = { season, asOf: at };
   const empty = { boards: {}, kinds: {} };
-  const defaultUrl = "/rankings";
+  const defaultUrl = "/progress#people";
   expect(await placing(db, { ...query, person: "reader-a" })).toEqual({
     ...observed, status: "placed", url: defaultUrl,
     boards: { overall: { place: 1, points: 25 }, reading: { place: 1, points: 10 }, side_track: { place: 1, points: 5 } },
     kinds: { reading: { points: 10, units: 1 }, dispute_review: { points: 10, units: 1 }, check: { points: 5, units: 1 } },
   });
   const teamQuery = { ...query, period: "all", collection: "denmark", opened: everyKind } as const;
-  const url = "/rankings?view=teams&period=all&collection=denmark";
+  const url = "/progress?view=teams&period=all&collection=denmark#people";
   expect(await placing(db, { ...teamQuery, team: "t" })).toEqual({
     ...observed, status: "placed", url,
     boards: { overall: { place: 1, points: 20 }, reading: { place: 1, points: 10 }, side_track: { place: 1, points: 5 } },
@@ -406,7 +406,7 @@ it("The lookup returns status, UTC season, observation time and scope URL", asyn
   expect(await placing(db, { ...teamQuery, team: "empty" })).toEqual({ ...observed, ...empty, url, status: "no_place" });
   expect(await placing(db, { ...teamQuery, team: "absent" })).toEqual({ ...observed, ...empty, url, status: "unknown" });
   expect(await placing(db, { ...query, person: "m", period: "all" })).toEqual({
-    ...observed, ...empty, status: "no_place", url: "/rankings?period=all",
+    ...observed, ...empty, status: "no_place", url: "/progress?period=all#people",
   });
   expect(await placing(db, { ...query, handle: "missing" })).toEqual({
     ...observed, ...empty, status: "unknown", url: defaultUrl,
@@ -430,7 +430,7 @@ it("The lookup counts kinds only in the chosen collection", async () => {
   expect(result.boards.reading?.points).toBe(10);
   const everywhere = await placing(db, { ...choice, collection: null, person: "reader-a", at: at + 30 });
   expect(everywhere.kinds.reading).toEqual({ points: 20, units: 2 });
-  expect(everywhere.url).toBe("/rankings");
+  expect(everywhere.url).toBe("/progress#people");
 });
 
 it("The lookup ignores kept rows from a different UTC month", async () => {
@@ -473,7 +473,7 @@ it("The lookup matches the page over HTTP", async () => {
   await second(a.id, ["one"], t);
   await settle("a2:1", "s", t);
 
-  const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const html = await body(await app.request("https://site.test/progress", undefined, testEnv()));
   const result = await placing(db, { period: "month", collection: null, person: "s", at: t });
   expect(result.status).toBe("placed");
   const settled = result.boards.settling;
@@ -580,11 +580,11 @@ const allBoards = openBoards;
 
 it("Empty, unopened, failed and as-of have distinct output", async () => {
   pinClock();
-  const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const html = await body(await app.request("https://site.test/progress", undefined, testEnv()));
   for (const id of openBoards) {
     const block = section(html, id);
     expect(block).toContain('data-state="empty"');
-    expect(block).toContain("Nothing accepted here yet for this choice.");
+    expect(block).toContain("<b>Open</b>");
   }
   expect(html).toMatch(/[A-Z][a-z]+ \d{4} · day \d+ of \d+ · closes 00:00 UTC/);
   expect(html).toContain("December 2026 · day 15 of 31 · closes 00:00 UTC");
@@ -600,7 +600,7 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
   expect(how).toMatch(/Check\s+5\s+entry or candidate\s+Side track/);
 
   clearKept();
-  const failed = await body(await app.request("https://site.test/rankings", undefined, {
+  const failed = await body(await app.request("https://site.test/progress", undefined, {
     ...testEnv(), DB: failingDb(/FROM award_totals a/),
   }));
   for (const id of allBoards) {
@@ -611,10 +611,10 @@ it("Empty, unopened, failed and as-of have distinct output", async () => {
   }
   expect(failed).not.toContain("First in");
   expect(failed).not.toContain("as of");
-  expect(anchor(failed, "People")).toBe("/rankings");
-  expect(anchor(failed, "Teams")).toBe("/rankings?view=teams");
+  expect(anchor(failed, "People")).toBe("/progress#people");
+  expect(anchor(failed, "Teams")).toBe("/progress?view=teams#people");
 
-  const again = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const again = await body(await app.request("https://site.test/progress", undefined, testEnv()));
   for (const id of openBoards) expect(section(again, id)).toContain('data-state="empty"');
 });
 
@@ -649,20 +649,20 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
     comparison: { reading: other.id, items: [] }, at: t,
   });
 
-  const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const html = await body(await app.request("https://site.test/progress", undefined, testEnv()));
   expect(html).toContain('<option value="denmark">');
   expect(html).toContain('<option value="paused-one">');
   expect(html).not.toContain("draft-one");
   expect(html).not.toContain("check-one");
 
-  const chosen = await body(await app.request("https://site.test/rankings?collection=denmark", undefined, testEnv()));
+  const chosen = await body(await app.request("https://site.test/progress?collection=denmark", undefined, testEnv()));
   const side = section(chosen, "side_track");
   expect(side).toContain('data-state="empty"');
-  expect(side).toContain("Nothing accepted here yet for this choice.");
+  expect(side).toContain("<b>Open</b>");
   expect(side).toContain("Side track counts every project");
 
   clearKept();
-  const filtered = await body(await app.request("https://site.test/rankings?collection=denmark", undefined, {
+  const filtered = await body(await app.request("https://site.test/progress?collection=denmark", undefined, {
     ...testEnv(), DB: failingDb(/FROM projects/),
   }));
   expect(filtered).toContain("Collections not available right now");
@@ -674,7 +674,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   expect(boards).not.toContain("@drew");
   expect(anchor(filtered, "Teams")).toContain("collection=denmark");
 
-  const malformed = await body(await app.request("https://site.test/rankings?collection=Z%3Cb%3E", undefined, testEnv()));
+  const malformed = await body(await app.request("https://site.test/progress?collection=Z%3Cb%3E", undefined, testEnv()));
   expect(malformed).toContain("All collections");
   expect(malformed).not.toContain("Z<b>");
 
@@ -684,7 +684,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
     return found;
   }
 
-  const draft = await body(await app.request("https://site.test/rankings?collection=draft-one", undefined, testEnv()));
+  const draft = await body(await app.request("https://site.test/progress?collection=draft-one", undefined, testEnv()));
   for (const caption of captions(draft)) {
     expect(caption.endsWith("All collections")).toBe(true);
     expect(caption).not.toContain("draft-one");
@@ -696,7 +696,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   }
 
   clearKept();
-  const rejected = await body(await app.request("https://site.test/rankings?collection=Z%3Cb%3E", undefined, {
+  const rejected = await body(await app.request("https://site.test/progress?collection=Z%3Cb%3E", undefined, {
     ...testEnv(), DB: failingDb(/FROM projects/),
   }));
   for (const caption of captions(rejected)) expect(caption.endsWith("All collections")).toBe(true);
@@ -711,7 +711,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
   }
 
   for (const collection of ["absent-one", "draft-one"]) {
-    const found = await body(await app.request(`https://site.test/rankings?collection=${collection}&find=cara`, undefined, testEnv()));
+    const found = await body(await app.request(`https://site.test/progress?collection=${collection}&find=cara`, undefined, testEnv()));
     const sentence = finder(found);
     expect(sentence).toContain("@cara");
     expect(sentence).toContain("Overall 1st");
@@ -719,7 +719,7 @@ it("Collections: admitted, paused, failed read and malformed id", async () => {
     expect(anchor(found, "Teams")).not.toContain("collection=");
   }
 
-  const paused = await body(await app.request("https://site.test/rankings?collection=paused-one&find=cara", undefined, testEnv()));
+  const paused = await body(await app.request("https://site.test/progress?collection=paused-one&find=cara", undefined, testEnv()));
   expect(finder(paused)).toContain("No place in this choice yet");
   expect(anchor(paused, "Teams")).toContain("collection=paused-one");
 });
@@ -736,14 +736,14 @@ it("Teams with no team awards and tied leaders", async () => {
   await settle("a2:1", "s-bruno", t);
   await settle("a2:2", "s-anna", t);
 
-  const teamsHtml = await body(await app.request("https://site.test/rankings?view=teams", undefined, testEnv()));
+  const teamsHtml = await body(await app.request("https://site.test/progress?view=teams", undefined, testEnv()));
   for (const id of openBoards) {
     const block = section(teamsHtml, id);
     expect(block).toContain('data-state="teams-empty"');
     expect(block).toContain("No team has accepted work yet.");
     expect(block).toContain('<a href="/account/team">Create or join a team</a>');
   }
-  const peopleHtml = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const peopleHtml = await body(await app.request("https://site.test/progress", undefined, testEnv()));
   expect(peopleHtml).toContain("First in Settling · @" + [...handles].sort()[0] + " and 1 more tied");
 
   const teamNames = ["Bravo", "Alpha"];
@@ -757,7 +757,7 @@ it("Teams with no team awards and tied leaders", async () => {
   await settle("second-p2:1", "m-bravo", t);
   await settle("second-p2:2", "m-alpha", t);
   clearKept();
-  const tiedTeams = await body(await app.request("https://site.test/rankings?view=teams", undefined, testEnv()));
+  const tiedTeams = await body(await app.request("https://site.test/progress?view=teams", undefined, testEnv()));
   const overall = section(tiedTeams, "overall").replace(/\s+/g, "");
   for (const name of teamNames) expect(overall).toContain(`<td>1</td><td><ahref="/team/${name === "Bravo" ? "ta" : "tb"}">${name}</a></td>`);
   const leader = [...tiedTeams.matchAll(/<p class="rk-leader">([\s\S]*?)<\/p>/g)].map(match => match[1])
@@ -769,7 +769,7 @@ it("Team names link to their team page and the empty Teams view links to the Tea
   pinClock();
   const t = Math.floor(Date.now() / 1000);
   const env = testEnv();
-  const empty = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  const empty = await body(await app.request("https://site.test/progress?view=teams", undefined, env));
   expect(empty).toContain("No team has accepted work yet.");
   expect(anchor(empty, "Create or join a team")).toBe("/account/team");
   expect(empty).not.toContain("Teams open with the team pages.");
@@ -779,14 +779,14 @@ it("Team names link to their team page and the empty Teams view links to the Tea
   const reading = await first(t);
   await second(reading.id, [], t);
   clearKept();
-  const html = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  const html = await body(await app.request("https://site.test/progress?view=teams", undefined, env));
   expect(anchor(section(html, "overall"), "Alpha")).toBe("/team/ta");
   expect(anchor(section(html, "overall"), "Bravo")).toBe("/team/tb");
-  const personal = await body(await app.request("https://site.test/rankings", undefined, env));
+  const personal = await body(await app.request("https://site.test/progress", undefined, env));
   expect(personal).not.toContain('href="/team/');
 });
 
-it("Filters work without script and sessions never share personal results", async () => {
+it("The boards work without script", async () => {
   pinClock();
   const t = Math.floor(Date.now() / 1000);
   await addTeam("t", "Team T");
@@ -795,8 +795,8 @@ it("Filters work without script and sessions never share personal results", asyn
   await second(awarded.id, [], t);
 
   const env = testEnv();
-  const teamsAll = await body(await app.request("https://site.test/rankings?view=teams&period=all", undefined, env));
-  expect(teamsAll).toContain('aria-current="page">Rankings</a>');
+  const teamsAll = await body(await app.request("https://site.test/progress?view=teams&period=all", undefined, env));
+  expect(teamsAll).toContain('id="people"');
   const captions = [...teamsAll.matchAll(/<caption\b[^>]*>([\s\S]*?)<\/caption>/g)].map(match => match[1]);
   expect(captions.length).toBeGreaterThan(0);
   for (const caption of captions) {
@@ -805,8 +805,13 @@ it("Filters work without script and sessions never share personal results", asyn
   }
   const forms = [...teamsAll.matchAll(/<form\b[^>]*>/g)];
   expect(forms.length).toBeGreaterThan(0);
-  for (const form of forms) expect(form[0]).toContain('method="get"');
+  for (const form of forms) expect(form[0]).toContain('method="get" action="/progress#people"');
+  const controls = teamsAll.slice(teamsAll.indexOf('class="rk-controls"'), teamsAll.indexOf("</form>"));
+  expect(controls.match(/href="\/progress[^"]*#people"/g)).toHaveLength(4);
+});
 
+it("Unknown filters fall back", async () => {
+  const env = testEnv();
   function scopeOf(html: string, id: string) {
     const block = section(html, id);
     return {
@@ -814,36 +819,44 @@ it("Filters work without script and sessions never share personal results", asyn
       caption: block.match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/)?.[1] ?? "",
     };
   }
-  const fallback = await body(await app.request("https://site.test/rankings?view=x&period=y", undefined, env));
-  const plain = await body(await app.request("https://site.test/rankings", undefined, env));
+  const fallback = await body(await app.request("https://site.test/progress?view=x&period=y&collection=Z%3Cb%3E", undefined, env));
+  const plain = await body(await app.request("https://site.test/progress", undefined, env));
   for (const id of allBoards) expect(scopeOf(fallback, id)).toEqual(scopeOf(plain, id));
+  expect(fallback).not.toContain("Z<b>");
+  expect(fallback).toContain('aria-current="true">People');
+  expect(fallback).toContain('aria-current="true">This month');
+  expect(fallback).toMatch(/<option value="" selected[^>]*>All collections/);
+});
+
+it("Sessions never share personal results", async () => {
+  const env = testEnv();
 
   const { person, cookie } = await signedInPerson(env);
-  const signed = await app.request("https://site.test/rankings", { headers: { Cookie: cookie } }, env);
+  const signed = await app.request("https://site.test/progress", { headers: { Cookie: cookie } }, env);
   expect(signed.headers.get("Cache-Control")).toBe("private, no-store");
   const signedHtml = await body(signed);
   const you = signedHtml.match(/<section\b[^>]*aria-label="You"[^>]*>[\s\S]*?<\/section>/);
   expect(you).not.toBeNull();
   expect(you![0]).toContain("No place in this choice yet");
 
-  const visitor = await app.request("https://site.test/rankings", undefined, env);
+  const visitor = await app.request("https://site.test/progress", undefined, env);
   expect(visitor.headers.get("Cache-Control")).toBe("private, no-cache");
   const visitorHtml = await visitor.text();
   expect(visitor.status).toBe(200);
   expect(visitorHtml).not.toContain('aria-label="You"');
   expect(visitorHtml).not.toContain("marta_r");
 
-  const teamView = await body(await app.request("https://site.test/rankings?view=teams", { headers: { Cookie: cookie } }, env));
+  const teamView = await body(await app.request("https://site.test/progress?view=teams", { headers: { Cookie: cookie } }, env));
   expect(teamView).not.toContain('aria-label="You"');
   expect(teamView).not.toContain('name="find"');
 
   await markProject(person);
-  const project = await body(await app.request("https://site.test/rankings", { headers: { Cookie: cookie } }, env));
+  const project = await body(await app.request("https://site.test/progress", { headers: { Cookie: cookie } }, env));
   expect(project).not.toContain('aria-label="You"');
 });
 
 it("Launch shows no sample data", async () => {
-  const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const html = await body(await app.request("https://site.test/progress", undefined, testEnv()));
   const start = html.indexOf("<main");
   const end = html.indexOf("</main>", start);
   expect(start).toBeGreaterThanOrEqual(0);
@@ -862,7 +875,7 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
   await second(awarded.id, [], t);
   const env = testEnv();
   const { person, cookie } = await signedInPerson(env);
-  const html = await body(await app.request("https://site.test/rankings", { headers: { Cookie: cookie } }, env));
+  const html = await body(await app.request("https://site.test/progress", { headers: { Cookie: cookie } }, env));
   expect(html).not.toContain("reader-a");
   expect(html).not.toContain("reader-b");
   expect(html).not.toContain(person);
@@ -879,22 +892,22 @@ it("Escaped handles, no private fields, no page script, same-origin resources", 
     expect(
       url.startsWith("/") || url.startsWith("#") || url.startsWith("mailto:")
       || url === "https://github.com/stillaloneorg" || url === "https://x.com/stillaloneorg"
-      || url === "https://site.test/rankings",
+      || url === "https://site.test/progress",
       url,
     ).toBe(true);
   }
-  expect(html).toContain('href="/assets/rankings/v3/rankings.css"');
+  expect(html).toContain('href="/assets/progress/v2/progress.css"');
 
-  const found = await body(await app.request("https://site.test/rankings?find=%3Cb%3Ex", undefined, env));
+  const found = await body(await app.request("https://site.test/progress?find=%3Cb%3Ex", undefined, env));
   expect(found).not.toContain("<b>x");
 });
 
 // Mutation: drop `min-width:0` from `.rk-collection`, and a long collection title widens the page at 390 px.
 it("The collection form may shrink below its longest option", () => {
-  const sheets = import.meta.glob<string>("../public/assets/rankings/v3/rankings.css", {
+  const sheets = import.meta.glob<string>("../public/assets/progress/v2/progress.css", {
     query: "?raw", import: "default", eager: true,
   });
-  const css = sheets["../public/assets/rankings/v3/rankings.css"];
+  const css = sheets["../public/assets/progress/v2/progress.css"];
   expect(css).toBeTruthy();
   const rule = Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
     .find(([, head]) => head.split(",").map(item => item.trim()).includes(".rk-collection"));
@@ -914,9 +927,9 @@ it("Team names and collection titles are escaped", async () => {
   await second(awarded.id, [], t);
 
   const env = testEnv();
-  const teamsHtml = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
-  const collectionHtml = await body(await app.request("https://site.test/rankings?collection=dk", undefined, env));
-  const bothHtml = await body(await app.request("https://site.test/rankings?view=teams&collection=dk", undefined, env));
+  const teamsHtml = await body(await app.request("https://site.test/progress?view=teams", undefined, env));
+  const collectionHtml = await body(await app.request("https://site.test/progress?collection=dk", undefined, env));
+  const bothHtml = await body(await app.request("https://site.test/progress?view=teams&collection=dk", undefined, env));
   for (const html of [teamsHtml, collectionHtml, bothHtml]) {
     expect(html).not.toContain("A<b>");
     expect(html).not.toContain("D<i>");
@@ -963,9 +976,9 @@ it("A handle below the list and You show the same place through the page", async
     return found![0];
   }
 
-  const lookedUp = await body(await app.request("https://site.test/rankings?period=all&find=marta_r", undefined, env));
+  const lookedUp = await body(await app.request("https://site.test/progress?period=all&find=marta_r", undefined, env));
   expect(finder(lookedUp)).toContain("Overall 25th");
-  const yours = await body(await app.request("https://site.test/rankings?period=all", { headers: { Cookie: cookie } }, env));
+  const yours = await body(await app.request("https://site.test/progress?period=all", { headers: { Cookie: cookie } }, env));
   const you = yours.match(/<section\b[^>]*aria-label="You"[^>]*>[\s\S]*?<\/section>/);
   expect(you).not.toBeNull();
   expect(you![0]).toContain("Overall 25th");
@@ -974,23 +987,23 @@ it("A handle below the list and You show the same place through the page", async
   expect(you![0]).toContain(`${toNext} points to the next place`);
 
   await addPerson("q", "quiet_one");
-  const quiet = await body(await app.request("https://site.test/rankings?find=quiet_one", undefined, env));
+  const quiet = await body(await app.request("https://site.test/progress?find=quiet_one", undefined, env));
   expect(finder(quiet)).toContain("No place in this choice yet");
-  const nobody = await body(await app.request("https://site.test/rankings?find=nobody_here", undefined, env));
+  const nobody = await body(await app.request("https://site.test/progress?find=nobody_here", undefined, env));
   expect(finder(nobody)).toContain("No volunteer with that handle");
-  const malformed = await body(await app.request("https://site.test/rankings?find=bad%20handle", undefined, env));
+  const malformed = await body(await app.request("https://site.test/progress?find=bad%20handle", undefined, env));
   expect(finder(malformed)).toContain("No volunteer with that handle");
   for (const query of ["find=", "find=%20%20"]) {
-    const blank = await body(await app.request("https://site.test/rankings?" + query, undefined, env));
+    const blank = await body(await app.request("https://site.test/progress?" + query, undefined, env));
     expect(blank).not.toMatch(/role="status"/);
     expect(blank).not.toContain("No volunteer with that handle");
   }
-  const failed = await body(await app.request("https://site.test/rankings?find=quiet_one", undefined, {
+  const failed = await body(await app.request("https://site.test/progress?find=quiet_one", undefined, {
     ...testEnv(), DB: failingDb(/FROM people/),
   }));
   expect(finder(failed)).toContain("Not available right now");
 
-  const youFailed = await body(await app.request("https://site.test/rankings", {
+  const youFailed = await body(await app.request("https://site.test/progress", {
     headers: { Cookie: cookie },
   }, { ...testEnv(), DB: failingDb(/FROM people/) }));
   const unavailable = youFailed.match(/<section\b[^>]*aria-label="You"[^>]*>[\s\S]*?<\/section>/);
@@ -1025,7 +1038,7 @@ it("A failed board read is not retried for the finder or You", async () => {
     });
   }
 
-  const html = await body(await app.request("https://site.test/rankings?find=alice", { headers: { cookie } }, {
+  const html = await body(await app.request("https://site.test/progress?find=alice", { headers: { cookie } }, {
     ...testEnv(), DB: failingOnce(/FROM award_totals a/),
   }));
   for (const id of allBoards) expect(section(html, id)).toContain("Not available right now");
@@ -1073,7 +1086,7 @@ it("Science project account counted check row is excluded from people teams and 
 });
 it("Rankings check unit is entry or candidate", async () => {
   pinClock();
-  const html = await body(await app.request("https://site.test/rankings", undefined, testEnv()));
+  const html = await body(await app.request("https://site.test/progress", undefined, testEnv()));
   const how = html.slice(html.indexOf("How points work"), html.indexOf("</main>")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   expect(how).toMatch(/Check\s+5\s+entry or candidate\s+Side track/);
 });
@@ -1087,14 +1100,14 @@ it("People board handles, both finder states and You link to profiles while team
   const reading = await first(at);
   await second(reading.id, ["line"], at);
   await settle("a2:1", person, at);
-  const peopleHtml = await body(await app.request("https://site.test/rankings?find=alice", { headers: { Cookie: cookie } }, env));
+  const peopleHtml = await body(await app.request("https://site.test/progress?find=alice", { headers: { Cookie: cookie } }, env));
   for (const id of ["overall", "reading"] as const) expect(section(peopleHtml, id)).toContain('<a href="/@alice">@alice</a>');
   expect(peopleHtml.match(/<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@alice">@alice</a>');
   expect(peopleHtml.match(/<p[^>]*class="rk-you-line"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@marta_r">You</a>');
   await addPerson("quiet-profile", "quiet_profile");
-  const quiet = await body(await app.request("https://site.test/rankings?find=quiet_profile", undefined, env));
+  const quiet = await body(await app.request("https://site.test/progress?find=quiet_profile", undefined, env));
   expect(quiet.match(/<p[^>]*role="status"[^>]*>[\s\S]*?<\/p>/)![0]).toContain('<a href="/@quiet_profile">@quiet_profile</a> · No place in this choice yet');
-  const teamHtml = await body(await app.request("https://site.test/rankings?view=teams", undefined, env));
+  const teamHtml = await body(await app.request("https://site.test/progress?view=teams", undefined, env));
   for (const id of ["overall", "reading"] as const) {
     expect(section(teamHtml, id)).toContain("Profile team");
     expect(section(teamHtml, id)).not.toContain('href="/@');
@@ -1192,7 +1205,7 @@ it("The boards do not read the ledger", async () => {
     expect(await awardTotalsDiffer()).toEqual([]);
     clearKept();
     seen.length = 0;
-    const response = await app.request("https://site.test/rankings", { headers: { Cookie: cookie } }, { ...env, DB: recording });
+    const response = await app.request("https://site.test/progress", { headers: { Cookie: cookie } }, { ...env, DB: recording });
     expect(response.status).toBe(200);
     expect(seen.map(({ sql }) => /FROM award_totals a\b/.test(sql) ? "boards" : "header").sort()).toEqual(["boards", "header"]);
     const measured: Record<string, { rows: number; points: number }> = {};

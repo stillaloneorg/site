@@ -14,7 +14,7 @@ import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 const origin = "https://site.test";
 // name -> files where it may appear (regexes over "../<path>"). The pull request that first uses a name adds its row.
 const css = /^\.\.\/public\/assets\/.*\.css$/, design = /^\.\.\/src\/design\//, tests = /^\.\.\/test\/.*\.ts$/;
-const status = /^\.\.\/src\/pages\/status\.tsx$/, analytics = /^\.\.\/src\/analytics\/page\.tsx$/;
+const status = /^\.\.\/src\/pages\/status\.tsx$/, progress = /^\.\.\/src\/progress\/page\.tsx$/;
 const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-tests\.test\.ts$/;
 const translationTests = /^\.\.\/test\/translation-pipeline\.test\.ts$/;
 const stamps = /^\.\.\/src\/design\/stamps\.tsx$/;
@@ -26,19 +26,19 @@ const eggs: Record<string, RegExp[]> = {
   "venus": [css, design], "lgm-1": [css, design], "angel-hair": [css, design],
   "font-blue-book": [css, design], "motion-go-fast": [css, design], "ice-crystal-halo": [css, design],
   "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],
-  "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
+  "green-fireball": [css, design, status, progress, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/, /^\.\.\/test\/(?:static-pages|progress)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/design\.test\.ts$/, /^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/, /^\.\.\/test\/discoverability\.test\.ts$/],
   "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/third-agent\.test\.ts$/, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/, /^\.\.\/test\/document-descriptions\.test\.ts$/, /^\.\.\/test\/dispute-review\.test\.ts$/],
-  "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/],
+  "fata-morgana": [status, progress, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/],
   "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
   "bentwaters-woodbridge": [/^\.\.\/src\/archive\/document\.tsx$/],
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
   "x-twining": [index],
   "mj12": [hiddenTests],
-  "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],
+  "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/public\/assets\/progress\/v[12]\/progress\.css$/, progress],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
-  "sky-lantern": [/^\.\.\/public\/assets\/review\/v(?:2|5)\/review\.css$/],
+  "sky-lantern": [/^\.\.\/public\/assets\/review\/v(?:2|5|6)\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
   "motif-teletype": [stamps], "motif-radar": [stamps], "motif-balloon": [stamps],
 };
@@ -247,14 +247,14 @@ describe("shell render", () => {
     expect(await elements(html, "script")).toHaveLength(2);
   });
 
-  it("keeps the About and Rankings base heads and adds their discovery properties", async () => {
+  it("keeps the About and Progress base heads and adds their discovery properties", async () => {
     const env = testEnv();
     // Keep the existing head bytes around the new discovery properties.
-    for (const [path, title] of [["/about", "About"], ["/rankings", "Rankings"]]) {
+    for (const [path, title] of [["/about", "About"], ["/progress", "Progress"]]) {
       const response = await app.request(origin + path, undefined, env);
       expect(response.status, path).toBe(200);
       const html = await response.text();
-      const description = path === "/about" ? descriptions.about : descriptions.rankings;
+      const description = path === "/about" ? descriptions.about : descriptions.progress;
       const structured = {
         "@context": "https://schema.org", "@type": path === "/about" ? "AboutPage" : "WebPage", name: title,
         url: origin + path, description, inLanguage: "en", ...(path === "/about" ? { about: { "@id": origin + "/#project" } } : {}),
@@ -417,7 +417,7 @@ it("Rendered pages and their headers carry no egg", async () => {
     "/archive?case=washington-1952",
     "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
     "/", "/take-part", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
-    "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
+    "/archive", "/progress", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);
@@ -518,7 +518,7 @@ const tokensPath = "../public/assets/v6/tokens.css";
 const sitePath = "../public/assets/v6/site.css";
 
 function checkFiles() {
-  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", "../public/assets/v5/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/review/v5/review.css", "../public/assets/accounts/v1/accounts.css", "../public/assets/archive/v1/archive.css"]));
+  expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", "../public/assets/v5/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/review/v5/review.css", "../public/assets/review/v6/review.css", "../public/assets/accounts/v1/accounts.css", "../public/assets/archive/v1/archive.css"]));
   expect(cssFiles[tokensPath], tokensPath).toContain(":root");
   expect(cssFiles[sitePath], sitePath).toContain("@font-face");
   // The glob feeds every sheet into the existing literal-colour and same-origin resource checks.

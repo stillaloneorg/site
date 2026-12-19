@@ -3,15 +3,15 @@ import { jsxRenderer } from "hono/jsx-renderer";
 
 const app = new Hono<{ Bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv }>();
 
-import { reads } from "./mission-control/reads";
-
-app.route("/internal/mission-control", reads);
-
 // add-discoverability
 import { indexing } from "./discovery/indexing";
 
 app.use("*", indexing);
 // end add-discoverability
+
+import { reads } from "./mission-control/reads";
+
+app.route("/internal/mission-control", reads);
 
 // row 33: tracking and consent
 import { postGuards } from "./accounts/routes";
@@ -60,6 +60,7 @@ app.get("/_gallery", jsxRenderer(), (c) =>
 
 // row 03: event log and records
 import { exportDesk } from "./desk/export";
+import { checkPairs } from "./desk/pair-check";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
@@ -123,6 +124,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
+      if (env.ENVIRONMENT === "production") {
+        ctx.waitUntil(runJob(env.DB, "pairs", at, () => checkPairs(env.DB, env.EMAIL, at)));
+      }
       break;
     case "30 2 * * *":
       ctx.waitUntil(runJob(env.DB, "discovery", at, () => runDiscovery(env, at)).catch(() => {
@@ -157,11 +161,10 @@ import { dashboard } from "./dashboard/page";
 app.get("/dashboard", requirePerson, dashboard);
 // end row 22
 
-// row 24: analytics page
-import { analytics } from "./analytics/page";
+// redesign-site-navigation: Progress brings rows 24 and 19 together.
+import { progressPage } from "./progress/page";
 
-app.get("/analytics", analytics);
-// end row 24
+app.get("/progress", jsxRenderer(), progressPage);
 
 // add-discoverability
 import { robots } from "./discovery/robots";
@@ -226,12 +229,6 @@ app.use("/contests/*", contestCache);
 app.get("/contests/:project", contestPage);
 app.get("/contests/:project/chart/:file", contestChart);
 // end row 32
-
-// row 19: rankings
-import { rankingsPage } from "./rankings/page";
-
-app.get("/rankings", jsxRenderer(), rankingsPage);
-// end row 19
 
 // row 20: teams
 import { teams } from "./teams/routes";
