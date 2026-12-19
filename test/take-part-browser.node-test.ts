@@ -129,10 +129,18 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
   const events: Message[] = [];
   const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
   let id = 0, buffer = "";
-  const done = new Promise<void>(resolve => child.once("close", (code, signal) => {
-    for (const waiter of pending.values()) waiter.reject(new Error(`Chrome exited (${code ?? signal}) ${error.trim()}`));
-    resolve();
-  }));
+  // A renderer can inherit the pipes and keep "close" from firing after Chrome exits.
+  let exited: Error | undefined;
+  const done = new Promise<void>(resolve => {
+    const finish = (reason: Error) => {
+      exited = reason;
+      for (const waiter of pending.values()) waiter.reject(reason);
+      for (const pipe of child.stdio) pipe?.destroy();
+      resolve();
+    };
+    child.once("exit", (code, signal) => finish(new Error(`Chrome exited (${code ?? signal}) ${error.trim()}`)));
+    child.once("error", finish);
+  });
   const timeout = setTimeout(() => child.kill("SIGKILL"), 30_000);
   (child.stdio[4] as Readable).setEncoding("utf8").on("data", chunk => {
     buffer += chunk;
@@ -149,6 +157,7 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
     }
   });
   const send = (method: string, params?: object, sessionId?: string) => new Promise<any>((resolve, reject) => {
+    if (exited) return reject(exited);
     const request = ++id;
     pending.set(request, { resolve, reject });
     (child.stdio[3] as Writable).write(JSON.stringify({ id: request, method, params, sessionId }) + "\0", () => {});
@@ -178,9 +187,12 @@ async function browser(width: number, scripts: boolean, cookies: { name: string;
     await run({ evaluate, devtools, events });
     assert.deepEqual(events.filter(event => event.method === "Runtime.exceptionThrown"), []);
   } finally {
-    clearTimeout(timeout);
-    child.kill("SIGKILL");
+    const shutdown = setTimeout(() => child.kill("SIGKILL"), 2_000);
+    // Chrome may exit before acknowledging Browser.close.
+    void send("Browser.close").catch(() => {});
     await done;
+    clearTimeout(shutdown);
+    clearTimeout(timeout);
   }
 }
 
