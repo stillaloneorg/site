@@ -237,7 +237,7 @@ function Detail({ project, counts }: { project: Project; counts: Counts | null }
           <p class="tk-l">{label.text}{label.link && <> <a href="/benchmark">See the benchmark</a></>}</p>
           <p class="tk-t">{words(item.pages, "page")} · {languageName(project.data.language ?? "")}</p><p class="tk-c mono">{documentName(item.document)}</p></div></article>;
       })}</div>}
-    <p class="drow-links"><a href={`/archive/${encodeURIComponent(project.id)}`}>Collection page</a><a href="/docs#start">How a reading is checked</a></p>
+    <p class="drow-links"><a href={`/archive/${encodeURIComponent(project.id)}`}>Collection page</a><a href="/docs#checking">How a reading is checked</a></p>
   </div></div></div>;
 }
 

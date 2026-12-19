@@ -180,7 +180,7 @@ async function commit(db: D1Database, o: Options, change: Change, collision?: ()
   }
 }
 
-function names(name: string, description: string): { name: string; key: string; description: string } | Refusal {
+function teamName(name: string): { name: string; key: string } | Refusal {
   if (/[\p{Cc}\p{Cf}]/u.test(name)) return "name_invalid";
   const trimmed = name.trim().replace(/\s+/gu, " ");
   if ([...trimmed].length < 2 || [...trimmed].length > 30) return "name_invalid";
@@ -188,8 +188,10 @@ function names(name: string, description: string): { name: string; key: string; 
   const impersonation = reservedHandles.filter(handle =>
     ["admin", "staff", "moderator", "stillalone", "formervolunteer"].includes(handle.replaceAll("_", "")));
   if (impersonation.some(handle => handle.replaceAll("_", "") === key.replace(/[ _-]/g, ""))) return "name_reserved";
-  if ([...description].length > 100 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(description)) return "description_invalid";
-  return { name: trimmed, key, description: description.trim() };
+  return { name: trimmed, key };
+}
+function validDescription(description: string) {
+  return [...description].length <= 100 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(description);
 }
 function randomTeamId(slug = "team") {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -210,8 +212,9 @@ function clearRequests(person: string, exists: Sql) {
 export async function createTeam(db: D1Database, o: NameOptions): Promise<Result> {
   const saved = await earlier(db, `team:${o.actor}:${o.intent}`);
   if (saved) return saved;
-  const input = names(o.name, o.description);
+  const input = teamName(o.name);
   if (typeof input === "string") return { ok: false, reason: input };
+  if (!validDescription(o.description)) return { ok: false, reason: "description_invalid" };
   const slug = input.key.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30).replace(/-$/, "");
   const occupied = slug && await prepare(db, sql`SELECT id FROM teams WHERE id = ${slug}`).first();
   const id = !slug || occupied ? randomTeamId(slug || "team") : slug;
@@ -221,7 +224,7 @@ export async function createTeam(db: D1Database, o: NameOptions): Promise<Result
       rule("left_this_month", sql`p.left_at IS NULL OR p.left_at < ${month(o.at)}`)],
     changes: exists => [
       sql`INSERT INTO teams (id, name, name_key, description, founder, open, invite, created_at)
-        SELECT ${id}, ${input.name}, ${input.key}, ${input.description}, ${o.actor}, ${o.open ? 1 : 0}, ${randomId(16)}, ${o.at}
+        SELECT ${id}, ${input.name}, ${input.key}, ${o.description.trim()}, ${o.actor}, ${o.open ? 1 : 0}, ${randomId(16)}, ${o.at}
         WHERE ${exists}`,
       sql`UPDATE people SET team = ${id}, team_since = ${o.at}, team_next = NULL, team_next_from = NULL
         WHERE id = ${o.actor} AND ${exists}`,
@@ -315,21 +318,23 @@ export function makeFounder(db: D1Database, o: Options & { member: string }): Pr
     changes: exists => [sql`UPDATE teams SET founder = ${o.member}
       WHERE id = (SELECT team FROM events WHERE kind = 'account' AND idem_key = ${`team:${o.actor}:${o.intent}`}) AND ${exists}`] });
 }
-export async function editTeam(db: D1Database, o: Omit<NameOptions, "open"> & { open?: boolean }): Promise<Result> {
+export async function editTeam(db: D1Database, o: Options & Partial<NameOptions>): Promise<Result> {
   const saved = await earlier(db, `team:${o.actor}:${o.intent}`);
   if (saved) return saved;
-  const input = names(o.name, o.description);
+  const input = o.name === undefined ? null : teamName(o.name);
   if (typeof input === "string") return { ok: false, reason: input };
+  if (o.description !== undefined && !validDescription(o.description)) return { ok: false, reason: "description_invalid" };
   const team = sql`(SELECT team FROM events WHERE kind = 'account' AND idem_key = ${`team:${o.actor}:${o.intent}`})`;
   return commit(db, o, { from: context(o, effective("p", o.at)), team: raw("t.id"), action: raw("'team_edited'"), rules: founderRules(),
-    changes: exists => [sql`UPDATE teams SET name = ${input.name}, name_key = ${input.key}, description = ${input.description},
+    changes: exists => [sql`UPDATE teams SET name = COALESCE(${input?.name ?? null}, name),
+      name_key = COALESCE(${input?.key ?? null}, name_key), description = COALESCE(${o.description?.trim() ?? null}, description),
       open = COALESCE(${o.open === undefined ? null : o.open ? 1 : 0}, open)
       WHERE id = ${team} AND ${exists}`,
     sql`UPDATE team_requests SET answer = 'opened', answered_at = ${o.at}
       WHERE team = ${team} AND answer IS NULL AND ${o.open === true ? 1 : 0} = 1 AND ${exists}`],
   }, async () => {
     const current = await currentTeam(db, o.actor, o.at);
-    return { ok: false, reason: await nameTaken(db, input.key, current.status === "member" ? current.id : null) ? "name_taken" : "unavailable" };
+    return { ok: false, reason: input && await nameTaken(db, input.key, current.status === "member" ? current.id : null) ? "name_taken" : "unavailable" };
   });
 }
 export function resetInvite(db: D1Database, o: Options): Promise<Result> {
