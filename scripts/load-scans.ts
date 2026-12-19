@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createRequire } from "node:module";
-import { parseDocument, Scalar } from "yaml";
+import { isNode, isSeq, parseDocument, Scalar, type YAMLSeq } from "yaml";
 import { effectivePage, validatePageList, type PageList, type PageEntry } from "../src/registry/validate.ts";
 import { ACCOUNT_ID, LoaderError, endpointOverride, fail, pageId, runCopies, safeFetch, sha256, stagingClient, scansClient,
   productionProbes, originalsClient, readCatalogue, readFetchRecords, readCopiesRecord, type Client } from "./blue-book.ts";
@@ -29,7 +29,7 @@ function argumentsForRun() {
       scan: { type: "string" }, text: { type: "string" }, apply: { type: "boolean" }, ready: { type: "boolean" },
       pages: { type: "string" }, originals: { type: "string" }, missing: { type: "string" },
       "copies-record": { type: "string" }, batch: { type: "string" }, "originals-check": { type: "boolean" },
-      only: { type: "string", multiple: true },
+      only: { type: "string", multiple: true }, render: { type: "string" },
     }, tokens: true });
     const seen = new Set<string>();
     for (const token of parsed.tokens) {
@@ -52,7 +52,7 @@ function argumentsForRun() {
   const recordFlags = values.originals !== undefined || values.missing !== undefined || copiesRecord !== undefined || values.batch !== undefined || values.only !== undefined || originalsCheck;
   if (pages !== undefined || recordFlags) {
     if (!pages || project !== "us-bluebook") fail("Record modes require --project us-bluebook and --pages");
-    if (inventory !== undefined || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined) fail("--pages cannot be combined with inventory or single-file arguments");
+    if (inventory !== undefined || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined || values.render !== undefined) fail("--pages cannot be combined with inventory or single-file arguments");
     if (ready) {
       if (apply || recordFlags) fail("--ready --pages accepts only --env, --project and --index");
     } else if (originalsCheck) {
@@ -61,15 +61,18 @@ function argumentsForRun() {
       fail("A record batch needs --originals, --copies-record and a positive --batch");
     }
   } else {
-    if (ready && (apply || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined)) fail("--ready accepts only --env, --project, --index and --inventory");
+    if (ready && (apply || file !== undefined || url !== undefined || source !== undefined || values.scan !== undefined || values.text !== undefined || values.render !== undefined)) fail("--ready accepts only --env, --project, --index and --inventory");
     if (inventory && (file !== undefined || url !== undefined || source !== undefined)) fail("--inventory cannot be combined with single-file arguments");
     if (!ready && !inventory && (!file || !url)) fail("--file and --url, or --inventory, are required");
   }
   const scan = values.scan ?? "shown", text = values.text ?? "publish";
   if (scan !== "shown" && scan !== "holder_link" && scan !== "none") fail("--scan must be shown, holder_link or none");
   if (text !== "publish" && text !== "held") fail("--text must be publish or held");
+  // Opt-in only: without --render every page keeps today's refusals (decision 419).
+  const render = values.render === undefined ? undefined : Number(values.render);
+  if (render !== undefined && (!/^\d+$/.test(values.render!) || render < 72 || render > 600)) fail("--render must be a whole number of dpi from 72 to 600");
   return { env: env as Environment, project, checkout: resolve(index), inventory, file, url, source, ready: !!ready, apply: !!apply, scan, text,
-    pages, originals: values.originals, missing: values.missing, copiesRecord, batch: Number(values.batch), originalsCheck, only: values.only ?? [] };
+    pages, originals: values.originals, missing: values.missing, copiesRecord, batch: Number(values.batch), originalsCheck, only: values.only ?? [], render };
 }
 type Options = ReturnType<typeof argumentsForRun>;
 
@@ -238,7 +241,7 @@ function prepareLists(options: Options, rows: Row[]) {
     const shown = count ? list.pages.some(entry => effectivePage(list, entry).scan === "shown") : list.scan === "shown";
     if (!shown && !row.pages) fail("Link-only files require a pages count");
     if (shown && options.inventory && !row.source) fail("Shown inventory pages require a local source");
-    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
+    return { row, path, destination, original, previous, doc, list, checked, applyHolds, shown, images: [] as Image[], copies: [] as Image[], flagged: [] as number[], rendered: new Map<number, { reason: Reason; note: string }>(), yaml: "", pdf: undefined as string | undefined, scans: [] as (PageScan | LoaderError)[] };
   }));
 }
 type Plan = ReturnType<typeof prepareLists>[number];
@@ -248,9 +251,18 @@ function poppler(command: string, args: string[]) {
   catch { fail(`${command} could not inspect the source`); }
 }
 type Stencil = { width: number; height: number; fill: boolean; render: string[] };
-type PageScan = { name: string } | Stencil;
+// With --render, a page refused for one of these reasons is stored as the whole page rendered (decision 419).
+type Reason = "multiple-images" | "jpx-jbig2" | "no-image";
+const reasons: Reason[] = ["multiple-images", "jpx-jbig2", "no-image"];
+type PageScan = { name: string } | Stencil | { reason: Reason; note: string };
+// Poppler's version, read once, goes into the dry run's report, each rendered page's list comment and a refusal.
+let rendererVersion: string | undefined;
+function renderer() {
+  rendererVersion ??= /^pdftoppm version (\S+)/m.exec(spawnSync("pdftoppm", ["-v"], { encoding: "utf8" }).stderr ?? "")?.[1] ?? fail("pdftoppm did not report its version");
+  return rendererVersion;
+}
 // Whole-file problems stop at once; each page gets its scan or the refusal, raised only for a shown page (readSource).
-function inspectImages(pdf: string): (PageScan | LoaderError)[] {
+function inspectImages(pdf: string, render: boolean): (PageScan | LoaderError)[] {
   const info = poppler("pdfinfo", ["-f", "1", "-l", "2147483647", pdf]);
   const count = Number(/^Pages:\s+(\d+)$/m.exec(info)?.[1]);
   if (!Number.isSafeInteger(count) || count < 1) fail("page 1: no valid PDF page count");
@@ -263,11 +275,12 @@ function inspectImages(pdf: string): (PageScan | LoaderError)[] {
     rows.set(page, [...rows.get(page) ?? [], columns]);
   }
   return Array.from({ length: count }, (_, i) => {
-    try { return inspectPage(i + 1, rows.get(i + 1) ?? [], sizes.get(i + 1)); }
+    try { return inspectPage(i + 1, rows.get(i + 1) ?? [], sizes.get(i + 1), render); }
     catch (error) { if (error instanceof LoaderError) return error; throw error; }
   });
 }
-function inspectPage(page: number, rows: string[][], size: [number, number] | undefined): PageScan {
+function inspectPage(page: number, rows: string[][], size: [number, number] | undefined, render: boolean): PageScan {
+  const refuse = (reason: Reason, note: string, message: string): PageScan => render ? { reason, note } : fail(message);
   // Extent in points along the image's own axes; a quarter turn shows as the swapped pairing.
   const extent = (columns: string[]) => [Number(columns[3]) / Number(columns.at(-4)) * 72, Number(columns[4]) / Number(columns.at(-3)) * 72];
   const covers = ([across, down]: number[], [width, height]: number[]) => Math.abs(across - width) <= .03 * width && Math.abs(down - height) <= .03 * height;
@@ -289,14 +302,15 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
     const [, number, type, width, height, , , , encoding] = columns;
     // A second placement of the same embedded stream is caught by the render check.
     const object = columns.slice(10, 12).join(" ");
-    if (image && image.object !== object) fail(`page ${page}: multiple embedded images`);
+    if (image && image.object !== object) return refuse("multiple-images", "multiple embedded images", `page ${page}: multiple embedded images`);
+    if (type === "image" && ["jpx", "jbig2"].includes(encoding)) return refuse("jpx-jbig2", `${encoding} image`, `page ${page}: unsupported ${type} encoding ${encoding}`);
     if (type !== "image" || !["jpeg", "image", "ccitt"].includes(encoding)) fail(`page ${page}: unsupported ${type} encoding ${encoding}`);
     if (image) continue;
     if (!size || !size.every(n => n > 0)) fail(`page ${page}: missing page size`);
     if (!covers(extent(columns), size)) fail(`page ${page}: image does not cover its page within 3%`);
     image = { name: `p-${number.padStart(3, "0")}.${encoding === "jpeg" ? "jpg" : "png"}`, object };
   }
-  if (!image) fail(`page ${page}: missing embedded image`);
+  if (!image) return refuse("no-image", "no embedded image", `page ${page}: missing embedded image`);
   return { name: image.name };
 }
 function visibleDrawing(svg: string, stencil?: Stencil) {
@@ -357,12 +371,24 @@ async function readSource(plan: Plan, options: Options, dir: string) {
     if (extension === ".pdf") {
       pdf = join(dir, "source.pdf");
       writeFileSync(pdf, bytes);
-      plan.scans = inspectImages(pdf);
+      plan.scans = inspectImages(pdf, options.render !== undefined);
       poppler("pdfimages", ["-j", "-png", pdf, join(dir, "p")]);
       bodies = plan.scans.map((scan, i) => () => {
         if (scan instanceof LoaderError) throw scan;
         if ("name" in scan) return { body: readFileSync(join(dir, scan.name)), contentType: scan.name.endsWith(".jpg") ? "image/jpeg" : "image/png" };
-        const page = String(i + 1), output = join(dir, `stencil-${page}`);
+        const page = String(i + 1);
+        if ("reason" in scan) {
+          // The whole crop box, as a viewer shows it, in lossless PNG. Any message from Poppler refuses, as for a stencil.
+          const output = join(dir, `rendered-${page}`);
+          const result = spawnSync("pdftoppm", ["-f", page, "-l", page, "-png", "-r", String(options.render), "-cropbox", "-singlefile", pdf!, output], { encoding: "utf8" });
+          if (result.status !== 0 || result.stderr.trim()) fail(`page ${page}: pdftoppm reported an error rendering the page${result.stderr.trim() ? ": " + result.stderr.trim().split("\n")[0] : ""}`);
+          const body = readFileSync(output + ".png"), recorded = plan.previous?.pages.find(entry => entry.page === i + 1)?.sha256;
+          // The digest the first --apply recorded is the check: a later dry run or apply must render the same bytes.
+          if (recorded && recorded !== sha256(body)) fail(`page ${page}: the render differs from the recorded digest. Nothing was replaced.\nlist ${recorded}, render ${sha256(body)}, pdftoppm ${renderer()} at ${options.render} dpi`);
+          plan.rendered.set(i + 1, scan);
+          return { body, contentType: "image/png" };
+        }
+        const output = join(dir, `stencil-${page}`);
         // Render the crop box pdfinfo measured. Poppler exits 0 on a damaged CCITT stream and paints it blank, so any message refuses.
         const result = spawnSync("pdftoppm", ["-f", page, "-l", page, "-png", "-aa", "no", "-aaVector", "no", "-cropbox", "-singlefile", ...scan.render, pdf!, output], { encoding: "utf8" });
         if (result.status !== 0 || result.stderr.trim()) fail(`page ${page}: pdftoppm reported an error rendering the stencil${result.stderr.trim() ? ": " + result.stderr.trim().split("\n")[0] : ""}`);
@@ -405,6 +431,16 @@ function finishList(plan: Plan, options: Options) {
         else if (doc.getIn(["pages", oldIndex, key]) !== entry[key]) doc.setIn(["pages", oldIndex, key], entry[key]);
       }
     }
+    // A rendered page says so beside its number: the scan is the page as Poppler drew it, not the holder's embedded image.
+    // A list written by this run holds plain values, which carry no comment until they become nodes.
+    if (plan.rendered.size && !isSeq(doc.get("pages"))) doc.set("pages", doc.createNode(doc.get("pages")));
+    for (const [page, scan] of plan.rendered) {
+      const index = list.pages.findIndex(entry => entry.page === page), pages = doc.get("pages") as YAMLSeq;
+      if (!isNode(pages.items[index])) pages.items[index] = doc.createNode(pages.items[index]);
+      const node = doc.getIn(["pages", index, "page"], true) as Scalar | undefined;
+      const note = `rendered by pdftoppm ${renderer()} at ${options.render} dpi: ${scan.note}`;
+      if (node && !node.comment?.includes(note)) node.comment = `${node.comment ? node.comment + ";" : ""} ${note}`;
+    }
     // An untouched document is kept byte for byte, even if the operator used unusual YAML formatting.
     plan.yaml = plan.original !== null && JSON.stringify(previous) === JSON.stringify(list) ? plan.original : doc.toString();
     const checked = validatePageList(plan.path, plan.yaml, previous, true, { repository: repository(options.env) });
@@ -416,7 +452,8 @@ function renderChecks(plans: Plan[], options: Options) {
     if (!plan.pdf) return;
     for (const image of plan.images) {
       const entry = plan.list.pages.find(entry => entry.page === image.page)!;
-      if (effectivePage(plan.list, entry).text === "held") continue;
+      // A rendered page is the whole page, so there is no drawing beside an image to look for.
+      if (effectivePage(plan.list, entry).text === "held" || plan.rendered.has(image.page)) continue;
       const output = join(dirname(plan.pdf), `render-${image.page}.svg`);
       poppler("pdftocairo", ["-svg", "-f", String(image.page), "-l", String(image.page), plan.pdf, output]);
       const scan = plan.scans[image.page - 1];
@@ -488,7 +525,7 @@ async function displayCopies(plans: Plan[], options: Options, dir: string, clien
     }
   }
 }
-function printPlan(plans: Plan[], storedHeads = 0) {
+function printPlan(plans: Plan[], options: Options, storedHeads = 0) {
   const lists = { new: 0, changed: 0, unchanged: 0 };
   const pages = { shown: 0, holder_link: 0, none: 0, publish: 0, held: 0 };
   let bytes = 0, uploads = 0, copies = 0, copyBytes = 0;
@@ -506,6 +543,10 @@ function printPlan(plans: Plan[], storedHeads = 0) {
   for (const plan of plans) {
     if (!plan.list.pages.some(page => effectivePage(plan.list, page).scan === "shown")) console.log(`link-only ${plan.row.file} pages=${plan.list.page_count}`);
     for (const page of plan.flagged) console.log(`flagged ${plan.row.file} p${page}`);
+    if (plan.rendered.size) {
+      const counts = reasons.map(reason => `${reason}=${[...plan.rendered.values()].filter(value => value.reason === reason).length}`).join(" ");
+      console.log(`rendered ${plan.row.file} pages=${plan.rendered.size} ${counts} dpi=${options.render} pdftoppm=${renderer()}`);
+    }
     for (const image of plan.images) {
       const label = `${plan.row.file} p${image.page}`, first = seen.get(image.fingerprint);
       if (first) console.log(`repeated ${label} = ${first}`);
@@ -623,7 +664,7 @@ async function recordLists(options: Options, rows: Row[], api: string, endpoint:
     plan.doc.set("file", file);
     finishList(plan, options);
   });
-  printPlan(plans, heads);
+  printPlan(plans, options, heads);
   for (const plan of plans) {
     const pages = input.pages.filter(page => page.record === plan.row.file);
     console.log(`holders ${plan.row.file} first=${pages[0].key.split("/").at(-1)} last=${pages.at(-1)!.key.split("/").at(-1)}`);
@@ -906,7 +947,7 @@ async function run() {
     const client = options.apply && plans.some(plan => plan.images.length > 0) ? await bucketClient(options, api, endpoint) : null;
     await displayCopies(plans, options, dir, client, endpoint);
     for (const plan of plans) finishList(plan, options);
-    printPlan(plans);
+    printPlan(plans, options);
     if (!options.apply) return;
     await applyPlans(plans, options, client, endpoint, start);
   } finally { rmSync(dir, { recursive: true, force: true }); }

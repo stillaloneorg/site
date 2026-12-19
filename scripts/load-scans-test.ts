@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { parse, stringify } from "yaml";
 import { effectivePage, validatePageList } from "../src/registry/validate.ts";
 import { editDatabase, file, fixture, holdHeads, fixturePdf, header, jpeg, listPath, objectPrefix, pageList, ready,
-  readyDatabase, root, sha256, stencilPdf, white, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
+  readyDatabase, renderPdf, root, sha256, stencilPdf, white, type Fixture, type Result, type Row } from "./load-scans-fixtures.ts";
 import { visibleDrawing } from "./load-scans.ts";
 
 test("A production apply with a shown page asks for the production credential only", async t => {
@@ -1173,4 +1173,90 @@ test("Holding a shown page removes its reading and display digests and preserves
   assert.deepEqual(held.pages, [{ page: 1, scan: "none", text: "held" }]);
   assert.deepEqual(f.requests, []);
   assert.equal(existsSync(f.marker), false);
+});
+
+// --render (decision 419): a page refused for two images, a JPEG 2000 or JBIG2 image, or no image is stored as the
+// whole page rendered, only when the operator asks.
+const poppler = /^pdftoppm version (\S+)/.exec(spawnSync("pdftoppm", ["-v"], { encoding: "utf8" }).stderr)![1];
+const renderCases = [["multiple", "multiple embedded images", "multiple-images", "multiple embedded images"],
+  ["jpx", "unsupported image encoding jpx", "jpx-jbig2", "jpx image"], ["jbig2", "unsupported image encoding jbig2", "jpx-jbig2", "jbig2 image"],
+  ["none", "missing embedded image", "no-image", "no embedded image"]] as const;
+
+test("Without --render, pages with two images, JPEG 2000, JBIG2 or no image keep today's refusals", async t => {
+  const f = await fixture(t);
+  for (const [kind, reason] of renderCases) {
+    refused(f, await f.batch([{ file: kind, source: f.source(kind + ".pdf", renderPdf(kind)), pages: 1 }], ["--apply"]), kind,
+      new RegExp(`^row 1 \\(${kind}\\): page 1: ${reason}\\n$`));
+  }
+});
+
+for (const [kind, , reason, note] of renderCases) {
+  test(`--render stores a ${kind} page as the page rendered at that resolution`, async t => {
+    const f = await fixture(t);
+    const row = { file: kind, source: f.source(kind + ".pdf", renderPdf(kind)), pages: 1 };
+    const dry = await f.batch([row], ["--render", "300"]);
+    f.cleanDryRun("");
+    ok(dry);
+    const counts = { "multiple-images": 0, "jpx-jbig2": 0, "no-image": 0, [reason]: 1 };
+    line(dry, `rendered ${kind} pages=1 multiple-images=${counts["multiple-images"]} jpx-jbig2=${counts["jpx-jbig2"]} no-image=${counts["no-image"]} dpi=300 pdftoppm=${poppler}`);
+    // The whole page is the scan, so drawing on it is not flagged.
+    assert.doesNotMatch(dry.stdout, /^flagged /m);
+    ok(await f.batch([row], ["--render", "300", "--apply"]));
+    const stored = f.objects.get(f.key(kind))!;
+    assert.equal(stored.contentType, "image/png");
+    assert.deepEqual(pngSize(stored.body), [600, 1200]);
+    const entry = validList(f, kind).pages[0];
+    assert.equal(entry.sha256, sha256(stored.body));
+    assert.equal(entry.page_sha256, f.objects.get(f.key(kind) + ".page")!.hash);
+    assert.equal(entry.small_sha256, f.objects.get(f.key(kind) + ".small")!.hash);
+    const yaml = readFileSync(join(f.checkout, f.path(kind)), "utf8");
+    assert.match(yaml, new RegExp(`- page: 1 # rendered by pdftoppm ${poppler.replace(/\./g, "\\.")} at 300 dpi: ${note}$`, "m"));
+    // The render is byte-identical on the reload, so it uploads nothing and keeps the list.
+    f.commit();
+    f.requests.length = 0;
+    const again = await f.batch([row], ["--render", "300", "--apply"]);
+    ok(again);
+    assert.match(again.stdout, /uploaded=0 skipped=1 copies=0/);
+    assert.equal(readFileSync(join(f.checkout, f.path(kind)), "utf8"), yaml);
+  });
+}
+
+test("--render leaves an extractable page extracted and counts rendered pages per file", async t => {
+  const f = await fixture(t);
+  writeFileSync(join(f.dir, "a.pdf"), fixturePdf(["jpeg"]));
+  for (const kind of ["none", "multiple"] as const) writeFileSync(join(f.dir, kind + ".pdf"), renderPdf(kind));
+  execFileSync("pdfunite", ["a.pdf", "none.pdf", "multiple.pdf", "none.pdf", "mixed.pdf"].map(name => join(f.dir, name)));
+  const result = await f.batch([{ file: "mixed", source: join(f.dir, "mixed.pdf"), pages: 4, held: "4" }], ["--render", "150", "--apply"]);
+  ok(result);
+  line(result, `rendered mixed pages=2 multiple-images=1 jpx-jbig2=0 no-image=1 dpi=150 pdftoppm=${poppler}`);
+  assert.deepEqual(f.objects.get(f.key("mixed", 1))!.body, jpeg);
+  assert.deepEqual(pngSize(f.objects.get(f.key("mixed", 2))!.body), [300, 600]);
+  assert.equal(f.objects.has(f.key("mixed", 4)), false, "a held page is neither rendered nor uploaded");
+});
+
+test("A render that differs from the recorded digest stops before anything is sent", async t => {
+  const f = await fixture(t);
+  const pdf = renderPdf("none"), recorded = sha256("an earlier render");
+  const original = stringify({ file: "none", holder_url: "https://holder.invalid/file", file_sha256: sha256(pdf), page_count: 1,
+    scan: "shown", text: "publish", pages: [{ page: 1, sha256: recorded }] });
+  f.write(f.path("none"), original);
+  f.commit();
+  const result = await f.batch([{ file: "none", source: f.source("none.pdf", pdf), pages: 1 }], ["--render", "300", "--apply"]);
+  refused(f, result, "none", new RegExp(`^row 1 \\(none\\): page 1: the render differs from the recorded digest\\. Nothing was replaced\\.\\n` +
+    `list ${recorded}, render [0-9a-f]{64}, pdftoppm ${poppler.replace(/\./g, "\\.")} at 300 dpi\\n$`));
+  assert.equal(readFileSync(join(f.checkout, f.path("none")), "utf8"), original);
+});
+
+test("--render takes a resolution from 72 to 600 dpi and only where a source is read", async t => {
+  const f = await fixture(t);
+  const row = { file: "none", source: f.source("none.pdf", renderPdf("none")), pages: 1 };
+  for (const value of ["0", "71", "601", "300dpi", "1e3"]) {
+    const result = await f.batch([row], ["--render", value]);
+    assert.equal(result.code, 1);
+    assert.equal(result.stderr, "--render must be a whole number of dpi from 72 to 600\n");
+  }
+  const ready = await f.invoke([...f.base, "--ready", "--render", "300"]);
+  assert.equal(ready.code, 1);
+  assert.equal(ready.stderr, "--ready accepts only --env, --project, --index and --inventory\n");
+  assert.deepEqual(f.requests, []);
 });
