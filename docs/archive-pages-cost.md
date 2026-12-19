@@ -162,9 +162,26 @@ Local Worker responses on localhost, measured with `wc -c` and `gzip -9` on stan
 | Full, 50 documents | 146,914 | 19,731 | 173,684 | 23,091 |
 | Filtered, 50 documents at `?place=us-nm&year=1947` | 108,816 | 12,629 | 110,383 | 13,038 |
 
-Only the four-card filtered responses fit the 90,000-byte HTML target. The five-tile launch response fell by 10,075 bytes after shortening the map titles, rounding circle coordinates and sharing the drawing definitions. The launch test allows 110,000 bytes for one collection and 136,000 for five. `public/assets/archive/v5/archive.css` is 31,635 bytes (6,932 gzip), within 58,000 bytes. No new script.
+Only the four-card filtered responses fit the 90,000-byte HTML target. The five-tile launch response fell by 10,075 bytes after shortening the map titles, rounding circle coordinates and sharing the drawing definitions. The launch test then allowed 110,000 bytes for one collection and 136,000 for five. `public/assets/archive/v5/archive.css` is 31,635 bytes (6,932 gzip), within 58,000 bytes. No new script.
 
 The Archive reads the nightly choices once. The live list and count share the public-copy predicate and the filters. Search still checks the newest 20,000 matching passages. It also checks the committed catalogue in memory, which is the only search before the first publication. The gauges read `pages_known` and Part B's `pages_finished` from the same collection publication. Missing or stale data leaves a gap.
+
+## Archive tile sprite (Fred NB4a, 2026-12-19)
+
+Bytes before publication [measured], with the full committed catalogue. Gzip uses `gzip -9` on standard input. The HTML budget is 120,000 raw bytes.
+
+| Response | Inline raw | Inline gzip | With sprite raw | With sprite gzip |
+| --- | ---: | ---: | ---: | ---: |
+| Saved production `/archive`, six tiles (Denmark paused) | 139,296 | 22,326 | 78,496 | 12,554 |
+| Local Worker, six open | 139,773 | 22,326 | 78,973 | 12,520 |
+| Local Worker, eight open | 147,564 | 23,721 | 80,836 | 12,732 |
+| `/assets/archive/art/v1/tiles.svg` | — | — | 67,222 | 9,490 |
+
+The saved response was replayed locally by removing the three inline definition blocks and rewriting their uses. This gave the same bytes as rerendering the Worker for all four fixtures in `test/archive.test.ts` (one, five, six and eight open). The six-collection fixture adds Denmark to the five above. The eight-collection fixture also includes Brazil and the UK. The test checks the HTML size and that every tile references a symbol in the generated file.
+
+Run `node scripts/cover-sprite.ts --archive` after raising the version in `tileSprite`. The file includes six distinct tiles, the fallback icon, twelve country drawings and their filters and masks. Blue Book, RG 615 and FBI Vault share one tile. Sorting symbols by size groups similar drawings for compression. The saved HTML and SVG together total 22,044 gzip bytes on first load, 282 fewer than inline. The sprite is cached for a year, so later visits save 9,772 gzip bytes of HTML. No extra script or database read.
+
+At 390 and 1440 px in light and dark themes, headless Chrome compared all 19 symbols with the inline drawings. On paper drawings, at most 0.97% of pixels differed by more than six levels in any channel (maximum 23 of 255). The separate token-coloured shadow and mask follow decision 418.
 
 ## Owed on staging (task 8.2)
 
