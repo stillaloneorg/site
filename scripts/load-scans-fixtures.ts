@@ -69,7 +69,7 @@ function pdfFile(objects: (string | Buffer)[]) {
 export const white = (matrix: string) => `q ${matrix} cm BI /CS /G /W 1 /H 1 /BPC 8 ID \xff EI Q `;
 // One page of `box` points with an all-white stencil /M of `mask` pixels (CCITT G4: one 1 bit per row, then the end of block),
 // (and a `crop` box from the origin, or with four numbers its corners, if given), or a Flate one, or damaged CCITT bytes (white samples paint nothing; `ink` inverts them), and the JPEG fixture as /J. `content` places them; it is written as Latin-1 for the inline image byte.
-export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask = [16, 8], flate = false, damaged = false, ink = false, crop = undefined as number[] | undefined } = {}) {
+export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask = [16, 8] as readonly number[], flate = false, damaged = false, ink = false, crop = undefined as number[] | undefined } = {}) {
   const [width, height] = mask;
   const bits = "1".repeat(height) + "000000000001".repeat(2), g4 = Buffer.alloc(Math.ceil(bits.length / 8));
   for (let i = 0; i < bits.length; i++) if (bits[i] === "1") g4[i >> 3] |= 128 >> (i & 7);
@@ -85,9 +85,6 @@ export function stencilPdf(content: string, { box = [144, 288], rotate = 0, mask
 // An inline stencil of `width` x `height` samples, all painting the fill colour, placed by the matrix.
 export const inlineMask = (width: number, height: number, matrix: string) =>
   `q ${matrix} cm BI /IM true /W ${width} /H ${height} /BPC 1 ID ${"\x00".repeat(Math.ceil(width / 8) * height)} EI Q `;
-// The pages `--render` takes: two images, a JPEG 2000 or a JBIG2 image, no image (born-digital drawing), or the JPEG
-// under tiny inline stencils (a 1×1 box and a 4×4 square, as on FAA's and DIA's pages), on 144 x 288 pt. `extra` is
-// drawn after the page's own content, so `tiny` adds those stencils to another kind.
 // The JBIG2 stream is a page information segment and an all-white MMR generic region, the stencil's G4 rows.
 function jbig2() {
   const segment = (number: number, type: number, data: Buffer) => {
@@ -103,7 +100,17 @@ function jbig2() {
   return Buffer.concat([segment(0, 48, page), segment(1, 39, Buffer.concat([region, g4]))]);
 }
 export const tiny = "0 g " + inlineMask(1, 1, "40 0 0 10 20 30") + inlineMask(4, 4, "40 0 0 40 60 120");
-export function renderPdf(kind: "multiple" | "jpx" | "jbig2" | "none" | "tiny", extra = "") {
+// A 144 x 288 pt page. `extra` paints over the page, for example FAA's and DIA's tiny inline stencils.
+export function renderPdf(kind: "multiple" | "jpx" | "jbig2" | "none" | "tiny" | "stencil" | "smask-image" | "smask-jpeg", extra = "") {
+  if (kind === "stencil") return renderPdf("multiple", inlineMask(17, 1, "40 0 0 10 20 30") + extra);
+  if (kind === "smask-image" || kind === "smask-jpeg") {
+    const image = "/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8";
+    return pdfFile(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 144 288] /Contents 4 0 R /Resources << /XObject << /X 5 0 R >> >> >>",
+      stream("", Buffer.from("q 144 0 0 288 0 0 cm /X Do Q " + extra, "latin1")),
+      stream(image + " /SMask 6 0 R", Buffer.alloc(64)),
+      kind === "smask-jpeg" ? stream(image + " /Filter /DCTDecode", jpeg) : stream(image, Buffer.alloc(64).fill(255, 32))]);
+  }
   if (kind === "tiny") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q " + tiny + extra);
   if (kind === "multiple") return stencilPdf("q 144 0 0 288 0 0 cm /J Do Q " + white("72 0 0 72 36 108") + extra);
   if (kind === "none") return stencilPdf("0 g 10 10 50 50 re f 2 w 0 0 m 144 288 l S " + extra);
