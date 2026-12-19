@@ -341,7 +341,7 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Document cutting schema | `migrations/0006_document_cutting.sql` |
 | Page kinds schema and the one-off load for pages already cut | `migrations/0025_page_kinds.sql`, `scripts/load-kinds.ts` (`node --test scripts/load-kinds-test.ts`) |
 | Document cutting cost | `docs/document-cutting-cost.md` |
-| Reading comparison rules: `layout-5` for new comparisons, `layout-4`, `layout-3` and `layout-2` kept by pages compared under them | `src/desk/layout-5.ts`, `src/desk/layout-4.ts`, `src/desk/layout-3.ts` and `src/desk/compare.ts` (`layout-2`), each byte for byte as the archives pin it, chosen by the page's E4 rule in `src/desk/rules.ts` |
+| Reading comparison rules: `layout-5` for new comparisons, `layout-6` current only after Fred's decision, and `layout-4`, `layout-3` and `layout-2` kept by pages compared under them | `src/desk/layout-6.ts`, `src/desk/layout-5.ts`, `src/desk/layout-4.ts`, `src/desk/layout-3.ts` and `src/desk/compare.ts` (`layout-2`), each byte for byte as the archives pin it, chosen by the page's E4 rule in `src/desk/rules.ts` |
 | Pinned pair table and benchmark fixture | `src/desk/pairs.ts`, `test/fixtures/pairs.json` |
 | Reading pipeline schema | `migrations/0007_reading_pipeline.sql` |
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |

@@ -119,7 +119,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Page kinds schema (`units.page_kind`, `units.document_handwritten`) and the 15 kinds | `migrations/0025_page_kinds.sql`, `src/desk/kinds.ts` (`pageKinds`) |
 | One-off load of kinds for pages already cut (Fred 771a) | `node scripts/load-kinds.ts <staging\|production> <kinds.jsonl>... [--apply]` (`scripts/load-kinds.ts`; run `node --test scripts/load-kinds-test.ts`; steps in `docs/collection-opening.md`) |
 | Document cutting cost | `docs/document-cutting-cost.md` |
-| Reading comparison rules: `layout-5` for new comparisons, `layout-4`, `layout-3` and `layout-2` kept by pages compared under them | `src/desk/layout-5.ts`, `src/desk/layout-4.ts`, `src/desk/layout-3.ts` and `src/desk/compare.ts` (`layout-2`), each byte for byte as the archives pin it, chosen by the page's E4 rule in `src/desk/rules.ts` |
+| Reading comparison rules: `layout-5` for new comparisons, `layout-6` current only after Fred's decision, and `layout-4`, `layout-3` and `layout-2` kept by pages compared under them | `src/desk/layout-6.ts`, `src/desk/layout-5.ts`, `src/desk/layout-4.ts`, `src/desk/layout-3.ts` and `src/desk/compare.ts` (`layout-2`), each byte for byte as the archives pin it, chosen by the page's E4 rule in `src/desk/rules.ts` |
 | Pinned pair table and benchmark fixture | `src/desk/pairs.ts`, `test/fixtures/pairs.json` |
 | Reading pipeline schema | `migrations/0007_reading_pipeline.sql` |
 | Reading pipeline cost and wait query | `docs/reading-pipeline-cost.md` |
