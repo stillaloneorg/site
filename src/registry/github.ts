@@ -137,6 +137,12 @@ export async function registryClient(env: GitHubEnv, { repository, folder }: { r
         path = "commits" + next.search;
       }
     },
+    async firstParent(sha: string) {
+      const data = await (await read("git/commits/" + encodeURIComponent(sha))).json<Commit>();
+      const [commit] = commitList([data]);
+      if (commit.sha !== sha) throw new Error("Unexpected registry commit");
+      return commit.parents[0]?.sha ?? null;
+    },
     async projectsTree(commit: string) {
       return (await tree(commit, false)).find(e => e.path === folder && e.type === "tree")?.sha ?? null;
     },

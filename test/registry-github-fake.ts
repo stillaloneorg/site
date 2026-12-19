@@ -136,6 +136,7 @@ export class FakeGitHub {
         merge_base_commit: { sha: base }, commits: gap.slice(-250).map(summary), files: [] });
     }
     const sha = route.split("/")[2];
+    if (route.startsWith("git/commits/")) return Response.json(summary(this.commits.get(sha)!));
     if (route.startsWith("git/trees/")) {
       const commit = this.commits.get(sha);
       const tree = commit
