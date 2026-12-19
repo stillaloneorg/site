@@ -3,15 +3,15 @@ import { jsxRenderer } from "hono/jsx-renderer";
 
 const app = new Hono<{ Bindings: Cloudflare.StagingEnv | Cloudflare.ProductionEnv }>();
 
-import { reads } from "./mission-control/reads";
-
-app.route("/internal/mission-control", reads);
-
 // add-discoverability
 import { indexing } from "./discovery/indexing";
 
 app.use("*", indexing);
 // end add-discoverability
+
+import { reads } from "./mission-control/reads";
+
+app.route("/internal/mission-control", reads);
 
 // row 33: tracking and consent
 import { postGuards } from "./accounts/routes";
@@ -60,6 +60,7 @@ app.get("/_gallery", jsxRenderer(), (c) =>
 
 // row 03: event log and records
 import { exportDesk } from "./desk/export";
+import { checkPairs } from "./desk/pair-check";
 import { runJob } from "./desk/jobs";
 import { publishTotals } from "./desk/totals";
 import { publish } from "./desk/publication";
@@ -123,6 +124,9 @@ function scheduled(controller: ScheduledController, env: Cloudflare.StagingEnv |
       break;
     case "0 2 * * *":
       ctx.waitUntil(runJob(env.DB, "export", at, () => exportDesk(env.DB, env.EXPORTS, at)));
+      if (env.ENVIRONMENT === "production") {
+        ctx.waitUntil(runJob(env.DB, "pairs", at, () => checkPairs(env.DB, env.EMAIL, at)));
+      }
       break;
     case "30 2 * * *":
       ctx.waitUntil(runJob(env.DB, "discovery", at, () => runDiscovery(env, at)).catch(() => {
@@ -165,10 +169,9 @@ app.get("/progress", jsxRenderer(), progressPage);
 // add-discoverability
 import { robots } from "./discovery/robots";
 import { sitemap, llms, collectionCsv, indexNowKey } from "./discovery/serve";
-import { browsePage, sightingsHub } from "./discovery/pages";
+import { browsePage } from "./discovery/pages";
 import { scoreboardCsv } from "./benchmark/page";
 
-app.get("/sightings", sightingsHub);
 app.get("/sightings/place/:country", browsePage);
 app.get("/sightings/place/us/:state", browsePage);
 app.get("/sightings/year/:year", browsePage);

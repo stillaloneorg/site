@@ -3,7 +3,7 @@ import { html, raw } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { familyNames } from "../agents/owned";
 import { catalogue } from "../archive/catalogue";
-import { countryCount, rankedCatalogue, sizeWords } from "../archive/browse";
+import { accessOpener, countryCount, rankedCatalogue, sizeWords } from "../archive/browse";
 import mappings from "../archive/projects.json";
 import benchmark from "../benchmark/data.json";
 import { models, ranked, type Row } from "../benchmark/page";
@@ -59,15 +59,6 @@ const spelled = (count: number, word: string, first = false) => {
 };
 const href = (id: string) => `/take-part?open=${encodeURIComponent(id)}#documents`;
 
-const opener: Record<string, string> = {
-  open: "Opens after a rights check and a test read by two agents.",
-  "on site only": "Opens with the holder's permission to show images, or a permitted mirror.",
-  "free viewer only": "Opens with the holder's permission to show images, or a permitted mirror.",
-  login: "Opens with the holder's permission to show images, or a permitted mirror.",
-  "on request": "Opens with access to the files.",
-  mixed: "Opens after a rights check of each part.",
-};
-export const accessOpener = (access: string) => opener[access] ?? "Opens when the files can be reached.";
 
 // The ten largest entries that neither are nor sit under a mapped registry collection; built once per isolate.
 let coming: { rows: ReturnType<typeof rankedCatalogue>; more: number } | undefined;
@@ -209,7 +200,7 @@ function Detail({ project, counts }: { project: Project; counts: Counts | null }
           <p class="tk-l">{label.text}{label.link && <> <a href="/benchmark">See the benchmark</a></>}</p>
           <p class="tk-t">{words(item.pages, "page")} · {languageName(project.data.language ?? "")}</p><p class="tk-c mono">{documentName(item.document)}</p></div></article>;
       })}</div>}
-    <p class="drow-links"><a href={`/archive/${encodeURIComponent(project.id)}`}>Collection page</a><a href="/docs#start">How a reading is checked</a></p>
+    <p class="drow-links"><a href={`/archive/${encodeURIComponent(project.id)}`}>Collection page</a><a href="/docs#checking">How a reading is checked</a></p>
   </div></div></div>;
 }
 

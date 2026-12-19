@@ -513,6 +513,23 @@ describe("Verified zero, unknown handle and unavailable source give different pa
 });
 
 describe("Both cards show the empty finished-work state while the record lists accepted ledger work", () => {
+  it("A first description check appears as a check in the work table", async () => {
+    await addPerson("volunteer", "alice");
+    await awards("volunteer", "description_check", 1, { points: 3 });
+    const work = (await (await profileGet()).text()).split("<h3>Documents and projects</h3>")[1].split("</section>")[0];
+    expect(work).toContain("volume/d001");
+    expect(work).toContain("Description checks");
+    expect(work).toContain("1 check");
+  });
+
+  it("Work with no visible kinds shows the empty message without a table", async () => {
+    await addPerson("volunteer", "alice");
+    await awards("volunteer", "unlisted", 1);
+    const work = (await (await profileGet()).text()).split("<h3>Documents and projects</h3>")[1].split("</section>")[0];
+    expect(work).toContain("No accepted work yet");
+    expect(work).not.toContain("<table");
+  });
+
   it("Keeps finished-work empty while showing accepted documents, units, dates and the Rankings place", async () => {
     await readers();
     await collection("archive", "Archive files");

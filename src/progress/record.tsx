@@ -1,9 +1,9 @@
 import { n } from "../home/shared";
-import { pagesOf, primaryOf, rankedCatalogue, sizeWords } from "../archive/browse";
+import { accessOpener, pagesOf, primaryOf, rankedCatalogue, sizeWords } from "../archive/browse";
 import { catalogue } from "../archive/catalogue";
 import mappings from "../archive/projects.json";
 import { Art, collectionArt } from "../home/art";
-import { accessOpener, ArtLibrary, CataloguePicture } from "../home/take-part";
+import { ArtLibrary, CataloguePicture } from "../home/take-part";
 import type { readCollectionTotals } from "../home/counts";
 
 export type Collection = { id: string; title: string; state: string };

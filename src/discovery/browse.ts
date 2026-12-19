@@ -1,4 +1,5 @@
 import { currentPublicCopy, type DescriptionRow } from "./fields";
+import { sightingKeys } from "./membership";
 import { caseSlug, conclusionPath, countryName, usStates } from "./places";
 
 type Copy = Pick<DescriptionRow, "event_date" | "region" | "sighting_country" | "conclusion" | "named_case" | "sightings">
@@ -80,15 +81,8 @@ export async function rebuildBrowsePages(db: D1Database, S: number, listBytes = 
       ORDER BY undated, dated, c.document LIMIT ?`)
       .bind(S, ...after, 5000).all<Copy>();
     for (const copy of results) {
-      const yearText = copy.event_date?.match(/^\d{4}/)?.[0] ?? null;
-      const year = yearText === null ? null : Number(yearText);
-      const decade = yearText === null ? null : yearText.slice(0, 3) + "0s";
-      const code = copy.sighting_country ?? "";
-      const name = /^[a-z]{2}$/i.test(code) ? countryName(code) : null;
-      const country = name ? code.toLowerCase() : null;
-      const stateCode = country === "us" ? copy.region?.match(/^US-([A-Z]{2})$/)?.[1].toLowerCase() : null;
-      const state = stateCode && Object.hasOwn(usStates, stateCode) ? stateCode : null;
-      const conclusion = conclusionPath(copy.conclusion);
+      const { year: yearText, dateYear, decade, name, country, state, conclusion, namedCase, undetermined: unknown } = sightingKeys(copy);
+      const year = dateYear === null ? null : Number(dateYear);
       const members: Page[] = [];
       function include(path: string, kind: Kind, value: string, parent: string | null = null) {
         let item = pages.get(path);
@@ -96,23 +90,21 @@ export async function rebuildBrowsePages(db: D1Database, S: number, listBytes = 
         members.push(item);
       }
 
-      if (copy.sightings === "one") {
-        if (country) {
-          const path = "/sightings/place/" + country;
-          include(path, "country", country);
-          if (state) include(path + "/" + state, "state", state, path);
-        } else undetermined++;
-        if (yearText && decade) {
-          const path = "/sightings/decade/" + decade;
-          include(path, "decade", decade);
-          include("/sightings/year/" + yearText, "year", yearText, path);
-        }
+      if (unknown) undetermined++;
+      if (country) {
+        const path = "/sightings/place/" + country;
+        include(path, "country", country);
+        if (state) include(path + "/" + state, "state", state, path);
       }
-      if (conclusion) include("/sightings/conclusion/" + conclusion, "conclusion", copy.conclusion!);
-      if (copy.named_case) include("/cases/" + caseSlug(copy.named_case), "case", copy.named_case);
+      if (yearText && decade) {
+        const path = "/sightings/decade/" + decade;
+        include(path, "decade", decade);
+        include("/sightings/year/" + yearText, "year", yearText, path);
+      }
+      if (conclusion) include("/sightings/conclusion/" + conclusionPath(conclusion), "conclusion", conclusion);
+      if (namedCase) include("/cases/" + caseSlug(namedCase), "case", namedCase);
       if (!members.length) continue;
-      const keys = { decade: copy.sightings === "one" ? decade : null, conclusion: conclusion ? copy.conclusion : null,
-        place: state ? "us-" + state : country };
+      const keys = { decade, conclusion, place: state ? "us-" + state : country };
       for (const item of members) {
         list(item.path, "", copy.document);
         for (const field of filterFields[item.kind]) if (keys[field]) list(item.path, field + "=" + keys[field], copy.document);
@@ -143,7 +135,7 @@ export async function rebuildBrowsePages(db: D1Database, S: number, listBytes = 
   for (const entry of lists.values()) if (entry.documents.length) { write(entry); await flush(false); }
   await flush(true);
 
-  if (pages.size) pages.set(hub.path, hub);
+  if (pages.size || undetermined) pages.set(hub.path, hub);
   const statements = [db.prepare("DELETE FROM browse_pages"), db.prepare("DELETE FROM browse_lists WHERE snapshot <> ?").bind(S)];
   for (const item of pages.values()) {
     const parent = item.parent ? pages.get(item.parent) : null;
