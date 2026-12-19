@@ -133,6 +133,8 @@ it("Review empty queue has the drawn empty state and no outcomes bar", async () 
 it("Review lists one waiting report and paginates 21 reports by since and number", async () => {
   await waiting(); await publishTotals(db, now()); const who = await browser();
   let html = await (await who.get("/review/disputes")).text(); expect(text(html)).toContain("1 open"); expect(html).toContain("Is the change right?");
+  expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+  expect(html).toContain('class="ref" title="D-0001"');
   await copies(21); await publishTotals(db, now()); html = await (await who.get("/review/disputes")).text();
   expect(text(html)).toContain("21 open"); expect(html).toContain("More reports"); expect(html).not.toContain('href="/review/disputes/D-0021');
   const more = html.match(/href="([^"]+)"[^>]*>More reports/)?.[1]; expect(more).toBeDefined();

@@ -574,7 +574,7 @@ test("The outline moves and the zoom follows the chosen line", () => settling("m
   const mark = q('.est-mk'), start = mark.getBoundingClientRect().top;
   key('ArrowDown'); key('ArrowDown'); key('z');
   T.ok('offset', txt('#offset') === 'moved 2 lines from the estimate');
-  T.ok('two heights', Math.abs(mark.getBoundingClientRect().top - start - 30) < 1);
+  T.ok('two heights', Math.abs(mark.getBoundingClientRect().top - start - 2 * q('.paper img').getBoundingClientRect().height / 40) < 1);
   const img = q('#scan img').getBoundingClientRect(), band = q('#scan').getBoundingClientRect();
   T.ok('crop centered on 22', q('#scan.zoomed') && Math.abs(img.top + img.height * 21.5 / 40 - band.top - band.height / 2) < 1);
   T.ok('both readings visible', [...document.querySelectorAll('.reading')].every(e => e.offsetHeight));
@@ -775,3 +775,18 @@ test("A line page opens on the scan once", () => {
   pages.line.replace("</head>", () => "<style>" + styles + "</style></head>")
     .replace(/<body([^>]*)>/, '<body$1><div style="height:900px"></div>').replace("</body>", () => '<div style="height:2000px"></div></body>'));
 });
+
+test("Undo during the transition cancels the held answer", () => settling("early undo", `
+  T.next.push(P.next); key('1'); await T.tick(200); key('u'); await T.tick(5500);
+  T.ok('the original remains, without a POST', q('[name=line]').value === 'L1' && !T.posts.length && !T.submits.length);`));
+
+test("The settling screen falls back to the native form after five seconds", () => settling("fallback", scenarios.fallback));
+
+test("The outline follows the clicked page height", () => settling("click", `
+  const paper = q('.paper').getBoundingClientRect(), hit = Math.floor(paper.top + paper.height * .76);
+  q('.paper').dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: hit }));
+  const mark = q('.est-mk').getBoundingClientRect();
+  T.ok('click is exact even between estimated lines', Math.abs(mark.top + mark.height / 2 - hit) < 1);
+  key('z'); key('ArrowDown');
+  const img = q('#scan img').getBoundingClientRect(), band = q('#scan').getBoundingClientRect();
+  T.ok('live zoom follows', Math.abs(img.top + img.height * ((hit - paper.top) / paper.height + 1 / 40) - band.top - band.height / 2) < 1);`));

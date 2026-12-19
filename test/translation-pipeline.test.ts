@@ -1616,7 +1616,7 @@ it("renders read-only cards, outline answers and a checkbox editor with reset Ca
   await flaggedRound();
   const { html } = await flagOffer((await flagReviewer("flag_controls")).browser);
   for (const [value, label] of [["a", "Translation A"], ["b", "Translation B"], ["arbiter", "The arbiter&#39;s English"]]) {
-    expect(html).toContain(`<button class="btn btn-outline" type="submit" name="answer" value="${value}">${label}</button>`);
+    expect(html).toContain(`class="btn btn-outline" type="submit" name="answer" value="${value}">${label}</button>`);
   }
   expect(html).toContain('<input type="checkbox" class="sr-only" id="write-english"');
   expect(html).toContain('<label class="qb" for="write-english">Write it</label>');
@@ -1645,7 +1645,7 @@ it("puts declaration and undrawn empty states in the drawn card", async () => {
   expect(html).toContain('<div class="state-card"><h1>No collection needs English now.</h1></div>');
   const own = await flaggedRound({ owners: [reviewer.person] });
   html = await (await reviewer.browser.get("/review/flags")).text();
-  expect(html).toContain('<div class="state-card"><h1>Which language do you read well, besides English?</h2>');
+  expect(html).toContain('<div class="state-card"><h1>Which language do you read well, besides English?</h1>');
   expect(html).toContain('<option value="pt">Portuguese</option>');
   expect(html).toContain('type="submit">Start</button>');
   html = await (await reviewer.browser.get("/review/flag?lang=pt")).text();

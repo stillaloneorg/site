@@ -426,7 +426,7 @@ it("A visitor sees a read-only line and returns to /review after signing in from
   await db.prepare("INSERT INTO totals (id, as_of, data) VALUES (1, ?, ?)").bind(now(), '{"lines_waiting":783}').run();
   const publicStart = await htmlAt(device(env), "/review");
   expect(publicStart).toContain("Sign in to settle this line");
-  expect(link(publicStart, "Disputes")).toBe("/review/disputes");
+  expect(publicStart).toContain('href="/review/disputes">Disputes <span class="n">–</span>');
   expect(publicStart).not.toContain('id="disputes"');
   const visitor = device(env);
   const card = await htmlAt(visitor, "/review/done");
@@ -1098,7 +1098,7 @@ it("The server records seconds since the line was served in E5 detail, including
   expect(first.event.detail).toMatchObject({ seconds: 12, delay: 0, served_at: t, sitting: t });
   const second = await offer(reviewer.browser, first.url.href);
   expect(second.fields.served_at).toBe(String(t + 12));
-  expect(visible(second.html)).toContain("lines settled · 10 pts");
+  expect(figure(second.html, "n")).toBe("1");
   clock.mockReturnValue((t + 29) * 1000);
   const last = await settled(reviewer, second.fields, "b", { delay: "5" });
   expect(last.event.detail).toMatchObject({ seconds: 17, delay: 5, served_at: t + 12, sitting: t });
