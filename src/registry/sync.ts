@@ -242,12 +242,18 @@ export async function syncRegistry(env: SyncEnv, at: number, fetchFn = fetch): P
     const paths = [...new Set([...before.keys(), ...after.keys()])].filter(path => before.get(path) !== after.get(path));
     const approval = paths.length ? await client.approval(commit) : null;
     const committedAt = Date.parse(metadata?.committer?.date ?? "") / 1000;
-    if (approval === undefined && at - committedAt < 600) break;
+    // A commit date in the future (wrong clock, direct push) must not hold the sync for longer than ten minutes.
+    if (approval === undefined && Math.abs(at - committedAt) < 600) break;
     const applied = await applyCommit(env.DB, client, commit, [parent, lastEvent], at, before, after, { paths, approval });
     if (applied === null) break;
     count += applied;
     parent = commit;
     parentTree = tree;
   }
-  return count + await recheckRefusal(env.DB, client, parent, lastEvent, at);
+  // A recheck that fails (a commit GitHub no longer serves) must not fail the mirror; it is retried on a later tick.
+  const rechecked = await recheckRefusal(env.DB, client, parent, lastEvent, at).catch(error => {
+    console.error("registry recheck failed", error instanceof Error ? error.message : String(error));
+    return 0;
+  });
+  return count + rechecked;
 }

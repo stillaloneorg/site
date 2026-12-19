@@ -129,6 +129,16 @@ it.each([600, 601])("An empty pull list after %i seconds is refused", async age 
   expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit }]);
 });
 
+it("A commit dated far in the future does not hold the sync", async () => {
+  const env = await registryEnv();
+  const gh = new FakeGitHub();
+  const commit = gh.commit({ [file]: project("draft") }, null);
+  gh.setCommittedAt(commit, 100_000);
+  expect(await syncRegistry(env, 1000, gh.fetch)).toBe(0);
+  await refusal(commit, "not_approver");
+  expect(await rows('SELECT "commit" FROM registry_cursor')).toEqual([{ commit }]);
+});
+
 it("A late pull association recovers new page lists once without rewinding the cursor", async () => {
   const env = await registryEnv();
   const gh = history("approved");
