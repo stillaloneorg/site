@@ -109,7 +109,7 @@ Before the fix round the same traffic read about 36 billion rows a month on the 
 
 ## Filtered lists at 63,703 copies (`redesign-site-navigation` D-13)
 
-**Method.** The `base` seed of `scripts/measure/navigation.ts` (see "The header's pill at full size" in `docs/settle-queue-cost.md`): 63,703 current ready copies, revision 1, with description columns spread over 21 sighting countries (one bad code), 51 states, 86 years (10% undated), 40 named cases plus one with a single document, and the conclusions; 637,030 passages, ten a copy, with `object` in 4 of 10. `src/discovery/membership.ts` does not exist yet, so the script writes D-11's place, year and case fragments itself, and adds them to `currentPublicCopy` (read from `src/discovery/fields.ts`) for the list (newest first, 50 a page) and its count, and to `searchArchive`'s statement for `q`. Rows are `meta.rows_read`; ms the median of 5 `meta.duration`, then the wall time through the platform proxy, summed over the request's statements (the Worker runs them in parallel) [measured 2026-12-18, Apple M1 under other load].
+**Initial measurements before the route was built.** The `base` seed of `scripts/measure/navigation.ts` (see "The header's pill at full size" in `docs/settle-queue-cost.md`): 63,703 current ready copies, revision 1, with description columns spread over 21 sighting countries (one bad code), 51 states, 86 years (10% undated), 40 named cases plus one with a single document, and the conclusions; 637,030 passages, ten a copy, with `object` in 4 of 10. At the time of this measurement `src/discovery/membership.ts` did not exist, so the script writes D-11's place, year and case fragments itself, and adds them to `currentPublicCopy` (read from `src/discovery/fields.ts`) for the list (newest first, 50 a page) and its count, and to `searchArchive`'s statement for `q`. Rows are `meta.rows_read`; ms the median of 5 `meta.duration`, then the wall time through the platform proxy, summed over the request's statements (the Worker runs them in parallel) [measured 2026-12-18, Apple M1 under other load].
 
 Plans: list and count `SEARCH c USING INDEX copies_ready`, then per copy the revision probe (`copies` primary key), `units_held` and the `projects` primary key; with `q`, `passages` MATCH with the rowid floor, then `copies` by primary key and the same probes.
 
@@ -127,20 +127,42 @@ Plans: list and count `SEARCH c USING INDEX copies_ready`, then per copy the rev
 | `q` + combined: hits + window count + 5 copies | 80,033 | 25 (52) |
 | `q` + common (page 50 slices the same hits in memory) | 32,706 | 14 (47) |
 
-**Verdict: design stands.** The worst filtered request reads 129,747 rows and 54 ms of SQL against D-11's 500,000 rows and 100 ms. Without `q` the list and the count read each current copy about once (no index on the description columns), so both grow with the copies: about 2 rows a copy per request. Production took 2 to 4 times this Mac's time in `add-running-totals`; at that ratio the slowest request would pass 100 ms, so the time is owed on staging. Rows carry over.
+**Initial result for the list and count alone.** The worst filtered request reads 129,747 rows and 54 ms of SQL against D-11's 500,000 rows and 100 ms. Without `q` the list and the count read each current copy about once (no index on the description columns), so both grow with the copies: about 2 rows a copy per request. Production took 2 to 4 times this Mac's time in `add-running-totals`; at that ratio the slowest request would pass 100 ms, so the time is owed on staging. Rows carry over.
+
+### Built Archive requests, 2026-12-19
+
+The local Worker handled signed-out requests against the same `base` seed (63,703 copies, 637,030 passages). A wrapper around local D1 recorded every statement from the route, including the registry, totals, 207 browse rows, citation and stamp reads. It used `all()` for `first()` to collect metadata and kept the Worker's batches intact. Each row below sums `meta.rows_read` and `meta.duration` per request and reports the median of five runs. Wall time sums the local proxy calls, counting a batch once. It excludes rendering and the fixture bucket. Timings varied with machine load.
+
+| Query on `/archive` | Cards | Rows read | SQL ms | D1 wall ms |
+| --- | ---: | ---: | ---: | ---: |
+| `place=us` | 50 | 374,776 | 158 | 223 |
+| `place=uy` | 1 | 382,682 | 225 | 295 |
+| `place=uy&year=1947` | 0 | 382,668 | 182 | 226 |
+| `place=us-ar&year=1953&case=case-03` | 50 | 369,163 | 272 | 447 |
+| `place=us&page=50` | 50 | 385,342 | 224 | 330 |
+| `place=us&q=object` | 10 | 288,083 | 171 | 333 |
+| `place=uy&q=object` | 0 | 335,265 | 239 | 362 |
+| `place=uy&year=1947&q=object` | 0 | 335,265 | 165 | 286 |
+| `place=us-ar&year=1953&case=case-03&q=object` | 5 | 335,355 | 127 | 214 |
+| `place=us&page=50&q=object` | 10 | 288,083 | 152 | 280 |
+
+Every request stayed under 500,000 rows. **All ten exceeded 100 ms of SQL.** The earlier measurement omitted the unfiltered collection groups used for counts, the newest citation and dataset links. This statement alone read 254,817 rows each time and took a median 139.5 ms across the 50 runs. Batching it with the list and count saves a round trip. With `q`, search reads metadata for the capped matches and only looks up pages and thumbnails for the ten visible documents at most. The rare copy falls outside the search window. The empty test uses two valid filters because the route drops a year absent from the nightly choices.
+
+The first change to evaluate is an index for grouping ready copies by collection and finish time, retaining the latest-revision and rights checks. Its effect needs measurement before a migration.
 
 ## Archive atlas band (`redesign-site-navigation` D-9, 2026-12-19)
 
-Local Worker HTML with five open collections and fixture rows, measured with `wc -c` and `gzip -9` on standard input. These are the states used in the desktop and phone captures. The full list can return up to 50 documents per page.
+Local Worker responses on localhost, measured with `wc -c` and `gzip -9` on standard input. The single open collection is Project Blue Book. The five-tile fixture adds Defensa, FBI Vault, PURSUE and RG 615. The 50-card lists repeat the ten example titles with distinct document ids. Word search shows up to ten cards, so the 50-card filtered list uses the same place and year without `q`.
 
-| Response | Raw bytes | Gzip bytes |
-| --- | ---: | ---: |
-| Today, before publication | 144,727 | 24,194 |
-| Full data, ten published documents | 153,641 | 25,394 |
-| Filtered, four documents at `/archive?place=us-nm&year=1947&q=radar` | 89,437 | 14,773 |
-| `public/assets/archive/v5/archive.css` | 31,586 | 6,912 |
+| Response | 1 open, bytes | Gzip | 5 open, bytes | Gzip |
+| --- | ---: | ---: | ---: | ---: |
+| Today, before publication | 108,647 | 17,955 | 134,652 | 21,118 |
+| Full, ten documents | 116,986 | 18,946 | 143,498 | 22,385 |
+| Filtered, four documents at `?place=us-nm&year=1947&q=radar` | 86,340 | 14,179 | 87,810 | 14,529 |
+| Full, 50 documents | 146,914 | 19,731 | 173,684 | 23,091 |
+| Filtered, 50 documents at `?place=us-nm&year=1947` | 108,816 | 12,629 | 110,383 | 13,038 |
 
-The unfiltered pages exceed the 90,000-byte HTML target with the inline drawings. The stylesheet is within 58,000 bytes. The filtered strip uses the same map and alphabetical list and omits the ten illustrated country rows. No new script. The staging Lighthouse check and Fred's decision on the two exceptions are pending.
+Only the four-card filtered responses fit the 90,000-byte HTML target. The five-tile launch response fell by 10,075 bytes after shortening the map titles, rounding circle coordinates and sharing the drawing definitions. The launch test caps both fixture sizes on `site.test`, whose shorter origin saves 16 bytes. `public/assets/archive/v6/archive.css` is 31,635 bytes (6,932 gzip), within 58,000 bytes. No new script.
 
 The Archive reads the nightly choices once. The live list and count share the public-copy predicate and the filters. Search still checks the newest 20,000 matching passages. It also checks the committed catalogue in memory, which is the only search before the first publication. The gauges read `pages_known` and Part B's `pages_finished` from the same collection publication. Missing or stale data leaves a gap.
 

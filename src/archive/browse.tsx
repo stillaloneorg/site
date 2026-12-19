@@ -1,6 +1,7 @@
 import { usStates } from "../discovery/places";
 import { currentPublicCopy } from "../discovery/fields";
 import { conclusions, copyFilters } from "../discovery/membership";
+import { isEnglish } from "../home/shared";
 import { Art, ArtDefs, ArtSymbols } from "../home/art";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
@@ -11,9 +12,9 @@ import { readPublication, utc } from "../pages/status";
 import { catalogue, kindLabels } from "./catalogue";
 import mappings from "./projects.json";
 import cases from "./cases.json";
-import { atlasPlate, illustrationDefs, illustrations, positions, methodIcons, copyIcon } from "./art";
+import { atlasPlate, illustrations, positions, methodIcons, copyIcon } from "./art";
 import { readDescription } from "./descriptions";
-import { cardColumns, searchArchive, searchCoverage, searchPairs, searchWindow, type CopyRow } from "./search";
+import { cardInfo, searchArchive, searchCoverage, searchPairs, searchWindow, type CopyRow } from "./search";
 import { parseOriginal } from "./text";
 
 type Primary = typeof catalogue.collections[number];
@@ -92,21 +93,23 @@ export function largest(code: string, collections: Primary[] = catalogue.collect
   return top ? top.english + " · " + sizeWords(top) : "named in the full catalogue";
 }
 
-// The world map of the catalogue, one circle per country; `open` holds the open collections' ids, or null when they could not be read. /archive and Home draw it.
+// Home passes open collections. Archive passes open and paused collections and the current filters.
+// A failed registry read passes null on either page.
 export function WorldMap({ open, selected = "", filters }: { open: string[] | null; selected?: string; filters?: URLSearchParams }) {
-  const compact = filters && [...filters.keys()].some(key => key !== "page");
+  const compact = !!filters;
+  const round = (n: number) => Math.round(n * 10) / 10;
   return <svg id="worldMap" class={filters && "atlas-svg"} viewBox="0 0 630 300" role="group" aria-label={`World map of the ${number(catalogue.meta.primaries)} catalogued collections, one circle per country`}>
       {raw(atlasPlate)}<g id="circles">{Object.entries(catalogue.countries).map(([code, country]) => {
         const [lon, lat, label] = positions[code];
-        const x = (lon + 169) * 1.75, y = (84 - lat) * 2.1;
-        const r = Number(Math.max(2.3, 30 * Math.sqrt(country.collections / 203)).toFixed(4));
+        const x = round((lon + 169) * 1.75), y = round((84 - lat) * 2.1);
+        const r = round(Math.max(2.3, 30 * Math.sqrt(country.collections / 203)));
         const opened = open?.filter(id => countryOf(id) === code.toLowerCase()).length ?? 0;
         const phone = ({ US: [["United", "States"], x - r - 4, y - 3, "end"], GB: [["United", "Kingdom"], x - r - 4, y - 14, "end"], BR: [["Brazil"], x + r + 4, y + 5, "start"], FR: [["France"], x - 36, y + 14, "end"], ES: [["Spain"], x - 24, y + 20, "end"], INT: [["International", "bodies"], 2, y + r + 14, "start"] } as Record<string, [string[], number, number, string]>)[code];
         return <a rel="nofollow" href={change(filters, "country", code.toLowerCase())} class={"ctry" + (selected === code.toLowerCase() ? " on" : "")} data-country={code.toLowerCase()}>
           <title>{country.name}, {count(country.collections, "collection")} catalogued.{!compact && ` Largest: ${largest(code)}.`}{open === null ? " — Collection status unavailable." : compact ? opened > 0 && ` ${opened} being read.` : ` Open now · ${opened} of ${country.collections}`}</title>
-          <circle class="hit" cx={x} cy={y} r={Math.max(r, 7)} /><circle class="ring" cx={x} cy={y} r={r + 3.5} />
+          <circle class="hit" cx={x} cy={y} r={Math.max(r, 7)} /><circle class="ring" cx={x} cy={y} r={round(r + 3.5)} />
           <circle class={"c " + (opened ? "c-open" : "c-cat")} cx={x} cy={y} r={r} />
-          {opened > 0 && <circle class="livedot" cx={x + r * .72} cy={y - r * .72} r={3} />}
+          {opened > 0 && <circle class="livedot" cx={round(x + r * .72)} cy={round(y - r * .72)} r={3} />}
           {(label || code === "INT") && <text class="wl wide-label" x={label ? x + label[0] : x} y={label ? y + label[1] : y + r + 12} text-anchor={label?.[2] ?? "middle"}>{country.name}</text>}
           {phone && <text class="wl phone-label" x={phone[1]} y={phone[2]} text-anchor={phone[3]}>{phone[0].map((line, index) => <tspan x={phone[1]} dy={index ? 15 : 0}>{line}</tspan>)}</text>}
         </a>;
@@ -114,7 +117,7 @@ export function WorldMap({ open, selected = "", filters }: { open: string[] | nu
 }
 
 function LanguageSwitch({ language, name }: { language: string; name: string }) {
-  return language === "en" ? <span class="seg-static">English original</span> : <fieldset class="seg"><legend class="sr-only">Language of the text</legend>
+  return isEnglish(language) ? <span class="seg-static">English original</span> : <fieldset class="seg"><legend class="sr-only">Language of the text</legend>
     <label><input type="radio" name={name} value="original" checked />Original</label><label><input type="radio" name={name} value="en" />English</label></fieldset>;
 }
 
@@ -396,7 +399,7 @@ function Collections({ projects, entries, progress, failed, today, totals, more 
       {failed ? <p>— Collection status unavailable.</p> : (projects.length || entries.length) ? <span class="sec-count mono"><b>{projects.length}</b> being read · <b>{number(entries.length + more)}</b> catalogued</span> : null}</div>
     {!failed && !projects.length && !entries.length && <p>No matching collections.</p>}
     {projects.length > 0 && <><h3 class="sub-h"><i class="dot" />Being read now {totals && <Gauge totals={totals} />}</h3>
-      <ArtDefs /><ArtSymbols ids={projects.map(p => p.id)} placements={["tile"]} />
+      <ArtSymbols ids={projects.map(p => p.id)} placements={["tile"]} />
       <div class="grid5">{projects.map(p => <a class="ocard" href={path(p.id)}>
         <span class="oc-pic"><Art id={p.id} placement="tile" /><span class="pill-open"><i class="dot" />Being read</span></span>
         <span class="oc-b"><span class="oc-k mono">{countryName(countryOf(p.id))} · {languageName(p.language)}</span>
@@ -425,8 +428,9 @@ function Example({ field }: { field: keyof typeof openers }) {
   </div>;
 }
 
-function Sightings({ params, browse, totals, today }: { params: URLSearchParams; browse: Browse; totals?: Progress; today: boolean }) {
+function Sightings({ params, browse, totals }: { params: URLSearchParams; browse: Browse; totals?: Progress }) {
   const { options, undetermined, failed } = browse;
+  const pending = (["place", "year", "case"] as const).filter(field => !options[field].length);
   const rows = (state: boolean) => {
     const places = options.place.filter(o => o.value.startsWith("us-") === state);
     return places.map(o => <a class="pl-row" rel="nofollow" href={change(params, "place", o.value)}>
@@ -440,34 +444,34 @@ function Sightings({ params, browse, totals, today }: { params: URLSearchParams;
   return <section class="below wrap"><div class="sec-head"><div><h2>Where and when the sightings happened</h2>
     <p>Counts are of documents. A file can be held in a different country from the sighting it describes.</p>
     {browse.asOf !== null && <p>Counts as of {utc(browse.asOf)}.</p>}</div></div>
-    {failed ? <p>— Sighting filters unavailable.</p> : today && !options.place.length && !options.year.length && !options.case.length && !undetermined
-      ? <div class="soon-grid">{(["place", "year", "case"] as const).map(field => <article class="soon"><Example field={field} />
-        <div class="soon-b"><h3>{labels[field]}s</h3><Preparing field={field} totals={totals} /></div></article>)}</div>
-      : <>
-        <h3>Sighting places</h3><div class="places"><div><h4 class="pl-h">Countries</h4>{rows(false)}
-          {undetermined ? <p class="und">Location undetermined: {count(undetermined, "document")}</p> : null}</div>
-          {options.place.some(o => o.value.startsWith("us-")) && <div><h4 class="pl-h">United States, by state</h4><div class="pl-2">{rows(true)}</div></div>}</div>
-        <h3>Sighting years</h3><div class="decades">{[...decades].map(([decade, years]) => <div class="dec"><h4>{decade}</h4>
-          <div class="ychips">{years.map(o => <a class="ychip" rel="nofollow" href={change(params, "year", o.value)}>{o.label}<span class="mono">{number(o.n!)}</span></a>)}</div></div>)}</div>
-        <h3>Named cases</h3><div class="cases">{options.case.map(o => <a class="case" rel="nofollow" href={change(params, "case", o.value)}>
-          <b class="case-name">{o.label}</b><span class="case-n mono">{number(o.n!)}<small>{o.n === 1 ? "document" : "documents"}</small></span></a>)}</div>
-      </>}
+    {failed ? <p>— Sighting filters unavailable.</p> : <>
+      {options.place.length > 0 && <><h3>Sighting places</h3><div class="places"><div><h4 class="pl-h">Countries</h4>{rows(false)}</div>
+        {options.place.some(o => o.value.startsWith("us-")) && <div><h4 class="pl-h">United States, by state</h4><div class="pl-2">{rows(true)}</div></div>}</div></>}
+      {undetermined ? <p class="und">Location undetermined: {count(undetermined, "document")}</p> : null}
+      {options.year.length > 0 && <><h3>Sighting years</h3><div class="decades">{[...decades].map(([decade, years]) => <div class="dec"><h4>{decade}</h4>
+        <div class="ychips">{years.map(o => <a class="ychip" rel="nofollow" href={change(params, "year", o.value)}>{o.label}<span class="mono">{number(o.n!)}</span></a>)}</div></div>)}</div></>}
+      {options.case.length > 0 && <><h3>Named cases</h3><div class="cases">{options.case.map(o => <a class="case" rel="nofollow" href={change(params, "case", o.value)}>
+        <b class="case-name">{o.label}</b><span class="case-n mono">{number(o.n!)}<small>{o.n === 1 ? "document" : "documents"}</small></span></a>)}</div></>}
+      {pending.length > 0 && <div class="soon-grid">{pending.map(field => <article class="soon"><Example field={field} />
+        <div class="soon-b"><h3>{labels[field]}s</h3><Preparing field={field} totals={totals} /></div></article>)}</div>}
+    </>}
   </section>;
 }
 
 type Search = Awaited<ReturnType<typeof searchArchive>>;
 function Card({ copy, project, signedOut, passages }: { copy: CopyRow; project?: Project; signedOut: boolean; passages?: ReturnType<typeof Matches> }) {
   const description = readDescription(copy);
+  const [pages, scan, digest]: [number, string | null, string | null] = copy.card ? JSON.parse(copy.card) : [0, null, null];
   const title = description.title || copy.document;
   return <article class="dcard">
-    {copy.scan && signedOut ? <p class="scan-note">Sign in with a test account to see this scan.</p>
+    {scan && signedOut ? <p class="scan-note">Sign in with a test account to see this scan.</p>
       : <a class="dc-pic" href={path(copy.document)} aria-label={"Open " + title}>
-        {copy.scan && copy.digest ? <img class="dthumb" src={queryScan(copy.scan, copy.digest)} alt="" width="280" height="204" loading="lazy" />
-          : <span>{copy.scan ? "— Scan unavailable." : "Text only"}</span>}</a>}
+        {scan && digest ? <img class="dthumb" src={queryScan(scan, digest)} alt="" width="280" height="204" loading="lazy" />
+          : <span>{scan ? "— Scan unavailable." : "Text only"}</span>}</a>}
     <div class="dc-b"><div class="dc-top"><h3><a href={path(copy.document)} lang={description.title ? "en" : copy.language}>{title}</a></h3><span class="stchip st-pub">Published</span></div>
       {description.printed_title && <p class="dc-o" lang={copy.language}>{description.printed_title}</p>}
       <p class="dc-m mono"><span>written <b>{description.date ?? "—"}</b></span><span>happened <b>{copy.event_date || "—"}</b></span>
-        <span>{languageName(copy.language)}</span><span>{count(copy.pages, "page")}</span></p>
+        <span>{languageName(copy.language)}</span><span>{count(pages, "page")}</span></p>
       <p class="dc-c"><b>{project?.title ?? copy.collection}</b><span>{project?.holder ?? "—"}</span></p>
       {passages}
     </div>
@@ -479,7 +483,7 @@ function Matches({ copy, hits, pair, index }: { copy: CopyRow; hits: Search["hit
           <ul class="ps">{hits.slice(0, 3).map(hit => {
             const texts = pair?.get(hit.rowid), fragment = hit.line.replace("/", "-").replace(/(-l\d+)-l\d+$/, "$1");
             return <li><span class="tx"><span data-text="original" lang={copy.language}>{hit.lang === "original" ? <Snippet text={hit.s} /> : texts?.original || "— Text unavailable."}</span>
-              {copy.language !== "en" && <span data-text="en" lang="en">{hit.lang === "en" ? <Snippet text={hit.s} /> : texts?.english || "— Text unavailable."}</span>}</span>
+              {!isEnglish(copy.language) && <span data-text="en" lang="en">{hit.lang === "en" ? <Snippet text={hit.s} /> : texts?.english || "— Text unavailable."}</span>}</span>
               <a class="ref" href={path(copy.document) + "#" + fragment}>{hit.line.replace(/[-/]l/g, " · l")}</a></li>;
           })}</ul><div class="rs-cfoot"><span>{hits.length > 3 ? `${number(hits.length - 3)} more passages in this document` : "All matching passages shown"}</span>
       <a class="link-arrow" href={path(copy.document)}>Open document</a></div></div>;
@@ -559,38 +563,32 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   // SQLite returns the document and commit from the row supplying the group's maximum.
   // This keeps the citation and structured data independent of filters and pagination.
   type Group = Pick<CopyRow, "collection" | "document" | "commit" | "revision" | "finished_at"> & { n: number };
-  let groups: Group[] | null = null;
+  let groups: Group[] | null = null, copies: CopyRow[] = [], filteredCount: number | undefined;
   try {
-    groups = (await db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, count(*) AS n, max(c.finished_at) AS finished_at
-      FROM copies c WHERE ${currentPublicCopy} GROUP BY c.collection ORDER BY finished_at DESC`).bind(snapshot).all<Group>()).results;
+    const statements = [db.prepare(`SELECT c.collection, c.document, c."commit", c.revision, count(*) AS n, max(c.finished_at) AS finished_at
+      FROM copies c WHERE ${currentPublicCopy} GROUP BY c.collection ORDER BY finished_at DESC`).bind(snapshot)];
+    if (!words) {
+      const { where, bindings } = copyFilters(params, namedCase);
+      const predicate = currentPublicCopy + where;
+      statements.push(db.prepare(`WITH picked AS MATERIALIZED (SELECT c.* FROM copies c WHERE ${predicate}
+        ORDER BY c.finished_at DESC, c.document DESC LIMIT 50 OFFSET ?)
+        SELECT c.*, ${cardInfo} AS card FROM picked c ORDER BY c.finished_at DESC, c.document DESC`)
+        .bind(snapshot, ...bindings, (page - 1) * 50));
+      if (where) statements.push(db.prepare(`SELECT count(*) AS n FROM copies c WHERE ${predicate}`).bind(snapshot, ...bindings));
+    }
+    const [grouped, rows, counts] = await db.batch(statements);
+    groups = grouped.results as Group[];
+    if (rows) copies = rows.results as CopyRow[];
+    if (counts) filteredCount = (counts.results[0] as { n: number }).n;
   } catch { /* Show a gap independently of the collection figures. */ }
   if (groups) {
     const sizes = new Map(groups.map(group => [group.collection, group.n]));
     for (const option of browse.options.collection) option.n = sizes.get(option.value);
-    for (const option of browse.options.language) {
-      const n = projects.filter(p => p.language === option.value).reduce((sum, p) => sum + (sizes.get(p.id) ?? 0), 0);
-      if (n) option.n = n;
-    }
   }
   const ready = groups?.reduce((sum, g) => sum + g.n, 0) ?? null;
+  const total = filteredCount ?? ready;
   const today = ready === 0 && finished === 0;
   const band = await Band({ c, newest: groups?.[0], failed: !groups });
-  let copies: CopyRow[] = [], total = ready;
-  if (!words && ready !== 0) {
-    const { where, bindings } = copyFilters(params, namedCase);
-    const predicate = currentPublicCopy + where;
-    try {
-      const list = db.prepare(`WITH picked AS MATERIALIZED (SELECT c.* FROM copies c WHERE ${predicate}
-        ORDER BY c.finished_at DESC, c.document DESC LIMIT 50 OFFSET ?)
-        SELECT c.*, ${cardColumns} FROM picked c ORDER BY c.finished_at DESC, c.document DESC`)
-        .bind(snapshot, ...bindings, (page - 1) * 50);
-      if (where) {
-        const [rows, counts] = await db.batch([list, db.prepare(`SELECT count(*) AS n FROM copies c WHERE ${predicate}`).bind(snapshot, ...bindings)]);
-        copies = rows.results as CopyRow[];
-        total = (counts.results[0] as { n: number }).n;
-      } else copies = (await list.all<CopyRow>()).results;
-    } catch { total = null; }
-  }
   const totals = projects.length && projects.every(p => progress.get(p.id)?.pages_known !== undefined && progress.get(p.id)?.pages_finished !== undefined)
     ? projects.reduce((sum, p) => {
       const row = progress.get(p.id)!;
@@ -617,10 +615,11 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   return c.html(html`<!DOCTYPE html>${<Shell title="Archive" current="Archive" theme={cookieTheme(c)}
     user={c.var.person && { handle: "@" + c.var.person.handle, points: c.var.person.points }}
     description={description} canonical={url.origin + "/archive"} structured={structured}>
-    <link rel="stylesheet" href="/assets/archive/v5/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
+    <link rel="stylesheet" href="/assets/archive/v6/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page">
-      <svg width="0" height="0" class="drawing-defs" aria-hidden="true">{art.size > 0 && raw(illustrationDefs)}
-        <defs>{[...art].map(key => raw(illustrations[key].replace("<svg ", '<symbol id="ca-' + key + '" ').replace("</svg>", "</symbol>")))}</defs></svg>
+      {(art.size > 0 || (showCollections && selected.length > 0)) && <ArtDefs />}
+      {art.size > 0 && <svg width="0" height="0" class="drawing-defs" aria-hidden="true">
+        <defs>{[...art].map(key => raw(illustrations[key].replace("<svg ", '<symbol id="ca-' + key + '" ').replace("</svg>", "</symbol>")))}</defs></svg>}
       <div class="a-top wrap">
         <p class="addr mono" aria-label="Address"><span class="a-host">{url.host}</span>/archive{active.map((key, i) => <><span class="a-k">{i ? "&" : "?"}{key}=</span>
           <span class="a-v"><span class={key === "case" ? "case-slug" : undefined}>{encodeURIComponent(params.get(key)!)}</span></span></>)}</p>
@@ -645,7 +644,7 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
           <Collections projects={selected} progress={progress} entries={entries} failed={registryFailed} today={today}
             totals={selected.length === projects.length ? totals : undefined} more={matching.length - entries.length} />}
       </section>
-      <Sightings params={params} browse={browse} totals={totals} today={today} />
+      <Sightings params={params} browse={browse} totals={totals} />
       <Holders />
       <p class="wrap tiers">Catalogue release {catalogue.meta.made}. Pages in three tiers, never added together.{" "}
         {number(catalogue.meta.totals.measured)} measured · {number(catalogue.meta.totals.stated)} stated by holders · {number(catalogue.meta.totals.claimed)} claimed by others.</p>

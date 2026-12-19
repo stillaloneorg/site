@@ -58,7 +58,7 @@
 - [x] 6.2 `src/discovery/membership.ts` (`sightingKeys` and its SQL fragments), used by `src/discovery/browse.ts`, the list, the count and `searchArchive`, with the test that both forms give the same members
 - [x] 6.3 `src/archive/browse.tsx`: filters (`place`, `year`, `case`, `collection`, `conclusion`, `language`) on one list without `q` and through `searchArchive` with `q`; the catalogue search; `rel="nofollow"` filter links; the atlas band; the being-read and catalogued grids; "Where and when"; the `browse_pages` read
 - [x] 6.4 `src/discovery/pages.tsx`: delete the hub, breadcrumb root "Archive" in the page and `BreadcrumbList`; `/sightings` in the redirect block; `sitemap.ts` (no hub address), `llms.ts`
-- [x] 6.5 `public/assets/archive/v5/archive.css`; `archive.js` only if needed (then `v2`)
+- [x] 6.5 `public/assets/archive/v6/archive.css`; `archive.js` only if needed (then `v2`)
 - [ ] 6.6 Part checks; pull request; Fred merges
 
 ## 7. Part D: The settling screen

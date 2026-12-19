@@ -979,7 +979,7 @@ describe("Archive Browse and results", () => {
     expect(html).toContain('id="ca-us"');
     expect(text(cards)).toContain("Being read");
     expect(text(cards)).toContain("0 of 12 pages published");
-    expect(html).toContain("/assets/archive/v5/archive.css");
+    expect(html).toContain("/assets/archive/v6/archive.css");
     expect(cards.match(/class="ccat"/g)).toHaveLength(5);
     for (const card of cards.split('class="ccat"').slice(1)) {
       expect(text(card)).toMatch(/Catalogued .* (measured|stated by the holder|claimed) Opens /);
@@ -991,11 +991,52 @@ describe("Archive Browse and results", () => {
     expect(filters.match(/0 of 12 pages published/g)).toHaveLength(3);
   });
 
+  it("Bounds launch HTML with one and five open collections and shares the drawing filters", async () => {
+    await db.prepare("UPDATE projects SET state='draft' WHERE id='br-an'").run();
+    const projects = [
+      ["us-bluebook", "Project Blue Book", "US National Archives", "en", 128730],
+      ["es-defensa", "Expedientes OVNI", "Ministerio de Defensa", "es", 2033],
+      ["us-fbi-vault", "UFO (FBI Records, The Vault)", "Federal Bureau of Investigation", "en", 1616],
+      ["us-pursue", "PURSUE Releases 01–08", "US Department of War", "en", 12856],
+      ["us-rg615", "UAP Records Collection, RG 615", "US National Archives", "en", 9369],
+    ] as const;
+    for (const [id, title, holder, language, pages_known] of projects) {
+      await project(id);
+      await db.prepare("UPDATE projects SET data = ? WHERE id = ?").bind(JSON.stringify({ title, holder, language }), id).run();
+      await db.prepare("INSERT INTO collection_totals (collection, as_of, data) VALUES (?, ?, ?)")
+        .bind(id, at, JSON.stringify({ pages_known, pages_finished: 0, pages_scan_shown: id === "us-pursue" ? 0 : 1 })).run();
+      if (id !== "us-bluebook" && id !== "us-rg615") continue;
+      const html = await request();
+      expect(html.match(/class="ocard"/g)).toHaveLength(id === "us-bluebook" ? 1 : 5);
+      expect(html.match(/id="art-def-grain"/g)).toHaveLength(1);
+      for (const [, ref] of html.matchAll(/url\(#([^)]+)\)/g)) expect(html.includes('id="' + ref + '"'), ref).toBe(true);
+      const map = html.split('id="circles"')[1].split("</svg>")[0];
+      expect(map).not.toMatch(/Largest:|Open now|(?:cx|cy|r)="[\d-]+\.\d{2}/);
+      expect(map).toContain("catalogued. 1 being read.");
+      expect(new TextEncoder().encode(html).byteLength).toBeLessThanOrEqual(id === "us-bluebook" ? 108_631 : 134_636);
+    }
+  });
+
   it("Nothing published yet", async () => {
     await progress({ pages_known: 12, pages_finished: 0 });
     const section = text((await request()).split("Where and when the sightings happened")[1].split("Who holds")[0]);
     for (const pattern of [/In preparation/g, /Example/g, /Opens /g, /0 of 12 pages published/g]) expect(section.match(pattern)).toHaveLength(3);
     expect(section).not.toMatch(/\b0 documents/);
+  });
+
+  it("Each missing sighting field keeps its example after publication", async () => {
+    await record(1, { sighting_country: null, region: null });
+    await total(1);
+    const sightings = async () => (await request()).split('class="below wrap"')[1].split("Who holds")[0];
+    expect((await sightings()).match(/class="soon"/g)).toHaveLength(3);
+    await rebuildBrowsePages(db, at);
+    const partial = await sightings();
+    expect(partial.match(/class="soon"/g)).toHaveLength(2);
+    expect(partial).toContain('href="/archive?year=1947"');
+    expect(partial).not.toMatch(/class="places"|class="cases"|class="ex-years"/);
+    expect(text(partial)).toContain("Location undetermined: 1 document");
+    expect(text(partial)).toContain("Sighting places In preparation");
+    expect(text(partial)).toContain("Named cases In preparation");
   });
 
   it("Held and happened stay apart", async () => {
@@ -1017,7 +1058,9 @@ describe("Archive Browse and results", () => {
     await rebuildBrowsePages(db, at);
     const path = "/archive?place=us-nm&year=1947";
     const spy = vi.spyOn(db, "prepare");
+    const batch = vi.spyOn(db, "batch");
     const html = await request(path);
+    expect(batch.mock.calls.some(([statements]) => statements.length === 3)).toBe(true);
     expect(spy.mock.calls.filter(([sql]) => sql.includes("FROM browse_pages"))).toHaveLength(1);
     expect(ids(html)).toEqual(["d002", "d001"]);
     expect(html).toContain("Held in");
@@ -1096,6 +1139,7 @@ describe("Archive Browse and results", () => {
     await db.prepare("DROP TABLE totals").run();
     const html = await request(); expect(text(html)).toContain("— Finished count unavailable.");
     expect(html).toContain('href="/archive/br-an"'); expect(text(html)).toContain("Where the files are held");
+    expect(html.match(/class="soon"/g)).toHaveLength(3);
   });
   it("B05 failed registry and finished reads show separate gaps", async () => {
     await db.prepare("DROP TABLE projects").run();
@@ -1207,6 +1251,30 @@ describe("Archive Browse and results", () => {
     // One citation read and ten pair reads on page one; one citation and two pairs on page two.
     expect(get.mock.calls).toHaveLength(14);
   });
+  it("Only visible results read the first shown thumbnail and count all pages", async () => {
+    for (let n = 1; n <= 11; n++) await copy(n);
+    await db.prepare(`INSERT INTO units (id, collection, document, file, state, opened_at, changed_at, holder_page, scan_use, scan_small_sha256)
+      VALUES ('late', 'br-an', 'br-an/paper/d001', 'br-an/paper', 'finished', 0, 0, 5, 'shown', ?),
+             ('early', 'br-an', 'br-an/paper/d001', 'br-an/paper', 'finished', 0, 0, 2, 'shown', ?)`)
+      .bind("b".repeat(64), "a".repeat(64)).run();
+    const search = await searchArchive(db, new URL("https://site.test/archive?q=operacao&page=2"));
+    expect(search.shown).toEqual(["br-an/paper/d001"]);
+    expect(search.metadata.size).toBe(11);
+    expect([...search.metadata.values()].filter(row => row.card !== null).map(row => JSON.parse(row.card!)))
+      .toEqual([[3, "early", "a".repeat(64)]]);
+  });
+
+  it("English originals with a region have no translation switch or language count inferred from the collection", async () => {
+    await copy(1, { language: "en-GB" });
+    const html = await request("/archive?q=operacao");
+    const cards = results(html);
+    expect(cards).toContain("English original");
+    expect(cards).toContain('data-text="original" lang="en-GB"');
+    expect(cards).not.toMatch(/data-text="en"|Language of the text|Text unavailable/);
+    expect(html).toContain('value="pt">Portuguese</option>');
+    expect(ids(await request("/archive?language=pt"))).toEqual([]);
+  });
+
   it("S05 snippets escape markup and pairs come from the checked copy", async () => {
     await copy(); const html = await request("/archive?q=operacao");
     expect(html).toContain("<mark>Operação</mark>"); expect(html).toContain("&lt;b&gt;invented&lt;/b&gt;");
@@ -1321,7 +1389,7 @@ describe("Archive Browse and results", () => {
     expect(text(html)).toContain(`${catalogue.meta.primaries} collections · ${Object.keys(catalogue.countries).filter(code => code !== "INT").length} countries · international bodies · 1 being read`);
     expect(html.match(/class="hseg"/g)).toHaveLength(9);
     expect(html.match(/class="ct-row"/g)).toHaveLength(10);
-    expect(html).toContain('<feFlood flood-color="var(--ink)"');
+    expect(html).toContain('<feFlood flood-color="var(--grain-ink)"');
     await db.prepare("INSERT INTO files (id, collection, opened_at) VALUES ('br-an/older', 'br-an', ?)").bind(at - 15 * 86400).run();
     expect(await request()).not.toContain('class="chip">new</span>');
     expect(text(await request())).not.toContain("Text only");
@@ -1334,7 +1402,9 @@ describe("Archive Browse and results", () => {
     expect(text(await request())).toContain("No collections are open yet.");
     await db.prepare("UPDATE projects SET state = 'paused'").run();
     await copy();
-    expect(text(await request())).toContain("Published");
+    const html = await request();
+    expect(text(html)).toContain("Published");
+    expect(html).toContain(`<title>Brazil, ${catalogue.countries.BR.collections} collections catalogued. 1 being read.</title>`);
     await environment.SCANS.delete("published/br-an/paper/d001/r1.json");
     expect(text(await request())).toContain("— Citation unavailable.");
   });

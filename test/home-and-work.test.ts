@@ -3058,15 +3058,15 @@ describe("Take part", () => {
       C0283: "9,358 pages, claimed", C0562: "7,388 digital objects, stated by the holder" };
     const takePart = (await homeOne((await getTakePart()).html, "#coming")).text;
     for (const words of Object.values(expected)) expect(takePart).toContain(words);
-    const archive = await app.request(homeOrigin + "/archive?by=collection", undefined, testEnv());
-    const archiveText = homeText(await archive.text());
-    for (const id of ["C0019", "C0283"]) expect(archiveText).toContain(expected[id]);
+    for (const [id, country] of [["C0019", "au"], ["C0283", "gb"]]) {
+      const archive = await app.request(homeOrigin + "/archive?country=" + country, undefined, testEnv());
+      expect(homeText(await archive.text())).toContain(expected[id]);
+    }
   });
 
   it("Each catalogue entry ranks once, by its first tier", async () => {
     // Denmark C0175 and Spain C0189 state and claim the same figure: the stated one is shown, never the claimed copy.
-    const archive = await app.request(homeOrigin + "/archive", undefined, testEnv());
-    const titles = (await homeElements(await archive.text(), "#circles title")).map(title => title.text);
+    const titles = (await homeElements((await getHome()).html, "#circles title")).map(title => title.text);
     expect(titles.find(title => title.startsWith("Denmark,"))).toContain("Largest: Danish Air Force UFO archive · 329 pages, stated by the holder.");
     expect(titles.find(title => title.startsWith("Spain,"))).toContain("Largest: Spanish Air Force declassified UFO case files · 1,900 pages, stated by the holder.");
     // A measured figure outranks the same entry's larger claim: the entry ranks by 10, below another's stated 500.
