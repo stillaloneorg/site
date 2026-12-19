@@ -261,6 +261,44 @@ test("An open contest's row keeps Work's layout at desktop and phone widths", as
   } finally { rows = () => []; }
 });
 
+// A returning person (signed in, one agent paired, 14 lines waiting) sees the collapsed doors. Each card keeps its text
+// at least 200 px wide and everything inside it from 821 to 1440 px, and the practice lines stay one link away
+// (review of #239, round 2).
+test("A returning person reaches the practice lines, and the collapsed doors fit at every width", async () => {
+  rows = sql => /FROM sessions s JOIN people p/.test(sql) ? [{ id: "p-back", handle: "back_again", last_seen: Math.floor(Date.now() / 1000), points: 0 }]
+    : /FROM agents a JOIN people p ON p\.id = a\.owner/.test(sql) ? [{ id: "a-back", name: "back-agent", family: "claude", state: "active", held: 0,
+      created_at: 0, last_call: null, project: null, job_kind: null, job_project: null, job_target: null, job_ends: null }]
+    : /WITH pending AS MATERIALIZED/.test(sql) ? [{ id: "br-an", n: 14, own: 0 }]
+    : [];
+  try {
+    for (const width of [1440, 1300, 1101, 1100, 960, 821, 390]) await browser(width, false, [{ name: "__Host-sa_session", value: "returning" }], async page => {
+      const layout = await page.evaluate(`[...document.querySelectorAll(".doors-c > .dc")].map(card => {
+        const box = card.getBoundingClientRect(), text = card.querySelector(".dc-b").getBoundingClientRect(), go = card.querySelector(".dc-go").getBoundingClientRect();
+        return { text: text.width >= 200, inside: [...card.querySelectorAll(".dc-pic, .dc-b, .dc-go, .dc-go > *, h2, p")].every(el => {
+            const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && el.scrollWidth <= el.clientWidth + 1; }),
+          apart: go.left >= text.right - 0.5 || go.top >= text.bottom - 0.5 };
+      })`);
+      assert.deepEqual(layout, [{ text: true, inside: true, apart: true }, { text: true, inside: true, apart: true }], `at ${width} px`);
+      assert.equal(await page.evaluate(`document.querySelectorAll(".doors-c").length && getComputedStyle(document.querySelector(".doors-c")).gridTemplateColumns.split(" ").length`),
+        width > 1100 ? 2 : 1, `cards side by side above 1100 px, at ${width} px`);
+      assert.equal(await page.evaluate(`document.querySelector(".door-settle .btn").textContent`), "Settle 14 lines");
+      assert.equal(await page.evaluate(shown("#practice fieldset.pl")), false, "the practice lines wait for their link");
+      const link = await page.evaluate(`(() => { const a = document.querySelector('.door-settle .dc-go a[href="#practice"]');
+        a.scrollIntoView({ block: "center", behavior: "instant" }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await page.devtools("Input.dispatchMouseEvent", { type, ...link, button: "left", clickCount: 1 });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      assert.equal(await page.evaluate("location.hash"), "#practice");
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#practice fieldset.pl")].map(el => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0)`),
+        [true, true, true], `the three practice lines show at ${width} px`);
+      const choice = await page.evaluate(`(() => { const label = document.querySelector("#practice fieldset.pl input[value=a]").closest("label");
+        label.scrollIntoView({ block: "center", behavior: "instant" }); const r = label.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await page.devtools("Input.dispatchMouseEvent", { type, ...choice, button: "left", clickCount: 1 });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      assert.equal(await page.evaluate(shown("#practice fieldset.pl .pl-yes")), true, "a practice line answers");
+    });
+  } finally { rows = () => []; }
+});
+
 // An 8-bit RGB or RGBA PNG, as Chrome's screenshots are, decoded to RGBA.
 function png(base64: string) {
   const bytes = Buffer.from(base64, "base64"), idat: Buffer[] = [];

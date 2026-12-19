@@ -299,23 +299,31 @@ main{padding-bottom:104px}
 .prac-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
 .prac .pl{margin-top:0}
 .fr-pic{color:inherit}
+/* Drawings off screen are not styled, laid out or painted until they near the viewport (review of #239: mobile TBT).
+   Each box takes its size from aspect-ratio or a set height, never from its drawing, so nothing moves when one draws. */
+.fr-pic,.cn-pic,.sc-pic,.tk-pic,.drow-pic{content-visibility:auto}
 @media (max-width:1100px){.prac-g{grid-template-columns:1fr}}
 @media (max-width:820px){.prac{padding:16px}}
 
 /* ---------- returning: the doors collapse (drawing A, "Returning") ---------- */
 .doors-c{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
-.dc{display:grid;grid-template-columns:150px minmax(0,1fr) auto;align-items:center;gap:20px;padding:12px 20px 12px 12px;background:var(--surface);border:1px solid var(--angel-hair);border-radius:14px;box-shadow:0 1px 0 var(--shadow),0 24px 40px -36px var(--shadow-2)}
-.dc-pic{height:88px;border-radius:9px;overflow:hidden;background:var(--pic-bg)}
+/* the button and its practice link (.dc-go) wrap under the text when the text would get under 220 px */
+.dc{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:12px 20px 12px 12px;background:var(--surface);border:1px solid var(--angel-hair);border-radius:14px;box-shadow:0 1px 0 var(--shadow),0 24px 40px -36px var(--shadow-2)}
+.dc-pic{flex:0 0 150px;height:88px;border-radius:9px;overflow:hidden;background:var(--pic-bg)}
+.dc-b{flex:1 1 220px;min-width:0}
+.dc-go{display:flex;flex-direction:column;align-items:center;gap:6px;margin-left:auto}
+.dc-go .link-arrow{font-size:13.5px}
+.door-go .pl-more{display:inline-block;margin-top:4px;font-size:14px}
 .dc-pic svg{display:block;width:100%;height:100%}
 .dc-scan{background:var(--paper)}
 .dc h2{font-size:18px;letter-spacing:-.015em}
 .dc p{margin-top:2px;font-size:14px;line-height:1.4;color:var(--text-2)}
 .dc p b{color:var(--text)}
 .dc .door-q{margin-top:6px;font-size:13.5px}
+@media (max-width:1100px){.doors-c{grid-template-columns:1fr}}
 @media (max-width:820px){
-  .doors-c{grid-template-columns:1fr;gap:12px}
-  .dc{grid-template-columns:92px minmax(0,1fr);gap:12px 14px;padding:12px}
+  .doors-c{gap:12px}
+  .dc{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px 14px;padding:12px}
   .dc-pic{height:72px}
-  .dc .btn,.dc>.link-arrow{grid-column:1/-1}
-  .dc .btn{width:100%}
+  .dc-go{grid-column:1/-1;align-items:stretch;margin:0;text-align:center}
 }

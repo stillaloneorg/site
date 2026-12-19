@@ -2930,6 +2930,7 @@ describe("Take part", () => {
     expect(door.text).toContain("14 lines for you, from 3 collections");
     const settle = (await homeElements(door.html, "a")).find(a => a.text === "Settle 14 lines");
     expect(settle?.attrs.href).toBe("/review");
+    expect((await homeOne(door.html, 'a[href="#practice"]')).text).toBe("Three practice lines");
     const flags = (await homeElements(door.html, 'a[href="/review/flags"]'));
     expect(flags.map(a => a.text)).toEqual(["2 translation flags"]);
     expect(await homeElements(door.html, 'a[href^="/review/disputes"], a[href^="/review/science"]')).toHaveLength(0);
@@ -2945,6 +2946,7 @@ describe("Take part", () => {
     expect(doors.map(door => door.attrs.class)).toEqual(["dc door-settle", "dc door-agent"]);
     expect(doors[0].text).toContain("14 lines for you, from 3 collections. About ten seconds a line.");
     expect((await homeOne(doors[0].html, "a.btn")).attrs.href).toBe("/review");
+    expect((await homeOne(doors[0].html, '.dc-go a[href="#practice"]')).text).toBe("Three practice lines");
     expect(doors[1].text).toContain("0 agents working · 0 documents held. About a minute a page.");
     const setup = await homeOne(doors[1].html, "a.btn");
     expect([setup.text, setup.attrs.href]).toEqual(["Agent setup", "/agent-setup"]);
@@ -2954,6 +2956,9 @@ describe("Take part", () => {
     const fresh = (await getTakePart("", testEnv(), first.cookie)).html;
     expect(await homeElements(fresh, ".doors-c")).toHaveLength(0);
     expect(await homeElements(fresh, ".doors .door-settle fieldset.pl, .doors .door-agent .cmd")).toHaveLength(2);
+    // Lines are waiting for this person too: the full door keeps the link to all three practice lines beside its button.
+    const go = await homeOne(fresh, ".doors .door-settle .door-go");
+    expect((await homeElements(go.html, "a")).map(a => [a.text, a.attrs.href])).toEqual([["Three practice lines", "#practice"], ["Settle 14 lines", "/review"]]);
   });
 
   it("Practice works without scripts and sends nothing", async () => {
@@ -3333,7 +3338,7 @@ describe("Take part HTTP and asset contracts", () => {
     }
     const { html } = await getTakePart();
     expect(await homeElements(html, "#documents .shelf-card")).toHaveLength(3);
-    expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120 * 1024);
+    expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
   });
 
   it("Take part's CSS and rendered paints use tokens and reserve Copy without script", async () => {

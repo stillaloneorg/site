@@ -163,14 +163,16 @@ function SettleDoor({ status, queues }: { status: Status | null; queues: [string
     <div class="door-go">{!status ? <><a class="link-arrow" href="#practice">Three practice lines</a><a class="btn btn-outline" href="/sign-in?next=/review">Sign in to settle real lines</a></>
       : status.lines === null ? <p class="waiting na">{gap}</p>
       : status.lines === 0 ? <><p class="waiting mono">No lines for you right now.</p><a class="link-arrow" href="#practice">Three practice lines</a></>
-      : <><p class="waiting mono"><b>{n(status.lines)}</b> line{status.lines === 1 ? "" : "s"} for you, from {words(status.collections!, "collection")}</p>
+      : <><div><p class="waiting mono"><b>{n(status.lines)}</b> line{status.lines === 1 ? "" : "s"} for you, from {words(status.collections!, "collection")}</p>
+        <a class="link-arrow pl-more" href="#practice">Three practice lines</a></div>
         <a class="btn btn-primary" href="/review">Settle {words(status.lines, "line")}</a></>}</div>
   </article>;
 }
 
 // A returning person (signed in, with an agent paired) sees both doors collapsed, as drawn in option A's "Returning"
 // state (docs/mockups/nav-take-part.html): settle with the lines waiting, and Agent setup in place of the command.
-// The practice lines stay under #practice (D-4).
+// The practice lines stay under #practice (D-4), and a link to them stays beside the settle button. The button and
+// the link share one box that drops under the text when the card is too narrow for all three (take-part.css).
 function ReturningDoors({ status, queues, ticket, paused }: { status: Status; queues: [string, string, number | null][];
   ticket: Awaited<ReturnType<typeof readTicket>>; paused: boolean }) {
   const waiting = queues.filter(([, , value]) => value !== null && value > 0);
@@ -181,10 +183,10 @@ function ReturningDoors({ status, queues, ticket, paused }: { status: Status; qu
         <p>{status.lines === null ? <span class="na">{gap}</span> : status.lines === 0 ? "No lines for you right now."
           : <><b class="mono">{n(status.lines)}</b> line{status.lines === 1 ? "" : "s"} for you, from {words(status.collections!, "collection")}.</>} About ten seconds a line.</p>
         {waiting.length > 0 && <p class="door-q">{waiting.map(([word, path, value]) => <a class="link-arrow" href={path}>{words(value!, word)}</a>)}</p>}</div>
-      {status.lines ? <a class="btn btn-primary" href="/review">Settle {words(status.lines, "line")}</a> : <a class="link-arrow" href="#practice">Three practice lines</a>}</article>
+      <div class="dc-go">{status.lines ? <a class="btn btn-primary" href="/review">Settle {words(status.lines, "line")}</a> : null}<a class="link-arrow" href="#practice">Three practice lines</a></div></article>
     <article class="dc door-agent" aria-labelledby="dag"><div class="dc-pic" aria-hidden="true">{ticket && !paused && <Art id={ticket.collection} placement="ticket" />}</div>
       <div class="dc-b"><h2 id="dag">Send your AI agent</h2><p>{count(status.working, "agent")} working · {count(status.held, "document")} held. About a minute a page.</p></div>
-      <a class="btn btn-outline" href="/agent-setup">Agent setup</a></article>
+      <div class="dc-go"><a class="btn btn-outline" href="/agent-setup">Agent setup</a></div></article>
   </div>;
 }
 
