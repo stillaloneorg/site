@@ -69,8 +69,14 @@ Both Review line pages meet the budget with the page copy, so the P204 exception
 | View | D1 | R2 |
 | --- | --- | --- |
 | Collection | the guard, one totals row, one count and one grouped query for the eight files, the five newest copies [counted from `src/archive/collection.tsx`] | 1 (the newest copy, for the band's citation) |
-| File | the guard and one grouped query for the file's documents [counted] | 1 (the band's citation) |
+| File | the guard, one totals row, one grouped query counting the file's documents and returning up to 50, the five newest copies [counted] | 1 (the band's citation) |
 | Line address | the guard, one unit read and the document's state; one R2 read only for a published document with a ready copy [counted] | 0 or 1 |
+
+## File pagination [measured]
+
+On 19 December 2026, `/archive/us-bluebook/28921348` returned 165,678 raw HTML bytes in production. The local test in `test/discoverability.test.ts` uses the same address with 300 one-page documents awaiting a first reading. The production document count is unknown. The local response went from 117,677 bytes to 29,374 on page one, 29,437 on page two, 29,444 on pages three through five and 29,378 on page six.
+
+The query counts all document rows except `d000` before taking 50 in document order. Held rows keep their place without a link. The JSON-LD lists only the links on the current page. The collection totals and the file's canonical address stay the same across pages.
 
 ## Original reads at 128,733 pages [measured]
 

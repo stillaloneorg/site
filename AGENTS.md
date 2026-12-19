@@ -56,7 +56,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Archive routes (Browse and search, collection, file, Document, line address, scans) | the `// row 16` block of `src/index.tsx` |
 | Archive atlas, filters and results | `src/archive/browse.tsx`, word search in `src/archive/search.ts`, shared sighting keys and filters in `src/discovery/membership.ts` |
 | Archive country and collection drawings (`src/archive/art.ts` and `src/home/art.tsx`) | `public/assets/archive/art/v1/tiles.svg`, built by `src/home/cover-sprite.ts` with `node scripts/cover-sprite.ts --archive` |
-| Collection page, file page and line address | `src/archive/collection.tsx` |
+| Collection page, file page (50 documents per page) and line address | `src/archive/collection.tsx` |
 | Document page, its reader, scan pane, Source and Proof | `src/archive/document.tsx`; "How this text was made" in `src/archive/record.tsx` |
 | Document states (D-5 order) and their words | `src/archive/state.ts` (`documentState`, `fileDocuments`, `documentWords`) |
 | Document descriptions on the Archive pages (the copy's columns, the summary and its line) | `src/archive/descriptions.ts` (`descriptionColumns`, `readDescription`) |
