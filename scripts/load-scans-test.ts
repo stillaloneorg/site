@@ -716,7 +716,6 @@ test("Other stencil layouts stay refused with today's messages", async t => {
     ["half-with-fill", white("144 0 0 288 0 0") + "0 g q 0 144 -72 0 72 0 cm /M Do Q", {}, "multiple embedded images"],
     ["flate", white(turned) + `0 g q ${turned} cm /M Do Q`, { flate: true }, "image does not cover its page within 3%"],
     ["beside-jpeg", `0 g q ${turned} cm /M Do Q q 144 0 0 288 0 0 cm /J Do Q`, {}, "unsupported stencil encoding ccitt"],
-    ["turned-jpeg", `q ${turned} cm /J Do Q`, {}, "image does not cover its page within 3%"],
     ["late-fill", `0 g q ${turned} cm /M Do Q ` + white(turned), {}, "unsupported stencil encoding ccitt"],
     ["damaged", stencilPage, { damaged: true }, "pdftoppm reported an error rendering the stencil: Syntax Error \\(\\d+\\): CCITTFax row is wrong length \\(\\d+\\)"],
   ] as const) {
@@ -1201,9 +1200,9 @@ for (const [kind, , reason, note] of renderCases) {
     const dry = await f.batch([row], ["--render", "300"]);
     f.cleanDryRun("");
     ok(dry);
-    const counts = { "multiple-images": 0, "jpx-jbig2": 0, "no-image": 0, "tiny-stencil": 0, [reason]: 1 };
+    const counts = { "multiple-images": 0, "jpx-jbig2": 0, "no-image": 0, "tiny-stencil": 0, coverage: 0, [reason]: 1 };
     line(dry, `rendered ${kind} pages=1 multiple-images=${counts["multiple-images"]} jpx-jbig2=${counts["jpx-jbig2"]} no-image=${counts["no-image"]} ` +
-      `tiny-stencil=${counts["tiny-stencil"]} dpi=300 pdftoppm=${poppler}`);
+      `tiny-stencil=${counts["tiny-stencil"]} coverage=${counts.coverage} dpi=300 pdftoppm=${poppler}`);
     // The whole page is the scan, so drawing on it is not flagged.
     assert.doesNotMatch(dry.stdout, /^flagged /m);
     ok(await f.batch([row], ["--render", "300", "--apply"]));
@@ -1238,7 +1237,7 @@ test("--render leaves an extractable page extracted and counts rendered pages pe
   execFileSync("pdfunite", ["a.pdf", "none.pdf", "multiple.pdf", "none.pdf", "mixed.pdf"].map(name => join(f.dir, name)));
   const result = await f.batch([{ file: "mixed", source: join(f.dir, "mixed.pdf"), pages: 4, held: "4" }], ["--render", "150", "--apply"]);
   ok(result);
-  line(result, `rendered mixed pages=2 multiple-images=1 jpx-jbig2=0 no-image=1 tiny-stencil=0 dpi=150 pdftoppm=${poppler}`);
+  line(result, `rendered mixed pages=2 multiple-images=1 jpx-jbig2=0 no-image=1 tiny-stencil=0 coverage=0 dpi=150 pdftoppm=${poppler}`);
   assert.deepEqual(f.objects.get(f.key("mixed", 1))!.body, jpeg);
   assert.deepEqual(pngSize(f.objects.get(f.key("mixed", 2))!.body), [300, 600]);
   assert.equal(f.objects.has(f.key("mixed", 4)), false, "a held page is neither rendered nor uploaded");
@@ -1252,19 +1251,54 @@ test("--render reports tiny stencils as the reason even when the page has no oth
   const row = { file: "combined", source: join(f.dir, "combined.pdf"), pages: kinds.length };
   const result = await f.batch([row], ["--render", "150", "--apply"]);
   ok(result);
-  line(result, `rendered combined pages=4 multiple-images=0 jpx-jbig2=0 no-image=0 tiny-stencil=4 dpi=150 pdftoppm=${poppler}`);
+  line(result, `rendered combined pages=4 multiple-images=0 jpx-jbig2=0 no-image=0 tiny-stencil=4 coverage=0 dpi=150 pdftoppm=${poppler}`);
   const yaml = readFileSync(join(f.checkout, f.path("combined")), "utf8");
   for (const page of [1, 2, 3, 4]) {
     assert.match(yaml, new RegExp(`- page: ${page} # rendered by pdftoppm \\S+ at 150 dpi: tiny stencils of at most 16 samples$`, "m"));
   }
 });
 
-test("--render still refuses tiny stencils over an image that does not cover its page", async t => {
+test("--render reports tiny stencils as the reason over an image that does not cover its page", async t => {
   const f = await fixture(t);
-  const pdf = stencilPdf("q 72 0 0 144 0 0 cm /J Do Q " + tiny);
+  const row = { file: "small", source: f.source("small.pdf", stencilPdf("q 72 0 0 144 0 0 cm /J Do Q " + tiny)), pages: 1 };
+  refused(f, await f.batch([row]), "small", /^row 1 \(small\): page 1: image does not cover its page within 3%\n$/);
+  const result = await f.batch([row], ["--render", "300", "--apply"]);
+  ok(result);
+  line(result, `rendered small pages=1 multiple-images=0 jpx-jbig2=0 no-image=0 tiny-stencil=1 coverage=0 dpi=300 pdftoppm=${poppler}`);
+});
+
+// Decision 421: an image that does not cover its page is no loss once the page is drawn whole at its CropBox.
+test("--render draws a page whose only refusal is an image not covering it, at the CropBox", async t => {
+  const f = await fixture(t);
+  const cases = [
+    // FAA's and Australia's layout: one JPEG covering the MediaBox, around a CropBox 6 pt in on each side.
+    ["cropped", stencilPdf("q 144 0 0 288 0 0 cm /J Do Q", { crop: [6, 6, 138, 282] }), [550, 1150]],
+    ["half", stencilPdf("q 144 0 0 144 0 0 cm /J Do Q"), [600, 1200]],
+    ["turned-jpeg", stencilPdf(`q ${turned} cm /J Do Q`), [600, 1200]],
+  ] as const;
+  const rows = cases.map(([name, pdf]) => ({ file: name, source: f.source(name + ".pdf", pdf), pages: 1 }));
+  for (const row of rows) refused(f, await f.batch([row], ["--apply"]), row.file, /^row 1 \(\S+\): page 1: image does not cover its page within 3%\n$/);
+  const result = await f.batch(rows, ["--render", "300", "--apply"]);
+  ok(result);
+  for (const [[name, , size], row] of cases.map((item, i) => [item, rows[i]] as const)) {
+    line(result, `rendered ${name} pages=1 multiple-images=0 jpx-jbig2=0 no-image=0 tiny-stencil=0 coverage=1 dpi=300 pdftoppm=${poppler}`);
+    const stored = f.objects.get(f.key(name))!;
+    assert.deepEqual(pngSize(stored.body), size, name);
+    execFileSync("pdftoppm", ["-png", "-r", "300", "-cropbox", "-singlefile", row.source, join(f.dir, name + "-reference")]);
+    const pixels = await grey(stored.body), reference = await grey(readFileSync(join(f.dir, name + "-reference.png")));
+    assert.ok(pixels.equals(reference), `${name}: the stored scan is the page's render`);
+    assert.ok(pixels.some(value => value < 64) && pixels.some(value => value > 160), `${name}: a blank page would fail here`);
+    assert.match(readFileSync(join(f.checkout, f.path(name)), "utf8"),
+      new RegExp(`- page: 1 # rendered by pdftoppm \\S+ at 300 dpi: image does not cover its page$`, "m"));
+  }
+});
+
+test("--render still refuses a large stencil over an image that does not cover its page", async t => {
+  const f = await fixture(t);
+  const pdf = stencilPdf("q 72 0 0 144 0 0 cm /J Do Q 0 g " + inlineMask(5, 5, "40 0 0 40 60 120"));
   for (const flags of [[], ["--render", "300"]]) {
-    refused(f, await f.batch([{ file: "small", source: f.source("small.pdf", pdf), pages: 1 }], flags), "small",
-      /^row 1 \(small\): page 1: image does not cover its page within 3%\n$/);
+    refused(f, await f.batch([{ file: "large", source: f.source("large.pdf", pdf), pages: 1 }], flags), "large",
+      /^row 1 \(large\): page 1: image does not cover its page within 3%\n$/);
   }
 });
 

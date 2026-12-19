@@ -266,9 +266,9 @@ function poppler(command: string, args: string[]) {
   catch { fail(`${command} could not inspect the source`); }
 }
 type Stencil = { width: number; height: number; fill: boolean; render: string[] };
-// With --render, a page refused for one of these reasons is stored as the whole page rendered (decision 419).
-type Reason = "multiple-images" | "jpx-jbig2" | "no-image" | "tiny-stencil";
-const reasons: Reason[] = ["multiple-images", "jpx-jbig2", "no-image", "tiny-stencil"];
+// With --render, a page refused for one of these reasons is stored as the whole page rendered (decisions 419 and 421).
+type Reason = "multiple-images" | "jpx-jbig2" | "no-image" | "tiny-stencil" | "coverage";
+const reasons: Reason[] = ["multiple-images", "jpx-jbig2", "no-image", "tiny-stencil", "coverage"];
 // The largest stencil --render draws over a page's image: FAA's and DIA's are at most 16 samples, and the whole-page
 // render keeps whatever mark they paint.
 const tinyStencil = 16;
@@ -322,7 +322,7 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
       return { width, height, fill, render };
     }
   }
-  let image: { name: string; object: string } | undefined;
+  let image: { name: string; object: string } | undefined, uncovered = false;
   for (const columns of tiny ? rows.filter(columns => columns[2] !== "stencil") : rows) {
     const [, number, type, width, height, , , , encoding] = columns;
     // A second placement of the same embedded stream is caught by the render check.
@@ -332,12 +332,15 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
     if (type !== "image" || !["jpeg", "image", "ccitt"].includes(encoding)) fail(`page ${page}: unsupported ${type} encoding ${encoding}`);
     if (image) continue;
     if (!size || !size.every(n => n > 0)) fail(`page ${page}: missing page size`);
-    if (!covers(extent(columns), size)) fail(`page ${page}: image does not cover its page within 3%`);
+    // With --render, an image that does not match its page (FAA's and Australia's cover a MediaBox around a smaller CropBox) is drawn
+    // whole at the CropBox, which loses nothing; it is the page's reason only when nothing else refuses it (decision 421).
+    if (!covers(extent(columns), size)) { if (!renderable) fail(`page ${page}: image does not cover its page within 3%`); uncovered = true; }
     image = { name: `p-${number.padStart(3, "0")}.${encoding === "jpeg" ? "jpg" : "png"}`, object };
   }
   if (!image) return refuse("no-image", "no embedded image", `page ${page}: missing embedded image`);
   // Extracting the image alone would drop what the tiny stencils paint over it, so the page is drawn whole.
   if (tiny) return refuse("tiny-stencil", "", "");
+  if (uncovered) return refuse("coverage", "image does not cover its page", "");
   return { name: image.name };
 }
 function visibleDrawing(svg: string, stencil?: Stencil) {
