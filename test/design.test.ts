@@ -64,8 +64,10 @@ async function caseRegistryData(html: string, requestPath?: string) {
       const url = new URL(el.getAttribute("href")!, origin);
       if (slugs.has(url.searchParams.get("case") ?? "")) url.searchParams.delete("case");
       el.setAttribute("href", url.href);
-    } }).on('input[name="case"]', { element(el) {
+    } }).on('input[name="case"], option.case-name', { element(el) {
       if (slugs.has(el.getAttribute("value") ?? "")) el.removeAttribute("value");
+    } }).on(".case-slug", { text(chunk) {
+      if (slugs.has(chunk.text)) chunk.remove();
     } }).on(".case-name", { text(chunk) {
       chunk.replace(rows.reduce((text, row) => text.replaceAll(row.value, ""), chunk.text));
     } });

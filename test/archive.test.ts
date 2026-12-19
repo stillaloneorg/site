@@ -898,7 +898,7 @@ describe("checked publication copies", () => {
 });
 
 // Browse and capped word search. Mutation witnesses are recorded with the delivery.
-import { searchWords, searchArchive } from "../src/archive/search";
+import { searchWords, searchArchive, searchCoverage } from "../src/archive/search";
 import cases from "../src/archive/cases.json";
 import { rebuildBrowsePages } from "../src/discovery/browse";
 
@@ -976,6 +976,7 @@ describe("Archive Browse and results", () => {
     const html = await request(), cards = results(html);
     expect(html).toContain('id="filters"');
     expect(text(html)).toContain("Brazil");
+    expect(html).toContain('id="ca-us"');
     expect(text(cards)).toContain("Being read");
     expect(text(cards)).toContain("0 of 12 pages published");
     expect(html).toContain("/assets/archive/v5/archive.css");
@@ -1019,6 +1020,8 @@ describe("Archive Browse and results", () => {
     const html = await request(path);
     expect(spy.mock.calls.filter(([sql]) => sql.includes("FROM browse_pages"))).toHaveLength(1);
     expect(ids(html)).toEqual(["d002", "d001"]);
+    expect(html).toContain("Held in");
+    expect(html).not.toContain('id="ca-us"');
     expect(text(results(html))).toContain("2 documents");
     expect(html).toContain('name="place" value="us-nm"');
     const search = await request(path + "&q=Roswell");
@@ -1032,12 +1035,13 @@ describe("Archive Browse and results", () => {
     await record(5, { event_date: null }); await record(6, {}, true);
     await record(7, { sightings: null, sighting_country: null, region: null, event_date: null, conclusion: null, named_case: "Only case" });
     await rebuildBrowsePages(db, at);
+    const all = await request();
     for (const [filter, members] of Object.entries({ "place=us-nm": [5, 1], "year=1947": [3, 1], "year=1952": [4],
       "place=us": [5, 4, 1], "case=only-case": [7], "conclusion=unidentified": [5, 4, 3, 2, 1] })) {
       const html = await request("/archive?" + filter);
       expect(ids(html), filter).toEqual(members.map(n => "d00" + n));
-      const all = await request();
-      expect(all).toMatch(new RegExp('href="/archive\\?' + filter + '"[^>]*>[^<]*<span[^>]*>' + members.length + '</span>'));
+      const option = all.split('href="/archive?' + filter + '"')[1].split("</a>")[0];
+      expect(option, filter).toContain('<span class="n mono">' + members.length + '</span>');
       expect(ids(await request("/archive?" + filter + "&q=operacao")), filter).toEqual(ids(html));
     }
     expect(text(await request())).toContain("Location undetermined: 1 document");
@@ -1064,7 +1068,8 @@ describe("Archive Browse and results", () => {
     const entries = catalogue.collections.filter(row => /defensa/i.test([row.english, row.original, row.holder].join(" ")));
     expect(entries.length).toBeGreaterThan(0);
     for (const entry of entries) expect(text(results(html))).toContain(entry.english);
-    expect(spy.mock.calls.some(([sql]) => /catalogue|defensa/i.test(sql))).toBe(false);
+    expect(spy.mock.calls.some(([sql]) => /catalogue|defensa|passages MATCH/i.test(sql))).toBe(false);
+    expect(results(html)).not.toContain("No finished passage");
   });
 
   it("B02 open paused and draft rows respect registry eligibility", async () => {
@@ -1180,7 +1185,9 @@ describe("Archive Browse and results", () => {
     await db.prepare("INSERT INTO passages (text, document, line, lang) VALUES ('Colares invented secret', 'br-an/unpublished/d001', 'p001-l1', 'original')").run();
     const result = await searchArchive(db, new URL("https://site.test/archive?q=operacao"));
     expect(result.hits).toEqual([]); expect(result.documents).toEqual([]);
-    expect(text(await request("/archive?q=Colares"))).toContain("No finished passage");
+    const html = await request("/archive?q=Colares");
+    expect(html).not.toContain("invented secret");
+    expect(html).not.toContain('class="dcard"');
   });
   it("S04 capped hits determine facets newest order grouping and paging", async () => {
     for (let n = 1; n <= 12; n++) await copy(n, { country: n === 1 ? "xx" : "br" });
@@ -1235,7 +1242,7 @@ describe("Archive Browse and results", () => {
     expect(words).not.toContain("Nothing in the finished text yet.");
   });
   it("S07 coverage stops before a pending E6 and accepts a failed copy", async () => {
-    expect(text(await request("/archive?q=missing"))).toContain("Waiting for the first search update.");
+    expect(await searchCoverage(db)).toContain("Waiting for the first search update.");
     await copy(1, { time: 1793491200 }); const pending = await copy(2, { state: "copying", time: 1793577600 }); await copy(3, { time: 1793664000 });
     let words = text(await request("/archive?q=missing"));
     expect(words).toContain("Search covers changes up to 2026-11-01."); expect(words).toContain("Search is being updated.");
@@ -1248,7 +1255,7 @@ describe("Archive Browse and results", () => {
     expect(text(await request("/archive?q=missing"))).toContain("— Search coverage unavailable.");
   });
   it("S08 no match stays in the card column with checked examples only", async () => {
-    expect(text(await request("/archive?q=absent"))).toContain("Nothing finished yet.");
+    expect(text(await request("/archive?q=zzzzzz"))).toContain("No matching collections.");
     await copy();
     const checked = { name: "Invented case", year: "1977", query: "invented case", collections: ["br-an"], checked: "2026-12-04" };
     const mutable = cases as typeof checked[];
@@ -1341,7 +1348,7 @@ describe("Archive Browse and results", () => {
     expect(text(browse)).not.toContain("Published"); expect(text(browse)).toContain("Documents appear here as they are published.");
     expect(browse).not.toContain('href="/archive/br-an/paper/d001"');
     const results = await request("/archive?q=prato");
-    expect(text(results)).toContain("No finished passage for ‘prato’."); expect(results).not.toContain('href="/archive/br-an/paper/d001"');
+    expect(text(results)).toContain("Search covers collection names, holders and countries until then."); expect(results).not.toContain('href="/archive/br-an/paper/d001"');
   });
   it("S11 year facets count capped passages and paired ranges retain every original line", async () => {
     const document = await copy(1, { date: "1977-10-12" });
