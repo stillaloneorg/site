@@ -14,12 +14,12 @@ export type OfferedLine = {
   file: string; holder_page: number; line_number: number; line_count: number;
   kind: "illegible" | "punct" | "word"; page_count: number; progress: { place: number; total: number };
   scan_use: "shown" | "holder_link"; scan_sha256: string | null; scan_page_sha256: string | null; scan_read_sha256: string | null; holder_url: string | null; scan_ok: boolean;
-  placed: boolean; a: Side; b: Side;
+  lookFor: string; placed: boolean; a: Side; b: Side;
 };
 export type Offer = PublicOffer | { state: "own_work" };
 export type PublicOffer = { state: "line"; line: OfferedLine } | { state: "empty"; withheld: string[] };
 
-export const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND l.comparison IS NOT NULL
+export const hasPair = `u.reading_a IS NOT NULL AND u.reading_b IS NOT NULL AND u.reading_a <> u.reading_b AND l.comparison IS NOT NULL
   AND l.a_start IS NOT NULL AND l.a_end IS NOT NULL AND l.b_start IS NOT NULL AND l.b_end IS NOT NULL`;
 const scanKey = "'scans/' || u.file || '/p' || printf('%03d', u.holder_page)";
 
@@ -81,6 +81,16 @@ export async function unreadPages(db: D1Database, collection: string): Promise<n
     .bind(collection).first<number>("n"))!;
 }
 
+// Work in code points so neither the marks nor the shared hint split a letter's surrogate pair.
+export function difference(left: string, right: string) {
+  const a = Array.from(left), b = Array.from(right);
+  let start = 0, end = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return { prefix: a.slice(0, start).join(""), suffix: a.slice(a.length - end).join(""),
+    changed: a.slice(start, a.length - end).join(""), other: b.slice(start, b.length - end).join("") };
+}
+
 function excerpt(raw: string, start: number, end: number) {
   const bytes = new TextEncoder().encode(raw);
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -96,7 +106,7 @@ function excerpt(raw: string, start: number, end: number) {
   return { side: { before, span, after }, line_number };
 }
 
-type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "line_count" | "kind" | "page_count" | "progress" | "scan_ok" | "placed"> & Item & {
+type Source = Omit<OfferedLine, "a" | "b" | "line_number" | "line_count" | "kind" | "page_count" | "progress" | "scan_ok" | "placed" | "lookFor"> & Item & {
   page_kind: typeof pageKinds[number] | null; object: string | null; digest: string | null; scan_key: string | null;
 };
 
@@ -167,9 +177,7 @@ export const linePlace = (line: number, count: number) => (line - .5) / count;
 const near = (a: number, aCount: number, b: number, bCount: number) =>
   5 * Math.abs((2 * a - 1) * bCount - (2 * b - 1) * aCount) <= aCount * bCount;
 
-// The place is an estimate: the line's number over the text's lines. Review trusts it only on running text of 30 lines or more
-// (half a single-spaced page, the least for which the frame's strip still holds the line) where both readings put the line
-// within a tenth of the page. A form, table or card is read box by box, so its line number says nothing about the height.
+// A form may be read box by box. Use a rougher caption there even when both readers agree.
 const runningText: (typeof pageKinds[number] | null)[] = ["typed_text", "typeset_text", "computer_printout", "teletype", "handwritten_text"];
 
 async function offerLines(db: D1Database, scans: R2Bucket, ids: string[], person?: string): Promise<PublicOffer> {
@@ -227,19 +235,18 @@ async function pairedLine(db: D1Database, scans: R2Bucket, objects: Map<string, 
     return null;
   }
   const spans = [first.side.span.trim(), second.side.span.trim()];
-  const [aPoints, bPoints] = spans.map(span => Array.from(span));
-  let start = 0, end = 0;
-  while (start < aPoints.length && start < bPoints.length && aPoints[start] === bPoints[start]) start++;
-  while (end < aPoints.length - start && end < bPoints.length - start
-    && aPoints[aPoints.length - 1 - end] === bPoints[bPoints.length - 1 - end]) end++;
-  const punctuation = [aPoints, bPoints].map(points => points.slice(start, points.length - end).join("").replace(/\s/gu, ""));
+  const { changed, other } = difference(spans[0], spans[1]);
+  const punctuation = [changed, other].map(part => part.replace(/\s/gu, ""));
+  // Compare the complete source lines even when excerpt deliberately hides an empty side's neighbours.
+  const { prefix, suffix } = difference(a.split(/\r\n|[\r\n]/)[first.line_number - 1], b.split(/\r\n|[\r\n]/)[second.line_number - 1]);
+  const lookFor = prefix || suffix ? prefix + "_" + suffix : "";
   const kind = spans.some((span, i) => span === "[illegible]" && spans[1 - i] !== "") ? "illegible"
     : punctuation.some(span => span !== "") && punctuation.every(span => /^\p{P}*$/u.test(span)) ? "punct" : "word";
   const line_count = lineCount(a);
-  const placed = runningText.includes(left.page_kind) && line_count >= 30
+  const placed = runningText.includes(left.page_kind)
     && near(first.line_number, line_count, second.line_number, lineCount(b));
   return { id, page, document, collection, file, title, holder_page, scan_use, scan_sha256, scan_page_sha256, scan_read_sha256,
-    holder_url, scan_ok, line_number: first.line_number, line_count, placed, kind, page_count: page_count!,
+    holder_url, scan_ok, line_number: first.line_number, line_count, placed, lookFor, kind, page_count: page_count!,
     progress: { place: lines.findIndex(line => line.id === id) + 1, total: lines.length }, a: first.side, b: second.side };
 }
 
@@ -330,19 +337,20 @@ export async function settledDocument(db: D1Database, scans: R2Bucket, document:
   return pages;
 }
 
-export async function sitting(db: D1Database, person: string, sitting: number): Promise<{ median: number | null; count: number; points: number; seconds: number[] }> {
+export async function sitting(db: D1Database, person: string, sitting: number): Promise<{ median: number | null; count: number; points: number; controls: string[]; seconds: number[] }> {
   const { results } = await db.prepare(`SELECT CASE WHEN (e.detail ->> '$.served_at') BETWEEN ?2 AND e.at
-      THEN (e.detail ->> '$.seconds') - (e.detail ->> '$.delay') END AS seconds, coalesce(l.points, 0) AS points
+      THEN (e.detail ->> '$.seconds') - (e.detail ->> '$.delay') END AS seconds, e.detail ->> '$.control' AS control, coalesce(l.points, 0) AS points
     FROM events e INDEXED BY events_decision_person
     LEFT JOIN ledger l ON l.unit = e.item AND l.work = 'settling' AND l.event = e.id
     WHERE e.person = ?1 AND e.at >= ?2 AND e.kind = 'decision' AND e.detail ->> '$.sitting' = ?2
-    ORDER BY e.at, e.id`).bind(person, sitting).all<{ seconds: number | null; points: number }>();
-  const times = results.flatMap(({ seconds }) => seconds !== null && seconds >= 0 && seconds <= 3600 ? [seconds] : []);
+    ORDER BY e.at, e.id`).bind(person, sitting).all<{ seconds: number | null; control: string; points: number }>();
+  const valid = results.filter(row => row.seconds !== null && row.seconds >= 0 && row.seconds <= 3600);
+  const times = valid.map(row => row.seconds!);
   const sorted = [...times].sort((a, b) => a - b);
   const count = times.length;
   const middle = (count - 1) / 2;
   const median = count ? Number(((sorted[Math.floor(middle)] + sorted[Math.ceil(middle)]) / 2).toFixed(1)) : null;
-  return { median, count, seconds: times, points: results.reduce((sum, row) => sum + row.points, 0) };
+  return { median, count, seconds: times, controls: valid.map(row => row.control), points: valid.reduce((sum, row) => sum + row.points, 0) };
 }
 
 export async function finishedDocuments(db: D1Database, person: string, sitting: number): Promise<string[]> {
