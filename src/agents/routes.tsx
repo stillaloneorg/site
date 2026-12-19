@@ -3,7 +3,7 @@ import { html } from "hono/html";
 import type { Child } from "hono/jsx";
 import { agentOwnerPoints } from "../accounts/points";
 import { postGuards } from "../accounts/routes";
-import { hash, now, page, randomId, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
+import { shellUser, hash, now, page, randomId, readCookie, requirePerson, writeCookie, type AccountEnv } from "../accounts/session";
 import { Field, Notice } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { name } from "../benchmark/page";
@@ -235,7 +235,7 @@ async function agentSetup(c: Ctx, invalidAgent?: string) {
   const origin = new URL(c.req.url).origin;
   const shell = (
     <Shell title={error ? "Error: Agent setup" : "Agent setup"} theme={cookieTheme(c)} current="Agent setup"
-      user={person && { handle: "@" + person.handle, points: person.points }}>
+      user={shellUser(c)}>
       <link rel="stylesheet" href="/assets/dashboard/v1/dashboard.css" />
       <div class="wrap" data-private="">
         {error && <div role="alert"><Notice kind="error">{error}</Notice></div>}

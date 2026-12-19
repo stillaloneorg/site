@@ -275,7 +275,7 @@ describe("Sign-in email", () => {
   it("Pages of the sign-in flow use the accounts layout", async () => {
     const signIn = await (await browser.get("/sign-in")).text();
     expect(signIn).toMatch(/<div class="wrap acct">[\s\S]*<h1>Sign in<\/h1>/);
-    expect(signIn).toContain('<link rel="stylesheet" href="/assets/v6/site.css"/>');
+    expect(signIn).toContain('<link rel="stylesheet" href="/assets/v7/site.css"/>');
     expect(signIn).toContain('<link rel="stylesheet" href="/assets/accounts/v1/accounts.css"/>');
     const error = await (await browser.get("/sign-in?link=expired")).text();
     expect(error).toMatch(/<div class="wrap acct"><div role="alert">/);
@@ -616,7 +616,7 @@ describe("Header shows the session on every page", () => {
     const member = await device(bindings, cookie).get("/sign-in");
     const header = (await member.text()).match(/<header\b[^]*?<\/header>/)?.[0];
     expect(header).toContain("@marta_r");
-    expect(header).toMatch(/title="Points this month"[^>]*><b>15<\/b> pts/);
+    expect(header).toMatch(/id="hp"[^>]*><b>15<\/b> points this month/);
     expect(member.headers.get("Cache-Control")).toBe("private, no-store");
     expect(counted.count()).toBe(1);
   });

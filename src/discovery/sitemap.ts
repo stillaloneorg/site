@@ -14,14 +14,14 @@ export const urlset = (rows: Address[]) => declaration + "<urlset" + namespace +
 
 export async function pageAddresses(db: D1Database, S: number, environment: string): Promise<Address[]> {
   const origin = siteOrigin(environment);
-  const pages = new Map<string, string>(["/", "/archive", "/take-part", "/rankings", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"].map(p => [p, ""]));
+  const pages = new Map<string, string>(["/", "/archive", "/take-part", "/progress", "/benchmark", "/docs", "/about", "/roadmap", "/terms", "/support", "/removal-requests"].map(p => [p, ""]));
   const collections = await db.prepare("SELECT id FROM projects WHERE kind = 'collection' AND state IN ('open', 'paused') ORDER BY id").all<{ id: string }>();
   for (const row of collections.results) pages.set(path(row.id), "");
   const files = await db.prepare(`SELECT f.id FROM files f WHERE EXISTS (SELECT 1 FROM copies c
     WHERE ${currentPublicCopy} AND c.document >= f.id || '/' AND c.document < f.id || '0') ORDER BY f.id`)
     .bind(S).all<{ id: string }>();
   for (const row of files.results) pages.set(path(row.id), "");
-  const browse = await db.prepare("SELECT path, lastmod FROM browse_pages WHERE indexable = ? OR path = ? ORDER BY path")
+  const browse = await db.prepare("SELECT path, lastmod FROM browse_pages WHERE indexable = ? AND path <> ? ORDER BY path")
     .bind(1, "/sightings").all<{ path: string; lastmod: number }>();
   for (const row of browse.results) pages.set(row.path, day(row.lastmod));
   return [...pages].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([p, lastmod]) => ({ address: origin + p, lastmod }));

@@ -14,7 +14,7 @@ export async function writeLlms(db: D1Database, bucket: R2Bucket, S: number, env
   if (collections.length) sections.push("## Collections\n\n" + collections.map(row =>
     `- [${label(row.title)}](${origin}${path(row.id)}): ${label(row.holder ?? "")}, ${row.documents} published document${row.documents === 1 ? "" : "s"}`).join("\n"));
   if (await db.prepare("SELECT path FROM browse_pages WHERE path = ?").bind("/sightings").first()) {
-    sections.push(`## Browse\n\n- [UFO sighting records by place, year and conclusion](${origin}/sightings)`);
+    sections.push(`## Browse\n\n- [UFO sighting records by place, year and named case](${origin}/archive)`);
   }
   const downloads: string[] = [];
   for (const row of collections) {

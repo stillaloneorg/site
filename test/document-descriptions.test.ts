@@ -787,6 +787,7 @@ describe("document descriptions: pages", () => {
   });
 
   it("cards, results and Recently finished show the English and printed titles", async () => {
+    vi.spyOn(Date, "now").mockReturnValue((at + 2) * 1000);
     await published();
     for (const path of ["/archive", "/archive?q=Texto", "/archive/" + collection, "/archive/" + file]) {
       const html = await get(path);
@@ -797,6 +798,7 @@ describe("document descriptions: pages", () => {
   });
 
   it("a private-name sentinel stays in the transcription and out of description surfaces", async () => {
+    vi.spyOn(Date, "now").mockReturnValue((at + 2) * 1000);
     await published(); const html = await get("/archive/" + document + "?view=original");
     expect(html).toContain(sentinel);
     for (const pattern of [/<title>.*?<\/title>/s, /<h1\b.*?<\/h1>/s, /<meta name="description"[^>]*>/,
@@ -806,7 +808,7 @@ describe("document descriptions: pages", () => {
     for (const path of ["/archive", "/archive?q=Texto", "/archive/" + collection]) {
       const page = await get(path);
       expect(page).not.toContain(sentinel);
-      const headings = page.match(/<(?:h3|p|span)\b[^>]*class="(?:rd-title|rd-en|en)"[^>]*>.*?<\/(?:h3|p|span)>/gs) ?? [];
+      const headings = page.match(/<(?:h3|p|span)\b[^>]*class="(?:dc-o|en)"[^>]*>.*?<\/(?:h3|p|span)>/gs) ?? [];
       expect(headings.join("")).toContain(printed); expect(headings.join("")).not.toContain(sentinel);
       for (const heading of page.match(/<h3\b.*?<\/h3>/gs) ?? []) expect(heading).not.toContain(sentinel);
     }

@@ -157,7 +157,7 @@ it("The served agent link opens /benchmark as HTML with status 200", async () =>
   expect(structured.map(el => JSON.parse(el.text))).toContainEqual(expect.objectContaining({ "@type": "Dataset", name: headline }));
 });
 
-it("Both themes mark Benchmark current and staging sends noindex", async () => {
+it("Both themes link Benchmark in the footer and staging sends noindex", async () => {
   const env = testEnv();
   const member = await signedInPerson(env);
   for (const [cookie, theme] of [[undefined, "light"], ["theme=dark", "dark"], [member.cookie, "light"]] as const) {
@@ -166,10 +166,8 @@ it("Both themes mark Benchmark current and staging sends noindex", async () => {
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
     const html = await response.text();
     expect((await elements(html, "html"))[0].attrs["data-theme"]).toBe(theme);
-    expect(await elements(html, "[aria-current]")).toHaveLength(2);
-    for (const nav of ['nav[aria-label="Main"]', 'details nav[aria-label="Main (compact)"]']) {
-      expect(await oneText(html, nav + ' a[href="/benchmark"][aria-current="page"]')).toBe("Benchmark");
-    }
+    expect(await elements(html, "header [aria-current]")).toHaveLength(0);
+    expect(await oneText(html, 'footer a[href="/benchmark"]')).toBe("Benchmark");
     if (cookie === member.cookie) {
       expect(await oneText(html, "header")).toContain("@marta_r");
       expect(response.headers.get("Cache-Control")).toBe("private, no-store");
@@ -210,7 +208,7 @@ it("Anonymous rendering needs no D1, loads one deferred script and is complete w
   expect((await elements(html, 'link[rel~="preload"][as="font"]')).length).toBeLessThanOrEqual(1);
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v6/tokens.css", "/assets/v6/site.css", "/assets/benchmark/v1/benchmark.css",
+    "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/benchmark/v1/benchmark.css",
   ]));
   for (const { attrs } of resources) {
     const urls = [attrs.src, attrs.href];

@@ -99,6 +99,17 @@ function link(html: string, label: string) {
   throw new Error("Missing link: " + label);
 }
 
+it("The pill caps its count", async () => {
+  const { reviewer } = await desk();
+  await fooFighter("own-reader", reviewer.person);
+  const readings = (count: number) => one.map(text => Array(count).fill(text).join("\n")) as [string, string];
+  await addPage(1, readings(140), 140);
+  await addPage(2, readings(30), 30, { agents: ["own-reader", readers[1].id] });
+  expect(await personLines(db, reviewer.person, null)).toEqual({ by: { [collection]: 140 }, own: 30 });
+  const html = await htmlAt(reviewer.browser, "/");
+  expect(visible(html.match(/<header[\s\S]*?<\/header>/)?.[0] ?? "")).toContain("100+ lines for you");
+});
+
 function decisionFields(html: string) {
   const fields = {
     line: hidden(html, "line"), decision: hidden(html, "decision"), scan: hidden(html, "scan"),

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { Child } from "hono/jsx";
-import { now, page, writeCookie, type AccountEnv } from "../accounts/session";
+import { shellUser, now, page, writeCookie, type AccountEnv } from "../accounts/session";
 import { Card } from "../design/components";
 import { cookieTheme, Shell } from "../design/shell";
 import { profileLinks, siteHost, sitePrivatePath } from "./card";
@@ -79,7 +79,7 @@ function Account({ person }: { person: Owner }) {
     </section>
     {!person.project && <section class="pf-setting"><h3>Shown on your public page</h3>
       {(Object.keys(switches) as Switch[]).map(name => <SwitchForm name={name} on={person[switches[name].column] === 1} />)}
-      <p class="pf-sub">Your handle still appears on Rankings, team pages, each document's record and the archive's Git history. Live activity gets its own switch later.</p>
+      <p class="pf-sub">Your handle still appears on Progress, team pages, each document's record and the archive's Git history. Live activity gets its own switch later.</p>
     </section>}
   </aside>;
 }
@@ -116,10 +116,9 @@ export async function editor(c: Context<AccountEnv>, refusal?: Refusal) {
     agents: !person.show_agents ? <section class="pf-block"><h3>Agents</h3><SwitchForm name="agents" on={false} restore /></section> : undefined,
     activity: !person.show_activity ? <section class="pf-block"><h3>My activity by week</h3><SwitchForm name="activity" on={false} restore /></section> : undefined,
   };
-  const user = c.var.person!;
   c.header("Cache-Control", "private, no-store");
   return c.html("<!doctype html>" + (<Shell title={(refusal ? "Error: " : "") + "Profile and team"} theme={cookieTheme(c)} current="Profile and team"
-    user={{ handle: "@" + user.handle, points: user.points }}>
+    user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/profiles/v2/profiles.css" />
     <div class="wrap pf-editor" data-private="">
       <div class="pf-heading"><h1>Profile and team</h1>{!person.project && <p>This is the page other people see. Use a pencil to change what is beside it.</p>}</div>

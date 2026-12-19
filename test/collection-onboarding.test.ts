@@ -643,7 +643,7 @@ it("An approved collection is private while its owner sees the cutting lease", a
   await db.prepare("UPDATE agents SET owner = ?, name = 'Collection cutter' WHERE id = 'cutter'").bind(owner.person).run();
   await liveLease({ id: "br-an", source: "br-an/A" });
   for (const cookie of [undefined, owner.cookie, other.cookie]) {
-    for (const path of ["/rankings", "/analytics", "/analytics?view=work", "/review", "/review/flags", "/review/flag?lang=pt"]) {
+    for (const path of ["/progress", "/review", "/review/flags", "/review/flag?lang=pt"]) {
       const html = await pageHtml(path, cookie);
       expect(html, path).not.toContain("br-an");
       expect(html, path).not.toContain(title);

@@ -8,7 +8,7 @@ const families = ["claude", "gpt", "gemini", "grok", "muse", "other"] as const;
 type Family = typeof families[number];
 type Waiting = { document: string; pages: number; read: "first" | "second"; barred: Family[] };
 type CollectionCounts = {
-  pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number;
+  pages_known: number; pages_read_once: number; pages_read_twice: number; pages_settled: number; pages_finished?: number;
   pages_to_read: number; pages_translated: number; lines_open: number; lines_waiting?: number; pages_scan_shown: number;
   documents_known: number; documents_finished: number;
   second_by_family: Record<Family, number>; oldest: Waiting[];
@@ -36,7 +36,8 @@ const collectionSql = `WITH page_counts AS MATERIALIZED (
       ORDER BY e.opened_at DESC, e.id DESC LIMIT 1) IS NOT NULL) AS pages_translated,
     sum(shown) AS pages_scan_shown,
     count(*) FILTER (WHERE held = 0 AND document NOT LIKE '%/d000') AS documents_known,
-    count(*) FILTER (WHERE held = 0 AND finished = pages AND document NOT LIKE '%/d000') AS documents_finished
+    count(*) FILTER (WHERE held = 0 AND finished = pages AND document NOT LIKE '%/d000') AS documents_finished,
+    sum(pages) FILTER (WHERE held = 0 AND finished = pages AND document NOT LIKE '%/d000') AS pages_finished
   FROM document_totals d GROUP BY collection
 ), line_counts AS MATERIALIZED (
   SELECT ln.collection, count(*) AS lines_open,
@@ -69,6 +70,7 @@ INSERT INTO collection_totals (collection, as_of, data)
 SELECT p.id, ?1, json_object(
   'pages_known', coalesce(pc.pages_known, 0), 'pages_read_once', coalesce(pc.pages_read_once, 0),
   'pages_read_twice', coalesce(pc.pages_read_twice, 0), 'pages_settled', coalesce(pc.pages_settled, 0),
+  'pages_finished', coalesce(pc.pages_finished, 0),
   'pages_to_read', coalesce(pc.pages_to_read, 0), 'pages_translated', coalesce(pc.pages_translated, 0),
   'lines_open', coalesce(ln.lines_open, 0), 'lines_waiting', coalesce(ln.lines_waiting, 0), 'pages_scan_shown', coalesce(pc.pages_scan_shown, 0),
   'documents_known', coalesce(pc.documents_known, 0), 'documents_finished', coalesce(pc.documents_finished, 0),
