@@ -228,7 +228,7 @@ export function rankingsUrl(scope: Scope, find: string | null = null): string {
   if (scope.period === "all") parts.push("period=all");
   if (scope.collection !== null) parts.push("collection=" + encodeURIComponent(scope.collection));
   if (find !== null && scope.view === "people") parts.push("find=" + encodeURIComponent(find));
-  return parts.length === 0 ? "/rankings" : "/rankings?" + parts.join("&");
+  return "/progress" + (parts.length ? "?" + parts.join("&") : "") + "#people";
 }
 
 function gap(ranking: Entry[], points: number): number | undefined {

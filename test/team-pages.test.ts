@@ -582,7 +582,10 @@ it("The Team stylesheet stays within its byte budget", () => {
 });
 
 it("A team page links back to its board", async () => {
-  const html = await get("/team/" + (await team()).id);
-  const links = [...html.matchAll(/href="([^"]+)">See the Teams board/g)].map(m => m[1]);
-  expect(links).toEqual(["/progress?view=teams#people", "/progress?view=teams&amp;period=all#people"]);
+  const path = "/team/" + (await team()).id;
+  for (const query of ["", "?period=all"]) {
+    const html = await get(path + query);
+    const links = [...html.matchAll(/href="([^"]+)">See the Teams board/g)].map(m => m[1]);
+    expect(links).toEqual([query ? "/progress?view=teams&amp;period=all#people" : "/progress?view=teams#people"]);
+  }
 });

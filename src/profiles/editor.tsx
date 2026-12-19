@@ -79,7 +79,7 @@ function Account({ person }: { person: Owner }) {
     </section>
     {!person.project && <section class="pf-setting"><h3>Shown on your public page</h3>
       {(Object.keys(switches) as Switch[]).map(name => <SwitchForm name={name} on={person[switches[name].column] === 1} />)}
-      <p class="pf-sub">Your handle still appears on Rankings, team pages, each document's record and the archive's Git history. Live activity gets its own switch later.</p>
+      <p class="pf-sub">Your handle still appears on Progress, team pages, each document's record and the archive's Git history. Live activity gets its own switch later.</p>
     </section>}
   </aside>;
 }

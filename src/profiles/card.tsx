@@ -1,7 +1,7 @@
 import type { Child } from "hono/jsx";
 import { Logo } from "../design/logo";
 import { Stamp } from "../design/stamps";
-import { boards, type Placing } from "../rankings/board";
+import { boards, rankingsUrl, type Placing } from "../rankings/board";
 import { ordinal } from "../rankings/page";
 import type { Badges } from "./badges";
 import { bestPlace, placeWords, type ProfilePerson } from "./reads";
@@ -70,7 +70,7 @@ export function ProfileCard({ values, download = false, square = false, editor }
         <div class="pc-r">
           {month.status === "unavailable" ? <p class="pc-place">Not available right now</p> : best && <>
             <div class="pc-place"><b>{place}</b><span>{label?.slice(0, -1).join(", ")}<i>{label?.at(-1)}</i></span></div>
-            <p class="pc-asof">as of {new Date(month.asOf! * 1000).toISOString().slice(11, 16)} UTC · {download ? <span>See on Rankings</span> : <a href={month.url}>See on Rankings</a>}</p>
+            <p class="pc-asof">as of {new Date(month.asOf! * 1000).toISOString().slice(11, 16)} UTC · {download ? <span>See on Progress</span> : <a href={rankingsUrl({ view: "people", period: "month", collection: null }, person.handle)}>See on Progress</a>}</p>
           </>}
           {month.status === "unavailable" ? <p class="pc-pts">Not available right now</p>
             : <p class="pc-pts"><b>{number(month.boards.overall?.points ?? 0)}</b> <span>points this month</span></p>}

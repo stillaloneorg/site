@@ -126,7 +126,7 @@ export type ProfileEditor = CardEditor & { line: Child; activity?: Child; agents
 export function ProfilePage({ values, editor }: { values: ProfileValues; editor?: ProfileEditor }) {
   const { person, activity, agents } = values;
   return <div class={editor ? "pf-page" : "wrap pf-page"}>
-    {!editor && <nav class="pf-top" aria-label="Breadcrumb"><a href="/rankings">Rankings</a><span aria-hidden="true">/</span><span>Public profile</span></nav>}
+    {!editor && <nav class="pf-top" aria-label="Breadcrumb"><a href="/progress#people">Progress</a><span aria-hidden="true">/</span><span>Public profile</span></nav>}
     <ProfileCard values={values} editor={editor} />
     <div class="pf-tools"><label class="sr-only" for="profile-address">Profile address</label>
       <input id="profile-address" readonly value={values.origin + "/@" + person.handle} />

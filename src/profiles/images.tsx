@@ -112,7 +112,7 @@ export function profileSvg(values: CardValues, square: boolean, theme: Theme, cs
     {best && <>
       <text class="cd-place" x="48" y="407">{place}<tspan class="cd-place-label" dx="12">{label?.slice(0, -1).join(", ")}</tspan></text>
       <text class="cd-season" x="48" y="433">{label?.at(-1)}</text>
-      <text class="cd-asof" x="48" y="457">as of {new Date(month.asOf! * 1000).toISOString().slice(11, 16)} UTC · See on Rankings</text>
+      <text class="cd-asof" x="48" y="457">as of {new Date(month.asOf! * 1000).toISOString().slice(11, 16)} UTC · See on Progress</text>
     </>}
     <text class="cd-points" x="48" y="489">{number(month.boards.overall?.points ?? 0)}<tspan class="cd-note" dx="10">points this month</tspan></text>
     {badges?.earned.slice(0, 6).map((badge, index) => <g transform={`translate(${48 + index * 66} 504)`}>
