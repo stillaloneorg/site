@@ -269,7 +269,8 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Contest tests and fixtures | `test/contests.test.ts`, `test/contests-page.test.ts`, `test/fixtures/contests/` |
 | Contest cost | `docs/contest-rounds-cost.md` |
 | Archive routes (Browse and search, collection, file, Document, line address, scans) | the `// row 16` block of `src/index.tsx` |
-| Archive atlas, filters and results | `src/archive/browse.tsx`, word search in `src/archive/search.ts`, shared sighting keys and filters in `src/discovery/membership.ts`, drawings in `src/archive/art.ts` and `src/home/art.tsx` |
+| Archive atlas, filters and results | `src/archive/browse.tsx`, word search in `src/archive/search.ts`, shared sighting keys and filters in `src/discovery/membership.ts` |
+| Archive country and collection drawings (`src/archive/art.ts` and `src/home/art.tsx`) | `public/assets/archive/art/v1/tiles.svg`, built by `src/home/cover-sprite.ts` with `node scripts/cover-sprite.ts --archive` |
 | Collection page, file page and line address | `src/archive/collection.tsx` |
 | Document page, its reader, scan pane, Source and Proof | `src/archive/document.tsx`; "How this text was made" in `src/archive/record.tsx` |
 | Document states (D-5 order) and their words | `src/archive/state.ts` (`documentState`, `fileDocuments`, `documentWords`) |
@@ -277,9 +278,9 @@ Rows 02 and 03 add their configuration and routes inside their respective marked
 | Archive project guard and scan route (page and small copies only) | `src/archive/guard.ts` (`archiveProject`), `src/archive/scan.ts` |
 | Checked copies and the word index (`copies` job, minute chain after publication) | `src/archive/copies.ts`, `src/archive/text.ts` |
 | Catalogue of holdings, its import and the open projects' catalogue ids | `src/archive/catalogue.json`, `src/archive/catalogue.ts`, `scripts/import-catalogue.ts` (`node scripts/import-catalogue.ts <collections.json>`), `src/archive/projects.json`, `src/archive/cases.json` |
-| Archive stylesheet and scripts | `public/assets/archive/v5/archive.css` for Browse, `public/assets/archive/v4/archive.css` for Collection, File, Document and the discovery pages (`v1` to `v3` stay for cached pages), `public/assets/archive/v1/` (`archive.js`, `document.js`) |
+| Archive stylesheets and scripts | `public/assets/archive/v5/archive.css` for Browse (tile layout, with drawing colours in the sprite from site tokens), `public/assets/archive/v4/archive.css` for Collection, File, Document and the discovery pages (`v1` to `v3` stay for cached pages), `public/assets/archive/v1/` (`archive.js`, `document.js`) |
 | Archive schema (`copies`, `passages`, the display-copy digests on `units`) | `migrations/0014_archive_pages.sql` |
-| Archive tests | `test/archive.test.ts`, `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
+| Archive tests | `test/archive.test.ts`, `test/take-part-browser.node-test.ts` (tile comparisons in both themes), `scripts/import-catalogue-test.ts` (run `node --test scripts/import-catalogue-test.ts`) |
 | Document descriptions: validation, settling, the text check, the title, the facts sentence and `dNNN.description.md` | `src/desk/describe.ts` |
 | Description check job and the top-tier list | `src/desk/description-check.ts`, `src/science/rule.ts` |
 | Document descriptions schema | `migrations/0022_document_descriptions.sql` |

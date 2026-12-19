@@ -63,6 +63,7 @@ const ga = "G-PRACTICE00", clarity = "practice00";
 let server: Server, origin = "";
 let clearHomeKept: () => void;
 let scienceArt: Record<string, { viewBox: string; body: string }> = {}, scienceSprite = "";
+let archiveInline = "", tileSprite = "", tileIds: string[] = [], countryIds: string[] = [];
 const served: string[] = [];
 const types: Record<string, string> = { ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp" };
 
@@ -77,6 +78,16 @@ before(async () => {
     ({ clearHomeKept } = await vite.ssrLoadModule("/src/home/page.tsx"));
     ({ scienceArt } = await vite.ssrLoadModule("/src/home/coming-art.ts"));
     ({ scienceSprite } = await vite.ssrLoadModule("/src/home/coming.ts"));
+    const art = await vite.ssrLoadModule("/src/home/art.tsx");
+    tileSprite = art.tileSprite;
+    tileIds = art.coverIds;
+    const { illustrations } = await vite.ssrLoadModule("/src/archive/art.ts");
+    countryIds = Object.keys(illustrations);
+    const countries = countryIds.map(key =>
+      illustrations[key].replace("<svg ", `<symbol id="ca-${key}" `).replace("</svg>", "</symbol>"));
+    const fallback = String(art.Art({ id: "", placement: "tile" })).replace("<svg ", '<symbol id="art-tile-fallback" ').replace(/<\/svg>$/, "</symbol>");
+    archiveInline = String(art.ArtDefs()) + art.ArtSymbols({ ids: tileIds, placements: ["tile"] })
+      + `<svg width="0" height="0" class="drawing-defs"><defs>${countries.join("")}${fallback}</defs></svg>`;
   } finally { await vite.close(); }
   const env = { DB: emptyDb, ENVIRONMENT: "staging", GA4_MEASUREMENT_ID: ga, CLARITY_PROJECT_ID: clarity };
   server = createServer(async (request, response) => {
@@ -363,6 +374,18 @@ function compare(a: ReturnType<typeof png>, b: ReturnType<typeof png>) {
   return { max, changed, over, pixels: a.width * a.height };
 }
 
+async function capture(page: Page, selector: string, count: number) {
+  const frames: Buffer[] = [];
+  for (let i = 0; i < count; i++) {
+    const clip = await page.evaluate(`(() => { const svg = document.querySelectorAll("${selector}")[${i}];
+      svg.scrollIntoView({ block: "center", behavior: "instant" }); const r = svg.getBoundingClientRect();
+      return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }; })()`);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    frames.push(Buffer.from((await page.devtools("Page.captureScreenshot", { format: "png", clip })).data, "base64"));
+  }
+  return frames;
+}
+
 const homeSprite = "/assets/home/v5/pictures.svg";
 const homeSvg = readFileSync(join(root, "public", homeSprite));
 
@@ -370,6 +393,8 @@ test("The Home sprite matches the generator byte for byte", () => {
   const generated = execFileSync(process.execPath, ["scripts/home-sprite.ts", "--stdout"], { cwd: root });
   assert.deepEqual(generated, homeSvg);
 });
+
+const allowance = { exact: { max: 2, over: 0, changed: 0.001 }, mask: { max: 6, over: 0, changed: 1 }, paper: { max: 24, over: 0.02, changed: 1 } } as const;
 
 test("The 17 science drawings match their originals and both sprites follow the theme at 1440 and 390 px", async () => {
   const homeIds = [...homeSvg.toString().matchAll(/<symbol id="([^"]+)"/g)].map(match => match[1]);
@@ -391,7 +416,6 @@ test("The 17 science drawings match their originals and both sprites follow the 
   // drawing change. Exact drawings allow at most 2 levels on at most 0.1% of pixels; the mask and paper rules are unchanged.
   const kind = (id: string) => /url\(#art-def-pageShadow\)/.test(scienceArt[id].body) ? "paper"
     : /url\(#art-def-(?:corona|plateVig|paperVig|grain)\)/.test(scienceArt[id].body) ? "mask" : "exact";
-  const allowance = { exact: { max: 2, over: 0, changed: 0.001 }, mask: { max: 6, over: 0, changed: 1 }, paper: { max: 24, over: 0.02, changed: 1 } } as const;
   assert.deepEqual(ids.filter(id => kind(id) === "paper"), ["ships", "apollo"]);
   const shots = process.env.TAKE_PART_SHOTS;
   if (shots) mkdirSync(shots, { recursive: true });
@@ -413,23 +437,12 @@ test("The 17 science drawings match their originals and both sprites follow the 
         [["Catalogued", "10px", "10px", "matrix(0.997564, -0.0697565, 0.0697565, 0.997564, 0, 0)"]], `Catalogued at ${width} px`);
       assert.deepEqual(await labels("#science .fr-prep .prep-stamp", ["top", "right", "fontSize", "padding"]),
         [["In preparation", "8px", "8px", "9.5px", "5px 6px 4px"]], `In preparation at ${width} px`);
-      const capture = async (selector = "#science .fr-pic svg.art", count = ids.length) => {
-        const frames: Buffer[] = [];
-        for (let i = 0; i < count; i++) {
-          const clip = await page.evaluate(`(() => { const svg = document.querySelectorAll("${selector}")[${i}];
-            svg.scrollIntoView({ block: "center", behavior: "instant" }); const r = svg.getBoundingClientRect();
-            return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 1 }; })()`);
-          await new Promise(resolve => setTimeout(resolve, 60));
-          frames.push(Buffer.from((await page.devtools("Page.captureScreenshot", { format: "png", clip })).data, "base64"));
-        }
-        return frames;
-      };
-      const sprite = await capture();
+      const sprite = await capture(page, "#science .fr-pic svg.art", ids.length);
       // The same frames from the drawings' original inline symbols, against the page's own ArtDefs.
       await page.evaluate(`document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(inline)});
         for (const use of document.querySelectorAll("#science .fr-pic use")) use.setAttribute("href", "#" + use.getAttribute("href").split("#")[1]); true`);
       await new Promise(resolve => setTimeout(resolve, 300));
-      const original = await capture();
+      const original = await capture(page, "#science .fr-pic svg.art", ids.length);
       for (const [i, id] of ids.entries()) {
         const { max, changed, over, pixels } = compare(png(sprite[i].toString("base64")), png(original[i].toString("base64")));
         const where = `${id} at ${width} px, ${theme}: a channel moved by ${max} on ${changed} of ${pixels} pixels (${over} by more than 6)`;
@@ -456,7 +469,7 @@ test("The 17 science drawings match their originals and both sprites follow the 
       // transparent tickets and the checks overlay cannot pass just because the page changes colour.
       const pictures = homeIds.map(id => `<svg class="home-picture" style="display:block;width:50%;max-width:280px;aspect-ratio:4/3;background:Canvas;color-scheme:light"><use href="${homeSprite}#${id}"/></svg>`).join("");
       await page.evaluate(`document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(pictures)})`);
-      drawn[theme] = sprite.concat(await capture(".home-picture", homeIds.length));
+      drawn[theme] = sprite.concat(await capture(page, ".home-picture", homeIds.length));
     });
     // The tokens reach the sprite's shapes: each drawing changes with the theme.
     for (const [i, id] of [...ids, ...homeIds].entries()) {
@@ -466,6 +479,49 @@ test("The 17 science drawings match their originals and both sprites follow the 
       assert.ok(changed > w * h * minimum, `${id} at ${width} px follows the theme (${changed} of ${w * h} pixels change)`);
     }
   }
+});
+
+test("Archive tiles match their inline originals in both themes", async () => {
+  rows = sql => sql.includes("FROM projects p WHERE p.kind = 'collection'") ? [...tileIds, "unknown"].map(id =>
+    ({ id, state: "open", opened: null, data: JSON.stringify({ title: id, holder: "Archive", language: "en" }) })) : [];
+  try {
+    for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
+      await browser(width, false, [{ name: "theme", value: theme }], async page => {
+        assert.equal(await page.evaluate("document.documentElement.dataset.theme"), theme);
+        const answers = page.events.filter(event => event.method === "Network.responseReceived" && new URL(event.params.response.url).pathname === tileSprite);
+        assert.deepEqual(answers.map(event => [event.params.response.status, event.params.response.mimeType]), [[200, "image/svg+xml"]]);
+        // Give every country drawing the same frame as the first catalogued collection.
+        await page.evaluate(`(() => {
+          const card = document.querySelector(".ccat"), grid = card.parentNode;
+          grid.replaceChildren(...${JSON.stringify(countryIds)}.map(key => {
+            const copy = card.cloneNode(true);
+            copy.querySelector("use").setAttribute("href", "${tileSprite}#ca-" + key);
+            return copy;
+          }));
+        })()`);
+        const selector = ".oc-pic svg.art, .cc-pic svg.art";
+        const hrefs: string[] = await page.evaluate(`[...document.querySelectorAll("${selector}")].map(svg => svg.querySelector("use").getAttribute("href"))`);
+        assert.deepEqual(hrefs, [...[...tileIds, "fallback"].map(id => `${tileSprite}#art-tile-${id}`),
+          ...countryIds.map(key => `${tileSprite}#ca-${key}`)]);
+        const sprite = await capture(page, selector, hrefs.length);
+        await page.evaluate(`document.body.insertAdjacentHTML("afterbegin", ${JSON.stringify(archiveInline)});
+          for (const svg of document.querySelectorAll("${selector}")) {
+            const use = svg.querySelector("use");
+            use.setAttribute("href", "#" + use.getAttribute("href").split("#")[1]);
+          } true`);
+        const original = await capture(page, selector, hrefs.length);
+        for (const [i, href] of hrefs.entries()) {
+          const { max, changed, over, pixels } = compare(png(sprite[i].toString("base64")), png(original[i].toString("base64")));
+          const where = `${href} at ${width} px, ${theme}: ${max} levels, ${changed} of ${pixels} pixels changed, ${over} over 6`;
+          if (process.env.TAKE_PART_SHOTS) console.log(where);
+          // The same paper shadow and mask rounding as the science drawings above.
+          const symbol = archiveInline.split(`<symbol id="${href.split("#")[1]}"`)[1].split("</symbol>")[0];
+          const rule = symbol.includes("art-def-pageShadow") ? allowance.paper : allowance.exact;
+          assert.ok(max <= rule.max && over <= pixels * rule.over && changed <= pixels * rule.changed, where);
+        }
+      }, "/archive");
+    }
+  } finally { rows = () => []; }
 });
 
 // Home uses the same real Worker, local assets and isolated Chrome as Take part.

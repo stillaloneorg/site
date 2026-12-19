@@ -2,7 +2,7 @@ import { usStates } from "../discovery/places";
 import { currentPublicCopy } from "../discovery/fields";
 import { conclusions, copyFilters } from "../discovery/membership";
 import { isEnglish } from "../home/shared";
-import { Art, ArtDefs, ArtSymbols } from "../home/art";
+import { Art, tileSprite } from "../home/art";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
 import { shellUser, now, type AccountEnv } from "../accounts/session";
@@ -346,7 +346,7 @@ const ten = countries.filter(([code]) => code !== "INT").sort(([, a], [, b]) => 
 const artKey = (code: string) => illustrations[code.toLowerCase()] ? code.toLowerCase() : "generic";
 
 function CountryArt({ code }: { code: string }) {
-  return <svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href={"#ca-" + artKey(code)} width="280" height="204" /></svg>;
+  return <svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><use href={tileSprite + "#ca-" + artKey(code)} width="280" height="204" /></svg>;
 }
 
 function Atlas({ params, projects, failed, options, matches }: { params: URLSearchParams; projects: Project[]; failed: boolean;
@@ -399,9 +399,8 @@ function Collections({ projects, entries, progress, failed, today, totals, more 
       {failed ? <p>— Collection status unavailable.</p> : (projects.length || entries.length) ? <span class="sec-count mono"><b>{projects.length}</b> being read · <b>{number(entries.length + more)}</b> catalogued</span> : null}</div>
     {!failed && !projects.length && !entries.length && <p>No matching collections.</p>}
     {projects.length > 0 && <><h3 class="sub-h"><i class="dot" />Being read now {totals && <Gauge totals={totals} />}</h3>
-      <ArtSymbols ids={projects.map(p => p.id)} placements={["tile"]} />
       <div class="grid5">{projects.map(p => <a class="ocard" href={path(p.id)}>
-        <span class="oc-pic"><Art id={p.id} placement="tile" /><span class="pill-open"><i class="dot" />Being read</span></span>
+        <span class="oc-pic"><Art id={p.id} placement="tile" external /><span class="pill-open"><i class="dot" />Being read</span></span>
         <span class="oc-b"><span class="oc-k mono">{countryName(countryOf(p.id))} · {languageName(p.language)}</span>
           <b class="oc-n">{p.title}</b><span class="oc-h">{[p.holder, primaryOf(p.id)?.years].filter(Boolean).join(" · ")}</span>
           <span>{p.state === "paused" && <span class="chip">Paused</span>} <Tags project={p} /></span>
@@ -598,8 +597,6 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
   const result = words && !today ? await searchArchive(db, url, namedCase) : null;
   const results = result && await Results({ c, url, finished, projects, result });
   const showCollections = !active.length || !!country || !!collection || !!words;
-  const art = new Set([...(active.length ? [] : ten.map(([code]) => artKey(code))),
-    ...(showCollections ? entries.map(e => artKey(e.country)) : [])]);
   const description = `Government files on unidentified things in the sky, from ${countryCount} countries and international bodies.`;
   const structured = { "@context": "https://schema.org", "@type": ["CollectionPage", "DataCatalog"], name: "Archive",
     url: url.origin + "/archive", description, inLanguage: "en",
@@ -609,9 +606,6 @@ export async function archiveBrowse(c: Context<AccountEnv>) {
     description={description} canonical={url.origin + "/archive"} structured={structured}>
     <link rel="stylesheet" href="/assets/archive/v5/archive.css" /><script defer src="/assets/archive/v1/archive.js" />
     <div class="archive-page">
-      {(art.size > 0 || (showCollections && selected.length > 0)) && <ArtDefs />}
-      {art.size > 0 && <svg width="0" height="0" class="drawing-defs" aria-hidden="true">
-        <defs>{[...art].map(key => raw(illustrations[key].replace("<svg ", '<symbol id="ca-' + key + '" ').replace("</svg>", "</symbol>")))}</defs></svg>}
       <div class="a-top wrap">
         <p class="addr mono" aria-label="Address"><span class="a-host">{url.host}</span>/archive{active.map((key, i) => <><span class="a-k">{i ? "&" : "?"}{key}=</span>
           <span class="a-v"><span class={key === "case" ? "case-slug" : undefined}>{encodeURIComponent(params.get(key)!)}</span></span></>)}</p>
