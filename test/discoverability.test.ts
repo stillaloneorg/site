@@ -52,7 +52,7 @@ describe("Site discoverability", () => {
   it("Production headers follow the indexing table and query rules", async () => {
     const env = { ...testEnv(), ENVIRONMENT: "production" as const };
     for (const path of ["/dashboard", "/l/abc", "/pair/approve", "/desk/jobs", "/agents/x", "/disputes/r1", "/status",
-      "/take-part?open=x", "/archive?q=x"]) {
+      "/take-part?open=x", "/archive?q=x", "/archive?catalogue_page=2", "/archive?country=us&catalogue_page=2"]) {
       const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex");
     }
