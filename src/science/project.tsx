@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
 import type { AccountEnv } from "../accounts/session";
-import { now } from "../accounts/session";
+import { now, shellUser } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { archiveFor } from "../desk/publication";
 import { deskPaused } from "../desk/safeguards";
@@ -197,7 +197,7 @@ export async function scienceProject(c: Context<AccountEnv>): Promise<Response> 
   const parents = hasLog ? (await c.env.DB.prepare(parentWindow).bind(id, c.req.query("batch") ?? "", c.req.query("parent") ?? "").all<Parent>()).results : [];
   const last = parents.at(-1), root = "https://github.com/" + archiveFor(c.env.ENVIRONMENT);
   const stateWords = { draft: "Not open yet", approved: "Approved", open: "Open", paused: "Paused" };
-  return c.html(html`<!DOCTYPE html>${<Shell title={project.title} theme={cookieTheme(c)} current="Work">
+  return c.html(html`<!DOCTYPE html>${<Shell title={project.title} theme={cookieTheme(c)} user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/science/v1/science.css" />
     <div class="science-project"><section class="wrap dhead" aria-labelledby="project-title"><nav class="crumbs" aria-label="Breadcrumb"><ol>
       <li><a href="/take-part">Take part</a></li><li><span aria-current="page">{project.title}</span></li></ol></nav>

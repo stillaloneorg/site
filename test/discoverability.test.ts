@@ -235,15 +235,15 @@ describe("Site discoverability", () => {
     expect(await response.text()).toMatch(/^(?:<svg|<\?xml)/);
   });
 
-  // Mutation: src/design/shell.tsx main moves Sightings away from Archive or paths points it elsewhere.
-  it("The main and compact menus link Sightings immediately after Archive", async () => {
+  // Mutation: src/design/shell.tsx main brings the retired Sightings link back.
+  it("Both menus lead with Archive, Take part and Progress", async () => {
     const response = await app.request(origin + "/about", undefined, testEnv());
     expect(response.status).toBe(200);
     const html = await response.text();
     for (const selector of ["nav.nav a", 'nav[aria-label="Main (compact)"] a']) {
       const links = await elements(html, selector);
       expect(links.slice(0, 3).map(el => [el.text, el.attrs.href])).toEqual([
-        ["Archive", "/archive"], ["Sightings", "/sightings"], ["Work", "/work"],
+        ["Archive", "/archive"], ["Take part", "/take-part"], ["Progress", "/progress"],
       ]);
     }
   });

@@ -2410,7 +2410,7 @@ describe("Home Copy, film and resource contracts", () => {
       if (!value || value.startsWith("mailto:") || value.startsWith("#")) continue;
       if (new URL(value, homeOrigin).origin !== homeOrigin) external.push(value);
     }
-    expect(external.sort()).toEqual(["https://github.com/stillaloneorg", "https://www.youtube.com/watch?v=PUubltjigYo", "https://x.com/stillaloneorg"].sort());
+    expect(external.sort()).toEqual(["https://github.com/stillaloneorg", "https://www.youtube.com/@stillaloneorg", "https://www.youtube.com/watch?v=PUubltjigYo", "https://x.com/stillaloneorg"].sort());
   });
 
   it("Home leaves the shared film component and Roadmap film unchanged", async () => {
@@ -2442,7 +2442,7 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v6/tokens.css", "/assets/v6/site.css", "/assets/home/v1/art.css", "/assets/home/v4/home.css",
+        "/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/home/v4/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
@@ -3303,7 +3303,7 @@ describe("Take part HTTP and asset contracts", () => {
       for (const url of [attrs.src, attrs.href, attrs.poster, attrs.data]) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v6/site.css", "/assets/home/v1/art.css", "/assets/take-part/v2/take-part.css"]);
+    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v7/site.css", "/assets/home/v1/art.css", "/assets/take-part/v2/take-part.css"]);
     expect((await homeOne(html, "#practice")).attrs.style).toBeUndefined();
     expect(takePartCss["../public/assets/take-part/v2/take-part.css"]).toMatch(/\.prac\{[^}]*scroll-margin-top:80px/);
     const scripts = await homeElements(html, "script[src]");

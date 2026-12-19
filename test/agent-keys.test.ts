@@ -331,7 +331,7 @@ async function award(label: string, points: number, { status = "counted", month 
 
 async function headerPoints() {
   const page = await (await browser.get("/dashboard")).text();
-  const figure = /id="hp"[^>]*><b>([\d,]+)<\/b> pts/.exec(page)?.[1];
+  const figure = /id="hp"[^>]*><b>([\d,]+)<\/b> points this month/.exec(page)?.[1];
   expect(figure).toBeDefined();
   return Number(figure!.replace(/,/g, ""));
 }

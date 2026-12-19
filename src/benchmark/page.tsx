@@ -1,3 +1,4 @@
+import { shellUser } from "../accounts/session";
 import type { Context } from "hono";
 import type { Child } from "hono/jsx";
 import { raw } from "hono/html";
@@ -301,9 +302,8 @@ export function benchmarkHead(origin: string) {
 }
 
 export function benchmarkPage(c: Context) {
-  const person = c.var.person;
-  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="Benchmark" theme={cookieTheme(c)} current="Benchmark"
-    user={person && { handle: "@" + person.handle, points: person.points }}>
+  return c.render(<Shell {...benchmarkHead(new URL(c.req.url).origin)} title="Benchmark" theme={cookieTheme(c)}
+    user={shellUser(c)}>
     <BenchmarkContent data={data} params={new URL(c.req.url).searchParams} />
   </Shell>);
 }

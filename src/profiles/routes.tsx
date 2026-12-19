@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { errorHandler } from "../pages/routes";
 import { readBadges } from "./badges";
@@ -46,9 +46,8 @@ export async function publicProfile(c: Context<AccountEnv, "/:handle">) {
   const values = await readProfileValues(c, person, at);
   if (values.month.status === "unknown" || values.all.status === "unknown") return c.notFound();
   c.header("Cache-Control", "private, no-cache");
-  const user = c.var.person;
   const html = (<Shell title={profileName(person) + " (@" + person.handle + ")"} theme={cookieTheme(c)}
-    user={user && { handle: "@" + user.handle, points: user.points }}>
+    user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/profiles/v2/profiles.css" />
     <ProfilePage values={values} />
   </Shell>).toString();

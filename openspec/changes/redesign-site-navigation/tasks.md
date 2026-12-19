@@ -73,9 +73,9 @@
 
 ## 8. Part E: Shell, menu, pill and footer
 
-- [ ] 8.1 Tests first: every scenario of the `site-shell` delta, including the current item on `/take-part` and `/progress`; the `tracking-and-consent` delta's "Personal figures are masked from recordings", to which the header mask test of `test/tracking.test.ts` moves
-- [ ] 8.2 `src/design/shell.tsx` (D-2); `shellUser` (D-3) at every call site that passes `user`, with a count from Home and Take part only (D13a)
-- [ ] 8.3 `public/assets/v7/site.css` (menu, pill, avatar head, footer, one 1100 px breakpoint); the shell links it
+- [x] 8.1 Tests first: every scenario of the `site-shell` delta, including the current item on `/take-part` and `/progress`; the `tracking-and-consent` delta's "Personal figures are masked from recordings", to which the header mask test of `test/tracking.test.ts` moves
+- [x] 8.2 `src/design/shell.tsx` (D-2); `shellUser` (D-3) at every call site that passes `user`, with a count from Home and Take part only (D13a)
+- [x] 8.3 `public/assets/v7/site.css` (menu, pill, avatar head, footer, one 1100 px breakpoint); the shell links it
 - [ ] 8.4 Part checks; pull request; Fred merges
 
 ## 9. Part F: Home

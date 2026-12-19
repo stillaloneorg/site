@@ -3,7 +3,7 @@ import { readContestSlots } from "../contests/read";
 import { ContestClose, ContestSlotCard, contestPhase, contestUrl } from "../contests/page";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
-import { now, type AccountEnv } from "../accounts/session";
+import { shellUser, now, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 import { GreenFireball, Notice } from "../design/components";
 import { deskPausedSentence } from "../dashboard/page";
@@ -16,7 +16,7 @@ import { latestSupporters } from "../support/money";
 import { supporters, type Supporter } from "../support/supporters";
 import { Art, ArtDefs, ArtSymbols, collectionArt, inPreparation, PreparingCards, ShelfIcon, StepIcon, type ArtPlacement } from "./art";
 import { liveReadingsSql, readCollectionTotals, readHours } from "./counts";
-import { agentLine, documentName, isEnglish, isNew, languageName, n, readProjects, time, words, type Project } from "./shared";
+import { agentLine, documentName, isEnglish, isNew, languageName, n, readLines, readProjects, time, words, type Project } from "./shared";
 import { descriptions, webSite } from "../discovery/site";
 import { countryCount, HolderBar, WorldMap } from "../archive/browse";
 import { catalogue } from "../archive/catalogue";
@@ -373,14 +373,14 @@ function People({ boards }: { boards: ReturnType<typeof buildBoards> | null }) {
 }
 
 export async function home(c: Context<AccountEnv>) {
-  const at = now(), db = c.env.DB;
+  const at = now(), db = c.env.DB, person = c.var.person;
   // Reads are independent: a failed publication, list, ticket, series or board never erases another.
   let publication: Awaited<ReturnType<typeof readPublication>> | null = null;
   try { publication = await readPublication(db, fields); } catch { /* Leave published figures as gaps. */ }
   const value = (field: typeof fields[number]) => publication?.values[field] ?? null;
-  const [projects, collections, hours, ticket, readings, feed, keptBoards, contests] = await Promise.all([
+  const [projects, collections, hours, ticket, readings, feed, keptBoards, contests, status] = await Promise.all([
     readProjects(db), readCollectionTotals(db, at), readHours(db, at, 744),
-    readTicket(db, at), readLive(db, at), readFeed(db, at), readBoards(db, at), readContestSlots(db),
+    readTicket(db, at), readLive(db, at), readFeed(db, at), readBoards(db, at), readContestSlots(db), person ? readLines(db, person.id) : null,
   ]);
   const boards = keptBoards ? buildBoards(keptBoards, { view: "people", period: "month", collection: null }) : null;
   const counts = (id: string) => {
@@ -401,10 +401,9 @@ export async function home(c: Context<AccountEnv>) {
     { label: "Waiting for a person", value: value("lines_waiting"), unit: "line", help: true },
     { label: "Finished", value: value("documents_finished"), unit: "document", fin: true },
   ];
-  const person = c.var.person;
   const origin = new URL(c.req.url).origin;
   return c.html(html`<!DOCTYPE html>${<Shell description={descriptions.home} canonical={origin + "/"} structured={webSite(origin)} title="Open science on UAP" theme={cookieTheme(c)}
-    user={person && { handle: "@" + person.handle, points: person.points }}>
+    user={shellUser(c, status?.lines)}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" />{(contests === null || contests.length > 0) && <link rel="stylesheet" href="/assets/contests/v1/contests.css" />}<link rel="stylesheet" href="/assets/home/v4/home.css" />
     <ArtDefs /><ArtSymbols ids={Object.keys(placements)} placements={placements} />
     <section class="hero wrap" aria-labelledby="q"><div class="hero-grid"><div class="hero-left">

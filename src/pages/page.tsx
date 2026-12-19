@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { html } from "hono/html";
 import type { Child } from "hono/jsx";
-import type { AccountEnv } from "../accounts/session";
+import { shellUser, type AccountEnv } from "../accounts/session";
 import { cookieTheme, Shell } from "../design/shell";
 
 type PageOptions = {
@@ -10,10 +10,8 @@ type PageOptions = {
 };
 
 export async function staticPage(c: Context<AccountEnv>, { title, current, script, description, canonical, structured }: PageOptions, content: Child, status: 200 | 404 | 500 = 200) {
-  const person = c.var.person;
-  const user = person && { handle: "@" + person.handle, points: person.points };
   const shell = (
-    <Shell title={title} theme={cookieTheme(c)} current={current} user={user}
+    <Shell title={title} theme={cookieTheme(c)} current={current} user={shellUser(c)}
       description={description} canonical={canonical} structured={structured}>
       <link rel="stylesheet" href="/assets/static-pages/v2/pages.css" />
       {script && <script defer src={"/assets/static-pages/v1/" + script} />}

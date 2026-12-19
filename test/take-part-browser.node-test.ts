@@ -83,6 +83,7 @@ before(async () => {
       response.writeHead(200, { "Content-Type": types[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
       return;
     }
+    if (path === "/favicon.ico") { response.writeHead(204).end(); return; }
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers)) if (typeof value === "string") headers.set(name, value);
     const answer = await app.fetch(new Request(origin + request.url, { method: request.method, headers }), env,
@@ -444,4 +445,78 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
       assert.ok(changed > w * h / 2, `${id} at ${width} px follows the theme (${changed} of ${w * h} pixels change)`);
     }
   }
+});
+
+// Exercise the site's native disclosures on the same page, with and without the shell script.
+async function press(page: Page, key: "Enter" | "Escape") {
+  for (const type of ["keyDown", "keyUp"]) await page.devtools("Input.dispatchKeyEvent", {
+    type, key, code: key, text: key === "Enter" && type === "keyDown" ? "\r" : "", windowsVirtualKeyCode: key === "Enter" ? 13 : 27,
+  });
+}
+
+const memberCookie = [{ name: "__Host-sa_session", value: "returning" }];
+const memberRows = (sql: string) => /FROM sessions s JOIN people p/.test(sql)
+  ? [{ id: "member", handle: "a_long_handle_123456", last_seen: Math.floor(Date.now() / 1000), points: 48210 }]
+  : /WITH pending AS MATERIALIZED/.test(sql) ? [{ id: "collection", n: 100, own: 3 }] : [];
+
+test("The avatar menu", async () => {
+  rows = memberRows;
+  try {
+    for (const width of [1440, 390]) await browser(width, true, memberCookie, async page => {
+      await page.evaluate("document.querySelector('.me-btn').focus()");
+      await press(page, "Enter");
+      assert.equal(await page.evaluate(shown(".me[open] .me-menu")), true);
+      assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(".me-menu a")].map(a => [a.innerText, a.getAttribute("href")])`),
+        [["Dashboard", "/dashboard"], ["Review", "/review"], ["Profile and team", "/account"], ["Agent setup", "/agent-setup"], ["Account", "/account#account"]]);
+      assert.equal(await page.evaluate(`document.querySelector('.me-menu form[method=post][action="/sign-out"] button[type=submit]').innerText`), "Sign out");
+      await page.evaluate("document.querySelector('.me-menu a').focus()");
+      await press(page, "Escape");
+      assert.equal(await page.evaluate("!document.querySelector('.me').open && document.activeElement.matches('.me-btn')"), true);
+    });
+  } finally { rows = () => []; }
+});
+
+test("The compact menu at 390 px opens and closes from the keyboard", async () => {
+  for (const scripts of [false, true]) await browser(390, scripts, [], async page => {
+    const label = "document.querySelector('.menu-btn').innerText";
+    await page.evaluate("document.querySelector('.menu-btn').focus()");
+    assert.equal(await page.evaluate(label), "Menu");
+    await press(page, "Enter");
+    assert.equal(await page.evaluate(label), "Close");
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll(".menu-panel a")].map(a => a.innerText)`),
+      ["Archive", "Take part", "Progress", "Roadmap", "Support", "Sign in"]);
+    await press(page, "Enter");
+    assert.equal(await page.evaluate(label), "Menu");
+    if (scripts) {
+      await press(page, "Enter");
+      await page.evaluate("document.querySelector('.menu-panel a').focus()");
+      await press(page, "Escape");
+      assert.equal(await page.evaluate(label), "Menu");
+      assert.equal(await page.evaluate("document.activeElement.matches('.menu-btn')"), true);
+    }
+  });
+});
+
+test("Both headers collapse at the same width", async () => {
+  rows = memberRows;
+  try {
+    for (const signedIn of [false, true]) await browser(1200, true, signedIn ? memberCookie : [], async page => {
+      for (const width of [1200, 1101, 1100, 821, 390, 320]) {
+        await page.devtools("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 600 });
+        assert.equal(await page.evaluate(shown(".nav")), width > 1100, String(width));
+        assert.equal(await page.evaluate(shown(".compact-menu")), width <= 1100);
+        assert.equal(await page.evaluate(shown(".for-you")), signedIn);
+        assert.equal(await page.evaluate(`document.querySelector(".hdr-actions").getBoundingClientRect().right <= innerWidth`), true, String(width));
+        if (width === 390) {
+          assert.equal(await page.evaluate(`document.querySelector("footer a[href^='mailto:']").getClientRects().length`), 1);
+        }
+        if (signedIn && width === 390) {
+          await page.evaluate("document.querySelector('.menu-btn').focus()");
+          await press(page, "Enter");
+          assert.equal(await page.evaluate("document.querySelector('.me-line').innerText"), "@a_long_handle_123456 · 48,210 pts");
+          await press(page, "Enter");
+        }
+      }
+    });
+  } finally { rows = () => []; }
 });

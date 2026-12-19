@@ -141,12 +141,17 @@ export const session: MiddlewareHandler<AccountEnv> = async (c, next) => {
   }
 };
 
-export function page(c: Context<AccountEnv>, title: string, content: Child, error?: string, layout = "form-page") {
+// Only Home and Take part supply the count from their own reads. The shell never queries the desk.
+export function shellUser(c: Pick<Context, "var">, lines?: number | null) {
   const person = c.var.person;
+  return person && { handle: "@" + person.handle, points: person.points, lines: lines ?? undefined };
+}
+
+export function page(c: Context<AccountEnv>, title: string, content: Child, error?: string, layout = "form-page") {
   const alert = error && jsx("div", { role: "alert" }, jsx(Notice, { kind: "error", children: error }));
   return c.html(html`<!DOCTYPE html>${jsx(Shell, {
     title: error ? "Error: " + title : title, theme: cookieTheme(c),
-    user: person && { handle: "@" + person.handle, points: person.points },
+    user: shellUser(c),
   }, jsx("div", { class: "wrap " + layout }, alert, content))}`);
 }
 

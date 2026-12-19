@@ -101,9 +101,20 @@ it("public unknown malformed and held reports answer the drawn 404", async () =>
     expect(response.status).toBe(404); expect(await response.text()).toContain("Report not found.");
   }
 });
-it("public reports keep private no-cache for visitors and signed-in people", async () => {
-  await file(); expect((await app.request(origin + "/disputes/D-0001", {}, environment)).headers.get("Cache-Control")).toBe("private, no-cache");
-  expect((await (await browser()).get("/disputes/D-0001")).headers.get("Cache-Control")).toBe("private, no-cache");
+it("public reports keep private no-cache and show the signed-in account without a line count", async () => {
+  await file();
+  const guest = await app.request(origin + "/disputes/D-0001", {}, environment);
+  const member = await (await browser()).get("/disputes/D-0001");
+  for (const response of [guest, member]) {
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+  }
+  const header = /<header\b[^>]*>[\s\S]*?<\/header>/;
+  expect((await guest.text()).match(header)?.[0]).toContain("Sign in");
+  const account = (await member.text()).match(header)?.[0];
+  expect(account).toContain("@person");
+  expect(account).not.toContain("Sign in");
+  expect(account).not.toContain('class="for-you"');
 });
 it("public reports exclude measurement while Review keeps its loader", async () => {
   await waiting(); Object.assign(environment, { GA4_MEASUREMENT_ID: "G-TEST123", CLARITY_PROJECT_ID: "clarity-test" });

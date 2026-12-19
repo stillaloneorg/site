@@ -1,6 +1,6 @@
 import { n } from "../home/shared";
 import type { Context } from "hono";
-import { now } from "../accounts/session";
+import { shellUser, now } from "../accounts/session";
 import { pointsPerUnit } from "../desk/accept";
 import { cookieTheme, Shell } from "../design/shell";
 import {
@@ -350,7 +350,7 @@ export async function progressPage(c: Context) {
     url: canonical, description, inLanguage: "en",
   };
   return c.render(<Shell title="Progress" description={description} canonical={canonical} structured={structured} theme={cookieTheme(c)}
-    user={person && { handle: "@" + person.handle, points: person.points }}>
+    current="Progress" user={shellUser(c)}>
     <link rel="stylesheet" href="/assets/home/v1/art.css" />
     <link rel="stylesheet" href="/assets/progress/v2/progress.css" />
     <Head publication={publication} open={collections?.filter(item => item.state === "open").length} />

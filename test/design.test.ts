@@ -2,7 +2,8 @@
 
 import { exports } from "cloudflare:workers";
 import { jsx } from "hono/jsx";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as settle from "../src/desk/settle";
 import { app } from "../src/index";
 import { catalogue } from "../src/archive/catalogue";
 import archiveCases from "../src/archive/cases.json";
@@ -109,35 +110,30 @@ function namesInText(text: string) {
   return Object.keys(eggs).filter(name => squashed.includes(squash(name)));
 }
 
-const menu = ["Archive", "Sightings", "Work", "Review", "Rankings", "Benchmark", "Analytics", "Roadmap", "Support"]
-  .map(label => [label, `/${label.toLowerCase()}`]);
+const menu = ["Archive", "Take part", "Progress", "Roadmap", "Support"]
+  .map(label => [label, `/${label.toLowerCase().replace(" ", "-")}`]);
 const account = [
   ["Dashboard", "/dashboard"], ["Review", "/review"],
-  ["Profile and team", "/account"], ["Agent setup", "/agent-setup"],
+  ["Profile and team", "/account"], ["Agent setup", "/agent-setup"], ["Account", "/account#account"],
 ];
 const footer = [
   ["About", "/about"], ["Method", "/about#method"], ["How to verify a document", "/about#verify"],
   ["Roadmap", "/roadmap"], ["Support", "/support"], ["Status", "/status"],
-  ["Archive", "/archive"], ["Work", "/work"], ["Docs", "/docs"], ["Rankings", "/rankings"],
-  ["Benchmark", "/benchmark"], ["Analytics", "/analytics"], ["GitHub", "https://github.com/stillaloneorg"],
-  ["X", "https://x.com/stillaloneorg"], ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
+  ["Archive", "/archive"], ["Take part", "/take-part"], ["Progress", "/progress"],
+  ["Benchmark", "/benchmark"], ["Docs", "/docs"], ["GitHub", "https://github.com/stillaloneorg"],
+  ["X", "https://x.com/stillaloneorg"], ["YouTube", "https://www.youtube.com/@stillaloneorg"],
+  ["firstcontact@stillalone.org", "mailto:firstcontact@stillalone.org"],
   ["Removal requests", "/removal-requests"], ["Terms", "/terms"], ["Privacy", "/terms#privacy"],
   ["Cookie choices", "/terms#cookie-choices"],
 ];
 
-// Use the Workers HTML parser. The panel number distinguishes the compact and avatar menus.
+// Use the Workers HTML parser.
 async function elements(html: string, selector: string) {
-  const matches: { tag: string; attrs: Record<string, string>; text: string; panel: number }[] = [];
-  let panel = 0;
-  let count = 0;
+  const matches: { tag: string; attrs: Record<string, string>; text: string }[] = [];
   const reader = new HTMLRewriter()
-    .on("details", { element(el) {
-      panel = ++count;
-      el.onEndTag(() => { panel = 0; });
-    } })
     .on(selector, {
       element(el) {
-        matches.push({ tag: el.tagName, attrs: Object.fromEntries(el.attributes), text: "", panel });
+        matches.push({ tag: el.tagName, attrs: Object.fromEntries(el.attributes), text: "" });
       },
       text(chunk) { matches[matches.length - 1].text += chunk.text; },
     });
@@ -181,7 +177,7 @@ async function checkResources(html: string) {
 
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v6/tokens.css", "/assets/v6/site.css",
+    "/assets/v6/tokens.css", "/assets/v7/site.css",
   ]));
   expect(sheets.map(el => el.attrs.href)).not.toContain("/assets/v2/site.css");
   const preloads = await elements(html, 'link[rel~="preload"][as="font"]');
@@ -226,6 +222,7 @@ it("renders the Field email type, the handle attributes and the default text inp
 });
 
 describe("shell render", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
   it("writes optional description, canonical and one safely escaped JSON-LD block after the title", async () => {
     const structured = { name: '</script><script>alert(1)</script>&<>\u2028\u2029' };
     const encoded = '{"name":"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\\u0026\\u003c\\u003e\\u2028\\u2029"}';
@@ -265,20 +262,28 @@ describe("shell render", () => {
         `<meta name="description" content="${description.replaceAll("'", "&#39;")}"/>` +
         `<link rel="canonical" href="${origin + path}"/><script type="application/ld+json">${jsonLd(structured)}</script>` +
         '<link rel="preload" href="/assets/fonts/v1/inter/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>' +
-        '<link rel="stylesheet" href="/assets/v6/tokens.css"/><link rel="stylesheet" href="/assets/v6/site.css"/></head>',
+        '<link rel="stylesheet" href="/assets/v6/tokens.css"/><link rel="stylesheet" href="/assets/v7/site.css"/></head>',
       );
     }
+  });
+
+  it("The footer matches the approved mockup", async () => {
+    const html = await Shell({ title: "Home", theme: "light" }).toString();
+    expect((await elements(html, "footer .foot-brand"))[0].text).toContain("Open science on UAP");
+    expect((await elements(html, "footer h2")).map(el => el.text)).toEqual(["The project", "The work", "Elsewhere", "Contact"]);
+    for (const [i, links] of [footer.slice(0, 6), footer.slice(6, 11), footer.slice(11, 14), footer.slice(14)].entries()) {
+      expect((await elements(html, `footer .foot-grid > div:nth-child(${i + 2}) a`)).map(linkPair)).toEqual(links);
+    }
+    expect(html).not.toContain("Mockup");
+    expect((await elements(html, "footer .small-print"))[0]?.text)
+      .toBe("Scans as released by their holders. Text and translations are open.");
   });
 
   it("Footer links reach the agreed paths and About anchors", async () => {
     const env = testEnv();
     const html = await Shell({ title: "Home", theme: "light" }).toString();
     expect((await elements(html, "footer a")).map(linkPair)).toEqual(footer);
-    expect((await elements(html, "footer h2")).map(el => el.text)).toEqual(["The project", "The work", "Elsewhere", "Contact"]);
-    expect(html).not.toContain("Mockup");
-    expect((await elements(html, "footer .small-print"))[0]?.text)
-      .toBe("Scans as released by their holders. Text and translations are open.");
-    for (const [path, ids] of [["/about", ["method", "verify"]], ["/terms", ["privacy"]]] as const) {
+    for (const [path, ids] of [["/about", ["method", "verify"]], ["/terms", ["privacy", "cookie-choices"]]] as const) {
       const response = await app.request(origin + path, undefined, env);
       expect(response.status, path).toBe(200);
       const page = await response.text();
@@ -286,66 +291,109 @@ describe("shell render", () => {
     }
   });
 
-  it("renders both menus, account state, final link targets and the shell resource budget", async () => {
-    const member = { handle: "@marta_r", points: 48210 };
-    for (const user of [undefined, member]) {
-      const html = await Shell({ title: "Roadmap", theme: "light", current: "Roadmap", user }).toString();
-      expect(html).not.toContain("Docs for agents");
-      expect((await elements(html, 'a[href="#main"]')).map(linkPair)).toContainEqual(["Skip to content", "#main"]);
-      expect((await elements(html, "header .brand-desc"))[0]?.text).toBe("Open science on UAP");
-      expect(await elements(html, 'main[id="main"]')).toHaveLength(1);
-      expect((await elements(html, "footer .small-print"))[0]?.text).toBe("Scans as released by their holders. Text and translations are open.");
-      await checkResources(html);
+  it("The signed-out shell", async () => {
+    const html = await Shell({ title: "Home", theme: "light" }).toString();
+    expect((await elements(html, 'a[href="#main"]')).map(linkPair)).toContainEqual(["Skip to content", "#main"]);
+    expect(await elements(html, 'main[id="main"]')).toHaveLength(1);
+    expect((await elements(html, 'header .brand[href="/"]'))[0].text).toContain("Still Alone");
+    expect((await elements(html, "header .brand-desc"))[0].text).toBe("Open science on UAP");
+    expect(await elements(html, 'header button[aria-label="Dark theme"]')).toHaveLength(1);
+    expect((await elements(html, "header .signin")).map(linkPair)).toEqual([["Sign in", "/sign-in"]]);
+    expect((await elements(html, ".nav a")).map(linkPair)).toEqual(menu);
+    expect((await elements(html, ".menu-panel a")).map(linkPair)).toEqual([...menu, ["Sign in", "/sign-in"]]);
+  });
 
-      const review = await Shell({ title: "Review", theme: "light", current: "Review", user }).toString();
-      for (const selector of [".nav a", ".menu-panel a"]) {
-        const links = await elements(review, selector);
-        expect(links.find(link => link.text === "Review")?.attrs).toMatchObject({ href: "/review", "aria-current": "page" });
-        expect(links.map(linkPair).slice(2, 5)).toEqual([["Work", "/work"], ["Review", "/review"], ["Rankings", "/rankings"]]);
+  it("The current page is marked", async () => {
+    for (const [label, path] of menu) {
+      const response = await app.request(origin + path, undefined, testEnv());
+      expect(response.status, path).toBe(200);
+      const html = await response.text();
+      for (const selector of [".nav", ".menu-panel"]) {
+        expect((await elements(html, selector + ' a[aria-current="page"]')).map(linkPair)).toEqual([[label, path]]);
       }
-      const links = await elements(html, "header a");
-      const compact = links.find(link => link.panel && link.text.trim() === "Roadmap")?.panel;
-      expect(compact).toBeTruthy();
-      const mainNav = (await elements(html, "header nav a")).filter(link => !link.panel);
-      const compactLinks = links.filter(link => link.panel === compact);
-      for (const group of [mainNav, compactLinks]) {
-        expect(group.filter(link => link.text.trim() !== "Sign in").map(linkPair)).toEqual(menu);
-        expect(group.filter(link => link.attrs["aria-current"] === "page").map(linkPair)).toEqual([["Roadmap", "/roadmap"]]);
-      }
-      expect(await elements(html, "[aria-current]")).toHaveLength(2);
-      expect(await elements(html, ".subnav")).toHaveLength(0);
-      expect(links.some(link => link.attrs.href === "/" && link.text.includes("Still Alone"))).toBe(true);
-      expect((await elements(html, "footer a")).map(linkPair)).toEqual(expect.arrayContaining(footer));
-      for (const { attrs } of await elements(html, "[href]")) {
-        expect(["", "#"]).not.toContain(attrs.href.trim());
-      }
-      if (!user) {
-        expect(links.filter(link => !link.panel).map(linkPair)).toContainEqual(["Sign in", "/sign-in"]);
-        expect(compactLinks.map(linkPair)).toContainEqual(["Sign in", "/sign-in"]);
-        continue;
-      }
-
-      expect(links.map(linkPair).some(([label, href]) => label === "Sign in" || href === "/sign-in")).toBe(false);
-      expect((await elements(html, "header"))[0].text.replace(/\s+/g, " ")).toContain("48,210 pts");
-      const chip = (await elements(html, "header summary")).find(el => el.text.includes(user.handle));
-      expect(chip).toBeDefined();
-      expect(chip!.attrs["aria-label"]).toBe("Account menu");
-      expect(chip!.panel).not.toBe(compact);
-      expect(links.filter(link => link.panel === chip!.panel).map(linkPair)).toEqual([
-        account[0], account[1], account[2], ["My public page", "/" + user.handle], account[3],
-      ]);
-      const buttons = await elements(html, 'form[action="/sign-out"][method="post" i] button');
-      expect(buttons.some(el => el.panel === chip!.panel && el.text.trim() === "Sign out"
-        && (el.attrs.type ?? "submit").toLowerCase() === "submit")).toBe(true);
+      expect(await elements(html, "header.site-header [aria-current]")).toHaveLength(2);
     }
+    expect(cssFiles[sitePath]).toContain('.nav a[aria-current="page"],.menu-panel a[aria-current="page"]{color:var(--action);text-decoration:underline;text-decoration-thickness:2px');
+  });
 
-    const html = await Shell({ title: "Agent setup", theme: "dark", current: "Agent setup", user: member }).toString();
-    // The account links live only in the avatar dropdown (Fred, 17 Dec 2026).
-    expect(await elements(html, ".subnav")).toHaveLength(0);
-    expect(await elements(html, 'nav[aria-label="Your account"]')).toHaveLength(0);
-    const avatarCurrent = await elements(html, 'details.me a[aria-current="page"]');
-    expect(avatarCurrent.map(linkPair)).toEqual([account[3]]);
-    expect(await elements(html, "[aria-current]")).toHaveLength(1);
+  it("A page outside the menu marks nothing", async () => {
+    for (const path of ["/benchmark", "/docs"]) {
+      const response = await app.request(origin + path, undefined, testEnv());
+      expect(response.status, path).toBe(200);
+      expect(await elements(await response.text(), "header.site-header [aria-current]")).toHaveLength(0);
+    }
+  });
+
+  it("No placeholder or redirected links", async () => {
+    for (const user of [undefined, { handle: "@marta_r", points: 48210, lines: 14 }]) {
+      const html = await Shell({ title: "Take part", theme: "light", current: "Take part", user }).toString();
+      expect(html).not.toContain("Docs for agents");
+      for (const { attrs } of await elements(html, "header a, footer a")) {
+        expect(["", "#", "/work", "/practice", "/analytics", "/rankings", "/sightings"]).not.toContain(attrs.href.trim().split("?")[0]);
+      }
+      await checkResources(html);
+    }
+  });
+
+  it("The signed-in shell with the current page marked", async () => {
+    const env = testEnv();
+    const { person, cookie } = await signedInPerson(env);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO events (at, kind, action, idem_key, person) VALUES (unixepoch(), 'work', 'reading', 'shell', ?)").bind(person),
+      env.DB.prepare(`INSERT INTO ledger (event, source, person, work, collection, unit, points, month, at, status)
+        SELECT id, id, person, 'reading', 'archive', 'page', 48210, strftime('%Y-%m','now'), unixepoch(), 'counted'
+        FROM events WHERE idem_key = 'shell'`),
+    ]);
+    const browser = device(env, cookie);
+    const lines = vi.spyOn(settle, "personLines").mockResolvedValue({ own: 30, by: { a: 10, b: 4 } });
+    const html = await (await browser.get("/agent-setup")).text();
+    expect(await elements(html, 'header a[href="/sign-in"], header .for-you, header .pts, .subnav, nav[aria-label="Your account"]')).toHaveLength(0);
+    expect((await elements(html, 'details.me[data-private] summary[aria-label="Account menu"] .hd'))[0].text).toBe("@marta_r");
+    expect((await elements(html, ".me-id[data-private]"))[0].text).toContain("48,210 points this month");
+    expect((await elements(html, ".me-menu a")).map(linkPair)).toEqual(account);
+    expect((await elements(html, 'header [aria-current="page"]')).map(linkPair)).toEqual([account[3]]);
+    const take = await (await browser.get("/take-part")).text();
+    expect((await elements(take, "header .for-you[data-private]")).map(linkPair)).toEqual([["14 lines for you", "/review"]]);
+    expect(lines).toHaveBeenCalledTimes(1);
+  });
+
+  it("The project account menu has no public profile link", async () => {
+    const env = testEnv();
+    const { person, cookie } = await signedInPerson(env);
+    await env.DB.prepare("UPDATE people SET project = 1 WHERE id = ?").bind(person).run();
+    const html = await (await device(env, cookie).get("/account")).text();
+    expect((await elements(html, ".me-menu a")).map(linkPair)).toEqual(account);
+    expect((await elements(html, 'header [aria-current="page"]')).map(linkPair)).toEqual([account[2]]);
+    expect(await elements(html, "#account")).toHaveLength(1);
+  });
+
+  it("The pill is absent at zero and on a failed count", async () => {
+    const env = testEnv(), { cookie } = await signedInPerson(env);
+    const lines = vi.spyOn(settle, "personLines").mockResolvedValueOnce({ own: 3, by: { a: 0 } }).mockRejectedValueOnce(new Error("count"));
+    for (const failed of [false, true]) {
+      const response = await device(env, cookie).get("/take-part");
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect((await elements(html, "header .hd"))[0].text).toBe("@marta_r");
+      expect(await elements(html, "header .for-you")).toHaveLength(0);
+      expect((await elements(html, "header.site-header"))[0].text).not.toContain("0 lines for you");
+      expect((await elements(html, ".me-id"))[0].text).toContain("0 points this month");
+      expect((await elements(html, ".status"))[0].text).toContain(failed ? "Not available right now" : "0 lines for you");
+    }
+    expect(lines).toHaveBeenCalledTimes(2);
+  });
+
+  it("The pill shows only on Home and Take part", async () => {
+    const env = testEnv(), { cookie } = await signedInPerson(env);
+    const lines = vi.spyOn(settle, "personLines").mockResolvedValue({ own: 30, by: { a: 1, b: 2 } });
+    for (const path of ["/roadmap", "/progress", "/archive", "/dashboard", "/", "/take-part"]) {
+      lines.mockClear();
+      const response = await device(env, cookie).get(path);
+      expect(response.status, path).toBe(200);
+      const html = await response.text(), shows = path === "/" || path === "/take-part";
+      expect((await elements(html, "header .for-you")).map(linkPair), path).toEqual(shows ? [["3 lines for you", "/review"]] : []);
+      expect(lines, path).toHaveBeenCalledTimes(shows ? 1 : 0);
+    }
   });
 });
 
@@ -515,7 +563,7 @@ const cssFiles = import.meta.glob<string>("../public/assets/**/*.css", {
   query: "?raw", import: "default", eager: true,
 });
 const tokensPath = "../public/assets/v6/tokens.css";
-const sitePath = "../public/assets/v6/site.css";
+const sitePath = "../public/assets/v7/site.css";
 
 function checkFiles() {
   expect(Object.keys(cssFiles)).toEqual(expect.arrayContaining(["../public/assets/v1/tokens.css", "../public/assets/v2/tokens.css", "../public/assets/v3/tokens.css", "../public/assets/v4/tokens.css", "../public/assets/v5/tokens.css", tokensPath, sitePath, "../public/assets/disputes/v1/disputes.css", "../public/assets/v2/site.css", "../public/assets/review/v2/review.css", "../public/assets/review/v5/review.css", "../public/assets/review/v6/review.css", "../public/assets/accounts/v1/accounts.css", "../public/assets/archive/v1/archive.css"]));
