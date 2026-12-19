@@ -1,6 +1,12 @@
 import type { DescriptionRow } from "./fields";
 import { conclusionPath, countryName, usStates } from "./places";
 
+export const conclusions: Record<string, string> = {
+  unidentified: "Left unidentified", astronomical: "Explained as astronomical objects",
+  aircraft: "Explained as aircraft", balloon: "Explained as balloons", other_explained: "With other explanations",
+  insufficient_data: "Closed for insufficient data", open: "Still open",
+};
+
 type Sighting = Pick<DescriptionRow, "event_date" | "region" | "sighting_country" | "conclusion" | "named_case" | "sightings">;
 
 // A report covering several sightings still belongs to its case and conclusion.

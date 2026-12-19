@@ -3,8 +3,13 @@ import { readDescription, type DescriptionRow } from "./descriptions";
 import { parseEnglish, parseOriginal } from "./text";
 
 export type CopyRow = DescriptionRow & { document: string; collection: string; country: string; language: string;
+  revision: number; event_date: string | null; pages: number; scan: string | null; digest: string | null;
   english: number; commit: string; finished_at: number; excerpt: string | null; contributors: number | null;
 };
+// Only the visible cards need a page count and the first public thumbnail.
+export const cardColumns = `(SELECT count(*) FROM units WHERE document = c.document) AS pages,
+  (SELECT id FROM units WHERE document = c.document AND scan_use = 'shown' ORDER BY holder_page, id LIMIT 1) AS scan,
+  (SELECT scan_small_sha256 FROM units WHERE document = c.document AND scan_use = 'shown' ORDER BY holder_page, id LIMIT 1) AS digest`;
 export type Hit = { rowid: number; document: string; line: string; lang: string; s: string };
 
 export function searchWords(words: string): string {
@@ -37,7 +42,7 @@ export async function searchArchive(db: D1Database, url: URL, namedCase?: string
       if (hits.length < 2000) full = (await db.prepare(`SELECT count(*) AS n FROM (SELECT rowid FROM passages
         WHERE passages MATCH ?1 ORDER BY rowid DESC LIMIT ${searchWindow})`).bind(expression).first<number>("n")) === searchWindow;
       if (hits.length) {
-        const rows = await db.prepare(`SELECT * FROM copies WHERE revision = 1 AND state = 'ready'
+        const rows = await db.prepare(`SELECT c.*, ${cardColumns} FROM copies c WHERE revision = 1 AND state = 'ready'
           AND document IN (SELECT value FROM json_each(?))`)
           .bind(JSON.stringify([...new Set(hits.map(hit => hit.document))])).all<CopyRow>();
         for (const row of rows.results) metadata.set(row.document, row);

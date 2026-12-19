@@ -7,6 +7,7 @@ import { notFoundHandler } from "../pages/routes";
 import { path as documentPath } from "../archive/collection";
 import { languageName } from "../archive/browse";
 import { currentPublicCopy, descriptionColumns, type DescriptionRow } from "./fields";
+import { conclusions } from "./membership";
 import { countryName, usStates } from "./places";
 
 type BrowseRow = { path: string; kind: "hub" | "country" | "state" | "year" | "decade" | "conclusion" | "case";
@@ -17,11 +18,6 @@ type Card = DescriptionRow & { document: string; collection: string; language: s
 type Crumb = { name: string; path?: string };
 const number = (n: number) => n.toLocaleString("en-US");
 const documents = (n: number) => `${number(n)} ${n === 1 ? "document" : "documents"}`;
-const conclusions: Record<string, string> = {
-  unidentified: "Left unidentified", astronomical: "Explained as astronomical objects",
-  aircraft: "Explained as aircraft", balloon: "Explained as balloons", other_explained: "With other explanations",
-  insufficient_data: "Closed for insufficient data", open: "Still open",
-};
 function label(row: BrowseRow): string {
   switch (row.kind) {
     case "country": return countryName(row.value)!;
