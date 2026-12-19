@@ -233,14 +233,14 @@ describe("shell render", () => {
     expect(await elements(html, "script")).toHaveLength(2);
   });
 
-  it("keeps the About and Rankings base heads and adds their discovery properties", async () => {
+  it("keeps the About and Progress base heads and adds their discovery properties", async () => {
     const env = testEnv();
     // Keep the existing head bytes around the new discovery properties.
-    for (const [path, title] of [["/about", "About"], ["/rankings", "Rankings"]]) {
+    for (const [path, title] of [["/about", "About"], ["/progress", "Progress"]]) {
       const response = await app.request(origin + path, undefined, env);
       expect(response.status, path).toBe(200);
       const html = await response.text();
-      const description = path === "/about" ? descriptions.about : descriptions.rankings;
+      const description = path === "/about" ? descriptions.about : descriptions.progress;
       const structured = {
         "@context": "https://schema.org", "@type": path === "/about" ? "AboutPage" : "WebPage", name: title,
         url: origin + path, description, inLanguage: "en", ...(path === "/about" ? { about: { "@id": origin + "/#project" } } : {}),
@@ -400,7 +400,7 @@ it("Rendered pages and their headers carry no egg", async () => {
   for (const path of [
     "/@profile_reader", "/@profile_reader/card-wide.svg", "/@profile_reader/card-square.svg",
     "/", "/take-part", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/benchmark/chart/pairs.svg",
-    "/archive", "/rankings", "/analytics", "/analytics?view=work", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
+    "/archive", "/progress", "/dashboard", "/review", "/support", "/support?gift=thanks", "/missing", "/health",
   ]) {
     const response = path === "/dashboard" || path === "/review" ? await browser.get(path) : await exports.default.fetch(origin + path);
     expect(response.status, path).toBe(path === "/missing" ? 404 : 200);

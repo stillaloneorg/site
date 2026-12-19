@@ -45,7 +45,7 @@
 
 ## 5. Part B: Progress (`/progress`, 301 from `/analytics` and `/rankings`)
 
-- [ ] 5.1 Tests first: every scenario of the `analytics-page` and `rankings` deltas (the current menu item is checked in part E), "Science before any project is open" and "Catalogued sizes follow their tier" (Progress), the `profiles` delta's "Profile links point at Progress" and the `tracking-and-consent` delta's "Pages a person browses carry measurement"
+- [x] 5.1 Tests first: every scenario of the `analytics-page` and `rankings` deltas (the current menu item is checked in part E), "Science before any project is open" and "Catalogued sizes follow their tier" (Progress), the `profiles` delta's "Profile links point at Progress" and the `tracking-and-consent` delta's "Pages a person browses carry measurement"
 - [ ] 5.2 `pages_finished` in the fifth-minute `collection_totals` query (`src/home/counts.ts`) with the documents' predicate, and the disjoint stages with their sum test (D-5)
 - [ ] 5.3 `src/progress/page.tsx`: totals row, anchor row, wall and rivers SVGs, sky grids, activity, boards (moved from `src/rankings/page.tsx`, which keeps its exports for profiles), Benchmark section (`Card` and `BenchmarkLogo` exported, D-6), points
 - [ ] 5.4 `rankingsUrl` returns `/progress?…#people`; update `src/rankings/page.tsx`, `src/teams/views.tsx`, `src/profiles/page.tsx`, `card.tsx`, `images.tsx` and `editor.tsx`; delete `src/analytics/page.tsx`

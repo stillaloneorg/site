@@ -189,7 +189,7 @@ it("Both periods match row 19 after a move, deletion, late settlement or project
   expect(otherPage.match(/<div class="mr"[^>]*>[\s\S]*?<\/div>/)![0]).toContain('<span class="mono">3</span>');
   expect(text(await get("/account/team", A.browser))).toContain("The team's points include work by former members.");
   expect(text(html)).toContain("@project_reader");
-  const boards = await get("/rankings?view=teams");
+  const boards = await get("/progress?view=teams");
   expect(boards).toContain(`<a href="/team/${A.id}">Alpha</a>`);
   const projectRow = [...html.matchAll(/<div class="mr"[^>]*>[\s\S]*?<\/div>/g)].find(match => match[0].includes("@project_reader"))?.[0] ?? "";
   expect(projectRow).toContain("project account, not ranked");
@@ -579,4 +579,10 @@ it("Roster handles link to profiles and the Profile, Team and Account tabs link 
 
 it("The Team stylesheet stays within its byte budget", () => {
   expect(new TextEncoder().encode(teamsCss).length).toBeLessThanOrEqual(6400);
+});
+
+it("A team page links back to its board", async () => {
+  const html = await get("/team/" + (await team()).id);
+  const links = [...html.matchAll(/href="([^"]+)">See the Teams board/g)].map(m => m[1]);
+  expect(links).toEqual(["/progress?view=teams#people", "/progress?view=teams&amp;period=all#people"]);
 });

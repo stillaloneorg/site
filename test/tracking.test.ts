@@ -694,7 +694,7 @@ describe("row 33: tracking and consent", () => {
     await pendingForm(env, pending, "pending@example.org");
     const { cookie: session } = await signedInPerson(env);
     const requests: { path: string; cookie?: string }[] = [
-      ...["/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/analytics", "/rankings",
+      ...["/", "/roadmap", "/docs", "/about", "/terms", "/status", "/benchmark", "/progress", "/take-part",
         "/sign-in", "/dashboard", "/agent-setup"].map(path => ({ path })),
       { path: "/sign-up", cookie: pending.cookie("__Host-sa_signup") },
       { path: "/sign-out-everywhere", cookie: session },
@@ -886,7 +886,7 @@ describe("row 33: tracking and consent", () => {
   it("The signed-in header's points and account menu are masked from recordings", async () => {
     const env = trackingEnv();
     const { cookie } = await signedInPerson(env, { handle: "masked_one" });
-    for (const path of ["/roadmap", "/rankings", "/dashboard"]) {
+    for (const path of ["/roadmap", "/progress", "/dashboard"]) {
       const html = await (await app.request(origin + path, { headers: { Cookie: cookie + "; " + grantedBoth } }, env)).text();
       const marked: string[] = [];
       await new HTMLRewriter().on("header .pts, header details.me, header .me-line", { element(el) {
