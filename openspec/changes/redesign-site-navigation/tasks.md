@@ -88,4 +88,4 @@
 ## 10. Knowledge layer and close
 
 - [x] 10.1 Checked the routes and assets after parts A–F in `CLAUDE.md` and `AGENTS.md` ("Where things live", "State", invariant 11's P175 and departure 8), `README.md`, `docs/home-and-work-cost.md`, `docs/discoverability-cost.md`, `docs/launch.md`, `docs/launch-rehearsal.md`, `docs/contest-rounds-cost.md`, `docs/archive-pages-cost.md`, `docs/settle-queue-cost.md`, `scripts/gallery-screenshots.sh`
-- [ ] 10.2 SA still needs to run Lighthouse on staging after part F and post the full table for Home, Archive, Take part, Progress and the settling screen in the last pull request.
+- [x] 10.2 After part F: the full Lighthouse table for Home, Archive, Take part, Progress and the settling screen, run on production's preview host (version d1262c98, mobile, 19/12), is in the last pull request. Home scored 73 (TBT 860 ms, Style & Layout), so it is the one page owed a fix; the other four scored 97 to 99.
