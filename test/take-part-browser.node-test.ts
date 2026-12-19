@@ -103,7 +103,7 @@ type Page = { evaluate: (expression: string) => Promise<any>; devtools: (method:
 
 async function browser(width: number, scripts: boolean, cookies: { name: string; value: string }[], run: (page: Page) => Promise<void>, path = "/take-part") {
   assert.ok(chrome, "Chrome not found: set CHROME_PATH");
-  const child = spawn(chrome, ["--headless=new", "--disable-gpu", "--disable-background-networking", "--no-first-run",
+  const child = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--disable-background-networking", "--no-first-run",
     "--hide-scrollbars", "--remote-debugging-pipe", "--user-data-dir=" + mkdtempSync(join(work, "profile-")),
     ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
   let error = "";

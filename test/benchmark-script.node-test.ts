@@ -41,7 +41,7 @@ async function browser(width: number, scripts: boolean, run: (page: {
 }) => Promise<void>) {
   assert.ok(chrome, "Chrome not found: set CHROME_PATH");
   // DevTools uses inherited pipes so the browser needs no debug port or HTTP server.
-  const child = spawn(chrome, ["--headless=new", "--disable-gpu", "--disable-background-networking", "--no-first-run",
+  const child = spawn(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--disable-background-networking", "--no-first-run",
     "--hide-scrollbars", "--allow-file-access-from-files", "--remote-debugging-pipe", "--user-data-dir=" + mkdtempSync(join(work, "profile-")),
     ...(process.platform === "linux" ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
   let error = "";
