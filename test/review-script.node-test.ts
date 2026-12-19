@@ -520,7 +520,7 @@ function browserScenario(name: string, body: string, base = pages.line) {
       })();</script></body>`);
     const file = join(work, "scenario.html");
     writeFileSync(file, html);
-    const dom = execFileSync(chrome, ["--headless=new", "--disable-gpu", "--no-first-run",
+    const dom = execFileSync(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--no-first-run",
       "--virtual-time-budget=120000", "--allow-file-access-from-files",
       "--user-data-dir=" + join(work, "profile"),
       ...(process.platform === "linux" ? ["--no-sandbox"] : []),
