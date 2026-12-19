@@ -315,6 +315,11 @@ export function readyDatabase(f: Fixture, lists: PageList[] = [pageList("roll")]
     // A newer refusal and another project's newer state event must not hide our state change.
     database.prepare("INSERT INTO events (at,kind,action,collection,ref,idem_key,detail) VALUES (101,'registry','refused',?,?,'refused',?)")
       .run(f.project, head, JSON.stringify({ path: f.path("refused"), reason: "invalid" }));
+    // A refusal a later recheck accepted is history, and --ready must not print it.
+    database.prepare("INSERT INTO events (at,kind,action,collection,ref,idem_key,detail) VALUES (101,'registry','refused',?,?,'cleared-refused',?)")
+      .run(f.project, head, JSON.stringify({ path: f.path("cleared"), reason: "not_approver" }));
+    database.prepare("INSERT INTO events (at,kind,action,collection,ref,idem_key,detail) VALUES (101,'registry','accepted',?,?,'cleared-accepted',?)")
+      .run(f.project, head, JSON.stringify({ path: f.path("cleared"), reason: "recheck" }));
     database.prepare("INSERT INTO events (at,kind,action,collection,ref,idem_key,detail) VALUES (102,'registry','open','other-project',?,'other',?)")
       .run(head, JSON.stringify({ from: "approved", to: "open" }));
   } finally { database.close(); }
