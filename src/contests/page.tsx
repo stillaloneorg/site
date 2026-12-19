@@ -281,7 +281,7 @@ export function ContestChecking({ batches }: { batches: Batch[] | null }) {
       : !batches.length ? <p class="cs-msg">No run on real data yet.</p> : batches.map(batch => <div><div class="chk-top"><div><p>{!batch.candidates ? "No candidates found in this run." : batch.acknowledged === batch.candidates ? `To be checked · ${batch.acknowledged} sent for checking`
         : batch.acknowledged ? `${batch.acknowledged} sent · ${batch.candidates - batch.acknowledged} waiting` : "Waiting for the checking queue."}</p>
         <dl class="chk-src"><dt>Program</dt><dd><a href={`${repository}/pull/${batch.program.pr}`}>#{batch.program.pr}</a> · {short(batch.program.revision, 7)}</dd><dt>Public source</dt><dd>{batch.source.name} · {batch.source.release}</dd></dl></div>
-        {batch.destination && <a class="link-arrow" href={`/work?open=${batch.destination}`}>View checking project</a>}</div><div class="rs-nums" style="--n:2"><div><span class="stage-l">Awaiting delivery</span><span class="stage-n">{batch.candidates - batch.acknowledged}</span></div><div><span class="stage-l">Sent for checking</span><span class="stage-n">{batch.sent ? batch.acknowledged : "—"}</span></div></div></div>)}
+        {batch.destination && <a class="link-arrow" href={`/work/${encodeURIComponent(batch.destination)}`}>View checking project</a>}</div><div class="rs-nums" style="--n:2"><div><span class="stage-l">Awaiting delivery</span><span class="stage-n">{batch.candidates - batch.acknowledged}</span></div><div><span class="stage-l">Sent for checking</span><span class="stage-n">{batch.sent ? batch.acknowledged : "—"}</span></div></div></div>)}
   </div></section>;
 }
 function PastRounds({ rounds, pinned }: { rounds: SavedRound[] | null; pinned: boolean }) {
@@ -324,7 +324,7 @@ export function ContestBody({ project, strip, kit, rows, rounds, history, batche
   const mismatch = !!round && round.kit_sha256 !== project.data.kit?.sha256;
   const disabled = strip === null || !!strip.refused || mismatch || !!round && !kit;
   const art = collectionArt(project.id);
-  return <div class="wrap contest-page dhead cx-foot"><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/work">Work</a></li><li><span aria-current="page">{project.data.title}</span></li></ol></nav>
+  return <div class="wrap contest-page dhead cx-foot"><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/take-part">Take part</a></li><li><span aria-current="page">{project.data.title}</span></li></ol></nav>
     <div class="ch-head"><div class={art ? "ch-id" : ""}>{art && <><ArtDefs /><ArtSymbols ids={[project.id]} placements={{ [project.id]: ["tile"] }} /><div class="xpic" aria-hidden="true"><Art id={project.id} placement="tile" /></div></>}
       <div><p class="eb">Science · Detector contest</p><Heading>{project.data.title}</Heading>{kit && <p class="ch-kit">{kit.summary}</p>}</div></div></div>
     <RoundStrip project={project} strip={strip} kit={kit} rounds={rounds} at={at} />

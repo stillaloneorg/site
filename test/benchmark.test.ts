@@ -210,7 +210,7 @@ it("Anonymous rendering needs no D1, loads one deferred script and is complete w
   expect((await elements(html, 'link[rel~="preload"][as="font"]')).length).toBeLessThanOrEqual(1);
   const sheets = await elements(html, 'link[rel~="stylesheet"]');
   expect(sheets.map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-    "/assets/v6/tokens.css", "/assets/v5/site.css", "/assets/benchmark/v1/benchmark.css",
+    "/assets/v6/tokens.css", "/assets/v6/site.css", "/assets/benchmark/v1/benchmark.css",
   ]));
   for (const { attrs } of resources) {
     const urls = [attrs.src, attrs.href];

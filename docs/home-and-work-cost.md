@@ -111,6 +111,34 @@ Raw bytes against the targets of the design's "Performance budget" [measured: `w
 - About 49 KB of Work's HTML is the 12 inline drawing symbols; moving them to an external SVG loses the token colours in the dark theme. `shelf.js` is D-11's arrows, drag, wheel, snap and meter; `work.js` is the filtering, phone switch, tiles, menu submit and hint.
 - **Accepted exception** (P246 "353.2a", 2026-12-04): the three stay above their targets on the condition that the phone performance score passes the site budget on staging (task 6.2). If it does not, the exception lapses and the bytes are cut in a follow-up change.
 
+## Take part (`redesign-site-navigation`, part A)
+
+Work and Practice became Take part (`/take-part`); `/work` and `/practice` answer 301 before the session, with no D1 read. The rows above stay as Work measured them. Take part's bytes, from `wrangler dev --local` with three open collections [measured: `wc -c` and `gzip -9 -c | wc -c`, 2026-12-18]:
+
+| File | Raw | gzip -9 | Target (raw) |
+| --- | ---: | ---: | ---: |
+| `GET /take-part`, visitor (decision 418: science drawings in the sprite) | 67,672 B (253,096 B inline on the same fixture) | 12,809 B (49,928 B) | ≤ 120,000 B |
+| `GET /take-part`, signed in (decision 418) | 68,789 B (254,213 B inline on the same fixture) | 13,109 B (50,268 B) | ≤ 120,000 B |
+| `public/assets/take-part/art/v1/science.svg` (decision 418; cached for a year, fetched once) | 189,199 B | 36,998 B | — |
+| `public/assets/take-part/v1/take-part.css` (fix round 2: the doors' practice link and widths, `content-visibility` on the drawings) | 23,625 B | 5,558 B | ≤ 24,000 B |
+| `public/assets/take-part/v1/contest-rows.css` (fix round 1; linked only while the registry has a contest) | 2,888 B | 1,006 B | — |
+| `public/assets/v6/site.css` (fix round 2: the stamp's colour in one custom property, the same computed styles) | 21,441 B | 4,783 B | ≤ 21,500 B |
+
+- The two stylesheet rows were measured again after fix round 2 of #239 (`wc -c`, `gzip -9 -c | wc -c`). Targets are decimal, as D-9's reference figures are: the HTML test holds the page under 120,000 B. `v6/site.css` was 21,609 B, 109 B over its target; the stamp now sets its colour once (`--sc`) for its text, border and inner ring, which computes the same values in every state, so a cached copy of the longer file draws the same.
+- The HTML rows were measured again for decision 418 (Fred NB1a, 2026-12-18) in the Workers test pool, on the fixture of "Take part's visitor HTML stays under 120 KB with three open collections" (`test/home-and-work.test.ts`: three open collections, the visitor and one signed-in person), with a throwaway test that printed the response (deleted after the run); the figures in brackets are head `a78450b`'s inline drawings on the same fixture. The first measurement, from `wrangler dev --local`, was 257,213 B (49,216 B gzipped) for the visitor and 258,358 B (49,552 B) signed in.
+- The 17 science drawings, about 185 KB of the inline HTML, are now one same-origin file, `public/assets/take-part/art/v1/science.svg`, that every frame's `<use>` names; the 10 catalogue crops stay inline (D-9). The visitor page is within its target, and the test above holds it under 120 KB.
+- The page's stylesheets do not reach a symbol drawn from another file, so the sprite carries the drawings' class rules (`var()` only), and the page's tokens reach the shapes through the `<use>` element, so the drawings follow the theme. Gradients and filters are styled inside the sprite, where no token is defined, so they carry no colour: the colour moved to a token class on the shape (`src/home/science-sprite.ts`). In headless Chrome at 1440 and 390 px, light and dark, seven drawings draw exactly as inline, eight with an alpha mask within 6 levels of 255, and Ships' logbooks and Apollo within 19 levels, with under 1% of their pixels beyond 6 (page and shadow are composited apart); `test/take-part-browser.node-test.ts` holds those bounds. The note on Work above ("loses the token colours in the dark theme") is what this solves.
+- **Mobile performance (task 4.5).** Staging's Lighthouse mobile run before fix round 2 scored 73: LCP 2.0 s, CLS 0, TBT 1,320 ms, with Style & Layout 1,759 ms, Other 1,514 ms, Rendering 412 ms, Parse 360 ms and Script 35 ms. The cost is layout, not script. A trace (`wrangler dev --local`, no open collection, 412 px) showed the whole page laid out again as each web font and the sprite arrive, and the 17 frames' `<use>` copies (about 2,400 SVG objects) laid out with it although they sit far below the first screen; the sprite is also laid out as its own document (2,428 objects) when it arrives.
+- Fix round 2 sets `content-visibility: auto` on the drawing boxes (`.fr-pic`, `.cn-pic`, `.sc-pic`, `.tk-pic`, `.drow-pic`). A box off screen is not styled, laid out or painted until it nears the viewport. Each box takes its size from `aspect-ratio` or a set height, never from its drawing, so nothing moves when one draws (CLS stays 0), and the pixel test of the 17 drawings passes unchanged in both themes. Local Lighthouse 12 mobile, three runs each, before → after [measured 2026-12-18]:
+
+| Setup | Score | TBT | Style & Layout |
+| --- | --- | --- | --- |
+| Devtools throttling, CPU ×4 | 98–99 → 99–100 | 80–113 ms → 32–40 ms | 352–394 ms → 248–304 ms |
+| Devtools throttling, CPU ×12 (closest to staging's profile: before, 74–79, TBT 700–1,150 ms) | 74–79 → 87–90 | 700–1,150 ms → 363–452 ms | 1,100–1,516 ms → 695–773 ms |
+| Simulated (the default), CPU ×4 | 98 → 98 | 0 → 0 | 325–475 ms → 145–347 ms |
+
+- What is left at CPU ×12 is the sprite laid out as its own document when it arrives (about 420 ms there) and the shell's full relayouts as Inter, Courier Prime and the logo's Fraunces arrive. Hiding the sprite's own symbols (`symbol{display:none}` or `:root>symbol{display:none}` in its stylesheet) removes the first, but the pixel test then fails (Solar's frame no longer draws as before), so the sprite is unchanged. The staging Lighthouse run after this round is still owed (task 4.5); the local ×12 figure suggests it may stay under 95.
+
 ## Owed
 
 - Rows read and written on staging, under D1's own counts.

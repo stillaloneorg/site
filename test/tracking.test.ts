@@ -1358,11 +1358,34 @@ it("Science item and frame pages have no measurement after consent", async () =>
     expect(await consentNotices(html)).toHaveLength(0);
   }
 });
-it("Work and Science decisions index pages stay measured", async () => {
-  for (const path of ["/work", "/review/science"]) {
+it("Take part and Science decisions index pages stay measured", async () => {
+  for (const path of ["/take-part", "/review/science"]) {
     expect(eligiblePath(path)).toBe(true);
     expect(await scienceMeasurement(path)).toContain(measureSrc);
   }
+});
+
+const practiceSources = import.meta.glob<string>(["../public/assets/tracking/v4/measure.js", "../public/assets/static-pages/v2/pages.js"],
+  { query: "?raw", import: "default", eager: true });
+// The home-and-work suite holds the same scenario without scripts; this is its part with measurement on.
+it("Practice works without scripts and sends nothing", async () => {
+  const response = await get("/take-part", grantedBoth, { country: "BR" });
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  // The measurement loader is the only script added to the page's own Copy script.
+  expect((await elements(html, "script[src]")).map(el => el.attrs.src)).toEqual(["/assets/static-pages/v2/pages.js", measureSrc]);
+  expect(await measureScripts(html)).toHaveLength(1);
+  // Choosing B then A is a radio change inside a fieldset: no form to submit, no address to change, no handler.
+  expect(await elements(html, "main form")).toHaveLength(0);
+  const radios = await elements(html, "main fieldset.pl input[type=radio]");
+  expect(radios.length).toBeGreaterThan(0);
+  for (const radio of radios) for (const name of ["form", "formaction", "onchange", "onclick", "oninput"]) expect(radio.attrs).not.toHaveProperty(name);
+  for (const [path, source] of Object.entries(practiceSources)) {
+    // Neither script listens to a choice, asks the site's origin, writes storage or fires a custom measurement event.
+    expect(source, path).not.toMatch(/addEventListener\(\s*["'](?:change|input|submit)["']|fetch\(|sendBeacon|XMLHttpRequest|localStorage|sessionStorage|["']event["']/);
+  }
+  // pages.js sets no cookie; measure.js only clears Clarity's own cookies when recordings are withdrawn.
+  expect(practiceSources["../public/assets/static-pages/v2/pages.js"]).not.toContain("document.cookie");
 });
 
 describe("consent regions", () => {

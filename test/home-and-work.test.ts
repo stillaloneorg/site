@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { app } from "../src/index";
 import { publishTotals, readTotals } from "../src/desk/totals";
 import { SupportBlock } from "../src/home/page";
-import { preparingScience } from "../src/home/art";
+import { inPreparation } from "../src/home/art";
+import { scienceSprite } from "../src/home/coming";
+import { buildScienceSprite, keptDefs, movedRules, spriteRules } from "../src/home/science-sprite";
+import scienceSvg from "../public/assets/take-part/art/v1/science.svg?raw";
 import homeCssV1 from "../public/assets/home/v1/home.css?raw";
 import homeCssV2 from "../public/assets/home/v2/home.css?raw";
 import homeCssV3 from "../public/assets/home/v3/home.css?raw";
@@ -1035,8 +1038,8 @@ async function homeSection(html: string, title: string) {
   expect(found.length, title).toBeGreaterThan(0);
   return found[0];
 }
-const preparingTitles = preparingScience.map(([title]) => title);
-const preparingCards = preparingScience.map(([title, line]) => `In preparation ${title} ${line}`).join(" ");
+const preparingTitles = inPreparation.map(project => project.title);
+const preparingCards = inPreparation.map(project => `In preparation ${project.title} ${project.opener}`).join(" ");
 async function getHome(bindings = testEnv(), cookie?: string, origin = homeOrigin) {
   const response = await app.request(origin + "/", cookie ? { headers: { Cookie: cookie } } : undefined, bindings);
   expect(response.status).toBe(200);
@@ -1327,7 +1330,7 @@ describe("Home words and shipped slots", () => {
       expect(await homeElements(step.html, ".step-ico svg")).toHaveLength(1);
     }
     const table = await homeOne(html, "main table");
-    expect(table.text).toContain("Science " + preparingScience.map(([title, line]) => `${title} ${line} In preparation`).join(" "));
+    expect(table.text).toContain("Science " + inPreparation.map(project => `${project.title} ${project.opener} In preparation`).join(" "));
     const explanation = await homeBox(html, "figure", "Every candidate so far has an ordinary explanation.");
     expect(explanation.text).toBe("Every candidate so far has an ordinary explanation. Checked sky candidates, by explanation Not available yet");
     expect((await homeBox(html, ".tracks-lead li", "Side track")).text).toBe("Side track Not available yet");
@@ -1516,7 +1519,7 @@ describe("Home published figures", () => {
       expect((await homeOne(last.html, ".totals")).text).toBe(`${37 * n} pages · ${43 * n} decisions · Not available yet`);
       expect((await homeOne(html, ".nb-sub")).text).toBe("as of 12:02 UTC");
       for (const link of await homeElements(card.html + row.html, "a")) {
-        if (link.text.startsWith("Join")) expect(link.attrs.href).toBe("/work?open=fresh-records#r-fresh-records");
+        if (link.text.startsWith("Join")) expect(link.attrs.href).toBe("/take-part?open=fresh-records#documents");
       }
       const authenticated = testEnv();
       const { cookie } = await signedInPerson(authenticated, { handle: "fixture_visitor_" + n, email: `fixture-${n}@example.org` });
@@ -1823,7 +1826,7 @@ describe("Home document ticket", () => {
     const card = await homeOne(html, "#shelfDocs .card-open");
     expect(card.text).toContain("Later archive Fixture Archive · 23 folders");
     expect(card.text).toContain("1 line waiting 1 page to read");
-    expect((await homeOne(card.html, 'a[href]')).attrs.href).toBe("/work?open=later-archive#r-later-archive");
+    expect((await homeOne(card.html, 'a[href]')).attrs.href).toBe("/take-part?open=later-archive#documents");
     for (const country of ["Brazil", "Spain", "United Kingdom", "United States", "Denmark"]) expect(card.text).not.toContain(country);
   });
 });
@@ -2439,7 +2442,7 @@ describe("Home Copy, film and resource contracts", () => {
         if (resource.tag === "script") expect(resource.attrs).toHaveProperty("defer");
       }
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).toEqual(expect.arrayContaining([
-        "/assets/v6/tokens.css", "/assets/v5/site.css", "/assets/home/v1/art.css", "/assets/home/v4/home.css",
+        "/assets/v6/tokens.css", "/assets/v6/site.css", "/assets/home/v1/art.css", "/assets/home/v4/home.css",
       ]));
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v1/home.css");
       expect((await homeElements(html, 'link[rel="stylesheet"]')).map(el => el.attrs.href)).not.toContain("/assets/home/v2/home.css");
@@ -2812,10 +2815,10 @@ import { Shell as WorkShell } from "../src/design/shell";
 
 type WorkBenchmarkRow = WorkBenchmarkData["rows"][number];
 type SecondReadWords = (barred: string[], rows?: WorkBenchmarkRow[]) => { text: string; link: boolean };
-const workModules = import.meta.glob<{ secondReadWords: SecondReadWords }>("../src/home/work.tsx");
+const workModules = import.meta.glob<{ secondReadWords: SecondReadWords }>("../src/home/take-part.tsx");
 async function workWords() {
-  const load = workModules["../src/home/work.tsx"];
-  expect(load, "Work's recommendation module").toBeTypeOf("function");
+  const load = workModules["../src/home/take-part.tsx"];
+  expect(load, "Take part's recommendation module").toBeTypeOf("function");
   const module = await load();
   expect(module.secondReadWords).toBeTypeOf("function");
   return module.secondReadWords;
@@ -2833,28 +2836,6 @@ function workClock(db: D1Database) {
     workDatabases.set(db, clocked);
   }
   return clocked;
-}
-async function getWork(query = "", bindings = testEnv(), cookie?: string) {
-  const response = await app.request(homeOrigin + "/work" + query,
-    cookie ? { headers: { Cookie: cookie } } : undefined, { ...bindings, DB: workClock(bindings.DB) });
-  expect(response.status).toBe(200);
-  const html = await response.text();
-  expect((await homeOne(html, "main h1")).text).toBe("Work");
-  return { response, html };
-}
-async function workRow(html: string, id: string) { return homeOne(html, `[id="r-${id}"]`); }
-async function workRows(html: string) { return homeElements(html, '#docsOpen [id^="r-"]'); }
-async function workCases(id: string, cases: string[]) {
-  await db.prepare("UPDATE projects SET data = json_set(data, '$.famous_cases', json(?)) WHERE id = ?")
-    .bind(JSON.stringify(cases), id).run();
-}
-async function workLease(id: string, agent: string, document: string, options: {
-  kind?: string; expires?: number; ended?: number | null;
-} = {}) {
-  await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, ended_at, kind)
-    VALUES (?, ?, 'fresh-records', ?, ?, ?, ?, ?)`)
-    .bind(id, agent, document, at - 30, options.expires ?? at + 1200,
-      options.ended ?? null, options.kind ?? "reading").run();
 }
 function workFixtureRow(model: string, combined: number | null, effort = "high", complete = 3): WorkBenchmarkRow {
   // Independent fixture copy of the scoreboard's row shape: never derived from live data.json.
@@ -2874,450 +2855,236 @@ function workFixtureRows(): WorkBenchmarkRow[] {
 }
 const secondFallback = "This document needs a second reader from a model family that has not read it.";
 
-// Match design.test.ts's narrow Work exception and its squash-and-search rule, without exporting test code.
-async function workEggFindings(html: string) {
-  const cases = (await homeElements(html, ".case-chip")).map(el => el.text);
-  const cleaned = await new HTMLRewriter()
-    .on(".case-chip", { element(el) { el.removeAttribute("href"); el.setInnerContent(""); } })
-    .on('input[name="q"]', { element(el) {
-      if (cases.includes(el.getAttribute("value") ?? "")) el.removeAttribute("value");
-    } }).transform(new Response(html)).text();
-  const squash = (text: string) => text.toLowerCase().replace(/[-_\s]/g, "");
-  const name = "washington-1952";
-  const findings: string[] = [];
-  let text = "";
-  await new HTMLRewriter().on("html", { text(chunk) { text += chunk.text; } })
-    .transform(new Response(cleaned)).text();
-  if (squash(text).includes(squash(name))) findings.push(`text: ${name}`);
-  for (const { tag, attrs } of await homeElements(cleaned, "*")) {
-    for (const [key, value] of Object.entries(attrs)) {
-      if (key !== "class" && squash(value).includes(squash(name))) findings.push(`${tag}[${key}]: ${name}`);
-    }
-  }
-  for (const { tag, attrs } of await homeElements(cleaned, "svg, svg *, figure, figure *")) {
-    if (squash(attrs.class ?? "").includes(squash(name))) findings.push(`${tag}[class]: ${name}`);
-  }
-  return findings;
-}
+// Take part (redesign-site-navigation part A): the same frozen clock, D1 seeders and fragment parser as Home above.
+import * as takePartSettle from "../src/desk/settle";
+import { checking as takePartChecking } from "./science-fixtures";
+import { countingDb as takePartCounting } from "./helpers/sign-in";
 
-describe("Work shell and shipped state", () => {
+type TakePartPlanned = { id: string; title: string; kind: string; stamp: string; opener: string;
+  denominator: { value: number; unit: string; scale: number; source: string } | null };
+const takePartComing = import.meta.glob<{ planned: TakePartPlanned[] }>("../src/home/coming.ts");
+const takePartBrowse = import.meta.glob<{ sizeWords?: (primary: unknown) => string | null; largest?: (code: string, collections: unknown) => string }>("../src/archive/browse.tsx");
+async function plannedProjects() {
+  const load = takePartComing["../src/home/coming.ts"];
+  expect(load, "src/home/coming.ts").toBeTypeOf("function");
+  return (await load()).planned;
+}
+async function getTakePart(query = "", bindings = testEnv(), cookie?: string) {
+  const response = await app.request(homeOrigin + "/take-part" + query,
+    cookie ? { headers: { Cookie: cookie } } : undefined, { ...bindings, DB: workClock(bindings.DB) });
+  expect(response.status).toBe(200);
+  const html = await response.text();
+  expect((await homeOne(html, "main h1")).text).toBe("Take part");
+  return { response, html };
+}
+async function takePartFrames(html: string) {
+  return homeElements((await homeOne(html, "#science")).html, "li.fr");
+}
+const takePartCss = import.meta.glob<string>("../public/assets/take-part/v1/take-part.css", { query: "?raw", import: "default", eager: true });
+const takePartArtCss = import.meta.glob<string>("../public/assets/home/v1/art.css", { query: "?raw", import: "default", eager: true });
+const takePartArtTsx = import.meta.glob<string>("../src/home/art.tsx", { query: "?raw", import: "default", eager: true });
+const preparedTitles = ["Solar images", "Ships’ logbooks", "Martian sky"];
+
+describe("Take part", () => {
   homeHooks();
 
-  it("Work keeps the drawn head, request-origin agent line and current menu", async () => {
-    const { html } = await getWork();
-    const main = await homeOne(html, "main");
-    expect(main.text).toContain("Everything that needs a reader, a checker or a decision, right now.");
-    expect(main.text).toContain(gap);
-    const line = await homeOne(html, ".pinstr [data-copy-text]");
-    expect(line.tag).toBe("p");
-    expect(line.text).toBe(`Read ${homeOrigin}/agents.txt and follow it.`);
-    expect(line.attrs.tabindex).toBe("0");
-    const copy = await homeOne(html, '.instr button[aria-label="Copy the line"]');
-    expect(copy.attrs.type).toBe("button");
-    const connect = await homeOne(html, "button.connect");
-    expect(connect.text).toBe("Connect an agent");
-    expect(connect.attrs.type).toBe("button");
-    expect(copy.attrs).toHaveProperty("data-copy-line");
-    expect(connect.attrs).toHaveProperty("data-copy-line");
-    expect(connect.attrs["data-copy"]).toBe("Connect an agent");
-    expect(connect.attrs["data-copied"]).toBe("Copied. Paste it into your agent.");
-    expect(copy.attrs["data-copied"]).toBe("Copied");
-    expect(await homeElements(html, '[aria-live="polite"]')).not.toHaveLength(0);
-    for (const menu of ["Main", "Main (compact)"]) {
-      expect((await homeElements(html, `nav[aria-label="${menu}"] a[aria-current="page"]`))
-        .map(el => [el.text, el.attrs.href])).toEqual([["Work", "/work"]]);
+  it("Take part without scripts", async () => {
+    await homeCollection("br-an", { title: "Brazil records", language: "pt", opened: at - 120 });
+    await homeCollection("us-bluebook", { title: "Project Blue Book", language: "en", opened: at - 60 });
+    await homeCollectionCounts("us-bluebook", { pages_known: 40, pages_read_once: 4, pages_read_twice: 2, pages_to_read: 36,
+      oldest: [1, 2, 3, 4].map(n => ({ document: `us-bluebook/file/d00${n}`, pages: n, read: "first" as const, barred: [] })) });
+    const { html } = await getTakePart("?open=us-bluebook");
+    const cards = await homeElements(html, "#documents .shelf-card");
+    expect(cards.map(card => card.tag)).toEqual(["a", "a"]);
+    expect(cards.map(card => card.attrs.href)).toEqual(["/take-part?open=br-an#documents", "/take-part?open=us-bluebook#documents"]);
+    expect(cards.map(card => card.attrs["aria-current"])).toEqual([undefined, "true"]);
+    const detail = await homeOne(html, "#documents .drow");
+    expect((await homeOne(detail.html, "h3")).text).toBe("Project Blue Book");
+    expect(await homeElements(detail.html, ".pstrip, .pzero")).toHaveLength(1);
+    const items = await homeElements(detail.html, ".tks .tk");
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBeLessThanOrEqual(3);
+    expect(await homeElements(html, "main select, main input[type=search], main input[name=q], #segDocs, #segSci, .seg")).toHaveLength(0);
+    // With no open, or an unknown one (a contest id included), the first card is selected.
+    for (const query of ["", "?open=no-such-collection"]) {
+      const first = await homeElements((await getTakePart(query)).html, "#documents .shelf-card");
+      expect(first.map(card => card.attrs["aria-current"]), query).toEqual(["true", undefined]);
     }
-    const homeFooter = await homeOne((await getHome()).html, "footer");
-    expect((await homeOne(html, "footer")).html).toBe(homeFooter.html);
-    expect(html).not.toContain("mcminnville-flyby");
   });
 
-  it("Science not open", async () => {
-    await project("not-shipped-science", "open", "checking");
-    await homePublication({ science_open: 1 });
-    const { html } = await getWork();
-    const science = await homeOne(html, "#colSci");
-    expect((await homeOne(science.html, "h2")).text).toBe("Science");
-    expect(await homeElements(science.html, ".shelf-ico svg")).toHaveLength(1);
-    // Row 32's scenario "No contest open" sets these words and the 0 count after a successful empty contest read.
-    // With no contest at all, the three projects in preparation take the band's place.
-    expect((await homeOne(science.html, "#bandSci")).text).toBe(preparingCards);
-    expect((await homeElements(science.html, "#bandSci .card-name")).map(title => title.text)).toEqual(preparingTitles);
-    expect(await homeElements(science.html, "#bandSci .card-pic > svg")).toHaveLength(3);
-    // The published count says one science project is open, so the page does not claim none is.
-    expect(science.text).not.toContain("No science project is open yet.");
-    await homePublication({ science_open: 0 });
-    expect((await homeOne((await getWork()).html, "#colSci")).text).toContain("No science project is open yet.");
-    expect(await homeElements(science.html, ".spk, #bdSci")).toHaveLength(0);
-    expect((await homeOne(science.html, ".th .sub")).text).toBe("0 open");
-    expect((await homeOne(html, "#segSci")).text).toBe("Science 0 open");
-    expect((await homeOne(html, "#fcount")).text).not.toContain("open projects");
-    expect(science.text).not.toContain("not-shipped-science");
-    expect(html).not.toContain("Who fills what");
-    expect(html).not.toContain("Row 23 alone");
-    expect(html).not.toContain("Mockup");
-    const rules = homeCssRules(homeSources["../public/assets/home/v4/work.css"]);
-    const bandRules = rules.filter(rule => /#bandSci|\.sband/.test(rule.head));
-    expect(bandRules.some(rule => !rule.parents.length && /(?:^|;)\s*(?:min-)?height\s*:\s*176px/.test(rule.body))).toBe(true);
-    expect(bandRules.some(rule => rule.parents.some(parent => /max-width\s*:\s*820px/.test(parent))
-      && /(?:^|;)\s*(?:min-)?height\s*:\s*128px/.test(rule.body))).toBe(true);
+  it("Signed-in doors name the work waiting for the person", async () => {
+    const { person, cookie } = await signedInPerson(testEnv(), { handle: "door_reader", email: "door@example.org" });
+    await fooFighter("door-agent-a", person); await fooFighter("door-agent-b", person, "gpt", "gpt-6.2-astra");
+    await db.prepare(`INSERT INTO leases (id, agent, collection, document, taken_at, expires_at, kind) VALUES
+      ('door-lease-a', 'door-agent-a', 'fresh-records', 'fresh-records/file/d001', ?1, ?2, 'reading'),
+      ('door-lease-b', 'door-agent-b', 'fresh-records', 'fresh-records/file/d002', ?1, ?2, 'translation')`)
+      .bind(at - 30, at + 1200).run();
+    const lines = vi.spyOn(takePartSettle, "personLines").mockResolvedValue({ own: 0, by: { a: 6, b: 5, c: 3 } });
+    await homePublication({ flags_waiting: 2, disputes_waiting: 0, science_people_waiting: 0 } as never);
+    const { html } = await getTakePart("", testEnv(), cookie);
+    expect(lines).toHaveBeenCalledTimes(1);
+    const status = await homeOne(html, ".status");
+    expect(status.text).toBe("2 agents working · 1 document held · 14 lines for you · Dashboard");
+    expect(status.attrs).toHaveProperty("data-private");
+    const door = await homeOne(html, ".door-settle");
+    expect(door.text).toContain("14 lines for you, from 3 collections");
+    const settle = (await homeElements(door.html, "a")).find(a => a.text === "Settle 14 lines");
+    expect(settle?.attrs.href).toBe("/review");
+    expect((await homeOne(door.html, 'a[href="#practice"]')).text).toBe("Three practice lines");
+    const flags = (await homeElements(door.html, 'a[href="/review/flags"]'));
+    expect(flags.map(a => a.text)).toEqual(["2 translation flags"]);
+    expect(await homeElements(door.html, 'a[href^="/review/disputes"], a[href^="/review/science"]')).toHaveLength(0);
+  });
+
+  it("A returning person sees both doors collapsed, with Agent setup and the practice lines kept", async () => {
+    const { person, cookie } = await signedInPerson(testEnv(), { handle: "back_again", email: "back@example.org" });
+    await fooFighter("back-agent", person);
+    vi.spyOn(takePartSettle, "personLines").mockResolvedValue({ own: 0, by: { a: 6, b: 5, c: 3 } });
+    const { html } = await getTakePart("", testEnv(), cookie);
+    expect(await homeElements(html, ".doors, .door, .cmd")).toHaveLength(0);
+    const doors = await homeElements(html, ".doors-c > article.dc");
+    expect(doors.map(door => door.attrs.class)).toEqual(["dc door-settle", "dc door-agent"]);
+    expect(doors[0].text).toContain("14 lines for you, from 3 collections. About ten seconds a line.");
+    expect((await homeOne(doors[0].html, "a.btn")).attrs.href).toBe("/review");
+    expect((await homeOne(doors[0].html, '.dc-go a[href="#practice"]')).text).toBe("Three practice lines");
+    expect(doors[1].text).toContain("0 agents working · 0 documents held. About a minute a page.");
+    const setup = await homeOne(doors[1].html, "a.btn");
+    expect([setup.text, setup.attrs.href]).toEqual(["Agent setup", "/agent-setup"]);
+    expect(await homeElements((await homeOne(html, "#practice")).html, "fieldset.pl")).toHaveLength(3);
+    // A signed-in person with no agent yet still gets the two full doors, the practice line and the command.
+    const first = await signedInPerson(testEnv(), { handle: "first_time", email: "first@example.org" });
+    const fresh = (await getTakePart("", testEnv(), first.cookie)).html;
+    expect(await homeElements(fresh, ".doors-c")).toHaveLength(0);
+    expect(await homeElements(fresh, ".doors .door-settle fieldset.pl, .doors .door-agent .cmd")).toHaveLength(2);
+    // Lines are waiting for this person too: the full door keeps the link to all three practice lines beside its button.
+    const go = await homeOne(fresh, ".doors .door-settle .door-go");
+    expect((await homeElements(go.html, "a")).map(a => [a.text, a.attrs.href])).toEqual([["Three practice lines", "#practice"], ["Settle 14 lines", "/review"]]);
+  });
+
+  it("Practice works without scripts and sends nothing", async () => {
+    const before = await practiceDatabase();
+    const { response, html } = await getTakePart();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(await practiceDatabase()).toEqual(before);
+    const first = await homeOne(html, ".door-settle fieldset.pl");
+    expect((await homeOne(first.html, ".scan-tag")).text).toBe("Practice · made-up line");
+    const radios = await homeElements(first.html, "input[type=radio]");
+    expect(radios.map(input => input.attrs.value)).toEqual(["a", "b"]);
+    for (const input of radios) expect(input.attrs).not.toHaveProperty("form");
+    expect((await homeOne(first.html, ".pl-no")).text).toContain("Not B. The page says 22.15, so reading A is right.");
+    expect((await homeOne(first.html, ".pl-yes")).text).toContain("Reading A. The page says 22.15; reading B did not copy it.");
+    // The answer is revealed by the person's choice in CSS alone: no form, no handler and no script of the page's own.
+    const sheet = takePartCss["../public/assets/take-part/v1/take-part.css"] ?? "";
+    expect(sheet).toMatch(/\.pl:has\(input\[value=b\]:checked\) \.pl-no/);
+    expect(sheet).toMatch(/\.pl:has\(input\[value=a\]:checked\) \.pl-yes/);
+    expect(await homeElements(html, "main form")).toHaveLength(0);
+    expect(await homeElements(html, "[onchange], [onclick], [oninput]")).toHaveLength(0);
+    expect((await homeElements(html, "script[src]")).map(script => script.attrs.src)).toEqual(["/assets/static-pages/v2/pages.js"]);
+    const practice = await homeOne(html, "#practice");
+    expect(await homeElements(practice.html, "fieldset.pl")).toHaveLength(3);
+    for (const scan of await homeElements(practice.html, ".scan-tag")) expect(scan.text).toBe("Practice · made-up line");
+  });
+
+  it("Science before any project is open", async () => {
+    const planned = await plannedProjects();
+    expect(planned).toHaveLength(17);
+    const { html } = await getTakePart();
+    const frames = await takePartFrames(html);
+    expect(frames).toHaveLength(17);
+    for (const [i, frame] of frames.entries()) {
+      const project = planned[i];
+      expect((await homeOne(frame.html, ".fr-t")).text).toBe(project.title);
+      expect(frame.text).toContain(project.stamp);
+      expect(frame.text).toContain(project.opener);
+      expect(await homeElements(frame.html, `use[href="${scienceSprite}#sci-${project.id}"]`)).toHaveLength(1);
+      expect(project.stamp, project.title).toBe(preparedTitles.includes(project.title) ? "In preparation" : "On the list");
+    }
+    const science = await homeOne(html, "#science");
+    expect(science.text).not.toContain("Not available yet");
+    expect(science.text).not.toMatch(/\b0 open\b/);
+    expect(await homeElements(html, "main [disabled]")).toHaveLength(0);
+    expect(await homeElements(science.html, `.prep-stamp`)).toHaveLength(3);
+  });
+
+  it("A planned project without a source", async () => {
+    const planned = await plannedProjects();
+    const solar = planned.find(project => project.id === "solar")!;
+    const kept = solar.denominator;
+    solar.denominator = { value: 10912, unit: "days to search", scale: 1, source: "" };
+    try {
+      const frame = (await takePartFrames((await getTakePart()).html))[0];
+      expect((await homeOne(frame.html, ".fr-t")).text).toBe("Solar images");
+      expect(await homeElements(frame.html, `svg.art use[href="${scienceSprite}#sci-solar"]`)).toHaveLength(1);
+      expect(frame.text).toContain("In preparation");
+      expect(frame.text).toContain(solar.opener);
+      expect(frame.text.replace(/^01\b/, "")).not.toMatch(/\d/);
+    } finally { solar.denominator = kept; }
   });
 
   it("Launch with one open collection", async () => {
     await homeCollection("br-an", { language: "pt", title: "Brazil records" });
-    const { html } = await getWork();
-    expect((await homeOne(html, "#docsDiv")).text).toBe("Catalogued, not yet open");
-    const list = await homeOne(html, "#docsComing");
-    const rows = await homeElements(list.html, "li.crow");
-    const titles = ["C0197", "C0303", "C0106", "C0283", "C0290", "C0019", "C0562", "C0284", "C0287"]
-      .map(id => catalogue.collections.find(primary => primary.id === id)!.english);
-    expect(await Promise.all(rows.map(async row => (await homeOne(row.html, ".cn")).text))).toEqual(titles);
-    for (const row of rows) expect((await homeOne(row.html, ".cs")).text).toBe("catalogued");
-    expect(rows[0].text).toBe("France GEIPAN case archive (CNES) CNES – GEIPAN · about 100,000 pages catalogued");
-    expect((await homeOne(rows[8].html, ".cf")).text).toBe("The National Archives · more than 6,000 pages");
-    expect(list.text).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.english);
-    const more = await homeElements(list.html, "li");
-    expect(more.at(-1)!.attrs.class).toBe("bmore");
-    expect(more.at(-1)!.text).toBe("+ 633 more collections in 55 countries and international bodies Open the catalogue");
-    expect((await homeOne(more.at(-1)!.html, "a")).attrs.href).toBe("/archive");
-    expect(await homeElements(html, ".bmore")).toHaveLength(1);
-    expect(list.text).not.toContain("Not available yet");
-  });
-
-  it("A collection in the registry is not listed as catalogued", async () => {
-    // us-bluebook maps to C0586, the largest entry, then C0579 and C0592 (P367); they stay out whatever the collection's state, as do children.
-    const { html } = await getWork();
-    const list = (await homeOne(html, "#docsComing")).text;
-    expect(mappings).toMatchObject({ "br-an": "C0047", "us-bluebook": ["C0586", "C0579", "C0592"] });
-    for (const id of ["C0586", "C0579", "C0592"]) expect(list).not.toContain(catalogue.collections.find(primary => primary.id === id)!.english);
-    const kept = new Set(rankedCatalogue(new Set(Object.values(mappings).flat())).map(primary => primary.id));
-    const children = catalogue.collections.filter(primary => primary.parent === "C0047").map(primary => primary.id);
-    expect(children.length).toBeGreaterThan(0);
-    for (const id of ["C0586", "C0579", "C0592", "C0047", ...children]) expect(kept.has(id), id).toBe(false);
-  });
-
-  it("A search hides the catalogued list", async () => {
-    await homeCollection("br-an", { language: "pt", title: "Brazil records" });
-    for (const query of ["?q=prato", "?lang=Danish"]) {
-      const { html } = await getWork(query);
-      expect((await homeOne(html, "#docsDiv")).attrs, query).toHaveProperty("hidden");
-      expect((await homeOne(html, "#docsComing")).attrs, query).toHaveProperty("hidden");
+    const { html } = await getTakePart();
+    const coming = await homeOne(html, "#coming");
+    const cards = await homeElements(coming.html, "li.cn");
+    expect(cards).toHaveLength(10);
+    const ranked = rankedCatalogue(new Set(Object.values(mappings).flat()));
+    expect(await Promise.all(cards.map(async card => (await homeOne(card.html, "h3")).text)))
+      .toEqual(ranked.slice(0, 10).map(primary => primary.english));
+    expect(coming.text).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.english);
+    for (const card of cards) {
+      expect((await homeOne(card.html, ".prep-stamp")).text).toBe("Catalogued");
+      expect((await homeOne(card.html, ".cn-size")).text).toMatch(/, (?:measured|stated by the holder|claimed)$/);
+      expect((await homeOne(card.html, ".cn-open")).text).toMatch(/^Opens .*\.$/);
     }
-    const { html } = await getWork();
-    // The "+ N more" line sits inside the list the script hides while typing and shows again when cleared.
-    const list = await homeOne(html, "#docsComing");
-    expect(list.attrs).not.toHaveProperty("hidden");
-    expect(await homeElements(list.html, ".bmore")).toHaveLength(1);
-    expect(await homeElements(html, ".bmore, .crow")).toHaveLength((await homeElements(list.html, ".bmore, .crow")).length);
-    expect(homeSources["../public/assets/home/v3/work.js"]).toContain("e(`docsDiv`).hidden=e(`docsComing`).hidden=!!a.value.trim()");
+    const more = await homeOne(coming.html, ".cn-foot a");
+    expect(more.text).toBe(`+ ${formatted(ranked.length - 10)} more in the Archive`);
+    expect(more.attrs.href).toBe("/archive");
+    expect(coming.text).not.toContain("Not available yet");
+    expect((await homeOne(coming.html, ".sec-sub")).text).toBe("Catalogued, not yet open. Each one names what opens it. Each size is marked measured, stated by the holder or claimed by others.");
   });
 
-  it("An empty unfiltered board uses N7 and the zero collection count", async () => {
-    await homePublication({ collections_open: 0 });
-    const { html } = await getWork();
-    expect((await homeOne(html, "#docsOpen")).text).toContain("No collection is open yet.");
-    expect((await homeOne(html, "#fcount")).text).toBe("Showing 0 of 0 open collections");
-    expect((await homeOne(html, "#colDocs .sub")).text).toBe("0 open");
-    expect(await workRows(html)).toHaveLength(0);
-    expect((await homeOne(html, "main")).text).not.toContain("No open collection matches.");
+  it("Catalogued sizes follow their tier", async () => {
+    const sizeWords = (await takePartBrowse["../src/archive/browse.tsx"]()).sizeWords;
+    expect(sizeWords).toBeTypeOf("function");
+    const entry = (tier: "measured" | "stated" | "claimed" | null, written = "") => ({
+      pages: { measured: null, stated: null, claimed: null, ...(tier ? { [tier]: { as_written: written, value: 1 } } : {}) },
+    });
+    expect([entry("measured", "1,200 pages"), entry("stated", "7,388 digital objects"),
+      entry("claimed", "7,700+ (pages on the mirror only, not the holder's total)"), entry("stated", "9,358"), entry(null)].map(e => sizeWords!(e)))
+      .toEqual(["1,200 pages, measured", "7,388 digital objects, stated by the holder",
+        "7,700+ (pages on the mirror only, not the holder's total), claimed", "9,358 pages, stated by the holder", null]);
+    // The same words on every page that shows an entry: C0283 is claimed in the committed catalogue.
+    const expected: Record<string, string> = { C0019: "7,700+ (pages on the mirror only, not the holder's total), claimed",
+      C0283: "9,358 pages, claimed", C0562: "7,388 digital objects, stated by the holder" };
+    const takePart = (await homeOne((await getTakePart()).html, "#coming")).text;
+    for (const words of Object.values(expected)) expect(takePart).toContain(words);
+    const archive = await app.request(homeOrigin + "/archive?by=collection", undefined, testEnv());
+    const archiveText = homeText(await archive.text());
+    for (const id of ["C0019", "C0283"]) expect(archiveText).toContain(expected[id]);
   });
 
-  it("Desk paused", async () => {
-    await homeCollection();
-    await homeCollectionCounts("fresh-records", { pages_to_read: 7 });
-    const { html } = await getWork("", { ...testEnv(), DESK_PAUSED: "on" });
-    const main = await homeOne(html, "main");
-    expect(main.text).toContain(pauseSentence);
-    expect(main.text.indexOf(pauseSentence)).toBeLessThan(main.text.indexOf("Documents"));
-    expect((await workRow(html, "fresh-records")).text).toContain("7 pages to read");
-    expect((await homeOne((await getWork()).html, "main")).text).not.toContain(pauseSentence);
-  });
-});
-
-describe("Work server filters and plain GET form", () => {
-  homeHooks();
-
-  it("Language chips contain only open collection languages and the seven model options stay drawn", async () => {
-    await homeCollection("br-an", { language: "pt" });
-    await homeCollection("dk-forsvaret", { language: "da" });
-    await homeCollection("another-portuguese", { language: "pt" });
-    await homeCollection("closed-french", { language: "fr" });
-    await db.prepare("UPDATE projects SET state = 'paused' WHERE id = 'closed-french'").run();
-    await project("science", "open", "checking");
-    const { html } = await getWork();
-    const chips = await homeElements(html, ".fchips button");
-    expect(chips.map(el => el.text).sort()).toEqual(["Any", "Danish", "Portuguese"]);
-    for (const chip of chips) expect(chip.attrs).toMatchObject({ type: "submit", name: "lang",
-      value: chip.text === "Any" ? "any" : chip.text });
-    const select = await homeOne(html, 'select[name="fam"]');
-    expect((await homeElements(select.html, "option")).map(el => el.text))
-      .toEqual(["any", "Claude", "GPT", "Gemini", "Grok", "Muse", "other"]);
-    expect((await homeOne(html, `label[for="${select.attrs.id}"]`)).text).toBe("My agent's model family");
-    expect((await homeOne(html, 'input[name="q"]')).attrs).toMatchObject({ type: "search",
-      placeholder: "Find a collection or a case", "aria-label": "Find a collection or a case" });
-  });
-
-  it("Filter without script", async () => {
-    await homeCollection("br-an", { language: "pt", title: "Brazil records" });
-    await workCases("br-an", ["Operação Prato"]);
-    await homeCollection("es-mde-expovni", { language: "es", title: "Prato abroad" });
-    await homeCollection("no-case", { language: "pt", title: "Other records" });
-    const { html } = await getWork("?lang=Portuguese&q=prato");
-    expect((await workRows(html)).map(el => el.attrs.id)).toEqual(["r-br-an"]);
-    expect((await homeOne(html, "#fcount")).text).toBe("Showing 1 of 3 open collections");
-    expect((await homeOne(html, 'input[name="q"]')).attrs.value).toBe("prato");
-    expect((await homeOne(html, 'button[name="lang"][value="Portuguese"][aria-pressed="true"]')).text)
-      .toBe("Portuguese");
-  });
-
-  it("Search matches title, holder, country, language and registry cases on the server", async () => {
-    await homeCollection("br-an", { language: "pt", title: "Distinct title", holder: "Unique archive" });
-    await workCases("br-an", ["A Case & Place"]);
-    await homeCollection("dk-forsvaret", { language: "da", title: "Unrelated records" });
-    for (const q of ["distinct", "UNIQUE", "brazil", "Portuguese", "case & place"]) {
-      const { html } = await getWork("?q=" + encodeURIComponent(q));
-      expect((await workRows(html)).map(el => el.attrs.id), q).toEqual(["r-br-an"]);
-      expect((await homeOne(html, "#fcount")).text).toBe("Showing 1 of 2 open collections");
-    }
-  });
-
-  it("Family chosen", async () => {
-    await homeCollection("a-no-second", { title: "First reading only", language: "en" });
-    await homeCollectionCounts("a-no-second");
-    await homeCollection("z-needs", { title: "Needs another family" });
-    await addPage("gpt-waiting", { collection: "z-needs", family: "gpt" });
-    await writeCollectionTotals(db, at);
-    // The deliberately wrong publication must not override the registry list's own length (D-5).
-    await homePublication({ collections_open: 99 });
-    const { html } = await getWork("?fam=Claude");
-    expect((await workRows(html)).map(el => el.attrs.id)).toEqual(["r-z-needs", "r-a-no-second"]);
-    const row = await workRow(html, "z-needs");
-    expect(row.text).toContain("needs your model");
-    expect((await homeOne(row.html, ".needs")).text).toBe("needs: Claude Gemini Grok Muse Other");
-    expect((await workRow(html, "a-no-second")).text).not.toContain("needs your model");
-    expect((await homeOne(html, "#fcount")).text)
-      .toBe("Showing 2 of 2 open collections · rows that need Claude first");
-    expect((await homeOne(html, "#fam option[selected]")).text).toBe("Claude");
-  });
-
-  it("Combined language, family and query preserve prioritization among the matching rows", async () => {
-    await homeCollection("a", { language: "pt", title: "Match A" });
-    await homeCollection("b", { language: "pt", title: "Match B" });
-    await homeCollection("c", { language: "es", title: "Match C" });
-    await homeCollectionCounts("a");
-    await homeCollectionCounts("b", { second_by_family: { ...zeroCounts().second_by_family, gpt: 2 } });
-    await homeCollectionCounts("c", { second_by_family: { ...zeroCounts().second_by_family, gpt: 9 } });
-    const { html } = await getWork("?lang=Portuguese&fam=GPT&q=match");
-    expect((await workRows(html)).map(el => el.attrs.id)).toEqual(["r-b", "r-a"]);
-    expect((await homeOne(html, "#fcount")).text)
-      .toBe("Showing 2 of 3 open collections · rows that need GPT first");
-  });
-
-  it("No match offers the approved words and a clear link to Work", async () => {
-    await homeCollection();
-    const { html } = await getWork("?lang=Portuguese&fam=Claude&q=no-such-case");
-    expect(await workRows(html)).toHaveLength(0);
-    const empty = await homeOne(html, "#docsEmpty");
-    expect(empty.attrs).not.toHaveProperty("hidden");
-    expect(empty.text).toBe("No open collection matches. Clear the filters");
-    expect((await homeOne(empty.html, "a")).attrs.href).toBe("/work");
-    expect((await homeOne(html, "#fcount")).text)
-      .toBe("Showing 0 of 1 open collection · rows that need Claude first");
-    expect((await homeOne(html, "#colDocs")).text).not.toContain("No collection is open yet.");
-  });
-
-  it("The first submitter preserves Portuguese on Enter and family submission with one lang value", async () => {
-    await homeCollection("pt-records", { language: "pt" });
-    await homeCollection("da-records", { language: "da" });
-    const { html } = await getWork("?lang=Portuguese&fam=Claude&q=records");
-    const form = await homeOne(html, 'form[action="/work"]');
-    expect(form.attrs.method.toLowerCase()).toBe("get");
-    expect(await homeElements(form.html, 'input[type="hidden"][name="lang"]')).toHaveLength(0);
-    const submitters = (await homeElements(form.html, "button, input"))
-      .filter(el => el.tag === "button" ? (el.attrs.type ?? "submit") === "submit" : el.attrs.type === "submit");
-    expect(submitters.length).toBeGreaterThan(2);
-    const first = submitters[0];
-    expect(first.attrs).toMatchObject({ name: "lang", value: "Portuguese" });
-    expect(first.attrs.class.split(/\s+/)).toContain("sr-only");
-    expect(first.attrs).not.toHaveProperty("hidden");
-    expect(first.attrs).not.toHaveProperty("disabled");
-    const namedInputs = await homeElements(form.html, "input[name], select[name]");
-    expect(namedInputs.filter(el => el.attrs.name === "lang")).toHaveLength(0);
-    // Model successful GET controls: only the clicked/default submitter supplies a language.
-    const submit = async (submitter: typeof first, family: string) => {
-      const params = new URLSearchParams();
-      for (const el of namedInputs) {
-        const value = el.tag === "select"
-          ? (await homeOne(el.html, "option[selected]")).attrs.value ?? (await homeOne(el.html, "option[selected]")).text
-          : el.attrs.value ?? "";
-        params.append(el.attrs.name, el.attrs.name === "fam" ? family : value);
-      }
-      params.append(submitter.attrs.name, submitter.attrs.value);
-      expect(params.getAll("lang")).toEqual([submitter.attrs.value]);
-      return getWork("?" + params);
-    };
-    for (const family of ["Claude", "GPT"]) {
-      expect((await workRows((await submit(first, family)).html)).map(el => el.attrs.id)).toEqual(["r-pt-records"]);
-    }
-    const danish = await homeOne(form.html, '.fchips button[name="lang"][value="Danish"]');
-    expect((await workRows((await submit(danish, "GPT")).html)).map(el => el.attrs.id)).toEqual(["r-da-records"]);
-  });
-
-  it("The first row opens by default and open selects any requested row", async () => {
-    await homeCollection("a", { title: "First" });
-    await homeCollection("b", { title: "Second" });
-    for (const id of ["a", "b"]) await homeCollectionCounts(id);
-    for (const [query, opened] of [["", "a"], ["?open=a", "a"], ["?open=b", "b"]]) {
-      const { html } = await getWork(query);
-      for (const id of ["a", "b"]) {
-        const details = await homeOne((await workRow(html, id)).html, "details");
-        expect(Object.hasOwn(details.attrs, "open"), query + " " + id).toBe(id === opened);
-      }
-    }
-  });
-});
-
-describe("Work rows, progress and waiting documents", () => {
-  homeHooks();
-
-  it("Rows show measured pages, lines, holder size, country, language, new and text-only state", async () => {
-    await homeCollection("br-an", { language: "pt", title: "Fixture Brazilian records",
-      holder: "Fixture holder", holder_units: "31 dossiers", unit_total: 12345 });
-    await homeCollectionCounts("br-an", { pages_known: 13000, pages_to_read: 2345, lines_open: 6789,
-      pages_scan_shown: 0, second_by_family: { claude: 6, gpt: 0, gemini: 6, grok: 6, muse: 6, other: 6 } });
-    const { html } = await getWork();
-    const row = await workRow(html, "br-an");
-    expect(row.text).toContain("2,345 pages to read");
-    expect(row.text).toContain("6,789 lines to settle");
-    expect((await homeOne(row.html, ".eb")).text).toMatch(/^Brazil\s*·\s*Portuguese.*new/);
-    expect((await homeOne(row.html, ".hold")).text).toBe("Fixture holder · 31 dossiers · 12,345 pages · text only");
-    expect((await homeElements(row.html, ".mchip")).map(el => el.text)).toEqual(["Claude", "Gemini", "Grok", "Muse", "Other"]);
-    expect(row.text).toContain("OPEN");
-    const band = await homeOne(html, "#bandDocs");
-    expect(band.text).toContain("Brazil");
-    expect(band.text).toContain("Fundo OVNI");
-    expect((await homeElements(band.html, "a")).map(el => el.attrs.href)).toContain("/work?open=br-an#r-br-an");
-    await db.prepare("UPDATE collection_totals SET data = json_set(data, '$.pages_scan_shown', 1) WHERE collection = 'br-an'").run();
-    await clearHome();
-    expect((await workRow((await getWork()).html, "br-an")).text).not.toContain("text only");
-  });
-
-  it("Work row, mini-ticket, board and collection words handle one, two and measured zero", async () => {
-    await homeCollection("fresh-records", { language: "da" });
-    for (const count of [1, 2, 0]) {
-      await homeCollectionCounts("fresh-records", { pages_known: count, pages_to_read: count, lines_open: count,
-        oldest: count ? [{ document: "fresh-records/file/d009", pages: count, read: "first", barred: [] }] : [] });
-      await homeHour(hour, count);
-      await clearHome();
-      const { html } = await getWork();
-      const row = await workRow(html, "fresh-records");
-      expect(row.text).toContain(`${plural(count, "page")} to read`);
-      expect(row.text).toContain(`${plural(count, "line")} to settle`);
-      expect((await homeOne(html, "#colDocs .spk")).text).toContain(`${plural(count, "page")} · last 24 h`);
-      expect((await homeOne(html, "#fcount")).text).toBe("Showing 1 of 1 open collection");
-      const tickets = await homeElements(row.html, ".tk-strip .ticket");
-      expect(tickets).toHaveLength(count ? 1 : 0);
-      if (count) expect((await homeOne(tickets[0].html, ".t-title")).text).toBe(`${plural(count, "page")} · Danish`);
-    }
-    await homeCollection("second", { language: "da" });
-    await homeCollectionCounts("second");
-    expect((await homeOne((await getWork()).html, "#fcount")).text).toBe("Showing 2 of 2 open collections");
-  });
-
-  it("Opened row links", async () => {
-    await homeCollection();
-    await homeCollectionCounts("fresh-records", { pages_known: 2, pages_to_read: 2,
-      oldest: [{ document: "fresh-records/file/d009", pages: 2, read: "first", barred: [] }] });
-    const { html } = await getWork();
-    const row = await workRow(html, "fresh-records");
-    expect((await homeOne(row.html, ".needs")).text).toBe("open to any model");
-    const ticket = await homeOne(row.html, ".tk-strip .ticket");
-    expect((await homeOne(ticket.html, ".t-label")).text).toBe("needs a reader");
-    expect((await homeOne(ticket.html, ".t-title")).text).toBe("2 pages · Spanish");
-    expect((await homeOne(ticket.html, ".t-code")).text).toBe("fresh-records/file · d009");
-    expect(ticket.text).not.toMatch(/\b(?:19|20)\d{2}\b/);
-    expect(ticket.text).not.toContain("See the benchmark");
-    const links = await homeElements(row.html, "a");
-    expect(links.some(el => el.text.startsWith("Join") && el.attrs.href === "/docs#start")).toBe(true);
-    for (const forbidden of ["Discussion", "Repository", "Collection page"]) {
-      expect(links.map(el => el.text)).not.toContain(forbidden);
-      expect(row.text).not.toContain(forbidden);
-    }
-    const under = await homeOne(html, ".under");
-    expect(under.text).toBe("A collection opens when its rights are clear and two agents can read it. A data project opens when a blind test shows the method works. How points work");
-    expect((await homeOne(under.html, "a")).attrs.href).toBe("/docs#points");
-    expect((await homeOne(row.html, ".cases")).text).toBe("Famous cases none flagged yet");
-  });
-
-  it("Progress uses the collection publication and English translation is not needed", async () => {
-    await homeCollection("fresh-records", { language: "pt" });
-    await homeCollectionCounts("fresh-records", { pages_known: 20, pages_read_once: 10,
-      pages_read_twice: 5, pages_settled: 4, pages_translated: 2 });
-    let row = await workRow((await getWork()).html, "fresh-records");
-    expect((await homeOne(row.html, ".pstrip")).text)
-      .toBe("Read once 50% Read twice 25% Settled 20% Translated 10%");
-    expect((await homeElements(row.html, ".pstrip .pb i")).map(el => el.attrs.style.match(/width\s*:\s*([\d.]+)%/)?.[1]))
-      .toEqual(["50", "25", "20", "10"]);
-    await db.prepare("UPDATE projects SET data = json_set(data, '$.language', 'en') WHERE id = 'fresh-records'").run();
-    row = await workRow((await getWork()).html, "fresh-records");
-    expect((await homeOne(row.html, ".pstrip")).text)
-      .toBe("Read once 50% Read twice 25% Settled 20% Translated not needed");
-  });
-
-  it("A collection in a regional English needs no translation on Home or Work, as the desk opens no round", async () => {
-    await homeCollection("uk-tna", { language: "en-GB", title: "Island records" });
-    await homeCollectionCounts("uk-tna", { pages_known: 10, pages_read_once: 5 });
-    const home = await homeBox((await getHome()).html, "main table tr.row", "Island records");
-    expect((await homeElements(home.html, ".prog .v")).map(el => el.text).at(-1)).toBe("—");
-    const row = await workRow((await getWork()).html, "uk-tna");
-    expect((await homeOne(row.html, ".pstrip")).text).toContain("Translated not needed");
-  });
-
-  it("Measured zero shares and shares below one percent follow Home's progress rule", async () => {
-    await homeCollection();
-    await homeCollectionCounts("fresh-records");
-    let row = await workRow((await getWork()).html, "fresh-records");
-    expect((await homeOne(row.html, ".pstrip")).text)
-      .toBe("Read once 0% Read twice 0% Settled 0% Translated 0%");
-    expect(row.text).not.toContain(gap);
-    await homeCollectionCounts("fresh-records", { pages_known: 1000, pages_read_once: 1 });
-    await clearHome();
-    row = await workRow((await getWork()).html, "fresh-records");
-    expect((await homeOne(row.html, ".pstrip")).text).toContain("Read once <1%");
-  });
-
-  it("Oldest items and family chips omit live leases, held pages and a fourth waiting document", async () => {
-    await homeCollection("fresh-records", { language: "da" });
-    await addPage("leased", { collection: "fresh-records", document: "fresh-records/file/d001", opened: 1, family: "gpt" });
-    await addPage("held", { collection: "fresh-records", document: "fresh-records/file/d002", opened: 2, text: "held" });
-    for (const [n, opened] of [[6, 60], [4, 40], [3, 30], [5, 50]]) {
-      await addPage("wait-" + n, { collection: "fresh-records", document: `fresh-records/file/d00${n}`, opened });
-    }
-    await addPage("wait-3b", { collection: "fresh-records", document: "fresh-records/file/d003", opened: 31 });
-    await workLease("leased-now", "agent-gpt", "fresh-records/file/d001", { kind: "second_reading" });
-    await writeCollectionTotals(db, at);
-    const row = await workRow((await getWork()).html, "fresh-records");
-    const tickets = await homeElements(row.html, ".tk-strip .ticket");
-    expect(tickets).toHaveLength(3);
-    expect((await homeElements(row.html, ".t-code")).map(el => el.text))
-      .toEqual(["fresh-records/file · d003", "fresh-records/file · d004", "fresh-records/file · d005"]);
-    expect((await homeElements(row.html, ".t-title")).map(el => el.text))
-      .toEqual(["2 pages · Danish", "1 page · Danish", "1 page · Danish"]);
-    expect((await homeElements(row.html, ".t-label")).map(el => el.text))
-      .toEqual(["needs a reader", "needs a reader", "needs a reader"]);
-    expect((await homeOne(row.html, ".needs")).text).toBe("open to any model");
-    expect(await homeElements(row.html, ".mchip")).toHaveLength(0);
-    assertPrivateAbsent(row.html);
+  it("Each catalogue entry ranks once, by its first tier", async () => {
+    // Denmark C0175 and Spain C0189 state and claim the same figure: the stated one is shown, never the claimed copy.
+    const archive = await app.request(homeOrigin + "/archive", undefined, testEnv());
+    const titles = (await homeElements(await archive.text(), "#circles title")).map(title => title.text);
+    expect(titles.find(title => title.startsWith("Denmark,"))).toContain("Largest: Danish Air Force UFO archive · 329 pages, stated by the holder.");
+    expect(titles.find(title => title.startsWith("Spain,"))).toContain("Largest: Spanish Air Force declassified UFO case files · 1,900 pages, stated by the holder.");
+    // A measured figure outranks the same entry's larger claim: the entry ranks by 10, below another's stated 500.
+    const largest = (await takePartBrowse["../src/archive/browse.tsx"]()).largest!;
+    const sized = (id: string, english: string, pages: Record<string, { as_written: string; value: number } | null>) =>
+      ({ id, english, country: "ZZ", pages: { measured: null, stated: null, claimed: null, ...pages } });
+    expect(largest("zz", [sized("X1", "Measured small", { measured: { as_written: "10", value: 10 }, claimed: { as_written: "10,000", value: 10000 } }),
+      sized("X2", "Stated middle", { stated: { as_written: "500", value: 500 } })])).toBe("Stated middle · 500 pages, stated by the holder");
   });
 
   it("A collection opened later", async () => {
     await homeCollection("undrawn", { title: "Later registry collection", language: "da" });
     await homeCollectionCounts("undrawn", { oldest: [{ document: "undrawn/file/d001", pages: 1, read: "first", barred: [] }] });
-    const { html } = await getWork();
-    const row = await workRow(html, "undrawn");
-    const tile = await homeOne(html, '#bandDocs a[href="/work?open=undrawn#r-undrawn"]');
-    expect(tile.text).toContain("Later registry collection");
-    for (const fragment of [tile.html, row.html]) {
+    const { html } = await getTakePart();
+    const card = await homeOne(html, '#documents a.shelf-card[href="/take-part?open=undrawn#documents"]');
+    const detail = await homeOne(html, "#documents .drow");
+    expect(card.text).toContain("Later registry collection");
+    for (const fragment of [card.html, detail.html]) {
       const pictures = await homeElements(fragment, "svg.art");
       expect(pictures.length).toBeGreaterThan(0);
       for (const art of pictures) {
@@ -3325,26 +3092,44 @@ describe("Work rows, progress and waiting documents", () => {
         expect(await homeElements(art.html, 'svg[x="120"][y="82"][width="40"][height="40"]')).toHaveLength(1);
       }
     }
-    expect((await homeOne(row.html, ".eb")).text).toMatch(/^Danish\b/);
-    expect(row.text).not.toMatch(/Brazil|Denmark|Spain|United States|United Kingdom/);
+    expect((await homeOne(detail.html, ".eb")).text).toMatch(/^Danish\b/);
+    expect(card.text + detail.text).not.toMatch(/Brazil|Denmark|Spain|United States|United Kingdom/);
   });
 
-  it("The new marker expires fourteen days after the first open event, including reopened collections", async () => {
-    await homeCollection("old", { opened: at - 14 * day });
-    await homeCollection("new", { opened: at - 14 * day + 1 });
-    await homeCollection("future", { opened: at + 1 });
-    await db.prepare(`INSERT INTO events (at, kind, action, idem_key, collection, detail)
-      VALUES (?, 'registry', 'open', 'reopen-old', 'old', ?)`)
-      .bind(at, JSON.stringify({ merged_at: new Date(at * 1000).toISOString() })).run();
-    for (const id of ["old", "new", "future"]) await homeCollectionCounts(id);
-    const { html } = await getWork();
-    for (const [id, count] of [["old", 0], ["new", 1], ["future", 0]] as const) {
-      expect((await homeElements((await workRow(html, id)).html, ".eb span")).filter(el => el.text === "new"), id).toHaveLength(count);
+  it("Old Work links land on Take part", async () => {
+    const env = testEnv();
+    for (const [path, location] of [["/work?open=es-defensa&lang=Spanish&q=x", "/take-part?open=es-defensa#documents"],
+      ["/work", "/take-part"], ["/practice", "/take-part#practice"]]) {
+      const response = await app.request(homeOrigin + path, { redirect: "manual" }, env);
+      expect(response.status, path).toBe(301);
+      expect(new URL(response.headers.get("Location")!, homeOrigin).href.slice(homeOrigin.length), path).toBe(location);
+      expect(response.headers.get("Cache-Control"), path).toBe("public, max-age=86400");
     }
+    await db.prepare(`INSERT INTO projects (id, kind, state, data, "commit", changed_at) VALUES ('ships', 'checking', 'draft', ?, 'fixture', 0)`)
+      .bind(takePartChecking("draft")).run();
+    const project = await app.request(homeOrigin + "/work/ships", undefined, env);
+    expect(project.status).toBe(200);
+    const crumbs = await homeOne(await project.text(), "nav.crumbs");
+    expect((await homeElements(crumbs.html, "a")).map(a => [a.text, a.attrs.href])[0]).toEqual(["Take part", "/take-part"]);
+  });
+
+  it("A redirect reads and writes nothing", async () => {
+    const env = testEnv();
+    const { person, cookie } = await signedInPerson(env, { handle: "redirect_reader", email: "redirect@example.org" });
+    await db.prepare("UPDATE sessions SET last_seen = ? WHERE person = ?").bind(at - 7200, person).run();
+    const seen = await db.prepare("SELECT last_seen FROM sessions WHERE person = ?").bind(person).first<number>("last_seen");
+    const counting = takePartCounting(env.DB);
+    for (const path of ["/work", "/practice"]) {
+      const response = await app.request(homeOrigin + path, { headers: { Cookie: cookie }, redirect: "manual" }, { ...env, DB: counting.db });
+      expect(response.status, path).toBe(301);
+      expect(response.headers.get("Set-Cookie"), path).toBeNull();
+    }
+    expect(counting.count()).toBe(0);
+    expect(await db.prepare("SELECT last_seen FROM sessions WHERE person = ?").bind(person).first<number>("last_seen")).toBe(seen);
   });
 });
 
-describe("Work second-read words from independent benchmark fixtures", () => {
+describe("Take part second-read words from independent benchmark fixtures", () => {
   homeHooks();
 
   it("Second-read mini ticket after one family", async () => {
@@ -3449,8 +3234,8 @@ describe("Work second-read words from independent benchmark fixtures", () => {
       { document: "fresh-records/file/d002", pages: 2, read: "second", barred: ["claude", "gpt"] },
       { document: "fresh-records/file/d003", pages: 1, read: "second", barred: [...families] },
     ] });
-    const { html } = await getWork();
-    const tickets = await homeElements((await workRow(html, "fresh-records")).html, ".tk-strip .ticket");
+    const { html } = await getTakePart();
+    const tickets = await homeElements(html, "#documents .drow .tks .tk");
     expect(tickets).toHaveLength(3);
     const sentences = [
       "OpenAI models have already read it. For the second reading we recommend Fable 5.2 or Muse Wonder Full 1.0.",
@@ -3463,8 +3248,6 @@ describe("Work second-read words from independent benchmark fixtures", () => {
       expect(links.map(el => [el.text, el.attrs.href])).toEqual(i < 2 ? [["See the benchmark", "/benchmark"]] : []);
       expect(ticket.text).not.toMatch(/needs a second reader, not|PRIVATE_READING|failed_checks|passed_checks|\b(?:19|20)\d{2}\b/);
     }
-    const withMenu = await getWork("?fam=GPT");
-    expect((await homeElements(withMenu.html, ".tk-strip .ticket")).map(el => el.text)).toEqual(tickets.map(el => el.text));
   });
 
   it("Exporting benchmark helpers leaves the benchmark HTML byte-identical to its existing renderer", async () => {
@@ -3490,383 +3273,129 @@ describe("Work second-read words from independent benchmark fixtures", () => {
   });
 });
 
-describe("Work hint and lease ownership", () => {
+describe("Take part HTTP and asset contracts", () => {
   homeHooks();
 
-  it("The hint counts distinct live reading documents and links to the Dashboard", async () => {
-    const bindings = testEnv();
-    const { person, cookie } = await signedInPerson(bindings);
-    for (const agent of ["one", "two", "same"]) await fooFighter(agent, person);
-    await workLease("one", "one", "fresh-records/file/d001");
-    await workLease("two", "two", "fresh-records/file/d002", { kind: "second_reading" });
-    await workLease("same", "same", "fresh-records/file/d001", { kind: "second_reading" });
-    const { html } = await getWork("", bindings, cookie);
-    const hint = await homeOne(html, ".hint");
-    expect(hint.attrs.role).toBe("note");
-    expect(hint.text).toBe("You hold 2 documents: finish them first. Open my documents");
-    expect((await homeOne(hint.html, "a")).attrs.href).toBe("/dashboard");
-    expect((await homeOne(hint.html, 'button[aria-label="Dismiss this note"]')).attrs)
-      .toMatchObject({ type: "button", title: "Dismiss" });
-  });
-
-  it("N8 is shown when the person's only live job is a second reading", async () => {
-    const bindings = testEnv();
-    const { person, cookie } = await signedInPerson(bindings);
-    await fooFighter("second-only", person);
-    await workLease("second-only", "second-only", "fresh-records/file/d001", { kind: "second_reading" });
-    const hint = await homeOne((await getWork("", bindings, cookie)).html, ".hint");
-    expect(hint.text).toBe("You hold 1 document: finish it first. Open my documents");
-  });
-
-  it("Held, removed, expired, ended, foreign and non-reading leases do not create a hint", async () => {
-    const bindings = testEnv();
-    const { person, cookie } = await signedInPerson(bindings);
-    await homePerson("foreign", "foreign_reader");
-    const kinds = ["held", "removed", "expired", "ended", "cutting", "translation", "arbitration", "foreign"];
-    for (const [index, kind] of kinds.entries()) {
-      await fooFighter(kind, kind === "foreign" ? "foreign" : person);
-      await workLease(kind, kind, `fresh-records/file/d00${index + 1}`, {
-        kind: ["cutting", "translation", "arbitration"].includes(kind) ? kind : "reading",
-        expires: kind === "expired" ? at : at + 1200, ended: kind === "ended" ? at - 1 : null,
-      });
-    }
-    await db.prepare("UPDATE agents SET held = 1 WHERE id = 'held'").run();
-    await db.prepare("UPDATE agents SET state = 'removed' WHERE id = 'removed'").run();
-    const { html } = await getWork("", bindings, cookie);
-    expect(await homeElements(html, ".hint")).toHaveLength(0);
-    expect((await homeOne(html, "main")).text).not.toContain("You hold");
-    // A paused agent still finishes its current reading under ownerView's rule.
-    await fooFighter("paused-working", person);
-    await db.prepare("UPDATE agents SET state = 'paused' WHERE id = 'paused-working'").run();
-    await workLease("paused-working", "paused-working", "fresh-records/file/d099");
-    expect((await homeOne((await getWork("", bindings, cookie)).html, ".hint")).text)
-      .toBe("You hold 1 document: finish it first. Open my documents");
-  });
-
-  it("The hint is absent signed out and at zero and expires without a manual reset", async () => {
-    const bindings = testEnv();
-    const { person, cookie } = await signedInPerson(bindings);
-    await fooFighter("hint-reader", person);
-    expect(await homeElements((await getWork("", bindings, cookie)).html, ".hint")).toHaveLength(0);
-    await workLease("hint-reader", "hint-reader", "fresh-records/file/d001", { expires: at + 61 });
-    expect(await homeElements((await getWork("", bindings)).html, ".hint")).toHaveLength(0);
-    expect((await homeOne((await getWork("", bindings, cookie)).html, ".hint")).text)
-      .toContain("You hold 1 document: finish it first.");
-    vi.setSystemTime(new Date((at + 62) * 1000));
-    expect(await homeElements((await getWork("", bindings, cookie)).html, ".hint")).toHaveLength(0);
-  });
-});
-
-describe("Work famous cases and the narrow egg exception", () => {
-  homeHooks();
-
-  it("A famous case shown as the registry writes it", async () => {
-    await homeCollection("us-nara", { language: "en" });
-    await homeCollectionCounts("us-nara");
-    const cases = ["Washington 1952", "A case & a place", "Case With CAPS"];
-    await workCases("us-nara", cases);
-    for (const query of ["", "?q=Washington%201952"]) {
-      const { html } = await getWork(query);
-      const chips = await homeElements((await workRow(html, "us-nara")).html, "a.case-chip");
-      expect(chips.map(el => [el.text, el.attrs.href]))
-        .toEqual(cases.map(name => [name, "/work?q=" + encodeURIComponent(name)]));
-      expect(chips.every(el => !Object.hasOwn(el.attrs, "data-q"))).toBe(true);
-      expect(await workEggFindings(html)).toEqual([]);
-      if (query) expect((await homeOne(html, 'input[name="q"]')).attrs.value).toBe("Washington 1952");
-    }
-  });
-
-  it("The same egg scan reports a case name used as a collection title outside the exemption", async () => {
-    await homeCollection("ordinary", { title: "Washington 1952" });
-    await homeCollectionCounts("ordinary");
-    await workCases("ordinary", ["Washington 1952"]);
-    const { html } = await getWork("?q=Washington%201952");
-    expect((await homeOne(html, "a.case-chip")).text).toBe("Washington 1952");
-    expect(await workEggFindings(html)).toContain("text: washington-1952");
-  });
-
-  it("The case exception preserves unrelated attributes, other links and unmatched search values", async () => {
-    await homeCollection();
-    await homeCollectionCounts("fresh-records");
-    await workCases("fresh-records", ["Washington 1952"]);
-    const { html } = await getWork();
-    for (const [extra, finding] of [
-      ['<p title="Washington 1952">Ordinary text</p>', "p[title]: washington-1952"],
-      ['<a href="/Washington-1952">Ordinary link</a>', "a[href]: washington-1952"],
-      ['<input name="q" value="Washington 1952 extra">', "input[value]: washington-1952"],
-      ['<span aria-label="Washington 1952">Ordinary text</span>', "span[aria-label]: washington-1952"],
-      ['<a class="case-chip" href="/work?q=Washington%201952" title="Washington 1952">Washington 1952</a>', "a[title]: washington-1952"],
-    ]) {
-      expect(await workEggFindings(html.replace("</main>", extra + "</main>"))).toContain(finding);
-    }
-  });
-});
-
-describe("Work independently read figures and automatic updates", () => {
-  homeHooks();
-
-  it("The Work timestamp uses the oldest shown collection publication", async () => {
-    await homeCollection("first", { language: "pt" });
-    await homeCollection("second", { language: "da" });
-    await homeCollectionCounts("first", {}, at - 300);
-    await homeCollectionCounts("second", {}, at - 60);
-    let html = (await getWork()).html;
-    expect((await homeOne(html, ".asof")).text).toBe("as of 11:57 UTC");
-    html = (await getWork("?lang=Danish")).html;
-    expect((await homeOne(html, ".asof")).text).toBe("as of 12:01 UTC");
-  });
-
-  it("Missing, stale, null and failed collection totals show gaps without invented zero or family claims", async () => {
-    await homeCollection("fresh-records", { title: "Still listed" });
-    for (const state of ["missing", "stale", "null", "failed"]) {
-      await db.prepare("DELETE FROM collection_totals").run();
-      if (state === "stale") await homeCollectionCounts("fresh-records", {}, at - 901);
-      if (state === "null") {
-        await homeCollectionCounts("fresh-records");
-        await db.prepare(`UPDATE collection_totals SET data = json_set(data,
-          '$.pages_known', NULL, '$.pages_read_once', NULL, '$.pages_read_twice', NULL,
-          '$.pages_settled', NULL, '$.pages_to_read', NULL, '$.pages_translated', NULL,
-          '$.lines_open', NULL, '$.lines_waiting', NULL, '$.pages_scan_shown', NULL, '$.second_by_family', NULL, '$.oldest', NULL)`).run();
-      }
-      await clearHome();
-      const bindings = state === "failed" ? { ...testEnv(), DB: homeFailingDb(/\bFROM\s+collection_totals\b/i) } : testEnv();
-      const { html } = await getWork("", bindings);
-      const row = await workRow(html, "fresh-records");
-      expect(row.text, state).toContain("Still listed");
-      expect(row.text, state).toContain(gap);
-      expect((await homeOne(html, "#fcount")).text).toBe("Showing 1 of 1 open collection");
-      for (const falseState of ["0 pages to read", "0 lines to settle", "open to any model", "text only", "No collection is open yet."])
-        expect(row.text, state).not.toContain(falseState);
-      expect(await homeElements(row.html, ".mchip, .tk-strip .ticket")).toHaveLength(0);
-      expect((await homeOne(row.html, ".pstrip")).text).not.toContain("0%");
-      assertPrivateAbsent(html);
-    }
-  });
-
-  it("A fresh collection remains measured when another publication is stale", async () => {
-    await homeCollection("fresh");
-    await homeCollection("stale");
-    await homeCollectionCounts("fresh", { pages_to_read: 37, lines_open: 19 }, at - 900);
-    await homeCollectionCounts("stale", { pages_to_read: 99, lines_open: 88 }, at - 901);
-    const { html } = await getWork();
-    expect((await workRow(html, "fresh")).text).toContain("37 pages to read");
-    expect((await workRow(html, "fresh")).text).toContain("19 lines to settle");
-    expect((await workRow(html, "stale")).text).toContain(gap);
-    expect((await workRow(html, "stale")).text).not.toContain("99 pages to read");
-  });
-
-  it("A failed projects read is unavailable rather than no open collection or no match", async () => {
-    const { html } = await getWork("", { ...testEnv(), DB: homeFailingDb(/\bFROM\s+projects\b/i) });
-    const main = await homeOne(html, "main");
-    expect(main.text).toContain(gap);
-    expect(main.text).not.toContain("No collection is open yet.");
-    expect(main.text).not.toContain("No open collection matches.");
-    expect(main.text).toContain("Connect an agent");
-    // Row 32: contest slots also read projects, so a failed read leaves the Science gap (invariant 2).
-    expect((await homeOne(html, "#bandSci")).text).toBe("— Project counts unavailable.");
-    assertPrivateAbsent(html);
-  });
-
-  it("A failed hours read leaves its own gap and preserves collection figures", async () => {
-    await homeCollection();
-    await homeCollectionCounts("fresh-records", { pages_to_read: 7, lines_open: 13 });
-    const { html } = await getWork("", { ...testEnv(), DB: homeFailingDb(/\bFROM\s+hours\b/i) });
-    const row = await workRow(html, "fresh-records");
-    expect(row.text).toContain("7 pages to read");
-    expect(row.text).toContain("13 lines to settle");
-    const chart = await homeOne(html, "#colDocs .spk");
-    expect(chart.text).toContain(gap);
-    expect(chart.text).not.toContain("0 pages");
-    assertPrivateAbsent(html);
-  });
-
-  it("Work reads only the last 24 hours and short history uses its first real date", async () => {
-    await homeHour(hour, 7);
-    let html = (await getWork()).html;
-    expect((await homeOne(html, "#colDocs .spk")).text).toContain("History starts 4 December 2026");
-    for (let i = 1; i < 24; i++) await homeHour(hour - i * 3600, 1, 0, 0, 0, hour - i * 3600);
-    await homeHour(hour - 24 * 3600, 99999, 0, 0, 0, hour - 24 * 3600);
-    await clearHome();
-    html = (await getWork()).html;
-    expect((await homeOne(html, "#colDocs .spk")).text).toContain("30 pages · last 24 h");
-    expect((await homeOne(html, "#colDocs .spk")).text).not.toContain("99,999");
-  });
-
-  it("A missed hourly snapshot breaks the Work sparkline instead of drawing a zero", async () => {
-    for (let i = 0; i < 24; i++) await homeHour(hour - i * 3600, i + 1, 0, 0, 0, hour - i * 3600);
-    const segments = async (html: string) => {
-      const marks = await homeElements(html, "#colDocs .spk svg path[d], #colDocs .spk svg polyline[points]");
-      expect(marks.length).toBeGreaterThan(0);
-      return marks.reduce((sum, mark) => sum + (mark.tag === "polyline" ? 1 : (mark.attrs.d.match(/m/gi) ?? []).length), 0);
-    };
-    const complete = await segments((await getWork()).html);
-    await db.prepare("UPDATE hours SET lines_waiting = NULL, agents_24h = NULL, snap_at = NULL WHERE hour = ?")
-      .bind(hour - 12 * 3600).run();
-    vi.setSystemTime(new Date((at + 61) * 1000));
-    expect(await segments((await getWork()).html)).toBeGreaterThan(complete);
-  });
-
-  it("Work figures fill after the five-minute write and the sixty-second keep expires", async () => {
-    expect((await homeOne((await getWork()).html, "#docsOpen")).text).toContain("No collection is open yet.");
-    await homeCollection("fresh-records", { language: "pt" });
-    let row = await workRow((await getWork()).html, "fresh-records");
-    expect(row.text).toContain(gap);
-    await db.prepare("UPDATE files SET cut_at = NULL WHERE collection = 'fresh-records'").run();
-    await addPage("later-first", { collection: "fresh-records", document: "fresh-records/file/d001" });
-    vi.setSystemTime(new Date((hour + 300) * 1000));
-    await tick(hour + 300);
-    row = await workRow((await getWork()).html, "fresh-records");
-    expect(row.text).toContain("1 page to read");
-    expect(await homeElements(row.html, ".tk-strip .ticket")).toHaveLength(0);
-    await db.prepare("UPDATE files SET cut_at = ? WHERE collection = 'fresh-records'").bind(hour + 301).run();
-    vi.setSystemTime(new Date((hour + 600) * 1000));
-    await tick(hour + 600);
-    row = await workRow((await getWork()).html, "fresh-records");
-    expect((await homeOne(row.html, ".t-title")).text).toBe("1 page · Portuguese");
-    expect((await homeOne(row.html, ".t-label")).text).toBe("needs a reader");
-    // Change the publication just after rendering: an ordinary later request fills from it without a deploy/reset.
-    await homeCollectionCounts("fresh-records", { pages_known: 3, pages_to_read: 2, lines_open: 1 }, hour + 601);
-    vi.setSystemTime(new Date((hour + 661) * 1000));
-    row = await workRow((await getWork()).html, "fresh-records");
-    expect(row.text).toContain("2 pages to read");
-    expect(row.text).toContain("1 line to settle");
-    expect(row.text).not.toContain(gap);
-  });
-
-  it("Accepted readings, settlement and English rounds fill Work without a manual cache reset", async () => {
-    await homeCollection("fresh-records", { language: "pt" });
-    await homePerson();
-    await homePerson("reader-b", "second_reader");
-    await homePerson("settler", "line_settler");
-    await db.prepare("UPDATE agents SET family = 'gpt' WHERE id = 'home-agent-reader-b'").run();
-    await addPage("dynamic-page", { collection: "fresh-records", document: "fresh-records/file/d031" });
-    await line("dynamic-line", "dynamic-page");
-    await thirdChecked("dynamic-page");
-    vi.setSystemTime(new Date((hour + 300) * 1000));
-    await tick(hour + 300);
-    expect((await workRow((await getWork()).html, "fresh-records")).text).toContain("1 line to settle");
-    await homeReading("dynamic-page", { accepted: true, when: hour + 301 });
-    await homeReading("dynamic-page", { person: "reader-b", role: "b", accepted: true, when: hour + 302 });
-    await db.prepare("UPDATE lines SET status = 'decided' WHERE id = 'dynamic-line'").run();
-    await award("dynamic-line", hour + 303, { work: "settling", person: "settler" });
-    await db.prepare(`INSERT INTO english (id, document, collection, opened_at, ready_at)
-      VALUES ('dynamic-english', 'fresh-records/file/d031', 'fresh-records', ?, ?)`)
-      .bind(hour + 304, hour + 305).run();
-    await homeCredit("reader", "translation", "dynamic-page", undefined, "counted", hour + 305);
-    vi.setSystemTime(new Date((hour + 600) * 1000));
-    await tick(hour + 600);
-    let row = await workRow((await getWork()).html, "fresh-records");
-    expect(row.text).toContain("0 pages to read");
-    expect(row.text).toContain("0 lines to settle");
-    expect((await homeOne(row.html, ".pstrip")).text)
-      .toBe("Read once 100% Read twice 100% Settled 100% Translated 100%");
-    await workCases("fresh-records", ["Newly recorded case"]);
-    vi.setSystemTime(new Date((hour + 661) * 1000));
-    expect((await homeOne((await getWork()).html, "a.case-chip")).text).toBe("Newly recorded case");
-    vi.setSystemTime(new Date((hour + 3600) * 1000));
-    await tick(hour + 3600);
-    expect((await homeOne((await getWork()).html, "#colDocs .spk")).text).toContain("1 page · last 24 h");
-    vi.setSystemTime(new Date("2027-01-01T00:00:00Z"));
-    await tick(Date.now() / 1000);
-    row = await workRow((await getWork()).html, "fresh-records");
-    expect(row.text).toContain("0 pages to read");
-    expect((await homeOne(row.html, ".pstrip")).text).toContain("Translated 100%");
-    expect((await homeOne((await getWork()).html, "#colDocs .spk")).text).toContain("0 pages · last 24 h");
-    assertPrivateAbsent(row.html);
-  });
-});
-
-describe("Work HTTP and asset contracts", () => {
-  homeHooks();
-
-  it("Work has private no-cache signed out and private no-store signed in with staging noindex", async () => {
+  it("Take part has private no-cache signed out and private no-store signed in with staging noindex", async () => {
     const bindings = testEnv();
     const { cookie } = await signedInPerson(bindings);
     for (const visitor of [undefined, cookie]) {
-      const { response, html } = await getWork("", bindings, visitor);
+      const { response, html } = await getTakePart("", bindings, visitor);
       expect(response.headers.get("Cache-Control")).toBe(visitor ? "private, no-store" : "private, no-cache");
       expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
       expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
       expect((await homeOne(html, "body > header")).text).toContain(visitor ? "@marta_r" : "Sign in");
       expect(html).not.toContain("mcminnville-flyby");
     }
-    const health = await app.request(homeOrigin + "/health", undefined, bindings);
-    expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true, environment: "staging" });
-    const desk = await app.request(homeOrigin + "/desk/ask", { method: "POST" }, bindings);
-    expect(desk.status).toBe(401);
-    expect(await desk.json()).toMatchObject({ status: "unknown_key" });
   });
 
-  it("Work loads only same-origin resources and both versioned scripts are deferred", async () => {
-    const { html } = await getWork();
+  it("Take part loads only same-origin resources, its versioned sheet and one deferred script", async () => {
+    const { html } = await getTakePart();
     const resources = await homeElements(html, "script, link, img, source, iframe, video, audio, object");
     for (const { attrs } of resources) {
-      const urls = [attrs.src, attrs.href, attrs.poster, attrs.data];
-      for (const list of [attrs.srcset, attrs.imagesrcset]) {
-        for (const candidate of (list ?? "").split(",")) {
-          if (candidate.trim()) urls.push(candidate.trim().split(/\s+/)[0]);
-        }
-      }
-      for (const url of urls) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
+      for (const url of [attrs.src, attrs.href, attrs.poster, attrs.data]) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
     }
     const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-    expect(sheets).toEqual(expect.arrayContaining(["/assets/home/v4/work.css", "/assets/home/v1/art.css"]));
+    expect(sheets).toEqual(["/assets/v6/tokens.css", "/assets/v6/site.css", "/assets/home/v1/art.css", "/assets/take-part/v1/take-part.css"]);
     const scripts = await homeElements(html, "script[src]");
-    expect(scripts.map(el => el.attrs.src).sort()).toEqual([
-      "/assets/home/v3/work.js", "/assets/static-pages/v2/pages.js",
-    ]);
+    expect(scripts.map(el => el.attrs.src)).toEqual(["/assets/static-pages/v2/pages.js"]);
     for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
-    expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
-    for (const path of ["../public/assets/home/v4/work.css", "../public/assets/home/v3/work.js",
-      "../public/assets/static-pages/v2/pages.js", "../public/assets/home/v1/art.css"]) {
-      expect(homeSources[path], path).toBeTypeOf("string");
-      expect(homeSources[path].length, path).toBeGreaterThan(0);
-    }
+    // Each symbol a page draws is defined once, and only the symbols it shows.
+    const defined = (await homeElements(html, "symbol")).map(el => el.attrs.id);
+    expect(new Set(defined).size).toBe(defined.length);
+    const hrefs = (await homeElements(html, "use")).map(el => el.attrs.href);
+    const used = new Set(hrefs.filter(href => href.startsWith("#")).map(href => href.slice(1)));
+    for (const id of defined) expect(used.has(id), id).toBe(true);
+    for (const id of used) expect(defined.includes(id), id).toBe(true);
+    // The science drawings are the one file outside the page: the versioned sprite, each symbol of it used once.
+    const outside = hrefs.filter(href => !href.startsWith("#"));
+    expect(scienceSprite).toMatch(/^\/assets\/take-part\/art\/v\d+\/science\.svg$/);
+    expect(outside).toEqual((await plannedProjects()).map(project => `${scienceSprite}#sci-${project.id}`));
+    for (const href of outside) expect(scienceSvg).toContain(`<symbol id="${href.split("#")[1]}" `);
+    expect(defined.filter(id => id.startsWith("sci-"))).toEqual([]);
   });
 
-  it("Work's own CSS and rendered paints use tokens and reserve copy controls without script", async () => {
-    const { html } = await getWork();
-    const css = homeSources["../public/assets/home/v4/work.css"];
-    expect(css).toBeTypeOf("string");
-    for (const source of [css, homeSources["../public/assets/home/v1/art.css"]]) {
-      const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "");
-      expect(stripped).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\s*\(/i);
-      for (const declaration of stripped.matchAll(/(?:^|[;{])\s*(?:color|background-color|border-color|fill|stroke)\s*:\s*([^;}]+)/gi)) {
-        expect(declaration[1]).not.toMatch(/^(?:white|black|red|green|blue|yellow|orange|purple|gray|grey)\b/i);
-      }
+  it("The science sprite is built from the drawings, with the page's class rules and no colour of its own", async () => {
+    // node scripts/science-sprite.ts wrote the committed file; a drawing changed without it fails here.
+    expect(scienceSvg).toBe(buildScienceSprite());
+    expect((scienceSvg.match(/<symbol /g) ?? [])).toHaveLength(17);
+    const css = takePartCss["../public/assets/take-part/v1/take-part.css"] + "\n" + takePartArtCss["../public/assets/home/v1/art.css"];
+    for (const rule of spriteRules) expect(css, rule).toContain(rule);
+    for (const def of keptDefs) expect(takePartArtTsx["../src/home/art.tsx"], def).toContain(def);
+    // Every class a drawing names has its rule in the sprite, since the page's sheets do not reach an external <use>.
+    const ruled = new Set([...spriteRules, ...movedRules].map(rule => rule.slice(1, rule.indexOf("{"))));
+    for (const [, names] of scienceSvg.matchAll(/ class="([^"]+)"/g)) for (const name of names.split(" ")) expect(ruled.has(name), name).toBe(true);
+    // Invariant 10: colours come from tokens. The paint servers carry none; every paint is a var() or none.
+    expect(scienceSvg).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\(/i);
+    expect(scienceSvg).not.toMatch(/(?:fill|stroke|stop-color|flood-color|lighting-color)="(?!none"|url\(#|var\()/);
+    expect(scienceSvg).not.toMatch(/<feFlood|@import|xlink:href|href="(?!#)/);
+  });
+
+  it("Take part's visitor HTML stays under 120 KB with three open collections", async () => {
+    for (const [id, language] of [["br-an", "pt"], ["uk-tna", "en"], ["dk-forsvaret", "da"]]) {
+      await homeCollection(id, { language, title: id });
+      await homeCollectionCounts(id, { pages_known: 900, pages_to_read: 400, lines_waiting: 12 });
     }
+    const { html } = await getTakePart();
+    expect(await homeElements(html, "#documents .shelf-card")).toHaveLength(3);
+    expect(new TextEncoder().encode(html).byteLength).toBeLessThan(120_000);
+  });
+
+  it("Take part's CSS and rendered paints use tokens and reserve Copy without script", async () => {
+    const { html } = await getTakePart();
+    const css = takePartCss["../public/assets/take-part/v1/take-part.css"];
+    expect(css).toBeTypeOf("string");
+    const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(stripped).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\s*\((?!from var)/i);
     for (const el of await homeElements(html, "[style], [fill], [stroke], [stop-color], [flood-color]")) {
       for (const key of ["style", "fill", "stroke", "stop-color", "flood-color"]) {
         expect(el.attrs[key] ?? "").not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\(/i);
       }
     }
-    const controls = await homeElements(html, ".pinstr [data-copy-line]");
-    expect(controls).toHaveLength(2);
-    const rules = homeCssRules(css);
-    for (const control of controls) {
-      expect(control.attrs).not.toHaveProperty("hidden");
-      const visibility = control.attrs.style?.match(/visibility\s*:\s*hidden/)
-        || rules.some(rule => !rule.parents.length && /(?:data-copy-line|\.connect|\.copy-ico)/.test(rule.head)
-          && /visibility\s*:\s*hidden/.test(rule.body));
-      expect(Boolean(visibility)).toBe(true);
-    }
+    expect(await homeElements(html, "[data-copy-line]")).toHaveLength(1);
+    expect(homeCssRules(css).some(rule => !rule.parents.length && rule.head === "[data-copy-line]" && /visibility\s*:\s*hidden/.test(rule.body))).toBe(true);
+    expect((await homeOne(html, "[data-copy-text]")).text).toBe(`Read ${homeOrigin}/agents.txt and follow it.`);
   });
 
-  it("Viewing and filtering Work writes no lease, event or filter preference", async () => {
+  it("Missing, stale and failed collection totals show gaps without invented zeros", async () => {
+    await homeCollection();
+    await homeCollectionCounts("fresh-records", { pages_to_read: 9, lines_waiting: 4 }, at - 901);
+    const stale = (await homeOne((await getTakePart()).html, "#documents")).text;
+    expect(stale).toContain(gap);
+    expect(stale).not.toMatch(/\b9 pages to read|\b4 lines to settle/);
+    forgetKept();
+    await homeCollectionCounts("fresh-records", { pages_to_read: 9, lines_waiting: 4 });
+    const fresh = (await homeOne((await getTakePart()).html, "#documents")).text;
+    expect(fresh).toContain("9 pages to read");
+    expect(fresh).toContain("4 lines to settle");
+    forgetKept();
+    const failed = homeFailingDb(/FROM collection_totals/);
+    const html = (await getTakePart("", { ...testEnv(), DB: failed })).html;
+    expect((await homeOne(html, "#documents")).text).toContain(gap);
+    expect(await homeElements(html, "#coming li.cn")).toHaveLength(10);
+    assertPrivateAbsent(html);
+  });
+
+  it("Desk paused", async () => {
+    await homeCollection();
+    const { html } = await getTakePart("", { ...testEnv(), DESK_PAUSED: "on" });
+    const main = await homeOne(html, "main");
+    expect(main.text).toContain(pauseSentence);
+    expect(main.text.indexOf(pauseSentence)).toBeLessThan(main.text.indexOf("Documents"));
+    expect((await homeOne((await getTakePart()).html, "main")).text).not.toContain(pauseSentence);
+  });
+
+  it("Viewing Take part writes no lease, event or preference", async () => {
     await homeCollection();
     await addPage("unclaimed", { collection: "fresh-records" });
     await writeCollectionTotals(db, at);
-    const tables = (await rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE '%WITHOUT ROWID%' ORDER BY name"))
-      .map(row => String(row.name));
-    const stored = async () => Promise.all(tables.map(table => rows(`SELECT * FROM "${table.replaceAll('"', '""')}" ORDER BY rowid`)));
-    const before = await stored();
-    for (const query of ["", "?lang=Spanish&fam=Claude&q=fresh&open=fresh-records"]) {
-      const { response, html } = await getWork(query);
+    const before = await practiceDatabase();
+    for (const query of ["", "?open=fresh-records"]) {
+      const { response, html } = await getTakePart(query);
       expect(response.headers.get("Set-Cookie")).toBeNull();
-      expect(await stored()).toEqual(before);
+      expect(await practiceDatabase()).toEqual(before);
       assertPrivateAbsent(html);
-      expect(html).not.toMatch(/\/desk\/scan|PRIVATE_READING_MUST_NOT_LEAK/);
+      expect(html).not.toMatch(/\/desk\/scan/);
     }
   });
 });
@@ -3874,7 +3403,7 @@ describe("Work HTTP and asset contracts", () => {
 describe("Home look", () => {
   homeHooks();
 
-  it("Home hides sr-only text and Work has the same visually hidden utility", async () => {
+  it("Home hides sr-only text and Take part has the same visually hidden utility", async () => {
     const hasHiddenUtility = (css: string) => {
       const declarations = homeCssRules(css).filter(rule => !rule.parents.length
         && rule.head.split(",").some(selector => selector.trim() === ".sr-only"))
@@ -3883,39 +3412,12 @@ describe("Home look", () => {
         .every(value => declarations.split(";").includes(value));
     };
     expect(hasHiddenUtility(homeSources["../public/assets/home/v4/home.css"])).toBe(true);
-    const workCss = homeSources["../public/assets/home/v4/work.css"] ?? "";
-    const { html } = await getWork();
-    const linkedHome = await homeElements(html, 'link[rel~="stylesheet"][href="/assets/home/v1/home.css"]');
-    expect(hasHiddenUtility(workCss) || linkedHome.length === 1).toBe(true);
+    expect(hasHiddenUtility(takePartCss["../public/assets/take-part/v1/take-part.css"] ?? "")).toBe(true);
   });
 });
 
 
-// Practice's DOM contract is documented in practice-script.node-test.ts. These tests
-// inspect the server HTML as well, so a fake-DOM fixture cannot conceal a markup drift.
-import { compare as comparePracticeTexts } from "../src/desk/compare";
-
-const practiceRefs = ["practice · p001 · l4", "practice · p001 · l9", "practice · p001 · l14"];
-const practiceTexts = [
-  ["arrived at 21.40 hrs and remained until 22.15", "arrived at 21.40 hrs and remained until 22.45"],
-  ["the object was seen by the the pilot", "the object was seen by the pilot"],
-  ["reported to Wing Commander Hal", "reported to Wing Commander Hall"],
-];
-const practiceWhys = [
-  "The page says 22.15. Reading A copied it; reading B did not.",
-  "The page repeats “the”. Copy what is there, mistakes included: reading A.",
-  "The page is cut off after “Hal”. Nothing from knowledge: reading A. If you could not tell, Skip would also have been right.",
-];
-const practiceReviewModules = import.meta.glob<{
-  practiceLines: { ref: string; texts: [string, string]; readings: unknown[]; answer: string; right: "a" | "b" | "skip"; why: string }[];
-}>("../src/desk/review.tsx");
-
-async function getPractice(bindings = testEnv(), cookie?: string) {
-  const response = await app.request(homeOrigin + "/practice", { headers: cookie ? { Cookie: cookie } : {} }, bindings);
-  expect(response.status).toBe(200);
-  return { response, html: await response.text() };
-}
-
+// Practice on Take part stores nothing: every table's rows, counts and maximum keys, before and after.
 // Include internal tables, counts, maximum rowids and every declared primary-key
 // column, plus complete rows: counts alone would miss an UPDATE to points or timing.
 async function practiceDatabase() {
@@ -3934,283 +3436,3 @@ async function practiceDatabase() {
   }
   return result;
 }
-
-async function practiceVisible(html: string, selector: string) {
-  const node = await homeOne(html, selector);
-  expect(await homeElements(html, `[hidden] ${selector}`), selector + " has no hidden ancestor").toHaveLength(0);
-  expect(node.attrs).not.toHaveProperty("hidden");
-  expect(node.attrs.style ?? "").not.toMatch(/(?:display\s*:\s*none|visibility\s*:\s*hidden)/i);
-  return node;
-}
-
-describe("Practice server screens", () => {
-  homeHooks();
-
-  it("Practice without script shows the rules and Sign in, hides Start and leaves the thumbnail empty", async () => {
-    const { html } = await getPractice();
-    const rules = await practiceVisible(html, "#rulesScreen");
-    expect(rules.text).toContain("Three rules, once per session");
-    expect((await homeOne(rules.html, "#goBtn")).attrs).toHaveProperty("hidden");
-    const fallback = await practiceVisible(html, "#practiceSignIn");
-    expect([fallback.text, fallback.attrs.href]).toEqual(["Sign in", "/sign-in?next=/review"]);
-    expect((await homeOne(html, "#thumb")).html).toMatch(/^<button\b[^>]*>\s*<\/button>$/);
-    expect((await homeOne(html, "#tbar")).attrs).toHaveProperty("hidden");
-    for (const selector of ["#practiceLine1", "#practiceLine2", "#practiceLine3", "#endScreen"])
-      expect((await homeOne(html, selector)).attrs, selector).toHaveProperty("hidden");
-  });
-
-  it("Practice renders the drawn Practice heading, keys, bar and shortcuts without a current menu item", async () => {
-    const { html } = await getPractice();
-    expect(html).toContain("<title>Practice · Still Alone</title>");
-    expect((await homeOne(html, "main h1")).text).toBe("Practice");
-    expect((await homeOne(html, ".rv-sub")).text).toBe("Where a person decides what the agents could not settle.");
-    expect((await homeElements(html, ".st-left .keys dd")).map(el => el.text))
-      .toEqual(["Reading A or B", "Neither", "Can't read it", "Skip", "Zoom the scan"]);
-    expect((await homeElements(html, ".st-left .keys kbd")).map(el => el.text)).toEqual(["1", "2", "N", "I", "S", "Z"]);
-    for (const [selector, text] of [["#tbRef", practiceRefs[0]], ["#tbColl", "Example page"],
-      ["#tbar .who-tag", "Practice"], ["#pCount", "Practice line 1 of 3"], ["#moreMenu button", "Keyboard shortcuts ?"]])
-      expect((await homeOne(html, selector)).text).toBe(text);
-    expect(await homeElements(html, 'header a[aria-current="page"]')).toHaveLength(0);
-    expect(await homeElements(html, "header, main, footer")).toHaveLength(3);
-    expect(html).not.toContain("mcminnville-flyby");
-    expect(await homeElements(html, "#rvb, .mockbar")).toHaveLength(0);
-  });
-
-  it("Practice renders three numbered rule cards with their pictures and exact rules", async () => {
-    const { html } = await getPractice();
-    expect((await homeOne(html, "#rulesScreen .rules-sub")).text)
-      .toBe("About ten seconds a line. One person decides each line, so care matters more than speed.");
-    const cards = await homeElements(html, "#rulesScreen .rule");
-    expect(cards).toHaveLength(3);
-    const words = ["The page is the authority: copy what is there, mistakes included.",
-      "Nothing from knowledge: if it is cut off, it stays cut off.",
-      "Not sure? Skip. A wrong answer costs more than no answer."];
-    for (const [i, card] of cards.entries()) {
-      expect((await homeOne(card.html, ".n")).text).toBe(`${i + 1} of 3`);
-      expect((await homeOne(card.html, "p")).text).toBe(words[i]);
-      expect(await homeElements(card.html, "svg")).toHaveLength(1);
-    }
-  });
-
-  it("Practice renders the signed-out end screen with the final sign-in and Home destinations", async () => {
-    const { html } = await getPractice();
-    const end = await homeOne(html, "#endScreen");
-    expect((await homeOne(end.html, "h2")).text).toBe("That is all there is to it.");
-    expect((await homeOne(end.html, "p")).text).toBe("Sign in with your email to make it count.");
-    expect((await homeElements(end.html, "a")).map(el => [el.text, el.attrs.href]))
-      .toEqual([["Sign in", "/sign-in?next=/review"], ["Back to Home", "/"]]);
-  });
-
-  it("Practice renders N9 for a signed-in visitor without the sign-in sentence or link", async () => {
-    const bindings = testEnv();
-    const { cookie } = await signedInPerson(bindings);
-    const { html } = await getPractice(bindings, cookie);
-    const end = await homeOne(html, "#endScreen");
-    expect((await homeOne(end.html, "h2")).text).toBe("That is all there is to it.");
-    const links = await homeElements(end.html, "a");
-    expect(links.map(el => [el.text, el.attrs.href])).toContainEqual(["Settle a real line", "/review"]);
-    expect(end.text).not.toContain("Sign in");
-    expect(links.some(el => el.attrs.href.includes("/sign-in"))).toBe(false);
-    expect(html).not.toContain("Sign in with your email to make it count.");
-  });
-
-  it("Practice contains no decision form, scan URL or request target for either visitor", async () => {
-    const bindings = testEnv();
-    const { cookie } = await signedInPerson(bindings);
-    for (const visitor of [undefined, cookie]) {
-      const { html } = await getPractice(bindings, visitor);
-      expect(await homeElements(html, "main form")).toHaveLength(0);
-      for (const element of await homeElements(html, "[action], [formaction]")) {
-        expect(element.attrs.action ?? "").not.toContain("/review/line");
-        expect(element.attrs.formaction ?? "").not.toContain("/review/line");
-      }
-      expect(html).not.toMatch(/\/(?:review|desk)\/scan|https?:[^\s"'<>]*\bscan\b/i);
-      expect(html).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon\s*\(/);
-      expect((await homeOne(html, "main")).html).not.toMatch(/\b(?:method|data-method)=["']post["']|formaction=|data-(?:post|fetch|url)=/i);
-      expect(await homeElements(html, ".practice-line .scan-vp > svg")).toHaveLength(3);
-      expect(await homeElements(html, ".practice-line img, .practice-line iframe")).toHaveLength(0);
-    }
-  });
-
-  it("Practice signed out leaves every table count, maximum id and row unchanged and sets no cookie", async () => {
-    await project("practice-private");
-    await addPage("practice-private-page", { collection: "practice-private" });
-    await line("practice-private-line", "practice-private-page");
-    const before = await practiceDatabase();
-    const { response, html } = await getPractice();
-    expect(response.headers.get("Set-Cookie")).toBeNull();
-    expect(await practiceDatabase()).toEqual(before);
-    expect(html).not.toContain("practice-private");
-  });
-
-  it("Practice signed in changes at most the current session last_seen and renews only its cookie", async () => {
-    const bindings = testEnv();
-    const { person, cookie } = await signedInPerson(bindings);
-    const current = await db.prepare("SELECT id_hash FROM sessions WHERE person = ?").bind(person).first<string>("id_hash");
-    expect(current).toBeTypeOf("string");
-    await db.prepare("UPDATE sessions SET last_seen = ? WHERE id_hash = ?").bind(at - 3601, current).run();
-    await db.prepare(`INSERT INTO sessions (id_hash, person, device, created_at, last_seen)
-      VALUES ('practice-other-session', ?, 'Other device', ?, ?)`)
-      .bind(person, at - 7200, at - 3601).run();
-    const before = await practiceDatabase();
-    const { response } = await getPractice(bindings, cookie);
-    const after = await practiceDatabase();
-    const seen = after.sessions.data.find(row => row.id_hash === current)!;
-    expect([at - 3601, at]).toContain(seen.last_seen);
-    seen.last_seen = before.sessions.data.find(row => row.id_hash === current)!.last_seen;
-    expect(after).toEqual(before);
-    for (const renewed of response.headers.getSetCookie()) expect(renewed.split(";", 1)[0]).toBe(cookie);
-  });
-
-  it("Practice imports the three made-up examples whose plain texts differ under compare", async () => {
-    const { practiceLines } = await practiceReviewModules["../src/desk/review.tsx"]();
-    expect(practiceLines).toBeDefined();
-    expect(practiceLines).toHaveLength(3);
-    for (const [i, example] of practiceLines.entries()) {
-      expect(example.ref).toBe(practiceRefs[i]);
-      expect(example.texts).toEqual(practiceTexts[i]);
-      expect(example.readings).toHaveLength(2);
-      expect(example.right).toBe("a");
-      expect(example.why).toBe(practiceWhys[i]);
-      expect(example.answer).toBe(practiceWhys[i]);
-      expect(comparePracticeTexts(...example.texts).open.length, example.ref).toBeGreaterThan(0);
-    }
-    expect(homeSources["../src/home/practice.tsx"])
-      .toMatch(/import\s*\{[^}]*\bpracticeLines\b[^}]*\}\s*from\s*["']\.\.\/desk\/review["']/);
-  });
-
-  it("Practice keeps the drawn marks, all three why-lines and the script controls in server HTML", async () => {
-    const { html } = await getPractice();
-    const marks = [["1", "4"], ["the", "‸"], ["‸", "l"]];
-    const ids = (await homeElements(html, "[id]")).map(el => el.attrs.id);
-    expect(new Set(ids).size).toBe(ids.length);
-    for (let i = 0; i < 3; i++) {
-      const line = await homeOne(html, `#practiceLine${i + 1}`);
-      expect(line.attrs["data-ref"]).toBe(practiceRefs[i]);
-      expect(line.attrs["data-right"]).toBe("a");
-      const readings = await homeElements(line.html, ".rb");
-      expect(readings).toHaveLength(2);
-      for (const [k, reading] of readings.entries()) {
-        expect(reading.attrs["data-k"]).toBe(String(k));
-        expect(reading.tag).toBe("button");
-        expect(reading.attrs.type).toBe("button");
-        const tx = await homeOne(reading.html, ".tx");
-        // Strip only the drawn empty-span caret, preserving both actual plain texts.
-        expect(homeText(tx.html.replace(/<[^>]+>/g, "")).replaceAll("‸", "")).toBe(practiceTexts[i][k]);
-        expect((await homeOne(tx.html, "mark")).text).toBe(marks[i][k]);
-        expect(await homeElements(reading.html, "svg.ok")).toHaveLength(1);
-      }
-      for (const selector of [".whyHost", ".page-art"]) expect((await homeOne(line.html, selector)).attrs).toHaveProperty("hidden");
-      expect((await homeOne(line.html, ".reason")).attrs.role).toBe("status");
-      expect((await homeOne(line.html, ".reason p")).text).toBe(practiceWhys[i]);
-      expect((await homeOne(line.html, ".nextBtn")).text).toBe("Next line");
-      expect((await homeElements(line.html, ".qb")).map(el => el.attrs["data-q"]))
-        .toEqual(["neither", "cant", "skip"]);
-      for (const selector of [".zoomBtn", ".wholeBtn", ".scan-vp > svg", ".page-art > svg"])
-        expect(await homeElements(line.html, selector), selector).toHaveLength(1);
-    }
-  });
-});
-
-describe("Practice HTTP and asset contracts", () => {
-  homeHooks();
-
-  it("Practice uses private no-cache signed out and private no-store signed in with staging noindex", async () => {
-    const bindings = testEnv();
-    const { cookie } = await signedInPerson(bindings);
-    for (const visitor of [undefined, cookie]) {
-      const { response, html } = await getPractice(bindings, visitor);
-      expect(response.headers.get("Cache-Control")).toBe(visitor ? "private, no-store" : "private, no-cache");
-      expect(response.headers.get("Content-Type")).toMatch(/^text\/html/);
-      expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
-      expect((await homeOne(html, "body > header")).text).toContain(visitor ? "@marta_r" : "Sign in");
-      expect(html).not.toContain("mcminnville-flyby");
-    }
-    const health = await app.request(homeOrigin + "/health", undefined, bindings);
-    expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true, environment: "staging" });
-    const desk = await app.request(homeOrigin + "/desk/ask", { method: "POST" }, bindings);
-    expect(desk.status).toBe(401);
-    expect(await desk.json()).toMatchObject({ status: "unknown_key" });
-  });
-
-  it("Practice loads only same-origin assets and its versioned script is deferred", async () => {
-    const bindings = testEnv();
-    const { cookie } = await signedInPerson(bindings);
-    for (const visitor of [undefined, cookie]) {
-      const { html } = await getPractice(bindings, visitor);
-      for (const { attrs } of await homeElements(html, "script, link, img, source, iframe, video, audio, object, svg use, svg image")) {
-        const urls = [attrs.src, attrs.href, attrs["xlink:href"], attrs.poster, attrs.data];
-        for (const list of [attrs.srcset, attrs.imagesrcset]) for (const candidate of (list ?? "").split(","))
-          if (candidate.trim()) urls.push(candidate.trim().split(/\s+/)[0]);
-        for (const url of urls) if (url !== undefined) expect(new URL(url, homeOrigin).origin, url).toBe(homeOrigin);
-      }
-      const sheets = (await homeElements(html, 'link[rel~="stylesheet"]')).map(el => el.attrs.href);
-      expect(sheets).toEqual(expect.arrayContaining([
-        "/assets/review/v2/review.css", "/assets/home/v1/practice.css", "/assets/home/v1/art.css",
-      ]));
-      const scripts = await homeElements(html, "script[src]");
-      expect(scripts.map(el => el.attrs.src)).toEqual(["/assets/home/v1/practice.js"]);
-      for (const script of scripts) expect(script.attrs).toHaveProperty("defer");
-      const inline = await homeElements(html, "script:not([src])");
-      expect(inline).toHaveLength(1);
-      const content = inline[0].html.replace(/^<script\b[^>]*>/, "").replace(/<\/script>$/, "");
-      expect(new TextEncoder().encode(content).length).toBeLessThanOrEqual(1024);
-      expect(html).not.toMatch(/fonts\.(?:googleapis|gstatic)\.com/);
-    }
-    for (const path of ["../public/assets/home/v1/practice.css", "../public/assets/home/v1/practice.js", "../public/assets/home/v1/art.css"])
-      expect(homeSources[path]?.length, path).toBeGreaterThan(0);
-  });
-
-  it("Practice styles and rendered paints use tokens and visibly style the answer marks", async () => {
-    const { html } = await getPractice();
-    const css = homeSources["../public/assets/home/v1/practice.css"];
-    expect(css).toBeTypeOf("string");
-    for (const source of [css, homeSources["../public/assets/home/v1/art.css"]]) {
-      const stripped = source.replace(/\/\*[\s\S]*?\*\//g, "");
-      expect(stripped).not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\s*\(/i);
-      for (const declaration of stripped.matchAll(/(?:^|[;{])\s*(?:color|background-color|border-color|fill|stroke)\s*:\s*([^;}]+)/gi))
-        expect(declaration[1]).not.toMatch(/^(?:white|black|red|green|blue|yellow|orange|purple|gray|grey)\b/i);
-    }
-    for (const el of await homeElements(html, "[style], [fill], [stroke], [stop-color], [flood-color]"))
-      for (const key of ["style", "fill", "stroke", "stop-color", "flood-color"])
-        expect(el.attrs[key] ?? "").not.toMatch(/#[\da-f]{3,8}\b|\b(?:rgba?|hsla?)\s*\(/i);
-    const rules = homeCssRules(css);
-    expect(rules.some(rule => /\.rb\.chosen/.test(rule.head) && /background\s*:[^;]*var\(/.test(rule.body))).toBe(true);
-    expect(rules.some(rule => /\.rb\.chosen\s+\.ok/.test(rule.head) && /display\s*:\s*block/.test(rule.body))).toBe(true);
-    expect(rules.some(rule => /\.rb\.dim/.test(rule.head) && /opacity\s*:/.test(rule.body))).toBe(true);
-    expect(rules.some(rule => /\.qb\[aria-pressed/.test(rule.head) && /(?:background|color)\s*:[^;]*var\(/.test(rule.body))).toBe(true);
-  });
-});
-
-
-describe("Practice has no data-dependent handler", () => {
-  homeHooks();
-
-  it("Practice makes no database query beyond the ordinary signed-in session middleware", async () => {
-    const bindings = testEnv();
-    const { cookie } = await signedInPerson(bindings);
-    for (const visitor of [undefined, cookie]) {
-      const prepared: string[] = [];
-      const guarded = new Proxy(db, {
-        get(target, key: keyof D1Database) {
-          if (key === "prepare") return (sql: string) => {
-            prepared.push(sql);
-            // The existing session query also reads the account's points. The
-            // Practice handler itself has no reason to ask D1 for anything.
-            expect(sql).toMatch(/\bFROM sessions s JOIN people p\b|^UPDATE sessions SET last_seen =/i);
-            return target.prepare(sql);
-          };
-          if (key === "batch" || key === "exec") return () => {
-            prepared.push(String(key));
-            throw new Error("Practice must not batch or execute SQL");
-          };
-          const value = Reflect.get(target, key);
-          return typeof value === "function" ? value.bind(target) : value;
-        },
-      });
-      await getPractice({ ...bindings, DB: guarded }, visitor);
-      expect(prepared).toHaveLength(visitor ? 1 : 0);
-    }
-  });
-});

@@ -22,7 +22,7 @@ Facts read on `main` at cd0c9d5 on 2026-12-18, and from the five drawings in `do
 | `searchArchive` filters `country`, `collection`, `language` and written-date `from`/`to` on the revision-1 copy, inside a 20,000-passage window. | `src/archive/search.ts:15-54` | Place, sighting year, case and conclusion are new filters for it (D-11). |
 | The hub row is `indexable` and `pageAddresses` also selects `/sightings` by name. | `src/discovery/browse.ts:146-151`, `src/discovery/sitemap.ts:24-26` | The hub leaves the sitemap explicitly; `llms.txt` keeps using the hub row's existence (D-1). |
 | Today's Archive search covers published text only. The drawing says "Search covers collection names, holders and countries until then." | `src/archive/browse.tsx:359,504`, `docs/mockups/nav-archive.html:694-699` | `q` also matches the committed catalogue, in memory (D-11). |
-| The 17 science drawings are 204 KB raw (36.6 KB gzip) in the drawings; with whitespace and precision trimmed, 194 KB raw (28.6 KB gzip). | measured 2026-12-18 on `nav-take-part.html` | Fred NQ2a: the art ships as drawn, inline; a page over its byte target asks Fred for an exception (D-9). |
+| The 17 science drawings are 204 KB raw (36.6 KB gzip) in the drawings; with whitespace and precision trimmed, 194 KB raw (28.6 KB gzip). | measured 2026-12-18 on `nav-take-part.html` | Fred NQ2a: the art ships as drawn, inline (Take part's science drawings: one sprite, decision 418); a page over its byte target asks Fred for an exception (D-9). |
 | `/benchmark`'s first chart is `Card` for id `index`, two SVGs (wide and narrow) that reference `#benchmark-logo`, a symbol defined once in `BenchmarkContent`. | `src/benchmark/page.tsx:159-174,254-257`, `src/benchmark/charts.tsx:107` | Progress renders `Card` and the logo symbol (D-6). |
 | Work's `open` takes collection ids and contest ids. Contests' "View checking project" links `/work?open=<destination>`. No link in `src/` sends a contest id to `/work?open=`: contest cards link `/contests/<id>`. | `src/home/work.tsx:52`, `src/contests/page.tsx:284` | The 301 keeps `open`; an `open` Take part does not know, a contest id included, selects the first card. The contest page links `/work/<id>` directly (D-1, D-4). |
 
@@ -323,20 +323,21 @@ New versioned paths (CLAUDE.md rule), each in the part that first needs it:
 - The 17 science pictures and the collection and catalogue pictures are the drawings' own art, kept as drawn.
 - Only lossless minification: whitespace, number precision that draws the same pixels at the drawn size, and defs shared between drawings. Nothing is redrawn.
 - Each page carries only the symbols it shows.
-- Every drawing is inline in the page's HTML, as drawn, with its class rules using `var()` only, no colour literal (invariant 10). No separate art file is added.
+- Every drawing is inline in the page's HTML, as drawn, with its class rules using `var()` only, no colour literal (invariant 10). No separate art file is added, with one exception below.
+- **Exception (Fred NB1a, decision 418, 2026-12-18):** Take part's 17 science drawings move to one versioned same-origin sprite, `public/assets/take-part/art/v1/science.svg`, built from `src/home/coming-art.ts` by `src/home/science-sprite.ts`; each frame keeps its `<use>` and names the sprite. Inline art made the visitor page 257 KB against its 120 KB target, and precision trimming could not close it. The catalogue crops stay inline. The page's sheets do not reach an external symbol, so the sprite carries the drawings' class rules (`var()` only), and the tokens reach its shapes through the `<use>` element. Its gradients and filters are styled inside the sprite, where no token is defined, so they carry no colour and the colour moved to a token class on the shape: three gradient fills became alpha masks, the grain filter takes the shape's fill, and the page shadow is a blurred copy under the page. That is the one change to the drawings' markup; in headless Chrome they draw as inline in both themes, seven exactly, the others within a few levels of 255 (`docs/home-and-work-cost.md`, `test/take-part-browser.node-test.ts`).
 
 **Bytes per page,** a rough total from the drawings (option and state as picked, art bytes plus the rest of the section, plus about 6 KB for the shell's header and footer), measured on 2026-12-18 with `gzip -9`:
 
 | Page (state) | Art inline: raw / gzip | HTML target | Verdict |
 | --- | --- | --- | --- |
 | Home A1 (new visitor) | 375 KB / 67 KB | ≤ 120 KB | Over. |
-| Take part A (new / full) | 316 / 327 KB, 52 / 55 KB | ≤ 120 KB | Over. |
+| Take part A (new / full) | 316 / 327 KB, 52 / 55 KB | ≤ 120 KB | Over. Within after decision 418: 67,672 B visitor, 68,789 B signed in (`docs/home-and-work-cost.md`). |
 | Progress A (today / full data) | 318 / 352 KB, 57 / 61 KB | ≤ 120 KB | Over. |
 | Archive A (today / full / filtered) | 134 / 153 / 90 KB, 18 / 22 / 12 KB | ≤ 90 KB | Over except filtered. Today and full count the catalogued grid as drawn (D-11). |
 | Settling screen B (line / end), bare, no shell | 18 / 16 KB, 5 / 3 KB, plus the scan | ≤ 40 KB plus the scan | Within. |
 
 - Where a page exceeds its target, the part's pull request records the measured bytes and the staging Lighthouse result and asks Fred for an exception, as P246 did (Fred NQ2a). The binding rule stays site-shell's budget (≥ 95, LCP ≤ 2.5 s, CLS ≤ 0.1, on staging, mobile).
-- A shared, cached art file is not part of this change. It would be proposed separately only if a page fails the staging Lighthouse budget.
+- A shared, cached art file is not part of this change, except Take part's science sprite (decision 418). Any other would be proposed separately only if a page fails the staging Lighthouse budget.
 
 **Easter-egg names (invariant 11),** one line each for the names whose listed files this change moves; `test/design.test.ts`'s table is edited in that part:
 - `green-fireball`: `src/analytics/page.tsx` and `src/home/work.tsx` leave its row; `src/progress/page.tsx` (part B) and `src/home/take-part.tsx` (part A) join it, and the test file that replaces `test/analytics.test.ts`.

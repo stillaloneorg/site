@@ -4,7 +4,6 @@ import { siteOrigin } from "./site";
 type IndexingRule = { path: string; below?: boolean; indexing: "index" | "noindex" };
 
 export const indexingRules: readonly IndexingRule[] = [
-  { path: "/practice", indexing: "noindex" },
   { path: "/review", below: true, indexing: "noindex" },
   { path: "/analytics", indexing: "noindex" },
   { path: "/status", indexing: "noindex" },

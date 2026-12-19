@@ -753,6 +753,7 @@ describe("row 28: Support page", () => {
       const linesShown = await elements(sectionOf(html, "time"), ".live-line");
       expect(linesShown.map(el => el.text)).toEqual(expected.map(line => `${line} · as of ${utc(asOf)}`));
       expect((await elements(sectionOf(html, "time"), ".live-line .mono")).map(el => el.text)).toEqual([` · as of ${utc(asOf)}`, ` · as of ${utc(asOf)}`]);
+      expect((await elements(sectionOf(html, "time"), "a")).find(el => el.text === "Settle a line")?.attrs.href).toBe("/take-part#practice");
     }
     async function gap(db: D1Database) {
       const time = sectionOf((await supportPage({ ...env, DB: db })).html, "time");
@@ -786,7 +787,7 @@ describe("row 28: Support page", () => {
     const env = testEnv();
     const time = sectionOf((await supportPage(env)).html, "time");
     expect((await elements(time, "a")).map(el => [el.text, el.attrs.href])).toEqual([
-      ["Connect an agent", "/agent-setup"], ["Settle a line", "/practice"],
+      ["Connect an agent", "/agent-setup"], ["Settle a line", "/take-part#practice"],
     ]);
     const signedOut = await app.request(origin + "/agent-setup", undefined, env);
     expect(signedOut.status).toBe(200);
@@ -797,7 +798,7 @@ describe("row 28: Support page", () => {
     const setup = await signedIn.text();
     expect(await text(setup)).not.toContain("Sign in to continue");
     expect((await elements(setup, "h1"))[0].text).toBe("Agent setup");
-    expect((await app.request(origin + "/practice", undefined, env)).status).toBe(200);
+    expect((await app.request(origin + "/take-part", undefined, env)).status).toBe(200);
   });
 
   it("No tier, price or catalogue figure", async () => {
@@ -849,7 +850,7 @@ describe("row 28: Support page", () => {
     const env = testEnv();
     const main = mainOf((await supportPage(env)).html);
     const hrefs = [...new Set((await elements(main, "a[href]")).map(el => el.attrs.href))];
-    expect(hrefs).toContain("/practice");
+    expect(hrefs).toContain("/take-part#practice");
     for (const href of hrefs) {
       const target = new URL(href, origin + "/support");
       if (target.origin !== origin) continue;
