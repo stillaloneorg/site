@@ -1,3 +1,4 @@
+import { copyFilters } from "../discovery/membership";
 import { readDescription, type DescriptionRow } from "./descriptions";
 import { parseEnglish, parseOriginal } from "./text";
 
@@ -15,24 +16,12 @@ export function searchWords(words: string): string {
 // with a filter that matches nothing reads about 60,000 rows at 128,733 pages, not millions (docs/archive-pages-cost.md).
 export const searchWindow = 20_000;
 
-export async function searchArchive(db: D1Database, url: URL) {
+export async function searchArchive(db: D1Database, url: URL, namedCase?: string) {
   const expression = searchWords(url.searchParams.get("q") ?? "");
   let hits: Hit[] = [], failed = false, full = false;
   const metadata = new Map<string, CopyRow>();
   if (expression) {
-    const filters: string[] = [], bindings: (string | number)[] = [expression];
-    const next = () => "?" + (bindings.length + 1);
-    for (const field of ["country", "collection", "language"] as const) {
-      const value = url.searchParams.get(field);
-      if (value) { filters.push(`c.${field} = ${next()}`); bindings.push(value); }
-    }
-    if (url.searchParams.get("english") === "1") filters.push("c.english = 1");
-    for (const [parameter, comparison] of [["from", ">="], ["to", "<="]] as const) {
-      const year = url.searchParams.get(parameter);
-      if (year && /^\d{4}$/.test(year)) {
-        filters.push(`substr(c.date, 1, 4) ${comparison} ${next()}`); bindings.push(year);
-      }
-    }
+    const { where, bindings } = copyFilters(url.searchParams, namedCase);
     try {
       const result = await db.prepare(`SELECT p.rowid, p.document, p.line, p.lang,
         snippet(passages, 0, char(57344), char(57345), '…', 12) AS s
@@ -41,8 +30,8 @@ export async function searchArchive(db: D1Database, url: URL) {
           ORDER BY rowid DESC LIMIT ${searchWindow})), 0)
         AND NOT EXISTS (SELECT 1 FROM units h WHERE h.document = p.document AND h.text_use = 'held')
         AND EXISTS (SELECT 1 FROM projects p WHERE p.id = c.collection AND p.kind = 'collection' AND p.state IN ('open', 'paused'))
-        ${filters.length ? "AND " + filters.join(" AND ") : ""} ORDER BY p.rowid DESC LIMIT 2000`)
-        .bind(...bindings).all<Hit>();
+        ${where} ORDER BY p.rowid DESC LIMIT 2000`)
+        .bind(expression, ...bindings).all<Hit>();
       hits = result.results;
       // Under 2,000 hits the filters may have left out older matches, so say when the window was full.
       if (hits.length < 2000) full = (await db.prepare(`SELECT count(*) AS n FROM (SELECT rowid FROM passages
