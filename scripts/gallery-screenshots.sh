@@ -110,17 +110,17 @@ if (id && secret) {
 }
 const paths = [
   ["home", "/"],
+  ["archive", "/archive"],
   ["take-part", "/take-part"],
+  ["progress", "/progress"],
+  ["review", "/review"],
   ["gallery", "/_gallery"],
   ["roadmap", "/roadmap"],
   ["support", "/support"],
   ["docs", "/docs"],
   ["about", "/about"],
-  ["rankings", "/rankings"],
   ["terms", "/terms"],
   ["status", "/status"],
-  ["analytics", "/analytics"],
-  ["analytics-work", "/analytics?view=work"],
   ["missing", "/no-such-page"],
 ];
 for (const width of [1440, 1024, 390]) {
