@@ -151,9 +151,11 @@ Raw bytes against the targets of the design's "Performance budget" [measured: `w
 
 Home's visitor HTML measured 104,793 B with the ticket, card, door and solar comparison drawings in one cached file (decision 424). The part A measurements above used the earlier Take part and shell stylesheets. Current files [measured with `wc -c` and `gzip -9` on standard input] are below.
 
+Home on production's preview host, Lighthouse 13.7 mobile, 19/12, before `home/v6`: 73, TBT 860 ms, LCP 2.2 s, CLS 0, Style & Layout 1,934 ms of main thread. The staging run after `home/v6` is in its pull request.
+
 | File under `public/assets/` | Raw | gzip -9 |
 | --- | ---: | ---: |
-| `home/v5/home.css` | 32,484 B | 7,291 B |
+| `home/v6/home.css` (`content-visibility: auto` on every drawing box below the first screen; `v5` stays for cached pages) | 32,535 B | 7,306 B |
 | `home/v5/pictures.svg` | 71,655 B | 11,939 B |
 | `home/v5/compare.js` | 211 B | 167 B |
 | `take-part/v2/take-part.css` | 23,658 B | 5,553 B |
