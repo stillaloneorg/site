@@ -365,9 +365,12 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
   // platform: measured 2026-12-19 on macOS and Linux arm64 at most 19 levels on 0.90%, on Linux x86 (CI) at most 20
   // levels (Apollo, 1440 px, dark) on 1.07% (Ships, 390 px, dark, 223 of 20910 pixels). Their allowance keeps a few
   // levels and about twice that share as headroom; the check after the loop shows it still tells drawings apart.
+  // An exact drawing is the same shapes in the same colours, yet Chrome on CI's Linux once moved one channel of one
+  // pixel by 1 level (orbit, 1440 px, light, 1 of 26358 pixels), an anti-aliasing difference between two draws, not a
+  // drawing change. Exact drawings allow at most 2 levels on at most 0.1% of pixels; the mask and paper rules are unchanged.
   const kind = (id: string) => /url\(#art-def-pageShadow\)/.test(scienceArt[id].body) ? "paper"
     : /url\(#art-def-(?:corona|plateVig|paperVig|grain)\)/.test(scienceArt[id].body) ? "mask" : "exact";
-  const allowance = { exact: { max: 0, over: 0 }, mask: { max: 6, over: 0 }, paper: { max: 24, over: 0.02 } } as const;
+  const allowance = { exact: { max: 2, over: 0, changed: 0.001 }, mask: { max: 6, over: 0, changed: 1 }, paper: { max: 24, over: 0.02, changed: 1 } } as const;
   assert.deepEqual(ids.filter(id => kind(id) === "paper"), ["ships", "apollo"]);
   const shots = process.env.TAKE_PART_SHOTS;
   if (shots) mkdirSync(shots, { recursive: true });
@@ -410,7 +413,8 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
         const { max, changed, over, pixels } = compare(png(sprite[i].toString("base64")), png(original[i].toString("base64")));
         const where = `${id} at ${width} px, ${theme}: a channel moved by ${max} on ${changed} of ${pixels} pixels (${over} by more than 6)`;
         if (process.env.TAKE_PART_SHOTS) console.log(where);
-        assert.ok(max <= allowance[kind(id)].max && over <= pixels * allowance[kind(id)].over, where);
+        const rule = allowance[kind(id)];
+        assert.ok(max <= rule.max && over <= pixels * rule.over && changed <= pixels * rule.changed, where);
         if (shots) {
           writeFileSync(join(shots, `${width}-${theme}-${id}-sprite.png`), sprite[i]);
           writeFileSync(join(shots, `${width}-${theme}-${id}-inline.png`), original[i]);
