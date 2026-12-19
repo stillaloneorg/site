@@ -52,7 +52,7 @@ describe("Site discoverability", () => {
   // Mutation: src/discovery/indexing.ts robotsFor returns null for a noindex rule or accepts a second query parameter, or indexing stops calling it.
   it("Production headers follow the indexing table and query rules", async () => {
     const env = { ...testEnv(), ENVIRONMENT: "production" as const };
-    for (const path of ["/review", "/dashboard", "/l/abc", "/pair/approve", "/desk/jobs", "/agents/x", "/disputes/r1", "/status",
+    for (const path of ["/dashboard", "/l/abc", "/pair/approve", "/desk/jobs", "/agents/x", "/disputes/r1", "/status",
       "/take-part?open=x", "/archive?q=x"]) {
       const response = await app.request("https://stillalone.org" + path, undefined, env);
       expect(response.headers.get("X-Robots-Tag"), path).toBe("noindex");

@@ -86,7 +86,7 @@ export async function weeks(db: D1Database, person: string, at: number, launch: 
   }
 }
 
-export type DocumentRow = { collection: string; document: string; work: string; count: number; last: number };
+export type DocumentRow = { collection: string; document: string; work: Kind | "description_check"; count: number; last: number };
 export type Documents = { rows: DocumentRow[]; titles: Record<string, string> | null };
 
 export async function documents(db: D1Database, person: string, limit: number): Promise<Documents | null> {
@@ -94,9 +94,10 @@ export async function documents(db: D1Database, person: string, limit: number): 
   try {
     const { results } = await db.prepare(`SELECT g.collection, e.document, g.work, count(*) AS count, max(g.at) AS last
       FROM ledger AS g INDEXED BY ledger_person_status JOIN events AS e ON g.source = e.id
-      WHERE g.person = ? AND g.status IN ('counted', 'released') AND g.work <> 'contest'
+      WHERE g.person = ? AND g.status IN ('counted', 'released')
+        AND g.work IN ('description_check', ${openedKinds.map(() => "?").join(", ")})
       GROUP BY g.collection, e.document, g.work
-      ORDER BY last DESC, g.collection, e.document, g.work LIMIT ?`).bind(person, limit).all<DocumentRow>();
+      ORDER BY last DESC, g.collection, e.document, g.work LIMIT ?`).bind(person, ...openedKinds, limit).all<DocumentRow>();
     rows = results;
   } catch {
     return null;

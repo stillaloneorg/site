@@ -59,12 +59,12 @@ async function readItem(db: D1Database, person: string | null, project: string, 
 function allowed(item: Item | null) {
   return item !== null && item.project_state === "open" && item.state === "person" && !item.owned;
 }
-async function rail(c: Context<AccountEnv>, totals: Awaited<ReturnType<typeof readTotals>>) {
+async function projectsMenu(c: Context<AccountEnv>, totals: Awaited<ReturnType<typeof readTotals>>) {
   const projects = await c.env.DB.prepare("SELECT id, data ->> '$.title' AS title, state FROM projects WHERE kind = 'checking' AND state IN ('open', 'paused') ORDER BY title, id").all<Project>();
   const selected = c.req.param("project") ?? c.req.query("project") ?? "";
   const rows = [{ id: "", title: "All open checking projects", state: "open" }, ...projects.results];
-  return <aside class="st-left" aria-label="Queue"><div class="sbox" id="science-queue">
-    <h3>Take science work from <span>{rate} pts a decision</span></h3>
+  return <details id="science-queue"><summary>Choose a project</summary>
+    <p>{rate} pts a decision</p>
     {totals.values.science_people_waiting == null ? <><p>Not available right now</p><p>Science decisions waiting · <b>—</b></p></>
       : <>{c.var.person && <p class="sci-pick">Pick a project or take the next item.</p>}<div class="wq">{rows.map(project => {
         const count = totals.values[project.id ? "science_people:" + project.id : "science_people_waiting"];
@@ -73,15 +73,17 @@ async function rail(c: Context<AccountEnv>, totals: Awaited<ReturnType<typeof re
         return c.var.person && project.state === "open" ? <a class="wbar" href={queueUrl(project.id)} aria-current={selected === project.id ? "true" : undefined}>{contents}</a>
           : <div class="wbar" aria-disabled="true">{contents}</div>;
       })}</div></>}
-  </div></aside>;
+  </details>;
 }
-async function page(c: Context<AccountEnv>, content: Child, right?: Child, status: 200 | 422 = 200, totals?: Awaited<ReturnType<typeof readTotals>>) {
+async function page(c: Context<AccountEnv>, content: Child, right?: Child, status: 200 | 422 = 200, totals?: Awaited<ReturnType<typeof readTotals>>, reference?: string) {
   totals ??= await readTotals(c.env.DB);
   c.header("Cache-Control", "private, no-store");
-  return reviewPage(c, <div data-private>{content}</div>, undefined, status, { rail: await rail(c, totals), right, totals });
+  return reviewPage(c, <div class="science-page" data-private>
+    {c.var.person && await projectsMenu(c, totals)}{right}{content}
+  </div>, { status, totals, reference });
 }
 function state(words: string, extra?: Child) {
-  return <div class="stage"><div class="state-card"><h2>{words}</h2>{extra}</div></div>;
+  return <div class="stage"><div class="state-card"><h1>{words}</h1>{extra}</div></div>;
 }
 function signIn() {
   return state("Science decisions", <><p>Pick a project or take the next item.</p><div class="btns"><a class="btn btn-primary" href="/sign-in?next=/review/science">Sign in to decide</a></div></>);
@@ -184,11 +186,8 @@ function decisionForm(item: Item, packet: Packet, skip: string[], fields?: Field
 function ErrorIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" /></svg>;
 }
-function ItemBar({ item, packet }: { item: Item; packet: Packet }) {
-  return <div class="tbar"><a class="ib" href="/dashboard" aria-label="Back to the dashboard">‹</a><div class="tb-ref"><span class="mono">{packet.ref}</span><span class="coll">{item.title}</span></div></div>;
-}
 function ItemHead({ item, packet }: { item: Item; packet: Packet }) {
-  return <><div class="dv-top"><h3>{item.path === "text" ? "Entry decision" : "Candidate decision"}</h3></div>
+  return <><div class="dv-top"><h1>{item.path === "text" ? "Entry decision" : "Candidate decision"}</h1></div>
       <p class="sci-meta"><b>{item.title}</b><span>Source {packet.ref}</span>{item.path === "text" && <span>Language: {languageName(item.language)}</span>}</p>
       <span class="rcat"><i aria-hidden="true" />{labels[item.person_label]}</span></>;
 }
@@ -198,7 +197,7 @@ async function itemPage(c: Context<AccountEnv>, item: Item, skip: string[], fiel
     .bind(item.a_event, item.b_event, item.c_event, item.d_event).all<{ id: number; detail: string }>();
   const judgements = checks.results.map(check => ({ ...check, detail: JSON.parse(check.detail) as { reason: string; evidence: { quotes?: string[] } } }));
   const quotes = judgements.flatMap(check => check.detail.evidence.quotes ?? []);
-  return page(c, <><ItemBar item={item} packet={packet} />
+  return page(c, <>
     <div class="stage in sci-card"><ItemHead item={item} packet={packet} /><p class="sci-q">{packet.question}</p>
       {evidence(item, packet, quotes)}<div class={item.b_event ? "dv-cmp" : "dv-cmp one"}>{(["a", "b", "c", "d"] as const).map(slot => {
         const check = judgements.find(check => check.id === item[`${slot}_event`]);
@@ -206,24 +205,24 @@ async function itemPage(c: Context<AccountEnv>, item: Item, skip: string[], fiel
         const detail = check.detail;
         return <div class={(slot === "c" || slot === "d") ? "judgement-third" : undefined}><div class="lbl">Judgement {slot.toUpperCase()}</div><p class="jres">{classLabel(item[`${slot}_class`])}</p><p class="jwhy">{detail.reason}</p>
           {detail.evidence.quotes?.map(quote => <p class="jcite">“{quote}”</p>)}</div>;
-      })}</div>{decisionForm(item, packet, skip, fields, errors)}</div></>, thumb(item, packet), errors ? 422 : 200);
+      })}</div>{decisionForm(item, packet, skip, fields, errors)}</div></>, thumb(item, packet), errors ? 422 : 200, undefined, packet.ref);
 }
 function receipt(c: Context<AccountEnv>, item: Item, skip: string[]) {
   const time = new Date(item.closed_at! * 1000).toISOString().slice(0, 16).replace("T", " ");
   const packet: Packet = JSON.parse(item.packet);
-  return page(c, <><ItemBar item={item} packet={packet} /><div class="stage in sci-card"><ItemHead item={item} packet={packet} /><div class="dv-done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><div class="sci-done"><b>Decision saved.</b>
+  return page(c, <><div class="stage in sci-card"><ItemHead item={item} packet={packet} /><div class="dv-done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg><div class="sci-done"><b>Decision saved.</b>
     {item.final === "more_evidence" && <span>More evidence needed</span>}
     {item.published_at === null ? <span>Waiting for publication</span> : <a href={"/work/" + encodeURIComponent(item.project) + "#" + encodeURIComponent(item.id)}>View published result</a>}
     <span class="mono">SD-{String(item.closed_event).padStart(4, "0")} · {time} UTC · {item.points} points</span></div>
-    <a class="link-arrow" href={queueUrl(item.project, skip)}>Review next item</a></div></div></>);
+    <a class="link-arrow" href={queueUrl(item.project, skip)}>Review next item</a></div></div></>, undefined, 200, undefined, packet.ref);
 }
 
 function closedPost(c: Context<AccountEnv>, item: Item, skip: string[]) {
   if (item.decider === c.var.person!.id) return c.redirect(itemUrl(item.project, item.id, skip), 303);
   // The drawing keeps the item's header and label above the notice; evidence is no longer served.
   const packet: Packet = JSON.parse(item.packet);
-  return page(c, <><ItemBar item={item} packet={packet} /><div class="stage in sci-card"><ItemHead item={item} packet={packet} />
-    <div class="state-card"><h2>Someone else has already decided this item.</h2><div class="btns"><a class="btn btn-primary" href="/review/science">Back to Review</a></div></div></div></>);
+  return page(c, <><div class="stage in sci-card"><ItemHead item={item} packet={packet} />
+    <div class="state-card"><h2>Someone else has already decided this item.</h2><div class="btns"><a class="btn btn-primary" href="/review/science">Back to Review</a></div></div></div></>, undefined, 200, undefined, packet.ref);
 }
 
 // CASE forces a failed guard to abort the whole D1 batch, including the ledger and close.
@@ -270,7 +269,7 @@ export function scienceReviewRoutes(review: Hono<AccountEnv>) {
     const project = c.req.query("project") ?? "", skip = (c.req.queries("skip") ?? []).slice(-20);
     const totals = await readTotals(c.env.DB);
     const count = totals.values[project ? "science_people:" + project : "science_people_waiting"];
-    if (count == null) return page(c, state("Not available right now"));
+    if (count == null) return page(c, state("Not available right now"), undefined, 200, totals);
     const offer = await c.env.DB.prepare(`SELECT i.project, i.id FROM science_items i INDEXED BY science_items_person
       JOIN projects j ON j.id = i.project WHERE i.state = 'person' AND j.kind = 'checking' AND j.state = 'open'
         AND (?2 = '' OR i.project = ?2) AND ${independent}

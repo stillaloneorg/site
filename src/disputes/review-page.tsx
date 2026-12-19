@@ -21,7 +21,7 @@ function Ends({ totals }: { totals: Totals }) {
   const count = totals.values.disputes_last;
   const ending = ["accepted", "kept", "uncertain", "overtaken"];
   const complete = ending.every(outcome => totals.values["disputes_last_" + outcome] !== null);
-  return <div class="ends"><div class="lbl">How the last {count === 1 ? "one" : format(count === 0 ? 50 : count)} ended</div>
+  return <div class="ends"><div class="lbl">How the last {count === 1 ? "one" : format(count || 50)} ended</div>
     {count === 0 ? <p class="ends-none">No decisions yet</p> : <>
       {count !== null && count > 0 && complete && <div class="ends-bar" aria-hidden="true">{ending.map(outcome => <i class={"e-" + outcome} style={"width:" + (totals.values["disputes_last_" + outcome]! / count * 100).toFixed(2) + "%"} />)}</div>}
       <div class="ends-key">{ending.map(outcome => <span><i class={"e-" + outcome} />{outcomes[outcome]} <b>{format(totals.values["disputes_last_" + outcome])}</b></span>)}</div>
@@ -49,7 +49,7 @@ async function languageGate(c: Ctx, r: Report | null, lang: string, skip: number
 }
 function DetailHead({ r, outcome }: { r: Report; outcome?: string }) {
   const claim: Claim = JSON.parse(r.detail);
-  return <div class="dv-head"><div class="dv-top"><h3>Is the change right?</h3><p>{passageRef(r)} <span class="dispute-phone-stage">{outcome ? <DisputeChip outcome={outcome} /> : "· Waiting for third review"}</span></p></div>
+  return <div class="dv-head"><div class="dv-top"><h1>Is the change right?</h1><p>{passageRef(r)} <span class="dispute-phone-stage">{outcome ? <DisputeChip outcome={outcome} /> : "· Waiting for third review"}</span></p></div>
     <div class="dv-kv"><span>Page <b class="mono">p{String(r.holder_page).padStart(3, "0")}</b></span><span>Lines <b class="mono">{r.first.slice(1)}{r.first !== r.last && " to " + r.last.slice(1)}</b></span><span>{r.side === "english" ? "English" : "Original"}</span><span>Kind <b>{kinds[claim.kind] ?? "—"}</b></span></div></div>;
 }
 async function Evidence(c: Ctx, r: Report, lang: string) {
@@ -65,19 +65,19 @@ async function Evidence(c: Ctx, r: Report, lang: string) {
           <button type="button" class="ib" popovertarget="dispute-whole" popovertargetaction="hide" aria-label="Close">×</button></div>
           <div class="ovl-b"><img class="dispute-whole-image" src={scan} alt="Page scan" loading="lazy" /></div></div></>}
     </div>
-    {r.side === "english" && <div class="dv-cmp single"><div><h4 class="lbl">Source text</h4><p class="tx" lang={r.language ?? undefined}>{source.source}</p></div></div>}
-    <div class="dv-cmp"><div class="now"><h4 class="lbl">What it says now</h4><p class="tx"><ComparedWording text={claim.before} other={claim.proposal ?? ""} /></p></div><div><h4 class="lbl">{claim.remove ? "Remove this text" : "What the report says it should say"}</h4><p class="tx">{claim.remove ? <s>{claim.before}</s> : <ComparedWording text={claim.proposal ?? ""} other={claim.before} />}</p></div></div>
-    <h4 class="dv-h4">Reason for the report</h4><div class="reason"><q>{claim.reason}</q></div><h4 class="dv-h4">Evidence</h4><p class="dv-ev">{claim.evidence ?? "—"}</p>
+    {r.side === "english" && <div class="dv-cmp single"><div><h2 class="lbl">Source text</h2><p class="tx" lang={r.language ?? undefined}>{source.source}</p></div></div>}
+    <div class="dv-cmp"><div class="now"><h2 class="lbl">What it says now</h2><p class="tx"><ComparedWording text={claim.before} other={claim.proposal ?? ""} /></p></div><div><h2 class="lbl">{claim.remove ? "Remove this text" : "What the report says it should say"}</h2><p class="tx">{claim.remove ? <s>{claim.before}</s> : <ComparedWording text={claim.proposal ?? ""} other={claim.before} />}</p></div></div>
+    <h2 class="dv-h4">Reason for the report</h2><div class="reason"><q>{claim.reason}</q></div><h2 class="dv-h4">Evidence</h2><p class="dv-ev">{claim.evidence ?? "—"}</p>
     {joined.map(entry => { const added = JSON.parse(entry.detail) as { reason: string; evidence: string | null }; return <div class="dv-ev"><q>{added.reason}</q>{added.evidence && <p>{added.evidence}</p>}</div>; })}
     <div class="dv-prev">{previous.slice(0, 2).map((answer, n) => <AnonymousAnswer label={["First answer", "Second answer"][n]} answer={answer} before={claim.before} proposal={claim.proposal} />)}</div>
   </div>;
 }
 async function render(c: Ctx, options: { draft?: Draft; error?: string; uncertain?: boolean; outcome?: string; status?: 200 | 404 | 422 } = {}) {
   c.header("Cache-Control", "private, no-store");
-  if (!c.var.person) return reviewPage(c, <div class="state-card dp-gate"><h2>This page needs an account.</h2><div class="btns"><a class="btn btn-primary" href="/sign-in?next=/review/disputes">Sign in</a></div></div>);
+  if (!c.var.person) return reviewPage(c, <div class="state-card dp-gate"><h1>This page needs an account.</h1><div class="btns"><a class="btn btn-primary" href="/sign-in?next=/review/disputes">Sign in</a></div></div>);
   const { lang, skip } = visit(c), ref = c.req.param("ref");
   const totals = await readTotals(c.env.DB);
-  let unavailable = false;
+  let unavailable = false, hasHead = false;
   let rows: Report[] = [], selected: Report | null = null, content: Child, status = options.status ?? 200;
   try {
     const since = c.req.query("since"), after = c.req.query("after");
@@ -105,6 +105,7 @@ async function render(c: Ctx, options: { draft?: Draft; error?: string; uncertai
         card = <DecisionCard draft={draft} action={queueUrl(lang, skip, r.id)} lang={lang} skip={queueUrl(lang, [...skip, r.id])} error={options.error} uncertain={options.uncertain} />;
         evidence = await Evidence(c, r, lang);
       }
+      hasHead = true;
       content = <><a class="dv-back link-arrow" href={queueUrl(lang, skip)}>Back to disputes</a><div class="dv-body decb"><DetailHead r={r} outcome={outcome} />{card}{evidence}</div></>;
     } else content = undefined;
   } catch {
@@ -113,12 +114,12 @@ async function render(c: Ctx, options: { draft?: Draft; error?: string; uncertai
       ? <DecisionCard draft={options.draft} action={queueUrl(lang, skip, ref ? parseRef(ref) ?? undefined : undefined)} lang={lang} skip={queueUrl(lang, skip)} error={options.error} uncertain />
       : <div class="dv-quiet"><DisputeIcon kind="info" /><div><p>Not available right now.</p><p>—</p></div></div>;
   }
-  const body = <><div class={"disputes-review " + (ref ? "dispute-detail" : "dispute-list")}>
+  const body = <>{!hasHead && <h1>Disputes</h1>}<div class={"disputes-review " + (ref ? "dispute-detail" : "dispute-list")}>
     <div class="dp-head"><p>Someone says a settled line is wrong. Agents review it first; here are the reports they could not settle. Two reviewers decide; a third breaks a split. There is no time limit. 10 points a review.</p><Ends totals={totals} /></div>
     {lang && <p class="dispute-language">{languageName(lang)} · <a href="/review/disputes?lang=">Change language</a></p>}
     {rows.length > 0 && rows.slice(0, 20).every(row => row.lock) && <p class="dispute-all-locked">No disputes you can review right now.</p>}
     <div class="dp-grid"><List rows={rows} totals={totals} lang={lang} skip={skip} selected={selected?.id} unavailable={unavailable} /><div class="dv" data-private>{content}</div></div></div></>;
-  return reviewPage(c, body, undefined, status, undefined, totals);
+  return reviewPage(c, body, { status, totals, reference: hasHead && selected ? reportRef(selected.id) : undefined });
 }
 export function disputeReviewRoutes(review: Hono<AccountEnv>) {
   review.get("/disputes", c => render(c));
