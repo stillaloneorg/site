@@ -33,7 +33,7 @@ export function pages(file: string, text: "publish" | "held", count = 1) {
 
 type Files = Record<string, string>;
 type Merge = { by?: number | null; branch?: string; mergeSha?: string; title?: string };
-type Commit = { sha: string; parents: string[]; files: Files; tree: string; merge: Merge | null; number: number };
+type Commit = { sha: string; date?: string; parents: string[]; files: Files; tree: string; merge: Merge | null; number: number };
 
 function sha(prefix: string, number: number) {
   return prefix + number.toString(16).padStart(39, "0");
@@ -73,6 +73,14 @@ export class FakeGitHub {
     return this.head;
   }
 
+  setCommittedAt(sha: string, at: number) {
+    this.commits.get(sha)!.date = new Date(at * 1000).toISOString();
+  }
+
+  linkPull(sha: string) {
+    this.commits.get(sha)!.merge = {};
+  }
+
   private history(head: string) {
     const seen = new Map<string, Commit>();
     const visit = (sha: string) => {
@@ -100,7 +108,8 @@ export class FakeGitHub {
       return Response.json({ ...reference, object: { ...reference.object, sha: this.head,
         url: `${api}${prefix}/git/commits/${this.head}` } });
     }
-    const summary = (c: Commit) => ({ sha: c.sha, commit: { message: c.sha, author: { name: "Reader", date: mergedAt } },
+    const summary = (c: Commit) => ({ sha: c.sha, commit: { message: c.sha,
+      author: { name: "Reader", date: mergedAt }, committer: { date: c.date } },
       parents: c.parents.map(sha => ({ sha, url: `${api}${prefix}/commits/${sha}` })) });
     if (route === "commits") {
       const history = this.history(url.searchParams.get("sha")!);
@@ -127,6 +136,7 @@ export class FakeGitHub {
         merge_base_commit: { sha: base }, commits: gap.slice(-250).map(summary), files: [] });
     }
     const sha = route.split("/")[2];
+    if (route.startsWith("git/commits/")) return Response.json(summary(this.commits.get(sha)!));
     if (route.startsWith("git/trees/")) {
       const commit = this.commits.get(sha);
       const tree = commit
