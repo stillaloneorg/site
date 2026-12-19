@@ -266,11 +266,9 @@ function poppler(command: string, args: string[]) {
   catch { fail(`${command} could not inspect the source`); }
 }
 type Stencil = { width: number; height: number; fill: boolean; render: string[] };
-// With --render, a page refused for one of these reasons is stored as the whole page rendered (decisions 419 and 421).
-type Reason = "multiple-images" | "jpx-jbig2" | "no-image" | "tiny-stencil" | "coverage";
-const reasons: Reason[] = ["multiple-images", "jpx-jbig2", "no-image", "tiny-stencil", "coverage"];
-// The largest stencil --render draws over a page's image: FAA's and DIA's are at most 16 samples, and the whole-page
-// render keeps whatever mark they paint.
+// Report order (decisions 419, 421 and 428). inspectPage chooses one reason before the render check.
+const reasons = ["multiple-images", "jpx-jbig2", "no-image", "tiny-stencil", "coverage", "soft-mask", "stencil", "drawn-over"] as const;
+type Reason = typeof reasons[number];
 const tinyStencil = 16;
 type PageScan = { name: string } | Stencil | { reason: Reason; note: string };
 // Poppler's version, read once, goes into the dry run's report, each rendered page's list comment and a refusal.
@@ -298,14 +296,7 @@ function inspectImages(pdf: string, render: boolean): (PageScan | LoaderError)[]
   });
 }
 function inspectPage(page: number, rows: string[][], size: [number, number] | undefined, render: boolean): PageScan {
-  // A stencil the rule above did not take stays refused with today's message, with or without --render (decision 360),
-  // unless --render is given and every stencil on the page has at most 16 samples (decision 419).
-  const stencils = rows.filter(columns => columns[2] === "stencil");
-  const tiny = render && stencils.length > 0 && stencils.every(columns => Number(columns[3]) * Number(columns[4]) <= tinyStencil);
-  const renderable = render && (!stencils.length || tiny);
-  // A rendered page's one reason: tiny stencils set aside come first, whatever else the page would be refused for.
-  const refuse = (reason: Reason, note: string, message: string): PageScan => !renderable ? fail(message)
-    : tiny ? { reason: "tiny-stencil", note: `tiny stencils of at most ${tinyStencil} samples` } : { reason, note };
+  // Decision 360 takes a matching CCITT stencil at its own resolution, even with --render.
   // Extent in points along the image's own axes; a quarter turn shows as the swapped pairing.
   const extent = (columns: string[]) => [Number(columns[3]) / Number(columns.at(-4)) * 72, Number(columns[4]) / Number(columns.at(-3)) * 72];
   const covers = ([across, down]: number[], [width, height]: number[]) => Math.abs(across - width) <= .03 * width && Math.abs(down - height) <= .03 * height;
@@ -322,8 +313,20 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
       return { width, height, fill, render };
     }
   }
+  // Only the opt-in path looks ahead. Otherwise the first refusal in pdfimages order still wins.
+  if (render) {
+    const stencils = rows.filter(columns => columns[2] === "stencil");
+    if (stencils.length) {
+      if (stencils.every(columns => Number(columns[3]) * Number(columns[4]) <= tinyStencil)) {
+        return { reason: "tiny-stencil", note: `tiny stencils of at most ${tinyStencil} samples` };
+      }
+      return { reason: "stencil", note: "stencil outside the CCITT page rule" };
+    }
+    if (rows.some(columns => columns[2] === "smask")) return { reason: "soft-mask", note: "image with a soft mask" };
+  }
+  const refuse = (reason: Reason, note: string, message: string): PageScan => render ? { reason, note } : fail(message);
   let image: { name: string; object: string } | undefined, uncovered = false;
-  for (const columns of tiny ? rows.filter(columns => columns[2] !== "stencil") : rows) {
+  for (const columns of rows) {
     const [, number, type, width, height, , , , encoding] = columns;
     // A second placement of the same embedded stream is caught by the render check.
     const object = columns.slice(10, 12).join(" ");
@@ -334,16 +337,17 @@ function inspectPage(page: number, rows: string[][], size: [number, number] | un
     if (!size || !size.every(n => n > 0)) fail(`page ${page}: missing page size`);
     // With --render, an image that does not match its page (FAA's and Australia's cover a MediaBox around a smaller CropBox) is drawn
     // whole at the CropBox, which loses nothing; it is the page's reason only when nothing else refuses it (decision 421).
-    if (!covers(extent(columns), size)) { if (!renderable) fail(`page ${page}: image does not cover its page within 3%`); uncovered = true; }
+    if (!covers(extent(columns), size)) { if (!render) fail(`page ${page}: image does not cover its page within 3%`); uncovered = true; }
     image = { name: `p-${number.padStart(3, "0")}.${encoding === "jpeg" ? "jpg" : "png"}`, object };
   }
   if (!image) return refuse("no-image", "no embedded image", `page ${page}: missing embedded image`);
-  // Extracting the image alone would drop what the tiny stencils paint over it, so the page is drawn whole.
-  if (tiny) return refuse("tiny-stencil", "", "");
-  if (uncovered) return refuse("coverage", "image does not cover its page", "");
+  if (uncovered) return { reason: "coverage", note: "image does not cover its page" };
   return { name: image.name };
 }
 function visibleDrawing(svg: string, stencil?: Stencil) {
+  return drawingNote(svg, stencil) !== undefined;
+}
+function drawingNote(svg: string, stencil?: Stencil) {
   const stack: { name: string; mask?: string }[] = [];
   // Poppler emits XML, with quoted attributes. Ignore definitions but list visible drawing in order, and each mask's drawing.
   const sizes = new Map([...svg.matchAll(/<image\b[^>]*>/g)].map(match => [/\bid=["']([^"']+)["']/.exec(match[0])?.[1],
@@ -367,12 +371,20 @@ function visibleDrawing(svg: string, stencil?: Stencil) {
   // As before for other pages: any drawing, or a second image. A `use` of anything else is not counted there.
   if (!stencil) {
     const seen = drawn.map(item => item.replace(/^masked \S+ /, "")).filter(item => item !== "use");
-    return seen.some(item => !item.startsWith("image ")) || seen.length > 1;
+    if (seen.some(item => !item.startsWith("image "))) return "extra visible drawing";
+    return seen.length > 1 ? "image drawn more than once" : undefined;
   }
   // A stencil page draws its 1×1 image, if it has one, then one rectangle under exactly one mask that draws only the stencil.
   const fill = /^masked ([^ ,]+) rect$/.exec(drawn.at(-1) ?? "")?.[1] ?? "";
-  return drawn.join("|") !== [...stencil.fill ? ["image 1x1"] : [], `masked ${fill} rect`].join("|")
-    || masks.get(fill)?.join("|") !== `image ${stencil.width}x${stencil.height}`;
+  if (drawn.join("|") !== [...stencil.fill ? ["image 1x1"] : [], `masked ${fill} rect`].join("|")
+    || masks.get(fill)?.join("|") !== `image ${stencil.width}x${stencil.height}`) return "unexpected drawing on a stencil page";
+}
+function renderCheck(plan: Plan, pdf: string, page: number) {
+  const scan = plan.scans[page - 1];
+  const output = join(dirname(pdf), `render-${page}.svg`);
+  poppler("pdftocairo", ["-svg", "-f", String(page), "-l", String(page), pdf, output]);
+  const note = drawingNote(readFileSync(output, "utf8"), "render" in scan ? scan : undefined);
+  return contains(plan.checked, page) ? undefined : note;
 }
 
 async function readSource(plan: Plan, options: Options, dir: string) {
@@ -405,13 +417,20 @@ async function readSource(plan: Plan, options: Options, dir: string) {
       poppler("pdfimages", ["-j", "-png", pdf, join(dir, "p")]);
       bodies = plan.scans.map((scan, i) => () => {
         if (scan instanceof LoaderError) throw scan;
+        // With --render the check decides which bytes to hash, price and store. Never check a whole-page render twice.
+        if (options.render !== undefined && !("reason" in scan)) {
+          const note = renderCheck(plan, pdf!, i + 1);
+          if (note) scan = { reason: "drawn-over", note };
+        }
         if ("name" in scan) return { body: readFileSync(join(dir, scan.name)), contentType: scan.name.endsWith(".jpg") ? "image/jpeg" : "image/png" };
         const page = String(i + 1);
         if ("reason" in scan) {
-          // The whole crop box, as a viewer shows it, in lossless PNG. Any message from Poppler refuses, as for a stencil.
+          // The whole crop box, as a viewer shows it, in lossless PNG. Poppler can report syntax problems and still draw the page.
           const output = join(dir, `rendered-${page}`);
           const result = spawnSync("pdftoppm", ["-f", page, "-l", page, "-png", "-r", String(options.render), "-cropbox", "-singlefile", pdf!, output], { encoding: "utf8" });
-          if (result.status !== 0 || result.stderr.trim()) fail(`page ${page}: pdftoppm reported an error rendering the page${result.stderr.trim() ? ": " + result.stderr.trim().split("\n")[0] : ""}`);
+          const error = result.stderr?.split("\n").map(line => line.trim()).find(line => line && !/^Syntax (Warning|Error)\b/.test(line));
+          if (result.status !== 0 || error) fail(`page ${page}: pdftoppm reported an error rendering the page${error ? ": " + error : ""}`);
+          if (!existsSync(output + ".png") || !lstatSync(output + ".png").size) fail(`page ${page}: pdftoppm produced no PNG`);
           const body = readFileSync(output + ".png"), recorded = plan.previous?.pages.find(entry => entry.page === i + 1)?.sha256;
           // The digest the first --apply recorded is the check: a later dry run or apply must render the same bytes.
           if (recorded && recorded !== sha256(body)) fail(`page ${page}: the render differs from the recorded digest. Nothing was replaced.\nlist ${recorded}, render ${sha256(body)}, pdftoppm ${renderer()} at ${options.render} dpi`);
@@ -439,7 +458,7 @@ async function readSource(plan: Plan, options: Options, dir: string) {
       entry.sha256 = sha256(body);
       plan.images.push({ page: entry.page, body, contentType, fingerprint: entry.sha256 });
     }
-    // Rendering follows list validation, in renderChecks().
+    // Without --render the render check still follows list validation.
     if (pdf) plan.pdf = pdf;
   });
 }
@@ -484,12 +503,7 @@ function renderChecks(plans: Plan[], options: Options) {
     if (!plan.pdf) return;
     for (const image of plan.images) {
       const entry = plan.list.pages.find(entry => entry.page === image.page)!;
-      // A rendered page is the whole page, so there is no drawing beside an image to look for.
-      if (effectivePage(plan.list, entry).text === "held" || plan.rendered.has(image.page)) continue;
-      const output = join(dirname(plan.pdf), `render-${image.page}.svg`);
-      poppler("pdftocairo", ["-svg", "-f", String(image.page), "-l", String(image.page), plan.pdf, output]);
-      const scan = plan.scans[image.page - 1];
-      if (!visibleDrawing(readFileSync(output, "utf8"), scan && "render" in scan ? scan : undefined) || contains(plan.checked, image.page)) continue;
+      if (effectivePage(plan.list, entry).text === "held" || !renderCheck(plan, plan.pdf, image.page)) continue;
       plan.flagged.push(image.page);
       if (options.apply) fail(`page ${image.page} is flagged by the render check`);
     }
@@ -986,7 +1000,7 @@ async function run() {
       await readSource(plan, options, folder);
     }
     for (const plan of plans) finishList(plan, options);
-    renderChecks(plans, options);
+    if (options.render === undefined) renderChecks(plans, options);
     if (options.expect !== undefined && options.expect !== batchFingerprint(plans, options)) {
       fail(`The batch differs from the dry run's fingerprint. Nothing was sent.\nexpected ${options.expect}, batch ${batchFingerprint(plans, options)}`);
     }
