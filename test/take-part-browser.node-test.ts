@@ -286,15 +286,26 @@ test("A returning person reaches the practice lines, and the collapsed doors fit
       const link = await page.evaluate(`(() => { const a = document.querySelector('.door-settle .dc-go a[href="#practice"]');
         a.scrollIntoView({ block: "center", behavior: "instant" }); const r = a.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await page.devtools("Input.dispatchMouseEvent", { type, ...link, button: "left", clickCount: 1 });
-      await new Promise(resolve => setTimeout(resolve, 150));
+      // site.css scrolls smoothly to #practice. On CI the scroll was still moving 150 ms after the click, so the label
+      // measured below was no longer under the pointer when it clicked (review of #239, round 3): wait for it to stop.
+      // The page runs no script here, so the poll reads scrollY from outside.
+      let same = 0;
+      for (let last = -1, end = Date.now() + 3000; same < 4 && Date.now() < end; await new Promise(resolve => setTimeout(resolve, 50))) {
+        const y = await page.evaluate("scrollY");
+        same = y === last ? same + 1 : 0;
+        last = y;
+      }
+      assert.equal(same, 4, `the scroll to #practice stops at ${width} px`);
       assert.equal(await page.evaluate("location.hash"), "#practice");
       assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#practice fieldset.pl")].map(el => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0)`),
         [true, true, true], `the three practice lines show at ${width} px`);
       const choice = await page.evaluate(`(() => { const label = document.querySelector("#practice fieldset.pl input[value=a]").closest("label");
         label.scrollIntoView({ block: "center", behavior: "instant" }); const r = label.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
       for (const type of ["mousePressed", "mouseReleased"]) await page.devtools("Input.dispatchMouseEvent", { type, ...choice, button: "left", clickCount: 1 });
-      await new Promise(resolve => setTimeout(resolve, 150));
-      assert.equal(await page.evaluate(shown("#practice fieldset.pl .pl-yes")), true, "a practice line answers");
+      let answers = false;
+      for (const end = Date.now() + 2000; !answers && Date.now() < end; await new Promise(resolve => setTimeout(resolve, 25)))
+        answers = await page.evaluate(shown("#practice fieldset.pl .pl-yes"));
+      assert.equal(answers, true, `a practice line answers at ${width} px`);
     });
   } finally { rows = () => []; }
 });
@@ -347,11 +358,17 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
   const inline = `<svg width="0" height="0" class="art-defs" aria-hidden="true" focusable="false"><defs>${ids.map(id =>
     `<symbol id="sci-${id}" viewBox="${scienceArt[id].viewBox}">${scienceArt[id].body}</symbol>`).join("")}</defs></svg>`;
   // src/home/science-sprite.ts moves the colour of five paint servers to the shapes. A drawing that uses none of them
-  // draws exactly; a mask rounds to 8 bits; the two paper drawings also composite page and shadow apart, which moves a
-  // few edge pixels further (measured 2026-12-18: at most 6 and 19 levels of 255).
+  // draws exactly; a mask rounds to 8 bits (at most 5 levels of 255 measured, none over 6). The two paper drawings,
+  // ships and apollo, also draw the page's shadow apart from the page so that it keeps its token colour (invariant 10;
+  // drawing them exactly needs the paper tokens as literals in the sprite, decision 418, option a). That
+  // shift moves their page edges by up to 20 levels on up to 1.1% of pixels, and Chrome's rasteriser moves it by
+  // platform: measured 2026-12-19 on macOS and Linux arm64 at most 19 levels on 0.90%, on Linux x86 (CI) at most 20
+  // levels (Apollo, 1440 px, dark) on 1.07% (Ships, 390 px, dark, 223 of 20910 pixels). Their allowance keeps a few
+  // levels and about twice that share as headroom; the check after the loop shows it still tells drawings apart.
   const kind = (id: string) => /url\(#art-def-pageShadow\)/.test(scienceArt[id].body) ? "paper"
     : /url\(#art-def-(?:corona|plateVig|paperVig|grain)\)/.test(scienceArt[id].body) ? "mask" : "exact";
-  const bound = { exact: 0, mask: 6, paper: 20 } as const;
+  const allowance = { exact: { max: 0, over: 0 }, mask: { max: 6, over: 0 }, paper: { max: 24, over: 0.02 } } as const;
+  assert.deepEqual(ids.filter(id => kind(id) === "paper"), ["ships", "apollo"]);
   const shots = process.env.TAKE_PART_SHOTS;
   if (shots) mkdirSync(shots, { recursive: true });
   for (const width of [1440, 390]) {
@@ -364,6 +381,14 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
       assert.equal(await page.evaluate(`document.querySelectorAll("symbol[id^=sci-]").length`), 0);
       assert.deepEqual(await page.evaluate(`[...document.querySelectorAll("#science .fr-pic use")].map(use => use.getAttribute("href"))`),
         ids.map(id => `${scienceSprite}#sci-${id}`));
+      // take-part.css places and sizes the two labels over site.css's .prep-stamp (review of #239, round 3): Catalogued
+      // sits tilted at the picture's foot, In preparation is the small label at the frame's corner.
+      const labels = (selector: string, keys: string[]) => page.evaluate(`[...new Set([...document.querySelectorAll(${JSON.stringify(selector)})].map(el => {
+        const style = getComputedStyle(el); return JSON.stringify([el.textContent, ...${JSON.stringify(keys)}.map(key => style[key])]); }))].map(JSON.parse)`);
+      assert.deepEqual(await labels("#coming .cn-pic .prep-stamp", ["bottom", "right", "transform"]),
+        [["Catalogued", "10px", "10px", "matrix(0.997564, -0.0697565, 0.0697565, 0.997564, 0, 0)"]], `Catalogued at ${width} px`);
+      assert.deepEqual(await labels("#science .fr-prep .prep-stamp", ["top", "right", "fontSize", "padding"]),
+        [["In preparation", "8px", "8px", "9.5px", "5px 6px 4px"]], `In preparation at ${width} px`);
       const capture = async () => {
         const frames: Buffer[] = [];
         for (let i = 0; i < ids.length; i++) {
@@ -385,12 +410,17 @@ test("The 17 science drawings draw from the sprite as they did inline, in both t
         const { max, changed, over, pixels } = compare(png(sprite[i].toString("base64")), png(original[i].toString("base64")));
         const where = `${id} at ${width} px, ${theme}: a channel moved by ${max} on ${changed} of ${pixels} pixels (${over} by more than 6)`;
         if (process.env.TAKE_PART_SHOTS) console.log(where);
-        assert.ok(max <= bound[kind(id)], where);
-        assert.ok(over <= pixels / 100, where);
+        assert.ok(max <= allowance[kind(id)].max && over <= pixels * allowance[kind(id)].over, where);
         if (shots) {
           writeFileSync(join(shots, `${width}-${theme}-${id}-sprite.png`), sprite[i]);
           writeFileSync(join(shots, `${width}-${theme}-${id}-inline.png`), original[i]);
         }
+      }
+      // An empty or swapped symbol does not pass: each drawing against the next one's original is far outside even
+      // the paper allowance.
+      for (const [i, id] of ids.entries()) {
+        const other = ids[(i + 1) % ids.length], { max, over, pixels } = compare(png(sprite[i].toString("base64")), png(original[(i + 1) % ids.length].toString("base64")));
+        assert.ok(max > allowance.paper.max && over > pixels * allowance.paper.over, `${id} against ${other} at ${width} px, ${theme}: ${max} levels, ${over} of ${pixels} pixels over 6`);
       }
       drawn[theme] = sprite;
     });
