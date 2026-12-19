@@ -127,7 +127,7 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Private seed export and Fred's hold (SQL builder) | `src/desk/pool.ts` |
 | Seed, verify, hold, release and report commands and their smoke test | `scripts/pool.ts`, `scripts/pool-test.ts` (run `node --test scripts/pool-test.ts`) |
 | Seed and hold tests | `test/hidden-tests.test.ts` |
-| Settling screen, shared Review frame, routes and scan access | `src/desk/review.tsx` |
+| Settling screen, shared Review frame, routes and scan access | `src/desk/review.tsx` (only Lines shows the sitting count and Pause) |
 | Line choice, eligibility, sitting timing and the settled original | `src/desk/settle.ts` (`settledText` lives in each rule's file and `rules.ts` picks it by the page's rule, so the Node seed can import it) |
 | Review decision: typed text, guards, named refusals | `decideLine` in `src/desk/reading.ts` |
 | Settle queue schema | `migrations/0008_settle_queue.sql` |
@@ -213,8 +213,8 @@ This repository serves stillalone.org, “Open science on UAP”. Volunteers' ag
 | Collection drawings, shelf and step icons and the practice page picture | `src/home/art.tsx` (`collectionArt` keys follow registry ids) |
 | Per-collection figures (`collection_totals`, every fifth minute) and the hourly record (`hours`) | `src/home/counts.ts`, the `// row 23: home counts` block of `src/index.tsx` |
 | Home and Work schema | `migrations/0013_home_and_work.sql` |
-| Home, Work and Practice stylesheets and scripts, the welcome poster | `public/assets/home/v1/`, with Home's stylesheet, shared pictures and comparison script at `public/assets/home/v5/` (`home.css`, `pictures.svg`, `compare.js`; `v4/home.css` stays for cached pages; `v4/work.css` and `v3/work.js` stay for cached pages of the old Work; `v1/home.css`, `v2/home.css`, `v3/home.css`, `v1/work.css`, `v2/work.css`, `v3/work.css`, `v1/work.js` and `v2/work.js` stay for cached pages; `pages.js` is `public/assets/static-pages/v2/`) |
-| Home and Take part tests | `test/home-and-work.test.ts`, `test/take-part-browser.node-test.ts` (practice and an expanded contest row in headless Chrome) |
+| Home, Work and Practice stylesheets and scripts, the welcome poster | `public/assets/home/v1/`, with Home's stylesheet at `public/assets/home/v6/home.css`, shared pictures and comparison script at `public/assets/home/v5/` (`pictures.svg`, `compare.js`; `v4/home.css` and `v5/home.css` stay for cached pages; `v4/work.css` and `v3/work.js` stay for cached pages of the old Work; `v1/home.css`, `v2/home.css`, `v3/home.css`, `v1/work.css`, `v2/work.css`, `v3/work.css`, `v1/work.js` and `v2/work.js` stay for cached pages; `pages.js` is `public/assets/static-pages/v2/`) |
+| Home and Take part tests | `test/home-and-work.test.ts`, `test/take-part-browser.node-test.ts` (Home drawing comparisons in both themes, practice and an expanded contest row in headless Chrome) |
 | Home and Work cost | `docs/home-and-work-cost.md` |
 | Totals read, stale rule and time format shared by Status and Progress | `readPublication` and `utc` in `src/pages/status.tsx` |
 | Ledger size alarm: `ledger_rows` in the minute totals, the Status notice (`LEDGER_NOTICE_ROWS`) and the daily check of production's Status | `src/desk/totals.ts`, `src/pages/status.tsx`, `.github/workflows/size-alarm.yml` |
