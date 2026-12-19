@@ -2928,6 +2928,9 @@ describe("Take part", () => {
     for (const [i, frame] of frames.entries()) {
       const project = planned[i];
       expect((await homeOne(frame.html, ".fr-t")).text).toBe(project.title);
+      const drawing = await homeOne(frame.html, 'a.fr-pic[href="/roadmap#next"]');
+      expect(drawing.attrs["aria-label"]).toContain(project.title);
+      if (drawing.text) expect(drawing.attrs["aria-label"]).toContain(drawing.text);
       expect(frame.text).toContain(project.stamp);
       expect(frame.text).toContain(project.opener);
       expect(await homeElements(frame.html, `use[href="${scienceSprite}#sci-${project.id}"]`)).toHaveLength(1);

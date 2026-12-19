@@ -292,7 +292,7 @@ export async function takePart(c: Context<AccountEnv>) {
         <div class="sheet"><ol class="frames">{planned.map((project, i) => {
           const shown = figure(project), preparing = project.stamp === "In preparation";
           return <li class={"fr" + (preparing ? " fr-prep" : "")}><span class="fr-n mono">{String(i + 1).padStart(2, "0")}</span>
-            <a class="fr-pic" href="/roadmap#next" aria-label={`${project.title} on the Roadmap`}><svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href={`${scienceSprite}#sci-${project.id}`} width="280" height="204" /></svg>
+            <a class="fr-pic" href="/roadmap#next" aria-label={`${preparing ? project.stamp + ". " : ""}${project.title} on the Roadmap`}><svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href={`${scienceSprite}#sci-${project.id}`} width="280" height="204" /></svg>
               {preparing && <span class="prep-stamp">{project.stamp}</span>}</a>
             <p class="fr-t">{project.title}</p>{preparing ? shown && <p class="fr-m mono"><b>{shown}</b></p> : <p class="fr-m mono"><span class="otl">{project.stamp}</span>{shown && <> · <b>{shown}</b></>}</p>}
             <p class="fr-o">{project.opener}</p></li>;
