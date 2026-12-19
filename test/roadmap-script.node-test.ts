@@ -58,7 +58,7 @@ function scenario(body: string, { script = true, width = 1440 } = {}) {
       try { await wait(300); ${body} } catch (e) { log.push('FAIL exception ' + e.message); }
       const o = document.createElement('pre'); o.id = 'results'; o.textContent = log.join('\\n'); document.body.append(o);
     })();</script></body></html>`);
-  const dom = execFileSync(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
+  const dom = execFileSync(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
     `--window-size=${width},900`, "--virtual-time-budget=60000", "--user-data-dir=" + mkdtempSync(join(work, "profile-")),
     ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--dump-dom", pathToFileURL(file).href,
   ], { encoding: "utf8", timeout: 60_000, maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
