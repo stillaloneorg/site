@@ -388,6 +388,21 @@ Add one entry for each decision accepted for this repository. Give the reason an
 | 425 | 2026-12-19 | For a registry commit under ten minutes old with no associated pull request, leave the cursor before it and retry next minute. Recheck at most one commit refused as `not_approver` in the last 14 days per run. Once decision 21's approval is verified, apply each valid path once if its first-parent blob still matches the mirror, including absence. Record `base_changed` for a mismatch. | GitHub returned an empty list just after Fred merged index #118. The sync refused all 38 new `us-dia-aawsap` lists and advanced past them. The index forbids deleting a list to add it again. | Registry repair brief, 19/12, for @fredestante to review. | [Index pull request #118](https://github.com/stillaloneorg/index/pull/118), commit `ad25f104` and [registry sync tests](../test/registry-sync.test.ts). |
 | 426 | 2026-12-19 | Fred NB4a. Serve Archive collection and country drawings from one versioned sprite, `public/assets/archive/art/v1/tiles.svg`. Reuse the Progress generator with the tile drawings and share one symbol across registry aliases. | Six collection tiles put the saved page at 139,296 bytes, over the 120,000-byte allowance. Moving the drawings out leaves 78,496 bytes. Denmark and PURSUE have distinct tile and cover layouts. | @fredestante | [Archive measurements](archive-pages-cost.md#archive-tile-sprite-fred-nb4a-2026-12-19), decision 418. |
 
+## Benchmark mobile layout (decision 395)
+
+The seven charts already share the lab symbols. Chrome laid out the off-screen charts again as the fonts arrived. The v2 stylesheet lets Chrome skip each off-screen SVG with `content-visibility:auto`. Its width and height attributes supply the aspect ratio even while skipped. The clip margin leaves room for the wordmark and keyboard focus. Browsers without typed `attr()` or the clip margin keep the original layout.
+
+Local Lighthouse 13.7.0 mobile [measured 2026-12-19]. Three runs per version against `npm run dev -- --port 18961`, each with a fresh headless Chrome profile, using `lighthouse http://127.0.0.1:18961/benchmark --only-categories=performance --form-factor=mobile --throttling-method=devtools --throttling.cpuSlowdownMultiplier=12`. Values within a row follow run order.
+
+| Stylesheet | Score | TBT (ms) | Style & Layout (ms) | LCP (s) | CLS |
+| --- | --- | --- | --- | --- | --- |
+| v1 | 87, 89, 89 | 354, 312, 348 | 1015, 975, 888 | 2.28, 2.22, 2.08 | 0, 0, 0 |
+| v2 | 91, 93, 94 | 254, 246, 210 | 981, 770, 697 | 2.33, 2.06, 1.96 | 0, 0, 0 |
+
+Median Style & Layout time fell 21% and median TBT fell 29%. The score stayed below 95. When the fonts arrived Chrome still laid out 1,036 objects (down from 2,392), and a later layout at Chrome's `AIPageContentGenerationMainFrame` took 134–163 ms. Lighthouse reported a cache-clear timeout on the last v2 run. That profile was new.
+
+Both versions met the [HTML budget](../openspec/changes/redesign-benchmark-page/tasks.md#9-budget-measured-before-merge-and-recorded-in-the-pull-request) at 292,060 bytes raw and 41,040 with `gzip -9`. The seven SVG downloads matched byte for byte in both themes. In headless Chrome, light and dark screenshots centred on each chart matched exactly at 390 px. At 1440 px at most 16 pixels per screenshot differed, by at most 4 levels out of 255 per channel. The page kept its height at both widths as each chart drew.
+
 ## Staging test dossier checks
 
 The build session checked the staging test dossier on 2026-12-01. The holder PDF has 3,146,229 bytes and 20 pages. SHA-256 `1eb3b13bdead43e6723ea6368fb48a976f54b2356fa301f4226ffc4067535fc8`. Each page has one image at 300 ppi. Pages 1–5, 13, 18 and 20 use 8-bit grey JPEG. Pages 6–12, 14–17 and 19 use 1-bit CCITT.
