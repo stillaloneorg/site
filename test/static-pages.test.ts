@@ -546,7 +546,7 @@ describe("row 25: film and pages", () => {
         expect(target.pathname).toBe("firstcontact@stillalone.org");
         subjects.push(target.searchParams.get("subject"));
       } else {
-        expect(target.href).toMatch(/^https:\/\/(?:github\.com\/stillaloneorg(?:\/[^?#]*)?(?:[?#].*)?|x\.com\/stillaloneorg)$/);
+        expect(target.href).toMatch(/^https:\/\/(?:github\.com\/stillaloneorg(?:\/[^?#]*)?(?:[?#].*)?|x\.com\/stillaloneorg|www\.youtube\.com\/@stillaloneorg)$/);
       }
     }
     for (const subject of ["Verification failed", "Removal request"]) {
