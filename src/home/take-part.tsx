@@ -312,7 +312,7 @@ export async function takePart(c: Context<AccountEnv>) {
         <p class="sec-sub">Catalogued, not yet open. Each one names what opens it. Each size is marked measured, stated by the holder or claimed by others.</p></div></div>
         <ul class="cn-grid">{list.rows.map(primary => {
           const size = sizeWords(primary);
-          return <li class="cn"><div class="cn-pic"><CataloguePicture code={primary.country} nth={nth(archCode[primary.country] ?? primary.country)} /><span class="stamp">Catalogued</span></div>
+          return <li class="cn"><div class="cn-pic"><CataloguePicture code={primary.country} nth={nth(archCode[primary.country] ?? primary.country)} /><span class="prep-stamp">Catalogued</span></div>
             <div class="cn-b"><p class="eb mono">{catalogue.countries[primary.country]?.name ?? primary.country}</p><h3>{primary.english}</h3><p class="hold">{primary.holder}</p>
               {size && <p class="cn-size mono">{size}</p>}<p class="cn-open">{accessOpener(primary.access)}</p></div></li>;
         })}</ul>
@@ -329,7 +329,7 @@ export async function takePart(c: Context<AccountEnv>) {
           const shown = figure(project), preparing = project.stamp === "In preparation";
           return <li class={"fr" + (preparing ? " fr-prep" : "")}><span class="fr-n mono">{String(i + 1).padStart(2, "0")}</span>
             <a class="fr-pic" href="/roadmap#next" aria-label={`${project.title} on the Roadmap`}><svg class="art" viewBox="0 0 280 204" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><use href={`${scienceSprite}#sci-${project.id}`} width="280" height="204" /></svg>
-              {preparing && <span class="stamp">{project.stamp}</span>}</a>
+              {preparing && <span class="prep-stamp">{project.stamp}</span>}</a>
             <p class="fr-t">{project.title}</p>{preparing ? shown && <p class="fr-m mono"><b>{shown}</b></p> : <p class="fr-m mono"><span class="otl">{project.stamp}</span>{shown && <> · <b>{shown}</b></>}</p>}
             <p class="fr-o">{project.opener}</p></li>;
         })}<li class="fr-leg"><p class="mono">Contact sheet · illustrations</p><p>Frames are drawn from the data each project will use. Nothing here has been checked yet.</p>

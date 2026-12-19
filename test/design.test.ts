@@ -506,6 +506,12 @@ function checkFiles() {
   expect(cssFiles["../public/assets/contests/v1/contests.css"]).toBeDefined();
 }
 
+it("the shared stylesheet leaves the profile badge class .stamp alone", () => {
+  // profiles/v2/profiles.css styles the badge as .stamp; a shared .stamp rule would pull badges out of their layout (#239 review).
+  expect(stripComments(cssFiles[sitePath]!)).not.toMatch(/\.stamp(?![\w-])/);
+  expect(cssFiles["../public/assets/profiles/v2/profiles.css"]).toMatch(/\.stamp\{/);
+});
+
 function stripComments(css: string) {
   return css.replace(/\/\*[\s\S]*?\*\//g, "");
 }

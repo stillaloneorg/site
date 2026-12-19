@@ -359,7 +359,7 @@ summary::-webkit-details-marker{display:none}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 /* the stamp: coming soon is a state, not an empty box */
-.stamp{--sc:var(--stamp);position:absolute;z-index:2;text-transform:uppercase;top:12px;right:12px;display:inline-block;padding:6px 8px 5px;font:600 10.5px/1 var(--mono);letter-spacing:.14em;color:var(--sc);background:var(--paper);border:1.5px solid var(--sc);border-radius:3px;box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 2.6px var(--sc),0 2px 6px -2px var(--shadow-2);transform:rotate(-3deg);white-space:nowrap}
-.stamp.st-paused{--sc:var(--stamp2)}
-.stamp.st-small{font-size:9.5px;padding:5px 6px 4px;letter-spacing:.12em;top:8px;right:8px}
-.stamp.st-open{--sc:var(--finished-text);box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 2.6px var(--sc)}
+.prep-stamp{--sc:var(--stamp);position:absolute;z-index:2;text-transform:uppercase;top:12px;right:12px;display:inline-block;padding:6px 8px 5px;font:600 10.5px/1 var(--mono);letter-spacing:.14em;color:var(--sc);background:var(--paper);border:1.5px solid var(--sc);border-radius:3px;box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 2.6px var(--sc),0 2px 6px -2px var(--shadow-2);transform:rotate(-3deg);white-space:nowrap}
+.prep-stamp.st-paused{--sc:var(--stamp2)}
+.prep-stamp.st-small{font-size:9.5px;padding:5px 6px 4px;letter-spacing:.12em;top:8px;right:8px}
+.prep-stamp.st-open{--sc:var(--finished-text);box-shadow:inset 0 0 0 2px var(--paper),inset 0 0 0 2.6px var(--sc)}

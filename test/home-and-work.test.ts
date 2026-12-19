@@ -3003,7 +3003,7 @@ describe("Take part", () => {
     expect(science.text).not.toContain("Not available yet");
     expect(science.text).not.toMatch(/\b0 open\b/);
     expect(await homeElements(html, "main [disabled]")).toHaveLength(0);
-    expect(await homeElements(science.html, `.stamp`)).toHaveLength(3);
+    expect(await homeElements(science.html, `.prep-stamp`)).toHaveLength(3);
   });
 
   it("A planned project without a source", async () => {
@@ -3032,7 +3032,7 @@ describe("Take part", () => {
       .toEqual(ranked.slice(0, 10).map(primary => primary.english));
     expect(coming.text).not.toContain(catalogue.collections.find(primary => primary.id === "C0047")!.english);
     for (const card of cards) {
-      expect((await homeOne(card.html, ".stamp")).text).toBe("Catalogued");
+      expect((await homeOne(card.html, ".prep-stamp")).text).toBe("Catalogued");
       expect((await homeOne(card.html, ".cn-size")).text).toMatch(/, (?:measured|stated by the holder|claimed)$/);
       expect((await homeOne(card.html, ".cn-open")).text).toMatch(/^Opens .*\.$/);
     }
