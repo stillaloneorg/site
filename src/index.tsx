@@ -157,11 +157,10 @@ import { dashboard } from "./dashboard/page";
 app.get("/dashboard", requirePerson, dashboard);
 // end row 22
 
-// row 24: analytics page
-import { analytics } from "./analytics/page";
+// redesign-site-navigation: Progress brings rows 24 and 19 together.
+import { progressPage } from "./progress/page";
 
-app.get("/analytics", analytics);
-// end row 24
+app.get("/progress", jsxRenderer(), progressPage);
 
 // add-discoverability
 import { robots } from "./discovery/robots";
@@ -227,12 +226,6 @@ app.use("/contests/*", contestCache);
 app.get("/contests/:project", contestPage);
 app.get("/contests/:project/chart/:file", contestChart);
 // end row 32
-
-// row 19: rankings
-import { rankingsPage } from "./rankings/page";
-
-app.get("/rankings", jsxRenderer(), rankingsPage);
-// end row 19
 
 // row 20: teams
 import { teams } from "./teams/routes";

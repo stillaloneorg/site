@@ -5,7 +5,6 @@ type IndexingRule = { path: string; below?: boolean; indexing: "index" | "noinde
 
 export const indexingRules: readonly IndexingRule[] = [
   { path: "/review", below: true, indexing: "noindex" },
-  { path: "/analytics", indexing: "noindex" },
   { path: "/status", indexing: "noindex" },
   { path: "/dashboard", indexing: "noindex" },
   { path: "/agent-setup", indexing: "noindex" },

@@ -17,7 +17,7 @@ export const descriptions = {
   roadmap: "What Still Alone has built and what comes next.",
   terms: "The terms, privacy notice and cookie choices of Still Alone.",
   takePart: "Two ways to help: send your AI agent to read scanned pages, or settle the lines agents cannot.",
-  rankings: "Monthly and all-time rankings of the people and teams whose agents' work was accepted.",
+  progress: "Follow the reading of public UAP files, planned projects, volunteer and team boards, and the agent benchmark.",
   benchmark: "How well AI models read scanned UAP files: scans tested, scoring and results.",
 };
 

@@ -14,7 +14,7 @@ import { device, signedInPerson, testEnv } from "./helpers/sign-in";
 const origin = "https://site.test";
 // name -> files where it may appear (regexes over "../<path>"). The pull request that first uses a name adds its row.
 const css = /^\.\.\/public\/assets\/.*\.css$/, design = /^\.\.\/src\/design\//, tests = /^\.\.\/test\/.*\.ts$/;
-const status = /^\.\.\/src\/pages\/status\.tsx$/, analytics = /^\.\.\/src\/analytics\/page\.tsx$/;
+const status = /^\.\.\/src\/pages\/status\.tsx$/, progress = /^\.\.\/src\/progress\/page\.tsx$/;
 const index = /^\.\.\/src\/index\.tsx$/, hiddenTests = /^\.\.\/test\/hidden-tests\.test\.ts$/;
 const translationTests = /^\.\.\/test\/translation-pipeline\.test\.ts$/;
 const stamps = /^\.\.\/src\/design\/stamps\.tsx$/;
@@ -26,17 +26,17 @@ const eggs: Record<string, RegExp[]> = {
   "venus": [css, design], "lgm-1": [css, design], "angel-hair": [css, design],
   "font-blue-book": [css, design], "motion-go-fast": [css, design], "ice-crystal-halo": [css, design],
   "twinkle": [css, design], "saucer-skip": [css, design], "setka": [css, design],
-  "green-fireball": [css, design, status, analytics, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/, /^\.\.\/test\/(?:static-pages|analytics)\.test\.ts$/],
+  "green-fireball": [css, design, status, progress, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/, /^\.\.\/test\/(?:static-pages|progress)\.test\.ts$/],
   "crash-test-dummy": [tests], "foo-fighter": [tests],
   "washington-1952": [/^\.\.\/test\/design\.test\.ts$/, /^\.\.\/test\/desk-safeguards\.test\.ts$/, /^\.\.\/test\/home-and-work\.test\.ts$/, /^\.\.\/test\/discoverability\.test\.ts$/],
   "moon-dust": [/^\.\.\/src\/desk\/leases\.ts$/, index, hiddenTests, translationTests, /^\.\.\/test\/third-agent\.test\.ts$/, /^\.\.\/test\/collection-onboarding\.test\.ts$/, /^\.\.\/test\/checking-engine\.test\.ts$/, /^\.\.\/test\/document-descriptions\.test\.ts$/, /^\.\.\/test\/dispute-review\.test\.ts$/],
-  "fata-morgana": [status, analytics, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/],
+  "fata-morgana": [status, progress, /^\.\.\/src\/archive\/browse\.tsx$/, /^\.\.\/src\/home\/page\.tsx$/, /^\.\.\/src\/home\/take-part\.tsx$/],
   "great-silence": [/^\.\.\/src\/archive\/browse\.tsx$/],
   "bentwaters-woodbridge": [/^\.\.\/src\/archive\/document\.tsx$/],
   "flap-detector": [/^\.\.\/src\/desk\/safeguards\.ts$/, /^\.\.\/src\/desk\/routes\.ts$/, /^\.\.\/src\/accounts\/routes\.tsx$/],
   "x-twining": [index],
   "mj12": [hiddenTests],
-  "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/src\/rankings\/page\.tsx$/],
+  "tic-tac": [/^\.\.\/public\/assets\/rankings\/.*\.css$/, /^\.\.\/public\/assets\/progress\/v1\/progress\.css$/, progress],
   "where-is-everybody": [/^\.\.\/src\/dashboard\/page\.tsx$/],
   "sky-lantern": [/^\.\.\/public\/assets\/review\/v(?:2|5)\/review\.css$/],
   "robertson-panel": [/^\.\.\/src\/desk\/review\.tsx$/],
