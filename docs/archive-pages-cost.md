@@ -129,6 +129,21 @@ Plans: list and count `SEARCH c USING INDEX copies_ready`, then per copy the rev
 
 **Verdict: design stands.** The worst filtered request reads 129,747 rows and 54 ms of SQL against D-11's 500,000 rows and 100 ms. Without `q` the list and the count read each current copy about once (no index on the description columns), so both grow with the copies: about 2 rows a copy per request. Production took 2 to 4 times this Mac's time in `add-running-totals`; at that ratio the slowest request would pass 100 ms, so the time is owed on staging. Rows carry over.
 
+## Archive atlas band (`redesign-site-navigation` D-9, 2026-12-19)
+
+Local Worker HTML with five open collections and fixture rows, measured with `wc -c` and `gzip -9` on standard input. These are the states used in the desktop and phone captures. The full list can return up to 50 documents per page.
+
+| Response | Raw bytes | Gzip bytes |
+| --- | ---: | ---: |
+| Today, before publication | 144,727 | 24,194 |
+| Full data, ten published documents | 153,641 | 25,394 |
+| Filtered, four documents at `/archive?place=us-nm&year=1947&q=radar` | 89,437 | 14,773 |
+| `public/assets/archive/v5/archive.css` | 31,586 | 6,912 |
+
+The unfiltered pages exceed the 90,000-byte HTML target with the inline drawings. The stylesheet is within 58,000 bytes. The filtered strip uses the same map and alphabetical list and omits the ten illustrated country rows. No new script. The staging Lighthouse check and Fred's decision on the two exceptions are pending.
+
+The Archive reads the nightly choices once. The live list and count share the public-copy predicate and the filters. Search still checks the newest 20,000 matching passages. It also checks the committed catalogue in memory, which is the only search before the first publication. The gauges read `pages_known` and Part B's `pages_finished` from the same collection publication. Missing or stale data leaves a gap.
+
 ## Owed on staging (task 8.2)
 
 - Lighthouse mobile, INP and bytes on staging for Browse, results, Collection, File and Document, and for Review's line page with the page copy (local figures above).
